@@ -1683,7 +1683,9 @@ def _session_print_bound_cases(check):
 
     def wave():
         with _temp_under(_DEEP_TEMP) as deep:
-            root, mpath = _wave_repo("deep-wave", 2)
+            # A short prefix: it is spelled twice in a member tree's path,
+            # which holds the journal from its cut on.
+            root, mpath = _wave_repo("dw", 2)
             code, line = _signal_raw(M, root, mpath)
             _c, raw = _explain_raw(M, root, mpath, "P1.1")
             block = _expand_handles(root, raw)
@@ -4838,6 +4840,147 @@ def _uc_widen_and_allow_cases(check, M, bindir, log):
           "no recorded start every path is: %r" % ((split, blind),),
           split == (["before.md", "same.md", "gone.md"], ["late.md"])
           and blind == (paths, []))
+
+
+# A writer that needs `_XS_ASIDE`, which its task does not declare, ends its
+# round asking for it: its one clause declined, and the drive's scope request
+# key beside it (`SCOPE_REQUEST_KEY`, spelled out here so a driver that renamed
+# it fails the case rather than following it).
+_WSR_REASON = "the guide states v, so it must say two"
+_WSR_ASK = "I need %s.\n%s" % (_XS_ASIDE, json.dumps({
+    "1": {"delivered": False, "reason": "the guide is outside my files"},
+    "scope": {"files": [_XS_ASIDE], "reason": _WSR_REASON}}, sort_keys=True))
+_WSR_GUIDE = "the guide says v is two\n"
+
+
+def _wsr_first_round(M, prefix, bindir, log, description=None):
+    """`(root, mpath, code, line)`: a writer fixture whose first round edits
+    the declared files and asks for `_XS_ASIDE`, and the step after it."""
+    root, mpath = _tdd_writer_repo(prefix, (_wf_gate(),), description)
+    _xs_with_aside(root)
+    _signal_next(M, root, mpath)
+    code, line = _writer_round(M, root, mpath, bindir, log, "0.41",
+                               edit={_WF_SRC: "v = 2\n", _WF_TEST: _WF_NEW_TEST},
+                               result=_WSR_ASK)
+    return root, mpath, code, line
+
+
+def _wsr_asked(mpath, line):
+    """Whether the step after the asking round is the decision over the asked
+    file, with nothing filed and the file not yet declared."""
+    task = tasks_of(mpath).get("P1.1") or {}
+    return ("scope-gap" in line and _XS_ASIDE in line
+            and _filed_body(mpath, "P1.1") is None
+            and _XS_ASIDE not in (task.get("files") or []))
+
+
+def _writer_scope_request_cases(check):
+    """A writer that needs a file its task does not declare asks for it in its
+    return, and the drive turns the ask into the `scope-gap` decision; `widen`
+    declares the file and resumes the same session, which finishes the edit in
+    its own tree - no patch leaves it - and its return is then filed with the
+    file in its diff. A file the task's own text names is widened by the drive
+    itself, the journal's answer row naming the clause."""
+    M, why = _load("drive_phase_scope_request")
+    check("wsr0 the driver loads: %r" % (why,), M is not None)
+    if M is None:
+        return
+    stubs = os.path.realpath(_harness.fixture_root("drive-wsr-stub-"))
+    bindir = _writer_stub(stubs)
+    log = os.path.join(stubs, "runs.jsonl")
+    root, mpath, code, line = _wsr_first_round(M, "wsr-ask", bindir, log)
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    check("wsr1 a writer round whose return asks for an undeclared file is the "
+          "scope-gap decision naming the file and the writer's reason, offering "
+          "widen|block, with nothing filed and the file not declared: %r"
+          % ((code, line, block[-600:]),),
+          code == 0 and _wsr_asked(mpath, line) and _WSR_REASON in block
+          and "--answer widen|block" in block)
+
+    # Red before: with no reading of the request the round is proved and gated
+    # as it stands, and its declined clause is filed - the work undelivered,
+    # the asked file never declared. The same predicate must fail on it.
+    mutant, why_m = _load("drive_phase_scope_request_mutant")
+    mutant_said = None
+    if mutant is not None:
+        mutant.scope_request_step = lambda *_a, **_k: None
+        _r, m_path, _mc, m_line = _wsr_first_round(mutant, "wsr-mut", bindir, log)
+        mutant_said = (m_line, _filed_body(m_path, "P1.1") is not None,
+                       _wsr_asked(m_path, m_line))
+    check("wsr2 a driver that does not read the request files the round with "
+          "its clause declined instead of asking - the predicate wsr1 holds "
+          "fails on it: %r" % ((why_m, mutant_said),),
+          mutant_said is not None and mutant_said[1] and not mutant_said[2])
+
+    widen_code, widened = _signal_next(M, root, mpath, "--answer", "widen")
+    argv, fed = _clause_prompt(M, root, mpath)
+    task = tasks_of(mpath).get("P1.1") or {}
+    check("wsr3 widen declares the asked file on the task and resumes the "
+          "session that asked, its prompt naming the file and saying no patch "
+          "is saved: %r" % ((widen_code, widened, task.get("files"), argv,
+                             fed[:400]),),
+          widen_code == 0 and _signal_head(widened) == ("dispatch", "P1.1")
+          and _XS_ASIDE in (task.get("files") or [])
+          and _flag(argv, "--resume") == WRITER_SESSION
+          and _XS_ASIDE in fed and "no patch" in fed
+          and _filed_body(mpath, "P1.1") is None)
+
+    _code_f, line_f = _writer_round(M, root, mpath, bindir, log, "0.42",
+                                    edit={_XS_ASIDE: _WSR_GUIDE},
+                                    result=_said("done", (1,)))
+    body = _filed_body(mpath, "P1.1") or {}
+    patches = sorted(glob.glob(os.path.join(root, ".claude", "state", "**",
+                                            "*.patch"), recursive=True))
+    check("wsr4 the resumed round finishes the edit in its own tree: its return "
+          "is filed with the asked file in its diff and the session's answer "
+          "as its claim, and no patch was saved: %r"
+          % ((line_f, body.get(M.DIFF_PATHS_FIELD), patches),),
+          _XS_ASIDE in (body.get(M.DIFF_PATHS_FIELD) or [])
+          and body.get(M.WRITER_CLAIM_FIELD) == _said("done", (1,))
+          and not patches)
+
+    named_root, named_path, n_code, n_line = _wsr_first_round(
+        M, "wsr-named", bindir, log, "make v two, and say so. Acceptance: "
+        "(1) %s says v is two" % (_XS_ASIDE,))
+    n_argv, n_fed = _clause_prompt(M, named_root, named_path)
+    answers = [d for d in _event_rows(named_root, "drive.answer")
+               if d.get("decision") == "scope-gap"]
+    n_task = tasks_of(named_path).get("P1.1") or {}
+    check("wsr5 a file the task's own text names is widened without asking: "
+          "the step is the resume of the session that asked, the file is "
+          "declared, and the journal holds one widen answer whose reason names "
+          "the clause: %r" % ((n_code, n_line, answers, n_task.get("files"),
+                               n_argv),),
+          n_code == 0 and "scope-gap" not in n_line
+          and _signal_head(n_line) == ("dispatch", "P1.1")
+          and _flag(n_argv, "--resume") == WRITER_SESSION
+          and _XS_ASIDE in (n_task.get("files") or [])
+          and _XS_ASIDE in n_fed
+          and len(answers) == 1 and answers[0].get("word") == "widen"
+          and "clause 2" in str(answers[0].get("reason")))
+
+    check("wsr6 the request is read off the return alone: a malformed one is "
+          "named as unreadable, one with no reason or an absolute path is not "
+          "a request, and a message without the key asks nothing: %r"
+          % ([M.scope_request(m) for m in (
+              '{"scope": {"files": ["a.md"], "reason": "r"}}',
+              '{"scope": {"files": ["a.md"]}}',
+              '{"scope": {"files": ["/etc/a.md"], "reason": "r"}}',
+              '{"1": {"delivered": true, "file": "a", "line": 1}}')],),
+          M.scope_request('{"scope": {"files": ["./a.md", "a.md"], '
+                          '"reason": " r  s "}}')
+          == ({"files": ["a.md"], "reason": "r s"}, None)
+          and M.scope_request('{"scope": {"files": ["a.md"]}}')[1] is not None
+          and M.scope_request('{"scope": {"files": ["/etc/a.md"], '
+                              '"reason": "r"}}')[1] is not None
+          and M.scope_request('{"scope": {"files": ["../a.md"], '
+                              '"reason": "r"}}')[1] is not None
+          and M.scope_request('{"1": {"delivered": true, "file": "a", '
+                              '"line": 1}}') == (None, None)
+          and M.naming_clause({"description": "see tools/a.py"}, {}, {},
+                              "a.py") is None
+          and M.naming_clause({"description": "Acceptance: (1) a.py is "
+                               "right"}, {}, {}, "a.py")[0] == "clause 1")
 
 
 def _writer_commit_cases(check, M, bindir, log):
@@ -9728,7 +9871,8 @@ def _carry_target(root, mpath):
         code, out = _verb(root, "audit-task.py", [
             "add", "carried findings", mpath, "--project-dir", root, "--phase",
             "P2", "--files", "src/f3.txt", "--description",
-            "the findings P1 carried", "--gate", "true", "--json"])
+            "the findings P1 carried", "--tests-mode", "gate-only", "--gate", "true",
+            "--json"])
     try:
         return json.loads(out).get("id")
     except ValueError:
@@ -10411,7 +10555,7 @@ def _add_task(root, mpath, gate="true", title="the remedy a human asked for"):
         code, out = _verb(root, "audit-task.py", [
             "add", title, mpath, "--project-dir", root, "--phase", PHASE,
             "--files", "src/f1.txt", "--description", "do what the human asked",
-            "--gate", gate, "--json"])
+            "--tests-mode", "gate-only", "--gate", gate, "--json"])
     try:
         return json.loads(out).get("id")
     except ValueError:
@@ -11410,7 +11554,8 @@ def _sibling_add(root, mpath):
         code, out = _verb(root, "audit-task.py", [
             "add", "a task the sibling phase gained", mpath, "--project-dir", root,
             "--phase", "P2", "--files", "src/f3.txt", "--description",
-            "a sibling's task, added mid-wave", "--gate", "true", "--json"])
+            "a sibling's task, added mid-wave", "--tests-mode", "gate-only", "--gate",
+            "true", "--json"])
     try:
         added = json.loads(out).get("id")
     except ValueError:
@@ -12787,6 +12932,159 @@ def _ab_red_at_base(M, prefix, phase_edit=None, base=None, work=None, then=None,
 def _ab_last_row(root, mpath, task_id):
     rows = _evio.oldest_first(_rows_of(root, mpath, task_id))
     return rows[-1] if rows else {}
+
+
+def _tree_plan_status(tree, task_id):
+    """`task_id`'s status in the plan IN a member's tree, or None unreadable."""
+    try:
+        return _mio.tasks_by_id(_mio.load_manifest(os.path.join(
+            tree, "docs", "audit", "audit-plan.json")))[task_id].get("status")
+    except Exception:                                          # noqa: BLE001
+        return None
+
+
+def _member_plan_run(M, prefix, stray=False):
+    """A wave fixture whose P1.1 is blocked in a commit and then unblocked in
+    the phase checkout with no commit - `stray` adds an untracked work file
+    beside it - driven one plain `next`: what the member tree and the checkout
+    read after it."""
+    root, mpath = _wave_repo(prefix, 2)
+    with _Env(root):
+        blocked = _verb(root, "audit-task.py", [
+            "block", "P1.1", mpath, "--project-dir", root, "--reason",
+            "waits on a vendor answer"])
+    for argv in (["add", "-A"], ["commit", "-qm", "P1.1 blocked"]):
+        _harness.git(root, *argv)
+    at = _git_out(root, "rev-parse", "HEAD").strip()
+    with _Env(root):
+        unblocked = _verb(root, "audit-task.py", [
+            "unblock", "P1.1", mpath, "--project-dir", root, "--reason",
+            "the vendor answered"])
+    if stray:
+        with open(os.path.join(root, "src", "stray.txt"), "w",
+                  encoding="utf-8") as fh:
+            fh.write("nobody declared this\n")
+    pending = _git_out(root, "status", "--porcelain")
+    code, text = _next_wave(M, root, mpath, play=False)
+    tree = _tree_of(root, "P1.1")
+    committed = _git_out(root, "diff", "--name-only", at, "HEAD").split()
+    return {"root": root, "mpath": mpath, "code": code, "text": text,
+            "tree": tree, "verbs": (blocked[0], unblocked[0]),
+            "pending": pending, "committed": committed,
+            "inTree": _tree_plan_status(tree, "P1.1") if tree else None,
+            "inCheckout": tasks_of(mpath)["P1.1"].get("status")}
+
+
+def _member_plan_cases(check):
+    """A member tree is cut after the phase checkout's pending plan records are
+    committed, so a task unblocked between drive steps reads in its own tree as
+    the drive started it - not as the blocked task the last commit held."""
+    M, why = _load("drive_phase_member_plan")
+    if M is None:
+        check("mp1 the driver loads", False, why)
+        return
+    run = _member_plan_run(M, "memberplan")
+    check("mp1 an uncommitted unblock reaches the member tree as in_progress: "
+          "the task unblocked in the checkout with no commit is dispatched, and "
+          "the plan in its tree reads it as the drive started it: %r"
+          % ((run["verbs"], run["pending"], run["inTree"], run["inCheckout"],
+              _dispatched(run["text"]), run["text"][-400:]),),
+          run["verbs"] == (0, 0) and "docs/audit" in run["pending"]
+          and "P1.1" in _dispatched(run["text"])
+          and run["inCheckout"] == "in_progress"
+          and run["inTree"] == "in_progress")
+    check("mp2 the commit carrying it is the record alone: every path it "
+          "changed since the blocked commit is under the plan's record, none of "
+          "the work: %r" % (run["committed"],),
+          run["committed"] and all(p.startswith("docs/audit/")
+                                   for p in run["committed"]))
+    # RED TWIN: the drive as it was - no record commit before the cut - cuts
+    # the tree from the committed head, which still holds the task blocked.
+    mutant, _w = _load("drive_phase_member_plan_mutant")
+    mutant.commit_member_records = lambda ctx, task: None
+    twin = _member_plan_run(mutant, "memberplanm")
+    check("mp1m RED TWIN: a driver that cuts the tree without committing the "
+          "pending records leaves the member tree reading the task as blocked: "
+          "%r" % ((twin["inTree"], twin["inCheckout"]),),
+          twin["inTree"] == "blocked" and twin["inCheckout"] == "in_progress")
+    # A change that is not record stops the cut, by name, and nothing is
+    # committed beside it.
+    held = _member_plan_run(M, "memberplanx", stray=True)
+    check("mp3 a phase checkout holding a change that is not the plan's record "
+          "refuses the cut, naming the change, and commits nothing: %r"
+          % ((held["code"], held["tree"], held["committed"],
+              held["text"][-400:]),),
+          held["code"] != 0 and "src/stray.txt" in held["text"]
+          and held["tree"] is None and held["committed"] == [])
+    loose = _member_plan_run(mutant, "memberplanxm", stray=True)
+    check("mp3m RED TWIN: a driver that does not read the checkout before the "
+          "cut cuts the tree beside the stray change: %r" % ((loose["tree"],),),
+          loose["tree"] is not None and "src/stray.txt" not in loose["text"])
+    _nested_plan_cases(check)
+
+
+def _nested_plan_run(M, prefix, stray=False):
+    """`commit_member_records` over a repository whose plan sits one directory
+    BELOW the checkout's top (`app/`, the git root the plan names being that
+    directory), a record dirty beside an optional stray work file: `(stop,
+    verbs, said)` - the stop it answered, the record-commit verbs it called,
+    and what it logged. Only the commit verb and the plan readers are stood in
+    for; git is real, so the paths it prints are the ones the drive reads."""
+    top = os.path.realpath(_harness.fixture_root("drive-nested-%s-" % (prefix,)))
+    app = os.path.join(top, "app")
+    os.makedirs(os.path.join(app, "docs", "audit"))
+    os.makedirs(os.path.join(app, "src"))
+    _write_lf(os.path.join(app, "docs", "audit", "audit-plan.json"), "{}\n")
+    _write_lf(os.path.join(app, "src", "f1.txt"), "v0\n")
+    for argv in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "nested plan"]):
+        _harness.git(top, *argv)
+    _write_lf(os.path.join(app, "docs", "audit", "audit-plan.json"), "{\"a\": 1}\n")
+    if stray:
+        _write_lf(os.path.join(app, "src", "stray.txt"), "nobody declared this\n")
+    verbs = []
+    ctx = {"gitRoot": app, "project": app, "manifest": os.path.join(
+        app, "docs", "audit", "audit-plan.json"), "phase": "P1", "did": []}
+    saved = dict((n, getattr(M, n)) for n in (
+        "member_records", "held_wave", "integration_state", "_verb_or_stop",
+        "_state_answer"))
+    try:
+        M.member_records = lambda c: ["docs/audit/audit-plan.json"]
+        M.held_wave = lambda c: {}
+        M.integration_state = lambda c: (None, {})
+        M._verb_or_stop = lambda c, script, argv: (verbs.append(script) or "{}",
+                                                   None)
+        M._state_answer = lambda out: ("abcdef0123", [])
+        stop = M.commit_member_records(ctx, {"id": "P1.1"})
+    finally:
+        for name, value in saved.items():
+            setattr(M, name, value)
+    return stop, verbs, ctx["did"]
+
+
+def _nested_plan_cases(check):
+    """A plan below the checkout's top: git prints `app/docs/...` from the top
+    while the records are spelled from the plan's own git root, so the pending
+    record is told from work only once each printed path goes through the pair."""
+    M, why = _load("drive_phase_nested_plan")
+    if M is None:
+        check("mp4 the driver loads", False, why)
+        return
+    stop, verbs, did = _nested_plan_run(M, "plain")
+    check("mp4 a plan below the checkout's top commits its pending record: the "
+          "record `app/docs/audit/audit-plan.json` git prints from the top is "
+          "the plan's `docs/audit/audit-plan.json`, so the state commit runs and "
+          "nothing stops the cut: %r" % ((stop, verbs, did),),
+          stop is None and verbs == ["commit-task-work.py"]
+          and any("record committed at abcdef0" in d for d in did))
+    stop_s, verbs_s, _did_s = _nested_plan_run(M, "stray", stray=True)
+    # Spelled the plan's way, not from the top: `src/stray.txt`, never
+    # `app/src/stray.txt` - the second direction of mp4's rebase.
+    said = stop_s[1] if stop_s else ""
+    check("mp5 the same layout with a stray work file stops the cut naming the "
+          "file as the plan spells it, and commits nothing: %r"
+          % ((verbs_s, said[-300:]),),
+          stop_s is not None and verbs_s == [] and "src/stray.txt" in said
+          and "app/src/stray.txt" not in said)
 
 
 def _wave_advance_cases(check):
@@ -26559,7 +26857,7 @@ def _e2e_ci_cycle(check, M):
           bool(heads) and signed is not None
           and signed.get("runId") == "501" and signed.get("sha") == heads[0]
           and signed.get("conclusion") == "success" and signed.get("at"))
-    _e2e_ci_red_filed(check, M, root, mpath, heads)
+    _e2e_ci_red_record(check, M, root, mpath, heads)
 
 
 def _signoff_ci(root):
@@ -26630,79 +26928,128 @@ def _gh_on_path(runs):
         _harness.remove_tree(where)
 
 
-def _e2e_ci_red_filed(check, M, root, mpath, heads):
+def _task_gate(root, mpath, task_id):
+    """`(exit, output)` of `audit-status.py <plan> --gate --task <task_id>` with
+    its default conditions - the status gate a task's gate runs."""
+    proc = subprocess.run(
+        [sys.executable, _loader.script_path("audit-status.py"),
+         os.path.abspath(mpath), "--gate", "--task", task_id],
+        cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, encoding="utf-8", errors="replace")
+    return proc.returncode, proc.stdout
+
+
+def _e2e_ci_red_record(check, M, root, mpath, heads):
     """The red half of the cycle, over the same fixture and with no second
-    drive: the run the list names is handed to the real `full-gate.py
-    --ci-run`, whose `gh run view` is the stub on PATH, and the bug it owes is
-    filed through the real `audit-task.py bug-add` - so a verb that renamed a
-    flag, refused `--description -` or grew a required one stops the filing
-    here rather than in production, where every rigged case (the `_ci_units`
-    ones assert only the argv) stays green."""
-    sha = heads[0] if heads else "0" * 40
-    red = {"databaseId": 777, "headSha": sha, "headBranch": "ci/p1",
-           "status": "completed", "conclusion": "failure",
-           "url": "https://example.invalid/r/777",
-           "jobs": [{"name": "lint", "conclusion": "success"},
-                    {"name": "windows", "conclusion": "failure"}]}
+    drive: each run the list names is handed to the real `full-gate.py
+    --ci-run`, whose `gh run view` is the stub on PATH. Two red runs at two
+    heads leave ONE open "CI red at the phase head" record naming the newer
+    run - where each used to file a high bug of its own - a task's status gate
+    over that plan is not red for it, and a green run at a later head closes
+    it, every run kept in the record's history."""
+    red_sha = heads[0] if heads else "0" * 40
+    newer_sha, green_sha = "ab" * 20, "cd" * 20
+
+    def run_of(run_id, sha, conclusion, jobs):
+        return {"databaseId": run_id, "headSha": sha, "headBranch": "ci/p1",
+                "status": "completed", "conclusion": conclusion,
+                "url": "https://example.invalid/r/%s" % (run_id,), "jobs": jobs}
+    runs = {
+        "777": run_of(777, red_sha, "failure", [
+            {"name": "lint", "conclusion": "success"},
+            {"name": "windows", "conclusion": "failure",
+             "steps": [{"name": "checkout", "conclusion": "success"},
+                       {"name": "sweep", "conclusion": "failure"}]}]),
+        "778": run_of(778, newer_sha, "failure", [
+            {"name": "windows", "conclusion": "failure",
+             "steps": [{"name": "sweep", "conclusion": "failure"}]},
+            {"name": "linux", "conclusion": "timed_out",
+             "steps": [{"name": "browser gates", "conclusion": "cancelled"}]}]),
+        "779": run_of(779, green_sha, "success", [])}
     ctx = _verb_ctx(root, mpath)
-
-    def listed(ctx_, argv):
-        if list(argv[:3]) == ["gh", "run", "list"]:
-            return 0, json.dumps([red]), ""
-        return 1, "", "unexpected %r" % (argv,)
+    listed = {}
     real_ci = M.ci_run
-    reads = []
 
-    def counted(ctx_, argv):
-        reads.append(tuple(argv[:3]))
-        return listed(ctx_, argv)
-    M.ci_run = counted
-    # The run left out is the commit the cadence's mark names while the phase
-    # records no conclusion for it: the mark is planted naming the red head,
-    # and the phase read before the record is handed in both times, so the
-    # second read asks full-gate.py again - whose own idempotence wv9b grades.
-    planted = M.ci_mark(ctx, PHASE, {"sha": sha, "at": 0.0, "done": []})
+    def lister(ctx_, argv):
+        if list(argv[:3]) == ["gh", "run", "list"]:
+            return 0, json.dumps([listed["row"]]), ""
+        return 1, "", "unexpected %r" % (argv,)
+    M.ci_run = lister
+
+    def settle(run_id, phase):
+        row = runs[run_id]
+        listed["row"] = row
+        M.ci_mark(ctx, PHASE, {"sha": row["headSha"], "at": 0.0, "done": []})
+        return M.ci_settle(ctx, phase, {"workflow": "ci.yml"})
+
+    def ci_now():
+        return (_mio.load_manifest(mpath)["phases"][0]).get("ci") or {}
     before = _phase_of(mpath)
     try:
-        with _gh_on_path({"777": red}):
-            first = M.ci_settle(ctx, dict(before, ci=None), {"workflow": "ci.yml"})
+        with _gh_on_path(runs):
+            # The first read is handed the phase as it stood before any red,
+            # with no ci, so the run is out whatever the cycle recorded.
+            first = settle("777", dict(before, ci=None))
+            after_first = ci_now()
+            second = settle("778", _phase_of(mpath))
+            after_second = ci_now()
             bugs = _mio.load_manifest(mpath).get("bugs") or []
-            recorded = (_mio.load_manifest(mpath)["phases"][0]).get("ci")
-            again = M.ci_settle(ctx, dict(before, ci=None), {"workflow": "ci.yml"})
-            bugs_again = _mio.load_manifest(mpath).get("bugs") or []
-            recorded_again = (_mio.load_manifest(mpath)["phases"][0]).get("ci")
-            read_before = len(reads)
-            fresh = M.ci_settle(ctx, _phase_of(mpath), {"workflow": "ci.yml"})
-            read_fresh = len(reads) - read_before
+            gate_exit, gate_out = _task_gate(root, mpath, CI_TASKS[0])
+            third = settle("779", _phase_of(mpath))
+            after_green = ci_now()
     finally:
         M.ci_run = real_ci
-    bug = bugs[0] if len(bugs) == 1 else {}
-    description = bug.get("description") or ""
-    title = "CI red on ci/p1 at %s (run 777)" % (sha[:7],)
-    check("wv9 a red run the drive's list names is read and filed by the real "
-          "full-gate.py --ci-run through the real audit-task.py bug-add: no "
-          "stop, one open high bug titled with the branch, commit and run, its "
-          "description naming run 777, the failed job and not the green one, "
-          "and the run recorded on the phase: %r"
-          % ((first, bugs, recorded, ctx["did"], ctx["log"][-1:]),),
-          first == (True, None) and bool(heads) and len(bugs) == 1
-          and bug.get("status") == "open" and bug.get("severity") == "high"
-          and bug.get("title") == title
-          and "run 777" in description and "windows" in description
-          and "lint" not in description
-          and (recorded or {}).get("runId") == "777"
-          and (recorded or {}).get("sha") == sha
-          and (recorded or {}).get("conclusion") == "failure")
-    check("wv9b the same run read again files nothing and leaves the record as "
-          "it was: %r" % ((again, len(bugs_again), recorded_again),),
-          again == (True, None) and len(bugs_again) == 1
-          and recorded_again == recorded)
-    check("wv9p the mark is planted through the drive's own writer: %r"
-          % (planted,), planted == (True, ""))
-    check("wv9c ...and read off the phase as it is now, whose ci records that "
-          "commit's conclusion, the run is no longer out: nothing is asked of "
-          "gh: %r" % ((fresh, read_fresh),),
-          fresh == (True, None) and read_fresh == 0)
+    red = after_second.get("red") or {}
+    history = [h.get("runId") for h in after_second.get("history") or []]
+    check("wv9 RED-FIRST: two red CI runs leave one open record naming the newer "
+          "run - the real full-gate.py --ci-run, read by the drive's list, "
+          "opens ONE CI-red record on the phase at the first red and updates it "
+          "at the second (its run, head and failing jobs with their failing "
+          "steps), still naming the run that opened it, both runs in its "
+          "history - and files no bug, where each red run used to file a high "
+          "bug of its own: %r"
+          % ((first, second, red, history, bugs, ctx["did"][-3:]),),
+          first == (True, None) and second == (True, None) and bool(heads)
+          and (after_first.get("red") or {}).get("runId") == "777"
+          and red.get("runId") == "778" and red.get("sha") == newer_sha
+          and red.get("openedBy") == "777" and "closedBy" not in red
+          and red.get("failing") == [{"job": "windows", "steps": ["sweep"]},
+                                     {"job": "linux",
+                                      "steps": ["browser gates"]}]
+          and M.ci_open_red({"ci": after_second}) == red
+          and history[-2:] == ["777", "778"] and bugs == [])
+    check("wv9g RED-FIRST: a task gate is not red for an open CI record - "
+          "`audit-status.py --gate --task` over the plan holding it passes, so "
+          "the tasks that fix the red can pass their own gates, where the high "
+          "bug a red run used to file failed it on open-high-bugs: %r"
+          % ((gate_exit, gate_out[-400:]),),
+          bool(red) and gate_exit == 0 and "GATE FAILED" not in gate_out)
+    closed = after_green.get("red") or {}
+    check("wv9c a green run at a later head closes it: the record stays, naming "
+          "the green run and its head, the drive reads no open record any more, "
+          "and the history holds all three runs: %r"
+          % ((third, closed, after_green.get("history")),),
+          third == (True, None) and closed.get("closedBy") == "779"
+          and closed.get("closedSha") == green_sha
+          and closed.get("openedBy") == "777"
+          and M.ci_open_red({"ci": after_green}) is None
+          and [h.get("runId") for h in after_green.get("history") or []][-3:]
+          == ["777", "778", "779"])
+    # SECOND DIRECTION: the same task gate over the same plan goes red on an
+    # open high bug a person filed, so wv9g's pass is the record not being
+    # counted, never a gate that counts nothing.
+    filed = subprocess.run(
+        [sys.executable, _loader.script_path("audit-task.py"), "bug-add",
+         "a defect a person found", os.path.abspath(mpath), "--severity",
+         "high", "--description", "found by reading the code"],
+        cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, encoding="utf-8", errors="replace")
+    held_exit, held_out = _task_gate(root, mpath, CI_TASKS[0])
+    check("wv9h ...and the same task gate fails on open-high-bugs once a person "
+          "files a high bug, so it is a gate that can go red here: %r"
+          % ((filed.returncode, held_exit, held_out[-300:]),),
+          filed.returncode == 0 and held_exit == 1
+          and "open-high-bugs" in held_out)
 
 
 # --- waves, the CI cadence and the writer path, decided on facts -----------------
@@ -26734,6 +27081,7 @@ def _wave_unit_cases(check):
         check("wz1 the driver loads", False, why)
         return
     _ci_units(check)
+    _ci_red_hold_units(check)
     _gate_tree_units(check)
     _width_units(check)
     _hooks_units(check)
@@ -26871,7 +27219,7 @@ def _ci_row(conclusion, status="completed"):
 
 
 _CI_RECORDED = "[full-gate] recorded run 777 (%s) on P1.ci%s\n"
-_CI_RED_SAID = _CI_RECORDED % ("failure", "; filed a high bug")
+_CI_RED_SAID = _CI_RECORDED % ("failure", "; CI red at the phase head is open")
 # The arguments every `full-gate.py --ci-run` the drive makes over `_unit_ctx`
 # carries: the plan, the run the list named, the phase, the project.
 _CI_VERB_RUN = ["audit-plan.json", "--ci-run", "777", "--phase", PHASE,
@@ -27009,9 +27357,156 @@ def _ci_no_dead_end_units(check, M):
               for v in stops.values()))
 
 
+def _ci_red_hold_units(check):
+    """(crh) The phase's open CI-red record holds sign-off and landing, and the
+    drive owes the run that can close it; a closed record, or no cadence,
+    holds nothing. What writes the record is `test_full_gate`'s; that no task
+    gate reads it is wv9g's."""
+    red = {"runId": "778", "sha": _HEAD_A, "conclusion": "failure",
+           "openedBy": "777", "at": "2026-12-01T00:00:00Z",
+           "failing": [{"job": "windows", "steps": ["sweep"]}]}
+    cadence = {"ci": {"cadence": {"closes": 3}}}
+
+    def held(name, head, left_out, config=cadence, record=red, what="sign-off",
+             runner=None, mark=None):
+        M, _w = _unit_driver(name)
+        if mark is not None:
+            M.ci_mark = mark
+        phase = dict(_CI_PHASE, ci={"runId": "778", "sha": _HEAD_A,
+                                    "conclusion": "failure",
+                                    "at": "2026-12-01T00:00:00Z",
+                                    "red": record})
+        M.load_phase = lambda ctx: ({"phases": [phase]}, phase)
+        M.git_head = lambda ctx: head
+        M.ci_left_out = lambda ctx, phase_: left_out
+        M.ci_dispatched = lambda ctx, phase_id: _HEAD_B
+        sent = []
+        if runner is None:
+            M.ci_dispatch = lambda ctx, phase_, cadence_: (
+                sent.append(phase_["id"]) or True)
+        else:
+            M.ci_run = runner
+        ctx = _unit_ctx(config=config)
+        return _caught(M.ci_red_stop, ctx, phase, what), sent, ctx["did"], M, phase
+
+    def text(said):
+        return said[1] if isinstance(said, tuple) and len(said) == 2 else ""
+    said, sent, _did, M, _p = held("drive_phase_crh_same", _HEAD_A, None)
+    check("crh1 RED-FIRST: an open CI-red record at the head CI graded holds "
+          "sign-off - a stop naming the run, the head, the failing job and its "
+          "step, and the run that opened it - and says a fix task is the way "
+          "on, dispatching nothing: %r" % ((said, sent),),
+          isinstance(said, tuple) and said[0] == M.E_STOPPED and sent == []
+          and "sign-off is held" in text(said) and "run 778" in text(said)
+          and "windows (step sweep)" in text(said)
+          and "red since run 777" in text(said) and "add a task" in text(said))
+    # A red the run ended on its own (timed out, never started) says nothing
+    # about the code: a fix task is no way on, and a green re-run at this same
+    # head would not close the record, so no dispatch is made there either -
+    # the stop names a commit that gives CI a new head. The failure twin is
+    # crh1, which still says "add a task".
+    for conclusion in ("timed_out", "startup_failure"):
+        said, sent, _did, _M, _p = held(
+            "drive_phase_crh_infra_" + conclusion, _HEAD_A, None,
+            record=dict(red, conclusion=conclusion))
+        check("crh1b RED-FIRST: an open CI-red record whose run ended %s, at "
+              "the head CI graded, names a commit with no change as the way "
+              "on - not a fix task - and dispatches nothing at the same "
+              "head: %r" % (conclusion, (said, sent)),
+              isinstance(said, tuple) and said[0] == _M.E_STOPPED
+              and sent == [] and "sign-off is held" in text(said)
+              and "ended %s" % (conclusion,) in text(said)
+              and "--allow-empty" in text(said)
+              and "add a task that fixes it (`/audit:task add`) - a task "
+                  "gate" not in text(said)
+              and "ci.cadence" in text(said))
+    said, sent, _did, _M, _p = held("drive_phase_crh_later", _HEAD_B, None)
+    check("crh2 ...at a later head with no run out, the drive dispatches the run "
+          "that can close it, once, and still holds: %r" % ((said, sent),),
+          sent == [PHASE] and "dispatched" in text(said)
+          and "is held" in text(said))
+    # The real `ci_dispatch`, its push refused: the stop may not say a run is
+    # dispatched, and the did-line says why it was not. The second direction,
+    # the dispatch that did go out, is crh2 (its stub returns True).
+    pushes = []
+
+    def refusing(ctx, argv):
+        pushes.append(argv[:4])
+        return 1, "", "remote: permission denied"
+    said, _sent, did, M, phase = held("drive_phase_crh_pushfail", _HEAD_B, None,
+                                      runner=refusing)
+    check("crh2b RED-FIRST: a push the remote refuses leaves the stop not "
+          "claiming a dispatch - it says no run went out and that the next "
+          "`next` dispatches again - and the did-line names the refusal; no "
+          "workflow was asked for: %r" % ((said, did, pushes),),
+          "is dispatched" not in text(said) and "is left out to read" in text(said)
+          and "no run at the head" in text(said)
+          and "dispatches again" in text(said) and "is held" in text(said)
+          and any("CI not dispatched" in d and "permission denied" in d
+                  for d in did)
+          and len(pushes) == 1 and pushes[0][3] == "push")
+    # The other way a call returns False: the push and the workflow both went
+    # out and only the ref would not write. The stop may not say no run went
+    # out - the did-line says one did - and may not say a run is dispatched
+    # either, since nothing is left out to read.
+    calls = []
+
+    def sending(ctx, argv):
+        calls.append(argv[0])
+        return 0, "", ""
+    said, _sent, did, _M, _p = held(
+        "drive_phase_crh_refwrite", _HEAD_B, None, runner=sending,
+        mark=lambda ctx, phase_id, mark_: (False, "cannot lock ref"))
+    check("crh2c RED-FIRST: a run that went out with its ref not written leaves "
+          "the stop claiming neither a dispatch nor that none went out - it says "
+          "no run is left out to read and that the next `next` dispatches "
+          "again - while the did-line says the run was dispatched and the ref "
+          "not written: %r" % ((said, did, calls),),
+          "is dispatched" not in text(said) and "went out" not in text(said)
+          and "is left out to read" in text(said)
+          and "dispatches again" in text(said) and "is held" in text(said)
+          and any("CI dispatched on" in d and "not written" in d
+                  and "cannot lock ref" in d for d in did)
+          and calls == ["git", "gh"])
+    said, sent, _did, _M, _p = held("drive_phase_crh_out", _HEAD_B,
+                                    {"sha": _HEAD_B, "branch": "ci/p1"})
+    check("crh3 ...and with a run already out it dispatches nothing more and "
+          "says the next `next` reads it: %r" % ((said, sent),),
+          sent == [] and "is out" in text(said) and "is held" in text(said))
+    closed = dict(red, closedBy="779", closedSha=_HEAD_B)
+    said, sent, _did, _M, _p = held("drive_phase_crh_closed", _HEAD_B, None,
+                                    record=closed)
+    check("crh4 SECOND DIRECTION: a record a green run closed holds nothing and "
+          "dispatches nothing: %r" % ((said, sent),), said is None and sent == [])
+    said, sent, did, _M, _p = held("drive_phase_crh_nocadence", _HEAD_B, None,
+                                   config={})
+    check("crh5 with no ci.cadence the drive makes no CI call and holds nothing "
+          "on CI, and says the open record in a did-line: %r"
+          % ((said, sent, did),),
+          said is None and sent == []
+          and any("not held" in d and "run 778" in d for d in did))
+
+    said, _s, _d, M, phase = held("drive_phase_crh_signoff", _HEAD_A, None)
+    calls = []
+    M.ci_before_signoff = lambda ctx, phase_, at_commit=False: None
+    M.signed_off = lambda phase_: False
+    M.triage = lambda *a, **k: calls.append("triage")
+    M.commit_signoff = lambda *a, **k: calls.append("commit") or ("c" * 40, None)
+    M.land = lambda *a, **k: calls.append("land") or ("landed", None)
+    ctx = _unit_ctx(config=cadence)
+    at_signoff = _caught(M.sign_off, ctx, {"phases": [phase]}, phase)
+    at_landing = _caught(M.finish_signoff, ctx, phase)
+    check("crh6 RED-FIRST: the drive's sign-off step stops on the open record "
+          "before the triage, and the landing step stops on it before the "
+          "sign-off commit and the merge: %r" % ((at_signoff, at_landing, calls),),
+          "sign-off is held" in text(at_signoff)
+          and "landing is held" in text(at_landing) and calls == [])
+
+
 def _ci_units(check):
     """What a close owes `ci.cadence`: the run left out is read and handed to
-    the one verb that records it and files a red one's bug, a run still going
+    the one verb that records it - a red one as the phase's CI-red record - a
+    run still going
     is left alone at a close and recorded as not reported just before the
     sign-off commit, and no key asks nothing."""
     cadence = {"ci": {"cadence": {"closes": 3}}}
@@ -27020,16 +27515,16 @@ def _ci_units(check):
     bugs = [(a, i) for s, a, i in verbs if s == "audit-task.py" and a[:1] == ["bug-add"]]
     fg = [(a, i) for s, a, i in verbs if s == "full-gate.py"]
     check(_ci_clause("a red run read at the next close is handed, by its id, to "
-                     "full-gate.py --ci-run - which records it on the phase and "
-                     "files its bug - and the drive files no bug of its own; the "
+                     "full-gate.py --ci-run - which records it on the phase - "
+                     "and the drive files no bug of its own; the "
                      "did-line is the verb's own summary, and no dispatch is made "
                      "below the cadence; whether the run is still out is the "
                      "phase's ci record that verb writes, read by `ci_left_out` "
                      "(cr2): %r" % ((said, calls, fg, bugs, did, state),)),
           said is None and len(calls) == 1 and calls[0][:3] == ("gh", "run", "list")
           and bugs == [] and fg == [(_CI_VERB_RUN, None)]
-          and did == ["CI aaaaaaa: recorded run 777 (failure) on P1.ci; filed a "
-                      "high bug"]
+          and did == ["CI aaaaaaa: recorded run 777 (failure) on P1.ci; CI red "
+                      "at the phase head is open"]
           and state == {"sha": _HEAD_A, "closes": 1})
 
     said, calls, verbs, did, state = _ci_close(
@@ -27106,17 +27601,20 @@ def _ci_units(check):
     gate_consts = [n.value for n in ast.walk(ast.parse(gate_source))
                    if isinstance(n, ast.Constant) and isinstance(n.value, str)]
     FG = _loader.load_script("full-gate.py", "full_gate_cib1", cache=False)
-    check("cib1 RED-FIRST: the bug a CI run owes is reached from one module - "
-          "drive-phase.py names no `bug-add` and holds no `ci_file_red`, it "
-          "hands the run to full-gate.py's `--ci-run`, and full-gate.py is "
-          "where the bug verb is spelled; the one exit the drive does not stop "
-          "on is full-gate.py's own E_UNREAD: %r"
+    check("cib1 RED-FIRST: a CI run is recorded from one module and files no "
+          "bug anywhere - drive-phase.py names no `bug-add` and holds no "
+          "`ci_file_red`, it hands the run to full-gate.py's `--ci-run`, and "
+          "full-gate.py holds no CI bug filer; the red record's key is one "
+          "spelling in both, and the one exit the drive does not stop on is "
+          "full-gate.py's own E_UNREAD: %r"
           % ((consts.count("bug-add"), hasattr(M, "ci_file_red"),
-              "--ci-run" in consts, gate_consts.count("bug-add"),
+              "--ci-run" in consts, hasattr(FG, "file_ci_bug"),
+              getattr(M, "CI_RED_KEY", None), getattr(FG, "CI_RED_KEY", None),
               getattr(M, "CI_UNREAD_EXIT", None), getattr(FG, "E_UNREAD", None)),),
           "bug-add" not in consts and not hasattr(M, "ci_file_red")
           and "--ci-run" in consts and "--ci-unreported" in consts
-          and "bug-add" in gate_consts and "--ci-run" in gate_consts
+          and not hasattr(FG, "file_ci_bug") and "--ci-run" in gate_consts
+          and getattr(M, "CI_RED_KEY", None) == getattr(FG, "CI_RED_KEY", 0)
           and getattr(M, "CI_UNREAD_EXIT", None) == getattr(FG, "E_UNREAD", 0)
           and getattr(FG, "E_UNREAD", None) not in (FG.E_OK, FG.E_FAIL,
                                                      FG.E_USAGE, 3, 4, 5))
@@ -27219,8 +27717,9 @@ def _gate_tree_units(check):
 
 def _wave_plan_rig(M, tasks, answers=None):
     """Point `M` at a plan holding `tasks` that its verbs move: `start` puts a
-    task in progress and `block` blocks it, as the verbs would. Carries and
-    tree removal are git's and answer nothing here; journal rows are kept in
+    task in progress and `block` blocks it, as the verbs would. Carries, tree
+    removal, the record commit before a cut and the records refreshed into the
+    tree it cuts are git's and answer nothing here; journal rows are kept in
     order. -> (phase, calls, rows, retired)."""
     phase = _step_phase(tasks, key="phase")
     plan_u = _step_plan(phase)
@@ -27241,6 +27740,8 @@ def _wave_plan_rig(M, tasks, answers=None):
     M.wave_row = lambda ctx, action, summary, details: rows.append(action)
     M.drop_carry = lambda ctx, task_id: None
     M.restore_carry = lambda ctx, task_, tree: None
+    M.commit_member_records = lambda ctx, task_: None
+    M.refresh_member_records = lambda ctx, task_, tree: None
     M.retire_member = lambda ctx, task_: retired.append(task_["id"])
     M.note_sessions = lambda ctx, task_, key="writer": None
     M.git_head = lambda ctx: _WAVE_NEW_BASE
@@ -32054,6 +32555,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("rw-block", "_reopened_writer_cases"),
           ("wf-block", "_writer_files_cases"),
           ("xs-block", "_writer_scope_cases"),
+          ("wsr-block", "_writer_scope_request_cases"),
           ("wl-block", "_writer_lock_cases"),
           ("wi-block", "_writer_invariant_cases"),
           ("wgd-block", "_drive_gate_cases"),
@@ -32087,6 +32589,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("wg-block", "_wave_regate_cases"),
           ("rfw-block", "_refile_widen_cases"),
           ("ab-block", "_wave_advance_cases"),
+          ("mp-block", "_member_plan_cases"),
           ("ar-block", "_recut_refused_move_cases"),
           ("ar5-block", "_recut_crash_staged_cases"),
           ("ar9-block", "_recut_precondition_staged_cases"),
@@ -33507,6 +34010,12 @@ with open("src/f1.txt", encoding="utf-8") as fh:
 if which == "base" and os.path.exists("gate-out/sleep.txt"):
     with open("gate-out/sleep.txt", encoding="utf-8") as fh:
         time.sleep(float(fh.read()))
+if which == "base" and os.path.exists("gate-out/hold.txt"):
+    with open("gate-out/hold.txt", encoding="utf-8") as fh:
+        held = fh.read().strip()
+    ceiling = time.monotonic() + 900
+    while os.path.exists(held) and time.monotonic() < ceiling:
+        time.sleep(0.1)
 with open("gate-out/%s.txt" % (which,), encoding="utf-8") as fh:
     text = fh.read()
 sys.stdout.write(text)
@@ -33516,10 +34025,13 @@ raise SystemExit(1 if "\nFAIL  " in "\n" + text else 0)
 
 def _base_measure_repo(M, prefix, base_text, task_text, sleep=None,
                        play_gate=True, seed_ms=None, tests_add=None, extra=(),
-                       work=None, phase_gated=False):
+                       work=None, phase_gated=False, hold=None):
     """A one-task writer fixture whose gate prints `task_text` over the writer's
-    work and `base_text` at HEAD - after sleeping `sleep` seconds there, when
-    given - played up to the gate run after the writer's session: `(root,
+    work and `base_text` at HEAD - after sleeping `sleep` seconds there, and
+    then for as long as the file `hold` names exists, when given (the base
+    run's tree is a copy at HEAD, so the file to remove lives outside it and
+    the gate is handed its path; the wait is capped, so a run nobody released
+    still ends) - played up to the gate run after the writer's session: `(root,
     mpath, log, line, block)` - `line` the `next` that ran that gate, `block`
     the explain of the task after it; both None when `play_gate` is False and
     the fixture stops before that `next`. `seed_ms` records one run of the
@@ -33548,6 +34060,8 @@ def _base_measure_repo(M, prefix, base_text, task_text, sleep=None,
                ("gate-out/task.txt", task_text)) + tuple(extra)
     if sleep is not None:
         planted += (("gate-out/sleep.txt", "%s" % (sleep,)),)
+    if hold is not None:
+        planted += (("gate-out/hold.txt", hold),)
     for rel, text in planted:
         path = os.path.join(root, *rel.split("/"))
         if not os.path.isdir(os.path.dirname(path)):
@@ -34843,8 +35357,13 @@ def _base_answer_cases(check):
                   _bx_walk(M, i_root, i_mpath)))
 
     if hasattr(os, "killpg"):
+        # The measuring state holds on a file this case removes, never on a
+        # clock: a walk that outlasts any fixed sleep on a slow runner would
+        # find the run finished and stage a settled base, not a measuring one.
+        hold = os.path.join(_harness.fixture_root("drive-bx-hold-"), "hold")
+        _write_lf(hold, "held by bx1\n")
         r_root, r_mpath, _rl, _rline, _rb = _base_measure_repo(
-            M, "bx-running", k02, k02, sleep=90, seed_ms=slow_ms)
+            M, "bx-running", k02, k02, seed_ms=slow_ms, hold=hold)
         r_argv = _base_run_argv(M, r_root, r_mpath)
         _signal_next(M, r_root, r_mpath)
         proc, mark = _run_base_until_measuring(M, r_root, r_argv)
@@ -34853,8 +35372,14 @@ def _base_answer_cases(check):
             first.append((r_code, r_held,
                           _waiting(r_root)))
             walks.append(("measuring", _bx_walk(M, r_root, r_mpath)))
+            # Read again once the walk is done: the state it was staged over
+            # must still be the measuring one, or the walk proved the
+            # invariant over a state it did not name.
+            still_measuring = bool(M.base_running(_base_mark(r_root, M)))
         finally:
             _kill_base(proc, mark, M, r_root)
+            if os.path.exists(hold):
+                os.remove(hold)
         walks.append(("stopped before it left a reading",
                       _bx_walk(M, r_root, r_mpath)))
         # The next call reads the stopped run as cut short and removes the
@@ -34870,6 +35395,9 @@ def _base_answer_cases(check):
     priced = sorted(set(a for d, a in owed if _bx_spends(M, d, a)))
     rows = [(s, r) for s, walk in walks for r in walk]
     wrong = [(s,) + w for s, walk in walks for w in _bx_wrong(walk)]
+    if hasattr(os, "killpg") and not still_measuring:
+        wrong.append(("measuring", "the state", "the base run was no longer "
+                      "measuring when its walk ended"))
     refused = sorted(set(r["answer"] for _s, r in rows if r["refused"]))
     check("bx1 THE INVARIANT, WALKED: each base state is first met as the drive "
           "meets it - wait-base, and no decision waiting - and then every "
@@ -35884,6 +36412,7 @@ def _base_exit_cases(check):
     else:
         _bz_wait_cases(check, M, k02, slow_ms)
     _bz_stopped_cases(check, k02)
+    _bz_block_cases(check, k02, slow_ms)
     _bz_follower_cases(check, k02, slow_ms)
     _bz_cost_cases(check)
     _bz_unread_gate_cases(check, k02, slow_ms)
@@ -36043,6 +36572,95 @@ def _bz_stopped_cases(check, k02):
           and "never measured" in block and "2 measurement" in block
           and _attempts(mpath, "P1.1") == att0 and _writer_resumes(root) == 0
           and len(_stub_runs(log)) == 1)
+
+
+def _bz_unknown_then_stale(M, prefix, k02, slow_ms):
+    """A fixture stopped on gate-red-base-unknown - its base run answered
+    nothing - whose stored red then goes stale before the answer: the work is
+    edited after the run, and the gate's recorded mean is put past the
+    foreground bound, so a gate measured again is a dispatch with no decision
+    in it. `(root, mpath, log, unknown)`, `unknown` the line that asked."""
+    real_bg, real_bounded = M.gate_in_background, M.run_verb_bounded
+
+    def _refused(ctx, script, args, *rest, **kw):
+        if "--base-of" in list(args):
+            return 2, "", "the base run answered nothing", None
+        return real_bounded(ctx, script, args, *rest, **kw)
+
+    # Inline until the decision is asked, so the fixture reaches it in one call.
+    M.gate_in_background = lambda ctx, names, joins=None: (False, None)
+    M.run_verb_bounded = _refused
+    try:
+        root, mpath, log, unknown, _b = _base_measure_repo(M, prefix, k02, k02)
+    finally:
+        M.gate_in_background = real_bg
+    gate = '"%s" gate_k02.py' % (sys.executable.replace("\\", "/"),)
+    _seed_gate_ms(root, mpath, [gate], slow_ms)
+    _write_lf(os.path.join(root, "src", "f1.txt"), "edited after the red\n")
+    return root, mpath, log, unknown
+
+
+def _bz_block_cases(check, k02, slow_ms):
+    """bzb: an answer of `block` to gate-red-base-unknown is applied as given
+    even when the red it was asked over no longer stands - the task blocked,
+    no gate dispatched - while an answer that needs the decision computed
+    again is said not to be applied, on the line the step prints."""
+    M, why = _load("drive_phase_bz_block", real_gate_choice=True)
+    if M is None:
+        check("bzb1 the driver loads", False, why)
+        return
+    root, mpath, log, unknown = _bz_unknown_then_stale(M, "bzb-block", k02,
+                                                       slow_ms)
+    att0 = _attempts(mpath, "P1.1")
+    code, line = _signal_raw(M, root, mpath, "--answer", "block", "--reason",
+                             "the owner stops it here")
+    status = tasks_of(mpath).get("P1.1", {}).get("status")
+    # Red before the fix: `dispatch P1.1 ... run-test-gate.py --task P1.1
+    # --record`, the task in_progress, the block printed as not applied.
+    check("bzb1 THE ANSWER IS THE HUMAN'S: block answered to gate-red-base-"
+          "unknown, after the red it was asked over went stale (the work edited "
+          "since, the gate past the foreground bound), blocks the task and "
+          "dispatches no gate - nothing says it was not applied, no attempt "
+          "spent, no writer round sent: %r"
+          % ((unknown, code, line, status, _attempts(mpath, "P1.1"), att0),),
+          "gate-red-base-unknown" in (unknown or "") and code == 0
+          and status == "blocked" and "blocked P1.1" in line
+          and "run-test-gate.py" not in line and " dispatch " not in line
+          and "not applied" not in line
+          and _attempts(mpath, "P1.1") == att0 and _writer_resumes(root) == 0
+          and len(_stub_runs(log)) == 1)
+
+    # SECOND DIRECTION: the early meeting is block's alone. A rerun at the same
+    # point is not applied - the gate goes to the background as the stale red
+    # asks - and the printed line says so, naming the answer.
+    root2, mpath2, _log2, _u2 = _bz_unknown_then_stale(M, "bzb-rerun", k02,
+                                                       slow_ms)
+    code2, line2 = _signal_raw(M, root2, mpath2, "--answer", "rerun")
+    status2 = tasks_of(mpath2).get("P1.1", {}).get("status")
+    check("bzb2 THE TWIN: rerun answered at the same stale red is not met "
+          "early - the task stays in_progress, its gate dispatched - and the "
+          "line the step prints names the answer as not applied: %r"
+          % ((code2, line2, status2),),
+          code2 == 0 and status2 == "in_progress"
+          and " dispatch P1.1" in line2 and line2.count("run-test-gate.py") == 1
+          and line2.count("--answer rerun not applied") == 1)
+
+    # The line itself: a not-applied clause is carried whole however much
+    # else the did-line holds, never folded into `+N` with the rest.
+    unmet = ("--answer block not applied: the gate-red-base-unknown on P1.1 "
+             "it was given to no longer comes out")
+    filler = ["note %d %s" % (n, "x" * 60) for n in range(6)]
+    ctx = dict(_corpus_ctx(os.path.join("proj", "plan.json")), did=[])
+    wide = M.signal_line(ctx, "dispatch", "P1.1", filler + [unmet],
+                         "b" * 200, "next P1 --explain P1.1")
+    # The twin is the same length, so only the kind of clause tells them apart.
+    plain = "note " + "y" * (len(unmet) - len("note "))
+    kept = M.signal_line(ctx, "dispatch", "P1.1", filler + [plain],
+                         "b" * 200, "next P1 --explain P1.1")
+    check("bzb3 a not-applied clause behind clauses that overflow the line is "
+          "still on it, once, while an ordinary clause of its length in its "
+          "place is folded into +N: %r" % ((wide, kept),),
+          wide.count(unmet) == 1 and plain not in kept and "; +" in kept)
 
 
 # The recipe of the follower a red's second run owes: it writes a file of its

@@ -19337,6 +19337,303 @@ def _unattended_mark_cases(check):
         _harness.remove_tree(seen)
 
 
+def _beside_budget_cases(check):
+    """`bsb`: a gate whose red-first stage runs BESIDE its step starts two
+    sweeps at once in one process, and each used to take every core - a
+    stage over a suite green alone in under three minutes ran out its bound
+    round after round. Both are top-level sweeps, so both draw from the
+    machine's one pool (`sweep-selftests.join_machine`, the path the sweep's
+    `main` takes) and between them never run more than its budget. Each step
+    here is a sweep of six one-second files on a budget of four; every file
+    writes the set of files live as it started."""
+    sweep_mod = _loader.load(os.path.join(_output.REPO_ROOT, "tools",
+                                          "sweep-selftests.py"))
+    prefix = getattr(M, "RED_FIRST_PREFIX", "red-first/")
+    if sweep_mod.fcntl is None:
+        _pool, said = sweep_mod.join_machine(
+            False, 4, {sweep_mod.SLOTS_DIR_VAR: tempfile.gettempdir()})
+        check("bsb0 without fcntl the gate's sweeps cannot share a pool, and "
+              "each says it takes its own workers rather than sharing nothing "
+              "silently: %r" % (said,),
+              _pool is None and said.count("not shared") == 1
+              and "fcntl" in said)
+        return
+    box = _harness.fixture_root("rtg-beside-budget-")
+    project = _mini_repo("rtg-beside-budget-repo-")
+
+    def gate_pair(name, slots):
+        """The gate run with the stage beside its step, each a sweep whose
+        pool comes from `join_machine` under `SLOTS_DIR_VAR=slots`. Returns
+        the run's status, every live set a file saw, and what each sweep
+        printed."""
+        root = os.path.join(box, name)
+        live, seen = os.path.join(root, "live"), os.path.join(root, "seen")
+        for sub in ("tests", "live", "seen"):
+            os.makedirs(os.path.join(root, sub))
+        commands = {}
+        for tag in ("A", "B"):
+            paths = []
+            for n in range(6):
+                rel = "tests/%s%d" % (tag.lower(), n)
+                with open(os.path.join(root, rel), "w") as fh:
+                    fh.write("import os, time\n"
+                             "me = '%s-%%d' %% os.getpid()\n"
+                             "open(os.path.join(%r, me), 'w').close()\n"
+                             "here = ' '.join(sorted(os.listdir(%r)))\n"
+                             "open(os.path.join(%r, me), 'w').write(here)\n"
+                             "time.sleep(1.0)\n"
+                             "os.remove(os.path.join(%r, me))\n"
+                             "print('1/1 cases passed')\n"
+                             % (tag, live, live, seen, live))
+                paths.append(rel)
+            driver = os.path.join(root, "drive" + tag)
+            out = os.path.join(root, "said" + tag)
+            # CI IS DROPPED: on a runner the sweep takes no pool at all, and
+            # this is the developer machine several drives share.
+            with open(driver, "w") as fh:
+                fh.write("import importlib.util, json, os, sys\n"
+                         "spec = importlib.util.spec_from_file_location("
+                         "'sweep_under_test', %r)\n"
+                         "m = importlib.util.module_from_spec(spec)\n"
+                         "spec.loader.exec_module(m)\n"
+                         "env = dict(os.environ)\n"
+                         "env.pop('CI', None)\n"
+                         "env[m.SLOTS_DIR_VAR] = %r\n"
+                         "pool, said = m.join_machine(False, 4, env)\n"
+                         "rows = m.sweep(%r, jobs=4, repo=%r, timeout=60, "
+                         "pool=pool)\n"
+                         "with open(%r, 'w') as fh:\n"
+                         "    fh.write(said + json.dumps([r['ok'] for r in "
+                         "rows]))\n"
+                         "sys.exit(0 if all(r['ok'] for r in rows) else 1)\n"
+                         % (sweep_mod.__file__, slots, paths, root, out))
+            commands[tag] = "%s %s" % (shlex.quote(sys.executable),
+                                       shlex.quote(driver))
+        answer = M.run_gate(project, [("unit", commands["B"])],
+                            red_first=[(prefix + "unit", commands["A"])],
+                            red_first_alongside=True,
+                            say=lambda *a, **k: None)
+        views = []
+        for entry in sorted(os.listdir(seen)):
+            with open(os.path.join(seen, entry)) as fh:
+                views.append(fh.read().split())
+        said = []
+        for tag in ("A", "B"):
+            path = os.path.join(root, "said" + tag)
+            if os.path.exists(path):
+                with open(path) as fh:
+                    said.append(fh.read())
+        return answer.get("status"), views, said
+
+    def peak(views):
+        return max([len(v) for v in views] or [0])
+
+    def mixed(views):
+        return len([v for v in views if set(x[0] for x in v) == set("AB")])
+    try:
+        # THE SECOND DIRECTION FIRST: with the pool off the same pair goes
+        # past the budget, or bsb2 could pass on a fixture that never
+        # oversubscribes.
+        status, alone, alone_said = gate_pair("alone", sweep_mod.SLOTS_OFF)
+        check("bsb1 with no machine pool the stage and the step each take a "
+              "budget of four, and together run more than four files at "
+              "once - what the gate's beside stage did to every core: status "
+              "%r, peak %d over %d starts, %r"
+              % (status, peak(alone), len(alone), alone_said),
+              status == "passed" and peak(alone) > 4 and len(alone) == 12
+              and len(alone_said) == 2)
+        slots = os.path.join(box, "slots")
+        status, both, both_said = gate_pair("shared", slots)
+        shared_line = ("machine budget: 4 slots shared with every other sweep "
+                       "on this machine through %s" % (slots,))
+        check("bsb2 the red-first stage and the gate's step, run together, "
+              "each draw from the machine's one pool: each got part of it - "
+              "some file of each ran beside a file of the other - and "
+              "between them never more than four at once: status %r, peak "
+              "%d, %d starts beside the other's, of %d; %r"
+              % (status, peak(both), mixed(both), len(both), both_said),
+              status == "passed" and peak(both) <= 4 and mixed(both) >= 1
+              and len(both) == 12 and len(both_said) == 2
+              and all(s.count(shared_line) == 1 for s in both_said))
+    finally:
+        _harness.remove_tree(project)
+        _harness.remove_tree(box)
+
+
+def _landed_cases(check):
+    """`--landed TASK`: the suites the task's COMMIT reaches, run in a clean
+    tree with nothing deferred, recorded as a base run.
+
+    The commit adds the task's own suite and sets `pkg/core.py` to a value
+    `tests/test_core.py` refuses, so a run that reaches that second suite is
+    RED and one that leaves it out is green: the verdict tells them apart.
+    """
+    root = _harness.fixture_root("run-test-gate-landed-")
+    for sub in (("docs", "audit", "phases"), (".claude",), ("tools",),
+                ("tests",), ("pkg",)):
+        os.makedirs(os.path.join(root, *sub))
+    mpath = os.path.join(root, "docs", "audit", "audit-plan.json")
+    shard = os.path.join(root, "docs", "audit", "phases", "P1.json")
+    sweep = "python3 tools/sweep.py"
+    own = sweep + " tests/test_own.py"
+    reach = "import os, sys\nsys.path.insert(0, os.getcwd())\n"
+
+    def put(rel, body):
+        with open(os.path.join(root, rel), "w") as fh:
+            fh.write(body)
+
+    def commit(message):
+        for arg in (["add", "--", "."],
+                    ["-c", "user.email=fixture@example.com",
+                     "-c", "user.name=Fixture", "-c", "commit.gpgsign=false",
+                     "commit", "-qm", message]):
+            _harness.git(root, *arg, prefix=_PLAIN_GIT)
+        return _harness.git(root, "rev-parse", "HEAD",
+                            prefix=_PLAIN_GIT).strip()
+
+    try:
+        put(".claude/audit.config.json",
+            json.dumps({"manifestPath": "docs/audit/audit-plan.json"}))
+        put("docs/audit/audit-plan.json", json.dumps({
+            "meta": {"version": 3,
+                     "buildCommands": {"selftests": sweep},
+                     "phaseGate": {"derived": {
+                         "spelling": sweep + " {paths}",
+                         "listing": {"related": "printf '%s\\n' "
+                                                "tests/test_own.py # {paths}"},
+                         "verifiedOn": {"command": "echo v1",
+                                        "answer": "v1"}}}},
+            "phases": [{"id": "P1", "title": "one",
+                        "shard": "phases/P1.json"}]}))
+        tdd = {"mode": "tdd", "add": ["tests/test_own.py: the task's case"],
+               "gate": [own]}
+        tasks = [{"id": tid, "title": tid, "status": "in_progress",
+                  "files": ["pkg/core.py", "tests/test_own.py"],
+                  "tests": dict(tdd)} for tid in ("P1.1", "P1.2", "P1.3")]
+        phase = {"id": "P1", "title": "one", "status": "in_progress",
+                 "testGate": ["selftests"], "tasks": tasks}
+        put("docs/audit/phases/P1.json", json.dumps(phase))
+        put("tools/sweep.py",
+            "import glob, subprocess, sys\n"
+            "paths = sys.argv[1:] or sorted(glob.glob('tests/test_*.py'))\n"
+            "bad = [p for p in paths\n"
+            "       if subprocess.call([sys.executable, p]) != 0]\n"
+            "sys.exit(1 if bad else 0)\n")
+        put("pkg/__init__.py", "")
+        put("pkg/core.py", "X = 1\n")
+        put("tests/test_core.py",
+            reach + "import pkg.core\nassert pkg.core.X != 3\n")
+        _harness.git(None, "init", "-q", root, prefix=_PLAIN_GIT)
+        commit("fixture")
+
+        def run(*extra):
+            lines = []
+            code = M.main([mpath, "P1", "--project-dir", root, "--record"]
+                          + list(extra), out=lines.append)
+            return code, lines
+
+        def rows():
+            return _ev_io.read_rows(root, manifest_path=mpath)["rows"]
+
+        # The task's own run, over its uncommitted work: green, the second
+        # suite left to the phase gate.
+        put("pkg/core.py", "X = 3\n")
+        put("tests/test_own.py", "pass\n")
+        code, _lines = run("--task", "P1.1")
+        task_row = [r for r in rows() if r.get("taskId") == "P1.1"][-1]
+        deferred = json.dumps(task_row.get(_ev_io.DEFERRED_KEY))
+        check("ldd0 THE FIXTURE'S OTHER HALF: a task run defers the suite the "
+              "change breaks and is green: code=%r deferred=%r"
+              % (code, deferred),
+              code == M.E_OK and "tests/test_core.py" in deferred)
+        landed = commit("work")
+        tasks[0].update(status="done", commit=landed)
+        tasks[2].update(status="done", commit="0" * 40)
+        with open(shard) as fh:
+            held = json.load(fh)
+        for index, task in enumerate(tasks):
+            held["tasks"][index].update(
+                (k, task[k]) for k in ("status", "commit") if k in task)
+        put("docs/audit/phases/P1.json", json.dumps(held))
+        commit("closed")
+
+        code, lines = run("--landed", "P1.2")
+        check("ldd3 NO RECORDED COMMIT IS REFUSED BY NAME, never an empty "
+              "selection read as green, and no row: code=%r %r"
+              % (code, lines),
+              code == M.E_ASK and any("P1.2" in ln and "no commit" in ln
+                                      for ln in lines)
+              and not [r for r in rows()
+                       if r.get("scope") == _ev_io.BASE_SCOPE])
+        code, lines = run("--landed", "P1.1")
+        check("ldd4 A TREE NOT AT THE COMMIT IS REFUSED, and nothing runs: "
+              "code=%r %r" % (code, lines),
+              code == M.E_ASK and any("not at the commit" in ln
+                                      for ln in lines))
+
+        tree = os.path.join(_harness.fixture_root("run-test-gate-landed-wt-"),
+                            "tree")
+        try:
+            _harness.git(root, "worktree", "add", "-q", "--detach", tree,
+                         landed, prefix=_PLAIN_GIT)
+            with open(shard, "rb") as fh:
+                before = fh.read()
+            code, lines = run("--landed", "P1.1", "--tree", tree)
+            with open(shard, "rb") as fh:
+                after = fh.read()
+        finally:
+            _harness.remove_tree(os.path.dirname(tree))
+        found = _ev_io.base_run(rows(), landed, ["P1.1"]) or {}
+        ran = " ".join(str(s.get("command")) for s in found.get("steps") or [])
+        check("ldd1 THE COMMIT'S REACH RUNS WITH NOTHING DEFERRED: the second "
+              "suite runs and is red, and the row defers nothing: code=%r "
+              "ran=%r %r" % (code, ran, lines),
+              code == M.E_FAIL and "tests/test_core.py" in ran
+              and "tests/test_own.py" in ran
+              and not found.get(_ev_io.DEFERRED_KEY)
+              and not [ln for ln in lines if "deferred" in ln])
+        check("ldd2 THE ROW IS THE BASE RUN OF THAT COMMIT, EVEN FOR THE TASK "
+              "ITSELF, and the task's own record is byte-identical: %r"
+              % (found,),
+              found.get("scope") == _ev_io.BASE_SCOPE
+              and not found.get("taskId")
+              and _ev_io.same_head(
+                  (found.get("testedState") or {}).get("head"), landed)
+              and before == after
+              and [r for r in rows() if r.get("taskId") == "P1.1"]
+              == [task_row])
+        code, lines = run("--landed", "P1.3")
+        check("ldd5 A COMMIT GIT DOES NOT HOLD IS REFUSED: code=%r %r"
+              % (code, lines), code == M.E_ASK)
+        # A commit that changes no path selects nothing, which is not green.
+        _harness.git(root, "-c", "user.email=fixture@example.com",
+                     "-c", "user.name=Fixture", "-c", "commit.gpgsign=false",
+                     "commit", "-qm", "empty", "--allow-empty",
+                     prefix=_PLAIN_GIT)
+        held["tasks"][1].update(status="done", commit=_harness.git(
+            root, "rev-parse", "HEAD", prefix=_PLAIN_GIT).strip())
+        put("docs/audit/phases/P1.json", json.dumps(held))
+        count = len(rows())
+        empty = held["tasks"][1]["commit"]
+        tree = os.path.join(_harness.fixture_root("run-test-gate-landed-no-"),
+                            "tree")
+        try:
+            _harness.git(root, "worktree", "add", "-q", "--detach", tree,
+                         empty, prefix=_PLAIN_GIT)
+            code, lines = run("--landed", "P1.2", "--tree", tree)
+        finally:
+            _harness.remove_tree(os.path.dirname(tree))
+        check("ldd6 AN EMPTY SELECTION IS NEVER GREEN AND RECORDS NOTHING: "
+              "code=%r %r" % (code, lines),
+              code == M.E_FAIL and any("NO CHECK RAN" in ln for ln in lines)
+              and len(rows()) == count)
+        code, lines = run("--landed", "P1.1", "--task", "P1.1")
+        check("ldd7 --landed WITH --task IS REFUSED: code=%r %r"
+              % (code, lines), code == M.E_ASK)
+    finally:
+        _harness.remove_tree(root)
+
+
 STAGES = (("swc-block", "_sweep_cases_cases"),
           ("stt-block", "_step_time_cases"),
           ("pgt-block", "_pre_gate_cases"),
@@ -19416,7 +19713,9 @@ STAGES = (("swc-block", "_sweep_cases_cases"),
           ("hrp-block", "_hand_run_project_cases"),
           ("sm-block", "_selection_miss_cases"),
           ("sc-block", "_selection_code_cases"),
-          ("um-block", "_unattended_mark_cases"))
+          ("um-block", "_unattended_mark_cases"),
+          ("bsb-block", "_beside_budget_cases"),
+          ("ldd-block", "_landed_cases"))
 
 
 if __name__ == "__main__":

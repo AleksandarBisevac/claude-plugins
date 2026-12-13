@@ -6,13 +6,12 @@ allowed-tools: Read, Edit, Bash, Glob, Grep, AskUserQuestion
 
 # /audit:task — add, promote, close, reopen, move, block, note on or cancel a task
 
-Every verb is one call to the writer, which takes the index lock, revalidates, rolls back on a
-finding and journals the write itself - so nothing here is a hand edit and no lock is held by
-hand. `T` below is `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/manifest/audit-task.py"`. An unknown or
+Every verb is one call to the writer, which locks the index, revalidates, rolls back on a
+finding and journals the write itself - nothing here is a hand edit or a hand-held lock. `T` below is `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/manifest/audit-task.py"`. An unknown or
 empty verb: print the hint and stop.
 
-**The flags are the interface; the dialogue is the fallback.** Pass what the caller already
-decided as flags, and ask only for what is missing. A flag another verb reads exits 2 naming that
+**The flags are the interface; the dialogue is the fallback.** Pass what the caller
+decided as flags; ask only for what is missing. A flag another verb reads exits 2 naming that
 verb (`scope --outcome` is refused); relay it rather than retrying.
 
 **The operator's words go in VERBATIM**: a `--reason` is theirs, unparaphrased, and reaches the
@@ -27,25 +26,26 @@ abandoned - ask the human (AskUserQuestion), then re-run with `--takeover`.
 
 ## Subcommand: `add "<title>" [--phase <id>]`
 
-1. **Phase.** Pass `--phase` when given. Without it the writer takes the one running phase, or
+1. **Phase.** Without `--phase` the writer takes the one running phase, or
    exits 2 naming the choices: ask which (AskUserQuestion), or offer `/audit:phase add` for a new
    one - on a phase branch, `/audit:phase add ... --park`. A parked proposal already covering the
    work → offer `/audit:propose materialize <PROP-id>` first.
 2. **Gather the answers (ask only for what's missing):** `--description` (the brief - on stdin
    with `--description -` and a quoted heredoc whenever it holds backticks or code punctuation,
    since a shell eats a backticked span and the writer refuses the hole it leaves); `--files`;
-   `--outputs` for files the task produces; `--tests-mode tdd|regression|gate-only`;
-   `--tests-add "<path>: <what it asserts>"` - the leading path is what reaches `files` and
-   `fileIndex`; `--gate` only to override the derived gate,
+   `--outputs` for files it produces; `--tests-mode tdd|regression|gate-only`;
+   `--tests-add "<path>: <what it asserts>"` - the leading path reaches `files` and `fileIndex`;
+   a tdd task (typed, or derived from the title) must name one, else `add` exits 2 and writes
+   nothing (`--fixes` tasks are exempt); `--gate` only to override the derived gate,
    `--gate-clear` for none (refused on tdd/regression; see verbs-in-full);
-   `--failing-from <runId>` for a fix task after a red sign-off run; `--risk`; `--model`
-   (`sonnet` is the floor for fix work, never `haiku`); `--blocked-by` / `--depends-on`.
+   `--failing-from <runId>` for a fix task after a red sign-off; `--risk`; `--model`
+   (`sonnet` is the floor for fix work); `--blocked-by` / `--depends-on`.
    **Skills** come from one source:
    ```bash
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/status/audit-status.py" --json --discovery --section discovery
    ```
    Offer the area defaults, names that output carries (never invented ones), and `null` (none
-   applies; it stops the area fallback); then `--skills a,b`, `--skills null`, or omit the flag.
+   applies; stops the area fallback); then `--skills a,b`, `--skills null` or omit it.
 3. **Run it**, the brief on stdin:
    ```bash
    T add "<title>" --phase <id> --description - --files a,b --tests-mode regression <<'BRIEF'
@@ -54,9 +54,8 @@ abandoned - ask the human (AskUserQuestion), then re-run with `--takeover`.
    ```
    `--dry-run` validates and writes nothing. `--fixes <findingId>` adds a fix task for review
    findings - the drive's triage does that itself. `--bug <bugId>` makes it the fix task for a
-   bug and writes both halves of the link in the one write - the task's `bugId` in its shard,
-   the bug's `taskId` and `status: in_progress` in the index; a bug another live task is
-   already fixing is refused by name (`/audit:bug fix` is the usual door).
+   bug and writes both halves of the link in one write (the task's `bugId`; the bug's
+   `taskId` and `in_progress`); a bug another live task is already fixing is refused by name (`/audit:bug fix` is the usual door).
 
 ## Subcommand: `start <taskId>`
 

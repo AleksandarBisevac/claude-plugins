@@ -1332,6 +1332,12 @@
       "title": "Usage and report views say what they measure: headers stick under the bars actually above them, unattributed spend stops setting the phase scale, and per-person figures reach every clone through the journal",
       "status": "done",
       "shard": "phases/P211.json"
+    },
+    {
+      "id": "P210",
+      "title": "A landed commit can be checked against every suite it reaches, the start check sees parse-time readers, and manifest verbs refuse or carry what they used to leave behind",
+      "status": "in_progress",
+      "shard": "phases/P210.json"
     }
   ],
   "fileIndex": {
@@ -1373,7 +1379,8 @@
     ],
     ".claude/settings.json": [
       "P37.2",
-      "P43.1"
+      "P43.1",
+      "P210.5-meb"
     ],
     ".claude/skills/before-you-claim/SKILL.md": [
       "P37.1"
@@ -1764,7 +1771,9 @@
       "P176.2-ihj",
       "P199.2",
       "P199.12",
-      "P201.12-zs2"
+      "P201.12-zs2",
+      "P210.11-meb",
+      "P210.13-meb"
     ],
     "COMPATIBILITY.md": [
       "P18.8",
@@ -1876,7 +1885,8 @@
       "P200.3",
       "P201.8-zs2",
       "P201.13-zs2",
-      "P209.6-9dw"
+      "P209.6-9dw",
+      "P210.5-meb"
     ],
     "CONTRIBUTING.md": [
       "P2.2",
@@ -1986,7 +1996,8 @@
       "P195.18-fj9",
       "P199.12",
       "P201.12-zs2",
-      "P209.15-9dw"
+      "P209.15-9dw",
+      "P210.13-meb"
     ],
     "PLUGIN-BUILD-GUIDE.md": [
       "P2.4",
@@ -2686,7 +2697,24 @@
       "P209.22-eiv",
       "P211.3",
       "P211.4",
-      "P211.7"
+      "P211.7",
+      "P210.1",
+      "P210.2",
+      "P210.3",
+      "P210.4",
+      "P210.8-meb",
+      "P210.6-meb",
+      "P210.14-meb",
+      "P210.13-meb",
+      "P210.16-meb",
+      "P210.21-meb",
+      "P210.18-meb",
+      "P210.19-meb",
+      "P210.23-meb",
+      "P210.26-meb",
+      "P210.27-meb",
+      "P210.28-meb",
+      "P210.30-meb"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -2808,7 +2836,8 @@
       "P199.21-qq3",
       "P199.3",
       "P199.32-qq3",
-      "P199.34-qq3"
+      "P199.34-qq3",
+      "P210.5-meb"
     ],
     "docs/audit/audit-plan.json": [
       "P2.7",
@@ -3302,6 +3331,8 @@
       "P199.34-qq3",
       "P200.3",
       "P201.10-zs2",
+      "P210.28-meb",
+      "P210.29-meb",
       "P211.3",
       "P211.7",
       "P211.8",
@@ -3731,7 +3762,9 @@
       "P195.11-fj9",
       "P195.16-fj9",
       "P195.19-fj9",
-      "P199.11"
+      "P199.11",
+      "P210.28-meb",
+      "P210.29-meb"
     ],
     "plugins/audit/commands/sync.md": [
       "P3.1",
@@ -3813,7 +3846,8 @@
       "P197.3",
       "P197.35-m4f",
       "P199.33-qq3",
-      "P199.34-qq3"
+      "P199.34-qq3",
+      "P210.4"
     ],
     "plugins/audit/commands/usage.md": [
       "P26.2",
@@ -4182,7 +4216,8 @@
       "P125.39-0h5",
       "P125.42-0h5",
       "P159.2",
-      "P159.4-pue"
+      "P159.4-pue",
+      "P210.5-meb"
     ],
     "plugins/audit/hooks/journal-writes.py": [
       "P15.4",
@@ -4437,7 +4472,8 @@
       "P208.2",
       "P208.6-z1w",
       "P208.7-z1w",
-      "P208.9-z1w"
+      "P208.9-z1w",
+      "P210.16-meb"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -4659,7 +4695,8 @@
       "P201.17-zs2",
       "P202.1",
       "P202.4-4cu",
-      "P202.5-4cu"
+      "P202.5-4cu",
+      "P210.1"
     ],
     "plugins/audit/schema/audit-config.schema.json": [
       "P41.1",
@@ -5265,7 +5302,8 @@
       "P195.10-fj9",
       "P195.18-fj9",
       "P197.2",
-      "P197.35-m4f"
+      "P197.35-m4f",
+      "P210.23-meb"
     ],
     "plugins/audit/scripts/git/manage-worktrees.py": [
       "P18.4",
@@ -5480,7 +5518,9 @@
       "P169.43-6l3",
       "P197.2",
       "P197.35-m4f",
-      "P209.13-9dw"
+      "P209.13-9dw",
+      "P210.3",
+      "P210.8-meb"
     ],
     "plugins/audit/scripts/governance/_journal_io.py": [
       "P29.3",
@@ -5649,7 +5689,9 @@
       "P175.1",
       "P195.3",
       "P195.13-fj9",
-      "P195.15-fj9"
+      "P195.15-fj9",
+      "P210.3",
+      "P210.8-meb"
     ],
     "plugins/audit/scripts/governance/_tree_stamp.py": [
       "P43.4",
@@ -5841,7 +5883,9 @@
       "P197.35-m4f",
       "P199.24-qq3",
       "P199.25-qq3",
-      "P208.11-z1w"
+      "P208.11-z1w",
+      "P210.3",
+      "P210.8-meb"
     ],
     "plugins/audit/scripts/governance/record-risk-confirmation.py": [
       "P42.6",
@@ -6015,7 +6059,10 @@
       "P207.3",
       "P207.4",
       "P207.5",
-      "P207.12-wcw"
+      "P207.12-wcw",
+      "P210.1",
+      "P210.13-meb",
+      "P210.21-meb"
     ],
     "plugins/audit/scripts/governance/stamp-verification.py": [
       "P43.4",
@@ -6298,7 +6345,8 @@
       "P195.3",
       "P195.13-fj9",
       "P199.11",
-      "P209.6-9dw"
+      "P209.6-9dw",
+      "P210.24-meb"
     ],
     "plugins/audit/scripts/manifest/_manifest_phases.py": [
       "P22.4",
@@ -6753,7 +6801,12 @@
       "P199.9",
       "P199.33-qq3",
       "P199.34-qq3",
-      "P200.2"
+      "P200.2",
+      "P210.3",
+      "P210.4",
+      "P210.8-meb",
+      "P210.18-meb",
+      "P210.28-meb"
     ],
     "plugins/audit/scripts/manifest/merge-manifest.py": [
       "P60.2",
@@ -7388,7 +7441,8 @@
       "P131.2",
       "P155.1",
       "P169.32-6l3",
-      "P209.11-9dw"
+      "P209.11-9dw",
+      "P210.6-meb"
     ],
     "plugins/audit/scripts/status/_doctor_trail.py": [
       "P36.9",
@@ -7497,7 +7551,8 @@
       "P175.2",
       "P195.11-fj9",
       "P195.16-fj9",
-      "P199.11"
+      "P199.11",
+      "P210.28-meb"
     ],
     "plugins/audit/scripts/status/audit-doctor.py": [
       "P10.3",
@@ -10323,6 +10378,7 @@
       "P195.9-fj9",
       "P195.16-fj9",
       "P195.18-fj9",
+      "P210.5-meb",
       "P211.11-nnq"
     ],
     "tools/harvest-worktree.py": [
@@ -10486,7 +10542,8 @@
       "P200.7",
       "P201.2",
       "P201.6-zs2",
-      "P209.18-9dw"
+      "P209.18-9dw",
+      "P210.5-meb"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -10582,7 +10639,10 @@
       "P199.2",
       "P199.12",
       "P207.5",
-      "P209.21-eiv"
+      "P209.21-eiv",
+      "P210.13-meb",
+      "P210.25-meb",
+      "P210.31-meb"
     ],
     "tools/ui-tests/evidence-badge.test.mjs": [
       "P32.7",
@@ -10798,7 +10858,9 @@
       "P169.41-6l3",
       "P195.11-fj9",
       "P195.16-fj9",
-      "P199.7"
+      "P199.7",
+      "P210.19-meb",
+      "P210.30-meb"
     ],
     "plugins/audit/tests/test_full_gate.py": [
       "P80.10",
@@ -10837,7 +10899,9 @@
       "P169.16-6l3",
       "P169.19-6l3",
       "P169.27-6l3",
-      "P169.28-6l3"
+      "P169.28-6l3",
+      "P210.23-meb",
+      "P210.19-meb"
     ],
     ".claude/hooks/arm-release-bypass.py": [
       "P80.11",
@@ -10945,7 +11009,8 @@
       "P128.39",
       "P130.8",
       "P131.1",
-      "P131.2"
+      "P131.2",
+      "P210.6-meb"
     ],
     "plugins/audit/tests/test__claude_home.py": [
       "P77.2",
@@ -12024,7 +12089,8 @@
       "P168.18-icj",
       "P168.19-icj",
       "P169.37-6l3",
-      "P209.21-eiv"
+      "P209.21-eiv",
+      "P210.21-meb"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -12952,7 +13018,15 @@
       "P208.7-z1w",
       "P208.8-z1w",
       "P208.10-z1w",
-      "P208.11-z1w"
+      "P208.11-z1w",
+      "P210.14-meb",
+      "P210.16-meb",
+      "P210.19-meb",
+      "P210.20-meb",
+      "P210.22-meb",
+      "P210.26-meb",
+      "P210.27-meb",
+      "P210.32-meb"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -13792,7 +13866,9 @@
       "P169.6",
       "P195.16-fj9",
       "P195.19-fj9",
-      "P199.20-qq3"
+      "P199.20-qq3",
+      "P210.28-meb",
+      "P210.29-meb"
     ],
     "plugins/audit/tests/test__usage_routing.py": [
       "P125.2",
@@ -14078,7 +14154,8 @@
       "P208.10-z1w",
       "P209.3-9dw",
       "P209.6-9dw",
-      "P209.8-9dw"
+      "P209.8-9dw",
+      "P210.20-meb"
     ],
     "tools/lints/_refs.py": [
       "P130.8",
@@ -14355,7 +14432,8 @@
       "P191.2-l8h",
       "P199.12",
       "P207.3",
-      "P209.21-eiv"
+      "P209.21-eiv",
+      "P210.21-meb"
     ],
     "tests/test__areas.py": [
       "P131.1",
@@ -14374,7 +14452,10 @@
     ],
     "tests/test__claude_home.py": [
       "P131.1",
-      "P109.2"
+      "P109.2",
+      "P210.6-meb",
+      "P210.9-meb",
+      "P210.10-meb"
     ],
     "tests/test__cli_fmt.py": [
       "P131.1"
@@ -14438,7 +14519,8 @@
       "P209.22-eiv",
       "P209.10-9dw",
       "P209.24-eiv",
-      "P211.7"
+      "P211.7",
+      "P210.18-meb"
     ],
     "tests/test__config_rules.py": [
       "P131.1",
@@ -14539,7 +14621,8 @@
       "P203.8-u1a",
       "P205.7-ex3",
       "P208.10-z1w",
-      "P209.3-9dw"
+      "P209.3-9dw",
+      "P210.20-meb"
     ],
     "tests/test__doctor_ado.py": [
       "P131.1"
@@ -14687,7 +14770,8 @@
       "P202.1",
       "P202.4-4cu",
       "P202.5-4cu",
-      "P209.14-9dw"
+      "P209.14-9dw",
+      "P210.17-meb"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -14769,7 +14853,10 @@
       "P169.37-6l3",
       "P169.43-6l3",
       "P197.35-m4f",
-      "P209.13-9dw"
+      "P209.13-9dw",
+      "P210.3",
+      "P210.8-meb",
+      "P210.10-meb"
     ],
     "tests/test__journal_io.py": [
       "P131.1",
@@ -14852,7 +14939,8 @@
       "P195.3",
       "P195.13-fj9",
       "P199.11",
-      "P209.6-9dw"
+      "P209.6-9dw",
+      "P210.24-meb"
     ],
     "tests/test__manifest_phases.py": [
       "P131.1",
@@ -15064,7 +15152,8 @@
       "P201.13-zs2",
       "P201.14-zs2",
       "P208.6-z1w",
-      "P208.7-z1w"
+      "P208.7-z1w",
+      "P210.7-meb"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -15186,7 +15275,8 @@
       "P195.3",
       "P195.13-fj9",
       "P195.15-fj9",
-      "P199.1"
+      "P199.1",
+      "P210.8-meb"
     ],
     "tests/test__status_facts.py": [
       "P131.1",
@@ -15200,7 +15290,8 @@
       "P169.34-6l3",
       "P175.2",
       "P195.11-fj9",
-      "P195.16-fj9"
+      "P195.16-fj9",
+      "P210.28-meb"
     ],
     "tests/test__surface_digest.py": [
       "P131.1",
@@ -15552,7 +15643,12 @@
       "P199.34-qq3",
       "P200.2",
       "P200.6",
-      "P201.16-zs2"
+      "P201.16-zs2",
+      "P210.3",
+      "P210.4",
+      "P210.8-meb",
+      "P210.18-meb",
+      "P210.28-meb"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
@@ -15591,7 +15687,8 @@
       "P195.10-fj9",
       "P195.18-fj9",
       "P197.35-m4f",
-      "P199.7"
+      "P199.7",
+      "P210.23-meb"
     ],
     "tests/test_commit_audit_state.py": [
       "P131.1",
@@ -15643,7 +15740,10 @@
       "P199.24-qq3",
       "P199.25-qq3",
       "P201.16-zs2",
-      "P208.11-z1w"
+      "P208.11-z1w",
+      "P210.3",
+      "P210.8-meb",
+      "P210.12-meb"
     ],
     "tests/test_derive_phase_gate.py": [
       "P131.1",
@@ -15966,7 +16066,18 @@
       "P208.7-z1w",
       "P208.8-z1w",
       "P208.10-z1w",
-      "P208.11-z1w"
+      "P208.11-z1w",
+      "P210.7-meb",
+      "P210.10-meb",
+      "P210.14-meb",
+      "P210.15-meb",
+      "P210.16-meb",
+      "P210.19-meb",
+      "P210.20-meb",
+      "P210.22-meb",
+      "P210.26-meb",
+      "P210.27-meb",
+      "P210.32-meb"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -15982,7 +16093,9 @@
       "P169.41-6l3",
       "P195.11-fj9",
       "P195.16-fj9",
-      "P199.7"
+      "P199.7",
+      "P210.19-meb",
+      "P210.30-meb"
     ],
     "tests/test_gen_demo_manifest.py": [
       "P131.1",
@@ -16067,7 +16180,8 @@
       "P199.12",
       "P199.20-qq3",
       "P199.21-qq3",
-      "P200.2"
+      "P200.2",
+      "P210.5-meb"
     ],
     "tests/test_import_evidence.py": [
       "P131.1",
@@ -16312,7 +16426,13 @@
       "P207.5",
       "P207.11-wcw",
       "P207.12-wcw",
-      "P209.2-9dw"
+      "P209.2-9dw",
+      "P210.1",
+      "P210.7-meb",
+      "P210.9-meb",
+      "P210.10-meb",
+      "P210.13-meb",
+      "P210.21-meb"
     ],
     "tests/test_set_priority.py": [
       "P131.1"
@@ -16617,7 +16737,8 @@
       "P153.6",
       "P155.10",
       "P157.9-mwz",
-      "P157.12-mwz"
+      "P157.12-mwz",
+      "P210.2"
     ],
     "tests/test__impact.py": [
       "P131.18-dau",
@@ -16626,7 +16747,8 @@
       "P153.6",
       "P155.10",
       "P157.9-mwz",
-      "P157.12-mwz"
+      "P157.12-mwz",
+      "P210.2"
     ],
     ".claude/audit.config.json": [
       "P132.4"
@@ -17737,6 +17859,28 @@
     ],
     "changelog.d/P211.15-nnq.fixed.md": [
       "P211.15-nnq"
+    ],
+    "changelog.d/P210.2.changed.md": [
+      "P210.2"
+    ],
+    "changelog.d/P210.3.fixed.md": [
+      "P210.3",
+      "P210.8-meb"
+    ],
+    "changelog.d/P210.6-meb.fixed.md": [
+      "P210.6-meb"
+    ],
+    ".claude/skills/fixing-process-stalls/SKILL.md": [
+      "P210.11-meb"
+    ],
+    "changelog.d/P210.5-meb.fixed.md": [
+      "P210.5-meb"
+    ],
+    "changelog.d/P210.19-meb.changed.md": [
+      "P210.28-meb"
+    ],
+    "changelog.d/P210.27-meb.fixed.md": [
+      "P210.27-meb"
     ]
   },
   "bugs": [
@@ -20573,6 +20717,214 @@
       "files": [],
       "taskId": "P211.16-nnq",
       "fixedIn": "5085c987948e",
+      "notes": null
+    },
+    {
+      "id": "BUG-118-meb",
+      "title": "CI red on ci/p210 at 7475bbc (run 48765533187)",
+      "status": "wontfix",
+      "severity": "high",
+      "reportedAt": "2026-12-11T12:34:50Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48765533187 of phase P210 on ci/p210 at 7475bbcbcc18b0b605d2d2b28f2c0623f17eca51 ended failure. Failed jobs: selftests (windows, cp1252 1), selftests (linux, floor 2), selftests (linux, stress 2), selftests (windows, plain 4), selftests (linux, plain 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48765533187 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "an older head's CI red, filed by the per-run bug path P210.19-meb replaced with the phase's ci.red record; the red left at the newest head is tracked by P210.25-meb"
+    },
+    {
+      "id": "BUG-119-meb",
+      "title": "The task gate charges a suite with no failing line to the task when it shares a red stage with suites red at base",
+      "status": "open",
+      "severity": "med",
+      "reportedAt": "2026-12-11T14:50:16Z",
+      "reportedBy": "owner",
+      "description": "P210.5-meb's gate: the red-first stage ran tests/test__affected_tests.py, tests/test__refs.py and tests/test_drive_phase.py as one command; the sweep named 2 failing checks, both in the two suites red at base; the verdict nevertheless read 'red the task introduced: tests/test__affected_tests.py', which printed no failing line (run alone over the task's tree it exits 0). The grader subtracts base-red suites from the stage's suite list instead of reading which suites failed, so a green suite is charged to the writer, and every rerun repeats it. Three gates (35+ min) spent on it. Fix: 'introduced' names only suites the sweep reports failing (its FAIL lines or per-file exit), never a stage member by elimination; a stage whose only failures are base-red is graded red-at-base.",
+      "repro": "a red-first stage holding one green suite plus suites red at base",
+      "expected": "red at base; nothing charged to the task",
+      "actual": "the green suite named as red the task introduced",
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-120-meb",
+      "title": "CI red on ci/p210 at bbbc4d5 (run 48783698980)",
+      "status": "wontfix",
+      "severity": "high",
+      "reportedAt": "2026-12-12T02:41:51Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48783698980 of phase P210 on ci/p210 at bbbc4d5013a96ae488a234a4836796d0aa7d3844 ended failure. Failed jobs: selftests (linux, plain 2), selftests (windows, cp1252 1), selftests (windows, plain 4), selftests (linux, floor 2), selftests (linux, stress 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48783698980 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "an older head's CI red, filed by the per-run bug path P210.19-meb replaced with the phase's ci.red record; the red left at the newest head is tracked by P210.25-meb"
+    },
+    {
+      "id": "BUG-121-meb",
+      "title": "CI red on ci/p210 at 52a8f5e (run 48920746889)",
+      "status": "wontfix",
+      "severity": "high",
+      "reportedAt": "2026-12-12T04:42:48Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48920746889 of phase P210 on ci/p210 at 52a8f5e31a8ae72098a07bff8284cb5231645430 ended failure. Failed jobs: lint + manifests + e2e (linux), selftests (windows, cp1252 1), selftests (linux, floor 2), selftests (linux, plain 2), selftests (windows, plain 4), selftests (linux, stress 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48920746889 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "an older head's CI red, filed by the per-run bug path P210.19-meb replaced with the phase's ci.red record; the red left at the newest head is tracked by P210.25-meb"
+    },
+    {
+      "id": "BUG-122-meb",
+      "title": "CI red on ci/p210 at 3792a0e (run 48932251389)",
+      "status": "wontfix",
+      "severity": "high",
+      "reportedAt": "2026-12-12T05:41:34Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48932251389 of phase P210 on ci/p210 at 3792a0eaf89d67a58ea04db7a8c8720916542472 ended failure. Failed jobs: lint + manifests + e2e (linux), selftests (linux, stress 1), selftests (windows, plain 5), selftests (windows, plain 4), selftests (windows, cp1252 1), selftests (linux, floor 2), selftests (linux, stress 2), selftests (linux, plain 2), selftests (windows, plain 1), selftests (linux, floor 1), selftests (windows, plain 3), selftests (linux, plain 1), selftests (windows, plain 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48932251389 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "an older head's CI red, filed by the per-run bug path P210.19-meb replaced with the phase's ci.red record; the red left at the newest head is tracked by P210.25-meb"
+    },
+    {
+      "id": "BUG-123-meb",
+      "title": "CI red on ci/p210 at 5652a0e (run 48937575156)",
+      "status": "wontfix",
+      "severity": "high",
+      "reportedAt": "2026-12-12T10:39:59Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48937575156 of phase P210 on ci/p210 at 5652a0e2591a3ae45a8d6283e61ff07b1fd187ac ended failure. Failed jobs: lint + manifests + e2e (linux), selftests (windows, plain 2), selftests (linux, plain 1), selftests (linux, plain 2), selftests (linux, stress 2), selftests (windows, cp1252 1), selftests (windows, plain 3), selftests (linux, floor 2), selftests (linux, floor 1), selftests (linux, stress 1), selftests (windows, plain 5), selftests (windows, plain 4). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48937575156 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "an older head's CI red, filed by the per-run bug path P210.19-meb replaced with the phase's ci.red record; the red left at the newest head is tracked by P210.25-meb"
+    },
+    {
+      "id": "BUG-124-meb",
+      "title": "CI red on ci/p210 at 26f4980 (run 48964372200)",
+      "status": "wontfix",
+      "severity": "high",
+      "reportedAt": "2026-12-12T11:42:59Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48964372200 of phase P210 on ci/p210 at 26f49801a981c3d40f4560a1d62973914c56c259 ended failure. Failed jobs: selftests (linux, floor 1), lint + manifests + e2e (linux), selftests (linux, plain 1), selftests (linux, stress 1), selftests (windows, plain 5). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48964372200 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "an older head's CI red, filed by the per-run bug path P210.19-meb replaced with the phase's ci.red record; the red left at the newest head is tracked by P210.25-meb"
+    },
+    {
+      "id": "BUG-125-meb",
+      "title": "CI red on ci/p210 at 9bf0d36 (run 48970101982)",
+      "status": "wontfix",
+      "severity": "high",
+      "reportedAt": "2026-12-12T12:34:12Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48970101982 of phase P210 on ci/p210 at 9bf0d362ee5ecdefd829c8fefafd34ecadf019f5 ended failure. Failed jobs: lint + manifests + e2e (linux), selftests (windows, plain 5), selftests (linux, stress 1), selftests (linux, plain 1), selftests (linux, floor 1). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48970101982 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "an older head's CI red, filed by the per-run bug path P210.19-meb replaced with the phase's ci.red record; the red left at the newest head is tracked by P210.25-meb"
+    },
+    {
+      "id": "BUG-126-meb",
+      "title": "CI red on ci/p210 at b0a3678 (run 48974781872)",
+      "status": "wontfix",
+      "severity": "high",
+      "reportedAt": "2026-12-12T14:06:26Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48974781872 of phase P210 on ci/p210 at b0a3678c2a87c920b1a8394425ed87f1dbf31c8b ended failure. Failed jobs: lint + manifests + e2e (linux), selftests (linux, floor 2), selftests (linux, plain 2), selftests (windows, plain 1), selftests (linux, stress 2), selftests (windows, plain 5). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48974781872 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "an older head's CI red, filed by the per-run bug path P210.19-meb replaced with the phase's ci.red record; the red left at the newest head is tracked by P210.25-meb"
+    },
+    {
+      "id": "BUG-127-meb",
+      "title": "CI red on ci/p210 at d63db53 (run 48983455726)",
+      "status": "wontfix",
+      "severity": "high",
+      "reportedAt": "2026-12-12T21:47:11Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48983455726 of phase P210 on ci/p210 at d63db53d08975144e837ae2a4fc979e5de56f03f ended failure. Failed jobs: lint + manifests + e2e (linux), selftests (linux, plain 2), selftests (linux, stress 2), selftests (windows, plain 5), selftests (windows, plain 1), selftests (linux, floor 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48983455726 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "an older head's CI red, filed by the per-run bug path P210.19-meb replaced with the phase's ci.red record; the red left at the newest head is tracked by P210.25-meb"
+    },
+    {
+      "id": "BUG-128-meb",
+      "title": "CI red on ci/p210 at cb35054 (run 49030391248)",
+      "status": "wontfix",
+      "severity": "high",
+      "reportedAt": "2026-12-12T22:16:58Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 49030391248 of phase P210 on ci/p210 at cb35054a1b0d96bf0fe7c2e3e205302715997621 ended failure. Failed jobs: lint + manifests + e2e (linux), selftests (linux, plain 2), selftests (linux, stress 2), selftests (linux, floor 2), selftests (windows, plain 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/49030391248 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "an older head's CI red, filed by the per-run bug path P210.19-meb replaced with the phase's ci.red record; the red left at the newest head is tracked by P210.25-meb"
+    },
+    {
+      "id": "BUG-129-meb",
+      "title": "CI red on ci/p210 at 769698f (run 49033356162)",
+      "status": "wontfix",
+      "severity": "high",
+      "reportedAt": "2026-12-13T02:09:14Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 49033356162 of phase P210 on ci/p210 at 769698f97a3f1cb2891e92ab395e96deab82573e ended failure. Failed jobs: lint + manifests + e2e (linux), selftests (windows, plain 2), selftests (linux, plain 1), selftests (linux, stress 1), selftests (linux, floor 1), selftests (windows, plain 4). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/49033356162 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "an older head's CI red, filed by the per-run bug path P210.19-meb replaced with the phase's ci.red record; the red left at the newest head is tracked by P210.25-meb"
+    },
+    {
+      "id": "BUG-130-meb",
+      "title": "Low findings of the P210 phase review",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-13T08:02:11Z",
+      "reportedBy": null,
+      "description": "The low findings the P210 sign-off review carried: stale agent-facing docs on the index part a task commit carries (execute-task.md, orchestrator.md), commit-task-work's bug-link wording after a newer bug row is kept, test__claude_home ch1 passing without its install-path filter, tests that still pass where the cut-short reason is not named, the P210.7 outcome missing its attribution, the dead bug-add --ci-run path, the ci schema not declaring red/history/failing, the release guard's path load refusing every publish when it cannot load, the guide passage on where an answer is applied, and drive cases for a wave member moved by advance_member.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
       "notes": null
     }
   ],

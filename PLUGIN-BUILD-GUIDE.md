@@ -1196,7 +1196,21 @@ phase's journal rows ride under its own stamp commit, whoever wrote them
 printed over it; re-running the command repairs what the cause allows, which includes a re-run of a
 contained branch from a checkout standing on it with the parent moved on and uncommitted work
 (exit 1: the switch would carry that work onto a commit it never saw). `ho1`-`ho8` hold it, `ho3`,
-`ho7` and `ho8` being the cases that must not over-fire. Under `review.perTask: phase` the merge is refused while a task recording a commit
+`ho7` and `ho8` being the cases that must not over-fire. **The trail a landing's hook leaves
+behind does not refuse the next landing.** The session's hook in the checkout holding the parent
+appends the sign-off rows a landing caused after `close-phase.py` has exited, so no commit of that
+landing can carry them, and the next landing found the checkout dirty and refused. A merge
+refused only for that checkout's dirt is planned again when every change there is audit state
+(`trail_leftovers`): a journal file holding only rows appended to what HEAD holds, the plan file,
+or a `.json` in the shard directory, none of them deleted and none written by the merge of the
+branch as well. Those paths are committed as a record commit of their own (`commit_leftovers`,
+through `_scoped_commit.stage_and_commit`, the subject `record left uncommitted on <parent>,
+committed as <phase> lands`) once containment is verified and before the stamp - after the merge,
+so a fast-forward stays one, and before the stamp, whose own commit refuses a row about another
+phase. Any other change keeps the refusal, commits nothing, and is named under it
+(`recordForeign`); a preview says what it would commit (`recordPlanned`); a record commit that
+refuses exits 1 (`recordWhy`). `tr1` lands two phases in a row into one main worktree, and
+`tr2-*` are the cases that must not over-fire. Under `review.perTask: phase` the merge is refused while a task recording a commit
 lacks its answers, asked of the handed plan, of the worktree's copy on disk (`worktree_phase`) AND
 of the branch tip's copy (`landed_answers_refusal`): from the parent's checkout the handed copy is
 the plan as it stood at the fork, where no task records a commit yet, so it alone asks nothing.
@@ -3462,8 +3476,9 @@ plan that has never recorded a run must not start failing builds on upgrade, and
 read phases as well as tasks). `--gate --ci-job` is the CI job's own status step, and only
 there do `open-high-bugs` and `open-bugs` set aside the bugs the CI cadence filed
 (`_status_facts.gate_set_aside`, read off the mark `CI_BUG_REPORTER`): a run counting them
-would be red on CI's earlier verdict and its read would file another. Every other gate counts
-them, so a red run holds the phase; the flag is refused beside `--task` and without `--gate`,
+would be red on CI's earlier verdict. The cadence no longer files such a bug - a red run is the
+phase's `ci.red` record, which no status gate reads (`full-gate.py`, below) - so the mark is found
+only on bugs an earlier release filed, and every other gate still counts those; the flag is refused beside `--task` and without `--gate`,
 and `tools/verify.sh` passes it when `CI=true`. The human render carries the same words in a `tests`
 column, which — like the report's optional columns — is drawn only when a task in view
 has recorded a run, so an unchanged plan renders exactly as it did before. The run-record read
@@ -3824,7 +3839,11 @@ The readers of Claude Code's own install records, moved down from `audit-version
 of two undocumented files is a second answer about what is installed. `claude_home`,
 `read_json`, `installed_plugins`, `marketplace_of`, `marketplace_facts` and
 `installed_copies` are `/audit:version`'s, unchanged; `install_record` finds the record for
-one exact install path - the marketplace and the `gitCommitSha` it was made from - and
+one exact install path as a given project sees it - the marketplace and the `gitCommitSha` it
+was made from. Installs from several projects share one cache directory and need not name one
+commit, so the project's own record is chosen (project, then local, then user scope), and when
+a newer record on the path names another commit it is returned beside it as `rewrittenBy`:
+`/audit:doctor` compares the cache with that commit and says which install rewrote it.
 `marketplace_source` finds the clone `known_marketplaces.json` names and the plugin's directory
 inside it off the clone's own `marketplace.json`. Every reader is fail-open: a missing,
 malformed or differently shaped record is None beside the sentence saying why, and the caller
@@ -4076,8 +4095,11 @@ cannot see is listed in its docstring. A Python file is also imported by a call 
 how a hyphenated entry point is loaded at all. `owed(root, paths, exclude, regions, readers,
 removed)` is the narrower question a dispatch asks: which of those readers an EDIT to an
 existing declared file can reach — the file's own suite by name, a code file quoting a passage
-of its text within `ANCHOR_WINDOW` lines of its full path, and a document with a Markdown
-heading naming its full path. A reader that only runs or names the path, an importer that is
+of its text within `ANCHOR_WINDOW` lines of its full path, for a `.py` file a Python file with
+one function that holds its full path as a whole string literal and parses source (`parses`:
+`ast.walk`, or a call whose name ends in `parse`), and a document with a Markdown heading naming
+its full path. A path held in a module constant or joined from pieces is not read as `parses`,
+and joining pieces and opening the result does not count as parsing. A reader that only runs or names the path, an importer that is
 not the suite, and a passing basename mention are not demanded: an edit that keeps the path
 cannot break them. The question is bounded by what the task edits: a pin is owed only when its
 passage lies in the file's edit region — the lines `regions` gives it, or for a Markdown
@@ -4257,6 +4279,21 @@ sign-off answers `no-basis` about its reflog instead of `clean`. What it cannot 
 the module docstring rather than left for a reader to discover: a dropped stash, a push from
 another clone, and the manifest states written between two commits, which it counts from the
 journal's `stateHash` rows instead of passing over.
+
+**A bug no task holds rides the next commit that carries the plan.** `owned_index` takes a bug
+row whole from the source index when its `taskId` is empty or names no task of any shard, no
+task's `bugId` names it, and the row differs from the base index's; `changes["bugLinks"]` reports
+it with no task. No phase owns such a row, so a close or a report would otherwise reach git only
+through a state commit that carried the index whole, and the committed plan would go on calling a
+closed bug open. The consequence is deliberate: a bug filed with no task reaches the branch with
+the next task commit, so a filed bug the status gate fails on turns CI red there. A bug a task of
+another phase holds is still that phase's to carry. The other phases' shards are read
+(`other_shards`) only when a row names a task or has just lost one; the writer asks both HEAD's
+copies and the working ones, the grader the commit's own, and a shard that cannot be read leaves
+such a row where it is. A task commit takes no index lock, so the writer also keeps the parent's
+row of a bug its shard does not link when another commit moved it after the decision
+(`commit-task-work.py` `newer_bugs_kept`, with HEAD recorded before the working index is read):
+the working row is then the older side.
 
 ### `plugins/audit/scripts/governance/_evidence_io.py`
 Where a test-execution record lives, and what it is allowed to say.
@@ -4827,7 +4864,8 @@ both of those ask `resolve_named()` over the coupled keys directly.
 itself": at that head, on a clean tree, by none of the excluded tasks, and running a step of the
 given names or - since a derived step's name carries its suite list (`derived_step_suites()`) - a
 step known to have run one of the given suites (`step_runs_suite()`). A row filed under
-`BASE_SCOPE` is a run of a task run's red steps at its base (`run-test-gate.py --base-of`), naming
+`BASE_SCOPE` is a run of a commit rather than of a subject: a landed task's commit
+(`run-test-gate.py --landed`, below), or a task run's red steps at its base (`--base-of`), naming
 that run under `BASE_OF_KEY`; `subject_key()` gives it no subject, so no pointer is written or
 reconciled onto it. `base_row_for()` is the one selection of that run for a set of red steps, and
 `base_unmeasured()` names the red steps it did not measure (`[]` when it measured every one) -
@@ -5175,6 +5213,14 @@ runs (`gate_runs()`) is the paths its entries hand their program, never the
 program a path-scoped call names: `tools/sweep-selftests.py` handed `tests/x.py`
 does not run the sweep's own cases, so a sweep that walks `tests/` still joins.
 
+The walk arm reads a changed suite only; a changed module is reached through the related
+listing and the import graph. This repository's own listing, `tools/affected.py --list-related`, names for every
+changed `.py` its reach graph reads (`in_lint_subject()`: the graph's directories, a superset of
+the roots those lints default to) the runners of the lints whose subject is a whole directory (`directory_lint_runners()`): `tools/prove-gates.py` decides which functions are
+such lints (`_derived_gates()` with `walks_the_tree()`) and which suite or tool proves each (its
+`TABLE` rows). Without them, a module edit that broke one of those lints passed its own task gate
+and stopped the next task's gate as red at base.
+
 The selection is PURE: every observation arrives in `facts`. The gathering that fills
 `facts` is this module's own section, `gather_facts()`, the one `run-test-gate.py` asks for
 both of its questions on a task's run - its affected steps, and which declared files that run
@@ -5448,7 +5494,8 @@ directory holds only rows an earlier release wrote, so nothing of it is staged; 
 
 **One invariant holds the index** (`_invariants.owned_index`): the part a phase owns — its tasks'
 fileIndex rows, the bug links its shard completes, its stub's mirrored `_STUB_KEYS` — equals what
-its shard derives, and everything else is the parent's, unchanged. Rows are a set: the owned tasks
+its shard derives; a changed row of a bug no task holds rides whole from the working index (the
+`_invariants.py` section says why); and everything else is the parent's, unchanged. Rows are a set: the owned tasks
 are those the shard holds or its parent copy held, so a file a task stopped declaring, or a task
 moved to another phase, takes its row with it. The validator refuses either half of a pair alone,
 so a task added mid-phase — `/audit:task add` writes both files — a scope widened during the
@@ -5460,7 +5507,8 @@ parent the commit is actually made on (`blob_builder`), so another session's ind
 in between is kept rather than undone. A row the working index lacks as well is refused, naming
 `audit-task.py reindex`, because the working plan itself does not validate there.
 `_invariants.commit_scope()` grades with the same function from git afterwards: the committed
-index must equal its parent's with the owned part derived from the committed shard.
+index must equal its parent's with the owned part derived from the committed shard, and the
+changed rows of bugs no task holds.
 
 **How the exclusion is enforced rather than intended.** Paths are staged explicitly (never
 `git add -A`), the git index is read *before* staging so work somebody else had already staged
@@ -5598,8 +5646,8 @@ CI job's status command as its `gate` - has that word taken out of the command a
 runs (`_without_ci_job`, which leaves every other word as written) and the run prints a line
 saying so: `audit-status.py` refuses `--ci-job` beside `--task`, so leaving it in would hand
 every task gate a usage error (exit 2) instead of the gate's verdict, and a task's gate counts
-the bug the CI cadence filed in any case. A phase or sign-off run (no task) runs the step as
-declared, `--ci-job` included, so there it sets that bug aside.
+a bug an earlier release's CI cadence filed in any case. A phase or sign-off run (no task) runs
+the step as declared, `--ci-job` included, so there it sets that bug aside.
 
 **`-uall` is load-bearing, and its limit is stated rather than left to be assumed.**
 Without it git collapses a **wholly untracked** directory to one `?? dir/` entry, so a
@@ -6090,6 +6138,23 @@ changes what every step reads, and a copy of the project has none of its ignored
 `bc1`-`bc4` and `be1`-`be5` drive the comparison; the `bod` cases the derived step's base; the
 drive's `bm`, `bdr` and `bt` cases drive `--base-of`.
 
+**WHAT A LANDED COMMIT CAN BREAK - `--landed <taskId>`.** A task run reads what the tree changed
+against `HEAD` (`task_changed_paths`), which over a clean checkout of a landed commit is nothing,
+and leaves a `tests.add` task's affected suites to the phase gate. This mode reads the commit off
+the task record and asks `git diff --name-status -M <commit>^ <commit>`, less the plan's record
+paths (`landed_steps`). The selection is `_affected_tests.select` and `steps_for` with no gate
+entry excluded; `defers_arms` and `defer_to_signoff` are not asked, and neither are the pre-gate,
+red-first or `executor.phaseGateOnly`. A widening runs the phase's gate. It runs in `--tree`, or
+in the project, and either must be at that commit with nothing dirty outside the recorder's paths.
+With `--record` the run is appended to the evidence ledger as one `BASE_SCOPE` row naming no task
+and no phase (`_append_landed`), so `base_run` returns it for that commit even when the task whose
+commit it is gets excluded, and no record or pointer in the plan is written. Refused, with nothing
+run: a task with no recorded commit, a tree that is not clean at the commit, and `--task`,
+`--full`, `--own`, `--also`, `--reconcile`, `--base-of`, `--reuse-only`, `--receipt` or `--launch`
+beside it. That row is the one a command of this plugin still appends to the ledger: it is
+hash-chained like the older rows, and no journal row anchors it. A selection
+with no step to run exits red with `NO CHECK RAN` and records nothing. The `ldd` cases drive it.
+
 **THE UNATTENDED MARK - a contract a project's runner may read.** A run of this script that is
 passed `--launch` or `--receipt` sets `AUDIT_GATE_UNATTENDED=true` (`UNATTENDED_ENV`,
 `UNATTENDED_VALUE`, the source of both) in its own environment, so every command it
@@ -6102,9 +6167,14 @@ hand run that names neither, a `--base-of` measurement and a phase gate the driv
 step. Nor does a run also passed `--share-cores` (`SHARE_CORES_FLAG`, `marks_unattended`): the
 drive passes it to a task gate it launches with a red-first proof beside it, so a runner keeps its
 default width and the cores that leaves idle are the proof's (`drive-phase.py`'s `launch_gate`, below).
-This repository's sweep reads it for its job count alone (`default_jobs`) and drops it from
+This repository's sweep reads it for its job count alone (`default_jobs`) - a count drawn, off CI
+and without `--jobs`, from one pool of slots every sweep on the machine shares (`machine_pool`),
+so several marked gates on one machine together still take every core once - and drops it from
 the children it starts, with the session's other variables. The `um` cases hold the setting in
-both directions.
+both directions. A gate whose red-first stage runs beside its step starts two such sweeps in one
+run; both are top-level, so both draw from that pool (`join_machine`) rather than each taking
+every core, and the `bsb` cases hold it with the stage and the step run together - over the
+pool, and with it switched off, where the same pair goes past the budget.
 
 ### `plugins/audit/scripts/governance/full-gate.py`
 `full-gate.py <manifest> [--project-dir DIR]`, or
@@ -6199,25 +6269,44 @@ case stubs) - reads it with `read_ci_run`, and writes the phase's `ci` record th
 `_evidence_io.write_plan_file` under the `index` lock. Before the save the assembled plan is
 revalidated with the record in place by `_manifest_rules.bound_validator`, and a finding or a
 schema line the record adds - including a keyword the reader could not check - refuses the write,
-exit 1, with the refusal naming the repair and the way on without CI. A red run (`CI_RED`) files one
-high bug through `audit-task.py bug-add --ci-run RUNID --phase P` - the one writer of the cadence's
-mark, `_status_facts.CI_BUG_REPORTER`, which the CI job's own status step (`audit-status.py --gate
---ci-job`) sets aside and every other gate counts - its description on stdin, naming the run, the branch, the
-head and the failed jobs; the jobs are a second call (`read_ci_jobs`), so jobs `gh` cannot list
-put `gh`'s words in the bug and never refuse the run. A bug with that title in any status is the
-one it owes, so reading the same run again files nothing. A run whose core cannot be read - `gh`
+exit 1, with the refusal naming the repair and the way on without CI. **A red run (`CI_RED`) files
+no bug: it updates the phase's one record of "CI red at the phase head", `ci.red`** - the run, the
+head, the conclusion, `failing` (each failing job with its failing steps, a step that ended
+`cancelled` standing in when a job ran out of time) or `failingWhy` when that list cannot say them,
+and `openedBy`, the run that turned the phase red. A later red run updates the same record rather
+than adding one, a run that is neither red nor green leaves it as it was, and a green run at a different head than the record's `sha` closes it
+(`closedBy`, `closedSha`, `closedAt`) where it stays (`_red_after`); a green run at the same head, or one
+naming no head, is recorded and leaves it open, since a rerun of the code CI graded red is not a fix. Every record written is also
+appended to `ci.history`, so no run is dropped from the plan. The jobs are a second call
+(`read_ci_jobs`), so jobs `gh` cannot list put `gh`'s words in `failingWhy` and never refuse the
+run. This replaced one high bug per red run: an open high bug fails `status --gate`, which every
+task gate runs, so the tasks fixing the red could not pass their own gates, each red run added a
+bug the last had not merged with, and the bug reddened the next CI run's status step. `ci.red` is
+read by no status gate; the drive holds sign-off and landing on it (below), and this repository's
+release guard (`.claude/hooks/guard-release.py`) holds a release on it: `read_held_phases` lists
+every phase whose `ci.red` is open, merged or not and under any cadence or none, read through
+`full-gate.py`'s own `open_red`, beside the provisional and unanswerable phases. A run whose core cannot be read - `gh`
 absent or failing, output that is not the run asked for, a completed run with no conclusion - is
 refused with its own exit, `E_UNREAD` (6, above the lock codes), nothing written. A run not yet
 concluded is recorded with a `basis` and no `conclusion`, and `--ci-unreported SHA --phase P
 --basis TEXT|- [--run RUNID]` records the same way a run not listed, or listed and not readable;
 the basis says which. A record written also appends a `phase.ci` journal row (the phase, the run
-id, the sha as `head`, the conclusion, the basis), since the phase holds its newest record only:
-a run recorded after another leaves both rows, and reading the same run again writes neither a
-record nor a row (`fgcr1`–`fgcr3`). The module docstring holds the table of what each case writes
+id, the sha as `head`, the conclusion, the basis): a run recorded after another leaves both rows,
+and reading the same run again writes neither a record nor a row (`fgcr1`–`fgcr3`). The module docstring holds the table of what each case writes
 and what the drive does after it. The drive's CI cadence (`drive-phase.ci_settle`) only finds the run and hands
 it here: at a close anything unread is a did-line, and just before the sign-off commit every outcome
-is recorded, so the drive stops only on a refused record, a usage error or the lock - each stop
-followed by `CI_WAY_ON` - and nothing in the drive files a bug.
+is recorded, so the read stops only on a refused record, a usage error or the lock - each stop
+followed by `CI_WAY_ON` - and nothing in the drive files a bug. **An open `ci.red` holds sign-off
+and landing** (`drive-phase.ci_red_stop`, asked before the triage and again before the sign-off
+commit), and the stop names the record and what closes it: with no run out and a head CI has not
+graded since, the drive dispatches one there (`ci_dispatch`, which returns whether a run went out and was left out to read, and the stop says a run is dispatched only when it did - after a refused push it says none went out and that the next `next` dispatches again); with a run out, the next `next` reads
+it; at the very head CI graded red, a task that fixes it comes first, and its gate does not count
+the record - unless that run ended `timed_out` or `startup_failure`, the run's own and not the code's, where the stop
+names a commit with no change (`git commit --allow-empty`) as the way on, since a green run at the
+same head would not close the record (`_red_after`) and so none is dispatched there. Under no `ci.cadence` the drive makes no CI call and holds neither sign-off nor landing
+on CI - it says the open record in a did-line - so `CI_WAY_ON` stays a way on; the release guard
+still holds a release on the record until a green run closes it or the owner types the bypass
+keyword.
 
 ### `plugins/audit/scripts/governance/drive-phase.py`
 `drive-phase.py next <phaseId|taskId> [manifest] [--project-dir DIR] [--task] [--answer OPTION]
@@ -7114,6 +7203,23 @@ queued before it, since a step ending in a dispatch makes no other write of the 
 task cycle, fix-task and close spans from them, since those steps run in subprocesses the
 session's stream never shows.
 
+**A member tree reads the plan the drive acted on.** A tree is a checkout of the wave's base, so
+a plan change the phase checkout holds uncommitted - `start`'s in_progress, an unblock, a scope
+widening or a waiver `audit-task.py` wrote between drive steps - is not in it, and the writer's
+plan gate there judges a plan the drive no longer holds: a task unblocked in the checkout and then
+dispatched read as blocked in its own tree, and every edit of its writer was refused. So before
+`step_member` cuts a tree (`add_tree`), `commit_member_records` commits the checkout's pending
+record paths through `commit-task-work.py --state` - the record-only commit `keep_record` makes
+at a stop - and `refresh_member_records` then brings that committed plan into the new tree
+(`mp1`, red as `mp1m` without the commit). A change in the checkout that is neither a record path
+nor one an integration of the wave in flight placed there stops the cut, naming each path, and
+nothing is committed beside it (`mp3`, `mp3m`). The head those commits move is moved by record
+alone, so `advance_member` leaves a tree where it stands when every path between its base and the
+head is a record (`_changed_between`): the refresh is all such a head owes it, and a move would
+write a `task.tree.advanced` row for a phase that fixed nothing (`ab2`, `ab4`). A recut (`redo`)
+and a move do not commit first: each reads the committed head, so a plan change written between
+steps reaches a tree that already stands only once the drive next commits its record.
+
 **A wave's edges.** A member whose integration the phase tree refuses is offered `redo` and
 `block`, never `retry`, and so is a member whose tree the mover would not bring to the phase
 head because its work changes files that moved there - the one refusal whose `kind` is
@@ -7462,6 +7568,29 @@ holds that round's work, and the writer planner's `refileOwed` fact takes it to 
 which files round 2 of the start at the green gate - else the commit would refuse a record about
 replaced bytes on every rerun. `up5b` holds the planner's two arms and `wl7` drives the whole
 path, red after the filing to a commit over round 2.
+
+**A writer that needs a file its task does not declare asks for it, and the drive widens and
+resumes.** The plan gate refuses the writer's edit of an undeclared file, and the writer cannot
+widen the scope itself, so the JSON object its last message ends with carries a scope request
+beside the clause entries: `"scope": {"files": [<path>, ...], "reason": "<why>"}`
+(`SCOPE_REQUEST_KEY`), which clause coverage reads as a key no clause carries and leaves alone.
+`writer_settle` asks `scope_request_step` before the round's red-first proof, since a writer that
+stopped to ask has not finished the work a proof would grade. A request for files the task
+already declares asks nothing; one the drive cannot read (no file, a file that is not a relative
+path, no reason) is warned about and asks nothing. Otherwise it is the `scope-gap` decision, the
+one a preflight scope gap asks, with the same `widen|block`; its record carries the request and
+the session that asked. `widen` (`widen_requested`) declares the files through `audit-task.py
+scope` with the writer's reason noted (`widen_task`, which also accepts that scope), notes the
+hand-out again under the scope the task now holds, spends the start's newest run, and resumes
+that session (`resume_writer`, kind `SCOPE_REQUEST_KIND`) - so the edit is finished in the
+writer's own tree and no patch leaves it. **A file the task's own text names is widened without
+asking**: when `naming_clause` finds every asked file in a clause, the title or the description,
+the drive answers `widen` itself (`answered_by_drive`), and the journal's `drive.answer` row
+carries a reason naming the clause. The resume counts toward `MAX_RESUME_ROUNDS` like every
+other; with no round left the request is not offered - it is noted on the task, and the round
+is settled as it stands, its declined clauses filed as declined. The `wsr` cases in
+`tests/test_drive_phase.py` drive the asked and the named paths, with a driver that does not
+read the request as the twin that files the round undelivered.
 
 **The writer path leaves the fix leg to the task gate.** `writer_prove` asks for
 `red --fix-by-gate` (`red_args`' `fix_by_gate`, which the first proof never sets) - but for a proof
@@ -8790,6 +8919,17 @@ suite, its cases in the file they test — makes the task `regression` and says 
 (`_inline_suite_discipline`); `scope` gives the same default to a task whose mode is absent or
 `gate-only`, and leaves one somebody made `tdd` alone.
 
+**A tdd task names its case, or the write is refused.** `add` and `scope --tests-mode` ask
+`_unnamed_case_refusal` of the `tests` block the call leaves: when `_expects_red_first` holds
+(tdd, and for a `--fixes` task also a named case, so fix tasks are never asked) and `tests.add`
+is empty, the verb exits 2 with the usage code and writes nothing, naming `--tests-add "<file>:
+<case>"` and `--tests-mode regression|gate-only` as the two ways out. With no `--tests-mode` the
+mode is the title's reading (`_change_kind_discipline`), so the line says the mode was derived and
+quotes the clause that chose it (`_mode_basis`); a typed mode is reported as given. `scope` asks it
+only when the call sets the mode, so a gate or file repair on a task an older plan holds tdd with
+no case is not locked behind it. The validator's warning in `_manifest_phases.py` stays a warning,
+so a plan written before this keeps validating; the `add --from-file` batch is not asked.
+
 **Every option that repeats is read once, by `read_list_flags`, before any verb's door.**
 `LIST_FLAG_READINGS` gives each such option a reading: `split` for the id and path lists, where
 a comma separates entries, a one-entry-per-flag reading for `--tests-add`, the gate flags,
@@ -8852,10 +8992,21 @@ orchestrator's). It also refuses a first start while a reader `_impact.owed` fin
 declared file is neither in `files` nor waived, naming each reader and its answers —
 `scope <id> --files +<reader>` or `scope <id> --waive "<reader>: <why>"`; the brief already
 listed every dependant for the executor to answer, and this is the subset graded before the
-work begins. What the task edits bounds it, read off the task's own record: a `files` entry's
-`:<range>` is the region of that file it edits; a `+` that answered a demanded reader before
-the first start is recorded as a dated note carrying `reader`, and that file is not asked for
-readers of its own unless `tests.add`, the title or the description names it; and
+work begins. The refusal names the whole set in one message. Declaring a reader can reach a
+reader the task as it stands does not — a Markdown file declared whole is edited in the sections
+its declared paths head, so the answer widens that region — and met one scan at a time, each
+answer was followed by another refusal. So the scan repeats with every reader found so far
+declared as an answer until a pass finds nothing new; such a row names the readers whose
+declaration reaches it, and waiving those instead leaves it unasked, so a later start never asks
+more than this one did. The question is also asked where it can be answered: `add`, and `scope`
+on a task `start` will ask, print the same set after their write as a warning
+(`unansweredReaders` under `--json`), and the write stands. A later `scope` can widen what the
+task edits, so `start` still asks: the warning is the early answer, the refusal the backstop.
+What the task edits bounds it, read off the task's own
+record: a `files` entry's `:<range>` is the region of that file it edits; a `+` that answered a
+demanded reader while the task was neither running nor finished — a pending task holding a
+spent attempt included — is recorded as a dated note carrying `reader`, and that file is not
+asked for readers of its own unless `tests.add`, the title or the description names it; and
 `--introduces delete:<path>` / `rename:<path>` records a note carrying `removes`, which adds
 the file's importers to what is asked. A scan git could not complete is passed only by
 `--force --reason`, on the row. The same write stamps `meta.trailSince` on a plan that records
@@ -9122,7 +9273,8 @@ refuses by name a card any record already links. `--reported-by` refuses the CI 
 reporter (`_status_facts.CI_BUG_REPORTER`), a mark the CI job's own status step sets aside, so
 no hand-filed bug carries it; `--ci-run RUNID --phase P` writes it, refused unless that phase's
 `ci` records the run with a conclusion in `_status_facts.CI_RED` - the record `full-gate.py
---ci-run` writes before it files.
+--ci-run` writes. `full-gate.py` itself no longer asks for it: a red run is the phase's `ci.red`
+record, not a bug.
 
 `bug-close <bugId> --status wontfix|not_a_bug|fixed --reason TEXT [--commit <sha>]` is the one
 writer of a human close: the word, the reason as `notes`, `fixedIn` for a `fixed` close given a

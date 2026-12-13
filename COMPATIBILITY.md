@@ -826,6 +826,12 @@ depending on an implementation:
   release also kept a state file per phase (`drive/<phase>.json`) and a start record per
   task (`attempts/<taskId>.json`) there; neither is written now, and one left on disk is
   not read,
+- **how `hooks/hooks.json` registers each hook** — its matcher, its `timeout` and its
+  `onFailure`. Those decide what a slow or failing hook does to the call it was asked
+  about, and they move with what the host supports and what a guard is measured to need:
+  the guards gained `"onFailure": "block"` so that a timeout refuses rather than lets the
+  call through. `SECURITY.md`'s fail-mode table is the current statement, held to the
+  file by `tools/gate-parity.py`,
 - the hooks' payload handling, and every exit code except the validators' — the CI
   verdict `/audit:status --gate` returns is a fair thing to want promised and is not
   promised here, so pin the plugin version if you wire it into a pipeline,

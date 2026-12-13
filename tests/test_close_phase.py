@@ -6135,6 +6135,169 @@ def _head_on_target_cases(check):
         _harness.remove_tree(root)
 
 
+# --- two landings in a row into one main worktree ---------------------------------
+# After a landing exits, the session's hook in the checkout holding the parent
+# appends the sign-off rows that landing caused, and nothing commits them. The
+# next landing has to commit that record and land, not refuse over it - and
+# still refuse, committing nothing, when anything else is uncommitted there.
+_TR_SHARD = "docs/audit/journal/2026-12.s1.jsonl"
+_TR_ROW = json.dumps({"action": "phase.status", "summary": "P1 signed off",
+                      "via": "hook", "details": {"phaseId": "P1",
+                                                 "from": "in_progress",
+                                                 "to": "done"}})
+
+
+def _tr_phase_tree(root, git, pid, branch, name):
+    """A linked worktree on `branch`, off main's HEAD, the plugin's marker in
+    it, one commit ahead - the tree a phase ran in. Its path."""
+    wt = root + "-" + pid.lower()
+    git("worktree", "add", "-q", "-b", branch, wt)
+    wgit = _fixture_git(wt)
+    with open(os.path.join(wt, name), "w") as fh:
+        fh.write("work of %s\n" % (pid,))
+    wgit("add", "-A")
+    wgit("commit", "-q", "-m", "work of %s" % (pid,))
+    admin = wgit("rev-parse", "--git-dir").stdout.decode().strip()
+    admin = admin if os.path.isabs(admin) else os.path.join(wt, admin)
+    with open(os.path.join(admin, W.PROVENANCE_FILE), "w") as fh:
+        json.dump({"createdBy": W.PROVENANCE_MARK, "phaseId": pid,
+                   "branch": branch}, fh)
+    return wt
+
+
+def _tr_after_first(name):
+    """`(root, mpath, git, clean_after_first, code_first)` - P1 landed from its
+    own worktree into the main worktree on `main`, the hook's row for that
+    landing then appended to a committed journal shard there, and P2's
+    worktree made off main's HEAD after it."""
+    root = _harness.fixture_root(name)
+    git = _fixture_git(root)
+    _init_fixture_repo(git)
+    mpath = _write_plan(root, {"developmentBranch": "main"},
+                        [_signed_phase("P1", "audit/p1-demo"),
+                         _signed_phase("P2", "audit/p2-demo")])
+    os.makedirs(os.path.join(root, "docs", "audit", "journal"))
+    with open(os.path.join(root, *_TR_SHARD.split("/")), "w") as fh:
+        fh.write(json.dumps({"action": "phase.add",
+                             "details": {"phaseId": "P0"}}) + "\n")
+    with open(os.path.join(root, "tracked.txt"), "w") as fh:
+        fh.write("base\n")
+    git("add", "-A")
+    git("commit", "-q", "-m", "base")
+    _tr_phase_tree(root, git, "P1", "audit/p1-demo", "p1.txt")
+    code = M.main([mpath, "P1", "--project", root], out=lambda line: None)
+    clean = git("status", "--porcelain").stdout.decode().strip()
+    with open(os.path.join(root, *_TR_SHARD.split("/")), "a") as fh:
+        fh.write(_TR_ROW + "\n")
+    _tr_phase_tree(root, git, "P2", "audit/p2-demo", "p2.txt")
+    return root, mpath, git, clean, code
+
+
+def _tr_rows_at_main(git):
+    """How many times main's commit of the shard holds the hook's row."""
+    done = git("show", "main:%s" % (_TR_SHARD,))
+    return done.stdout.decode().count(_TR_ROW) if done.returncode == 0 else -1
+
+
+def _tr_remove(root):
+    for path in (root, root + "-p1", root + "-p2"):
+        if os.path.isdir(path):
+            _harness.remove_tree(path)
+
+
+def _two_landings_cases(check):
+    """The second of two landings into one main worktree is not refused over
+    the trail the first one's hook left, and that trail ends up committed; the
+    same trail beside any other change still refuses, committing nothing."""
+    root = None
+    try:
+        root, mpath, git, clean, first = _tr_after_first("closephase-tr-two")
+        lines = []
+        code = M.main([mpath, "P2", "--project", root], out=lines.append)
+        text = "\n".join(lines)
+        subjects = git("log", "--format=%s", "main").stdout.decode()
+        check("tr1 two phases landed in a row into one main worktree: the "
+              "second landing is not refused over the rows the first one's "
+              "hook left, those rows are committed on main exactly once, in a "
+              "record commit of their own, P2 is stamped there and the "
+              "worktree ends clean: first exit %r, clean after it %r, exit %r, "
+              "rows at main %r, status %r, %s"
+              % (first, clean, code, _tr_rows_at_main(git),
+                 _ho_status(git), text[-500:]),
+              first == M.E_OK and clean == "" and code == M.E_OK
+              and _tr_rows_at_main(git) == 1 and _ho_status(git) == ""
+              and bool(_ho_stamped(git, "P2"))
+              and subjects.count("record left uncommitted on main") == 1
+              and _has_ref(git, "audit/p2-demo") is False)
+    finally:
+        if root:
+            _tr_remove(root)
+    # THE OVER-FIRE TWIN: the same trail beside an edit to a tracked file. The
+    # landing refuses as it always did, main does not move, and the trail is not
+    # committed either - a record commit is no way to carry somebody's work.
+    for tag, spoil in (("tracked", "tracked"), ("rewritten", "rewritten"),
+                       ("collides", "collides")):
+        root = None
+        try:
+            root, mpath, git, clean, first = _tr_after_first(
+                "closephase-tr-%s" % (tag,))
+            if spoil == "tracked":
+                with open(os.path.join(root, "tracked.txt"), "a") as fh:
+                    fh.write("uncommitted work\n")
+                said = "tracked.txt is not an audit-state record"
+            elif spoil == "collides":
+                # The branch writes the same shard, so git's merge would stop
+                # over the uncommitted rows and a commit of them would collide.
+                wt = root + "-p2"
+                with open(os.path.join(wt, *_TR_SHARD.split("/")), "a") as fh:
+                    fh.write(json.dumps({"action": "x",
+                                         "details": {"phaseId": "P2"}}) + "\n")
+                _fixture_git(wt)("commit", "-q", "-am", "a row on the branch")
+                said = "changed by audit/p2-demo as well"
+            else:
+                # Not an append: the committed row itself is rewritten.
+                with open(os.path.join(root, *_TR_SHARD.split("/")), "w") as fh:
+                    fh.write(_TR_ROW + "\n")
+                said = "no longer begins with what HEAD holds"
+            before = git("rev-parse", "main").stdout.decode().strip()
+            lines = []
+            code = M.main([mpath, "P2", "--project", root], out=lines.append)
+            text = "\n".join(lines)
+            after = git("rev-parse", "main").stdout.decode().strip()
+            check("tr2-%s the trail beside a change that is not a trail row "
+                  "still refuses the landing, main does not move, and nothing "
+                  "is committed - the output says why the trail was not: exit "
+                  "%r, moved %r, rows at main %r, %s"
+                  % (tag, code, before != after, _tr_rows_at_main(git),
+                     text[-500:]),
+                  code == M.E_FAIL and before == after
+                  and _tr_rows_at_main(git) == 0 and "REFUSED" in text
+                  and said in text)
+        finally:
+            if root:
+                _tr_remove(root)
+    root = None
+    try:
+        root, mpath, git, clean, first = _tr_after_first("closephase-tr-dry")
+        before = git("rev-parse", "main").stdout.decode().strip()
+        lines = []
+        code = M.main([mpath, "P2", "--project", root, "--dry-run"],
+                      out=lines.append)
+        text = "\n".join(lines)
+        after = git("rev-parse", "main").stdout.decode().strip()
+        check("tr3 a preview over the same trail is no refusal: it says the "
+              "record would be committed once the merge lands, and commits "
+              "nothing: exit %r, moved %r, rows at main %r, %s"
+              % (code, before != after, _tr_rows_at_main(git), text[-400:]),
+              code == M.E_OK and before == after
+              and _tr_rows_at_main(git) == 0 and "REFUSED" not in text
+              and "would commit, once the merge lands" in text
+              and _TR_SHARD in text)
+    finally:
+        if root:
+            _tr_remove(root)
+
+
 # --- the stages, each in a process of its own ----------------------------------
 # A full run lasts as long as its longest block, at best, and the time goes to
 # process starts - every close is a fresh interpreter, every fixture a run of
@@ -6175,7 +6338,8 @@ STAGES = (("tk-block", "_takeover_cases"), ("lk-block", "_lock_cases"),
           ("lt-block", "_landing_commit_cases"),
           ("cl-block", "_crlf_trail_cases"), ("sl-block", "_success_line_cases"),
           ("nu-block", "_nested_uncommitted_cases"),
-          ("ho-block", "_head_on_target_cases"))
+          ("ho-block", "_head_on_target_cases"),
+          ("tr-block", "_two_landings_cases"))
 
 
 if __name__ == "__main__":

@@ -653,7 +653,11 @@ def _dogfood_cases(check):
     with contextlib.redirect_stdout(out):
         listed_exit = selector.main(["--list-related", leaf])
     listed = [ln.strip() for ln in out.getvalue().splitlines() if ln.strip()]
-    scanners = graph["scanners"]
+    # The runners of the lints whose subject is a whole directory: these join a
+    # task's listing for every `.py` they walk (af27b), so they are no blanket
+    # scanner in the cases below.
+    lint_runners = selector.directory_lint_runners()
+    scanners = [s for s in graph["scanners"] if s not in lint_runners]
     scanner_suites = [s for s in scanners if s.startswith("tests/")]
     sources = {}
     for top in ("plugins", "tests", "tools", os.path.join(".claude", "hooks")):
@@ -686,6 +690,25 @@ def _dogfood_cases(check):
           and blanket and res["widen"] is None
           and "tests/test_migrate_json_encoding.py" in picked
           and not set(picked) & set(blanket))
+
+    # The class a task's own gate missed: a function added to a scripts/ module
+    # breaks a lint over every `.py` (the git path base rule, the removal rule),
+    # no edge reaches the lint's suite, the task lands green and the red stops
+    # an unrelated task as "red at base". The runners are prove-gates.py's
+    # derivation; the two named below are the floor it must reach, so an empty
+    # derivation cannot pass.
+    floor = ("tests/test__deps.py", "tests/test__output_lints.py",
+             "tools/_suite.py")
+    check("af27b A TASK EDITING A scripts/ MODULE GETS THE DIRECTORY-WIDE LINT "
+          "SUITES: the listing for %s names every runner prove-gates.py derives "
+          "for a lint that walks a whole directory - missing %r of %r - and "
+          "select() keeps them; picked lacks %r"
+          % (leaf, sorted(set(lint_runners) - set(listed)), sorted(lint_runners),
+             sorted(set(lint_runners) - set(picked))),
+          listed_exit == 0 and all(f in lint_runners for f in floor)
+          and set(lint_runners) <= set(listed)
+          and set(lint_runners) <= set(picked)
+          and "git_path_base_violations" in lint_runners["tests/test__deps.py"])
 
     # A module the release hooks and the tools import: `--json` names gates
     # that are not `tests/` suites, and the per-task listing must carry every
@@ -761,10 +784,14 @@ def _dogfood_cases(check):
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         edited_exit = selector.main(["--list-related", edited])
+    # The directory-wide lints' runners are in this listing too (af27b's rule),
+    # and a runner the related arm takes first is not the walk arm's; they are
+    # taken out so this case still proves the walk arm reaches tools/_suite.py
+    # on its own, as it must for a project whose listing names no lint.
     walk_facts = dict(facts, related={
         "command": template.replace("{paths}", edited), "exit": edited_exit,
         "paths": [ln.strip() for ln in out.getvalue().splitlines()
-                  if ln.strip()]}, all={
+                  if ln.strip() and ln.strip() not in lint_runners]}, all={
         "command": M.all_template(meta), "exit": all_exit, "paths": runners})
     # The walks this select reads, measured over the parses the shared reading
     # already made; runners it cannot name leave `select` to say why itself.
@@ -815,9 +842,9 @@ def _dogfood_cases(check):
           "runs the unscoped sweep %r, and the sweep runs every scanner. Phases "
           "without it %r of %d; scanners not swept %r"
           % (" ".join(unscoped), without, len(live),
-             sorted(set(scanners) - swept)),
-          unscoped and live and not without and scanners
-          and set(scanners) <= swept)
+             sorted(set(graph["scanners"]) - swept)),
+          unscoped and live and not without and graph["scanners"]
+          and set(graph["scanners"]) <= swept)
 
 
 def _gather_cases(check):

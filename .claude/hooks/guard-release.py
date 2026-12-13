@@ -33,6 +33,13 @@ review-only entries) has no phase to hold, so this guard then judges the bugs
 alone; one the plugin's reader would not take whole is not absent, and the
 phase list is UNKNOWN.
 
+AND A PHASE WHOSE CI IS RED AT ITS HEAD HOLDS IT TOO. A red CI run is recorded
+on the phase as one open `ci.red` record rather than a bug, so the task gates
+that fix it are not red for it; this list is where a release still is. It is
+read with `full-gate.py`'s own `open_red` (`_ci_red_reader`), merged phase or
+not, under any CI cadence or none, and a green run closing the record is what
+lets the release through.
+
 THE WAY PAST IT is `arm-release-bypass.py`: the maintainer types the keyword and a
 single-use slot appears. Nothing the model writes can arm it. That is why the
 switch is on the prompt and not on this command - a guard the caller can satisfy
@@ -85,6 +92,13 @@ KEYWORD = "#release-with-bugs"
 # words for its message, kept apart because each is settled differently.
 HELD_PROVISIONAL = "provisional"
 HELD_UNANSWERABLE = "unanswerable"
+# A phase whose `ci.red` record is open - CI red at the phase head, the record
+# `full-gate.py --ci-run` writes for a red run and closes on a green one. Held
+# whether the phase merged or not, and whether or not a cadence is configured.
+HELD_CI_RED = "ci-red"
+# Where the plugin's own reading of an open `ci.red` lives (`open_red`), loaded
+# by path because it is an entry point (`_ci_red_reader`).
+FULL_GATE_PARTS = ("plugins", "audit", "scripts", "governance", "full-gate.py")
 # How much of `full_status`'s basis a rendered phase keeps - wide enough that an
 # UNKNOWN basis, which names two commit ids before it says why git could not
 # answer, keeps its reason. `arm-release-bypass.py` renders on this same cap.
@@ -586,6 +600,49 @@ def _evidence_modules(project):
     return None
 
 
+def _ci_red_reader(project):
+    """`full-gate.py`'s own `open_red` and `failing_said`, or None when the
+    file cannot be loaded - the reading of an open `ci.red` record the verb
+    that writes it holds, never a second one here. Loaded by path because it
+    is an entry point, from this file's repository first and `project`
+    second, and lazily, for `_effective`'s reason: only a publishing command
+    reaches it."""
+    import importlib.util
+    here = os.path.dirname(os.path.abspath(__file__))       # .claude/hooks
+    repo = os.path.dirname(os.path.dirname(here))
+    for root in (repo, project):
+        path = os.path.join(root, *FULL_GATE_PARTS)
+        if not os.path.isfile(path):
+            continue
+        try:
+            spec = importlib.util.spec_from_file_location(
+                "guard_release_full_gate", path)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            return (module.open_red, module.failing_said)
+        except Exception:
+            continue
+    return None
+
+
+def _ci_red_held(phases, reader):
+    """`[(phaseId, HELD_CI_RED, basis, True)]` - each phase whose `ci.red`
+    record `reader`'s `open_red` reads open, its basis the run, the head, the
+    conclusion and what failed, as the record says them."""
+    open_red, failing_said = reader
+    out = []
+    for phase in phases:
+        red = open_red(phase.get("ci")) if isinstance(phase, dict) else None
+        if red is None:
+            continue
+        out.append((phase.get("id") or "?", HELD_CI_RED,
+                    "CI run %s at %s ended %s, %s; red since run %s" % (
+                        red.get("runId"), str(red.get("sha") or "")[:7],
+                        red.get("conclusion"), failing_said(red),
+                        red.get("openedBy") or red.get("runId")), True))
+    return out
+
+
 def _hooks_config(project):
     """The plugin's own `plugins/audit/hooks/_config`, loaded lazily and by
     the same two-root search `_effective` and `_evidence_modules` use.
@@ -935,12 +992,13 @@ def read_bugs(project, plan=None):
 
 
 def read_held_phases(project, plan=None):
-    """`(held, problem)` - every merged phase whose full-run answer holds a
-    release, as `(phaseId, kind, basis, headRecorded)` - `kind` one of
-    `HELD_PROVISIONAL` or `HELD_UNANSWERABLE`, `basis` `full_status`'s own,
-    `headRecorded` whether the phase records a `mergedHead` - or why that
-    cannot be decided at all. `plan` is a `read_plan` reading of `project`,
-    read here when not given.
+    """`(held, problem)` - every phase whose CI is red at its head
+    (`HELD_CI_RED`, first, from `_ci_red_held`) and every merged phase whose
+    full-run answer holds a release, as `(phaseId, kind, basis, headRecorded)`
+    - `kind` one of `HELD_PROVISIONAL` or `HELD_UNANSWERABLE`, `basis`
+    `full_status`'s own, `headRecorded` whether the phase records a
+    `mergedHead` - or why that cannot be decided at all. `plan` is a
+    `read_plan` reading of `project`, read here when not given.
 
     A MERGED PHASE WITH NO ID is a plan not of the schema's shape, refused
     by place: `merged_phase` asks nothing of a phase no verdict could be
@@ -981,8 +1039,10 @@ def read_held_phases(project, plan=None):
     on a file nobody could read.
 
     No runnable `meta.fullGate` entry - none declared, or only review-only
-    ones - means nothing is held and this returns `([], None)`; the guard
-    then judges the bugs alone.
+    ones - means no merged phase is held for want of a full run, and this
+    returns the CI-red phases alone; with none, `([], None)`, and the guard
+    then judges the bugs alone. A `full-gate.py` that cannot be loaded is a
+    problem, never "no CI red".
     """
     mio, data, problem = plan if plan is not None else read_plan(project)
     if mio is None:
@@ -999,6 +1059,15 @@ def read_held_phases(project, plan=None):
                vocab.FULL_STATUS_UNKNOWN: HELD_UNANSWERABLE}
     if problem:
         return ([], problem)
+    phases = data.get("phases")
+    phases = phases if isinstance(phases, list) else []
+    reader = _ci_red_reader(project)
+    if reader is None:
+        return ([], "the plugin's own reading of a CI-red record could not be "
+                    "loaded from plugins/audit/scripts/governance/full-gate.py, "
+                    "so whether a phase's CI is red at its head cannot be "
+                    "decided here")
+    reds = _ci_red_held(phases, reader)
     # A FULL GATE THE PLUGIN'S OWN READER WOULD PARTLY DROP is not the third
     # place the plan declares, so it is never read as none.
     problem = evidence_io.full_gate_problem(data)
@@ -1009,9 +1078,7 @@ def read_held_phases(project, plan=None):
     # holds nothing, exactly as no fullGate does.
     full_commands = evidence_io.full_gate_commands(data)
     if not full_commands:
-        return ([], None)
-    phases = data.get("phases")
-    phases = phases if isinstance(phases, list) else []
+        return (reds, None)
     nameless = evidence_io.unnamed_merged_phases(phases)
     if nameless:
         return ([], "%s holds a merged phase whose id is missing, blank or "
@@ -1051,7 +1118,7 @@ def read_held_phases(project, plan=None):
         if kind:
             out.append((phase.get("id"), kind, status.get("basis") or "",
                         bool(phase.get("mergedHead"))))
-    return (out, None)
+    return (reds + out, None)
 
 
 def bypass_armed(project, session_id, now=None):
@@ -1078,7 +1145,7 @@ def bypass_armed(project, session_id, now=None):
     return (now - armed) <= ttl
 
 
-def _phase_parts(picked, label, with_basis=True):
+def _phase_parts(picked, label, with_basis=True, noun="merged phase(s)"):
     """The sentence naming the phases in `picked` - the first
     `REFUSAL_PHASE_CAP` of them, the rest summarised - or None when there is
     none. `with_basis` False renders ids alone, for a bucket whose label
@@ -1092,7 +1159,7 @@ def _phase_parts(picked, label, with_basis=True):
     rest = len(picked) - len(shown)
     if rest:
         listed += "; and %d more - `/audit:status` lists them" % (rest,)
-    return "%d merged phase(s) %s: %s" % (len(picked), label, listed)
+    return "%d %s %s: %s" % (len(picked), noun, label, listed)
 
 
 def refusal(why, bugs, bug_problem, held, phase_problem):
@@ -1158,9 +1225,18 @@ def refusal(why, bugs, bug_problem, held, phase_problem):
                 " - make both commits present here (git fetch, or unshallow "
                 "the clone); recording the mergedHead again changes nothing, "
                 "and until git can answer only the keyword releases over it")
-        found = [p for p in (provisional, unrecorded, unreachable) if p]
+        ci_red = _phase_parts(
+            [h for h in held if h[1] == HELD_CI_RED],
+            "have CI red at the phase head", noun="phase(s)")
+        if ci_red:
+            ci_red += (" - land the fix and let a green run on ci/<phase> "
+                       "close the record (the drive reads it through "
+                       "`full-gate.py --ci-run`)")
+        found = [p for p in (ci_red, provisional, unrecorded, unreachable)
+                 if p]
         parts.extend(found or ["no merged phase is provisional or "
-                               "unanswerable"])
+                               "unanswerable, and no phase's CI is red at its "
+                               "head"])
     unread = ""
     if bug_problem or phase_problem:
         unread = (" A pushed tag is never moved here, so a list that could "
@@ -1827,6 +1903,45 @@ def _selftest():
                     "mergedHead": "a" * 40, "tasks": []}])
         check("gr26 ALLOW: `git push origin main` is not refused by a "
               "provisional phase - it is not a publishing command",
+              decide("git push origin main", tmp2, "s1") is None)
+
+        # A phase whose CI is red at its head holds a release, merged or not
+        # and with no fullGate at all: the record `full-gate.py --ci-run`
+        # writes instead of a bug, read by that file's own `open_red`.
+        red = {"runId": "778", "sha": "ab" * 20, "conclusion": "failure",
+               "at": "2026-12-01T00:00:00Z", "openedBy": "777",
+               "failing": [{"job": "windows", "steps": ["sweep"]}]}
+
+        def ci_phase(record):
+            return [{"id": "P7", "title": "p", "status": "in_progress",
+                     "tasks": [], "ci": {"runId": "778", "sha": "ab" * 20,
+                                         "conclusion": "failure",
+                                         "at": "2026-12-01T00:00:00Z",
+                                         "red": record}}]
+        check("gr26c the plugin's own reading of a CI-red record loads from "
+              "full-gate.py: %r" % (_ci_red_reader(tmp2),),
+              _ci_red_reader(tmp2) is not None)
+        write_plan({}, ci_phase(red))
+        reds, problem = read_held_phases(tmp2)
+        got = decide("git tag -a v1 -m x", tmp2, "s1")
+        check("gr26d RED-FIRST: no open bug, no fullGate, and one phase whose "
+              "CI-red record is open REFUSES `git tag v1`, naming the phase, "
+              "the run and the failing job and step - the mutation this "
+              "guards is a release reading only bugs and full runs: %r / %r"
+              % ((reds, problem), got),
+              problem is None and [(h[0], h[1]) for h in reds]
+              == [("P7", HELD_CI_RED)]
+              and got and "P7" in got and "CI red at the phase head" in got
+              and "run 778" in got and "windows (step sweep)" in got)
+        write_plan({}, ci_phase(dict(red, closedBy="779",
+                                     closedSha="cd" * 20)))
+        check("gr26e ALLOW: the same record closed by a green run holds "
+              "nothing, and the release goes through: %r"
+              % (decide("git tag -a v1 -m x", tmp2, "s1"),),
+              decide("git tag -a v1 -m x", tmp2, "s1") is None)
+        write_plan({}, ci_phase(red))
+        check("gr26f ALLOW: `git push origin main` is not refused by an open "
+              "CI-red record - it is not a publishing command",
               decide("git push origin main", tmp2, "s1") is None)
 
         # A PHASE CARRYING A MERGE STAMP BUT NO ID has no name a verdict could

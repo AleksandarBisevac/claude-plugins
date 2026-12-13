@@ -37,6 +37,10 @@ reads a file a task is about to change.
 - **A delete or a rename owes its import readers** (`rm1`-`rm2`): a Python
   import, a basename loader call, a JS import - and not a CI step running the
   path or a document quoting the import.
+- **A file that parses a module reads it** (`ps1`-`ps3`): a function holding the
+  full path as a string literal and parsing source is owed as `parses`, over a
+  fixture and over this checkout's own drive; each shape one step off it - the
+  parse in another function, a walk that is not `ast`'s - is not.
 
 Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 """
@@ -46,7 +50,7 @@ import time
 import warnings
 
 import _harness                                    # sets sys.path for scripts/ + hooks/
-from _output import safe_stdio                     # noqa: E402
+from _output import REPO_ROOT, safe_stdio          # noqa: E402
 import _impact as M                                # noqa: E402
 
 _REFUND = '''"""The refund module; refund.py names itself and is no dependant."""
@@ -597,6 +601,77 @@ def _removal_cases(check, root):
           and "ci.yml" not in rows and "docs/d.md" not in rows)
 
 
+# The parsing fixture: one module, a suite and a tool that parse it by its full
+# path, and the files one step off. None of them quotes the module's text or is
+# named as its suite, so no other kind can owe any of them.
+_WALKS = ('import ast\n\n\ndef _sites():\n    path = "pkg/mod.py"\n'
+          '    tree = ast.parse(open(path).read())\n'
+          '    return [n for n in ast.walk(tree)]\n')
+_PARSING = {
+    "pkg/mod.py": "def one():\n    return 1\n",
+    "pkg/data.json": "{}\n",
+    "tests/test_reads.py": ('import ast\n\n\ndef _sites():\n'
+                            '    tree = _tree("pkg/mod.py")\n'
+                            '    return [n for n in ast.walk(tree)]\n'),
+    "tools/helper.py": ('def calls():\n'
+                        '    return _bb_parse(_script("pkg/mod.py"))\n'),
+    # Names the path in one function and parses in another.
+    "tools/apart.py": ('import ast\n\n\ndef run():\n    return ["pkg/mod.py"]\n'
+                       '\n\ndef other(src):\n    return ast.parse(src)\n'),
+    # Walks directories and parses arguments, neither of them source.
+    "tools/walks.py": ('import os\n\n\ndef run(parser):\n'
+                       '    parser.parse_args(["pkg/mod.py"])\n'
+                       '    return list(os.walk("."))\n'),
+    # The path only inside a longer string, and a parse of a data file's reader.
+    "tools/says.py": ('import ast\n\n\ndef run(src):\n'
+                      '    """About pkg/mod.py."""\n    return ast.parse(src)\n'),
+    "tools/data.py": ('import json\n\n\ndef run():\n'
+                      '    return json_parse("pkg/data.json")\n'),
+}
+
+
+def _parsing_cases(check):
+    root = os.path.join(_harness.fixture_root("impact-parses-"), "repo")
+    os.makedirs(root)
+    try:
+        _harness.git(root, "init", "-q")
+        _write(root, _PARSING)
+        _write(root, {"tools/whole.py": _WALKS})
+        _harness.git(root, "add", "-A")
+        _harness.git(root, "commit", "-q", "-m", "fixture")
+        got = M.owed(root, ["pkg/mod.py"])
+        data = M.owed(root, ["pkg/data.json"])
+    finally:
+        _harness.remove_tree(os.path.dirname(root))
+    kinds = dict((r["file"], r["kind"]) for r in got["owed"])
+    basis = dict((r["file"], r["basis"]) for r in got["owed"])
+    check("ps1 a suite whose function names `pkg/mod.py` in full and calls "
+          "ast.walk on its source is owed with kind `parses`, as are an "
+          "ast.parse and a call whose name ends in `parse`, and the basis names "
+          "the function: %r %r" % (kinds, basis.get("tests/test_reads.py")),
+          got["errors"] == []
+          and all(kinds.get(f) == "parses" for f in (
+              "tests/test_reads.py", "tools/helper.py", "tools/whole.py"))
+          and "`_sites()`" in basis.get("tests/test_reads.py", ""))
+    strays = sorted(set(kinds) & {"tools/apart.py", "tools/walks.py",
+                                  "tools/says.py"})
+    check("ps2 THE OVER-FIRE TWINS: a file naming the path in a function that "
+          "parses nothing (the parse is in another), one that only `os.walk`s "
+          "and `parse_args`es, one saying the path inside a docstring, and a "
+          "declared file that is not Python are not owed by it: %r %r"
+          % (strays, data["owed"]),
+          got["errors"] == [] and data["errors"] == []
+          and strays == [] and data["owed"] == [])
+    drive = "plugins/audit/scripts/governance/drive-phase.py"
+    live = M.owed(REPO_ROOT, [drive])
+    rows = dict((r["file"], r["kind"]) for r in live["owed"])
+    check("ps3 over this checkout, the readers owed for drive-phase.py hold the "
+          "suite that parses it to list its `recorded_runs` callers: %r %r"
+          % (rows.get("tests/test__evidence_io.py"), live["errors"]),
+          live["errors"] == []
+          and rows.get("tests/test__evidence_io.py") == "parses")
+
+
 # The prose fixture: three passages shaped like the ones a change left stale -
 # a reference document naming a decision a driver's table defines, a README row
 # naming a config key a lookup module reads, a suite's comment describing a
@@ -812,6 +887,7 @@ def _selftest():
         _harness.stage(check, "bd-block", _budget_cases)
         _harness.stage(check, "ow-block", _owed_cases)
         _harness.stage(check, "eb-block", _bounded_cases)
+        _harness.stage(check, "ps-block", _parsing_cases)
         _harness.stage(check, "pr-block", _prose_cases)
     return _harness.run(body)
 

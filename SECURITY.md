@@ -145,9 +145,9 @@ hardcoded per hook in `hooks/hooks.json` — it cannot live in
 that.** A found-but-broken interpreter — a `python3` that resolves and then exits
 nonzero without reading stdin — and a hook script that is not beside the launcher
 reach the same cell by the same route, each with its own sentence saying which it
-is. Both used to end in an unhandled hook error, which the *On internal error*
-column grades as **allow**: a blocking guard disarmed with nothing said, which is
-worse than one that is missing. `tests/test_py_launch.py` drives
+is. Both used to end in an unhandled hook error, which for a hook with no
+`onFailure` key means **allow**: a blocking guard disarmed with nothing said,
+which is worse than one that is missing. `tests/test_py_launch.py` drives
 every shape against real shims on `PATH`, including the allow direction — a
 working interpreter must reach the hook with the launcher adding nothing, or this
 runs ahead of every tool call and prompts on all of them. What the launcher cannot
@@ -161,10 +161,11 @@ way on each, while `require-plan` on `PreToolUse` (decide) and on `PostToolUse`
 authority is `hooks/hooks.json`, and it prints the full wiring:
 
 ```bash
-python3 -c "import json;d=json.load(open('plugins/audit/hooks/hooks.json'));[print(e,b.get('matcher','-'),[t for t in h['command'].split() if t.endswith('.py')][-1].split('/')[-1],h['command'].split()[-1] if h['command'].split()[-1] in ('ask','open') else 'open') for e,bs in d['hooks'].items() for b in bs for h in b['hooks']]"
+python3 -c "import json;d=json.load(open('plugins/audit/hooks/hooks.json'));[print(e,b.get('matcher','-'),[t for t in h['command'].split() if t.endswith('.py')][-1].split('/')[-1],h['command'].split()[-1] if h['command'].split()[-1] in ('ask','open') else 'open',h.get('timeout'),h.get('onFailure','-')) for e,bs in d['hooks'].items() for b in bs for h in b['hooks']]"
 ```
 
-It prints the fail mode as a fourth column, and it reads the hook name off the
+It prints the fail mode as a fourth column, then the registration's `timeout` and its
+`onFailure` (`-` for none) - the two the *On timeout* column is read from - and it reads the hook name off the
 `.py` argument rather than by counting back from the end. That is not tidying:
 this section's whole subject is a token that is **optional** — `py-launch.sh`
 defaults it — so a registration written without one is legal, and the version of
@@ -176,20 +177,52 @@ hooks" — and two of them were wrong by the time anyone read this sentence. The
 are gone rather than corrected, because a corrected number rots on the next
 commit and the command above does not.
 
-| Hook | Event | No interpreter | On internal error |
-|---|---|---|---|
-| `guard-secrets-read` | PreToolUse Read/Grep/Bash/MCP | **ask** (manual approval prompt, loud) | allow (fail-open) |
-| `guard-edits` | PreToolUse edits | **ask** | allow |
-| `guard-history-rewrite` | PreToolUse Bash | **ask** | allow |
-| `require-plan` | PreToolUse edits | **ask** | allow |
-| `guard-capabilities` | PreToolUse Skill/Task/Agent/MCP | **ask** | allow |
-| `require-plan` (state commit) | PostToolUse edits | silent | no-op |
-| `guard-bash-writes` | PostToolUse Bash + edits | silent | no-op |
-| `remind-tdd` | PostToolUse edits | silent | no-op |
-| `journal-writes` | PreToolUse edits **+ Bash**, PostToolUse edits + Bash — with `journal.enabled` true, the full row with its field diff and a pre-image per writer and target; unset (the default), a light `manifest.edit` / `config.edit` row for an edit tool's write — actor and `stateHash`, no field diff, no pre-image of the plan — plus `bash.unsandboxed`; false, nothing | silent | no-op |
-| `detect-plan-skip` | UserPromptSubmit | silent | no-op |
-| `drive-without-model` | UserPromptSubmit | silent | no-op |
-| `meter-usage` | Stop / SubagentStop / SessionEnd / SessionStart — SessionEnd records the session's end; SessionStart removes ended sessions' state and, while calls are not recorded, every pre-image but the live session's and a running session's config slot | silent | no-op |
+| Hook | Event | No interpreter | On internal error | On timeout |
+|---|---|---|---|---|
+| `guard-secrets-read` | PreToolUse Read/Grep/Bash/MCP | **ask** (manual approval prompt, loud) | allow if caught, **blocks** if not | 10 s, **blocks** |
+| `guard-edits` | PreToolUse edits | **ask** | allow if caught, **blocks** if not | 10 s, **blocks** |
+| `guard-history-rewrite` | PreToolUse Bash | **ask** | allow if caught, **blocks** if not | 10 s, **blocks** |
+| `require-plan` | PreToolUse edits | **ask** | allow if caught, **blocks** if not | 10 s, **blocks** |
+| `guard-capabilities` | PreToolUse Skill/Task/Agent/MCP | **ask** | allow if caught, **blocks** if not | 10 s, **blocks** |
+| `require-plan` (state commit) | PostToolUse edits | silent | no-op | 10 s, lets the call through |
+| `guard-bash-writes` | PostToolUse Bash + edits | silent | no-op | 10 s, lets the call through |
+| `remind-tdd` | PostToolUse edits | silent | no-op | 10 s, lets the call through |
+| `journal-writes` | PreToolUse edits **+ Bash**, PostToolUse edits + Bash — with `journal.enabled` true, the full row with its field diff and a pre-image per writer and target; unset (the default), a light `manifest.edit` / `config.edit` row for an edit tool's write — actor and `stateHash`, no field diff, no pre-image of the plan — plus `bash.unsandboxed`; false, nothing | silent | no-op | 10 s, lets the call through |
+| `detect-plan-skip` | UserPromptSubmit | silent | no-op | 10 s, lets the call through |
+| `drive-without-model` | UserPromptSubmit | silent | no-op | 86400 s, lets the call through |
+| `meter-usage` | Stop / SubagentStop / SessionEnd / SessionStart — SessionEnd records the session's end; SessionStart removes ended sessions' state and, while calls are not recorded, every pre-image but the live session's and a running session's config slot | silent | no-op | 10 s, lets the call through |
+
+**A guard that runs past its `timeout` refuses the call.** Claude Code's hooks documentation
+(<https://code.claude.com/docs/en/hooks>, section *Timeouts*, read 2026-11-20) says a PreToolUse
+command hook that times out does not block the call unless the registration sets
+`"onFailure": "block"`; the call then goes on through the ordinary permission flow. So every
+registration that exists to refuse carries that key, and every other one carries none: a hook
+that only records or reminds must not stop the call it watches because it was slow. Which
+registration refuses is not a list - it is the one registered `ask` on PreToolUse, the pairing
+that already makes its no-interpreter path a prompt - and `drive-without-model` keeps no key for
+the reason given below. The *On timeout* column states each registration's `timeout` and which
+of the two a timeout does; on an event that is not a tool call, "the call" is whatever the event
+is about - the prompt, the stop - and nothing there waits on the hook. `tools/gate-parity.py`
+holds the column, and the key per registration in both directions, to `hooks.json`, and names a
+refusing handler added without the key; it holds this repository's own PreToolUse guards in
+`.claude/settings.json` to the same key.
+
+What the key does was observed, not read: on Claude Code `2.1.332` (`claude --version`,
+2026-12-11), headless, in a scratch project whose only hook was a PreToolUse `Bash` command
+running `sleep 4` under a `timeout` of 1 second, a `touch` the model was asked to run created its
+file without the key and was refused with it, the host saying `timed out; blocking because
+onFailure is "block"`; the hook was ended in both runs, since the line it would have written
+after its sleep never appeared. Repeated 2026-12-13 on the same version with the same two
+outcomes and the same host message. The same version also blocks under the key when the hook **exits
+nonzero** rather than timing out (`echo boom >&2; exit 1`: `failed; blocking because onFailure is
+"block"`). That is why the *On internal error* column reads as it does for the guards: an error
+the hook catches still exits 0 and allows, as before, while one it does not catch - an import
+that fails, an interpreter that dies under it - now refuses instead of letting the call through.
+The same holds for a guard whose command cannot start at all, such as `sh` exiting 127 on an
+empty `${CLAUDE_PLUGIN_ROOT}`, or a launcher path an update took away under an open session: that
+was probed on a prompt hook (below) and not on a guard, and it is the fail-loud direction the
+guards are meant to fail in, so every call the guard matches is refused for as long as its
+command cannot start.
 
 **The trail rows are advisory: fail-open, every one.** The table above grades hooks; this one
 grades the rows the trail takes about sessions, gate runs and drive decisions, which the
@@ -877,12 +910,14 @@ on stderr when stderr takes it, and the hook exits 2, the code that blocks a Pre
 way. The arming message reads both lists through the guard's own reading and catches every kind of
 error that reading can end in, as the guard's entry point does, naming such a list UNKNOWN.
 
-**Fail-loud covers what the guard prints, not what it never gets to say.** A refusal the guard
-prints is a refusal. A guard still running when its `timeout` runs out is another matter, decided
-by Claude Code rather than by this file: its hooks documentation
-(<https://code.claude.com/docs/en/hooks>, read 2026-11-20) says a command hook past its timeout is
-cancelled and does not block, so the tool call goes on through the ordinary permission flow.
-`.claude/settings.json` registers this guard with a `timeout` of 10 seconds. How long the guard
+**Fail-loud covers what the guard prints and, since it carries `"onFailure": "block"`, a run it
+never finishes.** A refusal the guard prints is a refusal. A guard still running when its
+`timeout` runs out is decided by Claude Code rather than by this file: without the key a command
+hook past its timeout is cancelled and the tool call goes on, and with it the call is refused -
+the *Fail modes* section above records what this was observed doing and on which version.
+`.claude/settings.json` registers this guard with a `timeout` of 10 seconds and the key, so a
+guard too slow for its plan refuses the tag rather than letting it through; the measurement below
+is what tells a slow guard from a refusing one. How long the guard
 takes is not written here, because it moves with the plan and the machine; measure it on a tag
 command from the repository root, against today's plan, and compare it with that `timeout`:
 

@@ -309,7 +309,11 @@ or when the session did not end on a message of its own (`writer_ended_short`:
 its cost cap, a turn limit, an error, a kill, a stream that cannot be read), or
 inside a wave walk, where the decision is held for the walk as any member's is.
 What the writer wrote stays a claim: only whether each clause was answered and
-whether the cited file changed is checked.
+whether the cited file changed is checked. A `scope` entry beside the clause
+entries is the writer asking for files its task does not declare, read before
+the round's proof (`scope_request_step`): the `scope-gap` decision, whose
+`widen` declares them and resumes the session that asked - or the drive's own
+`widen` when the task's text names every one of them.
 Without `executor.writerBudgetUsd` nothing is dispatched: the preflight
 stops the run before a task starts.
 
@@ -710,7 +714,10 @@ STEPS = {
     "decide-scope-gap": {
         "line": "decide scope-gap %(task)s: %(why)s",
         "rule": ("widen declares the runner config beside the task's files and "
-                 "selects again; block keeps the task and tells the human.",)},
+                 "selects again - or, for files a writer session asked for, "
+                 "declares them with the writer's reason and resumes that "
+                 "session, a round and no attempt, to finish the edit in its "
+                 "tree; block keeps the task and tells the human.",)},
     "follow-browser": {
         "line": "follow %(task)s: run `%(recipe)s` in %(tree)s, then next %(phase)s",
         "rule": ("It needs a browser: the orchestrator runs it, never an agent.",)},
@@ -2536,9 +2543,11 @@ def decision(ctx, name, task, why, extra=None):
 # the identity of the decision it printed - `_decide.IDENTITY`, the decision,
 # its task and its start - which is what an answer is given to: the answer is
 # applied when the drive computes that same decision again, and said not to be
-# when it computes another or none (`answer_meets`). An answer, or a `next` that
-# computed no such decision, drops the field: an open stop is one that still
-# holds it, and nothing reads it as a decision to print. The record is written
+# when it computes another or none (`answer_meets`). A `block` given to a red
+# gate's decision is the one answer met earlier, at that task's gate step
+# (`block_given_here`), since what runs there may measure the gate again. An
+# answer, or a `next` that computed no such decision, drops the field: an open
+# stop is one that still holds it, and nothing reads it as a decision to print. The record is written
 # scrubbed of machine paths (`_manifest_io.scrubbed_plan`), which costs nothing
 # here, since nothing the drive sends on is ever taken off it.
 DRIVE_KEY = _decide.DRIVE_KEY
@@ -2918,6 +2927,15 @@ def answer_not_applied(given, pending=None):
                else "; %s comes out now" % (computed,))
     return "--answer %s not applied: the %s it was given to no longer comes " \
         "out%s" % (given["word"], named, now)
+
+
+def unmet_answer_clause(clause):
+    """Whether a did-clause says an answer this `next` was handed was not
+    applied (`answer_not_applied`, `ADVANCE_NOT_APPLIED`) - the clause
+    `signal_line` never drops."""
+    text = _flat(clause)
+    return (text.startswith("--answer ") and " not applied: " in text) \
+        or text.startswith(ADVANCE_NOT_APPLIED.split("%s")[0])
 
 
 def park(ctx, pending):
@@ -8180,7 +8198,12 @@ def writer_ended_short(ctx, task):
         last["sessionId"], end[0], end[1])
 
 
-def answered_by_drive(ctx, pending, word, reason):
+# What the did-line of an answer the drive gives itself says by default: the
+# clause-coverage resume of a message with no readable JSON answer.
+NO_JSON_SAID = "the writer's last message held no readable JSON answer"
+
+
+def answered_by_drive(ctx, pending, word, reason, said=NO_JSON_SAID):
     """Answer `pending` with `word` here, with no model turn: the stop is
     recorded on the phase as `park` records it, then the answer is applied
     through `apply_answer` - so the journal holds the decision and its answer
@@ -8203,9 +8226,8 @@ def answered_by_drive(ctx, pending, word, reason):
     write_drive_record(ctx, lambda held: dict(held, stop=kept_stop(
         held.get("stop"), stop)), "the %s stop" % (pending["decision"],))
     manifest, phase = load_phase(ctx)
-    ctx["did"].append("%s: %s answered %s by the drive - the writer's last "
-                      "message held no readable JSON answer"
-                      % (pending["task"], pending["decision"], word))
+    ctx["did"].append("%s: %s answered %s by the drive - %s"
+                      % (pending["task"], pending["decision"], word, said))
     return apply_answer(ctx, manifest, phase, pending, word, reason)
 
 
@@ -8449,6 +8471,167 @@ def proof_outcome(ctx, manifest, phase, task, when, tree=None, by_gate=True,
     return None, None
 
 
+# --- a writer's request for files its task does not declare ---------------------
+# A writer that needs a file outside its task's files cannot widen the scope
+# itself - the plan gate refuses the edit - so it asks: the JSON object its
+# last message ends with carries, beside the clause entries, `SCOPE_REQUEST_KEY`
+# as `{"files": [<path>, ...], "reason": "<why>"}`. Clause coverage reads that
+# key as one no clause carries and leaves it alone (`_clause_coverage.check`'s
+# `unknown`). The drive turns it into the `scope-gap` decision - `widen` or
+# `block`, the options a preflight scope gap offers - and on `widen` declares
+# the files through `audit-task.py scope` and resumes the session that asked,
+# so the edit is finished in its own tree and no patch leaves it. A request
+# for files the task's own text names is widened by the drive itself
+# (`answered_by_drive`), its journal row naming where the text names each one.
+SCOPE_REQUEST_KEY = "scope"
+# The kind of round a widen's resume is, as the dispatch records it.
+SCOPE_REQUEST_KIND = "scope request"
+SCOPE_REQUEST_HEAD = ("The drive widened your task's declared files as your "
+                      "last message asked, so you may now edit:")
+SCOPE_REQUEST_LINE = ("Finish the work in this tree and save no patch: the drive "
+                      "commits what the tree holds. End with the same JSON "
+                      "object, without the scope request.")
+# The note a request no session round is left to resume is kept as, so the
+# owner reads what the writer asked for beside the clauses it declined.
+SCOPE_REQUEST_NOTE = ("the writer asked for %s, outside the task's files (%s); "
+                      "not widened - no round of its session is left to resume")
+
+
+def _request_path(path):
+    """`path` in the plan's spelling - forward slashes, no `./` - or None for
+    a value that is no relative path inside the project: the plan declares
+    no other kind, and a widen of one would declare a file nothing can edit."""
+    if not isinstance(path, str) or not path.strip():
+        return None
+    text = os.path.normpath(path.strip().replace("\\", "/")).replace("\\", "/")
+    if os.path.isabs(text) or re.match(r"^[A-Za-z]:", text) \
+            or text == ".." or text.startswith("../"):
+        return None
+    return text
+
+
+def scope_request(claim):
+    """`(request, None)` - `{"files", "reason"}`, what the writer's last
+    message `claim` asks to have declared and why - `(None, None)` when it
+    asks for nothing, or `(None, why)` when its `SCOPE_REQUEST_KEY` entry is
+    not a request the drive can act on: no file, a file that is no relative
+    path, or no reason."""
+    answer, _why = _cc.parse_answer(claim)
+    if not isinstance(answer, dict) or SCOPE_REQUEST_KEY not in answer:
+        return None, None
+    held = answer[SCOPE_REQUEST_KEY]
+    held = held if isinstance(held, dict) else {}
+    files, reason = held.get("files"), held.get("reason")
+    paths = [_request_path(p) for p in files] if isinstance(files, list) else []
+    if not paths or None in paths or not isinstance(reason, str) \
+            or not reason.strip():
+        return None, ('its "%s" entry is not {"files": [<path>, ...], '
+                      '"reason": "<why>"}' % (SCOPE_REQUEST_KEY,))
+    return {"files": list(dict.fromkeys(paths)),
+            "reason": " ".join(reason.split())}, None
+
+
+def naming_clause(task, phase, manifest, path):
+    """`(where, text)` - where `task`'s own text names `path`: `clause N` for
+    a clause the writer is asked to answer (`_clause_coverage.task_clauses`),
+    else `its title` or `its description` - with that text, or None when
+    nothing the task says names it. A path inside a longer one (`a.py` in
+    `tools/a.py`, or `a.py` in `a.pyc`) is not a naming of it."""
+    read = _fr.described(task, phase, manifest)
+    pattern = re.compile(r"(?<![\w./-])%s(?![\w/-])" % (re.escape(path),))
+    for clause in _cc.task_clauses(read):
+        if pattern.search(clause["text"]):
+            return "clause %d" % (clause["n"],), clause["text"]
+    for field in ("title", "description"):
+        text = str(read.get(field) or "")
+        if pattern.search(text):
+            return "its %s" % (field,), text
+    return None
+
+
+def scope_request_step(ctx, manifest, phase, task):
+    """None when the writer's last message asks for no file outside the
+    task's files, else what the request leads to: the `scope-gap` decision
+    over the files it asks for, carrying the writer's reason and the session
+    `widen` resumes (`widen_requested`) - or, when the task's own text names
+    every one of them, that `widen` given by the drive (`answered_by_drive`),
+    the journal row's reason naming the clause.
+
+    Offered only while the session that asked has a round left under
+    `MAX_RESUME_ROUNDS`: past them a widen could only start the task afresh
+    over the work in the tree, so the request is noted on the task and the
+    round is settled as it stands - its declined clauses are filed as
+    declined. A request the drive cannot read, or one for files the task
+    already declares, is said and asks nothing."""
+    claim, _why = writer_claim(ctx, task)
+    request, bad = scope_request(claim)
+    if bad is not None:
+        warn(ctx, "%s: the writer's last message carries a scope request the "
+                  "drive cannot read (%s), so nothing was widened"
+             % (task["id"], bad))
+        return None
+    if request is None:
+        return None
+    fresh = plan_task(ctx, task)
+    declared = set(fresh.get("files") or [])
+    new = [p for p in request["files"] if p not in declared]
+    if not new:
+        ctx["did"].append("%s: the writer asked for %s, which the task already "
+                          "declares, so nothing was widened"
+                          % (task["id"], ", ".join(request["files"])))
+        return None
+    session = recorded_session(task)
+    if not session or writer_state(ctx, task)["resumes"] >= MAX_RESUME_ROUNDS:
+        said = SCOPE_REQUEST_NOTE % (", ".join(new), _clip(request["reason"], 160))
+        noted = [n for n in fresh.get("notes") or []
+                 if isinstance(n, dict) and n.get("text") == said]
+        refused = None if noted else note_task(ctx, fresh, said)
+        did_or_warn(ctx, refused, "%s: %s%s" % (
+            task["id"], said, "" if refused is None
+            else " (not noted: %s)" % (refused,)))
+        return None
+    why = "the writer asks to edit %s, outside the task's files: %s" % (
+        ", ".join(new), _clip(request["reason"], 160))
+    pending = {"decision": "scope-gap", "task": task["id"],
+               "start": start_key(task), "why": why, "config": None,
+               "request": {"files": new, "reason": request["reason"]},
+               "session": session, "kind": SCOPE_REQUEST_KIND,
+               "prompt": SCOPE_REQUEST_HEAD,
+               "failing": new + ["", SCOPE_REQUEST_LINE]}
+    named = [(p, naming_clause(fresh, phase, manifest, p)) for p in new]
+    if all(where for _p, where in named):
+        reason = "the task names %s" % ("; ".join(
+            "%s in %s" % (p, where[0]) for p, where in named),)
+        return answered_by_drive(ctx, pending, "widen", reason, said=(
+            "every file the writer asked for is named by the task's own text"))
+    return park(ctx, pending)
+
+
+def widen_requested(ctx, task, pending):
+    """`widen` on a writer's scope request: the files it asked for are
+    declared through `audit-task.py scope` (`widen_task`), with its reason
+    noted, and the session that asked is resumed (`resume_writer`) with the
+    widened files as its prompt - so the edit is finished in its own tree and
+    nothing leaves it. The hand-out is noted again under the scope the task
+    now holds, since the resumed session was told it, and the start's newest
+    run is spent, as every resume's is."""
+    request = pending.get("request") or {}
+    stop = widen_task(ctx, task, list(request.get("files") or []),
+                      "asked for by the writer: %s" % (request.get("reason"),))
+    if stop is not None:
+        return stop
+    fresh = plan_task(ctx, task)
+    refused = note_task(ctx, fresh, stop_note_text(fresh, "executor", "session"))
+    if refused is not None:
+        return _stopped(ctx, "the widened scope of %s could not be noted as the "
+                        "resumed session's hand-out (%s); nothing was "
+                        "dispatched" % (task["id"], refused))
+    stop = spend_run(ctx, fresh)
+    if stop is not None:
+        return stop
+    return resume_writer(ctx, fresh, pending, member_tree(ctx, task["id"]))
+
+
 def writer_settle(ctx, manifest, phase, task, tree=None):
     """What follows a writer session whose record holds a result, once per
     dispatch: a move of HEAD stops it - `writer-committed` naming the commit
@@ -8483,6 +8666,11 @@ def writer_settle(ctx, manifest, phase, task, tree=None):
                         "dispatch" % (now[:12], last["head"][:12]),
                         extra={"head": now})
     if already_filed(ctx, task) is None or refile_owed(ctx, task):
+        # A writer that stopped to ask for a file has not finished the work a
+        # proof would grade, so its request is read before the proof is made.
+        asked = scope_request_step(ctx, manifest, phase, task)
+        if asked is not None:
+            return asked
         stop = proof_step(ctx, manifest, phase, task, last["seq"],
                           "resume round %d" % (last["round"],), tree)
         if stop is not None:
@@ -10530,8 +10718,9 @@ floor_contradicted_clause = _fr.floor_contradicted_clause
 # phase tip to `ci/<phase>` and dispatches the workflow there, and it never
 # waits - the verdict is read at the NEXT close (and at sign-off, so the last
 # run is not dropped). The drive only finds the run; `full-gate.py --ci-run`
-# reads it, records it on the phase as `ci` and files the bug a red one owes -
-# the one path from CI to the plan, so nothing here files a bug. At a close
+# reads it and records it on the phase as `ci` - a red one as the phase's one
+# `ci.red` record, which holds sign-off and landing (`ci_red_stop`) and no task
+# gate - the one path from CI to the plan, so nothing here files a bug. At a close
 # whatever is not concluded or not readable is a did-line; just before the
 # sign-off commit every outcome is recorded (`ci_settle`), so that commit
 # carries what CI had said by then and a CI read never leaves a phase with no
@@ -10747,7 +10936,7 @@ def ci_settle(ctx, phase, cadence, at_commit=False):
     unread or still going, so nothing is dispatched on top of it.
 
     The drive files nothing itself: a listed run goes to `full-gate.py
-    --ci-run`, which records it on the phase and files a red one's bug. At a
+    --ci-run`, which records it on the phase - a red one as `ci.red`. At a
     close, a run still going, not listed, or unreadable (the list or the run)
     is a did-line and nothing is recorded. `at_commit` is the read made just
     before the sign-off commit, and there every outcome leaves a record, so
@@ -10828,12 +11017,14 @@ def ci_dispatch(ctx, phase, cadence):
     the run is left out for the next close by pointing `ci_ref` at the commit
     pushed. A failed push or dispatch is said and tried again at the next
     close, since nothing was left out to read; a ref git would not write is
-    said too, and the next close then dispatches again."""
+    said too, and the next close then dispatches again. Returns whether a run
+    went out AND was left out to read: False for each of those three, so a
+    caller wording what happens next says only what the call did."""
     sha = git_head(ctx)
     branch = ci_branch(phase)
     if not sha:
         ctx["did"].append("CI not dispatched: HEAD unreadable")
-        return
+        return False
     code, out, err = ci_run(ctx, ["git", "-C", ctx["gitRoot"], "push", "origin",
                                   "+%s:refs/heads/%s" % (sha, branch)])
     if code == 0:
@@ -10842,15 +11033,16 @@ def ci_dispatch(ctx, phase, cadence):
     if code != 0:
         ctx["did"].append("CI not dispatched: %s" % (_clip(
             (err or out or "exit %d" % (code,)).strip(), 80),))
-        return
+        return False
     marked, why = ci_mark(ctx, phase["id"], {"sha": sha, "at": ci_now(),
                                              "done": ci_done(load_phase(ctx)[1])})
     if not marked:
         ctx["did"].append("CI dispatched on %s at %s, and %s not written (%s): "
                           "the next close does not read it" % (
                               branch, sha[:7], ci_ref(phase["id"]), why))
-        return
+        return False
     ctx["did"].append("CI dispatched on %s at %s" % (branch, sha[:7]))
+    return True
 
 
 def ci_after_close(ctx, phase, task=None):
@@ -10901,6 +11093,103 @@ def ci_before_signoff(ctx, phase, at_commit=False):
     if ci_left_out(ctx, phase) is None:
         return None
     return ci_settle(ctx, phase, cadence, at_commit=at_commit)[1]
+
+
+# --- the phase's one CI-red record holds sign-off and landing --------------------
+# A red run is recorded by `full-gate.py --ci-run` as the phase's ONE record of
+# "CI red at the phase head", `ci.red`: updated by each later red run, closed by
+# a green one. It files no bug, so no status gate reads it and the tasks that
+# fix the red pass their own gates; what it holds is the decisions that need a
+# green CI - sign-off and landing (`ci_red_stop`) - and this repository's
+# release guard holds a release on it as well (`guard-release.py`'s
+# `read_held_phases`, through `full-gate.open_red`). While it holds, the drive
+# owes the run that can close it: a head CI has not graded since is dispatched,
+# once nothing is left out. Under no `ci.cadence` the drive makes no CI call and
+# holds neither sign-off nor landing on CI - the record is said in a did-line -
+# so `CI_WAY_ON` stays true; the release guard still holds a release on it.
+# `full-gate.py`'s `CI_RED_KEY`; an entry point is not imported, so a case
+# holds the two equal.
+CI_RED_KEY = "red"
+
+
+def ci_open_red(phase):
+    """The open "CI red at the phase head" record `phase.ci` holds, or None -
+    None too once a green run closed it (`closedBy`)."""
+    held = phase.get("ci") if isinstance(phase.get("ci"), dict) else {}
+    red = held.get(CI_RED_KEY)
+    return red if isinstance(red, dict) and not red.get("closedBy") else None
+
+
+def ci_red_said(red):
+    """The run, head, conclusion and failing jobs with their failing steps an
+    open red record names, in one clause."""
+    named = ["%s%s" % (f.get("job"), " (step %s)" % (", ".join(
+        str(x) for x in f["steps"]),) if f.get("steps") else "")
+        for f in red.get("failing") or [] if isinstance(f, dict)]
+    return "run %s at %s ended %s, %s (red since run %s)" % (
+        red.get("runId"), str(red.get("sha") or "")[:7], red.get("conclusion"),
+        "failing " + "; ".join(named) if named
+        else red.get("failingWhy") or "its failing jobs not recorded",
+        red.get("openedBy") or red.get("runId"))
+
+
+def ci_red_stop(ctx, phase, what):
+    """The stop an open `ci.red` makes `what` - "sign-off" or "landing" -
+    or None. Under a cadence the phase is read fresh, since a run read just
+    before may have closed it; under none `phase` is read as handed in, for
+    the did-line alone, and nothing is asked of git or the plan. The stop names the record and the step that closes it: a head
+    CI has not graded since is dispatched here (`ci_dispatch`) when no run is
+    left out, a run left out is read at the next `next`, and a head CI already
+    graded red needs a task that fixes it first - or, when that run ended
+    `timed_out` or `startup_failure`, a commit that gives CI a new head."""
+    cadence, _problem = _config_rules.ci_cadence_setting(ctx.get("config"))
+    if cadence is None:
+        red = ci_open_red(phase)
+        if red is not None:
+            ctx["did"].append(_clip("CI red record open and not held (no "
+                                    "ci.cadence): %s" % (ci_red_said(red),),
+                                    200))
+        return None
+    phase = load_phase(ctx)[1]
+    red = ci_open_red(phase)
+    if red is None:
+        return None
+    head = git_head(ctx) or ""
+    graded = str(red.get("sha") or "")
+    if ci_left_out(ctx, phase) is not None:
+        then = ("the run at %s is out; the next `next` reads it, and a green "
+                "one closes the record" % (ci_dispatched(ctx, phase["id"])
+                                           or "")[:7])
+    elif head and graded and not head.startswith(graded):
+        if ci_dispatch(ctx, phase, cadence):
+            then = ("a run at the head %s is dispatched; the next `next` "
+                    "reads it, and a green one closes the record"
+                    % (head[:7],))
+        else:
+            then = ("no run at the head %s is left out to read (the did-line "
+                    "above says why); the next `next` dispatches again, and a "
+                    "green run closes the record" % (head[:7],))
+    elif red.get("conclusion") in _status_facts.CI_RED \
+            and red.get("conclusion") != "failure":
+        # A run that timed out or never started says nothing about the code,
+        # so a fix task has nothing to fix. A green run at this very head
+        # would not close the record (`full-gate._red_after` closes only at a
+        # different head), so re-dispatching here would loop: the way on is
+        # a head CI has not graded, which a commit with no change gives.
+        then = ("the head is the one CI graded red, but it ended %s - the "
+                "run's own, not the code's - so give CI a head it has not "
+                "graded: `git commit --allow-empty -m \"re-run CI\"`, and the "
+                "next `next` dispatches it, and a green run there closes the "
+                "record. A run at this same head does not close it, so none "
+                "is dispatched. If the code is at fault after all, add a "
+                "task that fixes it (`/audit:task add`)"
+                % (red.get("conclusion"),))
+    else:
+        then = ("the head is the one CI graded red, so add a task that fixes "
+                "it (`/audit:task add`) - a task gate does not count this "
+                "record - and the run at its head is read the same way")
+    return _stopped(ctx, "%s is held: CI is red at the phase head - %s. %s. %s"
+                    % (what, ci_red_said(red), then, CI_WAY_ON))
 
 
 # --- a writer's edit outside the task's files -------------------------------------
@@ -12390,9 +12679,42 @@ def advance(ctx, manifest, phase, task, tree=None):
     return close_task(ctx, phase, task, intent_basis=basis)
 
 
+def block_given_here(ctx, task):
+    """The decision this `next`'s answer was given to when that answer is
+    `block`, not yet met, and the decision is a red gate's
+    (`GATE_VERDICT_DECISIONS`) on `task`'s current start - else None.
+
+    WHY A BLOCK IS MET BEFORE THE GATE IS READ AGAIN. Every other answer is
+    met only where the drive computes its decision again (`answer_meets`).
+    But a red's decision is computed only after the steps that may measure
+    the gate again: the member tree brought to the phase head
+    (`advance_member`), and a stored red set aside as outdated
+    (`stored_red`). A gate past the foreground bound is then a dispatch with
+    no decision in it, so the answer finds nothing to meet and the human's
+    block becomes a gate dispatch, with the task left in_progress. A block
+    asks for nothing to be measured: it stops the task. So it is met at the
+    step its decision belongs to, before anything there runs. A block given
+    to a decision of another start, or another task, is not met here."""
+    given = ctx.get(ANSWER_GIVEN)
+    if not given or given.get("spent") or given.get("word") != "block":
+        return None
+    asked = given.get("asked") or {}
+    if asked.get("decision") not in GATE_VERDICT_DECISIONS \
+            or asked.get("task") != task["id"] \
+            or asked.get("start") != start_key(task):
+        return None
+    return dict(asked)
+
+
 def gate_step(ctx, manifest, phase, task, tree=None):
     """The task's recorded gate, once per start: None when it is green (and
-    marked so), else the decision or stop a red or unrun gate asks."""
+    marked so), else the decision or stop a red or unrun gate asks. A `block`
+    given to this task's red gate decision is met before anything here runs
+    (`block_given_here`), raising `AnswerMet` as `park` does."""
+    asked = block_given_here(ctx, task)
+    if asked is not None:
+        ctx[ANSWER_GIVEN]["spent"] = True
+        raise AnswerMet(asked)
     if tree:
         stop = advance_member(ctx, task, tree)
         if stop is None:
@@ -13559,24 +13881,9 @@ def reopen_integration(ctx, task_id):
     state calls (task, base) done once, so the entry is marked reopened. The
     paths stay, so the bytes the last integration placed are still read as
     this task's, not as a stray change in the phase tree."""
-    try:
-        # A path, so a byte that is not UTF-8 is kept as the same byte
-        # (surrogateescape) rather than replaced by one that names another file.
-        done = subprocess.run(["git", "-C", ctx["gitRoot"], "rev-parse",
-                               "--git-path", INTEGRATION_STATE],
-                              capture_output=True, text=True, encoding="utf-8",
-                              errors="surrogateescape", timeout=60)
-    except (OSError, subprocess.SubprocessError):
-        return
-    rel = done.stdout.strip()
-    path = rel if os.path.isabs(rel) else os.path.join(ctx["gitRoot"], rel)
-    try:
-        with open(path, "r", encoding="utf-8") as fh:
-            body = json.load(fh)
-    except (OSError, ValueError):
-        return
-    entry = ((body.get("tasks") if isinstance(body, dict) else None) or {}).get(task_id)
-    if not isinstance(entry, dict) or entry.get("status") != "done":
+    path, body = integration_state(ctx)
+    entry = (body.get("tasks") or {}).get(task_id)
+    if path is None or not isinstance(entry, dict) or entry.get("status") != "done":
         return
     entry["status"] = "reopened"
     _mio.atomic_write_text(path, json.dumps(body, indent=2, sort_keys=True) + "\n")
@@ -13608,6 +13915,98 @@ def refresh_member_records(ctx, task, tree):
         put_wave(ctx, dict(wave, records=records), "the wave's record paths")
     ctx["did"].append("records of %s at %s" % (
         task["id"], (answer.get("head") or "?")[:7]))
+    return None
+
+
+def integration_state(ctx):
+    """`(path, body)` - where `integrate-task.py` keeps its per-task state in
+    the phase checkout's git directory, and what the file holds, its `tasks`
+    a dict: `{}` when the file is absent or unreadable, `(None, {})` when git
+    cannot name the place."""
+    try:
+        # A path, so a byte that is not UTF-8 is kept as the same byte
+        # (surrogateescape) rather than replaced by one that names another file.
+        done = subprocess.run(["git", "-C", ctx["gitRoot"], "rev-parse",
+                               "--git-path", INTEGRATION_STATE],
+                              capture_output=True, text=True, encoding="utf-8",
+                              errors="surrogateescape", timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return None, {}
+    rel = done.stdout.strip()
+    if done.returncode != 0 or not rel:
+        return None, {}
+    path = rel if os.path.isabs(rel) else os.path.join(ctx["gitRoot"], rel)
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            body = json.load(fh)
+    except (OSError, ValueError):
+        return path, {}
+    if not isinstance(body, dict) or not isinstance(body.get("tasks"), dict):
+        return path, {}
+    return path, body
+
+
+def commit_member_records(ctx, task):
+    """Commit the phase checkout's uncommitted record paths - the manifest pair,
+    the journal, the filed returns - in a record-only state commit before a
+    member's tree is cut. None, or the stop.
+
+    A member tree reads the plan its own checkout holds, and that is a
+    COMMITTED plan: the cut is a checkout of the wave's base, and the refresh
+    that follows it (`refresh_member_records`) reads the phase HEAD. A plan change the drive acted on but the phase
+    checkout holds uncommitted - `start`'s in_progress, an unblock, a scope
+    widening or a waiver `audit-task.py` wrote between steps - would otherwise
+    be missing from the tree, and the plan gate there refuses the writer's
+    edits against a task it still reads as blocked. The commit is the one the
+    drive makes at a stop (`keep_record`): `commit-task-work.py --state`,
+    which stages the record and never the work.
+
+    A change in the phase checkout that is neither a record path nor a path an
+    integration of the wave in flight placed there (the integration's own
+    `accounted` reading) is the stop, naming each one: the tree would be cut
+    beside work nobody declared, and the record commit would leave it behind
+    unremarked. Nothing is committed when no record path is pending."""
+    code, out, why = carry_git(ctx["gitRoot"], [
+        "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames"])
+    if code != 0:
+        return _stopped(ctx, paths_last(
+            "what the phase checkout holds uncommitted could not be read, so the "
+            "tree of %s is not cut" % (task["id"],),
+            [("why", why or "git status exited %d" % (code,)),
+             ("checkout", ctx["gitRoot"])]))
+    # git prints these from the checkout's top, `records` and the integration's
+    # `paths` are spelled from `ctx["gitRoot"]`, and the two are different
+    # directories when the plan sits below the top: spell each through the pair.
+    hc = _loader.load_hooks_config(modname="audit__config")
+    top = hc.checkout_top(ctx["gitRoot"]) or ctx["gitRoot"]
+    dirty = sorted(set(hc.git_to_plan(_git_path(e[3:]), top, ctx["gitRoot"])
+                       for e in out.split(b"\0") if e))
+    records = member_records(ctx)
+    pending = [p for p in dirty if _invariants.is_record_path(p, records)]
+    wave = held_wave(ctx)
+    placed = set(p for t, entry in (integration_state(ctx)[1].get("tasks") or {}).items()
+                 if t in (wave.get("tasks") or []) and isinstance(entry, dict)
+                 for p in entry.get("paths") or [])
+    work = [p for p in dirty if p not in pending and p not in placed]
+    if work:
+        return _stopped(ctx, paths_last(
+            "the phase checkout holds changes that are not the plan's record, so "
+            "the tree of %s is not cut: its plan would be committed beside work "
+            "nobody declared. Commit or remove them, then run again"
+            % (task["id"],), [("changes", _clip(", ".join(work), 400)),
+                                  ("checkout", ctx["gitRoot"])]))
+    if not pending:
+        return None
+    out, stop = _verb_or_stop(ctx, "commit-task-work.py", [
+        ctx["manifest"], ctx["phase"], "--state", "--project", ctx["project"],
+        "--json"])
+    if stop is not None:
+        return stop
+    made, left = _state_answer(out)
+    ctx["did"].append("record committed at %s before the tree of %s is cut" % (
+        made[:7], task["id"]) if made else
+        "record: nothing to commit before the tree of %s is cut" % (task["id"],))
+    ctx["did"].extend(left)
     return None
 
 
@@ -13674,8 +14073,8 @@ def unsettled_stop(ctx, task, tree):
 
 def advance_member(ctx, task, tree):
     """Bring a member's tree to the phase HEAD before its gate is measured,
-    when the phase has moved past the base the tree was cut at. None, or the
-    stop.
+    when the phase has moved a path that is not a record past the base the
+    tree was cut at. None, or the stop.
 
     A tree measured at its old base charges the task with a red the phase has
     since fixed, and a rerun there measures the same base again. The move is
@@ -13710,6 +14109,14 @@ def advance_member(ctx, task, tree):
 
     def is_record(rel):
         return _invariants.is_record_path(rel, records)
+    # A head that moved by record alone - the drive's record commit before a
+    # sibling's cut (`commit_member_records`), or a stop's - fixed nothing the
+    # tree is measured against: the refresh that follows brings the records,
+    # and the tree stays where it was cut. Could-not-say falls through to the
+    # move.
+    between, _why = _changed_between(ctx["gitRoot"], base, head)
+    if between is not None and all(is_record(p) for p in between):
+        return None
     said = _worktrees.advance_task_tree(tree, task["id"], head, at=_utc_stamp(),
                                         is_record=is_record)
     # Could-not-ask is the move's own to answer: a tree git cannot describe was
@@ -16216,10 +16623,19 @@ def step_member(ctx, task_id):
         if not tree or task_id not in (held_wave(ctx).get("held") or []):
             # A tree the wave does not hold yet - a kept one, or one a lost
             # state left - is adopted by its marker, which `task-add` reads.
+            # The plan the drive acted on is committed first and brought into
+            # the tree after, so the writer's plan gate reads the task as the
+            # drive started it (`commit_member_records`).
+            stop = commit_member_records(ctx, task)
+            if stop is not None:
+                return "stop", stop
             tree, stop = add_tree(ctx, task)
             if stop is not None:
                 return "stop", stop
             restore_carry(ctx, task, tree)
+            stop = refresh_member_records(ctx, task, tree)
+            if stop is not None:
+                return "stop", stop
         ctx[MEMBER_STEP] = task_id
         try:
             said = advance(ctx, manifest, phase, task, tree=tree)
@@ -16458,7 +16874,7 @@ def answer_refusal(ctx, pending, answer, reason, fixes=()):
                     "|".join(answers_open(decision_mark(ctx, pending),
                                           pending)),))
     if pending["decision"] == "scope-gap" and answer == "widen" \
-            and not pending.get("config"):
+            and not pending.get("config") and not pending.get("request"):
         return ("no runner config file exists to widen, so --answer widen has "
                 "nothing to declare; answer block")
     # `leave` at the triage names its findings with --fix, as `fix` does; at
@@ -16763,6 +17179,10 @@ def apply_answer(ctx, manifest, phase, pending, answer, reason,
             if task2 is not None:
                 return note_mark(ctx, task2, _fr.RETRY_REASON_MARK, reason)
         return stop
+    if pending["decision"] == "scope-gap" and pending.get("request"):
+        # A writer's own request: declared, and the session that asked is
+        # resumed to finish the edit in its tree (`scope_request_step`).
+        return widen_requested(ctx, task, pending)
     if pending["decision"] == "scope-gap":
         # Declared before the start: the selection runs again, because the
         # config may belong to a sibling's files, and the preflight now sees
@@ -19672,6 +20092,9 @@ def finish_signoff(ctx, phase):
     stop = ci_before_signoff(ctx, phase, at_commit=True)
     if stop is not None:
         return stop
+    stop = ci_red_stop(ctx, phase, "landing")
+    if stop is not None:
+        return stop
     sha, stop = commit_signoff(ctx, phase)
     if stop is not None:
         return stop
@@ -19853,6 +20276,9 @@ def sign_off(ctx, manifest, phase):
                 if phase.get("mergedAt") else ""))
         return finish_signoff(ctx, phase)
     stop = ci_before_signoff(ctx, phase)
+    if stop is not None:
+        return stop
+    stop = ci_red_stop(ctx, phase, "sign-off")
     if stop is not None:
         return stop
     # A phase gate launched in the background was launched by a sign-off
@@ -20054,8 +20480,11 @@ def drive_locked(ctx, answer, reason, fixes):
     git and the records as they are, and prints the decision it comes to - no
     stored one. An answer is carried to the decision it was given to, the
     phase's open stop (`open_stop`), and applied only where the drive computes
-    that same decision again (`answer_meets`, which raises `AnswerMet`); one
-    the drive does not compute again is not applied, and a did-line says so.
+    that same decision again (`answer_meets`, which raises `AnswerMet`) - or,
+    for a `block` given to a red gate's decision, at the gate step of that
+    task's start, before anything there can measure the gate again
+    (`block_given_here`). One the drive does not meet is not applied, and a
+    did-line the signal never drops says so (`unmet_answer_clause`).
     An open stop the drive did not come to again is set aside, so the record
     never holds one open past the facts that gave it."""
     _manifest, phase = load_phase(ctx)
@@ -21087,7 +21516,8 @@ def fit_rest(rest, width):
 
 
 def signal_line(ctx, verb, subject, clauses, basis, nxt):
-    """The one line: the head, then every did-clause `did_events` reads, never
+    """The one line: the head, then every did-clause `did_events` reads and
+    every one saying an answer was not applied (`unmet_answer_clause`), never
     dropped; then the next command whole or, when it cannot fit beside them
     with room for the start of the basis, the `--explain` that prints it; then
     the other did-clauses while they fit, and the basis in what is left.
@@ -21105,6 +21535,10 @@ def signal_line(ctx, verb, subject, clauses, basis, nxt):
     head = "audit %s %s %s" % (ctx["phase"], verb, subject)
     forms = ctx.get(SIGNAL_FORMS_KEY) or {}
     read, rest = read_clauses([forms.get(c, c) for c in clauses])
+    # An answer the step did not apply is carried like a read clause, never
+    # cut to `+N`: the step printed is then not the answer the caller gave.
+    read += [c for c in rest if unmet_answer_clause(c)]
+    rest = [c for c in rest if not unmet_answer_clause(c)]
     did = "; ".join(read)
     fixed = _width(head) + (_width(did) + 1 if did else 0) + _width(" |  | next: ")
     nxt = _flat(nxt) or "wait"

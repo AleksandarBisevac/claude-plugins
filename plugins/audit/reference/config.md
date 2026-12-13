@@ -34,14 +34,18 @@ What the driver does, at a close that makes a dispatch due:
    <P>`, the one path from CI to the plan, which reads it (`gh run view`) and
    records it on the phase as `ci` - `runId`, `sha` (the head the run graded),
    `conclusion` and `at`:
-   - `failure`, `timed_out` or `startup_failure`: it also files one `high` bug
-     naming the branch, the commit, the run, its URL and its failed jobs, so
-     the release guard and the open-bug rule see it at once;
-   - any other conclusion: recorded, no bug;
+   - `failure`, `timed_out` or `startup_failure`: it also opens, or updates,
+     the phase's one `ci.red` record - the head, the run, the conclusion, the
+     failing jobs with their failing steps, and `openedBy`, the run that turned
+     the phase red - and files **no bug**. The sign-off and the landing are
+     held while it is open, and so is a release, through this repository's
+     release guard;
+   - a green conclusion: recorded, and an open `ci.red` is closed (`closedBy`);
+     any other conclusion: recorded, `ci.red` untouched;
    - the failed jobs are read in a second call, for a red run only: a `gh`
-     that cannot list them still has the run recorded, and the bug says the
-     failed jobs could not be read, in `gh`'s words;
-   - the same run read again: nothing is written and no second bug is filed;
+     that cannot list them still has the run recorded, and `ci.red` says the
+     failed jobs could not be read (`failingWhy`), in `gh`'s words;
+   - the same run read again: nothing is written;
    - still running, not listed yet, a list that cannot be read, or a run whose
      id, head, status or conclusion cannot be read (`full-gate.py` exits 6):
      said in the did-line, nothing recorded, the run read again at the next
@@ -62,17 +66,21 @@ What the driver does, at a close that makes a dispatch due:
    repair or the rerun, then that the next `next` reads the run again and that
    taking `ci.cadence` out of the config goes on without CI.
 
-The bug a red run files is marked as the cadence's own, and **the workflow's
-own `audit-status.py --gate` step should pass `--ci-job`**: that step alone
-sets such a bug aside, because the next close commits it and the next run,
-counting it, would be red on CI's earlier verdict and file another bug about
-itself. Every other gate - a task's, sign-off's, yours - counts it, so a red run
-holds the phase until the bug is closed. A plan whose own `gate` build command is
-that step, `--ci-job` included, behaves the same way: `run-test-gate.py` runs it as
-declared for a phase or sign-off run, where it sets the bug aside, and for a task's
-gate drops the flag (printing a line that says so), so the task's gate counts the bug
-instead of failing on a usage error. `/audit:status`'s `--ci-job` paragraph
-says what the flag refuses.
+A red run files no bug, so no open bug holds a task's gate over CI's verdict:
+the tasks that fix the red can pass their own gates. `ci.red` is read by no
+status gate; the drive reads it and holds the sign-off and the landing, and
+this repository's release guard refuses a release while any phase holds one
+open.
+
+`--ci-job` remains for a plan that still holds a bug an earlier release filed
+for a red run (reporter `full-gate.py --ci-run`): **the workflow's own
+`audit-status.py --gate` step may pass it**, and that step alone sets such a
+bug aside. Every other gate - a task's, sign-off's, yours - counts it. A plan
+whose own `gate` build command is that step, `--ci-job` included, behaves the
+same way: `run-test-gate.py` runs it as declared for a phase or sign-off run,
+and for a task's gate drops the flag (printing a line that says so), instead of
+failing on a usage error. `/audit:status`'s `--ci-job` paragraph says what the
+flag refuses.
 
 After the sign-off commit nothing reads CI again: a run that ends red after
 it, or one whose word could not be read at it, stays in the plan as a record

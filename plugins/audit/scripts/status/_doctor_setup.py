@@ -30,6 +30,7 @@ import os
 import io
 import pathlib
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -498,10 +499,40 @@ def _unpublished(plugin_root, published):
     return sorted(extras), fresh, header_only
 
 
-def cache_integrity(plugin_root, home):
+def _rewrite_note(record, project):
+    """The sentence naming the install that rewrote a shared cache, or ""."""
+    later = record.get("rewrittenBy")
+    if not later:
+        return ""
+    if _claude_home.same_dir(later["project"], project):
+        whose = "for this project"
+    elif later["project"]:
+        whose = "from another project, %s," % (later["project"],)
+    else:
+        whose = "naming no project"
+    return ("a later install %s rewrote the shared cache (%s scope, updated %s), "
+            "so its commit is the one compared"
+            % (whose, later["scope"], later["lastUpdated"] or "at no recorded time"))
+
+
+def _unshallow_fix(clone):
+    """The fix line when `clone` is shallow, else None: a complete clone that
+    lacks a commit gains nothing from being unshallowed."""
+    shallow, _why = _git_out(["git", "-C", clone, "rev-parse",
+                              "--is-shallow-repository"], clone)
+    if (shallow or "").strip() != "true":
+        return None
+    return ("the marketplace clone is shallow, so fetch its history: git -C %s "
+            "fetch --unshallow" % (shlex.quote(clone),))
+
+
+def cache_integrity(plugin_root, home, project=None):
     """The same question as `plugin_integrity`, for a copy that is not a checkout.
 
-    -> the same shape, plus `basis`. Every file the recorded commit publishes under
+    -> the same shape, plus `basis`, and `fix` when a shallow clone is why there
+    is no answer. The record read is `project`'s own, and where a later install
+    rewrote the shared directory its commit is compared instead
+    (`_claude_home.install_record`). Every file the recorded commit publishes under
     the plugin's directory is compared byte for byte. A file the cache holds and
     the commit does not is not COMPARED - it has nothing to be compared with -
     and it is not harmless either: `__pycache__/*.pyc` beside a published `.py`
@@ -515,13 +546,14 @@ def cache_integrity(plugin_root, home):
     Unverifiable only when a side is missing: no install record, no recorded
     commit, no clone, or a clone that does not hold the commit."""
     out = {"verdict": "unverifiable", "detail": "", "modified": [], "commit": None}
-    record, why = _claude_home.install_record(plugin_root, home)
+    record, why = _claude_home.install_record(plugin_root, home, project)
     if record is None:
         out["detail"] = ("the installed copy is neither a git checkout nor a copy "
                          "Claude Code's install record names (%s; %s)"
                          % (why, _claude_home.UNDOCUMENTED))
         return out
-    sha = record["gitCommitSha"]
+    sha = (record["rewrittenBy"] or record)["gitCommitSha"]
+    rewrite = _rewrite_note(record, project)
     if not sha:
         out["detail"] = ("installed_plugins.json records no commit for %s (%s)"
                          % (plugin_root, _claude_home.UNDOCUMENTED))
@@ -537,6 +569,10 @@ def cache_integrity(plugin_root, home):
         out["detail"] = ("the marketplace clone at %s cannot produce commit %s "
                          "that installed_plugins.json records for this copy (%s)"
                          % (clone, sha[:12], why or "no file under %s" % (sub,)))
+        if rewrite:
+            out["detail"] += "; " + rewrite
+        if files is None:
+            out["fix"] = _unshallow_fix(clone)
         return out
     changed = []
     for rel in sorted(files):
@@ -556,6 +592,8 @@ def cache_integrity(plugin_root, home):
                     "commit installed_plugins.json records for this copy - %s, "
                     "as is known_marketplaces.json" % (sha[:12], clone,
                                                        _claude_home.UNDOCUMENTED))
+    if rewrite:
+        out["basis"] += "; " + rewrite
     out["verdict"] = "modified" if changed else "clean"
     out["modified"] = changed
     return out
@@ -589,7 +627,8 @@ def plugin_integrity(plugin_root, project=None, home=None):
     top, why = _git_out(["git", "-C", plugin_root, "rev-parse", "--show-toplevel"],
                         plugin_root)
     if top is None:
-        return cache_integrity(plugin_root, home or _claude_home.claude_home())
+        return cache_integrity(plugin_root, home or _claude_home.claude_home(),
+                               project)
     root = top.strip()
     if project:
         # `guard-edits`' own test, borrowed rather than re-derived: the plugin
@@ -682,6 +721,7 @@ def check_plugin_files(rep, project, plugin_root=None, integrity=None):
              "published is NOT ESTABLISHED: %s. This plugin ships hooks that run "
              "on every tool call, so that is worth knowing and this row is not "
              "saying they are fine" % state["detail"],
+             state.get("fix") or
              "install it through /plugin from a marketplace source: Claude Code "
              "then records the commit the copy was made from, and keeps the "
              "marketplace clone that holds it, which is what this row compares "

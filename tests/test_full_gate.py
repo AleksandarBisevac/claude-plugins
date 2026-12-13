@@ -1440,16 +1440,20 @@ def _learning_stdin_route_cases(check):
         _harness.remove_tree(root)
 
 
-# --- a phase's CI run: read once, recorded on the phase, a red filed once ------
+# --- a phase's CI run: read once, recorded on the phase, a red one held ------
 # The seam to GitHub is `M.ci_view`, replaced here by an answer this file holds,
 # so no case reaches `gh`; `fgci10` alone runs the real seam, with a PATH that
 # holds no `gh` at all. Every `ci` the verb writes is read back off the plan and
 # held to the published schema by `fgci8`, through the reader validate-manifest
 # uses, an unread keyword counted as a refusal.
 _CI_SHA = "0123456789abcdef0123456789abcdef01234567"
+_CI_GREEN_SHA = "fedcba9876543210fedcba9876543210fedcba98"
 _CI_JOBS = [{"name": "lint", "status": "completed", "conclusion": "success"},
             {"name": "linux (3.8)", "status": "completed",
-             "conclusion": "failure"},
+             "conclusion": "failure",
+             "steps": [{"name": "Set up job", "conclusion": "success"},
+                       {"name": "sweep", "conclusion": "failure"},
+                       {"name": "Post sweep", "conclusion": "skipped"}]},
             {"name": "windows", "status": "completed",
              "conclusion": "timed_out"}]
 
@@ -1525,36 +1529,39 @@ def _ci_run_cases(check):
         rec = _phase_ci(mpath)
         written["red"] = rec
         _c, bugs, actions = _plan_facts(root, mpath)
-        bug = bugs[0] if len(bugs) == 1 else {}
-        text = bug.get("description") or ""
+        red = (rec or {}).get("red") or {}
         check("fgci1 RED-FIRST: a red CI run read by --ci-run is recorded on the "
               "phase as ci {runId, sha, conclusion, at} - the sha the run's own "
-              "headSha - and files exactly one high bug whose title names the "
-              "branch, the commit and the run and whose description names the "
-              "run and each failed job, never a green one: %r"
-              % ((code, rec, bugs, views, lines[-2:]),),
+              "headSha - with its history, and opens the phase's one CI-red "
+              "record naming the run, the head and each failing job with its "
+              "failing step, never a green job or a passing step - and files no "
+              "bug: %r" % ((code, rec, bugs, views, lines[-2:]),),
               code == M.E_OK and isinstance(rec, dict)
-              and sorted(rec) == ["at", "conclusion", "runId", "sha"]
               and rec["runId"] == "777" and rec["sha"] == _CI_SHA
               and rec["conclusion"] == "failure" and rec["at"]
+              and rec.get("failing") == [
+                  {"job": "linux (3.8)", "steps": ["sweep"]},
+                  {"job": "windows", "steps": []}]
+              and [h.get("runId") for h in rec.get("history") or []] == ["777"]
+              and red.get("runId") == "777" and red.get("openedBy") == "777"
+              and red.get("sha") == _CI_SHA and "closedBy" not in red
+              and red.get("failing") == rec.get("failing")
               and views == [("777", root, None),
                             ("777", root, getattr(M, "CI_JOBS_FIELDS", "jobs"))]
-              and len(bugs) == 1 and actions.count("bug.add") == 1
-              and bug.get("title") == "CI red on ci/p1 at 0123456 (run 777)"
-              and bug.get("severity") == "high"
-              and "run 777" in text and "linux (3.8)" in text
-              and "windows" in text and "lint" not in text)
+              and bugs == [] and actions.count("bug.add") == 0
+              and any("CI red at the phase head is open" in ln
+                      and "linux (3.8) (step sweep)" in ln for ln in lines))
         after_red = _plan_bytes(mpath)
         code2, lines2, _v = _ci(root, mpath, ["--ci-run", "777", "--phase",
                                               "P1"], (0, _ci_json(777), ""))
         _c, bugs2, actions2 = _plan_facts(root, mpath)
         check("fgci2 the same run read again files nothing and writes nothing - "
-              "the plan byte for byte as the first read left it, one bug, one "
-              "bug.add row - and says the bug it already has: %r"
+              "the plan byte for byte as the first read left it, no bug - and "
+              "says the red record stays open: %r"
               % ((code2, len(bugs2), _prefixed(lines2)),),
               code2 == M.E_OK and _plan_bytes(mpath) == after_red
-              and len(bugs2) == 1 and actions2.count("bug.add") == 1
-              and any(bug.get("id") and bug["id"] in ln and "already" in ln
+              and len(bugs2) == 0 and actions2.count("bug.add") == 0
+              and any("already recorded" in ln and "stays open" in ln
                       for ln in lines2))
 
         refused = {}
@@ -1581,17 +1588,60 @@ def _ci_run_cases(check):
                           and "--ci-unreported" in ln and "--run 777" in ln
                           for ln in v[1])
                       for v in refused.values())
-              and _plan_bytes(mpath) == after_red and len(bugs3) == 1)
+              and _plan_bytes(mpath) == after_red and len(bugs3) == 0)
 
+        # A green run at the head the red record names is a rerun of the same
+        # code: it is written, and the record stays open. (RED-FIRST: before
+        # the head comparison it closed the record.)
+        codeS, linesS, _vS = _ci(root, mpath, ["--ci-run", "899", "--phase",
+                                               "P1"],
+                                 (0, _ci_json(899, conclusion="success"), ""))
+        recS = _phase_ci(mpath)
+        redS = recS.get("red") or {}
+        check("fgci4a RED-FIRST: a green run at the SAME head the red record "
+              "names is recorded as the newest run but does not close the "
+              "record - it stays open, naming the run that opened it and no "
+              "closedBy - and the output does not say it closed it: %r"
+              % ((codeS, recS, _prefixed(linesS)),),
+              codeS == M.E_OK and recS.get("runId") == "899"
+              and recS.get("conclusion") == "success"
+              and recS.get("sha") == _CI_SHA
+              and redS.get("openedBy") == "777" and "closedBy" not in redS
+              and M.open_red(recS) is not None
+              and not any("closes the CI-red record" in ln for ln in linesS))
+        # SECOND DIRECTION: the same green run at a DIFFERENT head closes it,
+        # so the comparison is a head test, not a refusal to ever close.
         code4, _l4, _v4 = _ci(root, mpath, ["--ci-run", "900", "--phase", "P1"],
-                              (0, _ci_json(900, conclusion="success"), ""))
+                              (0, _ci_json(900, conclusion="success",
+                                           sha=_CI_GREEN_SHA), ""))
         written["green"] = rec4 = _phase_ci(mpath)
         _c, bugs4, _a = _plan_facts(root, mpath)
-        check("fgci4 a green run replaces the record and says which run it "
-              "superseded, and files no bug: %r" % ((code4, rec4, len(bugs4)),),
+        red4 = rec4.get("red") or {}
+        check("fgci4 RED-FIRST: a green run at another head replaces the record, says "
+              "which run it superseded, keeps every run in history and closes the CI-red "
+              "record - which stays, naming the run that closed it - and files "
+              "no bug: %r" % ((code4, rec4, len(bugs4)),),
               code4 == M.E_OK and rec4.get("runId") == "900"
               and rec4.get("conclusion") == "success"
-              and rec4.get("supersedes") == "777" and len(bugs4) == 1)
+              and rec4.get("supersedes") == "899" and len(bugs4) == 0
+              and [h.get("runId") for h in rec4.get("history") or []]
+              == ["777", "899", "900"]
+              and red4.get("openedBy") == "777" and red4.get("closedBy") == "900"
+              and red4.get("closedSha") == _CI_GREEN_SHA
+              and M.open_red(rec4) is None)
+
+        held_red = {"runId": "777", "sha": _CI_SHA, "openedBy": "777"}
+        unnamed = [M._red_after(r, {"runId": "9", "conclusion": "success",
+                                    "sha": g})
+                   for r, g in ((dict(held_red, sha=""), _CI_GREEN_SHA),
+                                (held_red, ""), (held_red, _CI_SHA))]
+        check("fgci4b a green run or a red record naming no head - or the same "
+              "head - cannot be compared, so none of them closes the record: %r"
+              % (unnamed,),
+              all(u is not None and "closedBy" not in u for u in unnamed)
+              and "closedBy" in M._red_after(
+                  held_red, {"runId": "9", "conclusion": "success",
+                             "sha": _CI_GREEN_SHA}))
 
         code5, _l5, _v5 = _ci(root, mpath, ["--ci-run", "901", "--phase", "P1"],
                               (0, _ci_json(901, status="in_progress",
@@ -1605,7 +1655,7 @@ def _ci_run_cases(check):
               code5 == M.E_OK and rec5.get("runId") == "901"
               and "conclusion" not in rec5
               and "in_progress" in (rec5.get("basis") or "")
-              and rec5.get("sha") == _CI_SHA and len(bugs5) == 1)
+              and rec5.get("sha") == _CI_SHA and len(bugs5) == 0)
 
         code6, _l6, views6 = _ci(root, mpath, [
             "--ci-unreported", _CI_SHA, "--phase", "P1", "--basis",
@@ -1628,7 +1678,7 @@ def _ci_run_cases(check):
         check("fgci7 a cancelled run is recorded with its conclusion and files "
               "no bug: %r" % ((code7, rec7, len(bugs7)),),
               code7 == M.E_OK and rec7.get("conclusion") == "cancelled"
-              and len(bugs7) == 1)
+              and len(bugs7) == 0)
 
         said = dict((k, _ci_schema_said(v)) for k, v in written.items())
         bad = {"no-conclusion-no-basis": {"sha": _CI_SHA, "at": "2026-01-01T00:00:00Z"},
@@ -1647,8 +1697,8 @@ def _ci_run_cases(check):
               and all(refusals.values()))
 
         real = getattr(M, "ci_record", None)
-        M.ci_record = lambda run, at: {"runId": run["runId"], "at": at,
-                                       "conclusion": run["conclusion"]}
+        M.ci_record = lambda run, at, *rest: {"runId": run["runId"], "at": at,
+                                              "conclusion": run["conclusion"]}
         before = _plan_bytes(mpath)
         try:
             code8, lines8, _v8 = _ci(root, mpath, ["--ci-run", "903", "--phase",
@@ -1707,6 +1757,7 @@ def _ci_run_cases(check):
     finally:
         _harness.remove_tree(root)
     _ci_gh_stub_cases(check)
+    _ci_red_record_cases(check)
 
     # --- the real seam, with no `gh` to find -----------------------------------
     root, mpath = _full_repo("ci-no-gh", fullgate=None)
@@ -1730,6 +1781,48 @@ def _ci_run_cases(check):
                       for ln in lines))
     finally:
         _harness.remove_tree(empty)
+        _harness.remove_tree(root)
+
+
+def _ci_red_record_cases(check):
+    """(fgcd) The phase's one CI-red record: a second red run at a later head
+    updates it rather than adding a second, a cancelled run leaves it open,
+    and every run stays in `history`."""
+    root, mpath = _full_repo("ci-red-record", fullgate=None)
+    later = "abcdef0123456789abcdef0123456789abcdef01"
+    try:
+        _ci(root, mpath, ["--ci-run", "777", "--phase", "P1"],
+            (0, _ci_json(777), ""))
+        jobs = [{"name": "windows", "conclusion": "failure",
+                 "steps": [{"name": "pip install", "conclusion": "failure"}]}]
+        code, lines, _v = _ci(root, mpath, ["--ci-run", "778", "--phase", "P1"],
+                              (0, _ci_json(778, jobs=jobs, sha=later), ""))
+        rec = _phase_ci(mpath) or {}
+        red = rec.get("red") or {}
+        _c, bugs, _a = _plan_facts(root, mpath)
+        check("fgcd1 RED-FIRST: a second red run at a later head leaves ONE open "
+              "CI-red record, updated to the newer run, head and failing step, "
+              "still naming the run that opened it, both runs in history, and "
+              "no bug: %r" % ((code, red, rec.get("history"), bugs,
+                               _prefixed(lines)),),
+              code == M.E_OK and red.get("runId") == "778"
+              and red.get("sha") == later and red.get("openedBy") == "777"
+              and red.get("failing") == [{"job": "windows",
+                                          "steps": ["pip install"]}]
+              and "closedBy" not in red and bugs == []
+              and [h.get("runId") for h in rec.get("history") or []]
+              == ["777", "778"]
+              and any("is updated (opened by run 777)" in ln for ln in lines))
+        _ci(root, mpath, ["--ci-run", "779", "--phase", "P1"],
+            (0, _ci_json(779, conclusion="cancelled", sha=later), ""))
+        rec2 = _phase_ci(mpath) or {}
+        check("fgcd2 a cancelled run after it leaves the red record open as it "
+              "was - CI has not said the head is green - and is kept in history: "
+              "%r" % ((rec2.get("red"), rec2.get("history")),),
+              rec2.get("red") == red and M.open_red(rec2) == red
+              and [h.get("runId") for h in rec2.get("history") or []]
+              == ["777", "778", "779"])
+    finally:
         _harness.remove_tree(root)
 
 
@@ -1787,18 +1880,17 @@ def _ci_row_cases(check):
 
 
 def _ci_loop_cases(check):
-    """The loop a cadence fed itself: a red run files a high bug, the next
-    close commits it, CI's status step grades the plan holding it - and when
-    that step counts it, the run is red on the bug alone and its read files
-    another. The "next run" below is CI's conclusion as that step decides it,
-    so the case is red exactly while CI's own step still counts the cadence's
-    bug. Every other gate counts it, so the red run holds the phase."""
+    """The loop a cadence used to feed itself: a red run filed a high bug, the
+    next close committed it, CI's status step graded the plan holding it, the
+    run was red on the bug alone and its read filed another - and every task
+    gate, the fix tasks' among them, failed on it. A red run now files no bug:
+    it is the phase's one `ci.red` record, which no status gate reads; the
+    drive holds sign-off and landing on it (`test_drive_phase`'s cases)."""
     root, mpath = _full_repo("ci-loop", fullgate=None)
     try:
         code1, _l1, _v1 = _ci(root, mpath, ["--ci-run", "777", "--phase", "P1"],
                               (0, _ci_json(777), ""))
         _c, bugs1, _a = _plan_facts(root, mpath)
-        filed = bugs1[0] if len(bugs1) == 1 else {}
         gate_exit, gate_out = _status_gate(root, mpath, ci_job=True)
         held_exit, held_out = _status_gate(root, mpath)
         next_sha = "fedcba9876543210fedcba9876543210fedcba98"
@@ -1808,27 +1900,20 @@ def _ci_loop_cases(check):
                                  (0, _ci_json(778, conclusion=conclusion,
                                               sha=next_sha), ""))
         _c, bugs2, actions2 = _plan_facts(root, mpath)
-        check("fgcl1 RED-FIRST: the bug a red run files is the cadence's own - "
-              "its reporter is the --ci-run verb - and the CI job's own status "
-              "step over the plan holding it passes, naming it as set aside, so "
-              "the next run is not red on that bug alone and its read files no "
-              "second bug: %r" % ((code1, filed.get("reportedBy"), gate_exit,
-                                   gate_out[-400:], code2, len(bugs2),
-                                   _prefixed(lines2)),),
-              code1 == M.E_OK and filed.get("id")
-              and filed.get("reportedBy") == getattr(
-                  M._status_facts, "CI_BUG_REPORTER", "<none>")
-              and gate_exit == 0 and filed["id"] in gate_out
-              and "set aside" in gate_out
-              and code2 == M.E_OK and len(bugs2) == 1
-              and actions2.count("bug.add") == 1)
-        check("fgcl3 RED-FIRST: the gate a task, sign-off or a person runs - "
-              "`--gate` with no `--ci-job` - FAILS over the same plan on "
-              "open-high-bugs, counting the cadence's bug, so a red CI run "
-              "holds the phase: %r" % ((held_exit, held_out[-400:]),),
-              bool(filed.get("id")) and held_exit == 1
-              and "GATE FAILED: open-high-bugs (1 open" in held_out
-              and "set aside" not in held_out)
+        check("fgcl1 RED-FIRST: a red run files no bug, so the CI job's own "
+              "status step over the plan holding its record passes and the next "
+              "run is not red on the record alone - its green read closes it: %r"
+              % ((code1, bugs1, gate_exit, gate_out[-400:], code2, len(bugs2),
+                  _prefixed(lines2)),),
+              code1 == M.E_OK and bugs1 == [] and gate_exit == 0
+              and code2 == M.E_OK and bugs2 == []
+              and actions2.count("bug.add") == 0
+              and M.open_red(_phase_ci(mpath)) is None)
+        check("fgcl3 RED-FIRST: the gate a task runs - `--gate` with no "
+              "`--ci-job` - PASSES over the plan holding an open CI-red record, "
+              "so the tasks fixing the red can pass their own gates: %r"
+              % ((held_exit, held_out[-400:]),),
+              held_exit == 0 and "GATE FAILED" not in held_out)
 
         # A high bug no CI read filed - the verb a person types - so a gate
         # that stopped counting open high bugs at all goes red here.
@@ -1942,10 +2027,10 @@ def _core_json(run_id, conclusion):
 
 
 def _ci_gh_stub_cases(check):
-    """What the record needs is read apart from what the bug adds, through the
-    real seam and a `gh` of the case's own on PATH: jobs gh cannot list cost a
-    red run's bug its job names, never the run its record; only the core
-    unreadable refuses the run."""
+    """What the record needs is read apart from what a red run adds, through
+    the real seam and a `gh` of the case's own on PATH: jobs gh cannot list
+    cost a red run's record its job names, never the run its record; only the
+    core unreadable refuses the run."""
     old_gh = "unknown JSON field: \"jobs\"\nAvailable fields: databaseId"
     root, mpath = _full_repo("ci-gh-stub", fullgate=None)
     try:
@@ -1957,20 +2042,21 @@ def _ci_gh_stub_cases(check):
             calls = _stub_calls(log)
         rec = _phase_ci(mpath)
         _c, bugs, _a = _plan_facts(root, mpath)
-        text = (bugs[0].get("description") or "") if len(bugs) == 1 else ""
+        text = ((rec or {}).get("red") or {}).get("failingWhy") or ""
         check("fgci13 RED-FIRST: a red run whose jobs gh cannot list - a gh that "
-              "does not know the field - is recorded all the same, and its one "
-              "bug says the failed jobs could not be read, in gh's own words; "
-              "the core and the jobs are two calls: %r"
-              % ((code, rec, text, calls, _prefixed(lines)),),
+              "does not know the field - is recorded all the same, and its red "
+              "record says the failing jobs could not be read, in gh's own "
+              "words; the core and the jobs are two calls, and no bug: %r"
+              % ((code, rec, calls, _prefixed(lines)),),
               code == M.E_OK and isinstance(rec, dict)
               and rec.get("runId") == "777" and rec.get("conclusion") == "failure"
-              and rec.get("sha") == _CI_SHA and len(bugs) == 1
+              and rec.get("sha") == _CI_SHA and len(bugs) == 0
+              and "failing" not in rec
               and "could not be read" in text
               and 'unknown JSON field: "jobs"' in text
               and [c[-1] for c in calls] == [getattr(M, "CI_CORE_FIELDS", ""),
                                              "jobs"]
-              and any("failed jobs unread" in ln for ln in lines))
+              and any("could not be read" in ln for ln in lines))
 
         with _gh_stub({"core": [0, _core_json(905, "success"), ""],
                        "jobs": [1, "", old_gh]}) as log:
@@ -1983,7 +2069,7 @@ def _ci_gh_stub_cases(check):
               "its core alone, one call, no bug: %r" % ((code_g, rec_g, calls_g),),
               code_g == M.E_OK and rec_g.get("runId") == "905"
               and rec_g.get("conclusion") == "success" and len(calls_g) == 1
-              and len(bugs_g) == 1)
+              and len(bugs_g) == 0)
 
         before = _plan_bytes(mpath)
         long_said = "HTTP 401: Bad credentials " + "x" * 600

@@ -4,6 +4,7 @@ Run every `--selftest` in the tree, in parallel, under the STRICTEST of the thre
 sweeps that used to exist.
 
     tools/sweep-selftests.py                     # the sweep, all cores but two (every core under CI=true or an unattended gate)
+                                                 # - off CI, a budget shared with every other sweep on the machine
     tools/sweep-selftests.py PATH [PATH ...]     # only these suites, repo-relative; any other path is refused
     tools/sweep-selftests.py --shard 2/3         # the second of three cost-balanced parts
     tools/sweep-selftests.py --record-costs .github/sweep-costs.json   # write per-file timings
@@ -95,12 +96,20 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 from concurrent import futures
+
+try:
+    import fcntl
+except ImportError:
+    # Windows has no `fcntl`; the sweep then takes its own budget as it always
+    # did, and says so (`machine_pool`).
+    fcntl = None
 
 # The path bootstrap, adapted: this file lives in tools/, outside scripts/, so the
 # anchor is found by the known layout rather than by walking up for `_output.py`.
@@ -1443,6 +1452,9 @@ def run_one(rel_path, repo=None, encoding=None, timeout=DEFAULT_TIMEOUT,
                            encoding, locale_vars))
     env[STAGE_GRANT_VAR] = str(grant)
     env[FILE_TIMEOUT_VAR] = str(timeout)
+    # A SWEEP THIS CHILD STARTS TAKES NO MACHINE SLOT: the child already runs
+    # on one of this sweep's, and would wait on the others this sweep holds.
+    env[SLOTS_DIR_VAR] = SLOTS_OFF
     # A SHORT PREFIX, deliberately. This directory becomes the root of every fixture
     # path the child builds, and windows still refuses a path past its own limit -
     # the deepest fixture in this tree is a git object under a linked worktree.
@@ -1624,6 +1636,10 @@ def default_jobs(cpus=None, environ=None):
     A gate run the plugin marked (`UNATTENDED_ENV`) has nobody
     typing at it either. The mark moves this count alone: `on_ci` does not read it,
     so the deadline and whatever else asks for a CI runner stay as they were.
+
+    Off a CI runner the count is a share of the machine, not this process's
+    own: `main` draws each slot from a pool every sweep on the machine draws
+    from (`machine_pool`), unless `--jobs` was given.
     """
     cpus = cpus if cpus is not None else (os.cpu_count() or 1)
     environ = os.environ if environ is None else environ
@@ -1751,7 +1767,7 @@ def file_timeout(path, costs, floor=DEFAULT_TIMEOUT, slots=1, staged=False,
     return seconds if cap is None else min(cap, seconds)
 
 
-def slot_gate(slots):
+def slot_gate(slots, pool=None, patience=None, out=None):
     """`(wait, done)` over a budget of `slots`. `wait(ticket, weight)` returns
     once every lower ticket has been admitted and at least one slot is free,
     takes up to `weight` of the free slots and returns how many it took;
@@ -1771,9 +1787,30 @@ def slot_gate(slots):
     child the number (`STAGE_GRANT_VAR`), keeps the order and wastes no slot:
     the suite sizes its block pool from what it holds, and its timeout is
     calibrated to the same number (`file_timeout`). A weight above `slots`
-    is read as `slots`, and a weight under one as one."""
+    is read as `slots`, and a weight under one as one.
+
+    WITH A MACHINE `pool` (`machine_pool`) every slot this process takes is
+    also one of the machine's: the head, still holding its turn, takes up to
+    what it was given locally from the pool - waiting there for at least one -
+    and hands back the local slots the machine could not match, so the order
+    stays this sweep's and the count never passes what other sweeps leave.
+
+    THAT WAIT HAS AN END, `patience` seconds (`SLOT_PATIENCE_SECONDS` when not
+    given, `0` or less meaning no end). A kernel frees the slots of a holder
+    that died, but not those of one that is alive and stuck - a paused or hung
+    sweep on another drive - and off CI nothing else bounds the wait. Once the
+    pool has given nothing in that time the sweep says so on `out` and takes
+    its own budget for the rest of the run, as it does when the pool cannot be
+    shared: the sweep then runs wider than the machine's budget, which is the
+    cost of not stalling behind a holder nobody is going to release. The
+    machine slots it does hold stay held until `done` has been told of as many
+    jobs as the unmatched local slots, so a fallback never frees a slot whose
+    job is still running - at worst it keeps one longer."""
+    patience = SLOT_PATIENCE_SECONDS if patience is None else patience
+    patience = patience if patience > 0 else None
+    out = sys.stdout if out is None else out
     cond = threading.Condition()
-    state = {"free": slots, "turn": 0}
+    state = {"free": slots, "turn": 0, "loose": 0, "alone": False}
 
     def wait(ticket, weight):
         weight = max(1, min(weight, slots))
@@ -1782,15 +1819,296 @@ def slot_gate(slots):
                 cond.wait()
             taken = min(weight, state["free"])
             state["free"] -= taken
-            state["turn"] += 1
-            cond.notify_all()
-        return taken
+            if pool is None or state["alone"]:
+                if pool is not None:
+                    state["loose"] += taken
+                state["turn"] += 1
+                cond.notify_all()
+                return taken
+        # THE TURN PASSES EVEN WHEN THE POOL RAISES, so the failure reaches
+        # the caller instead of every later ticket waiting on this one.
+        got = None
+        keep = 0
+        try:
+            got = pool["take"](taken, patience)
+        finally:
+            with cond:
+                # 0 is the pool's answer to its patience running out; an
+                # exception leaves `got` unset and every local slot back.
+                keep = taken if got == 0 else (got or 0)
+                if got == 0:
+                    state["alone"] = True
+                    state["loose"] += taken
+                state["free"] += taken - keep
+                state["turn"] += 1
+                cond.notify_all()
+        if got == 0:
+            out.write("machine budget: no slot in %s seconds - another sweep "
+                      "on this machine holds them and has not let go, and "
+                      "that holder is alive, so nothing frees them; this "
+                      "sweep takes its own %d workers from here\n"
+                      % (patience, slots))
+            out.flush()
+        return keep
 
     def done(taken):
+        with cond:
+            unmatched = min(state["loose"], taken)
+            state["loose"] -= unmatched
+        if pool is not None:
+            pool["give"](taken - unmatched)
         with cond:
             state["free"] += max(1, min(taken, slots))
             cond.notify_all()
     return wait, done
+
+
+# --- one budget for the machine ------------------------------------------------
+# THE BUDGET ABOVE WAS ONE PROCESS'S. Every gate the drive launches is marked
+# unattended and so takes every core (`default_jobs`), which is right for one
+# gate on a machine and wrong for several: two or three phases driven at once,
+# from separate checkouts, each took every core, and suites timed out or missed
+# their timing bounds on a machine oversubscribed several times over - reds
+# that were green when rerun alone, and each one stalled a phase. So a sweep
+# whose width came from `default_jobs` takes each of its slots out of a pool the
+# whole machine shares (`machine_pool`): numbered slot files in one per-user
+# directory outside every checkout (`slots_dir`), each held by an exclusive
+# `flock` for as long as one job - a block or a file - runs. The kernel drops a
+# lock when its holder dies, however it died, so a killed sweep frees its slots
+# with nothing to clean up. A sweep may use the slot files numbered below its
+# own `default_jobs`, so concurrent sweeps together never run more jobs than
+# the widest of them would alone.
+#
+# A FAIR SHARE, not first come: a sweep holding every slot would otherwise
+# retake each one it gave back before a waiter polled. Every sweep with jobs
+# still to admit holds a member file's lock too, and takes a new slot only
+# while it holds fewer than its budget over the live members, rounded up; once
+# its last job is admitted it leaves (`leave`), so the tail of one sweep does
+# not keep a share from the others.
+#
+# NOT ON A CI RUNNER, where each job has the runner to itself, and not under
+# `--jobs N`, which a person typed and which keeps its meaning. Not inside a
+# sweep's child either: `run_one` hands every child `SLOTS_DIR_VAR=off`, since
+# a suite already runs on one of its parent's slots and a sweep it starts
+# would wait on slots the parent holds. Where `fcntl` does not exist (Windows)
+# or the directory cannot be used, the sweep takes its own budget as before
+# and the line `main` prints above its budget line says why.
+#
+# A HOLDER THAT IS ALIVE AND STUCK IS THE ONE CASE THE KERNEL CANNOT FREE: its
+# lock stays for as long as it exists, and a sweep off CI has no deadline of its
+# own to end the wait. So the head's wait has an end (`SLOT_PATIENCE_SECONDS`);
+# after it the sweep says so and takes its own budget, as it does where no pool
+# can be had.
+SLOTS_DIR_VAR = "SWEEP_SLOTS_DIR"
+SLOTS_OFF = "off"
+SLOT_POLL_SECONDS = 0.1
+# HOW LONG A SWEEP WAITS FOR THE MACHINE'S SLOTS before it takes its own
+# (`slot_gate`). Chosen to be far longer than one sweep takes, so a queue of
+# live sweeps never reaches it; it is a bound on a stuck holder, not a
+# measurement of anything.
+SLOT_PATIENCE_SECONDS = 1800
+
+
+def slots_dir(environ=None):
+    """The directory a machine pool lives in: `SLOTS_DIR_VAR` when the caller
+    set it to a path, else one per user under `/tmp` - a fixed root, not
+    `tempfile.gettempdir()`, because two sweeps started from shells with
+    different `TMPDIR`s must still find one another."""
+    environ = os.environ if environ is None else environ
+    given = environ.get(SLOTS_DIR_VAR, "")
+    if given and given != SLOTS_OFF:
+        return given
+    # No `getuid` on Windows, where `machine_pool` refuses before this path
+    # is ever made.
+    owner = os.getuid() if hasattr(os, "getuid") else 0
+    return os.path.join("/tmp", "quality-gates-sweep-slots-%d" % (owner,))
+
+
+def machine_budget(jobs_given, environ=None):
+    """The directory this sweep's machine pool lives in, or None when it takes
+    its own budget: `--jobs` given by hand (`jobs_given`), a CI runner, or a
+    sweep started as a sweep's child (`SLOTS_DIR_VAR` set to `SLOTS_OFF`)."""
+    environ = os.environ if environ is None else environ
+    if jobs_given or on_ci(environ) or environ.get(SLOTS_DIR_VAR) == SLOTS_OFF:
+        return None
+    return slots_dir(environ)
+
+
+def _flocked(path):
+    """An open descriptor holding `path`'s exclusive lock, or None when another
+    open file holds it - this process's own included, since `flock` locks an
+    open file and not a process."""
+    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        return None
+    return fd
+
+
+def _slot_path(directory, index):
+    return os.path.join(directory, "slot-%03d.lock" % (index,))
+
+
+def live_members(directory):
+    """How many sweeps hold a member file in `directory` now. A member file
+    whose lock can be taken belongs to a sweep that left or died, and is
+    removed; one that vanishes between the listing and the open was another
+    reader's removal."""
+    live = 0
+    for name in sorted(os.listdir(directory)):
+        if not name.startswith("member-"):
+            continue
+        path = os.path.join(directory, name)
+        try:
+            fd = _flocked(path)
+        except OSError:
+            continue
+        if fd is None:
+            live += 1
+            continue
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+        os.close(fd)
+    return live
+
+
+def slot_census(directory, size, mine=()):
+    """How many of the slot files numbered below `size` another open file
+    holds now, the indexes in `mine` left out. Each free one is locked and let
+    go at once, so a sweep polling it in that instant only polls again."""
+    others = 0
+    for index in range(size):
+        if index in mine:
+            continue
+        fd = _flocked(_slot_path(directory, index))
+        if fd is None:
+            others += 1
+        else:
+            os.close(fd)
+    return others
+
+
+def machine_pool(directory, size, out=None, poll=SLOT_POLL_SECONDS):
+    """`(pool, problem)`: a pool of `size` slots shared through `directory`
+    with every other sweep on the machine, or None and the reason it cannot
+    be had - no `fcntl`, or a directory that cannot be made, is not a
+    directory, or belongs to another user.
+
+    The pool is `{"take", "give", "leave", "held"}`. `take(want)` returns once
+    it holds at least one more slot, having taken up to `want` within its fair
+    share (the `one budget for the machine` comment) - or 0 once `patience`
+    seconds have passed, when it is given any - and says ONCE on `out`
+    the first time it waits, with how many it holds and how many others hold;
+    `give(count)` lets that many go; `leave()` gives up its member file, so its
+    share goes to the sweeps still admitting jobs; `held()` is how many it
+    holds."""
+    if fcntl is None:
+        return None, "this platform has no fcntl"
+    try:
+        os.makedirs(directory, 0o700)
+    except OSError:
+        pass
+    try:
+        info = os.lstat(directory)
+    except OSError as exc:
+        return None, "%s cannot be made: %s" % (directory, exc)
+    if not stat.S_ISDIR(info.st_mode):
+        return None, "%s is not a directory" % (directory,)
+    if info.st_uid != os.getuid():
+        return None, "%s belongs to another user" % (directory,)
+    # LOCKED UNDER ANOTHER NAME AND THEN RENAMED, so `live_members` never
+    # sees a member file between its creation and its lock and removes it as
+    # one a dead sweep left.
+    member = os.path.join(directory, "member-%d-%d.lock"
+                          % (os.getpid(), time.time_ns()))
+    try:
+        member_fd = _flocked(member + ".new")
+        if member_fd is not None:
+            os.rename(member + ".new", member)
+    except OSError as exc:
+        return None, "%s cannot be written: %s" % (directory, exc)
+    if member_fd is None:
+        return None, "%s holds a member file this sweep could not lock" % (
+            directory,)
+    out = sys.stdout if out is None else out
+    lock = threading.Lock()
+    state = {"held": [], "said": False, "member": member_fd}
+
+    def take(want, patience=None):
+        give_up = None if patience is None else time.time() + patience
+        while give_up is None or time.time() < give_up:
+            with lock:
+                mine = set(index for index, _fd in state["held"])
+                share = -(-size // max(1, live_members(directory)))
+                room = min(want, share - len(mine))
+                got = []
+                for index in range(size):
+                    if len(got) >= room:
+                        break
+                    if index in mine:
+                        continue
+                    fd = _flocked(_slot_path(directory, index))
+                    if fd is not None:
+                        got.append((index, fd))
+                if got:
+                    state["held"].extend(got)
+                    return len(got)
+                if not state["said"]:
+                    state["said"] = True
+                    out.write("machine budget: waiting for a slot - this sweep "
+                              "holds %d, other sweeps hold %d of the %d; %d "
+                              "sweeps share them, so this one may hold %d "
+                              "(%s)\n"
+                              % (len(mine), slot_census(directory, size, mine),
+                                 size, live_members(directory), share,
+                                 directory))
+                    out.flush()
+            time.sleep(poll)
+        return 0
+
+    def give(count):
+        with lock:
+            for _ in range(min(count, len(state["held"]))):
+                os.close(state["held"].pop()[1])
+
+    def leave():
+        with lock:
+            if state["member"] is None:
+                return
+            try:
+                os.unlink(member)
+            except OSError:
+                pass
+            os.close(state["member"])
+            state["member"] = None
+
+    def held():
+        with lock:
+            return len(state["held"])
+    return {"take": take, "give": give, "leave": leave, "held": held}, None
+
+
+def join_machine(jobs_given, jobs, environ=None):
+    """`(pool, line)`: the machine pool a sweep of `jobs` workers draws from,
+    or None when it takes its own budget (`machine_budget`), and the line
+    `main` prints above its budget line - empty when the pool was never
+    asked for. The one path every top-level sweep takes, `main`'s and the
+    two a gate runs at once when its red-first stage runs beside its step."""
+    shared = machine_budget(jobs_given, environ)
+    if shared is None:
+        return None, ""
+    pool, problem = machine_pool(shared, jobs)
+    # SAID EITHER WAY, so a slow run can be put down to the machine's other
+    # sweeps, and a run that could not share says it did not.
+    if pool is not None:
+        return pool, ("machine budget: %d slots shared with every other sweep "
+                      "on this machine through %s\n" % (jobs, shared))
+    return None, ("machine budget: not shared (%s) - this sweep takes its own "
+                  "%d workers, as before\n" % (problem, jobs))
 
 
 # --- shards: one leg split across several CI jobs -----------------------------
@@ -2310,8 +2628,12 @@ def exempt_row(rel_path, reason):
 def sweep(paths, jobs=None, repo=None, encoding=None,
           timeout=DEFAULT_TIMEOUT, spaced=False, exempt=None, costs=None,
           deadline=None, locale_vars=None, os_name=None, block_costs=None,
-          part=None):
+          part=None, pool=None):
     """Run every path and return one graded row per file, sorted by path.
+
+    `pool`, from `machine_pool`, makes each slot this run takes one of the
+    machine's as well (`slot_gate`), and the run leaves the pool once its last
+    job is admitted - the `one budget for the machine` comment says why.
 
     `locale_vars` is the encoding pass's locale pins as `locale_decision`
     settled them, handed to every child (`locale_pins`).
@@ -2358,7 +2680,7 @@ def sweep(paths, jobs=None, repo=None, encoding=None,
                 if blocks.get(p))
     items = work_items(paths, costs, blocks, block_costs, part)
     grant = stage_grant(jobs)
-    wait, done = slot_gate(jobs)
+    wait, done = slot_gate(jobs, pool)
     started = time.time()
     # Per staged suite run as blocks: the blocks still to end, and what each
     # one that has ended left, under one lock.
@@ -2429,6 +2751,8 @@ def sweep(paths, jobs=None, repo=None, encoding=None,
         # told so, and has its timeout calibrated to them.
         whole_staged = path in blocks and label is None
         held = wait(ticket, grant if whole_staged else 1)
+        if pool is not None and ticket == len(items) - 1:
+            pool["leave"]()
         try:
             if label is not None:
                 return one_block(ticket, path, label)
@@ -2450,16 +2774,18 @@ def sweep(paths, jobs=None, repo=None, encoding=None,
     claude_before = claude_snapshot(watched)
     ran_all = []
     try:
-        with futures.ThreadPoolExecutor(max_workers=jobs) as pool:
+        with futures.ThreadPoolExecutor(max_workers=jobs) as workers:
             # COSTLIEST FIRST, so the slowest job is never the last one
             # started, and admitted through ONE budget in that order.
-            pending = [pool.submit(admitted, i, item)
+            pending = [workers.submit(admitted, i, item)
                        for i, item in enumerate(items)]
             for fut in futures.as_completed(pending):
                 ran = fut.result()
                 if ran is not None:
                     ran_all.append(ran)
     finally:
+        if pool is not None:
+            pool["leave"]()
         shutil.rmtree(pycache, ignore_errors=True)
         shutil.rmtree(box, ignore_errors=True)
     by_suite, loose = claude_verdicts(
@@ -2887,6 +3213,7 @@ def main(argv):
         return refused
     encoding = _flag_value(argv, "--encoding", None)
     timeout = int(_flag_value(argv, "--timeout", DEFAULT_TIMEOUT))
+    jobs_given = _flag_value(argv, "--jobs", None) is not None
     jobs = int(_flag_value(argv, "--jobs", default_jobs()))
     shard_text = _flag_value(argv, "--shard", None)
     shard = parse_shard(shard_text) if shard_text is not None else None
@@ -2986,12 +3313,14 @@ def main(argv):
         sys.stdout.write("%s\n" % (verdict["line"],))
         locale_vars = verdict["locale"]
     deadline = sweep_deadline()
+    pool, said = join_machine(jobs_given, jobs)
+    sys.stdout.write(said)
     sys.stdout.write(budget_line(paths, jobs, costs, timeout, deadline=deadline,
                                  block_costs=block_costs, part=part))
     rows = sweep(paths, jobs=jobs, encoding=encoding, timeout=timeout,
                  spaced=spaced, costs=costs, deadline=deadline,
                  locale_vars=locale_vars, os_name=os_name,
-                 block_costs=block_costs, part=part)
+                 block_costs=block_costs, part=part, pool=pool)
     if record:
         record_costs(record, rows, swept, jobs, labels=staged_blocks(swept))
     code = (render_quiet if quiet else render)(rows, jobs, encoding=encoding,
@@ -4206,6 +4535,276 @@ def _encoding_subject_cases(check):
           and "budget:" not in es_out)
 
 
+def _machine_pool_cases(check):
+    """The machine-wide budget (`machine_pool`): two sweeps started together
+    share it and never run more than it between them, a holder killed outright
+    frees its slots, a waiting sweep says so once, and the sweeps the pool must
+    not touch - `--jobs` by hand, CI, a sweep's own child - are left as they
+    were."""
+    env_dir = {SLOTS_DIR_VAR: "/elsewhere/slots"}
+    check("pm0 the pool is skipped for `--jobs` given by hand, on a CI runner "
+          "and inside a sweep's child, and otherwise lives where the caller "
+          "said or in one per-user directory under /tmp: %r"
+          % ([machine_budget(True, {}), machine_budget(False, {"CI": "true"}),
+              machine_budget(False, {SLOTS_DIR_VAR: SLOTS_OFF}),
+              machine_budget(False, env_dir), machine_budget(False, {})],),
+          machine_budget(True, {}) is None
+          and machine_budget(False, {"CI": "true"}) is None
+          and machine_budget(False, {SLOTS_DIR_VAR: SLOTS_OFF}) is None
+          and machine_budget(False, env_dir) == "/elsewhere/slots"
+          and machine_budget(False, {}) == os.path.join(
+              "/tmp", "quality-gates-sweep-slots-%d" % (os.getuid(),))
+          if hasattr(os, "getuid") else machine_budget(True, {}) is None)
+    # A POOL THAT RAISES does not keep the turn: the ticket that hit it
+    # raises, and the next ticket is still admitted.
+    pr_calls = []
+
+    def pr_take(want, patience=None):
+        pr_calls.append(want)
+        if len(pr_calls) == 1:
+            raise OSError("slot directory gone")
+        return 1
+    pr_wait, _pr_done = slot_gate(2, {"take": pr_take, "give": lambda n: None})
+    try:
+        pr_wait(0, 1)
+        pr_first = "admitted"
+    except OSError as exc:
+        pr_first = str(exc)
+    pr_next = {}
+    pr_thread = threading.Thread(
+        target=lambda: pr_next.update(got=pr_wait(1, 2)), daemon=True)
+    pr_thread.start()
+    pr_thread.join(5)
+    check("pm1 a machine pool that raises reaches the ticket that asked, and "
+          "the turn passes on - the next ticket is admitted with every local "
+          "slot back, not left waiting forever: %r"
+          % ((pr_first, pr_next, pr_calls),),
+          pr_first == "slot directory gone" and pr_next.get("got") == 1
+          and pr_calls == [1, 2])
+    # A POOL THAT GIVES NOTHING WITHIN ITS PATIENCE is a live holder nobody will
+    # release: the ticket is admitted on its local slots, the line is said
+    # once, later tickets do not ask the pool again, and a machine slot a
+    # running job still stands on is not given back by another job's `done`.
+    pa_calls, pa_gives, pa_said = [], [], io.StringIO()
+
+    def pa_take(want, patience=None):
+        pa_calls.append((want, patience))
+        return 1 if len(pa_calls) == 1 else 0
+    pa_wait, pa_done = slot_gate(
+        3, {"take": pa_take, "give": pa_gives.append}, patience=7, out=pa_said)
+    pa_first = pa_wait(0, 1)
+    pa_second = pa_wait(1, 2)
+    pa_third_started = threading.Event()
+    pa_third = {}
+
+    def pa_late():
+        pa_third_started.set()
+        pa_third.update(got=pa_wait(2, 1))
+    pa_thread = threading.Thread(target=pa_late, daemon=True)
+    pa_thread.start()
+    pa_third_started.wait(5)
+    pa_done(pa_second)
+    pa_thread.join(5)
+    pa_done(pa_first)
+    pa_done(pa_third.get("got", 0))
+    check("pm1a a pool that gives nothing within its patience admits the "
+          "ticket on its local slots, says so once, is not asked again, and "
+          "the machine slot a running job holds is given back only when "
+          "that job is done: %r"
+          % ((pa_first, pa_second, pa_third, pa_calls, pa_gives,
+              pa_said.getvalue()),),
+          (pa_first, pa_second, pa_third.get("got")) == (1, 2, 1)
+          and pa_calls == [(1, 7), (2, 7)]
+          and pa_gives == [0, 0, 1]
+          and pa_said.getvalue().count("machine budget: no slot in 7") == 1)
+    box = tempfile.mkdtemp(prefix="pm-")
+    tool = os.path.abspath(__file__)
+    try:
+        if fcntl is None:
+            # Removed in the `finally`: the sweep runs this suite with TMPDIR
+            # at its watched working directory, so a directory left here is
+            # reported as the suite's own stray.
+            pool, problem = machine_pool(box, 4)
+            check("pm7 without fcntl there is no machine pool, and the reason "
+                  "says so rather than the sweep sharing nothing silently: %r"
+                  % (problem,), pool is None and "fcntl" in (problem or ""))
+            return
+        # -- a child is told not to join the pool --------------------------
+        os.makedirs(os.path.join(box, "env", "tests"))
+        write_file(os.path.join(box, "env", "tests", "says"),
+                   "import os\nprint('slots=%%s' %% os.environ.get(%r))\n"
+                   "print('1/1 cases passed')\n" % (SLOTS_DIR_VAR,))
+        said = run_one("tests/says", os.path.join(box, "env"), timeout=60,
+                       environ=dict(os.environ, **env_dir))
+        check("pm2 a sweep's child is handed `%s=%s` over whatever the caller "
+              "exported, so a sweep it starts never waits on its parent's "
+              "slots: %r" % (SLOTS_DIR_VAR, SLOTS_OFF, said["output"]),
+              said["code"] == 0
+              and said["output"].count("slots=%s" % (SLOTS_OFF,)) == 1)
+
+        # -- two sweeps started together ---------------------------------
+        def together(name, shared):
+            """Two sweeps of six one-second files each, four jobs apiece,
+            started back to back - over one pool in `slots` when `shared`,
+            else each on its own budget. Returns every live set a file saw
+            as it started, and each driver's exit code and output."""
+            root = os.path.join(box, name)
+            live, seen = os.path.join(root, "live"), os.path.join(root, "seen")
+            os.makedirs(os.path.join(root, "tests"))
+            os.makedirs(live)
+            os.makedirs(seen)
+            procs = []
+            for tag in ("A", "B"):
+                paths = []
+                for n in range(6):
+                    rel = "tests/%s%d" % (tag.lower(), n)
+                    write_file(os.path.join(root, rel),
+                               "import os, time\n"
+                               "me = '%s-%%d' %% os.getpid()\n"
+                               "open(os.path.join(%r, me), 'w').close()\n"
+                               "here = ' '.join(sorted(os.listdir(%r)))\n"
+                               "open(os.path.join(%r, me), 'w').write(here)\n"
+                               "time.sleep(1.0)\n"
+                               "os.remove(os.path.join(%r, me))\n"
+                               "print('1/1 cases passed')\n"
+                               % (tag, live, live, seen, live))
+                    paths.append(rel)
+                driver = os.path.join(root, "drive" + tag)
+                write_file(driver,
+                           "import importlib.util, json, sys\n"
+                           "spec = importlib.util.spec_from_file_location("
+                           "'sweep_under_test', %r)\n"
+                           "m = importlib.util.module_from_spec(spec)\n"
+                           "spec.loader.exec_module(m)\n"
+                           "pool = m.machine_pool(%r, 4)[0] if %r else None\n"
+                           "rows = m.sweep(%r, jobs=4, repo=%r, timeout=60, "
+                           "pool=pool)\n"
+                           "print(json.dumps([r['ok'] for r in rows]))\n"
+                           % (tool, os.path.join(root, "slots"), shared,
+                              paths, root))
+                procs.append(subprocess.Popen(
+                    [sys.executable, driver], stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT))
+            ran = []
+            for proc_ in procs:
+                # A POOL THAT NEVER FREES A SLOT HANGS ITS SWEEPS; they are
+                # killed, and the kill's exit code turns the case red
+                # rather than holding the suite until its own timeout.
+                try:
+                    said_ = proc_.communicate(timeout=45)[0]
+                except subprocess.TimeoutExpired:
+                    proc_.kill()
+                    said_ = proc_.communicate()[0]
+                ran.append((proc_.returncode, child_text(said_)))
+            views = []
+            for name_ in sorted(os.listdir(seen)):
+                with io.open(os.path.join(seen, name_), encoding="utf-8") as fh:
+                    views.append(fh.read().split())
+            return views, ran
+
+        def peak(views):
+            return max([len(v) for v in views] or [0])
+
+        def mixed(views):
+            return len([v for v in views
+                        if set(x[0] for x in v) == set("AB")])
+        # THE SECOND DIRECTION FIRST: with no pool the same fixture must go
+        # past the budget, or pm3 below could pass on a fixture too slow or
+        # too small ever to oversubscribe it.
+        alone, alone_ran = together("alone", False)
+        check("pm3 two sweeps on their own budgets of four run more than four "
+              "files at once between them - the oversubscription the machine "
+              "pool exists to stop, and the fixture can see it: peak %d over "
+              "%d starts, exits %r" % (peak(alone), len(alone),
+                                       [c for c, _o in alone_ran]),
+              peak(alone) > 4 and len(alone) == 12
+              and all(c == 0 for c, _o in alone_ran))
+        both, both_ran = together("shared", True)
+        check("pm4 two sweeps started together over one machine pool of four "
+              "each get part of it - some file of each ran beside a file of "
+              "the other - and never run more than four files at once between "
+              "them: peak %d, %d starts beside the other sweep's, of %d; "
+              "exits %r" % (peak(both), mixed(both), len(both),
+                            [(c, o[-300:]) for c, o in both_ran]),
+              peak(both) <= 4 and mixed(both) >= 1 and len(both) == 12
+              and all(c == 0 and o.strip().endswith(
+                  json.dumps([True] * 6)) for c, o in both_ran))
+
+        # -- a holder killed mid-run --------------------------------------
+        slots = os.path.join(box, "killed")
+        holder = os.path.join(box, "holder")
+        write_file(holder,
+                   "import importlib.util, sys, time\n"
+                   "spec = importlib.util.spec_from_file_location("
+                   "'sweep_under_test', %r)\n"
+                   "m = importlib.util.module_from_spec(spec)\n"
+                   "spec.loader.exec_module(m)\n"
+                   "pool = m.machine_pool(%r, 4)[0]\n"
+                   "print('held %%d' %% pool['take'](3))\n"
+                   "sys.stdout.flush()\n"
+                   "time.sleep(120)\n" % (tool, slots))
+        proc = subprocess.Popen([sys.executable, holder],
+                                stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT)
+        try:
+            first = child_text(proc.stdout.readline())
+            heard = io.StringIO()
+            pool, problem = machine_pool(slots, 4, out=heard, poll=0.05)
+            before = slot_census(slots, 4)
+            got = pool["take"](4, 5)
+            late = {}
+            waiter = threading.Thread(
+                target=lambda: late.update(got=pool["take"](1, 20)))
+            waiter.start()
+            time.sleep(0.6)
+            stuck = waiter.is_alive()
+        finally:
+            proc.kill()
+            proc.wait()
+        waiter.join(30)
+        rest = pool["take"](4, 5)
+        held = pool["held"]()
+        pool["leave"]()
+        pool["give"](held)
+        check("pm5 a holder killed outright frees its slots and its share: "
+              "while it held three a sweep got the one left and waited for "
+              "another, and once it was killed the waiter was admitted and "
+              "every slot could be taken - no lock file outlives its holder: "
+              "%r" % ((first, problem, before, got, stuck, late, rest, held),),
+              first.strip() == "held 3" and problem is None and before == 3
+              and got == 1 and stuck and late.get("got") == 1
+              and rest == 2 and held == 4 and slot_census(slots, 4) == 0)
+        check("pm6 a sweep that waits for a slot says so ONCE, with how many "
+              "it holds and how many others hold: %r" % (heard.getvalue(),),
+              heard.getvalue().count("machine budget: waiting") == 1
+              and "this sweep holds 1, other sweeps hold 3 of the 4; 2 sweeps "
+              "share them, so this one may hold 2" in heard.getvalue())
+        # -- a holder that is alive and does not let go -------------------
+        stuck_dir = os.path.join(box, "stuck")
+        stuck_pool = machine_pool(stuck_dir, 2)[0]
+        stuck_held = stuck_pool["take"](2, 5)
+        mine_pool = machine_pool(stuck_dir, 2, out=io.StringIO(), poll=0.02)[0]
+        mine_said = io.StringIO()
+        mine_wait, mine_done = slot_gate(2, mine_pool, patience=0.3,
+                                         out=mine_said)
+        mine_began = time.time()
+        mine_got = mine_wait(0, 1)
+        mine_took = time.time() - mine_began
+        mine_done(mine_got)
+        stuck_pool["give"](stuck_held)
+        stuck_pool["leave"]()
+        mine_pool["leave"]()
+        check("pm8 a sweep whose pool is held by a holder that stays alive is "
+              "admitted on its own slots once its patience is over - not "
+              "before it, and not never: %r"
+              % ((stuck_held, mine_got, round(mine_took, 1),
+                  mine_said.getvalue()),),
+              stuck_held == 2 and mine_got == 1 and 0.25 <= mine_took < 20
+              and mine_said.getvalue().count("no slot in 0.3 seconds") == 1)
+    finally:
+        remove_tree(box)
+
+
 def _cases(check):
     """Every branch of `grade` plus the two refusals, driven without a subprocess."""
     _suite_root_cases(check)
@@ -4213,6 +4812,7 @@ def _cases(check):
     _child_text_cases(check)
     _encoding_subject_cases(check)
     _claude_shadow_cases(check)
+    _machine_pool_cases(check)
     import _harness
     _harness.stage(check, "bk-block", _block_cost_cases)
     live = "tests/test__output.py"

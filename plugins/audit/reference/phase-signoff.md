@@ -220,6 +220,18 @@ Run only when **all** tasks in the phase are `done`. All review/test work runs o
    All commands must pass **after** any
    review-driven changes. Tests are the final signer. Surface manual items as human action items.
 
+   **The deferred set, and checking one landed commit before this run.** A task whose gate runs a
+   suite it declares under `tests.add` leaves the suites its change can break to this phase gate:
+   its run's record names them, and the command above runs each one its entries do not. To measure
+   one landed task's commit without waiting for it, deferring nothing:
+   ```
+   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/governance/run-test-gate.py" \
+       <manifestPath> <phaseId> --landed <taskId> --tree <clean checkout of its commit> --record
+   ```
+   It is a base run of that commit, not a verdict of the task or of the phase: it settles nothing
+   this step owes. A task with no recorded commit is refused, and a commit that selects no suite
+   exits red with `NO CHECK RAN`.
+
    **Route on the two lines a derived gate adds, after the verdict.** In `shadow` mode, over a
    run that measured a real failure, a `shadow: derived would have listed N of M failing
    suite(s)` line reports what the derived set would have caught — advisory, and it moves

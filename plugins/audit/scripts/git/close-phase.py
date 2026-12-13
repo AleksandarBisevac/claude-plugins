@@ -477,7 +477,7 @@ def _step(argv, code, out, err):
 
 
 def close(git_root, the_plan, branch, parent, run=None, dry_run=False,
-          settled_now=None, stamp=None):
+          settled_now=None, stamp=None, record=None):
     """(exitCode, answer) -- the only function here that writes.
 
     Returns the pair rather than just a verdict for `commit_state`'s reason: a
@@ -493,6 +493,14 @@ def close(git_root, the_plan, branch, parent, run=None, dry_run=False,
     depend on the consequence succeeding. It returns `{"stamped"…}` fields that are
     merged into the answer, and a stamp that FAILS stops the cleanup, because a
     removal nothing recorded is the state this whole module exists to prevent.
+   
+    `record` commits the audit state an earlier landing left uncommitted in the
+    parent's checkout (`trail_leftovers`), and runs once containment is verified
+    and before the stamp: after the merge, so a fast-forward stays one - a
+    commit made on the parent first is a commit the branch does not hold - and
+    before the stamp, whose own commit refuses a row about any other phase. Its
+    `{"recordCommit"…}` fields are merged into the answer; a refusal there stops
+    nothing that follows, because the merge has landed and must be recorded.
     """
     fn = _wt._runner(run)
     merge, cleanup = the_plan["merge"], the_plan["cleanup"]
@@ -584,6 +592,9 @@ def close(git_root, the_plan, branch, parent, run=None, dry_run=False,
     answer["verified"] = verified
     if verified["answer"] != _wt.CONTAINED:
         return (E_NO_BASIS if verified["answer"] == _wt.UNKNOWN else E_FAIL), answer
+
+    if record is not None and not dry_run:
+        answer.update(record())
 
     # THE LANDING SWITCH comes BEFORE the stamp, so the stamp and its journal rows are
     # written in the checkout that stands on the parent and committed there. The
@@ -1549,6 +1560,158 @@ def _parked_after_merge(manifest_path, branch):
         return []
 
 
+# --- the trail a landing finds left in the parent's checkout ---------------------
+# A landing commits its own stamp and rows, and then the session's hook in the
+# checkout holding the parent appends the sign-off rows that landing caused - after
+# this command has exited, so no commit of its own can carry them. The next
+# landing found that checkout dirty and refused, and every one needed a hand
+# commit first. So a landing commits what it finds there when every change is
+# audit state - a journal file holding only rows appended to what HEAD holds, the
+# plan file, a phase shard - and the merge touches none of it. Any other change
+# still refuses the whole landing, and nothing is committed then.
+RECORD_SUBJECT = "record left uncommitted on %s, committed as %s lands"
+
+
+def _repo_rel(trees, git_root, path):
+    """`path` relative to the worktree holding it (the git root when none
+    does), `/`-separated, or None outside it - the same relative path names
+    the copy in every worktree."""
+    if not path:
+        return None
+    base = (_tree_holding(trees or [], path) or {}).get("path") or git_root
+    return _tree_rel(base, path)
+
+
+def trail_places(project, git_root, manifest_path, phase_id, trees=None):
+    """`{"offset", "journal", "plan", "shards"}` - where the project sits below
+    its checkout's top (`offset`, `.` at the top), and the journal directory,
+    plan file and shard directory spelled from the project, as the plan spells
+    a path (each None outside the repository; `shards` None for a plan that is
+    one file). Each is read in the tree holding it, so a plan handed over from
+    another worktree is spelled as its copy in the parent's checkout is."""
+    offset = _repo_rel(trees, git_root, project)
+    if offset is None:
+        return {"offset": None, "journal": None, "plan": None, "shards": None}
+
+    def spelled(path):
+        rel = _repo_rel(trees, git_root, path) if path else None
+        if rel is None:
+            return None
+        rel = posixpath.relpath(rel, offset)
+        return None if rel == ".." or rel.startswith("../") else rel
+    config = _journal_io.load_config(project)
+    shard = _phase_file(manifest_path, phase_id)
+    sharded = bool(shard) and (os.path.abspath(shard)
+                               != os.path.abspath(manifest_path))
+    return {"offset": offset,
+            "journal": spelled(_journal_io.journal_dir(project, config)),
+            "plan": spelled(os.path.abspath(manifest_path)),
+            "shards": spelled(os.path.dirname(shard)) if sharded else None}
+
+
+def _under(rel, directory):
+    return bool(directory) and (rel == directory
+                                or rel.startswith(directory.rstrip("/") + "/"))
+
+
+def _trail_change(tree, rel, spelled, places):
+    """Why the change git names `rel` (from `tree`'s top; `spelled` from the
+    project) is not audit state, or None when it is."""
+    if not os.path.exists(os.path.join(tree, *rel.split("/"))):
+        return "%s is deleted, and no record is written by deleting it" % (rel,)
+    if _under(spelled, places.get("journal")):
+        hcode, head = _git_text(tree, ["show", "HEAD:%s" % (rel,)])
+        try:
+            # Raw, as `git show` hands HEAD's side over (`pending_beyond_stamp`).
+            with open(os.path.join(tree, *rel.split("/")), "r",
+                      encoding="utf-8", newline="") as fh:
+                now = fh.read()
+        except (OSError, ValueError) as exc:
+            return "%s is changed and cannot be read (%s)" % (rel, exc)
+        why = _foreign_rows(head if hcode == 0 else "", now, None)
+        return "%s holds %s" % (rel, why) if why else None
+    if spelled == places.get("plan") or (
+            _under(spelled, places.get("shards")) and spelled.endswith(".json")):
+        return None
+    return "%s is not an audit-state record" % (rel,)
+
+
+def trail_leftovers(tree, places, branch, parent):
+    """`{"paths", "foreign", "why"}` - every path `git status` names in `tree`,
+    the checkout holding `parent`, when each is audit state the merge of
+    `branch` leaves alone (`paths`, spelled from `tree`'s top, as git takes
+    them there); else one sentence per change that is not (`foreign`), or
+    `why` git would not say. Only an answer with `paths` set and `foreign`
+    and `why` empty may be committed."""
+    if places.get("offset") is None:
+        return {"paths": [], "foreign": [], "why": (
+            "the project is outside the repository, so no record of it is "
+            "a path in %s" % (tree,))}
+    paths, why = _scoped_commit.status_paths(tree)
+    if why or paths is None:
+        return {"paths": [], "foreign": [],
+                "why": why or "git would not describe %s" % (tree,)}
+    paths = sorted(set(paths))
+    # Git spells from the checkout's top, the places from the project.
+    hc = _loader.load_hooks_config(modname="audit__config")
+    project_in_tree = os.path.join(tree, *places["offset"].split("/"))
+    foreign = [w for w in (_trail_change(tree, rel, hc.git_to_plan(
+        rel, tree, project_in_tree), places) for rel in paths) if w]
+    if paths and not foreign:
+        # A file the merge also writes would stop git's merge over it, and a
+        # commit of it first would be a commit the merge then collides with.
+        # Asked in `tree`, at its top, so the pathspecs read as `status` wrote
+        # them; the refs are the repository's, shared by every worktree.
+        code, text = _git_text(tree, ["diff", "--name-only", "-z",
+                                      "%s...%s" % (parent, branch), "--"]
+                               + paths)
+        if code != 0:
+            return {"paths": [], "foreign": [], "why": (
+                "git would not say which of %s the merge of %s changes"
+                % (", ".join(paths), branch))}
+        foreign = ["%s is changed by %s as well, so the merge would collide "
+                   "with it" % (rel, branch)
+                   for rel in sorted(set(p for p in text.split("\0") if p))]
+    return {"paths": [] if foreign else paths, "foreign": foreign, "why": ""}
+
+
+def left_trail(project, git_root, manifest_path, phase_id, observation,
+               the_plan, branch, parent):
+    """`trail_leftovers`' answer for the checkout holding `parent` when the
+    landing writes and its merge is refused with that checkout dirty; an
+    answer committing nothing otherwise. A `why` from git joins `foreign`, so
+    the refusal that stands is told why the record was not committed."""
+    tree = observation.get("parentTree") or {}
+    if (the_plan["merge"]["mode"] != "refuse" or not the_plan["auto"]
+            or (observation.get("parentDirty") or {}).get("dirty") is not True
+            or not tree.get("path") or tree.get("prunable")):
+        return {"paths": [], "foreign": [], "why": ""}
+    found = trail_leftovers(
+        tree["path"], trail_places(project, git_root, manifest_path, phase_id,
+                                   observation.get("trees")),
+        branch, parent)
+    return dict(found, foreign=found["foreign"]
+                + ([found["why"]] if found["why"] else []))
+
+
+def commit_leftovers(tree, paths, parent, phase_id):
+    """`{"recordCommit", "recordPaths", "recordWhy"}` - `paths` committed in
+    `tree` as one record commit of their own, through the narrow allow-list
+    commit (`_scoped_commit.stage_and_commit`): an index already holding
+    anything else refuses it, and every refusal puts the index back."""
+    kinds = _scoped_commit.classify(tree, [(rel, True) for rel in paths])
+    header = _scoped_commit.fitted_header("chore(audit-state): ",
+                                          RECORD_SUBJECT % (parent, phase_id))
+
+    def refuse(foreign):
+        return ("the index of %s already holds %s, which is not the record "
+                "left there - nothing was committed" % (tree, ", ".join(foreign)))
+    done = _scoped_commit.stage_and_commit(tree, list(paths), kinds, [header],
+                                           refuse)
+    return {"recordCommit": done["sha"] if done["committed"] else "",
+            "recordPaths": list(paths), "recordWhy": done["refused"]}
+
+
 # --- committing the stamp ----------------------------------------------------------
 # A landing that writes `mergedAt` and the stored `done` into the parent's copy
 # and leaves them there is half a landing: a clone of the parent reads the phase
@@ -1749,6 +1912,10 @@ def _foreign_rows(head_text, text, phase_id, also=()):
             row = json.loads(line)
         except ValueError:
             return "a row that does not parse"
+        if phase_id is None:
+            # Any phase's row is trail (`trail_leftovers`); only the shape of
+            # an append is asked.
+            continue
         if str(((row if isinstance(row, dict) else {}).get("details") or {})
                .get("phaseId")) not in [str(p) for p in (phase_id,) + tuple(also)]:
             return "a row about something other than phase %s" % (phase_id,)
@@ -3663,6 +3830,18 @@ def render(answer, out=print):
     if answer.get("refusal"):
         out("  REFUSED: %s" % (answer["refusal"]["why"],))
         out("           %s" % (answer["refusal"]["remedy"],))
+        for why in answer.get("recordForeign") or []:
+            out("           not committed for you, because %s" % (why,))
+    if answer.get("recordPlanned"):
+        out("  would commit, once the merge lands, the record left uncommitted "
+            "on %s: %s" % (answer["parent"], ", ".join(answer["recordPlanned"])))
+    if answer.get("recordCommit"):
+        out("  the record left uncommitted on %s committed as %s: %s"
+            % (answer["parent"], answer["recordCommit"][:12],
+               ", ".join(answer.get("recordPaths") or [])))
+    if answer.get("recordWhy"):
+        out("  the record left uncommitted on %s is NOT committed: %s"
+            % (answer["parent"], answer["recordWhy"]))
     if answer.get("dryRun"):
         for argv in answer.get("plannedSteps") or []:
             out("  would run: git %s" % (" ".join(argv),))
@@ -3971,6 +4150,20 @@ def main(argv, out=print):
     the_plan = plan(observation, names["branch"], names["parent"],
                     names["policy"], want_worktree=args.remove_worktree,
                     want_branch=args.delete_branch, no_ff=args.no_ff)
+    leftover = left_trail(project, git_root, args.manifest, args.phase,
+                          observation, the_plan, names["branch"], names["parent"])
+    if leftover["paths"]:
+        observation = dict(observation, parentDirty={
+            "dirty": False, "lines": [],
+            "basis": "only the audit state %s, committed once the merge lands"
+                     % (", ".join(leftover["paths"]),)})
+        replanned = plan(observation, names["branch"], names["parent"],
+                         names["policy"], want_worktree=args.remove_worktree,
+                         want_branch=args.delete_branch, no_ff=args.no_ff)
+        if replanned["merge"]["mode"] == "refuse":
+            leftover = dict(leftover, paths=[])
+        else:
+            the_plan = replanned
     # ASKED ONLY WHERE A WRITE WOULD FOLLOW. With `meta.merge.auto` false the run
     # hands over the merge command and writes nothing, so there is no stamp to
     # lack a survivor - unless the branch already landed and the stamp is due.
@@ -4114,11 +4307,22 @@ def main(argv, out=print):
         stamped.update(_merged_told(stamp_told, _told(mirror_notes, mirror_why)))
         return stamped
 
+    record = None
+    if leftover["paths"]:
+        def record():
+            return commit_leftovers(observation["parentTree"]["path"],
+                                    leftover["paths"], names["parent"],
+                                    args.phase)
     code, answer = close(git_root, the_plan, names["branch"], names["parent"],
                          dry_run=args.dry_run,
                          settled_now=settlement(landed or phase, merged=True),
-                         stamp=_stamp)
+                         stamp=_stamp, record=record)
     answer["settledBasis"] = landed_basis
+    answer["recordForeign"] = leftover["foreign"]
+    if leftover["paths"] and answer.get("dryRun"):
+        answer["recordPlanned"] = list(leftover["paths"])
+    if answer.get("recordWhy") and code == E_OK:
+        code = E_FAIL
     if answer.get("stamped") and not answer.get("dryRun"):
         answer.update(commit_landing(
             answer.get("stampManifest") or answer["stamped"], args.phase,

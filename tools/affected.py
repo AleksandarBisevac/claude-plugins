@@ -53,7 +53,10 @@ this repo has gone red exactly that way.
 ...AND WHERE THEY RUN. That widening holds for the narrowed run this file prints for
 `verify.sh --affected`, and as `--json` for the miss measurement. It does NOT hold for
 `--list-related`, which is the listing a task's gate reads: there a scanner is
-selected only when it imports or runs a changed file, like any other suite, and the
+selected only when it imports or runs a changed file, like any other suite - or
+when it proves a lint whose subject is a whole directory the changed `.py` sits in
+(`directory_lint_runners()`, derived by `prove-gates.py`), because that lint turns
+red over a file no edge reaches and its suites are cheap beside a sweep - and the
 rest are left to the gates that run every one of them - the phase gate, whose
 `selftests` is the unscoped sweep in this plan, and verify.sh's per-run tier, which
 CI runs on a push to `main`, a pull request and a dispatched run. A task pays for the
@@ -131,6 +134,7 @@ if _output.LINTS_DIR not in sys.path:
     sys.path.insert(0, _output.LINTS_DIR)
 
 import _deps  # noqa: E402  (the loader's module and call names the graph reads)
+import _loader  # noqa: E402  (loads prove-gates.py, whose name is no identifier)
 import _output_lints  # noqa: E402  (which development modules have their cases in tests/)
 import _refs  # noqa: E402  (the surfaces and sweep documents it reads)
 
@@ -800,6 +804,57 @@ def _reached_selection(graph, rel):
     return suites, gates, chains
 
 
+# --- the directory-wide lints ---------------------------------------------------
+# A LINT WHOSE SUBJECT IS EVERY `.py` OF A DIRECTORY goes red over a file no edge
+# joins to it: a task adds a function the git-path-base rule refuses, its own gate is
+# green, it lands, and the red surfaces as "red at base" in an unrelated task's gate,
+# stopping that task. So a changed `.py` the lints walk lists the suites proving
+# them, in the task's listing too - unlike the other tree scanners, which stay with
+# the phase gate's sweep.
+#
+# WHICH LINTS, AND WHICH SUITES, IS `prove-gates.py`'S ANSWER, never a list kept
+# here: a lint is what its `_derived_gates()` derives, its subject is a whole
+# directory when its `walks_the_tree()` says so (no required argument, a call to one
+# of the shared walks), and the runner that goes red over it is the suite or tool
+# its own `TABLE` rows name. A lint added with a row joins the listing by itself,
+# and prove-gates' coverage rule refuses a lint with no row.
+PROVE_GATES = os.path.join(REPO, "tools", "prove-gates.py")
+# The shared walks list `.py` files under a root each lint is handed at runtime,
+# which this file cannot evaluate - so the subject is read as every `.py` the reach
+# graph reads, a superset of every root those lints default to. A widening, which
+# is the direction this file is allowed to be wrong in.
+LINT_SUBJECT_DIRS = tuple(_rel(d) + "/" for d in REACH_DIRS)
+
+
+def in_lint_subject(posix):
+    """True for a `.py` under a directory the directory-wide lints walk."""
+    return posix.endswith(".py") and posix.startswith(LINT_SUBJECT_DIRS)
+
+
+def directory_lint_runners():
+    """`{runner path: (lint, ...)}` - every suite or tool whose cases prove a lint
+    that walks a whole directory, by the path a listing prints it as, each with the
+    lints it proves. Derived by `prove-gates.py` (the comment above says how); a
+    runner whose file is gone is left out, since the sweep refuses a path it does
+    not hold. Loading the prover raising is not caught: a listing that cannot
+    answer exits non-zero, and a task's gate widens on that rather than narrowing."""
+    prover = _loader.load(PROVE_GATES)
+    excused = set(name for name, _why in prover.NOT_A_GATE)
+    walking = set()
+    for rel, _path, tree in prover._gate_sources():
+        walking.update((rel, node.name) for node in tree.body
+                       if isinstance(node, ast.FunctionDef)
+                       and node.name not in excused
+                       and prover.walks_the_tree(node))
+    lints = set(name for rel, name in prover._derived_gates()
+                if (rel, name) in walking)
+    runners = {}
+    for row in prover.TABLE:
+        if row[0] in lints and os.path.isfile(os.path.join(REPO, *row[5].split("/"))):
+            runners.setdefault(row[5], set()).add(row[0])
+    return dict((path, tuple(sorted(names))) for path, names in runners.items())
+
+
 # --- the selection rules ------------------------------------------------------
 def _suite_path(name):
     """A suite's repo-relative POSIX path -- what a listing mode prints,
@@ -857,8 +912,9 @@ def _related_suite_paths(paths, graph=None):
     validation) is a command rather than a file whose cases the sweep runs, so a
     path listing cannot carry it; a task's gate does not get those from here.
 
-    WITHOUT THE TREE SCANNERS: this is the listing a task's gate reads, and the
-    gates that run every scanner are the phase gate and the per-run sweep."""
+    WITHOUT THE TREE SCANNERS but the directory-wide lints' runners: this is the
+    listing a task's gate reads, and the gates that run every scanner are the
+    phase gate and the per-run sweep."""
     return _related(paths, graph)[0]
 
 
@@ -933,7 +989,9 @@ def select(paths, graph=None, scanners=True):
     `graph` is `reach_graph()`'s answer, for a caller asking many questions of one
     tree; absent, it is built here when a `.py` is among the paths. `scanners`
     False leaves out the suites and tools that walk the whole tree unless an edge
-    reaches them - the task's listing; the reason says where they run instead."""
+    reaches them or they prove a directory-wide lint over a changed `.py`
+    (`directory_lint_runners()`) - the task's listing; the reason says where the
+    rest run instead."""
     got = _select(paths, graph, scanners)
     return got["suites"], got["gates"], got["reasons"], got["full"]
 
@@ -1206,6 +1264,19 @@ def _select(paths, graph, scanners):
 
     first_py = next((_repo_relative(p) for p in paths
                      if _repo_relative(p).endswith(".py")), None)
+    linted = next((_repo_relative(p) for p in paths
+                   if in_lint_subject(_repo_relative(p))), None)
+    if linted is not None:
+        # Whatever `scanners` says: the task's listing owes these as well.
+        for rel, lints in sorted(directory_lint_runners().items()):
+            rule = "a directory-wide lint walks it (%s)" % (", ".join(lints),)
+            if _is_suite(rel):
+                by_rule(linted, rule, rel[len(TESTS) + 1:])
+            else:
+                gate_rule(linted, rule, rel)
+        reasons.append("%s - a .py the directory-wide lints walk, so the suites "
+                       "proving those lints are included (`prove-gates.py` "
+                       "derives them)" % (linted,))
     if touched_py and scanners:
         for rel in graph["scanners"]:
             if _is_suite(rel):
@@ -1216,8 +1287,8 @@ def _select(paths, graph, scanners):
                        "through a shared walk is included - editing one file turns "
                        "those red without touching them")
     elif touched_py:
-        reasons.append("a .py changed; the suites and tools that walk the whole "
-                       "tree are left out unless they reach it by an edge - `%s`, "
+        reasons.append("a .py changed; the other suites and tools that walk the "
+                       "whole tree are left out unless they reach it by an edge - `%s`, "
                        "the phase gate's sweep and verify.sh's per-run tier, runs "
                        "every one of them (`--list-scanners` prints them)" % (SWEEP,))
     if touched_py:
@@ -1834,10 +1905,15 @@ def _cases(check):
     pushed = select([narrow], graph)
     pushed_paths = set(_suite_path(s) for s in pushed[0]) | (
         set(_selftest_path(g) for g in pushed[1]) - set((None,)))
-    blanket_all = set(graph["scanners"]) - reached_by(graph, narrow)
+    # The directory-wide lints' runners join a task's listing for any `.py` they
+    # walk, so they are no blanket scanner here (the dogfood case in
+    # `tests/test__affected_tests.py` holds that they are listed).
+    lint_runners = set(directory_lint_runners())
+    blanket_all = set(graph["scanners"]) - reached_by(graph, narrow) - lint_runners
     check("a16 `--list-related` with a scripts/ module prints the suites and the "
           "tool and hook selftests the narrowed run selects for it, less the "
-          "tree scanners nothing reaches it through, one path per line, and runs "
+          "tree scanners nothing reaches it through and no directory-wide lint "
+          "proves, one path per line, and runs "
           "no suite -- the EXIT CODE is 0 and nothing but paths came out: %r"
           % (related_lines,),
           related_exit == 0
@@ -1861,14 +1937,15 @@ def _cases(check):
           gone_exit == 0 and TOOL_SELFTEST % (gone,) in select([gone], graph)[1]
           and gone not in gone_lines)
 
-    # --- the tree scanners: once per phase and on push, never in a task's gate ---
+    # --- the tree scanners: once per phase and on push, in a task's gate only
+    # --- by an edge or as a directory-wide lint's runner ---
     # The listing above is what a task's gate reads; the narrowed run below is what
     # `verify.sh --affected` and the miss measurement read, and it keeps every
     # scanner. A scanner that imports or runs the module by an edge is selected
     # for that edge like any other suite, so only the rest - the ones the blanket
     # rule alone brought in - must be gone, and there have to be some.
     reaching = reached_suites & set(scanner_suites)
-    blanket = sorted(set(scanner_suites) - reaching)
+    blanket = sorted(set(scanner_suites) - reaching - lint_runners)
     in_listing = sorted(s for s in blanket if s in related_lines)
     pushed_gates = set(pushed[1])
     check("a16b A TASK CHANGING ONE .py SELECTS NO TREE SCANNER for being one: the "

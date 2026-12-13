@@ -214,27 +214,28 @@ meanings, rendered from the same tuple the gate evaluates:
 
 `--ci-job`, with `--gate`, says **this gate is the CI job's own status step**, grading
 the plan a `ci.cadence` dispatch pushed. There, and only there, both bug conditions set
-aside the bug the cadence filed for an earlier red run — the one `full-gate.py --ci-run`
-files, marked with the reporter `_status_facts.CI_BUG_REPORTER`. A `GATE: ... set aside`
-line names each one with why, and `--json` carries them as `gate.setAside`. The next close
-commits that bug, so a CI run counting it would be red on CI's own earlier verdict, and
-reading that run would file another. **Every other gate counts it**: a task's, sign-off's
-and yours, so a red CI run holds the phase until the bug is closed, and a release check
-reading the plan's open bugs counts it too. The verb refuses `--ci-job` beside `--task`
-(a task's gate is never CI's own step) and without `--gate`. Which command carries it is
-the CI job's to decide — this repository's `tools/verify.sh` passes it when `CI=true` —
-and nothing stops a plan's own gate step from carrying it. Such a step sets the bug aside
-wherever the gate step runs as declared - a phase or sign-off run of `run-test-gate.py` - and
-no longer holds that phase over a red run, saying so on its `set aside` line. A **task's**
-gate is never CI's own step, so when `run-test-gate.py` scopes a lone `audit-status.py --gate`
-step to a task (it appends `--task`) it takes `--ci-job` out of the command it runs and prints
-a line saying so: the task's gate counts the bug, as every other gate does, instead of
-meeting the usage refusal above. The step recorded for the task keeps the command the plan
-declared.
+aside a bug an earlier release filed for a red CI run — the reporter
+`_status_facts.CI_BUG_REPORTER`, which `full-gate.py --ci-run` no longer writes: a red run now
+opens the phase's `ci.red` record and files no bug, and no status gate reads that record, so
+a task gate is not red for it, while the drive and this repository's release guard hold the
+sign-off, the landing and a release on it. A `GATE: ... set aside` line names each bug
+the flag sets aside with why, and `--json` carries them as `gate.setAside`. **Every other gate
+counts such a bug**: a task's, sign-off's and yours, and a release check reading the plan's
+open bugs counts it too. The verb refuses `--ci-job` beside `--task` (a task's gate is never
+CI's own step) and without `--gate`. Which command carries it is the CI job's to decide —
+this repository's `tools/verify.sh` passes it when `CI=true` — and nothing stops a plan's
+own gate step from carrying it. Such a step sets those bugs aside wherever the gate step
+runs as declared - a phase or sign-off run of `run-test-gate.py` - saying so on its
+`set aside` line. A **task's** gate is never CI's own step, so when `run-test-gate.py`
+scopes a lone `audit-status.py --gate` step to a task (it appends `--task`) it takes
+`--ci-job` out of the command it runs and prints a line saying so: the task's gate counts
+the bug, as every other gate does, instead of meeting the usage refusal above. The step
+recorded for the task keeps the command the plan declared.
 
 The mark is one no hand-filed bug carries: `bug-add` refuses that reporter from
 `--reported-by`, and writes it only under `--ci-run <run> --phase <P>`, for a run that
-phase's `ci` records red — the record `full-gate.py --ci-run` writes before it files.
+phase's `ci` records red — the record `full-gate.py --ci-run` writes. `full-gate.py` itself
+no longer asks for it.
 
 `--task <id>`, with `--gate`, grades **one task's gate**. `open-high-bugs` then sets aside
 the open high bugs linked to that task or to a not-yet-finished task of its phase — the

@@ -235,17 +235,21 @@ def installed_copies(home, name):
     return rows, ""
 
 
-def install_record(plugin_root, home):
-    """`(record, why)` - Claude Code's install record for the copy at `plugin_root`.
+def same_dir(recorded, project):
+    """Whether a record's `projectPath` is `project` itself, compared resolved."""
+    if not isinstance(recorded, str) or not recorded or not project:
+        return False
+    return (os.path.normcase(os.path.realpath(recorded))
+            == os.path.normcase(os.path.realpath(project)))
 
-    `record` is `{"marketplace", "installPath", "gitCommitSha", "version"}`, or
-    None beside the reason. Matched on the resolved install path, because several
-    projects can install one version into one cache directory and every one of
-    those records names the same commit."""
-    plugins, why = installed_plugins(home)
-    if plugins is None:
-        return None, why or "installed_plugins.json holds no plugins map"
-    target = os.path.realpath(plugin_root)
+
+def _text(value):
+    return value if isinstance(value, str) and value else None
+
+
+def _records_at(plugins, target):
+    """Every record of this plugin whose install path resolves to `target`."""
+    found = []
     for key, entries in sorted(plugins.items()):
         name, _at, market = key.partition("@")
         if name != PLUGIN_NAME or not market:
@@ -255,13 +259,69 @@ def install_record(plugin_root, home):
                 continue
             path = entry.get("installPath")
             if path and os.path.realpath(path) == target:
-                sha = entry.get("gitCommitSha")
-                return {"marketplace": market, "installPath": path,
-                        "version": entry.get("version"),
-                        "gitCommitSha": sha if isinstance(sha, str) and sha
-                        else None}, ""
-    return None, ("installed_plugins.json records no install at %s"
-                  % (plugin_root,))
+                found.append({"marketplace": market, "installPath": path,
+                              "version": entry.get("version"),
+                              "gitCommitSha": _text(entry.get("gitCommitSha")),
+                              "scope": entry.get("scope"),
+                              "project": entry.get("projectPath"),
+                              "lastUpdated": _text(entry.get("lastUpdated"))})
+    return found
+
+
+def _updated(record):
+    # ISO 8601 text in one format, so text order is time order; a record with
+    # none sorts before every record that has one.
+    return record["lastUpdated"] or ""
+
+
+def _own_record(records, project):
+    """The record that is `project`'s own: its project-scope one, else its local
+    one, else the user-scope one; None when every record is somebody else's."""
+    tiers = ([r for r in records
+              if r["scope"] == "project" and same_dir(r["project"], project)],
+             [r for r in records
+              if r["scope"] == "local" and same_dir(r["project"], project)],
+             [r for r in records if r["scope"] == "user"])
+    for tier in tiers:
+        if tier:
+            return max(tier, key=_updated)
+    return None
+
+
+def install_record(plugin_root, home, project=None):
+    """`(record, why)` - Claude Code's install record for the copy at `plugin_root`,
+    as `project` sees it.
+
+    `record` is `{"marketplace", "installPath", "version", "gitCommitSha", "scope",
+    "project", "lastUpdated", "rewrittenBy"}`, or None beside the reason.
+
+    Several installs of one version share one cache directory, and their records
+    need NOT name the same commit: each later install rewrites the directory. So
+    the record is chosen by whose it is (`_own_record`), never by position, and
+    `rewrittenBy` is the newest record on the path when the records disagree and
+    the directory's content is therefore that one's rather than `record`'s - or
+    when no record is `project`'s own, so the newest one is all there is. It is
+    None otherwise. A caller comparing files compares with `rewrittenBy`'s commit
+    when it is set."""
+    plugins, why = installed_plugins(home)
+    if plugins is None:
+        return None, why or "installed_plugins.json holds no plugins map"
+    records = _records_at(plugins, os.path.realpath(plugin_root))
+    if not records:
+        return None, ("installed_plugins.json records no install at %s"
+                      % (plugin_root,))
+    committed = [r for r in records if r["gitCommitSha"]]
+    newest = max(committed, key=_updated) if committed else None
+    own = _own_record(records, project)
+    chosen = own or newest or records[0]
+    rewritten = None
+    if len(set(r["gitCommitSha"] for r in committed)) > 1:
+        if own is None:
+            rewritten = newest
+        elif (newest["gitCommitSha"] != chosen["gitCommitSha"]
+              and _updated(newest) > _updated(chosen)):
+            rewritten = newest
+    return dict(chosen, rewrittenBy=rewritten), ""
 
 
 def marketplace_source(home, name):

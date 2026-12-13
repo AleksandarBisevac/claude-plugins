@@ -1106,7 +1106,7 @@ TABLE = (
  # the claim someone reads while deciding whether to trust this plugin with their
  # repository. `fm0` is the case that reads the real table against the real wiring.
  ("failmode_table_drift", "SECURITY.md", "replace",
-  "| `guard-edits` | PreToolUse edits | **ask** | allow |",
+  "| `guard-edits` | PreToolUse edits | **ask** | allow if caught, **blocks** if not |",
   "| `guard-edits` | PreToolUse edits | silent | no-op |",
   "tools/gate-parity.py", "fm0"),
  # ...AND THE DIRECTION A ONE-SIDED RULE CANNOT SEE: the row is DELETED rather than
@@ -1116,6 +1116,27 @@ TABLE = (
  # unique in the document and whose hook stays wired after it goes.
  ("failmode_table_drift", "SECURITY.md", "drop", r"^\| `remind-tdd` \|",
   None, "tools/gate-parity.py", "fm0"),
+ # ...AND WHAT A TIMEOUT DOES. Claude Code lets a PreToolUse call through when its
+ # hook times out unless the registration says `"onFailure": "block"`, so the key
+ # taken off a guard is a guard that refuses nothing once it is slow - the wiring
+ # changed with the document still promising a block. The other two break the
+ # document's timeout column and this repository's own release guard the same way.
+ ("failmode_table_drift", "plugins/audit/hooks/hooks.json", "replace",
+  'guard-capabilities.py ask",\n            "timeout": 10,\n'
+  '            "onFailure": "block"',
+  'guard-capabilities.py ask",\n            "timeout": 10',
+  "tools/gate-parity.py", "fm0"),
+ ("failmode_table_drift", "SECURITY.md", "replace",
+  "| `guard-history-rewrite` | PreToolUse Bash | **ask** | allow if caught, "
+  "**blocks** if not | 10 s, **blocks** |",
+  "| `guard-history-rewrite` | PreToolUse Bash | **ask** | allow if caught, "
+  "**blocks** if not | 10 s, lets the call through |",
+  "tools/gate-parity.py", "fm0"),
+ ("failmode_table_drift", ".claude/settings.json", "replace",
+  'guard-release.py\\"",\n            "timeout": 10,\n'
+  '            "onFailure": "block"',
+  'guard-release.py\\"",\n            "timeout": 10',
+  "tools/gate-parity.py", "fm0"),
 
  # --- The remainder the hand-written source list was hiding --------------------
  # Fifteen lints arrived the moment `_gate_sources()` became a walk. Every row
