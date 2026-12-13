@@ -1,7 +1,7 @@
 {
   "id": "P210",
   "title": "A landed commit can be checked against every suite it reaches, the start check sees parse-time readers, and manifest verbs refuse or carry what they used to leave behind",
-  "status": "in_progress",
+  "status": "done",
   "description": "Phase A part 1 and phase C part 1 of the release-blocker plan; none of these tasks touches drive-phase.py or any file the running phases hold. Four register entries, one class: a task gate runs the task's own suites and defers the affected cross-file suites to the phase gate (run-test-gate.py affected_steps ~3337 calls _affected_tests.defer_to_signoff ~1419; every recent task record shows lastRun.deferred at the 40-path cap MAX_PATHS in _evidence_io.py ~2141), so a red one task leaves in a deferred suite is found only when the NEXT task's gate reaches it, reads as red at base, and stops that task (gate-red-base offers block|rerun only, _decide.py ~71). Observed four times: a documentation rewrite left test__areas, test__config and test_audit_task red; a config change left test__config red; a vocabulary change left test__manifest_vocab, test__worktrees and test_gen_demo_manifest red; two drive functions reading recorded runs left test__evidence_io's derived drive-site table red. Already fixed and not repeated here: a ready task whose tests.add names a suite red at base is ordered first (next_task ~2030 with _wave.base_red_first ~242, base_red_why ~2092), and a suite a task declares in its files runs in its gate (audit-task.py _task_suite_paths ~3014, _rederive_gate ~11180). What is open: nothing runs the deferred set after a close (close_task ends with ci_after_close, the remote CI cadence only), nothing files the fix task, a task already in progress cannot step aside, and _impact.owed does not count a suite that parses a module's AST as its reader (readers of drive-phase.py today: tests/test_drive_phase.py and PLUGI",
   "desiredOutcome": "run-test-gate.py has a mode that runs every suite a landed commit reaches with nothing deferred; the start check counts a suite that parses a module as its reader; an unlinked bug close rides the next plan-carrying commit; add/scope refuse a tdd task without a named case",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "a2cff90ac7e642710e4ff71a104ede3177595436",
   "branch": "audit/p210-a-landed-commit-can-be-checked",
-  "mergedAt": null,
+  "mergedAt": "2026-12-13T11:03:25Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -16792,9 +16792,6 @@
       "word": "no-ff",
       "reason": "main gained P211 after P210 branched; a merge commit keeps both",
       "at": "2026-12-13T10:57:27Z"
-    },
-    "signOff": {
-      "noFf": true
     }
   },
   "ci": {
@@ -17784,5 +17781,6 @@
     "runId": "2026-12-13T10:35:56Z.5b2caa",
     "status": "passed",
     "at": "2026-12-13T10:35:56Z"
-  }
+  },
+  "mergedHead": "794a01bfce57cadf39f304512bf2ecf4c8067c36"
 }

@@ -1336,7 +1336,7 @@
     {
       "id": "P210",
       "title": "A landed commit can be checked against every suite it reaches, the start check sees parse-time readers, and manifest verbs refuse or carry what they used to leave behind",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P210.json"
     }
   ],
