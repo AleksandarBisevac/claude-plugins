@@ -832,6 +832,32 @@ def _cases(check):
           "newline: %r pending, %r found"
           % (L.NEWLINE_PENDING, nw_found),
           not L.NEWLINE_PENDING and nw_found == [])
+    # The setup record a worktree provision writes is read back by machines
+    # that write it with LF, so the handle it opens must say so. The spy sees
+    # what the call asked for, which a posix filesystem would never show.
+    import _loader
+    import io as _io
+    nw_wt = _loader.load_script("manage-worktrees.py")
+    nw_asked = []
+    nw_real_open = _io.open
+    def _nw_spy(path, mode="r", *a, **kw):
+        nw_asked.append((mode, kw.get("newline", "<unset>")))
+        return nw_real_open(path, mode, *a, **kw)
+    nw_rec = tempfile.mkdtemp(prefix="audit-setup-record-")
+    try:
+        _io.open = _nw_spy
+        try:
+            nw_why = nw_wt.write_setup_record(
+                os.path.join(nw_rec, "setup.json"),
+                {"command": "true", "status": "ok", "exitCode": 0,
+                 "seconds": 0})
+        finally:
+            _io.open = nw_real_open
+    finally:
+        shutil.rmtree(nw_rec, ignore_errors=True)
+    check("nw7 the setup record is opened for writing with newline=\"\\n\" and "
+          "no failure reported: %r, %r" % (nw_asked, nw_why),
+          nw_why == "" and nw_asked == [("w", "\n")])
 
     # --------------------------- a shell script finds its dir on any $0
     sd = tempfile.mkdtemp(prefix="audit-shself-")

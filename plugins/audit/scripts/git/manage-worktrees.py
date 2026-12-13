@@ -796,7 +796,7 @@ def write_setup_record(path, ran):
             "status": ran["status"], "exitCode": ran["exitCode"],
             "seconds": ran["seconds"], "at": _utc_stamp.utc_stamp()}
     try:
-        with io.open(path, "w", encoding="utf-8") as fh:
+        with io.open(path, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(json.dumps(body, indent=2, sort_keys=True) + "\n")
     except Exception as exc:
         return "%s" % (exc,)
