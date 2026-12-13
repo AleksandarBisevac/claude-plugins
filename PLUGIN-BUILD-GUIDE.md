@@ -7041,7 +7041,14 @@ and the decisions sign-off adds, below.
 headless session and the drive reads the session's last message itself, filing the return
 object it ends on; `no-reviewer-return` is asked when it ended on none the drive could file, and
 `no-phase-review-return` is the same absence for the phase reviewer at the head it was
-dispatched for. Neither stop prints a submit block or reads a brief to find one: the verb such a
+dispatched for. An object the drive's own filing refuses for its shape (`submitted_shape` - a
+`matches` whose note quotes no clause of the task, say) is `reviewer-return-refused`, never a stop
+every later `next` re-reads: the refusal is kept on the task's start as a mark naming the session
+and the refusal's words (`REVIEWER_REFUSED`), so that session is never filed again; `re-review`
+dispatches a fresh reviewer session whose prompt carries the refusal after its brief, `block`
+blocks the task with the refusal as its reason, and a second refused return under the same start
+asks again naming both sessions (the `rrr` cases). A shape refusal of a return typed into
+`submit` by hand stays a stop, as do a malformed or machine-path one. Neither stop prints a submit block or reads a brief to find one: the verb such a
 block named is gone from the parser (`nag3`), so a block printed there would exit 2 when
 followed (`ur1`, `ur2`, `rv9b`). A refusal of a return is worded as what the session ends its
 last message on, never as a command to run again (`rq1`, `ur4`). And `nag5` holds the whole of it over what is printed

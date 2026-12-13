@@ -842,6 +842,11 @@ STEPS = {
         "line": "decide no-reviewer-return %(task)s: the reviewer was dispatched "
                 "and filed no return for this start",
         "rule": ()},
+    "decide-reviewer-return-refused": {
+        "line": "decide reviewer-return-refused %(task)s: %(why)s",
+        "rule": ("re-review dispatches a fresh reviewer session handed the "
+                 "refusal after its brief, no attempt spent; block blocks the "
+                 "task with the refusal as its reason.",)},
     "decide-review-high": {
         "line": "decide review-high %(task)s: its review past the send-back "
                 "round still holds %(why)s, so no confirm and no commit is "
@@ -3273,14 +3278,16 @@ def start_task(ctx, task):
     return stop
 
 
-def dispatch(ctx, phase, task, role, tree=None, beside_gate=False):
+def dispatch(ctx, phase, task, role, tree=None, beside_gate=False,
+             refusal=None):
     """Write `role`'s brief through `audit-lookup.py` and hand back the dispatch:
     for the executor under `executor.writerModel`, the writer session's, run in
     `tree` when the task has one of its own - and never into a tree a move's
     copy stands beside (`unsettled_stop`): an agent's edits there are what the
     next move reads as newer work and holds the tree over. `beside_gate` is a
     reviewer launched beside the task gate (`launch_review_beside`): its
-    brief is written for that (`brief_args`)."""
+    brief is written for that (`brief_args`). `refusal` is the kept refusal
+    a `re-review` hands the reviewer after its brief (`reviewer_dispatch`)."""
     stop = unsettled_stop(ctx, task, tree)
     if stop is not None:
         return stop
@@ -3341,7 +3348,7 @@ def dispatch(ctx, phase, task, role, tree=None, beside_gate=False):
         _record, argv = open_dispatch(ctx, task, 0, lambda record: writer_argv(
             ctx, task, writer, prompt, record, tree), tree)
         return writer_said(ctx, task["id"], writer, brief, argv)
-    return reviewer_dispatch(ctx, phase, task, session, brief, tree)
+    return reviewer_dispatch(ctx, phase, task, session, brief, tree, refusal)
 
 
 def brief_args(ctx, task, role, beside_gate=False):
@@ -3550,12 +3557,15 @@ def reviewer_session_setting(phase, session):
                   % (phase.get("id"),))
 
 
-def reviewer_dispatch(ctx, phase, task, session, brief, tree=None):
+def reviewer_dispatch(ctx, phase, task, session, brief, tree=None,
+                      refusal=None):
     """The dispatch of `task`'s per-task reviewer as a session: its prompt is
-    the brief the dispatch wrote (`brief`, project-relative) whole, then
-    `REVIEWER_SESSION_RULE`, written to the task's scratch the way a writer's
-    prompt is its brief - so the session is handed its input and runs no
-    command to get one; the command names the reviewer role."""
+    the brief the dispatch wrote (`brief`, project-relative) whole, then -
+    for the `re-review` answer to a refused return - the refusal `refusal`
+    (`refused_return_text`), then `REVIEWER_SESSION_RULE`, written to the
+    task's scratch the way a writer's prompt is its brief - so the session is
+    handed its input and runs no command to get one; the command names the
+    reviewer role."""
     setting, problem = reviewer_session_setting(phase, session)
     if problem:
         return _stopped(ctx, problem)
@@ -3572,9 +3582,10 @@ def reviewer_dispatch(ctx, phase, task, session, brief, tree=None):
     prompt = os.path.join(sessions_dir(ctx), "scratch", task["id"],
                           "reviewer-%s.%d.prompt" % (start_key(task), seq))
     os.makedirs(os.path.dirname(prompt), exist_ok=True)
+    parts = [brief_text.rstrip("\n")] + (
+        [refused_return_text(refusal)] if refusal else []) + [REVIEWER_SESSION_RULE]
     with open(prompt, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write("%s\n\n%s\n" % (brief_text.rstrip("\n"),
-                                   REVIEWER_SESSION_RULE))
+        fh.write("%s\n" % ("\n\n".join(parts),))
     _record, argv = open_dispatch(
         ctx, task, 0, lambda record: writer_argv(
             ctx, task, setting, prompt, record, tree, role="reviewer"),
@@ -4270,7 +4281,11 @@ def reviewer_session_step(ctx, manifest, task):
     it ran as a session, the wait while its record is empty, the stop for a
     stream with no tool call once its redispatch is spent, and - for one that
     opened files - its last message filed as the return through `submit`, read
-    back as `filed` reads it. `(None, None)` when no session was dispatched or
+    back as `filed` reads it. A last message whose shape the reviewer role
+    refuses (`submitted_shape`) is not filed: the refusal is kept on the start
+    (`REVIEWER_REFUSED`) and the reviewer-return-refused decision asked, and a
+    session whose refusal is kept is never filed again - the decision is
+    asked from the marks. `(None, None)` when no session was dispatched or
     the last one produced no result or no return object, which the caller asks
     about as the plain no-reviewer-return - and when a stream with no tool call
     is owed its redispatch, which `reviewer_unread` leaves to the caller with
@@ -4296,6 +4311,18 @@ def reviewer_session_step(ctx, manifest, task):
     body = return_object(what[1])
     if body is None:
         return None, None
+    kept = refused_returns(ctx, task)
+    if what[0]["session"] in [k.get("session") for k in kept]:
+        return None, refused_return_decision(ctx, task, kept)
+    target, phase = submit_target(manifest, task["id"])
+    problems = submitted_shape("reviewer", body, [],
+                               _fr.described(target, phase, manifest))
+    if problems:
+        refusal = {"session": what[0]["session"], "refusal": "; ".join(problems)}
+        stop = note_mark(ctx, task, REVIEWER_REFUSED, refusal)
+        if stop is not None:
+            return None, stop
+        return None, refused_return_decision(ctx, task, kept + [refusal])
     code, said = submit(ctx, manifest, argparse.Namespace(
         id=task["id"], role="reviewer", head=None, slice=None, shown=None), None,
         json.dumps(body, indent=2) + "\n")
@@ -4305,6 +4332,47 @@ def reviewer_session_step(ctx, manifest, task):
     if problem:
         return None, _stopped(ctx, problem)
     return reviewer, None
+
+
+# A reviewer session's return the drive's own filing refused for its shape,
+# kept on the task's start as `{"session", "refusal"}` - the session id and
+# the refusal's words - so that session's record is never filed again and the
+# reviewer-return-refused decision is computed from the marks alone on every
+# `next` after. A hand `submit` refused for its shape keeps none: it is a stop,
+# since the human who typed it is there to type it again.
+REVIEWER_REFUSED = "reviewerReturnRefused"
+
+
+def refused_returns(ctx, task):
+    """Every refused reviewer return kept on `task`'s current start
+    (`REVIEWER_REFUSED`), oldest first, each a dict naming its session."""
+    return [k for k in _fr.start_marks(plan_task(ctx, task), REVIEWER_REFUSED)
+            if isinstance(k, dict) and k.get("session")]
+
+
+def refused_return_decision(ctx, task, kept):
+    """The reviewer-return-refused decision over `kept` (`refused_returns`):
+    its why names every refused session of the start and carries the newest
+    refusal's words, which `block` records and `re-review` hands on."""
+    sessions = [k["session"] for k in kept]
+    newest = kept[-1]
+    head = ("reviewer session %s returned an object its role's shape refuses"
+            % (sessions[0],) if len(sessions) == 1 else
+            "reviewer sessions %s each returned an object their role's shape "
+            "refuses" % (" and ".join(sessions),))
+    return decision(ctx, "reviewer-return-refused", task,
+                    "%s, so nothing was filed: %s" % (head, newest["refusal"]),
+                    extra={"sessions": sessions, "refusal": newest["refusal"]})
+
+
+def refused_return_text(refusal):
+    """The section a `re-review` reviewer's prompt carries after its brief:
+    the refused session's words, so the fresh session is told what the
+    earlier return lacked rather than left to repeat it."""
+    return ("## The previous review's return was refused\n\nThe drive refused "
+            "the last reviewer session's return for its shape and filed "
+            "nothing:\n%s\nEnd on a return object that answers this." % (
+                refusal,))
 
 
 def recorded_session(task):
@@ -17094,6 +17162,16 @@ def apply_answer(ctx, manifest, phase, pending, answer, reason,
         return None
     if pending["decision"] == "review-high" and answer == "fix":
         return review_high_fix(ctx, phase, task)
+    if pending["decision"] == "reviewer-return-refused":
+        refusal = pending.get("refusal") or ""
+        if answer == "re-review":
+            # A fresh session in the tree the first ran in, handed the refusal
+            # after its brief; the refused session stays kept, never refiled.
+            return dispatch(ctx, phase, task, "reviewer",
+                            member_tree(ctx, task["id"]), refusal=refusal)
+        reason = "the reviewer's return was refused: %s%s" % (
+            refusal, (" - %s" % (reason.strip(),)) if (reason or "").strip()
+            else "")
     if answer == "block":
         _out, stop = _verb_with_text(
             ctx, "audit-task.py", _task_args(ctx, "block", task["id"]),

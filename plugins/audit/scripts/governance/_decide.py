@@ -141,6 +141,12 @@ DECISIONS = {
     # offered here.
     "commit-refused": (("rerun", "override", "block"), ("override", "block")),
     "no-reviewer-return": (("redispatch", "not-asked"), ("not-asked",)),
+    # A reviewer session's last message the drive's own filing refused for its
+    # shape: the refusal is kept on the start, so the session is never filed
+    # again. `re-review` dispatches a fresh session handed the refusal's words
+    # after its brief; `block` blocks the task with the refusal as its reason,
+    # which is why it needs no `--reason` of its own.
+    "reviewer-return-refused": (("re-review", "block"), ()),
     # A filed executor return whose stamp holds a file list other than the one
     # the task declares now: `retry` dispatches again under the new scope (an
     # attempt spent), `close` goes on with the reason recorded.
@@ -235,6 +241,7 @@ SIGNAL_VERBS = {
     "decide-no-executor-return": "judge", "decide-scope-changed": "judge",
     "decide-no-writer-result": "judge",
     "decide-no-reviewer-return": "judge", "decide-no-change": "judge",
+    "decide-reviewer-return-refused": "judge",
     "decide-no-phase-review-return": "judge", "decide-runtime-boot": "judge",
     "decide-high-risk": "ask", "decide-review-answer": "ask",
     "decide-review-high": "judge",

@@ -6440,6 +6440,116 @@ def _reviewer_session_cases(check):
     _reviewer_stream_branch_cases(check, M, bindir, log)
 
 
+# --- a reviewer session's return refused for its shape is a decision ----------
+def _rr_unquoted(mpath):
+    """A reviewer session's last message whose `matches` note quotes no clause
+    of the task's description - the shape `submit` refuses."""
+    return json.dumps({"findings": [], "verdict": "clean", "intent": {
+        "answer": "matches", "note": "rr: it looks right to me"}})
+
+
+def _reviewer_refused_cases(check):
+    """A reviewer session's return the drive's own filing refuses for its
+    shape is the reviewer-return-refused decision, never a stop every later
+    `next` repeats: the refusal is kept on the start with the session's id, so
+    that session is never filed again; `re-review` hands a fresh session the
+    refusal after its brief; a second refusal names both sessions; `block`
+    records the refusal as the reason; and a return of the right shape is
+    filed with no decision asked."""
+    M, why = _load("drive_phase_reviewer_refused")
+    if M is None:
+        check("rrr0 the driver loads", False, why)
+        return
+    # Read with a fallback so that, on a driver without the mark, each case
+    # below reaches its own assertion and goes red there instead of raising.
+    mark = getattr(M, "REVIEWER_REFUSED", "reviewerReturnRefused")
+    stubs = os.path.realpath(_harness.fixture_root("drive-rrr-stub-"))
+    bindir = _writer_stub(stubs)
+    log = os.path.join(stubs, "runs.jsonl")
+
+    root, mpath, _head0, code, line = _tr_reviewed(M, bindir, log, _rr_unquoted, 0)
+    _c, text = _explain_raw(M, root, mpath, "P1.1")
+    check("rrr1 a reviewer session whose `matches` note quotes no clause is the "
+          "reviewer-return-refused decision offering re-review and block, its "
+          "why carrying the refusal's words and the session, nothing filed - "
+          "not the stop 'does not have the shape its role declares': %r"
+          % ((code, line, text),),
+          code == 0 and "reviewer-return-refused" in line
+          and "decide reviewer-return-refused P1.1" in text
+          and "re-review|block" in text and "quotes no clause" in text
+          and RV_SESSIONS[0] in text
+          and "does not have the shape its role declares" not in text
+          and _reviewer_held(mpath, "P1.1") is None)
+
+    calls = []
+    real_submit = M.submit
+
+    def counted(*a, **k):
+        calls.append(a)
+        return real_submit(*a, **k)
+    M.submit = counted
+    try:
+        again, full = _next_plain(M, root, mpath)
+    finally:
+        M.submit = real_submit
+    kept = [n for n in _notes(mpath, "P1.1") if mark in n]
+    check("rrr2 a second next with no answer prints the same decision and runs "
+          "no submit over the same session record; the refusal is kept once: %r"
+          % ((again, full, len(calls), kept),),
+          "decide reviewer-return-refused P1.1" in full
+          and "quotes no clause" in full and not calls and len(kept) == 1
+          and "does not have the shape" not in full)
+
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    first_prompt = _flag(_run_argv(block) or [], "--prompt-file")
+    code3, line3 = _signal_next(M, root, mpath, "--answer", "re-review")
+    _c, block3 = _explain_of(M, root, mpath, "P1.1")
+    argv3 = _run_argv(block3) or []
+    fed = _flag(argv3, "--prompt-file")
+    prompt = (_read(fed).decode("utf-8", "replace")
+              if fed and os.path.isfile(fed) else "")
+    brief_at = prompt.find("# Brief for P1.1 (reviewer, mode: task)")
+    refusal_at = prompt.find("quotes no clause")
+    rule_at = prompt.find(M.REVIEWER_SESSION_RULE)
+    check("rrr3 --answer re-review dispatches a new reviewer session whose "
+          "prompt file carries the refusal's words after the brief and before "
+          "the session rule: %r" % ((code3, line3, fed, brief_at, refusal_at,
+                                     rule_at),),
+          code3 == 0 and "run-agent-session.py --role reviewer" in line3
+          and _flag(argv3, "--role") == "reviewer"
+          and fed not in (None, first_prompt)
+          and 0 <= brief_at < refusal_at < rule_at)
+
+    _play_session(root, argv3, bindir, log, "0.24", session=RV_SESSIONS[1],
+                  result=_rr_unquoted(mpath), tools=3)
+    code4, line4 = _signal_next(M, root, mpath)
+    _c, text4 = _explain_raw(M, root, mpath, "P1.1")
+    check("rrr4 a second refused return under the same start asks again and "
+          "names both sessions: %r" % ((code4, line4, text4),),
+          code4 == 0 and "reviewer-return-refused" in line4
+          and all(s in text4 for s in RV_SESSIONS[:2])
+          and _reviewer_held(mpath, "P1.1") is None)
+
+    code5, line5 = _signal_next(M, root, mpath, "--answer", "block")
+    task = tasks_of(mpath).get("P1.1") or {}
+    check("rrr5 --answer block needs no --reason and blocks the task with the "
+          "refusal as its reason: %r" % ((code5, line5, task.get("status"),
+                                          task.get("blockedReason")),),
+          task.get("status") == "blocked"
+          and "quotes no clause" in str(task.get("blockedReason")))
+
+    root6, mpath6, _h, code6, line6 = _tr_reviewed(
+        M, bindir, log, _tr_review("matches", []), 2)
+    body = (_reviewer_held(mpath6, "P1.1") or {}).get("return") or {}
+    check("rrr6 THE ALLOW CASE: a reviewer session return of the right shape "
+          "is filed as today, with no decision asked and no refusal kept: %r"
+          % ((code6, line6, body.get("verdict")),),
+          code6 == 0 and body.get("verdict") == "clean"
+          and "reviewer-return-refused" not in line6
+          and not [n for n in _notes(mpath6, "P1.1")
+                   if mark in n])
+
+
 # --- a task review's findings go back to the writer before the commit ---------
 _TR_MED = {"severity": "med", "file": "src/mine.py:1",
            "issue": "tr-med: v is assigned with no guard",
@@ -6924,7 +7034,8 @@ def _reviewer_stream_branch_cases(check, M, bindir, log):
                       "dispatched and filed no return for this start"]
           and command == [] and "AUDIT_RETURN" not in waiting
           and "printed its return object" not in waiting)
-    # AN OBJECT SUBMIT REFUSES: no verdict, so the shape check stops it.
+    # AN OBJECT SUBMIT REFUSES: no verdict, so the shape check refuses it and
+    # the drive asks reviewer-return-refused rather than stopping.
     root, mpath, _line = _reviewer_dispatch(M, bindir, log)
     _c, block = _explain_of(M, root, mpath, "P1.1")
     _play_session(root, _run_argv(block) or [], bindir, log, "0.27",
@@ -6932,9 +7043,10 @@ def _reviewer_stream_branch_cases(check, M, bindir, log):
                   result=json.dumps({"findings": []}))
     code, full = _next(M, root, mpath)
     check("rv10 a reviewer session whose last object lacks a verdict is refused "
-          "by submit's shape check, relayed, and nothing is filed: %r"
-          % ((code, full[-400:]),),
-          code != 0 and "verdict" in full
+          "by the shape check, relayed in the reviewer-return-refused "
+          "decision, and nothing is filed: %r" % ((code, full[-400:]),),
+          code == 0 and "verdict" in full
+          and "decide reviewer-return-refused P1.1" in full
           and "no-reviewer-return" not in full
           and _reviewer_held(mpath, "P1.1") is None)
 
@@ -32589,6 +32701,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("gl-block", "_red_line_cases"),
           ("gw-block", "_wave_rule_cases"),
           ("rv-block", "_reviewer_session_cases"),
+          ("rrr-block", "_reviewer_refused_cases"),
           ("tr-block", "_task_review_sendback_cases"),
           ("rh-block", "_review_high_cases"),
           ("prs-block", "_phase_reviewer_session_cases"),

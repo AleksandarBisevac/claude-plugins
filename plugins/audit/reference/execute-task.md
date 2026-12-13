@@ -606,7 +606,11 @@ verb writes and refuses, and what the run commands leave behind, is
      older round. The drive dispatches the reviewer again for the round the task holds before it
      asks the commit, and that review replaces the older one (`_filed_returns.task_reviewer_record`);
      a reviewer that files nothing for the new round is the no-reviewer-return decision, whose
-     `not-asked` closes with no review bound. The `vc` cases of `tests/test_drive_phase.py` hold it.
+     `not-asked` closes with no review bound. A reviewer session whose last message the drive's
+     filing refuses for its shape is the reviewer-return-refused decision: the refusal is kept on
+     the start naming the session, which is never filed again; `re-review` dispatches a fresh
+     session handed the refusal after its brief, and `block` blocks the task with the refusal as
+     its reason. The `vc` cases of `tests/test_drive_phase.py` hold it.
      The brief holds each of these, naming it, so the reviewer can report which input it did
      NOT get instead of assuming one:
      - the diff you are about to commit (`git diff -- <task.files>`), and `task.description`

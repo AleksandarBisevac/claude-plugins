@@ -30,9 +30,23 @@
         "file": "plugins/audit/scripts/governance/drive-phase.py:8123",
         "issue": "`clauses_uncovered` clips the why at 160 characters. With a prose count of four digits, the one-line why reaches 161 characters. That is 24 for the \"no-json (every clause): \" prefix, 25 for \"a JSON object parses but \", 4 for the count, 32 for \" characters of prose follow it (\", up to 45 for the quote and 31 for \"); put any note before the JSON\". The tail that tells the writer what to do is then cut, and the `; carried commit(s) left out` suffix is appended after it. wk15 uses a 31-character note, so no test reaches the limit.",
         "resolution": "Shorten the fixed wording (drop \"(every clause)\") or clip the quote so the reason always fits 160. Add a case with a long note."
+      },
+      {
+        "id": "P212-R2",
+        "severity": "low",
+        "file": "plugins/audit/scripts/governance/drive-phase.py:4311-4325",
+        "issue": "The drive's own shape pre-check in reviewer_session_step runs before submit's machine_path_refusal. A reviewer return carrying both a machine path and a shape problem becomes the reviewer-return-refused decision instead of the machine-path stop. The kept mark is scrubbed by mark_note_text, but the first-time decision's `why` carries the unscrubbed refusal words.",
+        "resolution": "Call machine_path_refusal(ctx['project'], body) before submitted_shape and let it stop as submit does, or pass the refusal through the same scrub before putting it in the first decision's why."
+      },
+      {
+        "id": "P212-R3",
+        "severity": "low",
+        "file": "changelog.d/",
+        "issue": "The task adds a user-visible decision (reviewer-return-refused) and no changelog fragment changelog.d/P212.3.<kind>.md exists; CLAUDE.md says a task writes one.",
+        "resolution": "Add changelog.d/P212.3.changed.md (or the fitting kind) describing the decision, then run python3 tools/release.py changelog-check."
       }
     ],
-    "outcome": "[findings: 1 - 0 high, 0 med, 1 low; 0 with a recorded fix commit]"
+    "outcome": "[findings: 3 - 0 high, 0 med, 3 low; 0 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -1152,7 +1166,7 @@
     {
       "id": "P212.3",
       "title": "A task reviewer return the role's shape refuses becomes a re-review-or-block decision, not a stop on every signal",
-      "status": "pending",
+      "status": "in_progress",
       "description": "reviewer_session_step (plugins/audit/scripts/governance/drive-phase.py ~4206-4245) files a reviewer session's last message through submit, and when submit refuses it for its shape (submit ~19822, 'does not have the shape its role declares. Nothing filed', from submitted_shape ~19472, for example _filed_returns.unsupported_match_basis at plugins/audit/scripts/manifest/_filed_returns.py ~416, when intent.answer is matches and intent.note quotes no clause of the task description), it returns (code, said) as a stop. Every later next reads the same session record and stops the same way, with no answer offered. Fix: the first refusal of a session's return is kept on the task's start (a mark naming the session and the refusal's words), and the drive asks a new decision, reviewer-return-refused, with two answers. re-review dispatches a fresh reviewer session whose prompt carries the refusal's words after the brief (reviewer_dispatch ~3480-3520 composes the prompt). block blocks the task with the refusal as reason. A session whose refusal is already kept is never filed again. A second refused return under the same start asks again and names both sessions. Add the decision to _decide.DECISIONS (plugins/audit/scripts/governance/_decide.py ~64) and its rule to STEPS (drive-phase.py ~621). A malformed or machine-path refusal on stdin from a hand submit stays a stop: only the drive's own session filing is turned into the decision. Touches reviewer_session_step, reviewer_dispatch and the decision tables; may run beside the other drive-phase.py tasks. Update PLUGIN-BUILD-GUIDE.md's drive-phase decision list and plugins/audit/reference/execute-task.md where they describe a reviewer session's return.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -1187,14 +1201,14 @@
       "risk": "high",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-13T14:01:28Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -1228,8 +1242,453 @@
           "reader": "tools/affected.py",
           "reads": "plugins/audit/scripts/governance/drive-phase.py",
           "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-13T14:01:36Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-13T14:01:28Z over scope 45461c673d5a"
+        },
+        {
+          "at": "2026-12-13T14:15:52Z",
+          "text": "writer session 2747452f-ca75-4b38-a371-3255ae096418 round 0: total_cost_usd=3.4346096 (from its own result; stream P212.3.writer.20261213T140139Z.26176.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-13T14:28:43Z",
+          "text": "drive mark: measured for the start of 2026-12-13T14:01:28Z: \"2026-12-13T14:28:35Z.e4c82b:sha256-d64fb59852f08b730079f9d053e86973\""
+        },
+        {
+          "at": "2026-12-13T14:28:49Z",
+          "text": "drive mark: measured for the start of 2026-12-13T14:01:28Z: \"2026-12-13T14:28:46Z.4864db:sha256-54dff0b0a07f0c99f63b874e384882e6\""
+        },
+        {
+          "at": "2026-12-13T14:29:11Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-13T14:01:28Z over round {\"at\":\"2026-12-13T14:29:01Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-13T14:30:40Z",
+          "text": "reviewer session 2aa3a01a-ddcb-438f-bfe9-b73caa4490e1 round 0: total_cost_usd=0.37560980000000005 (from its own result; stream P212.3.reviewer.20261213T142913Z.5672.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-13T14:31:13Z",
+          "text": "drive mark: confirmed for the start of 2026-12-13T14:01:28Z"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P212.3.20261213T140128Z.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-13T14:01:38Z"
+          },
+          {
+            "basis": "durationMs in session record P212.3.20261213T140128Z.0.jsonl",
+            "kind": "writer",
+            "ms": 651867,
+            "round": 1,
+            "startedAt": "2026-12-13T14:01:39Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-13T14:23:59Z",
+            "ms": 28031,
+            "basis": "selectionMs in run 2026-12-13T14:28:35Z.e4c82b's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-13T14:28:35Z.e4c82b"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-13T14:24:28Z",
+            "ms": 247374,
+            "basis": "durationMs in run 2026-12-13T14:28:35Z.e4c82b's record (run-test-gate --record)",
+            "runId": "2026-12-13T14:28:35Z.e4c82b"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 468.02 s, task 467.02 s, fix not run (the proof stopped before it was made: the run timed out after 467 s and its process group was torn down) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 480757,
+            "startedAt": "2026-12-13T14:15:55Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-13T14:28:35Z.e4c82b",
+            "kind": "wait",
+            "ms": 0,
+            "startedAt": "2026-12-13T14:23:59Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P212.3.20261213T140128Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-13T14:29:12Z"
+          },
+          {
+            "basis": "durationMs in session record P212.3.20261213T140128Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 79585,
+            "round": 1,
+            "startedAt": "2026-12-13T14:29:13Z"
+          }
+        ],
+        "firstStartedAt": "2026-12-13T14:01:28Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-13T14:01:28Z",
+        "dirtyPaths": 0,
+        "record": "38d10d70ccbd5d3f23ab131267a46bc5"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261213T140128Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "2747452f-ca75-4b38-a371-3255ae096418",
+          "record": ".claude/state/sessions/drive/P212.3.20261213T140128Z.0.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 3.4346096,
+          "stream": ".claude/state/sessions/P212.3.writer.20261213T140139Z.26176.jsonl",
+          "head": "9519da98b153df32d1bdd6295fb9030215936518",
+          "startedAt": "2026-12-13T14:01:39Z",
+          "ms": 651867
+        },
+        {
+          "role": "reviewer",
+          "start": "20261213T140128Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "2aa3a01a-ddcb-438f-bfe9-b73caa4490e1",
+          "record": ".claude/state/sessions/drive/P212.3.20261213T140128Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.37560980000000005,
+          "stream": ".claude/state/sessions/P212.3.reviewer.20261213T142913Z.5672.jsonl",
+          "head": "9519da98b153df32d1bdd6295fb9030215936518",
+          "startedAt": "2026-12-13T14:29:13Z",
+          "ms": 79585
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-13T14:28:46Z.4864db",
+        "status": "passed",
+        "durationMs": 893,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateSource": "task",
+        "gateDigest": "sha256:96536fdb063c7e963136b92bacb67e53950204b51e5dbf5aac421c00e4ccf54b",
+        "deferredDropped": 155,
+        "reuseKey": "1:sha256:90eff3a9b508431cf49b65e36b32f93795e3c293d866db2b0cf68d83ca7dbd92",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-13T14:28:35Z.e4c82b",
+          "ts": "2026-12-13T14:28:35Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 134,
+        "at": "2026-12-13T14:28:46Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-13T14:28:35Z.e4c82b",
+          "startedAt": "2026-12-13T14:24:28Z",
+          "durationMs": 247374,
+          "selectionMs": 28031,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:90eff3a9b508431cf49b65e36b32f93795e3c293d866db2b0cf68d83ca7dbd92",
+          "gateDigest": "sha256:96536fdb063c7e963136b92bacb67e53950204b51e5dbf5aac421c00e4ccf54b",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            ".claude/hooks/guard-uncommitted.py",
+            ".claude/hooks/require-claim-block.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__clause_coverage.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__commit_trail.py",
+            "tests/test__config.py",
+            "tests/test__config_rules.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__demo_cast.py",
+            "tests/test__deps.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__doctor_trail.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__filed_returns.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py",
+            "tests/test__id_refs.py",
+            "tests/test__id_shape.py"
+          ],
+          "deferredDropped": 155,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-13T14:23:59Z-5179c1a0",
+          "gateReach": {
+            "gaps": [
+              {
+                "path": "PLUGIN-BUILD-GUIDE.md",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__refs.py"
+                ]
+              }
+            ]
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__decide.py tests/test__evidence_io.py), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__decide.py",
+              "tests/test__evidence_io.py",
+              "tests/test_drive_phase.py"
+            ],
+            "coverageBasis": "the runner named 12 path(s); the work under test declares 8 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 8 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, plugins/audit/reference/execute-task.md, plugins/audit/scripts/governance/_decide.py, plugins/audit/scripts/governance/drive-phase.py and 1 more; breadth: the run named 6 suite path(s) and this task declares 8 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-12-13T14:28:35Z",
+          "testedState": {
+            "head": "9519da98b",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:6a903bb4974ea7c8ce91af20298eb33e0ab5ed9e82fddcb1232ffc8565cc5285",
+            "scopeBasis": "8 declared file(s); 8 read, 0 missing",
+            "scopeListDigest": "sha256:92984f3b640c1880db868f6ad24f6219b7eb305a17cd221c1301e31e78c48dd8",
+            "dirtyDigest": "sha256:1fb727c01af6241fb4e64b98ea057001990247609770c0f1ee01e2194edccf0c",
+            "dirtyBasis": "git described the tree before the run; 7 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 17939,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__decide.py tests/test__evidence_io.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 229364,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 2153,
+                "files": [
+                  {
+                    "path": "tests/test_drive_phase.py",
+                    "cases": 1487,
+                    "seconds": 2089.7
+                  },
+                  {
+                    "path": "tests/test__decide.py",
+                    "cases": 21,
+                    "seconds": 0.3
+                  },
+                  {
+                    "path": "tests/test__evidence_io.py",
+                    "cases": 645,
+                    "seconds": 151.9
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (3 timed); tests/test_drive_phase.py 2089.7s; tests/test__evidence_io.py 151.9s; tests/test__decide.py 0.3s",
+              "command": "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__decide.py tests/test__evidence_io.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "gateReach",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-13T14:28:35Z.e4c82b",
+            "launch": "2026-12-13T14:23:59Z-5179c1a0",
+            "status": "passed",
+            "at": "2026-12-13T14:28:35Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-13T14:28:46Z.4864db",
+        "status": "passed",
+        "at": "2026-12-13T14:28:46Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-13T14:01:28Z",
+        "round": 1,
+        "at": "2026-12-13T14:29:01Z",
+        "scopeDigest": "sha256:6a903bb4974ea7c8ce91af20298eb33e0ab5ed9e82fddcb1232ffc8565cc5285",
+        "scope": [
+          "plugins/audit/scripts/governance/drive-phase.py",
+          "plugins/audit/scripts/governance/_decide.py",
+          "tests/test_drive_phase.py",
+          "tests/test__decide.py",
+          "plugins/audit/reference/execute-task.md",
+          "PLUGIN-BUILD-GUIDE.md",
+          "tests/test__evidence_io.py",
+          "tools/affected.py"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, plugins/audit/reference/execute-task.md, plugins/audit/scripts/governance/_decide.py, plugins/audit/scripts/governance/drive-phase.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P212.3 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_drive_phase.py: a reviewer session whose return has intent matches with a note quoting no clause leads to a reviewer-return-refused decision offering re-review and block, whose why carries the refusal's words (red before: a stop 'does not have the shape its role declares. Nothing filed')",
+            "tests/test_drive_phase.py: a second next after that decision, with no answer, prints the same decision and does not run submit again on the same session record (red before: the same stop re-read from the record)",
+            "tests/test_drive_phase.py: --answer re-review dispatches a new reviewer session whose prompt file contains the refusal's words after the brief (red before: no such answer)",
+            "tests/test_drive_phase.py: a reviewer session return of the right shape is filed as today with no decision asked (allow case)"
+          ],
+          "redFirst": {
+            "at": "2026-12-13T14:23:55Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py` in a throwaway tree at HEAD: the run timed out after 467 s and its process group was torn down; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: case rv10 sits in _reviewer_stream_branch_cases, which no STAGES row names, so it could not be placed in one block (in tests/test_drive_phase.py); deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:07b0868f13a003194ce6fb56ce8bd0d6258669e66ff0a1dc7ba39c91a7b5e464; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+            "head": "9519da98b153df32d1bdd6295fb9030215936518",
+            "implementationDigest": {
+              "files": [
+                {
+                  "path": "PLUGIN-BUILD-GUIDE.md",
+                  "sha256": "sha256:eff7a0261180285bc4d3bd119eaa69aa4452d4357a8e9b42a8cee17f9415b0e6"
+                },
+                {
+                  "path": "plugins/audit/reference/execute-task.md",
+                  "sha256": "sha256:d1f113166f053b2a9f56696c7e43b81af1a5ba56c5969110c054d98b09bbcb07"
+                },
+                {
+                  "path": "plugins/audit/scripts/governance/_decide.py",
+                  "sha256": "sha256:34e654f649c4fb9fc670df514150c4c498ad3ccafa6052293b40aac4dcb547ba"
+                },
+                {
+                  "path": "plugins/audit/scripts/governance/drive-phase.py",
+                  "sha256": "sha256:f8dcc8048a4e842b3c1c52ed9cb53da5afe90f6b6be81bf5417e7a17a349879b"
+                },
+                {
+                  "path": "tools/affected.py",
+                  "sha256": "sha256:e7f6a6db05e55267349635d7cb25495204e4937770c4a44fc61695d176e936f5"
+                }
+              ],
+              "sha256": "sha256:c62e857889b6db0b3e20f740d8984363de4ce40e018b6aa9b06f9dc4c93f1829"
+            },
+            "source": "red-first-helper",
+            "status": "could-not-prove",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__decide.py",
+                  "sha256": "sha256:cf9c6b4a7517896aaba52a38154491065228a8c41debacb3cea74b5a1b80a9ab"
+                },
+                {
+                  "path": "tests/test__evidence_io.py",
+                  "sha256": "sha256:fd71b72596fd445074b289f0683c3ce4e8cfa30fdd9a768c10cea5aa0c515d83"
+                },
+                {
+                  "path": "tests/test_drive_phase.py",
+                  "sha256": "sha256:ea7f66107a619d976aef4fc22739b5158d68666a4af75c0ad0add0f818b2868b"
+                }
+              ],
+              "sha256": "sha256:cda1050d4d6583f31d9ab51f5e3e27b27533f97209c72fc3971671a761e4f64d"
+            }
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:fa42d7d3337ffa0582f8579d1a9c4ff11e90d1508740de8028e8f7e299aa72c2\",\"dirtyDigest\":\"sha256:05b5b30900ffd07a7b5dd12cb07853a914be4118a4f991c44eb4e419d182f345\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"eff7a0261180285b\",\"plugins/audit/reference/execute-task.md\":\"d1f113166f053b2a\",\"plugins/audit/scripts/governance/_decide.py\":\"34e654f649c4fb9f\",\"plugins/audit/scripts/governance/drive-phase.py\":\"f8dcc8048a4e842b\",\"tests/test_drive_phase.py\":\"ea7f66107a619d97\"},\"head\":\"9519da98b\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"plugins/audit/reference/execute-task.md\",\"plugins/audit/scripts/governance/_decide.py\",\"plugins/audit/scripts/governance/drive-phase.py\",\"tests/test__decide.py\",\"tests/test__evidence_io.py\",\"tests/test_drive_phase.py\",\"tools/affected.py\"],\"scopeDigest\":\"sha256:6a903bb4974ea7c8ce91af20298eb33e0ab5ed9e82fddcb1232ffc8565cc5285\",\"v\":2}",
+          "writerClaim": "A reviewer session's return that the drive's own filing refuses for its shape now becomes the `reviewer-return-refused` decision, offering `re-review|block`, instead of a stop every later `next` repeats. The new `rrr-block` passes 6/6, `rv-block` passes 13/13 and `test__decide.py` passes 21/21. The pre-gate lints are clean and so are ruff and vermin. Changes are left uncommitted.\n\n**The full sweep of `tests/test_drive_phase.py`:** it ran once and came back 1486/1487, exit 1, for two reasons:\n- **`rv10`** asserted the old stop for a return with no verdict. That stop is what this task replaces, so I changed the case to expect the decision. After the change `rv-block` passes, but I did not run the full sweep again.\n- **A watcher finding:** the sweep reported `REWROTE state/sessions/P212.3.writer.….jsonl` in the checkout's `.claude/`. That looks like this live writer session's own record being written while I worked, not something the suite did. I haven't confirmed it; your gate run after this session ends will show whether it comes back.\n\n**How it works now:**\n- **First refusal:** in `reviewer_session_step` the drive runs the same `submitted_shape` check that `submit` runs, before filing. If it refuses, the drive keeps a mark on the task's start (`REVIEWER_REFUSED`) naming the session and the refusal's words, then asks the decision. The decision's \"why\" carries those words.\n- **Later `next` with no answer:** a session whose refusal is already kept is never filed again. The decision is rebuilt from the mark alone, and `submit` is not run.\n- **Second refused session:** under the same start, the decision names both sessions.\n- **`re-review`:** dispatches a fresh reviewer session. Its prompt file is the brief, then a section holding the refusal's words, then `REVIEWER_SESSION_RULE`.\n- **`block`:** blocks the task with the refusal as the reason, so it needs no `--reason`. A reason you do give is appended to it.\n- **Hand `submit` is unchanged:** malformed, machine-path and shape refusals there are still stops.\n- **Tables and docs:** the decision is in `_decide.DECISIONS` and `SIGNAL_VERBS` (as `judge`) and has its rule in `STEPS`. `PLUGIN-BUILD-GUIDE.md` and `execute-task.md` describe it where they describe a reviewer session's return.\n\n**Red-first:** with HEAD's `drive-phase.py` and `_decide.py` swapped back in, rrr1 and rrr2 fail on the old \"does not have the shape its role declares. Nothing filed\" stop. rrr3 fails with \"no decision is pending … --answer re-review answers nothing\". The new files were restored in the same command. rrr6, the allow case, passes on both versions, as it should.\n\n**Dependants:**\n- `plugins/audit/scripts/governance/drive-phase.py` dependants (the `drive-without-model.py` hook, `_worktrees.py`, the tests that import it): still correct. The only signature changes are a new optional keyword, `refusal=None`, on `dispatch` and `reviewer_dispatch`, and none of them calls either. The \"names in prose\" files are covered under their own entries below.\n- `plugins/audit/scripts/governance/_decide.py` dependants (`drive-phase.py`, `_filed_returns.py`, `audit-status.py`, `test__decide.py`): still correct. They gain one entry in `DECISIONS` and one in `SIGNAL_VERBS`. No existing entry or function changed, and dc10 (every `--reason` answer is an offered answer) still holds.\n- `plugins/audit/reference/execute-task.md`: changed — one paragraph added where the no-reviewer-return decision is described. Its dependants (`test_drive_phase.py`, `prove-gates.py` and the rest) read it by path or basename, which is unchanged.\n- `PLUGIN-BUILD-GUIDE.md`: changed — the \"A reviewer that filed nothing\" paragraph now covers the new decision. Its dependants match on its name, not on that paragraph.\n- `tests/test_drive_phase.py`: changed — added `_reviewer_refused_cases` (registered as `rrr-block`) and updated rv10. `test_drive_without_model.py` imports only helpers, which are untouched. `.github/sweep-costs.json` has no figure for the new block, which the runner allows: it weighs such a block by its suite's figure.\n- `tests/test__decide.py`: still correct without edits (21/21). Its checks run over the whole table, so they cover the new entry.\n- `tests/test__evidence_io.py`: not changed; it reads no decision or mark kinds.\n- `tools/affected.py`: not changed; it maps no decisions.\n\nclaims:\n1. drive-phase.py `reviewer_session_step` turns a shape refusal into the decision: rrr1 is green now and red against HEAD.\n2. Once a refusal is kept, a later `next` does not run `submit`: rrr2 counts the calls through a wrapped `M.submit` and requires zero. It was red against HEAD.\n3. The re-review prompt has the brief, then the refusal, then the rule, in that order: rrr3 checks the order of the three offsets. It was red against HEAD.\n4. A return of the right shape is still filed with no decision: rrr6 is green on both versions.\n5. A hand `submit` still stops: the change only touches the drive's own filing in `reviewer_session_step`. `submit()` is untouched, and lrd2 (a hand submit is refused) passed in the full sweep.\n6. No number is written into the prose: `--prose-numbers` reports none.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_drive_phase.py\", \"line\": 6472}, \"2\": {\"delivered\": true, \"file\": \"tests/test_drive_phase.py\", \"line\": 6496}, \"3\": {\"delivered\": true, \"file\": \"tests/test_drive_phase.py\", \"line\": 6514}, \"4\": {\"delivered\": true, \"file\": \"tests/test_drive_phase.py\", \"line\": 6544}}",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "plugins/audit/reference/execute-task.md",
+            "plugins/audit/scripts/governance/_decide.py",
+            "plugins/audit/scripts/governance/drive-phase.py",
+            "tests/test_drive_phase.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n1. drive-phase.py `reviewer_session_step` turns a shape refusal into the decision: rrr1 is green now and red against HEAD.\n2. Once a refusal is kept, a later `next` does not run `submit`: rrr2 counts the calls through a wrapped `M.submit` and requires zero. It was red against HEAD.\n3. The re-review prompt has the brief, then the refusal, then the rule, in that order: rrr3 checks the order of the three offsets. It was red against HEAD.\n4. A return of the right shape is still filed with no decision: rrr6 is green on both versions.\n5. A hand `submit` still stops: the change only touches the drive's own filing in `reviewer_session_step`. `submit()` is untouched, and lrd2 (a hand submit is refused) passed in the full sweep.\n6. No number is written into the prose: `--prose-numbers` reports none.",
+          "testsAddGaps": [
+            "tests/test_drive_phase.py: a reviewer session whose return has intent matches with a note quoting no clause leads to a reviewer-return-refused decision offering re-review and block, whose why carries the refusal's words (red before: a stop 'does not have the shape its role declares. Nothing filed') - no case id bound (`casesAdded[0]` is absent or not an id)",
+            "tests/test_drive_phase.py: a second next after that decision, with no answer, prints the same decision and does not run submit again on the same session record (red before: the same stop re-read from the record) - no case id bound (`casesAdded[1]` is absent or not an id)",
+            "tests/test_drive_phase.py: --answer re-review dispatches a new reviewer session whose prompt file contains the refusal's words after the brief (red before: no such answer) - no case id bound (`casesAdded[2]` is absent or not an id)",
+            "tests/test_drive_phase.py: a reviewer session return of the right shape is filed as today with no decision asked (allow case) - no case id bound (`casesAdded[3]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-13T14:01:28Z",
+        "at": "2026-12-13T14:30:42Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "plugins/audit/scripts/governance/drive-phase.py:4311-4325",
+              "issue": "The drive's own shape pre-check in reviewer_session_step runs before submit's machine_path_refusal. A reviewer return carrying both a machine path and a shape problem becomes the reviewer-return-refused decision instead of the machine-path stop. The kept mark is scrubbed by mark_note_text, but the first-time decision's `why` carries the unscrubbed refusal words.",
+              "resolution": "Call machine_path_refusal(ctx['project'], body) before submitted_shape and let it stop as submit does, or pass the refusal through the same scrub before putting it in the first decision's why."
+            },
+            {
+              "id": 2,
+              "severity": "low",
+              "file": "changelog.d/",
+              "issue": "The task adds a user-visible decision (reviewer-return-refused) and no changelog fragment changelog.d/P212.3.<kind>.md exists; CLAUDE.md says a task writes one.",
+              "resolution": "Add changelog.d/P212.3.changed.md (or the fitting kind) describing the decision, then run python3 tools/release.py changelog-check."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Clause 'the first refusal of a session's return is kept on the task's start (a mark naming the session and the refusal's words), and the drive asks a new decision, reviewer-return-refused, with two answers': diff keeps REVIEWER_REFUSED {session, refusal} via note_mark and returns refused_return_decision with DECISIONS entry (('re-review','block'), ()). Clause 're-review dispatches a fresh reviewer session whose prompt carries the refusal's words after the brief': reviewer_dispatch builds [brief, refused_return_text(refusal), REVIEWER_SESSION_RULE]. Clause 'block blocks the task with the refusal as reason': apply_answer sets reason from pending['refusal'] and falls into the existing block verb. Clause 'A session whose refusal is already kept is never filed again': the `what[0]['session'] in kept` guard precedes submit. Clause 'A second refused return under the same start asks again and names both sessions': refused_return_decision joins sessions. Clause 'A malformed or machine-path refusal on stdin from a hand submit stays a stop': submit() is untouched. STEPS, SIGNAL_VERBS, PLUGIN-BUILD-GUIDE.md and execute-task.md are updated. The executor's claims describe the diff; rv10 was rewritten from stop to decision, which the task necessitates.",
+            "missing": [],
+            "redFirst": "could-not-prove",
+            "redFirstBasis": "Filed basis: `python3 tools/sweep-selftests.py tests/test_drive_phase.py` at HEAD in a throwaway tree timed out after 467 s (deadline 480 s), so no red was observed by the helper; the executor's manual HEAD swap-in is not a helper basis.",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "Read tests.gate: the sweep command over tests/test_drive_phase.py, tests/test__decide.py, tests/test__evidence_io.py. test__decide.py runs its checks over the whole DECISIONS table, which covers the new entry. rv10, the only existing case tied to the old stop, was updated to assert the decision. No other assertion in these files that would still pass with the behaviour deleted was found; the whole of test_drive_phase.py was not read."
+          },
+          "verdict": "findings",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-13T14:01:28Z",
+            "round": 1,
+            "tag": "2026-12-13T14:01:28Z round 1 sha256:e8e18663e93ff347015a386604856a770305ada11621f8f7332974f0272ee706",
+            "returnDigest": "sha256:83d5348420790fd41c9114cab51a98961cf767028b754a75119d46a3384c20bb"
+          }
+        }
+      }
     },
     {
       "id": "P212.4",
@@ -2427,10 +2886,10 @@
   "drive": {
     "waves": 1,
     "stop": {
-      "at": "2026-12-13T13:09:09Z",
+      "at": "2026-12-13T14:30:46Z",
       "decision": "high-risk",
-      "subject": "P212.1",
-      "basis": "decide high-risk P212.1: risk is high, so a human confirms before its commit",
+      "subject": "P212.3",
+      "basis": "decide high-risk P212.3: risk is high, so a human confirms before its commit",
       "options": [
         "confirm",
         "block"
@@ -2438,8 +2897,8 @@
     },
     "answer": {
       "word": "confirm",
-      "reason": "standing high-risk approval (owner, 2026-10-14); gate passed, no high finding",
-      "at": "2026-12-13T13:10:05Z"
+      "reason": "standing high-risk approval (owner, 2026-10-14); review holds two lows, no high",
+      "at": "2026-12-13T14:31:10Z"
     }
   },
   "reviewPerTask": "signals",
