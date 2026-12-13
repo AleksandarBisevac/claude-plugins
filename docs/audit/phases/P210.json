@@ -12679,7 +12679,34 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-13T07:23:03Z",
+          "text": "the fix removes one fixture directory inside a selftest case; it rewords no quoted text, renames no case and moves no definition",
+          "waives": "plugins/audit/scripts/governance/stamp-verification.py"
+        },
+        {
+          "at": "2026-12-13T07:23:10Z",
+          "text": "the fix removes one fixture directory inside a selftest case; it rewords no quoted text, renames no case and moves no definition",
+          "waives": "tests/test__runner_collects.py"
+        },
+        {
+          "at": "2026-12-13T07:23:16Z",
+          "text": "the fix removes one fixture directory inside a selftest case; it rewords no quoted text, renames no case and moves no definition",
+          "waives": "tests/test_stamp_verification.py"
+        },
+        {
+          "at": "2026-12-13T07:23:22Z",
+          "text": "the fix removes one fixture directory inside a selftest case; it rewords no quoted text, renames no case and moves no definition",
+          "waives": "tools/affected.py"
+        },
+        {
+          "at": "2026-12-13T07:23:28Z",
+          "text": "the fix removes one fixture directory inside a selftest case; it rewords no quoted text, renames no case and moves no definition",
+          "waives": "tools/prove-gates.py"
+        }
+      ]
     }
   ],
   "request": "Release blockers for 4.0.0, the part that runs beside P208 and the low-batch phase (owner 2026-12-11: everything that can run in parallel runs in parallel). close the release-blocking faults before 4.0.0 (owner: no release over an open med or high fault); group A of the blocker triage: a task gate that defers the suites reading the files it changed lets the next task find their red, and a red at base reaches no writer",
