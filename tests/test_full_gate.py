@@ -1447,6 +1447,7 @@ def _learning_stdin_route_cases(check):
 # held to the published schema by `fgci8`, through the reader validate-manifest
 # uses, an unread keyword counted as a refusal.
 _CI_SHA = "0123456789abcdef0123456789abcdef01234567"
+_CI_GREEN_SHA = "fedcba9876543210fedcba9876543210fedcba98"
 _CI_JOBS = [{"name": "lint", "status": "completed", "conclusion": "success"},
             {"name": "linux (3.8)", "status": "completed",
              "conclusion": "failure",
@@ -1589,22 +1590,58 @@ def _ci_run_cases(check):
                       for v in refused.values())
               and _plan_bytes(mpath) == after_red and len(bugs3) == 0)
 
+        # A green run at the head the red record names is a rerun of the same
+        # code: it is written, and the record stays open. (RED-FIRST: before
+        # the head comparison it closed the record.)
+        codeS, linesS, _vS = _ci(root, mpath, ["--ci-run", "899", "--phase",
+                                               "P1"],
+                                 (0, _ci_json(899, conclusion="success"), ""))
+        recS = _phase_ci(mpath)
+        redS = recS.get("red") or {}
+        check("fgci4a RED-FIRST: a green run at the SAME head the red record "
+              "names is recorded as the newest run but does not close the "
+              "record - it stays open, naming the run that opened it and no "
+              "closedBy - and the output does not say it closed it: %r"
+              % ((codeS, recS, _prefixed(linesS)),),
+              codeS == M.E_OK and recS.get("runId") == "899"
+              and recS.get("conclusion") == "success"
+              and recS.get("sha") == _CI_SHA
+              and redS.get("openedBy") == "777" and "closedBy" not in redS
+              and M.open_red(recS) is not None
+              and not any("closes the CI-red record" in ln for ln in linesS))
+        # SECOND DIRECTION: the same green run at a DIFFERENT head closes it,
+        # so the comparison is a head test, not a refusal to ever close.
         code4, _l4, _v4 = _ci(root, mpath, ["--ci-run", "900", "--phase", "P1"],
-                              (0, _ci_json(900, conclusion="success"), ""))
+                              (0, _ci_json(900, conclusion="success",
+                                           sha=_CI_GREEN_SHA), ""))
         written["green"] = rec4 = _phase_ci(mpath)
         _c, bugs4, _a = _plan_facts(root, mpath)
         red4 = rec4.get("red") or {}
-        check("fgci4 RED-FIRST: a green run replaces the record, says which run "
-              "it superseded, keeps both runs in history and closes the CI-red "
+        check("fgci4 RED-FIRST: a green run at another head replaces the record, says "
+              "which run it superseded, keeps every run in history and closes the CI-red "
               "record - which stays, naming the run that closed it - and files "
               "no bug: %r" % ((code4, rec4, len(bugs4)),),
               code4 == M.E_OK and rec4.get("runId") == "900"
               and rec4.get("conclusion") == "success"
-              and rec4.get("supersedes") == "777" and len(bugs4) == 0
+              and rec4.get("supersedes") == "899" and len(bugs4) == 0
               and [h.get("runId") for h in rec4.get("history") or []]
-              == ["777", "900"]
+              == ["777", "899", "900"]
               and red4.get("openedBy") == "777" and red4.get("closedBy") == "900"
+              and red4.get("closedSha") == _CI_GREEN_SHA
               and M.open_red(rec4) is None)
+
+        held_red = {"runId": "777", "sha": _CI_SHA, "openedBy": "777"}
+        unnamed = [M._red_after(r, {"runId": "9", "conclusion": "success",
+                                    "sha": g})
+                   for r, g in ((dict(held_red, sha=""), _CI_GREEN_SHA),
+                                (held_red, ""), (held_red, _CI_SHA))]
+        check("fgci4b a green run or a red record naming no head - or the same "
+              "head - cannot be compared, so none of them closes the record: %r"
+              % (unnamed,),
+              all(u is not None and "closedBy" not in u for u in unnamed)
+              and "closedBy" in M._red_after(
+                  held_red, {"runId": "9", "conclusion": "success",
+                             "sha": _CI_GREEN_SHA}))
 
         code5, _l5, _v5 = _ci(root, mpath, ["--ci-run", "901", "--phase", "P1"],
                               (0, _ci_json(901, status="in_progress",

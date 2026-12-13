@@ -6238,8 +6238,9 @@ no bug: it updates the phase's one record of "CI red at the phase head", `ci.red
 head, the conclusion, `failing` (each failing job with its failing steps, a step that ended
 `cancelled` standing in when a job ran out of time) or `failingWhy` when that list cannot say them,
 and `openedBy`, the run that turned the phase red. A later red run updates the same record rather
-than adding one, a run that is neither red nor green leaves it as it was, and a green run closes it
-(`closedBy`, `closedSha`, `closedAt`) where it stays (`_red_after`). Every record written is also
+than adding one, a run that is neither red nor green leaves it as it was, and a green run at a different head than the record's `sha` closes it
+(`closedBy`, `closedSha`, `closedAt`) where it stays (`_red_after`); a green run at the same head, or one
+naming no head, is recorded and leaves it open, since a rerun of the code CI graded red is not a fix. Every record written is also
 appended to `ci.history`, so no run is dropped from the plan. The jobs are a second call
 (`read_ci_jobs`), so jobs `gh` cannot list put `gh`'s words in `failingWhy` and never refuse the
 run. This replaced one high bug per red run: an open high bug fails `status --gate`, which every

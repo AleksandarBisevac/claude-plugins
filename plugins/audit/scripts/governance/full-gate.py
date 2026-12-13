@@ -966,10 +966,26 @@ def _run_entry(record):
     return dict((k, record[k]) for k in CI_RUN_FIELDS if k in record)
 
 
+def _later_head(red_sha, green_sha):
+    """Whether a green run's head is one the red record can be closed by: both
+    heads named, and not the same one."""
+    return bool(red_sha) and bool(green_sha) and red_sha != green_sha
+
+
 def _red_after(previous_red, written):
     """What `red` holds once `written` is the phase's newest run: updated by a
-    red run (keeping the run that opened it), closed by a green one, and
-    otherwise as it was - None when there was none and the run is not red."""
+    red run (keeping the run that opened it), closed by a green run at a
+    DIFFERENT head, and otherwise as it was - None when there was none and the
+    run is not red.
+
+    A green run closes only when its `sha` is set and differs from the red
+    record's `sha`: green at the very head CI graded red is a rerun of the
+    same code, not a later head, so it leaves the record open and the head
+    needs a commit CI grades green. A record or run naming no `sha` cannot be
+    compared, so it does not close either - the basis is missing, and the
+    record stays open rather than being closed on a guess. What a differing
+    sha cannot tell is older from newer: a green run read late for an EARLIER
+    head still closes it, because a head's age is not in the run's record."""
     conclusion = written.get("conclusion")
     held = open_red({CI_RED_KEY: previous_red})
     if conclusion in CI_RED:
@@ -979,7 +995,8 @@ def _red_after(previous_red, written):
                               or (held or {}).get("runId")
                               or written.get("runId") or "")
         return red
-    if held is not None and conclusion in CI_GREEN:
+    if held is not None and conclusion in CI_GREEN \
+            and _later_head(held.get("sha"), written.get("sha")):
         return dict(held, closedBy=str(written.get("runId") or ""),
                     closedSha=written.get("sha"), closedAt=written.get("at"))
     return previous_red if isinstance(previous_red, dict) else None
