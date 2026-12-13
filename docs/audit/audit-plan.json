@@ -1893,7 +1893,8 @@
       "P201.8-zs2",
       "P201.13-zs2",
       "P209.6-9dw",
-      "P210.5-meb"
+      "P210.5-meb",
+      "P212.20-wn7"
     ],
     "CONTRIBUTING.md": [
       "P2.2",
@@ -3354,7 +3355,9 @@
       "P211.7",
       "P211.8",
       "P211.4",
-      "P211.15-nnq"
+      "P211.15-nnq",
+      "P212.20-wn7",
+      "P212.22-wn7"
     ],
     "plugins/audit/SECURITY.md": [
       "P72.1"
@@ -4494,7 +4497,9 @@
       "P208.7-z1w",
       "P208.9-z1w",
       "P210.16-meb",
-      "P212.3"
+      "P212.3",
+      "P212.21-wn7",
+      "P212.22-wn7"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -7066,7 +7071,8 @@
       "P196.2",
       "P196.3-mms",
       "P200.3",
-      "P211.7"
+      "P211.7",
+      "P212.20-wn7"
     ],
     "plugins/audit/scripts/panel/_panel_state.py": [
       "P12.3",
@@ -13078,7 +13084,9 @@
       "P212.5",
       "P212.7",
       "P212.12-wn7",
-      "P212.13-wn7"
+      "P212.13-wn7",
+      "P212.18-wn7",
+      "P212.19-wn7"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -15125,7 +15133,8 @@
       "P200.3",
       "P201.10-zs2",
       "P209.10-9dw",
-      "P211.7"
+      "P211.7",
+      "P212.20-wn7"
     ],
     "tests/test__panel_state.py": [
       "P131.1",
@@ -16164,7 +16173,9 @@
       "P212.13-wn7",
       "P212.14-wn7",
       "P212.16-wn7",
-      "P212.17-wn7"
+      "P212.17-wn7",
+      "P212.18-wn7",
+      "P212.19-wn7"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -17980,6 +17991,18 @@
     ],
     "changelog.d/P210.27-meb.fixed.md": [
       "P210.27-meb"
+    ],
+    "changelog.d/P212.1.changed.md": [
+      "P212.23-wn7"
+    ],
+    "changelog.d/P212.3.added.md": [
+      "P212.23-wn7"
+    ],
+    "changelog.d/P212.5.changed.md": [
+      "P212.23-wn7"
+    ],
+    "changelog.d/P212.12-wn7.added.md": [
+      "P212.23-wn7"
     ]
   },
   "bugs": [
