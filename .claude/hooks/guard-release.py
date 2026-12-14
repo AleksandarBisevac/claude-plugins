@@ -606,7 +606,15 @@ def _ci_red_reader(project):
     that writes it holds, never a second one here. Loaded by path because it
     is an entry point, from this file's repository first and `project`
     second, and lazily, for `_effective`'s reason: only a publishing command
-    reaches it."""
+    reaches it.
+
+    FAIL-CLOSED, BUT ONLY WHERE THERE IS SOMETHING TO READ. None means the
+    reading of a `ci.red` record is unavailable, and `read_held_phases` turns
+    that into a refusal when some phase holds a `ci` record - an unreadable
+    record is never "no CI red". A plan whose phases hold no `ci` record at
+    all (`_holds_ci_record`) never asks for this reader, so a file that
+    cannot load here refuses nothing for such a plan; it is judged on its
+    bugs and full runs alone."""
     import importlib.util
     here = os.path.dirname(os.path.abspath(__file__))       # .claude/hooks
     repo = os.path.dirname(os.path.dirname(here))
@@ -623,6 +631,15 @@ def _ci_red_reader(project):
         except Exception:
             continue
     return None
+
+
+def _holds_ci_record(phases):
+    """Whether any phase carries a `ci` key with a value - the question that
+    decides if `_ci_red_reader` is needed at all. A `ci` of any non-null
+    shape counts, a malformed one included: only the reader can say it holds
+    no open `red`, so a plan holding one still needs it."""
+    return any(isinstance(phase, dict) and phase.get("ci") is not None
+               for phase in phases)
 
 
 def _ci_red_held(phases, reader):
@@ -1042,7 +1059,8 @@ def read_held_phases(project, plan=None):
     ones - means no merged phase is held for want of a full run, and this
     returns the CI-red phases alone; with none, `([], None)`, and the guard
     then judges the bugs alone. A `full-gate.py` that cannot be loaded is a
-    problem, never "no CI red".
+    problem, never "no CI red" - but it is asked for only when some phase
+    holds a `ci` record; with none there is nothing for it to read.
     """
     mio, data, problem = plan if plan is not None else read_plan(project)
     if mio is None:
@@ -1061,13 +1079,15 @@ def read_held_phases(project, plan=None):
         return ([], problem)
     phases = data.get("phases")
     phases = phases if isinstance(phases, list) else []
-    reader = _ci_red_reader(project)
-    if reader is None:
-        return ([], "the plugin's own reading of a CI-red record could not be "
-                    "loaded from plugins/audit/scripts/governance/full-gate.py, "
-                    "so whether a phase's CI is red at its head cannot be "
-                    "decided here")
-    reds = _ci_red_held(phases, reader)
+    reds = []
+    if _holds_ci_record(phases):
+        reader = _ci_red_reader(project)
+        if reader is None:
+            return ([], "the plugin's own reading of a CI-red record could not "
+                        "be loaded from plugins/audit/scripts/governance/"
+                        "full-gate.py, so whether a phase's CI is red at its "
+                        "head cannot be decided here")
+        reds = _ci_red_held(phases, reader)
     # A FULL GATE THE PLUGIN'S OWN READER WOULD PARTLY DROP is not the third
     # place the plan declares, so it is never read as none.
     problem = evidence_io.full_gate_problem(data)
@@ -1943,6 +1963,39 @@ def _selftest():
         check("gr26f ALLOW: `git push origin main` is not refused by an open "
               "CI-red record - it is not a publishing command",
               decide("git push origin main", tmp2, "s1") is None)
+
+        # THE CI READER IS ASKED FOR ONLY WHERE A PHASE HOLDS A `ci` RECORD.
+        # With the reader unloadable, a plan holding none is judged on its
+        # bugs alone; a plan holding one still refuses, since an unreadable
+        # record is never "no CI red".
+        own_reader = globals()["_ci_red_reader"]
+        globals()["_ci_red_reader"] = lambda project: None
+        try:
+            write_plan({}, [{"id": "P8", "title": "p", "status": "in_progress",
+                             "tasks": []}])
+            clean = (read_held_phases(tmp2),
+                     decide("git tag -a v1 -m x", tmp2, "s1"))
+            write_plan({}, [{"id": "P8", "title": "p", "status": "in_progress",
+                             "tasks": []}],
+                       bugs=[{"id": "BUG-8", "status": "open",
+                              "severity": "med", "title": "still open"}])
+            bugged = decide("git tag -a v1 -m x", tmp2, "s1")
+            write_plan({}, ci_phase(red))
+            held = (read_held_phases(tmp2),
+                    decide("git tag -a v1 -m x", tmp2, "s1"))
+        finally:
+            globals()["_ci_red_reader"] = own_reader
+        check("gr26g RED-FIRST: a plan with no phase `ci` record and an "
+              "unloadable CI reader is judged on its bugs - nothing held, "
+              "the release goes through, and an open bug still refuses by "
+              "name rather than by the reader: %r / %r" % (clean, bugged),
+              clean == (([], None), None) and bugged
+              and "BUG-8" in bugged and "could not be loaded" not in bugged)
+        check("gr26h ALLOW: a plan holding a `ci` record and an unloadable "
+              "CI reader still refuses, naming the reader: %r" % (held,),
+              held[0][0] == [] and held[0][1]
+              and "full-gate.py" in held[0][1] and held[1]
+              and "could not be loaded" in held[1])
 
         # A PHASE CARRYING A MERGE STAMP BUT NO ID has no name a verdict could
         # be printed under, so `merged_phase` asks nothing of it - and

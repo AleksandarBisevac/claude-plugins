@@ -886,6 +886,11 @@ place, since no verdict could be named for it and passing over it would drop a m
 records. A phase whose `mergedAt` names no moment and which records no `mergedHead` is not this
 case: `merged_phase` selects it, and it holds the release as unanswerable.
 
+The CI-red reader (`full-gate.py`'s `open_red`, loaded by `_ci_red_reader`) is asked for only when
+some phase holds a `ci` record. A plan whose phases hold none is judged on its bugs and full runs
+alone, so a reader that cannot load refuses nothing for it; a plan holding a `ci` record and no
+loadable reader still refuses, because an unreadable record is never read as "no CI red".
+
 Each list is read and reported on its own. A list the guard could not read is named UNKNOWN with the
 reason; the list it did read is still named by what it holds, so an unreadable bug list never hides
 a phase that holds the release, nor the reverse. Reading the plan includes its STRUCTURE: a key
