@@ -7179,6 +7179,10 @@
           "at": "2026-12-14T00:07:19Z",
           "text": "it quotes a sentence this task does not reword - the task edits only its finding's lines; if it did reword it, that reader's suite is named by the gate's related listing",
           "waives": "tests/test__manifest_phases.py"
+        },
+        {
+          "at": "2026-12-14T00:08:22Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-14T00:08:10Z over scope f97084843575"
         }
       ],
       "fixes": [
@@ -7199,7 +7203,7 @@
     {
       "id": "P212.21-wn7",
       "title": "fix P212-R9: That document names the drive's background steps (`wait-gate`, `...",
-      "status": "pending",
+      "status": "in_progress",
       "description": "That document names the drive's background steps (`wait-gate`, `wait-base`, `dispatch-base`). The three new steps, `dispatch-deferred`, `wait-deferred` and `decide-deferred-red`, and the `deferred-run` verb are in the guide but not there, and the README's decision list lacks `deferred-red`. The writer left both alone because they are not declared files.\n\nResolution asked: Add the steps and the decision to both documents, in a task that declares them.",
       "files": [
         "plugins/audit/reference/execute-task.md"
@@ -7226,14 +7230,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-14T00:08:25Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -7257,7 +7261,18 @@
       ],
       "fixes": [
         "P212-R9"
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-14T00:08:25Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-14T00:08:25Z",
+        "dirtyPaths": 2,
+        "record": "88d86ac43d17b131db2801cfd9041a6d"
+      }
     },
     {
       "id": "P212.22-wn7",
@@ -7437,7 +7452,8 @@
       "width": 3,
       "widthBasis": "executor.waveWidth 3",
       "held": [
-        "P212.18-wn7"
+        "P212.18-wn7",
+        "P212.20-wn7"
       ],
       "records": [
         "docs/audit/audit-plan.json",
