@@ -27166,6 +27166,47 @@ def _deferred_run_units(check):
                   and fixed is None and len(added) == 1
                   and len(added[0]["tasks"]) == len(filed))
 
+        # WIDEN TAIL: two suites held beside a widening, the bare run red with
+        # no suite red alone, its tail reporting ONE of them failed. The
+        # finding's file is that suite - the held list would scope the fix over
+        # a suite the run never failed. The suite named is the LATER of the two
+        # held (sorted), so a reading of "the first held" cannot pass for it,
+        # and the second arm, a tail naming no suite, is the allow case: the
+        # fallback to the whole held list must survive, or a fix is scoped
+        # over nothing.
+        tail_arms = (("a tail naming one failed suite",
+                      "FAIL  %s: exit 1" % (suite,), [suite]),
+                     ("a tail naming no suite", "FAIL  coverage: exit 1",
+                      sorted([suite, other])))
+        for n, (arm, fail_line, wanted) in enumerate(tail_arms):
+            M, _w = _unit_driver("drive_phase_deferred_widen_tail_%d" % (n,))
+            phase = _step_phase([
+                _deferring_task("P1.1", "R-A", [], deferredWiden="no arm "
+                                "reads x.svg"),
+                _deferring_task("P1.2", "R-B", [suite, other]),
+                _step_task("P1.3", status="pending")])
+            phase["review"] = {"findings": []}
+            calls, ran = _deferred_rig(M, phase, state, lambda c: (
+                (1, fail_line) if c == bare else (0, "")))
+            _file_findings_onto(M, phase)
+            _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+            _caught(M.deferred_run, _step_ctx(stateDir=state))
+            asked = _drive_text(_caught(M.drive_phase,
+                                        _step_ctx(stateDir=state), phase))
+            filed = phase["review"]["findings"]
+            of_label = [f for f in filed if f["issue"].startswith(
+                M.DEFERRED_WIDEN_OWNER)]
+            named = (task_mod._finding_paths(of_label[0]["file"])
+                     if len(of_label) == 1 else None)
+            check("dfr9 a red bare run of a deferred widening, no suite red "
+                  "alone, two suites held (%s): the one finding charged to "
+                  "the widening names %r as its file: %r"
+                  % (arm, wanted, (asked, filed, named)),
+                  asked.startswith("decide deferred-red")
+                  and len(filed) == 1 and len(of_label) == 1
+                  and named == wanted
+                  and M.DEFERRED_WIDEN_OWNER not in of_label[0]["file"])
+
         # WIDEN ONLY: the widening is the only thing deferred, so no suite was
         # red beside the label and the bare run held none; with a tail naming
         # no path the finding's file has nothing but the label to rest on

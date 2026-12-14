@@ -426,6 +426,7 @@ import _manifest_io as _mio  # noqa: E402  (loader, phase resolver, TERMINAL)
 import _manifest_phases as _phases  # noqa: E402  (FINDING_FIELDS: what a finding is)
 import _manifest_rules as _rules  # noqa: E402  (bound_validator: the plan revalidated with the drive's record in place)
 import _evidence_io as _evio  # noqa: E402  (project_config_for, evidence_dir)
+import _runner_output as _ro  # noqa: E402  (the sweep's FAIL line: which suites a bare run's tail reports failed)
 import _excerpt  # noqa: E402  (a failing verb's output is quoted both ends, never head-cut)
 import _invariants  # noqa: E402  (is_record_path: which changed paths are records)
 import _journal_io  # noqa: E402  (read_all: a high-risk answer given before the run; file_hash: the one file digest)
@@ -21175,6 +21176,8 @@ def deferred_held(ctx):
 # of a widening is named by, so a red of it is filed and attributed like any
 # other failing suite.
 DEFERRED_WIDEN_OWNER = "every suite (a deferred widening)"
+# A path a sweep FAIL line can name as a suite: one word ending in an extension.
+SUITE_FILE = re.compile(r"^[^\s:]+\.\w+$")
 
 
 def deferred_owed(phase, checked):
@@ -21561,7 +21564,8 @@ def deferred_introducers(ctx, phase, red):
 def widening_files(ctx, phase, suite, red):
     """The work files (`work_files`) of the tasks that deferred a widening, for
     the one finding left with no path: `suite` is `DEFERRED_WIDEN_OWNER`, no
-    suite was red beside it and the bare run held none (`finding_suites` then
+    suite was red beside it, the bare run's tail names none and it held
+    none (`finding_suites` then
     answers the label), and neither a failing line nor an introducer gave it a
     path (`deferred_introducers` asks only then). Those tasks are the owners
     the red is charged to when no introducer was read, so what they declared
@@ -21595,8 +21599,9 @@ def finding_suites(suite, red):
     `DEFERRED_WIDEN_OWNER`, which is an owner and no path - a finding naming
     it alone is refused by `--fixes`, which scopes a task onto paths. That
     label's finding names the suites of the run that were red (every one
-    charged, when the run was red only together), else the suites the bare run
-    held (`red["held"]`); the label stays in the finding's words. Both empty
+    charged, when the run was red only together), else the suites the bare
+    run's own tail reports failed (`tail_failed_suites`), else the suites it
+    held (`red["held"]`); the label stays in the finding's words. All empty
     - a widening with no listed suite - leaves the label, the one finding whose
     file then rests on the paths its failing lines name, else on the work files
     of the tasks that deferred it (`widening_files`)."""
@@ -21604,7 +21609,22 @@ def finding_suites(suite, red):
         return [suite]
     failed = [s for s in sorted(red.get("failing") or {})
               if s != DEFERRED_WIDEN_OWNER]
-    return failed or list(red.get("held") or []) or [suite]
+    return (failed or tail_failed_suites((red.get("tails") or {}).get(suite))
+            or list(red.get("held") or []) or [suite])
+
+
+def tail_failed_suites(tail):
+    """The suite files the sweep reports failed in a bare run's `tail`, in
+    printed order: each `FAIL  <path>: <why>` line whose path is a file (no
+    space, an extension) - `FAIL  coverage: ...` and a prose line name none.
+    `[]` when the tail names none, which is the only case `finding_suites`
+    falls back to the whole held list on: a run that failed one suite among
+    many held scopes its fix over that one."""
+    found = []
+    for path, _why in _ro._SWEEP_FAIL.findall(_ro.plain_text(tail or "")):
+        if SUITE_FILE.match(path) and path not in found:
+            found.append(path)
+    return found
 
 
 def deferred_findings(red):
