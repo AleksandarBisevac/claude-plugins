@@ -152,9 +152,23 @@
         "file": "plugins/audit/scripts/governance/drive-phase.py:9873-9886",
         "issue": "`note_gate_run` reads the launch mark and writes it back whole (`write_launch(dict(launched, **fields))`). The proof child's `review_after_proof` does the same around line 9969, adding `REVIEW_BESIDE_FIELD`, while `auto` may be noting `runPid`. The later writer can overwrite the other's key. A lost `runPid` only makes `gate_run_ended` more cautious. A lost `REVIEW_BESIDE_FIELD` would drop the review command from the mark. The window is small, because the proof child writes only after its minutes-long proof.",
         "resolution": "Note the pid and the end through one read-modify-write that holds the launch's lock, or keep them in a separate file beside the mark."
+      },
+      {
+        "id": "P215-R17",
+        "severity": "low",
+        "file": "plugins/audit/scripts/governance/drive-phase.py:16905-16912",
+        "issue": "Clause (6) asks the re-filing row to journal both halves and `by` with the full act. The diff records `mode` as 'widen and integration' and puts `by` inside the free-text `basis`. The full act text is not in the row; it is only on the filed return's rebound block. `by` is therefore not a field a reader or a later query can key on, which narrows the clause. The executor states this and names `_journal_io.py` as undeclared, so the narrowing is acknowledged, not hidden.",
+        "resolution": "Either declare the journal-detail key list and add `by` and the act as their own details, or record in the task or plan that the row carries `by` only in `basis`."
+      },
+      {
+        "id": "P215-R18",
+        "severity": "low",
+        "file": "tests/test_drive_phase.py:34380-34540",
+        "issue": "The `ewr-block` cases (`ewr3`, `ewr5`, `ewr7`, `ewr8`) rebind module attributes on freshly loaded driver copies (`M.open_dispatch = lambda ...`, `F.release_lock = ...`, `S._mio = SimpleNamespace(...)`). `ewr8` for example replaces `write_drive_record` and `release_lock` and asserts only the order of the stubs' own calls. These pin call order, not the real lock or plan write, so they cannot catch a change in how a real refused spend surfaces. The real-write path is covered only by the unit stubs.",
+        "resolution": "Add one end-to-end `finish` case over a real fixture with a plan file the lock refuses to write, asserting the stop and that the lock file still exists."
       }
     ],
-    "outcome": "[findings: 16 - 5 high, 0 med, 11 low; 5 with a recorded fix commit]"
+    "outcome": "[findings: 18 - 5 high, 0 med, 13 low; 5 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -12723,7 +12737,7 @@
     {
       "id": "P215.31",
       "title": "A due review's send-back, refusal and beside-gate proof are applied once and shown",
-      "status": "in_progress",
+      "status": "done",
       "description": "In plugins/audit/scripts/governance/drive-phase.py and its suite: (1) `close_task`'s unsent arm with a filed reviewer holding a diverging answer and no send-back mark notes nothing, so the items are never asked again; note the review as asked and park the review answer. (2) The send-back mark is noted before `open_dispatch` returns, so a failed hand-out spends it; note it after. (3) A refused review-asked note leaves the task closed with the answer never asked; note it before `close_carrying` closes the task, or word the stop to say the answer must be given by hand. (4) `stop_gate_for_review` treats a launch with no gate row as a stopped run and writes gate.stopped; spend a row-less launch only when the run is known to have ended (the teardown mark or a dead recorded pid). (5) Once the proof child filed the return, the next `writer_settle` skips the proof step and the child's did-lines are never shown; read a done beside mark of this dispatch even when the return is filed, copy its did-lines into the step's output and drop the mark. (6) A fix leg read from its run beside the gate loses the suite's printed labels; keep them on the mark and restore them before `hold_proof`. (7) A reviewer return is shape-checked before `machine_path_refusal`, so a return carrying both a machine path and a shape problem puts the path into the decision text; ask the machine-path refusal first and stop as submit does. (8) Cases: an end-to-end send-back stop under auto (one gate.stopped row, no verdict-bearing gate row); the deferred-red answers fix and block through `apply_answer`; a wave member moved to the phase head by `advance_member` answering block, with retry and resume reported not applied.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -12764,14 +12778,22 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "75cb9565c87e",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, plugins/audit/scripts/governance/drive-phase.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P215.31 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-14T18:22:15Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-14T19:04:05Z",
+      "verifiedBy": [
+        "tests/test_drive_phase.py: close_task with a filed diverging reviewer and no send-back mark - the next `next` asks the review again (red before: never asked)",
+        "tests/test_drive_phase.py: open_dispatch raising after the mark - the next `next` does not read the send-back as sent (red before: spent)",
+        "tests/test_drive_phase.py: a send-back over a launch whose run is still going and has written no row leaves the launch unspent and writes no gate.stopped row (red before: spent, row written)",
+        "tests/test_drive_phase.py: the proof child filed the return and launched the reviewer - the next step prints the child's did-lines and the mark is gone (red before: lines missing)",
+        "tests/test_drive_phase.py: a fix leg read from its run beside the gate files the same unchecked-tests list as the in-step path (red before: empty)",
+        "tests/test_drive_phase.py: a reviewer return with a machine path and a shape problem stops on the machine path and no decision text holds the path (red before: the path is in the why)",
+        "tests/test_drive_phase.py: deferred-red answered fix and block through apply_answer; removing the deferred-red branch turns it red"
+      ],
       "timing": {
         "stages": [
           {
@@ -12877,17 +12899,17 @@
             "ms": 81619,
             "round": 2,
             "startedAt": "2026-12-14T19:02:18Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 75cb9565c87e",
+            "kind": "commit",
+            "ms": 3114,
+            "startedAt": "2026-12-14T19:03:58Z"
           }
         ],
         "firstStartedAt": "2026-12-14T18:22:15Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-14T18:22:15Z",
-        "dirtyPaths": 3,
-        "record": "70e1a57548f7b400c66ec3a23494a194"
-      },
       "notes": [
         {
           "at": "2026-12-14T18:22:24Z",
@@ -13324,19 +13346,63 @@
             "returnDigest": "sha256:6647625e77d17686b8d9135f31a362b29e9aa8eb64e666bb1b1c2dbfbbeda5d5"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "75cb9565c87e",
+        "at": "2026-12-14T19:04:05Z",
+        "return": "P215.31 `reviewerRecord` (start 2026-12-14T18:22:15Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-14T18:56:40Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py` in a throwaway tree at HEAD: the run timed out after 468 s and its process group was torn down; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: case ra9 sits in _ra_auto_end_to_end, which no STAGES row names, so it could not be placed in one block (in tests/test_drive_phase.py); deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:6d1a88a89b44588727501946b078b10b2940a626a41a2dbf9873fa604beb3f6e; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "96fb12363096211c1541af4a720601cc8b23974a",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md:7228-7252",
+              "sha256": null
+            },
+            {
+              "path": "plugins/audit/scripts/governance/drive-phase.py",
+              "sha256": "sha256:a5effa6acf25fa09725c450193de85a7adee779e6742dd7daa48789677096555"
+            },
+            {
+              "path": "tools/affected.py:2200-2210",
+              "sha256": null
+            }
+          ],
+          "sha256": "sha256:170254da1afbb64b7790302243cc69553b4a31a69d1bc0186609a40e6a850a9b"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__evidence_io.py:11596-11605",
+              "sha256": null
+            },
+            {
+              "path": "tests/test_drive_phase.py",
+              "sha256": "sha256:254040938e560c68778d8aeb75d814b470763203470d9e415dd6bb5bfd68998a"
+            }
+          ],
+          "sha256": "sha256:5df9cdcab463adccdf5d32d85807cd562d6a817ea9047b744294767d4de41319"
+        }
       }
     },
     {
       "id": "P215.32",
       "title": "A writer's resume, re-filing and integration records name what they did and why",
-      "status": "pending",
+      "status": "in_progress",
       "description": "In plugins/audit/scripts/governance/drive-phase.py and its suite: (1) The no-json reason is clipped at 160 characters, so a long note after the JSON cuts the instruction that tells the writer what to do; make the reason always end with that instruction (shorten the fixed prefix or clip the quote). (2) The no-executor-return resume reads the generic pending kind, so its dispatch carries a kind it should not; pass the resume kind explicitly under a key only the clause check sets. (3) A capped session's did-line says its stream holds no result text; ask the record first (`writer_ended_short`) and fall back to the reason only when the session ended normally. (4) The claim that resuming a capped session costs 'about one more cap' has no basis; say only that it reloads the capped session's context and spends budget nobody asked for, in the drive and in the guide paragraph on answering a writer that returned no answer. (5) `_shape_said` ends in 'printing ' when the step printed no proof file's count; say the step printed none of its own. (6) A combined widen-and-integration re-filing journals only 'widen'; journal both halves and `by` with the full act. (7) An integration answer that was already set records the rerun's HEAD; record none, so `integration_explains` refuses with its no-HEAD reason, and state the remaining limit in its docstring. (8) A task whose declared files are all recorder paths stops at scope-settled; compute `declared` as `digest_binding` does and pass it. (9) `finish` releases the lock before spending the drive record; spend it first.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
         "tests/test_drive_phase.py",
         "PLUGIN-BUILD-GUIDE.md:8235-8245",
         "tools/affected.py:2200-2210",
-        "tests/test__evidence_io.py:11596-11605"
+        "tests/test__evidence_io.py:11596-11605",
+        "changelog.d/P215.32.fixed.md"
       ],
       "tests": {
         "mode": "tdd",
@@ -13368,16 +13434,499 @@
       "dependsOn": [
         "P215.31"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-14T19:14:33Z",
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P215.32.20261214T191433Z.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-14T19:14:43Z"
+          },
+          {
+            "basis": "durationMs in session record P215.32.20261214T191433Z.0.jsonl",
+            "kind": "writer",
+            "ms": 1257407,
+            "round": 1,
+            "startedAt": "2026-12-14T19:14:44Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-14T19:43:56Z",
+            "ms": 33451,
+            "basis": "selectionMs in run 2026-12-14T19:48:39Z.06844b's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-14T19:48:39Z.06844b"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-14T19:44:30Z",
+            "ms": 248861,
+            "basis": "durationMs in run 2026-12-14T19:48:39Z.06844b's record (run-test-gate --record)",
+            "runId": "2026-12-14T19:48:39Z.06844b"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 468.02 s, task 469.02 s, fix not run (the proof stopped before it was made: the run timed out after 469 s and its process group was torn down) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 480480,
+            "startedAt": "2026-12-14T19:35:51Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-14T19:48:39Z.06844b",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-14T19:43:55Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P215.32.20261214T191433Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 0,
+            "startedAt": "2026-12-14T19:49:20Z"
+          },
+          {
+            "basis": "durationMs in session record P215.32.20261214T191433Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 60333,
+            "round": 1,
+            "startedAt": "2026-12-14T19:49:20Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-14T19:51:44Z",
+            "ms": 26080,
+            "basis": "selectionMs in run 2026-12-14T19:56:19Z.5e59f5's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-14T19:56:19Z.5e59f5"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-14T19:52:11Z",
+            "ms": 247735,
+            "basis": "durationMs in run 2026-12-14T19:56:19Z.5e59f5's record (run-test-gate --record)",
+            "runId": "2026-12-14T19:56:19Z.5e59f5"
+          }
+        ],
+        "firstStartedAt": "2026-12-14T19:14:33Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-14T19:14:33Z",
+        "dirtyPaths": 2,
+        "record": "f91661b86304896e829ecf9fe3b45918"
+      },
+      "notes": [
+        {
+          "at": "2026-12-14T19:14:42Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-14T19:14:33Z over scope b50c2af6f24b"
+        },
+        {
+          "at": "2026-12-14T19:35:48Z",
+          "text": "writer session db30d501-e39d-4ae9-bfed-266af508d0d1 round 0: total_cost_usd=2.7695269000000002 (from its own result; stream P215.32.writer.20261214T191444Z.33656.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: no-silent-pass"
+        },
+        {
+          "at": "2026-12-14T19:48:48Z",
+          "text": "drive mark: measured for the start of 2026-12-14T19:14:33Z: \"2026-12-14T19:48:39Z.06844b:sha256-92b6e10535c8c9c3208ef209464bfc2f\""
+        },
+        {
+          "at": "2026-12-14T19:48:55Z",
+          "text": "drive mark: measured for the start of 2026-12-14T19:14:33Z: \"2026-12-14T19:48:51Z.a76221:sha256-fd6173110634ea1e20ca705245871ef3\""
+        },
+        {
+          "at": "2026-12-14T19:49:18Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-14T19:14:33Z over round {\"at\":\"2026-12-14T19:49:08Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-14T19:50:29Z",
+          "text": "reviewer session f87f6391-ba48-48da-b852-13d683e6ff50 round 0: total_cost_usd=0.43907870000000004 (from its own result; stream P215.32.reviewer.20261214T194920Z.48620.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-14T19:51:14Z",
+          "text": "drive mark: undeclared for the start of 2026-12-14T19:14:33Z: {\"answer\":\"widen\",\"asked\":\"commit\",\"paths\":[\"changelog.d/P215.32.fixed.md\"]}"
+        },
+        {
+          "at": "2026-12-14T19:51:27Z",
+          "text": "drive mark: undeclared for the start of 2026-12-14T19:14:33Z: false"
+        },
+        {
+          "at": "2026-12-14T19:51:32Z",
+          "text": "files widened by changelog.d/P215.32.fixed.md: changed during the attempt and measured by its gate, widened by the answer"
+        },
+        {
+          "at": "2026-12-14T19:51:35Z",
+          "text": "drive mark: scopeAccepted for the start of 2026-12-14T19:14:33Z: {\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P215.32.fixed.md\",\"plugins/audit/scripts/governance/drive-phase.py\",\"tests/test__evidence_io.py\",\"tests/test_drive_phase.py\",\"tools/affected.py\"],\"why\":\"changed during the attempt and measured by its gate, widened by the answer\"}"
+        },
+        {
+          "at": "2026-12-14T19:56:28Z",
+          "text": "drive mark: measured for the start of 2026-12-14T19:14:33Z: \"2026-12-14T19:56:19Z.5e59f5:sha256-2a97bf8872f96a7eaa8e13bd5de0122c\""
+        },
+        {
+          "at": "2026-12-14T19:56:35Z",
+          "text": "drive mark: measured for the start of 2026-12-14T19:14:33Z: \"2026-12-14T19:56:31Z.03d5c4:sha256-b0c48021decdf2310c3720779f432d5b\""
+        }
+      ],
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261214T191433Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "db30d501-e39d-4ae9-bfed-266af508d0d1",
+          "record": ".claude/state/sessions/drive/P215.32.20261214T191433Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 2.7695269000000002,
+          "stream": ".claude/state/sessions/P215.32.writer.20261214T191444Z.33656.jsonl",
+          "head": "75cb9565c87e6b7811cf2bb6d0a77b12625c6448",
+          "startedAt": "2026-12-14T19:14:44Z",
+          "ms": 1257407
+        },
+        {
+          "role": "reviewer",
+          "start": "20261214T191433Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "f87f6391-ba48-48da-b852-13d683e6ff50",
+          "record": ".claude/state/sessions/drive/P215.32.20261214T191433Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.43907870000000004,
+          "stream": ".claude/state/sessions/P215.32.reviewer.20261214T194920Z.48620.jsonl",
+          "head": "75cb9565c87e6b7811cf2bb6d0a77b12625c6448",
+          "startedAt": "2026-12-14T19:49:20Z",
+          "ms": 60333
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-14T19:56:31Z.03d5c4",
+        "status": "passed",
+        "durationMs": 1002,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateSource": "task",
+        "gateDigest": "sha256:540201968a8778097427844b2ff7845bf6aa4fb7457eb6529fb7229219c3bd35",
+        "deferredDropped": 157,
+        "reuseKey": "1:sha256:334727f8eb419e3b6879d6fe42f154835bb827bf6618823f02ddfeea84c936c0",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-14T19:56:19Z.5e59f5",
+          "ts": "2026-12-14T19:56:19Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 170,
+        "at": "2026-12-14T19:56:31Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-14T19:56:19Z.5e59f5",
+          "startedAt": "2026-12-14T19:52:11Z",
+          "durationMs": 247735,
+          "selectionMs": 26080,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:334727f8eb419e3b6879d6fe42f154835bb827bf6618823f02ddfeea84c936c0",
+          "gateDigest": "sha256:540201968a8778097427844b2ff7845bf6aa4fb7457eb6529fb7229219c3bd35",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            ".claude/hooks/guard-uncommitted.py",
+            ".claude/hooks/require-claim-block.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__clause_coverage.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__commit_trail.py",
+            "tests/test__config.py",
+            "tests/test__config_rules.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__deps.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__doctor_trail.py",
+            "tests/test__evidence_io.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__filed_returns.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py"
+          ],
+          "deferredDropped": 157,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-14T19:51:38Z-1ccf99a3",
+          "gateReach": {
+            "gaps": [
+              {
+                "path": "PLUGIN-BUILD-GUIDE.md",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__refs.py"
+                ]
+              }
+            ]
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test_drive_phase.py), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test_drive_phase.py"
+            ],
+            "coverageBasis": "the runner named 9 path(s); the work under test declares 6 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 5 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md:8235-8245, changelog.d/P215.32.fixed.md, plugins/audit/scripts/governance/drive-phase.py, tests/test__evidence_io.py:11596-11605 and 1 more; breadth: the run named 3 suite path(s) and this task declares 6 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-12-14T19:56:19Z",
+          "testedState": {
+            "head": "75cb9565c",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:8df1ad8fffd5384b72311669818cd7bf558b95dafefb4d0407020cd2b9be087d",
+            "scopeBasis": "6 declared file(s); 6 read, 0 missing",
+            "scopeListDigest": "sha256:c62cb42d71d703e06c52836a689b5d9e9f4c9c09b2d87110700bab3aed0fbf66",
+            "dirtyDigest": "sha256:8b5fbb44c849a2c7aeb3196b26051e2dbe8c7041e82e8d73a0ed9f7bda0f42eb",
+            "dirtyBasis": "git described the tree before the run; 7 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 18234,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test_drive_phase.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 229457,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 1546,
+                "files": [
+                  {
+                    "path": "tests/test_drive_phase.py",
+                    "cases": 1546,
+                    "seconds": 2209.9
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test_drive_phase.py 2209.9s",
+              "command": "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "gateReach",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-14T19:56:19Z.5e59f5",
+            "launch": "2026-12-14T19:51:38Z-1ccf99a3",
+            "status": "passed",
+            "at": "2026-12-14T19:56:19Z"
+          },
+          {
+            "runId": "2026-12-14T19:48:39Z.06844b",
+            "launch": "2026-12-14T19:43:55Z-ad462e5d",
+            "status": "passed",
+            "at": "2026-12-14T19:48:39Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-14T19:56:31Z.03d5c4",
+        "status": "passed",
+        "at": "2026-12-14T19:56:31Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-14T19:14:33Z",
+        "round": 2,
+        "at": "2026-12-14T19:56:41Z",
+        "scopeDigest": "sha256:8df1ad8fffd5384b72311669818cd7bf558b95dafefb4d0407020cd2b9be087d",
+        "scope": [
+          "plugins/audit/scripts/governance/drive-phase.py",
+          "tests/test_drive_phase.py",
+          "PLUGIN-BUILD-GUIDE.md:8235-8245",
+          "tools/affected.py:2200-2210",
+          "tests/test__evidence_io.py:11596-11605",
+          "changelog.d/P215.32.fixed.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P215.32.fixed.md, plugins/audit/scripts/governance/drive-phase.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P215.32 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_drive_phase.py: a note of 1000+ characters after the JSON still yields a reason ending in the instruction (red before: cut)",
+            "tests/test_drive_phase.py: the no-executor-return resume dispatch carries no session kind (red before: 'session')",
+            "tests/test_drive_phase.py: a capped stub result with no result key - the did-line names the cap (red before: 'no result text')",
+            "tests/test_drive_phase.py: a combined widen and integration re-filing journals both halves and by=drive-phase.py (red before: widen only)",
+            "tests/test_drive_phase.py: an already-set integration answer records head None (red before: the rerun's HEAD)",
+            "tests/test_drive_phase.py: a task whose declared files are all recorder paths, scope changed - next does not stop at scope-settled (red before: stops)",
+            "tests/test_drive_phase.py: a refused spend in finish leaves the lock held and stops (red before: released)"
+          ],
+          "redFirst": {
+            "at": "2026-12-14T19:43:51Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py` in a throwaway tree at HEAD: the run timed out after 469 s and its process group was torn down; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: case ewr1 sits in _ewr_no_json_cases, which no STAGES row names, so it could not be placed in one block (in tests/test_drive_phase.py); deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:e82d65c31c97cc6f4115ad1a26b02fae32679067c46b07c9dbf63a1d19a1a393; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+            "head": "75cb9565c87e6b7811cf2bb6d0a77b12625c6448",
+            "implementationDigest": {
+              "files": [
+                {
+                  "path": "PLUGIN-BUILD-GUIDE.md:8235-8245",
+                  "sha256": null
+                },
+                {
+                  "path": "plugins/audit/scripts/governance/drive-phase.py",
+                  "sha256": "sha256:24dbf2c3edc817c8addb9e8b3ffbdbc19c9caba6d90135eae01caf24595d5c9c"
+                },
+                {
+                  "path": "tools/affected.py:2200-2210",
+                  "sha256": null
+                }
+              ],
+              "sha256": "sha256:5f11332e50741b6a8d8afafae328fea260ad93f689ebcae26f347b97f29265f3"
+            },
+            "source": "red-first-helper",
+            "status": "could-not-prove",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__evidence_io.py:11596-11605",
+                  "sha256": null
+                },
+                {
+                  "path": "tests/test_drive_phase.py",
+                  "sha256": "sha256:c4a815c9606548a9a58e030acbb3ea8df4d64f82c00c8e75de37b1a87f0921e2"
+                }
+              ],
+              "sha256": "sha256:2002311d7eafa21b809bf52e3da6884ae6493da1b005ce981b786dabd336e8f5"
+            }
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:19d23cf9a54dd1922015a902b93d85a7d3ee9eb8c04a6e771acc56c7ba0ca6c6\",\"dirtyDigest\":\"sha256:bf41a15095b128e02639b412b3b84fe05d9513bd90090c207a09470c25be238b\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"294044db5f35c8ab\",\"changelog.d/P215.32.fixed.md\":\"a0d41b7a3e3abeca\",\"plugins/audit/scripts/governance/drive-phase.py\":\"24dbf2c3edc817c8\",\"tests/test_drive_phase.py\":\"c4a815c9606548a9\"},\"head\":\"75cb9565c\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"plugins/audit/scripts/governance/drive-phase.py\",\"tests/test__evidence_io.py\",\"tests/test_drive_phase.py\",\"tools/affected.py\"],\"scopeDigest\":\"sha256:b6f4b2739df51c12f54eb3a947947aa87de7c12848d2a4a23dd94bb827910245\",\"v\":2}",
+          "writerClaim": "All nine fixes are in `drive-phase.py`, with cases in `tests/test_drive_phase.py`. The pre-gate passes (0 register citations, 0 prose-number claims). `ruff`, `vermin` and the house-style and prose-number lints are clean. I did not run the sweep, as instructed.\n\nI ran these blocks of the suite directly and all pass: `ewr-block` (new, 9/9), `wl-block` (31/31, with the new `wk16`), `rfw-block` (11/11, with the edited `rfw1`), and the neighbouring blocks `wsr`, `sd`, `ux`, `rs`, `sb`, `rcm`, `uy` and `rrp`.\n\n**Red proofs.**\n- For fixes 1, 2, 3, 4 and 5 I broke the fix and watched its case go red, then restored the file. The mutations were the end-keeping clip (`ewr1`, `ewr2`), the resume kind read from `kind` (`ewr3`), the old modes (`ewr4`), the rerun's HEAD (`ewr5`), `declared` forced True (`ewr7`), the release before the spend (`ewr8`) and the bare `printing %s` (`ewr9`).\n- The two end-to-end ones, `wk16` and `rfw1`, were checked separately in their own blocks. The `wl-block` run with fix 3 reverted went red on `wk16` (30/31). The `rfw-block` run with fix 6 reverted went red on `rfw1` (10/11).\n- I reverted `drive-phase.py` to its good copy after each mutation and diffed it to confirm.\n\n**Things that behave differently from what you might assume:**\n- **Fix 1:** I shortened `NO_JSON_REASON` to `\"the drive's own answer: \"` and added `clause_gap_why`, which clips the quoted note and keeps the instruction whole. The drive's own answer reason is also clipped to the journal's value limit. With carried commits left out, the stop's why still fits 160 bytes, because the commit list is now clipped to 60.\n- **Fix 2:** `resume_writer` reads a new key, `RESUME_KIND_KEY`. A writer's scope request also set `kind`, so I moved it onto the same key to keep its dispatch kind.\n- **Fix 6:** the journal row's `mode` now names both halves (\"widen and integration\"). The row's details have no `by` key, and `_journal_io.py` is not a declared file. So `by drive-phase.py` goes in the row's `basis`, and the filed return's `reboundByDrive` block already carried it. The did-line now names both halves too.\n- **Fix 8:** a refused spend in `finish` returns a stop and leaves the lock held.\n- **Fix 4:** I also reworded the cost-cap message in `writer_ended_short` and the paragraph in `PLUGIN-BUILD-GUIDE.md`, since both repeated the \"size of the cap\" claim.\n- **Other files:** I added `changelog.d/P215.32.fixed.md`.\n- **Test stub:** it can now omit the result key (`no_result=True`).\n- **Declared line ranges:** I left the declared ranges in `tools/affected.py:2200-2210` and `tests/test__evidence_io.py:11596-11605` alone. They don't hold anything this task touches, and the guide's 8235-8245 range was likewise not the paragraph to change; I edited the one at line 8308 instead.\n- **Not changed:** for fix 5, a joined or bare step whose path has no printed count still prints `None case(s)`. The task only covered the empty case.\n\nclaims:\n1 `drive-phase.py:8315` (`clause_gap_why`) keeps the instruction, and `:8155` (`_printing_said`) says \"printing no count of its own\". The docstrings at 8255-8262 and `integration_explains` now state only what the code does.\n2 Mutations of each fix, with the red cases named above (ewr1/ewr2, ewr3, ewr4, ewr5, ewr7, ewr8, ewr9; `wk16` and `rfw1` in their own blocks). Twins: ewr2 for the clip, a source-file twin in ewr7, a fresh integration in ewr5. All restored and diffed identical.\n3 Grepped `act.split(\":\", 1)[0]`. The row and the did-line are fixed; the recut re-bind's did-line at `drive-phase.py:16519` is left because it names a different act. `\"kind\": ` on pending decisions: the scope request is moved to the new key, and `kind` on `no-executor-return` stays the hand-out kind. The `file_counts_said` \"None case(s)\" wart is left, since it is outside the request.\n4 n/a, no rule addressed to an agent.\n5 n/a, no measured property recorded.\n6 n/a, no guard.\n7 No number written into prose; the changelog fragment and docstrings carry none, and the pre-gate shows 0 prose-number claims.\n\n**Dependants** (the lists are truncated in the brief, so I answered for the ones shown and the declared files):\n- `plugins/audit/hooks/drive-without-model.py`: still correct. It imports the drive and none of the changed names are among its public surface.\n- `plugins/audit/scripts/git/_worktrees.py`: still correct. It uses worktree helpers, not the clause, resume or finish paths.\n- `tests/test__filed_returns.py`, `tests/test__invariants.py`, `tests/test__suite_command.py`, `tests/test__worktrees.py`, `tests/test_audit_lookup.py`, `tests/test_audit_status.py`: still correct. They import names I did not rename or remove, and the lints they carry pass.\n- `tests/test_drive_without_model.py`: still correct. It imports `_Env` and helpers from `tests/test_drive_phase.py` whose signatures I only extended (`no_result` defaults off).\n- `PLUGIN-BUILD-GUIDE.md`: changed. The writer-no-answer paragraph at line 8308 no longer says \"about one more cap\".\n- `tools/affected.py` and `tests/test__evidence_io.py`: still correct. I did not touch them, and the declared ranges concern other code.\n- Prose mentions of `no-executor-return` and `NO_JSON_REASON`: still correct. Only the reason's lead wording changed.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_drive_phase.py\", \"line\": 34380}, \"2\": {\"delivered\": true, \"file\": \"tests/test_drive_phase.py\", \"line\": 34438}, \"3\": {\"delivered\": true, \"file\": \"tests/test_drive_phase.py\", \"line\": 5713}, \"4\": {\"delivered\": true, \"file\": \"tests/test_drive_phase.py\", \"line\": 13083}, \"5\": {\"delivered\": true, \"file\": \"tests/test_drive_phase.py\", \"line\": 34478}, \"6\": {\"delivered\": true, \"file\": \"tests/test_drive_phase.py\", \"line\": 34510}, \"7\": {\"delivered\": true, \"file\": \"tests/test_drive_phase.py\", \"line\": 34535}}",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "changelog.d/P215.32.fixed.md",
+            "plugins/audit/scripts/governance/drive-phase.py",
+            "tests/test_drive_phase.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n1 `drive-phase.py:8315` (`clause_gap_why`) keeps the instruction, and `:8155` (`_printing_said`) says \"printing no count of its own\". The docstrings at 8255-8262 and `integration_explains` now state only what the code does.\n2 Mutations of each fix, with the red cases named above (ewr1/ewr2, ewr3, ewr4, ewr5, ewr7, ewr8, ewr9; `wk16` and `rfw1` in their own blocks). Twins: ewr2 for the clip, a source-file twin in ewr7, a fresh integration in ewr5. All restored and diffed identical.\n3 Grepped `act.split(\":\", 1)[0]`. The row and the did-line are fixed; the recut re-bind's did-line at `drive-phase.py:16519` is left because it names a different act. `\"kind\": ` on pending decisions: the scope request is moved to the new key, and `kind` on `no-executor-return` stays the hand-out kind. The `file_counts_said` \"None case(s)\" wart is left, since it is outside the request.\n4 n/a, no rule addressed to an agent.\n5 n/a, no measured property recorded.\n6 n/a, no guard.\n7 No number written into prose; the changelog fragment and docstrings carry none, and the pre-gate shows 0 prose-number claims.",
+          "testsAddGaps": [
+            "tests/test_drive_phase.py: a note of 1000+ characters after the JSON still yields a reason ending in the instruction (red before: cut) - no case id bound (`casesAdded[0]` is absent or not an id)",
+            "tests/test_drive_phase.py: the no-executor-return resume dispatch carries no session kind (red before: 'session') - no case id bound (`casesAdded[1]` is absent or not an id)",
+            "tests/test_drive_phase.py: a capped stub result with no result key - the did-line names the cap (red before: 'no result text') - no case id bound (`casesAdded[2]` is absent or not an id)",
+            "tests/test_drive_phase.py: a combined widen and integration re-filing journals both halves and by=drive-phase.py (red before: widen only) - no case id bound (`casesAdded[3]` is absent or not an id)",
+            "tests/test_drive_phase.py: an already-set integration answer records head None (red before: the rerun's HEAD) - no case id bound (`casesAdded[4]` is absent or not an id)",
+            "tests/test_drive_phase.py: a task whose declared files are all recorder paths, scope changed - next does not stop at scope-settled (red before: stops) - no case id bound (`casesAdded[5]` is absent or not an id)",
+            "tests/test_drive_phase.py: a refused spend in finish leaves the lock held and stops (red before: released) - no case id bound (`casesAdded[6]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps",
+          "reboundByDrive": {
+            "act": "widen: the declared files grew by changelog.d/P215.32.fixed.md after the writer's claim was filed",
+            "by": "drive-phase.py",
+            "at": "2026-12-14T19:56:40Z",
+            "head": "75cb9565c87e6b7811cf2bb6d0a77b12625c6448",
+            "from": "sha256:b6f4b2739df51c12f54eb3a947947aa87de7c12848d2a4a23dd94bb827910245",
+            "round": 1,
+            "why": "the drive moved the declared-work digest, not the writer: the files the claim was filed over still hash to its digest in the tree the writer wrote"
+          }
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-14T19:14:33Z",
+        "at": "2026-12-14T19:50:31Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "plugins/audit/scripts/governance/drive-phase.py:16905-16912",
+              "issue": "Clause (6) asks the re-filing row to journal both halves and `by` with the full act. The diff records `mode` as 'widen and integration' and puts `by` inside the free-text `basis`. The full act text is not in the row; it is only on the filed return's rebound block. `by` is therefore not a field a reader or a later query can key on, which narrows the clause. The executor states this and names `_journal_io.py` as undeclared, so the narrowing is acknowledged, not hidden.",
+              "resolution": "Either declare the journal-detail key list and add `by` and the act as their own details, or record in the task or plan that the row carries `by` only in `basis`."
+            },
+            {
+              "id": 2,
+              "severity": "low",
+              "file": "tests/test_drive_phase.py:34380-34540",
+              "issue": "The `ewr-block` cases (`ewr3`, `ewr5`, `ewr7`, `ewr8`) rebind module attributes on freshly loaded driver copies (`M.open_dispatch = lambda ...`, `F.release_lock = ...`, `S._mio = SimpleNamespace(...)`). `ewr8` for example replaces `write_drive_record` and `release_lock` and asserts only the order of the stubs' own calls. These pin call order, not the real lock or plan write, so they cannot catch a change in how a real refused spend surfaces. The real-write path is covered only by the unit stubs.",
+              "resolution": "Add one end-to-end `finish` case over a real fixture with a plan file the lock refuses to write, asserting the stop and that the lock file still exists."
+            }
+          ],
+          "preExisting": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "plugins/audit/scripts/governance/drive-phase.py:16519",
+              "issue": "The recut re-bind did-line still uses `act.split(':', 1)[0]`. The executor left it because it names a different act, which is plausible but unverified here.",
+              "resolution": "Confirm that act can never be a combined one, or route it through `act_modes`."
+            }
+          ],
+          "intent": {
+            "answer": "matches",
+            "note": "Clause 1 (always end with the instruction): `NO_JSON_REASON` is shortened, `clause_gap_why` and `_clip_keeping_end` keep the `; put any note before the JSON` tail, and `_instruction_of` uses `rpartition('; ')`, so the quoted note, which may itself hold '; ', cannot confuse it. Clause 2: `resume_writer` reads `RESUME_KIND_KEY`, which only the clause check and the scope request set. Clause 3: `writer_ended_short` is asked first and the stream's reason is used only when the session ended normally. Clause 4: the 'size of the cap' claim is removed in `clauses_uncovered`, in `writer_ended_short` and in the guide paragraph. Clause 5: `_printing_said` says 'printing no count of its own for the proof's files'. Clause 6 is partial: `mode` now names both halves, but `by` goes into `basis` as free text and the full act is not journaled. Clause 7: an already-set answer records head None and the docstring states the limit. Clause 8: `declared` is computed from `scope_list_digest(...) is not None` as `digest_binding` does. Clause 9: `finish` spends the record first and, on `ValueError`, stops with the lock kept. The executor's claim matches the diff. It says plainly that `by` is in `basis` and that `file_counts_said` still prints 'None case(s)'. It names the extra edits: the changelog fragment, the stub's `no_result` option and the guide paragraph at line 8308. Dependants: no changed name is removed or renamed, and the `no_result` parameter defaults off, so `tests/test_drive_without_model.py` is unaffected. `NO_JSON_REASON` lost the words 'no readable JSON', which the shown tests only pin through `startswith(M.NO_JSON_REASON)`.",
+            "missing": [],
+            "redFirst": "could-not-prove",
+            "redFirstBasis": "The filed word is could-not-prove, and its basis holds: `python3 tools/sweep-selftests.py tests/test_drive_phase.py` timed out after 469 s in the throwaway tree, with no fix run made. The writer's claim of mutation-proved reds in per-block runs is the writer's own account and is not a recorded red. `ewr1` sits in a helper that no STAGES row named before this diff and is now in the new `ewr-block`.",
+            "inheritedTests": "not-asked",
+            "inheritedTestsBasis": "`tests.gate` is one command, `python3 tools/sweep-selftests.py tests/test_drive_phase.py`, which runs the whole of the very large `test_drive_phase.py` suite. I did not read it beyond the diff, so I cannot say whether any case in it would still pass with the changed behaviours deleted."
+          },
+          "verdict": "findings",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-14T19:14:33Z",
+            "round": 1,
+            "tag": "2026-12-14T19:14:33Z round 1 sha256:77810e994e79ba2a77479baea5bd004918a936492167960de64181d902c94906",
+            "returnDigest": "sha256:201e6779f3fbc2fd65f460f65e6c76a902296e471daec36125aa68786d40ee1e"
+          }
+        }
+      }
     },
     {
       "id": "P215.33",
@@ -15776,20 +16325,20 @@
   "drive": {
     "waves": 6,
     "stop": {
-      "at": "2026-12-14T17:56:21Z",
-      "decision": "deferred-red",
-      "subject": "P215.34",
-      "basis": "every suite (a deferred widening) deferred by P215.34, P215.37-8u5; the introducer could not be read: no failing line of every suite (a deferred widening) names a path at a line; red at e9140da; the next task is not started over it",
+      "at": "2026-12-14T19:50:43Z",
+      "decision": "undeclared-change",
+      "subject": "P215.32",
+      "basis": "changelog.d/P215.32.fixed.md (changed during the attempt in the tree its green gate measured; the commit would carry its declared files alone)",
       "options": [
-        "fix",
-        "queued",
+        "widen",
+        "discard",
         "block"
       ]
     },
     "answer": {
-      "word": "fix",
-      "reason": "",
-      "at": "2026-12-14T17:56:56Z"
+      "word": "widen",
+      "reason": "the task's own changelog fragment",
+      "at": "2026-12-14T19:51:10Z"
     },
     "deferredRun": {
       "checked": {
@@ -15819,7 +16368,8 @@
         "P215.29": "2026-12-14T16:41:26Z.7104c3",
         "P215.30": "2026-12-14T17:06:03Z.3b4dee",
         "P215.34": "2026-12-14T17:29:48Z.e31c84",
-        "P215.37-8u5": "2026-12-14T17:32:23Z.0f2644"
+        "P215.37-8u5": "2026-12-14T17:32:23Z.0f2644",
+        "P215.31": "2026-12-14T19:01:49Z.735e78"
       }
     }
   },
@@ -15831,11 +16381,43 @@
   },
   "startedAt": "2026-12-14T04:39:12Z",
   "ci": {
-    "runId": "49343395058",
-    "sha": "b705b53036c4029a88437b4d376dc5f6c0fc75a5",
-    "at": "2026-12-14T17:30:32Z",
-    "conclusion": "success",
-    "supersedes": "49336337244",
+    "runId": "49348578129",
+    "sha": "72f4d7eb93fbaa99880e7dc69edd277b88ecf4cc",
+    "at": "2026-12-14T19:04:08Z",
+    "conclusion": "failure",
+    "failing": [
+      {
+        "job": "selftests (windows, plain 1)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (windows, cp1252 2)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (linux, stress 1)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (linux, floor 1)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (linux, plain 1)",
+        "steps": [
+          "verify slice"
+        ]
+      }
+    ],
+    "supersedes": "49343395058",
     "history": [
       {
         "runId": "49214971766",
@@ -16074,25 +16656,84 @@
         "sha": "b705b53036c4029a88437b4d376dc5f6c0fc75a5",
         "conclusion": "success",
         "at": "2026-12-14T17:30:32Z"
+      },
+      {
+        "runId": "49348578129",
+        "sha": "72f4d7eb93fbaa99880e7dc69edd277b88ecf4cc",
+        "conclusion": "failure",
+        "at": "2026-12-14T19:04:08Z",
+        "failing": [
+          {
+            "job": "selftests (windows, plain 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, cp1252 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, stress 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, floor 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, plain 1)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "49317619668",
-      "sha": "36d2dc6e2b0169a7752295b5eb8cf8b66286b8b0",
+      "runId": "49348578129",
+      "sha": "72f4d7eb93fbaa99880e7dc69edd277b88ecf4cc",
       "conclusion": "failure",
-      "at": "2026-12-14T15:24:11Z",
+      "at": "2026-12-14T19:04:08Z",
       "failing": [
+        {
+          "job": "selftests (windows, plain 1)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (windows, cp1252 2)",
+          "steps": [
+            "verify slice"
+          ]
+        },
         {
           "job": "selftests (linux, stress 1)",
           "steps": [
             "verify slice"
           ]
+        },
+        {
+          "job": "selftests (linux, floor 1)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (linux, plain 1)",
+          "steps": [
+            "verify slice"
+          ]
         }
       ],
-      "openedBy": "49306998392",
-      "closedBy": "49321173358",
-      "closedSha": "12a344ac03c2ddd0545997be2f9c42ddebeaf6bc",
-      "closedAt": "2026-12-14T15:41:52Z"
+      "openedBy": "49348578129"
     }
   }
 }

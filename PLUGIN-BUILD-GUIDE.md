@@ -8305,7 +8305,7 @@ when the stream holds no result text at all, so `writer_ended_short` reads how t
 off the runner's record (`read_sessions`' `subtype` and `isError`) and anything but `success` -
 the cost cap's `error_max_budget_usd`, a turn limit, an error, a run that left no result - or a
 stream that cannot be read is asked, its did-line naming why. Resuming a capped session would
-reload a context the size of the cap and spend about one more cap nobody asked for. Inside a wave
+reload that session's context and spend budget nobody asked for. Inside a wave
 walk nothing is answered here: the decision is held for the walk as `park` holds a member's
 (`MEMBER_STEP`), since the phase keeps one stop and a sibling's may be the open one. A readable
 answer that leaves a clause uncovered is always asked. Its cases are

@@ -4563,7 +4563,7 @@ def resume_writer(ctx, task, pending, tree=None):
             [("why", exc), ("prompt", prompt)]))
     _record, argv = open_dispatch(ctx, task, round_n, lambda record: writer_argv(
         ctx, task, writer, prompt, record, tree, resume=pending["session"]), tree,
-        kind=pending.get("kind") or RESUME_ROUTES.get(pending["decision"]))
+        kind=pending.get(RESUME_KIND_KEY) or RESUME_ROUTES.get(pending["decision"]))
     held = writer_state(ctx, task)
     held["resumes"] = round_n
     keep_writer(ctx, task, "writer", held)
@@ -8152,18 +8152,26 @@ def gate_binding(ctx, manifest, phase, task, proof, tree=None):
             ran, owes["collected"], ", ".join(paths))), None
 
 
+def _printing_said(step, paths):
+    """What `step` printed of the proof files' own counts, as a basis ends its
+    sentence: the counts, or - when none of `paths` has one on the step - that
+    it printed none, never a clause that stops at `printing`."""
+    counts = file_counts_said(step, paths)
+    return "printing %s" % counts if counts else "printing no count of its own for the proof's files"
+
+
 def _shape_said(step, shape, paths):
     """How a binding's basis says one step ran the proof's command."""
     if shape == STEP_JOINED:
-        return ("joined with the affected suites as step `%s`, printing %s"
-                % (step.get("name"), file_counts_said(step, paths)))
+        return ("joined with the affected suites as step `%s`, %s"
+                % (step.get("name"), _printing_said(step, paths)))
     if shape == STEP_BARE:
-        return ("under the plan's bare recorded spelling `%s`, printing %s"
-                % (step.get("command"), file_counts_said(step, paths)))
+        return ("under the plan's bare recorded spelling `%s`, %s"
+                % (step.get("command"), _printing_said(step, paths)))
     if shape == STEP_WHOLE:
         printed = _keyed_counts(_evio.sweep_file_cases(step))
         return ("whole as step `%s`, a gate entry the proof ran cut to the "
-                "task's own suites, printing %s" % (step.get("name"), file_counts_said(
+                "task's own suites, %s" % (step.get("name"), _printing_said(
                     step, [p for p in paths if _evio.sweep_path_key(p) in printed])))
     return "as a step of its own"
 
@@ -8258,12 +8266,9 @@ def clauses_uncovered(ctx, task, result, clauses, left=(), short=None):
     over a message with no JSON: every clause reads `no-json` too when the
     stream holds no result text at all - a session stopped at its cost cap or
     its turn limit, killed, or with a stream that cannot be read - and
-    resuming a capped session reloads a context the size of the cap and spends
-    about one more cap that nobody asked for. Such a gap is asked, and a
-    did-line names why."""
-    why = _clip(_cc.gap_summary(result), 160)
-    if left:
-        why = "%s; carried commit(s) left out: %s" % (why, _clip("; ".join(left), 160))
+    resuming a capped session reloads that session's context and spends budget
+    nobody asked for. Such a gap is asked, and a did-line names why."""
+    why = clause_gap_why(result, left)
     session = recorded_session(task)
     held = writer_state(ctx, task)
     no_json = bool(result["gaps"]) and all(
@@ -8285,29 +8290,78 @@ def clauses_uncovered(ctx, task, result, clauses, left=(), short=None):
     if arm == "auto-resume":
         return answered_by_drive(ctx, dict(
             {"decision": "clauses-uncovered-writer", "task": task["id"],
-             "start": start_key(task), "why": why, "kind": NO_JSON_KIND},
+             "start": start_key(task), "why": why, RESUME_KIND_KEY: NO_JSON_KIND},
             **extra), "resume", _no_json_answer_reason(result))
     return decision(ctx, "clauses-uncovered-writer", task, why, extra=extra)
 
 
+def _clip_keeping_end(text, width, end):
+    """`text` clipped to `width` bytes with `end` - a closing instruction it
+    carries after a `; ` - left whole: the middle is what gives way, since the
+    instruction is the part the reader acts on. A text that fits, or does not
+    end with `end`, is clipped as `_clip` does."""
+    if not end or not text.endswith(end) or len(text.encode("utf-8")) <= width:
+        return _clip(text, width)
+    return _clip(text[:-len(end)], width - len(end.encode("utf-8"))) + end
+
+
+def _instruction_of(cause):
+    """The `; `-led instruction a parser's reason ends with (`put any note
+    before the JSON` after a prose tail), `""` for a reason that carries none."""
+    head, sep, tail = (cause or "").rpartition("; ")
+    return sep + tail if sep else ""
+
+
+def clause_gap_why(result, left=()):
+    """The one-line reason of a `clauses-uncovered` decision, within the 160
+    bytes a reason takes. When every gap is `no-json` and the parser's reason
+    ends in an instruction, the line still ends in it however long the quoted
+    note or the carried-commit list is: those are clipped, the instruction is
+    not. `left` names each carried commit `carried_paths` left out."""
+    summary = _cc.gap_summary(result)
+    end = _instruction_of(_cc.no_json_reason(result))
+    if not end:
+        why = _clip(summary, 160)
+        if left:
+            why = "%s; carried commit(s) left out: %s" % (
+                why, _clip("; ".join(left), 160))
+        return why
+    # What the writer acts on stays whole and what it was told about the carried
+    # commits stays visible: the quoted note, the one part of any length, is
+    # what gives way.
+    kept = ("; carried commit(s) left out: %s" % (_clip("; ".join(left), 60),)
+            if left else "")
+    room = 160 - len(kept.encode("utf-8")) - len(end.encode("utf-8"))
+    return _clip(summary[:-len(end)], room) + kept + end
+
+
 def _no_json_answer_reason(result):
     """`NO_JSON_REASON` and the parser's reason after it, the reason clipped so
-    the pair fits the journal's per-value clip."""
+    the pair fits the journal's per-value clip - and still ending in the
+    parser's instruction when it has one (`_clip_keeping_end`)."""
     cause = _cc.no_json_reason(result)
     room = _journal_io.MAX_VALUE_CHARS - len(NO_JSON_REASON)
-    return NO_JSON_REASON + _clip(cause if cause is not None else "", room)
+    cause = cause if cause is not None else ""
+    return NO_JSON_REASON + _clip_keeping_end(cause, room, _instruction_of(cause))
 
 
 # The kind of round a resume sent with no model turn is (`clauses_uncovered`):
 # a writer message holding no readable JSON answer. It is read off the start's
 # hand-outs to take that resume once per start, and `cap_note` names it.
 NO_JSON_KIND = "clause coverage, no JSON answer"
+# The key a pending decision carries the kind of its resume round under, read by
+# `resume_writer` alone and set by the two decisions that name one of their own
+# (the clause check here, and a writer's scope request). It is not `kind`: a
+# `no-executor-return` already has that key for the sort of hand-out its
+# executor had (`no_return_facts`), and reading it there stamped that word onto
+# the resume's dispatch.
+RESUME_KIND_KEY = "resumeKind"
 # The reason the drive's own `resume` is recorded with, beside the stop: this
 # lead is the one thing on the row saying no model or owner gave the answer, and
 # `clauses_uncovered` appends the parser's reason after it, clipped so the whole
 # stays inside the journal's per-value clip (`_journal_io.MAX_VALUE_CHARS`) -
 # the row says which mistake the writer made, and the lead is never what is cut.
-NO_JSON_REASON = "the drive's own answer, no readable JSON: "
+NO_JSON_REASON = "the drive's own answer: "
 
 
 # The runner's word for a result that ended on the session's own message
@@ -8342,7 +8396,7 @@ def writer_ended_short(ctx, task):
         return None
     if end[0] == "error_max_budget_usd":
         return ("session %s stopped at its cost cap (subtype %s), and a resume "
-                "would reload a context the size of the cap"
+                "would reload its context and spend budget nobody asked for"
                 % (last["sessionId"], end[0]))
     return "session %s ended with subtype %s, is_error %s" % (
         last["sessionId"], end[0], end[1])
@@ -8745,7 +8799,7 @@ def scope_request_step(ctx, manifest, phase, task):
     pending = {"decision": "scope-gap", "task": task["id"],
                "start": start_key(task), "why": why, "config": None,
                "request": {"files": new, "reason": request["reason"]},
-               "session": session, "kind": SCOPE_REQUEST_KIND,
+               "session": session, RESUME_KIND_KEY: SCOPE_REQUEST_KIND,
                "prompt": SCOPE_REQUEST_HEAD,
                "failing": new + ["", SCOPE_REQUEST_LINE]}
     named = [(p, naming_clause(fresh, phase, manifest, p)) for p in new]
@@ -10102,7 +10156,13 @@ def answer_reading(ctx, manifest, phase, task, tree=None):
         return None, None, ("git could not list what the writer session of %s "
                             "changed, so nothing was filed" % (task["id"],))
     claim, why = writer_claim(ctx, task)
-    short = why if claim is None else writer_ended_short(ctx, task)
+    # The runner's record is asked first: a session stopped at its cost cap
+    # leaves a stream with no result text, and that stream's reason would name
+    # the symptom in place of the cap. The reason is the answer only for a
+    # session that ended normally - then a missing text is the whole story.
+    short = writer_ended_short(ctx, task)
+    if short is None and claim is None:
+        short = why
     carried, left, why_carried = carried_paths(ctx, phase, task, tree)
     if carried is None:
         return None, None, ("%s, so the clauses of %s cannot be read against "
@@ -10484,16 +10544,20 @@ def scope_run_current(ctx, manifest, phase, task):
     _row, measured, _why = held_and_measured(ctx, held["runId"])
     tested = (measured or {}).get("testedState") or {}
     digest, basis = claim_digest(ctx, fresh, held.get("tree"))
+    # `declared` as `digest_binding` computes it: a task whose declared files
+    # are all paths the recorder writes itself declares nothing a digest could
+    # be about, however long its `files` list is, and is `not-declared` - not a
+    # digest that cannot be taken.
+    excluded, _dropped = _evio.recorded_paths(ctx["project"], ctx["manifest"],
+                                              ctx.get("config"))
+    listed = _tree_stamp.scope_list_digest(fresh.get("files"), excluded=excluded)
     word = _tree_stamp.field_state("scopeDigest", tested.get("scopeDigest"),
-                                   digest, True)
+                                   digest, listed is not None)
     if word != _tree_stamp.UNANSWERABLE:
         return word, None
     if digest is None:
         return SCOPE_SETTLED, ("the declared-work digest cannot be taken now (%s)"
                                % (basis,))
-    excluded, _dropped = _evio.recorded_paths(ctx["project"], ctx["manifest"],
-                                              ctx.get("config"))
-    listed = _tree_stamp.scope_list_digest(fresh.get("files"), excluded=excluded)
     why = "run %s recorded no declared-work digest (%s)" % (
         held["runId"], tested.get("scopeBasis") or "no basis recorded")
     if listed is not None and tested.get("scopeListDigest") == listed:
@@ -14802,10 +14866,13 @@ def integrate_member(ctx, phase, task):
             else answer.get("regate")
         # `head` and `paths` are what a later re-filing asks the phase tree
         # against (`integration_explains`): the HEAD this merge stood on, and
-        # the paths it wrote.
+        # the paths it wrote. An answer the verb found already set names the
+        # HEAD of THIS run, which is not the one the merge that wrote those
+        # bytes stood on, so none is recorded and the re-filing is refused for
+        # it.
         held = {"regate": regate, "followers": [f["path"] for f in followers],
                 "over": newest_run_id(plan_task(ctx, task)),
-                "head": answer.get("headBefore"),
+                "head": None if answer.get("already") else answer.get("headBefore"),
                 "paths": [str(p) for p in answer.get("paths") or []]}
         stop = note_mark(ctx, task, INTEGRATED, held)
         if stop is not None:
@@ -16526,6 +16593,19 @@ def claim_moved_by(ctx, fresh, record):
     return "; ".join(words), added, integrated
 
 
+_ACT_HALF = re.compile(r"(?:^|; )(?:and its )?(repoint|widen|integration):")
+
+
+def act_modes(act):
+    """The halves of `claim_moved_by`'s `act`, in its order, joined by `and`:
+    `widen`, `repoint` and `integration` each once when it is named - `widen
+    and integration` for the act of a widened task whose tree was also carried
+    in. An act naming none of the three keeps its text up to the first colon,
+    as the single-half acts always read."""
+    named = _ACT_HALF.findall(act or "")
+    return " and ".join(named) if named else (act or "").split(":", 1)[0]
+
+
 def repointed_drops(ctx, dropped, files):
     """`[(old, [target, ...])]` - each of `dropped` (declared paths the scope
     no longer holds) read as a repoint: it names no file in the project, and
@@ -16687,6 +16767,11 @@ def integration_explains(ctx, task, own, scope):
     not give, a merge that does not come clean, a sibling's integration still
     uncommitted at the file. Only `True` lets a claim be re-filed over the
     phase tree; the other two leave it to the commit's refusal.
+
+    THE LIMIT THAT REMAINS: an integration the verb found already in place when
+    the drive ran it records no HEAD (the HEAD it reports is the rerun's, not
+    the one the first merge stood on), so a claim of such a member is never
+    re-filed over the phase tree and the commit's own check answers it.
 
     ASKED OF THE HEAD THE INTEGRATION MERGED ON. The merge is taken again
     against HEAD now, which answers for the integration only while HEAD is the
@@ -16861,12 +16946,13 @@ def refile_moved_claim(ctx, task):
              "over the tree its commit stands on (%s)" % (task["id"], act), {
                  "taskId": task["id"], "phaseId": ctx["phase"],
                  "field": _fr.WRITER_CLAIM_FIELD, "from": held, "to": now,
-                 "mode": act.split(":", 1)[0], "reason": reason,
-                 "basis": "round %s of start %s, re-filed at %s"
-                 % (record.get("round"), record.get("start"), at)})
+                 "mode": act_modes(act), "reason": reason,
+                 "basis": "round %s of start %s, re-filed by %s at %s"
+                 % (record.get("round"), record.get("start"),
+                    body[_fr.REBOUND_FIELD]["by"], at)})
     ctx["did"].append("%s writer's claim re-filed by the drive over the tree its "
                       "commit stands on (%s) as the task's %s"
-                      % (task["id"], act.split(":", 1)[0], recorded_round(out)))
+                      % (task["id"], act_modes(act), recorded_round(out)))
     return None
 
 
@@ -17732,12 +17818,19 @@ def _next_chain_phase(ctx):
 
 
 def finish(ctx, why):
-    """The phase is through: give back a lock this drive took and spend the
-    drive's record of the phase (`spend_drive_record`)."""
+    """The phase is through: spend the drive's record of the phase
+    (`spend_drive_record`), then give back a lock this drive took. The record is
+    written under the plan-file lock and can be refused; spent after the release,
+    a refusal left the phase unlocked with a record the next cycle would read as
+    live, so the spend goes first and a refusal stops with the lock still held."""
+    try:
+        spend_drive_record(ctx)
+    except ValueError as exc:
+        return _stopped(ctx, "the drive's record of the phase could not be spent "
+                        "(%s), so the lock is kept" % (exc,))
     stop = release_lock(ctx)
     if stop is not None:
         return stop
-    spend_drive_record(ctx)
     ci_unmark(ctx, ctx["phase"])
     return done_said(ctx, why, _next_chain_phase(ctx))
 

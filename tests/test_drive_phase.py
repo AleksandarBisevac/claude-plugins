@@ -1260,6 +1260,8 @@ if os.environ.get("WS_DURATION"):
     result["duration_ms"] = int(os.environ["WS_DURATION"])
 if os.environ.get("WS_SUBTYPE"):
     result.update(subtype=os.environ["WS_SUBTYPE"], is_error=True)
+if os.environ.get("WS_NO_RESULT"):
+    del result["result"]
 for event in [{"type": "system", "subtype": "init", "session_id": sid}] + gate_events + [
               {"type": "assistant", "session_id": sid,
                "message": {"role": "assistant",
@@ -1416,7 +1418,7 @@ def _stub_environ(bindir, log, cost, session=WRITER_SESSION, mode="ok", edit=Non
                   result=None, commit=False, tools=0, reads=None, duration=None,
                   skills=None, results=None, gate=None, after=None,
                   gate_command=None, gate_shape=None, gate_background=False,
-                  subtype=None):
+                  subtype=None, no_result=False):
     """This process's environment with the stub standing for `claude`. `gate`
     has it run the recorder command its prompt lists as the task's gate, or
     `gate_command` when it lists none - `run` with the call and its result in
@@ -1436,7 +1438,9 @@ def _stub_environ(bindir, log, cost, session=WRITER_SESSION, mode="ok", edit=Non
     order they start: the writer's first, a per-task reviewer's after it; the
     last one answers any session past its length. `subtype` is the result
     event's subtype, with `is_error` true - a session stopped short, such as
-    at its cost cap; None leaves the stub's `success`."""
+    at its cost cap; None leaves the stub's `success`. `no_result` leaves the
+    result event's `result` key out, as a session stopped before it wrote a
+    message does."""
     env = dict(os.environ)
     env["PATH"] = bindir + os.pathsep + env.get("PATH", "")
     # A TEMP DIRECTORY OF THE FIXTURE'S, removed with it: the runner makes the
@@ -1456,7 +1460,7 @@ def _stub_environ(bindir, log, cost, session=WRITER_SESSION, mode="ok", edit=Non
                WS_GATE=gate or "", WS_AFTER=json.dumps(after or {}),
                WS_GATE_COMMAND=gate_command or "", WS_GATE_SHAPE=gate_shape or "",
                WS_GATE_BACKGROUND="1" if gate_background else "",
-               WS_SUBTYPE=subtype or "")
+               WS_SUBTYPE=subtype or "", WS_NO_RESULT="1" if no_result else "")
     return env
 
 
@@ -1464,7 +1468,7 @@ def _play_session(root, argv, bindir, log, cost, session=WRITER_SESSION,
                   mode="ok", edit=None, result=None, commit=False, tools=0,
                   reads=None, duration=None, skills=None, gate=None, after=None,
                   gate_command=None, gate_shape=None, gate_background=False,
-                  subtype=None):
+                  subtype=None, no_result=False):
     """Run the printed session command as the main loop does - its interpreter
     word replaced by this one - with the stub standing for `claude`
     (`_stub_environ` says what each argument makes it do). Returns
@@ -1473,7 +1477,8 @@ def _play_session(root, argv, bindir, log, cost, session=WRITER_SESSION,
                         result=result, commit=commit, tools=tools, reads=reads,
                         duration=duration, skills=skills, gate=gate, after=after,
                         gate_command=gate_command, gate_shape=gate_shape,
-                        gate_background=gate_background, subtype=subtype)
+                        gate_background=gate_background, subtype=subtype,
+                        no_result=no_result)
     done = subprocess.run([sys.executable] + list(argv[1:]), cwd=root, env=env,
                           capture_output=True, text=True, encoding="utf-8",
                           errors="replace", timeout=120)
@@ -5695,6 +5700,24 @@ def _no_json_clause_cases(check, M, bindir, log, edit):
           % (short,),
           short is not None and "cost cap" in short
           and "error_max_budget_usd" in short and "JSON" not in short)
+    mute, mute_path = _tdd_writer_repo("wc-capmute", (_wf_gate(),),
+                                       _WC_DESCRIPTION)
+    _signal_next(M, mute, mute_path)
+    code_m, line_m = _writer_round(M, mute, mute_path, bindir, log, "0.62",
+                                   edit=edit, subtype="error_max_budget_usd",
+                                   no_result=True)
+    _c, said_m = _explain_of(M, mute, mute_path, "P1.1")
+    # Red before: the reason the stream gave was asked first, so a capped session
+    # whose result event held no text was said to hold "no result text" and the
+    # cost cap - the cause, in the runner's record - was not named.
+    check("wk16 a session stopped at its cost cap whose result event holds no "
+          "text is named by the cap, not by the missing text: the record is "
+          "asked first and the stream's reason only for a session that ended "
+          "normally: %r" % ((code_m, line_m, said_m[-300:]),),
+          code_m == 0 and "clauses-uncovered-writer" in line_m
+          and "stopped at its cost cap" in said_m
+          and "no result text" not in said_m
+          and _filed_body(mute_path, "P1.1") is None)
 
 
 def _writer_refused_cases(check, M, bindir, log):
@@ -13067,7 +13090,12 @@ def _refile_widen_cases(check):
           task.get("status") == "done" and bool(task.get("commit"))
           and "P1.2" in answered and "commit-refused" not in said
           and len(rows) == 1 and details[0].get("taskId") == "P1.2"
-          and details[0].get("mode") == "widen"
+          # Red before: the mode, and the did-line, named the first half only.
+          and details[0].get("mode") == "widen and integration"
+          and "(widen and integration)" in said
+          and "re-filed by drive-phase.py" in str(details[0].get("basis"))
+          and "widen:" in str(rebound.get("act"))
+          and "integration:" in str(rebound.get("act"))
           and details[0].get("to") == record.get("scopeDigest")
           and details[0].get("from") not in (None, record.get("scopeDigest"))
           and rebound.get("by") == "drive-phase.py"
@@ -34319,7 +34347,226 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("lsd-block", "_lost_state_dir_cases"),
           ("rs-block", "_resume_from_shard_cases"),
           ("ap-block", "_argv_floor_cases"),
-          ("ib-block", "_index_busy_cases"))
+          ("ib-block", "_index_busy_cases"),
+          ("ewr-block", "_ewr_cases"))
+
+
+def _ewr_no_json_cases(check):
+    """The reason a message with a note after its JSON is resumed with ends in
+    the instruction, however long the note is."""
+    M, why = _load("drive_phase_ewr_nojson")
+    if M is None:
+        check("ewr1 the driver loads", False, why)
+        return
+    end = "put any note before the JSON"
+    clauses = M._cc.task_clauses({"tests": {"add": ["tests/test_x.py"]},
+                                  "description": _WC_DESCRIPTION})
+    long_note = "Note: " + "the docs were left alone, " * 45
+    short_note = "Note: the docs were left alone."
+    seen = {}
+    for label, note in (("long", long_note), ("short", short_note)):
+        result = M._cc.check(clauses, "%s\n%s" % (_answer_json((1, 2, 3)), note), [])
+        seen[label] = (M.clause_gap_why(result),
+                       M.clause_gap_why(result, ["c" * 12] * 30),
+                       M._no_json_answer_reason(result),
+                       M._cc.gap_summary(result))
+    empty = M._cc.check(clauses, "", [])
+    seen["empty"] = (M.clause_gap_why(empty), M._no_json_answer_reason(empty),
+                     M._cc.gap_summary(empty))
+    limit = M._journal_io.MAX_VALUE_CHARS
+    # Red before: the reason was clipped from the right, so a quote and a long
+    # count pushed the instruction past the clip and the writer was told what it
+    # had done and not what to do.
+    check("ewr1 a note of 1000+ characters after the JSON still yields a reason "
+          "ending in the instruction - the stop's why, the same with thirty "
+          "carried commits left out, and the drive's own answer's reason - each "
+          "inside its clip: %r" % (seen["long"],),
+          all(text.endswith(end) for text in seen["long"][:3])
+          and len(seen["long"][0].encode("utf-8")) <= 160
+          and len(seen["long"][1].encode("utf-8")) <= 160
+          and "carried commit(s) left out" in seen["long"][1]
+          and seen["long"][2].startswith(M.NO_JSON_REASON)
+          and len(seen["long"][2].encode("utf-8")) <= limit
+          and "prose follow" in seen["long"][0] and "prose follow" in seen["long"][2])
+    check("ewr2 THE TWIN: a short note, which fits, is said whole and unclipped, "
+          "and a message with no object keeps the words it always had: %r"
+          % ((seen["short"], seen["empty"]),),
+          seen["short"][0] == seen["short"][3] and "..." not in seen["short"][0]
+          and seen["short"][2].endswith(end)
+          and len(seen["short"][2].encode("utf-8")) <= limit
+          and seen["short"][1].endswith(end)
+          and "carried commit(s) left out" in seen["short"][1]
+          and seen["empty"][0] == seen["empty"][2]
+          and seen["empty"][1] == M.NO_JSON_REASON + "the message is empty")
+
+
+def _ewr_resume_kind_cases(check):
+    """Which kind a writer's resume dispatch carries: the one the pending
+    decision names under `RESUME_KIND_KEY`, else its route - never the hand-out
+    kind a `no-executor-return` carries under `kind`."""
+    M, why = _unit_driver("drive_phase_ewr_kind")
+    if M is None:
+        check("ewr3 the driver loads", False, why)
+        return
+    scratch = tempfile.mkdtemp(prefix="ewr-kind-")
+    kinds = []
+    held = {"resumes": 0, "seq": 1, "dispatches": []}
+    M.unsettled_stop = lambda ctx, task, tree=None: None
+    M.task_writer = lambda ctx, task: ("writer", None)
+    M.writer_state = lambda ctx, task: dict(held)
+    M.session_record = lambda ctx, task, seq: os.path.join(scratch, "rec.jsonl")
+    M.open_dispatch = lambda ctx, task, round_n, build, tree, kind=None: (
+        kinds.append(kind) or ({}, ["argv"]))
+    M.keep_writer = lambda *a, **k: None
+    M.writer_said = lambda *a, **k: ("said",)
+    M.project_relative = lambda ctx, path: path
+    task = _step_task()
+    base = {"task": "P1.1", "session": WRITER_SESSION, "failing": ["x"]}
+    try:
+        for pending in (
+                dict(base, decision="no-executor-return", kind="session"),
+                dict(base, decision="no-executor-return", kind="session",
+                     **{M.RESUME_KIND_KEY: M.NO_JSON_KIND}),
+                dict(base, decision="gate-red-writer"),
+                dict(base, decision="scope-gap", **{
+                    M.RESUME_KIND_KEY: M.SCOPE_REQUEST_KIND})):
+            M.resume_writer(_step_ctx(), task, pending)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    # Red before: the dispatch of the first read `session`, the hand-out kind
+    # its pending decision carries under `kind`.
+    check("ewr3 the resume of a no-executor-return carries no session kind: its "
+          "dispatch has none, a kind named under the resume key is carried, a "
+          "red gate's takes its route and a scope request's its own: %r"
+          % (kinds,),
+          kinds == [None, M.NO_JSON_KIND, "red gate", M.SCOPE_REQUEST_KIND])
+
+
+def _ewr_record_cases(check):
+    """What the drive records about its own re-filing, integration and finish."""
+    M, why = _unit_driver("drive_phase_ewr_record")
+    if M is None:
+        check("ewr4 the driver loads", False, why)
+        return
+    both = ("widen: the declared files grew by src/f2.txt after the writer's "
+            "claim was filed; and its integration: the member's tree was "
+            "carried into the phase tree")
+    only = "integration: the member's tree was carried into the phase tree"
+    check("ewr4 the modes of a combined act are both halves, in its order, and a "
+          "single half is read as before: %r"
+          % ([M.act_modes(a) for a in (both, only, "widen: x", "")],),
+          [M.act_modes(a) for a in (both, only, "widen: x", "")]
+          == ["widen and integration", "integration", "widen", ""])
+    # An integration the verb found already in place records no HEAD.
+    seen = {}
+    for label, extra in (("fresh", {}), ("already", {"already": True})):
+        N, _why = _unit_driver("drive_phase_ewr_int_%s" % (label,))
+        task_u = _step_task("P1.2")
+        phase = _step_phase([_step_task("P1.1", status="done"), task_u],
+                            key="phase")
+        took = json.dumps(dict({"paths": ["src/f2.txt"], "regate": False,
+                                "base": _WAVE_BASE, "headBefore": _HEAD_B},
+                               **extra))
+        _step_rig(N, phase, answers={"integrate-task.py": lambda args: (
+            0, took, "")})
+        marks = []
+        N.note_mark = lambda ctx, task, kind, held, m=marks: (
+            m.append((kind, held)) or None)
+        N.wave_row = lambda ctx, action, summary, details: None
+        _caught(N.integrate_member, _step_ctx(), phase, task_u)
+        seen[label] = [h for k, h in marks if k == N.INTEGRATED]
+    check("ewr5 an integration answer that was already set records no HEAD, the "
+          "fresh one the HEAD it merged on: %r" % (seen,),
+          len(seen["already"]) == 1 and seen["already"][0].get("head") is None
+          and len(seen["fresh"]) == 1 and seen["fresh"][0].get("head") == _HEAD_B)
+    # `integration_explains` then refuses with its own no-HEAD reason.
+    M.member_base = lambda ctx, task: "b" * 40
+    M.git_head = lambda ctx: "h" * 40
+    M.task_mark = lambda ctx, task, kind: {"head": None}
+    got = _caught(M.integration_explains, _step_ctx(), {"id": "P1.2"}, "/nowhere",
+                  ["src/f2.txt"])
+    check("ewr6 a mark with no HEAD is answered None with the no-HEAD reason, "
+          "never read as explained: %r" % (got,),
+          got == (None, "the integration recorded no HEAD it merged on"))
+    # A task whose declared files are all recorder paths is not-declared.
+    ctx = _step_ctx()
+    gate = {"phases": []}
+    seen = {}
+    for label, files in (("recorder", ["docs/audit/phases/P1.json"]),
+                         ("source", ["src/f1.txt"])):
+        S, _why = _unit_driver("drive_phase_ewr_scope_%s" % (label,))
+        task_u = _step_task(files=files)
+        S.plan_task = lambda ctx_, task, t=task_u: t
+        S._mio = types.SimpleNamespace(gate_entries=lambda p, t: (["gate"], "plan"))
+        S._evio = types.SimpleNamespace(
+            recorded_paths=lambda *a: (["docs/audit"], []))
+        S.held_run = lambda ctx_, task, status: {"runId": "R1", "tree": None}
+        S.held_and_measured = lambda ctx_, run: (
+            None, {"testedState": {"scopeDigest": None}}, None)
+        S.claim_digest = lambda ctx_, task, tree=None: (None, "no file declared")
+        seen[label] = (S.scope_run_current(ctx, {}, gate, task_u),
+                       S.scope_gate(ctx, {}, gate, task_u))
+    # Red before: the first read `unanswerable-settled` and stopped.
+    check("ewr7 a task whose declared files are all recorder paths is not "
+          "declared, so scope-changed does not stop at scope-settled; the twin "
+          "declaring a source file whose digest cannot be taken still does: %r"
+          % (seen,),
+          seen["recorder"] == (("not-declared", None), None)
+          and seen["source"][0][0] == M.SCOPE_SETTLED
+          and isinstance(seen["source"][1], tuple)
+          and "not established" in str(seen["source"][1]))
+    # `finish` spends the drive's record before it gives the lock back.
+    order = []
+    F, _why = _unit_driver("drive_phase_ewr_finish")
+    F.release_lock = lambda ctx_: order.append("release") or None
+    F.write_drive_record = lambda ctx_, change, what, task_id=None: (
+        order.append("spend") or {})
+    F.ci_unmark = lambda *a, **k: None
+    F._next_chain_phase = lambda ctx_: None
+    F.done_said = lambda ctx_, why_, chain: {"kind": "done", "lines": []}
+    ok = F.finish(_step_ctx(), "signed off (passed)")
+
+    def refuse(ctx_, change, what, task_id=None):
+        order.append("refused")
+        raise ValueError("%s was not written" % (what,))
+    del order[:]
+    F.write_drive_record = refuse
+    stopped = _caught(F.finish, _step_ctx(), "signed off (passed)")
+    check("ewr8 finish spends the drive's record first, so a spend the plan "
+          "refuses leaves the lock held and stops, and one that is written is "
+          "followed by the release: %r" % ((ok, stopped, order),),
+          ok == {"kind": "done", "lines": []}
+          and isinstance(stopped, tuple) and stopped[0] == F.E_STOPPED
+          and "the lock is kept" in stopped[1] and "was not written" in stopped[1]
+          and order == ["refused"])
+
+
+def _ewr_said_cases(check):
+    """A proof step's basis never ends in `printing` with nothing after it."""
+    M, why = _load("drive_phase_ewr_said")
+    if M is None:
+        check("ewr9 the driver loads", False, why)
+        return
+    quiet = {"name": "sweep", "command": "python3 tools/sweep-selftests.py"}
+    # Red before: each of these ended in `printing ` with nothing after it - the
+    # whole shape keeps only the proof files the step printed a count for.
+    said = [M._shape_said(quiet, M.STEP_JOINED, []),
+            M._shape_said(quiet, M.STEP_BARE, []),
+            M._shape_said(quiet, M.STEP_WHOLE, ["tests/test_a.py"])]
+    check("ewr9 a step that printed no proof file's count says it printed none "
+          "of its own, in every shape that reads counts: %r" % (said,),
+          all(not line.rstrip().endswith("printing") for line in said)
+          and all(line.endswith("printing no count of its own for the proof's "
+                                "files") for line in said))
+
+
+def _ewr_cases(check):
+    """The wording and the order of a writer's resume, re-filing, integration
+    and finish records."""
+    _ewr_no_json_cases(check)
+    _ewr_resume_kind_cases(check)
+    _ewr_record_cases(check)
+    _ewr_said_cases(check)
 
 
 CI_CADENCE_CLAUSE = ("tests/test_drive_phase.py: with ci.cadence "
