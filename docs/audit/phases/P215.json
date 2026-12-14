@@ -1562,12 +1562,18 @@
         "startedAt": "2026-12-14T05:20:32Z",
         "dirtyPaths": 2,
         "record": "3316427f917608bb4c673af8ab2aed49"
-      }
+      },
+      "notes": [
+        {
+          "at": "2026-12-14T05:21:04Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-14T05:20:32Z over scope ed7aeff85d58"
+        }
+      ]
     },
     {
       "id": "P215.20",
       "title": "The panel's usage tab words the unattributed note as the report does, offers a filter to it, and its cases pin the heatmap, the crumb and the CSV basis",
-      "status": "pending",
+      "status": "in_progress",
       "description": "In the panel's usage parts under plugins/audit/scripts/ui/panel/: (1) the unattributed note's lead in usage-metrics.js differs from the report's (`_usage_overview.py`) and lacks its tail ('Shares in the list above are of all spend, this included.'); word both as the report does, and update the regex in tools/capture-screenshots.mjs that matches the old lead. (2) The note offers only a CLI pointer; add a control that sets the filter to the unattributed bucket. (3) The header crumb in usage-cards.js says 'whole ledger' while the person totals sum ledger and journal; reword it, and add a basis column to the CSV export (`uCsvText`). (4) Pins: usage-view.js's heatmap call over the hourly facts and the hour note are pinned by no case, and uHourNote's rolled branch is untested; add renderUsage-level cases (the heatmap receives no journal fact, the hour note and the basis line with an author filter on are present) and a rolled case expecting no note. (5) The screenshot check accepts any sentence matching the note's prefix; require it to carry `/audit:usage --attr unattributed` and fail when neither the mark nor that sentence is on screen.",
       "files": [
         "plugins/audit/scripts/ui/panel/usage-metrics.js",
@@ -1601,16 +1607,27 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-14T05:21:10Z",
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-14T05:21:10Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-14T05:21:10Z",
+        "dirtyPaths": 2,
+        "record": "8fada3ed5116cc0a6871316ca7c8dd51"
+      }
     },
     {
       "id": "P215.21",
@@ -2436,7 +2453,8 @@
       "width": 3,
       "widthBasis": "executor.waveWidth 3",
       "held": [
-        "P215.2"
+        "P215.2",
+        "P215.19"
       ],
       "records": [
         "docs/audit/audit-plan.json",
