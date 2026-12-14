@@ -8530,26 +8530,34 @@ def _reuse_cases(check):
           % (meta_a != meta_b, meta_a != meta_since),
           meta_a is not None and meta_a != meta_b and meta_a == meta_since)
 
-    remapped = M.reuse_identity(root, mp, {"meta": {"buildCommands":
-                                                    {"ok": "pytest -q"}}},
-                                [("ok", "pytest -q")], ["src/a.py"])
+    # ONE PLAN ON BOTH SIDES in ru2, ru3 and ru47: the plan's meta is in the
+    # key (ru50), and two plans whose `buildCommands` differ differ in that half
+    # alone, which leaves the gate half unasked - a key that dropped it would
+    # still tell them apart. So the plan declares every entry and the runs
+    # differ only in which entries they ask for.
+    shared = {"meta": {"buildCommands": {"ok": "true", "alt": "pytest -q",
+                                         "other": "true"}}}
+    plain_shared = M.reuse_identity(root, mp, shared, [("ok", "true")],
+                                    ["src/a.py"])
+    remapped = M.reuse_identity(root, mp, shared, [("alt", "pytest -q")],
+                                ["src/a.py"])
     check("ru2 OVER-FIRE, AND IT IS THE ONE COMPARING ENTRY NAMES ALONE FAILS: "
-          "the same entry `ok` remapped to a different command is a DIFFERENT "
-          "gate. An entry is a label, and a key made of labels would repeat a "
-          "verdict measured by a command nobody runs any more: %r"
-          % (remapped["key"] != plain_key["key"],),
+          "an entry that resolves to a different command is a DIFFERENT gate, "
+          "over one plan whose meta is the same on both sides. An entry is a "
+          "label, and a key made of labels would repeat a verdict measured by a "
+          "command nobody runs any more: %r"
+          % (remapped["key"] != plain_shared["key"],),
           remapped["key"] is not None
-          and remapped["key"] != plain_key["key"])
+          and remapped["key"] != plain_shared["key"])
 
     two_entries = M.reuse_identity(
-        root, mp, {"meta": {"buildCommands": {"ok": "true", "other": "true"}}},
-        [("ok", "true"), ("other", "true")], ["src/a.py"])
+        root, mp, shared, [("ok", "true"), ("other", "true")], ["src/a.py"])
     check("ru3 OVER-FIRE: a gate with a SECOND entry in it is not the gate with "
-          "one, even where both entries resolve to the same command. Two "
-          "commands can fail independently and a verdict over one of them says "
-          "nothing about the other: %r"
-          % (two_entries["key"] != plain_key["key"],),
-          two_entries["key"] != plain_key["key"])
+          "one, even where both entries resolve to the same command, over one "
+          "plan whose meta is the same on both sides. Two commands can fail "
+          "independently and a verdict over one of them says nothing about the "
+          "other: %r" % (two_entries["key"] != plain_shared["key"],),
+          two_entries["key"] != plain_shared["key"])
 
     other_scope = M.reuse_identity(root, mp, declared, [("ok", "true")],
                                    ["src/a.py", "src/b.py"])
@@ -8594,17 +8602,27 @@ def _reuse_cases(check):
               ("%ssuites: tests/test_a.py" % _ev_io.DERIVED_STEP_PREFIX,
                "docs/audit/audit-plan.json")]
           and names_nothing["grading"] == [])
-    other_key = M.reuse_identity(root, mp, {"meta": {"buildCommands": {
-        "validate": "python3 v2.py docs/audit/audit-plan.json"}}},
-        [(arm, "python3 v2.py docs/audit/audit-plan.json")], ["src/a.py"])
+    two_keys = {"meta": {"buildCommands": {
+        "validate": "python3 v.py docs/audit/audit-plan.json",
+        "validate2": "python3 v2.py docs/audit/audit-plan.json"}}}
+    arm_other = "%s%s: validate2" % (_ev_io.DERIVED_STEP_PREFIX,
+                                     _ev_io.DERIVED_PHASE_GATE_ARM)
+    arm_of_first = M.reuse_identity(root, mp, two_keys, [(arm, "true")],
+                                    ["src/a.py"])
+    arm_of_second = M.reuse_identity(root, mp, two_keys, [(arm_other, "true")],
+                                     ["src/a.py"])
     check("ru47 ...and the arm step's declaration is its key's command, so the "
-          "same arm over a remapped key is a different gate: %r"
+          "same arm over another key is a different gate, over one plan whose "
+          "meta is the same on both sides: %r"
           % ((M.declared_gate([arm], reads_plan["meta"]["buildCommands"]),
-              other_key["key"] != by_key["key"]),),
+              arm_of_second["key"] != arm_of_first["key"]),),
           M.declared_gate([arm], reads_plan["meta"]["buildCommands"])
           == [(arm, "python3 v.py docs/audit/audit-plan.json")]
+          and M.declared_gate([arm_other], two_keys["meta"]["buildCommands"])
+          == [(arm_other, "python3 v2.py docs/audit/audit-plan.json")]
           and by_key["key"] is not None
-          and other_key["key"] != by_key["key"])
+          and arm_of_first["key"] is not None
+          and arm_of_second["key"] != arm_of_first["key"])
 
     excluded, _no_drops = _ev_io.recorded_paths(root, mp)
     check("ru5 the paths this recorder writes are DERIVED and include the "
@@ -9203,6 +9221,27 @@ def _part_reuse_cases(check):
     The word `part-reused` is spelled here as the ledger holds it: a row on disk
     is the contract, so the fixture does not borrow the module's constant.
     """
+    # THE WORD IS THE MEASURED HALF'S: a half that ran no check reads
+    # `no-checks` although the step it repeated passed and ran checks when it
+    # was measured, which is not what the same tree measured whole would read.
+    # The repeated step's checks are not added in.
+    none_ran = {"steps": [{"name": "plan", "exit": 0, "ran": 0}],
+                "failed": [], "status": "no-checks", "overlap": None}
+    ran_before = {"runId": "r-src", "ts": "2026-12-14T10:00:00Z",
+                  "status": "passed",
+                  "steps": [{"name": "unit", "exit": 0, "ran": 7}]}
+    word = M.part_reused_result(none_ran, ran_before, ["unit"],
+                                [("unit", "u"), ("plan", "p")])
+    copied = [s for s in word.get("steps") or [] if s.get("name") == "unit"]
+    check("pr0 A PART-REPEATED RUN'S WORD IS THE MEASURED HALF'S ALONE: the "
+          "half measured here counted zero checks, the repeated step passed "
+          "with 7, and the run reads `no-checks` and not `passed` - counting "
+          "the repeated step's checks would read the whole tree's word: %r"
+          % ((word.get("status"), copied),),
+          word.get("status") == "no-checks" and word.get("failed") == []
+          and len(copied) == 1 and copied[0].get("ran") == 7
+          and word.get("verdictSource") == _ev_io.PART_REUSED)
+
     root = _harness.fixture_root("run-test-gate-part-reuse-")
     os.makedirs(os.path.join(root, "docs", "audit", "phases"))
     os.makedirs(os.path.join(root, ".claude"))
@@ -9520,9 +9559,12 @@ def _pgo_masked(root, text):
     # digits alone leaves `73 ms` and `111 ms` one space apart, and a step near
     # a power of ten on a loaded runner turned this comparison red. The unit
     # moves too (`_fmt.human_duration`: ms, then seconds, then minutes). So the
-    # field - the spaces before it, the number and the unit - is one token.
-    text = re.sub(r" *\b(?:\d+ m \d\d s|\d+\.\d s|\d+ ms)\b", " <duration>",
-                  text)
+    # field - the spaces before it, the number and the unit - is one token,
+    # whose width is the column's.
+    # The placeholder is right-justified to the width the field matched, so a
+    # column that grew or shrank between two runs still reads as different.
+    text = re.sub(r" *\b(?:\d+ m \d\d s|\d+\.\d s|\d+ ms)\b",
+                  lambda m: "<duration>".rjust(len(m.group(0))), text)
     return re.sub(r"\d+", "N", text)
 
 
@@ -9709,6 +9751,22 @@ def _phase_gate_only_cases(check):
           and "leftToPhaseGate" not in said["None"][3]
           and "phase gate" not in said["None"][2].replace(
               "the phase's gate", ""))
+
+    # THE MASK KEEPS THE COLUMN'S WIDTH. A duration that moved inside its
+    # column is not a difference between two runs; a column that grew is.
+    def _step_line(took, width=10):
+        return "  %-12s exit %-3d %*s  %s" % ("sweep", 0, width, took,
+                                              "1 check(s) ran")
+    same_a = _pgo_masked("/x", _step_line("73 ms"))
+    same_b = _pgo_masked("/x", _step_line("111 ms"))
+    same_c = _pgo_masked("/x", _step_line("1.5 s"))
+    wider = _pgo_masked("/x", _step_line("73 ms", width=12))
+    check("pgo9 ALLOW, AND ITS TWIN: a duration of another number or another "
+          "unit in a column of the same width masks to the same text, and the "
+          "same duration in a column two wider does not: %r"
+          % ((same_a, same_b, same_c, wider),),
+          "<duration>" in same_a and same_a == same_b == same_c
+          and wider != same_a)
 
     # THE OTHER ARM: a step the affected selection's widening proposes is a
     # command too, so one the setting names is left to the phase gate as well,
@@ -17963,6 +18021,41 @@ def _named_reuse_cases(check):
           "one a reader computes off the shard: %r" % (printed,),
           printed == [_ev_io.record_digest(
               _lr_subject(body, "P1.1").get("lastRun"))])
+    _bad_reuse_shape_cases(check)
+
+
+def _bad_reuse_shape_cases(check):
+    """(nqr5) A `--reuse-only` value of the wrong shape is said where the run's
+    other notes go: stderr under `--json`, so stdout stays one JSON object, and
+    stdout without it."""
+    root, mp, _shard = _lr_repo()
+    try:
+        said = {}
+        for tag, extra in (("json", ["--json"]), ("plain", [])):
+            lines, err = [], _io.StringIO()
+            with _ctx.redirect_stderr(err):
+                code = M.main([mp, "P1", "--project-dir", root,
+                               "--reuse-only", "not-a-shape"] + extra,
+                              out=lines.append)
+            said[tag] = (code, "\n".join(lines), err.getvalue())
+        try:
+            parsed = json.loads(said["json"][1])
+        except ValueError:
+            parsed = None
+        check("nqr5 --reuse-only OF THE WRONG SHAPE UNDER --json: stdout is "
+              "one JSON object and the shape's complaint, naming the value, is "
+              "on stderr: %r" % ((said["json"][0], said["json"][1][:200],
+                                  said["json"][2][:200]),),
+              isinstance(parsed, dict)
+              and "RUNID:DIGEST" in said["json"][2]
+              and "not-a-shape" in said["json"][2])
+        check("nqr6 ...and without --json it stays on stdout, as it was: %r"
+              % ((said["plain"][1][:200], said["plain"][2][:200]),),
+              "RUNID:DIGEST" in said["plain"][1]
+              and "not-a-shape" in said["plain"][1]
+              and "RUNID:DIGEST" not in said["plain"][2])
+    finally:
+        _harness.remove_tree(root)
 
 
 def _record_repeat_gate_cases(check):

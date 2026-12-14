@@ -5772,6 +5772,8 @@ the evidence boundary and a full run's record and measured run (`RECORDER_META`,
 after a plan's first recorded run, or after any full run, could never repeat; `ru51` drives that
 pair, and `rcp2` checks the tuple against the meta a task, a phase and a full run really move. A row recorded
 before the meta joined the key keys differently once: one measurement, never a stale repeat.
+Under `--tree` the meta is still the project's plan's, not the member tree's copy: the declared
+gate half of the key is read from the same plan, so the two halves speak for one document.
 
 **It is the entry that is measured, not the whole gate.** `repeat_plan` splits the gate: the
 entries `grades_left_out` names run, and every other entry is repeated from the newest row that
@@ -5782,7 +5784,8 @@ order: each copied step carries `reusedFrom` (`STEP_REUSED_KEY`) and no `duratio
 `verdictSource` is `part-reused` (`PART_REUSED`) and its `reusedFrom` names the source run, and the
 verdict is the worse of the two — a repeated step that failed makes the run `failed`, so a red is
 repeated as red. The tree reading, `durationMs`, the counts and the mutes are the measured steps'
-alone; coverage and owed followers join the source's. The run prints `part_reuse_line` — no
+alone - and so is the word when nothing failed, so a measured half that ran no check reads
+`no-checks` where the same tree measured whole would read `passed` (`pr0`); coverage and owed followers join the source's. The run prints `part_reuse_line` — no
 `GATE` word in it — then the step table, where a copied step reads `(repeated)`. With no step
 left to repeat, with no source row, or under `--no-reuse`, every entry is measured; a gate naming
 no left-out path repeats whole exactly as before.

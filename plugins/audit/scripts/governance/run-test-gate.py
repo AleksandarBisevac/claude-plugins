@@ -4107,7 +4107,12 @@ def _grading_steps(commands, build):
 
 def meta_part(manifest):
     """The plan's meta as the key holds it: every key but the ones a recorded
-    run writes itself (`RECORDER_META`), under a label of its own."""
+    run writes itself (`RECORDER_META`), under a label of its own.
+
+    It is read from the manifest it is handed, which `main` loads from the
+    PROJECT's plan (`--manifest`). Under `--tree` that is still the project's
+    copy, not the member tree's: the gate commands the key declares are the
+    project's as well, so both halves of the key speak for one plan."""
     meta = manifest.get("meta") if isinstance(manifest, dict) else None
     if not isinstance(meta, dict):
         meta = {}
@@ -4411,6 +4416,15 @@ def part_reused_result(measured, source, repeated, commands):
     readings join the source's: the coverage, since the runner-named paths of
     the repeated steps are as much this gate's answer as the measured ones'
     (None when either half has none), and the followers its steps owed.
+
+    THE WORD AND THE COUNTS ARE THE MEASURED HALF'S ALONE, SO A RUN CAN READ
+    LESS THAN THE SAME TREE MEASURED WHOLE: when the steps measured here ran no
+    check, `measured["status"]` is `no-checks` and stays so, even though the
+    repeated step passed and ran checks when it was measured - the whole gate
+    run in one go would read `passed`. The repeated step's own count is not
+    added in (`countsBasis` says so), because it ran nothing in this run; the
+    consequence is a part-repeated run that is more cautious than a whole one,
+    never one that is greener.
     """
     res = dict(measured)
     by_name = dict((s.get("name"), s) for s in source.get("steps") or []
@@ -8973,7 +8987,10 @@ def _answer(args, out):
     started = time.monotonic()
     named, bad_names = _ev.parse_reuse_only(args.reuse_only)
     if bad_names:
-        out("[run-test-gate] --reuse-only takes RUNID:DIGEST, the run id and "
+        # Where `_say_refused` prints: stderr under `--json`, whose stdout is
+        # the one JSON object.
+        (_say_on_stderr if args.as_json else out)(
+            "[run-test-gate] --reuse-only takes RUNID:DIGEST, the run id and "
             "the `record` digest a recorded run printed; not that shape, so "
             "named nothing: %s" % (", ".join(bad_names),))
     # `(source row, repeated names, commands to measure)` when only some of the
