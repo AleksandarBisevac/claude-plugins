@@ -13,14 +13,17 @@
 // control) whose next awaited statement is a fixed wait - waitForTimeout, a
 // setTimeout promise, or sleepPollWindow - is a finding, named by file and line,
 // unless a row of CONFIRM_WAIT_ALLOWED in tools/ui-checks/confirm-write.mjs excuses
-// it with a reason. A confirm that sends no request (a Discard) has no answer to
+// it with a reason. A click whose next awaited statement is a read - anything that
+// is neither a fixed wait nor a wait on the answer (ANSWER_WAITS) - races the write
+// the same way and is a finding too, named as a read. A confirm that sends no request (a Discard) has no answer to
 // wait for, and those are the rows. A row that excuses no site, or a different
 // number of sites than it says, is a finding too.
 //
 // WHAT THIS CANNOT SEE: a confirm button reached through an alias
 // (`const go = page.locator(...)` clicked later); a click inside a callback passed
 // to a call (the scan splits statements only outside brackets); and a wait that is
-// not one of the primitives named in FIXED_WAITS.
+// not one of the primitives named in FIXED_WAITS or ANSWER_WAITS (an answer wait
+// spelled another way reads as a read, so it is reported rather than missed).
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,6 +35,10 @@ const ENTRY = 'capture-screenshots.mjs';
 const HELPER_FILE = 'ui-checks/confirm-write.mjs';
 const HELPER = 'confirmWrite';
 const FIXED_WAITS = ['waitForTimeout', 'setTimeout', 'sleepPollWindow'];
+// The awaits that wait on the write's own answer or on the confirm dialog, which
+// are what a confirm click should be followed by.
+const ANSWER_WAITS = ['waitForResponse', 'waitForRequest', 'waitForEvent', 'waitForFunction',
+  'awaitSaveCard', 'awaitConfirmDialog'];
 
 /**
  * Two copies of `src` with offsets and newlines kept: `code` with comments blanked,
@@ -135,6 +142,7 @@ const isConfirmClick = (s) => s.text.includes('data-cfgo') && /\bclick\s*\(/.tes
 const isFixedWait = (s) => /^await\b/.test(s.text)
   && new RegExp('\\b(?:' + FIXED_WAITS.join('|') + ')\\s*\\(').test(s.text);
 const isDialogWait = (s) => /\bawaitConfirmDialog\s*\(/.test(s.text);
+const isAnswerWait = (s) => new RegExp('\\b(?:' + ANSWER_WAITS.join('|') + ')\\s*\\(').test(s.text);
 
 /** [start, end) of each body of a function declared `function <name>(`. */
 function bodiesOf({ bare }, name) {
@@ -154,9 +162,10 @@ function bodiesOf({ bare }, name) {
 }
 
 /**
- * Every confirm click in `src` followed by a fixed wait before the next read:
- * {file, line, waitLine, text}, `text` the code from the action that opened the
- * dialog through the wait - what an allow row's `find` is matched against.
+ * Every confirm click in `src` whose next awaited statement is a fixed wait or a
+ * read rather than a wait on the answer: {file, line, nextLine, kind, text}, `kind`
+ * 'fixed wait' or 'read', `text` the code from the action that opened the dialog
+ * through that statement - what an allow row's `find` is matched against.
  */
 function confirmWaitSites(file, src) {
   const stripped = strip(src);
@@ -166,15 +175,15 @@ function confirmWaitSites(file, src) {
   const sites = [];
   list.forEach((s, i) => {
     if (!isConfirmClick(s) || skip.some(([a, b]) => s.start >= a && s.start < b)) return;
-    let wait = null;
+    let next = null;
     for (let k = i + 1; k < list.length; k += 1) {
       const t = list[k];
       if (t.text === '' && t.term === ';') continue;
       if (t.term === ';' && !/\bawait\b/.test(t.text)) continue;
-      if (t.term === ';' && isFixedWait(t)) wait = t;
+      if (t.term === ';' && !isAnswerWait(t)) next = t;
       break;
     }
-    if (!wait) return;
+    if (!next) return;
     let opener = s;
     for (let k = i - 1; k >= 0; k -= 1) {
       const t = list[k];
@@ -184,14 +193,15 @@ function confirmWaitSites(file, src) {
       break;
     }
     sites.push({
-      file, line: lineOf(s.start), waitLine: lineOf(wait.start),
-      text: stripped.code.slice(opener.start, wait.end),
+      file, line: lineOf(s.start), nextLine: lineOf(next.start),
+      kind: isFixedWait(next) ? 'fixed wait' : 'read',
+      text: stripped.code.slice(opener.start, next.end),
     });
   });
   return sites;
 }
 
-const siteName = (s) => s.file + ':' + s.line + ' (fixed wait at line ' + s.waitLine + ')';
+const siteName = (s) => s.file + ':' + s.line + ' (' + s.kind + ' at line ' + s.nextLine + ')';
 
 /**
  * What is wrong with the gate's sources as places that read a confirmed write:
@@ -349,5 +359,28 @@ it('cw5 one helper, in one module, imported by both the tool and the stage check
     expect(imp.test(code), file + ' does not import ' + HELPER + ' from ' + spec).toBe(true);
     expect((code.match(new RegExp('\\b' + HELPER + '\\s*\\(', 'g')) || []).length,
       file + ' calls ' + HELPER + ' at fewer than two sites').toBeGreaterThanOrEqual(2);
+  }
+});
+
+it('cw6 a confirm click whose next awaited statement is a read is a site; behind a response or confirm-dialog wait it is not', () => {
+  const click = "  await page.locator('dialog.confirm [data-cfgo]').click();";
+  const run = (...body) => confirmFindings(new Map([[ENTRY, [
+    'async function a(page) {', click, ...body, '}'].join('\n')]]), []);
+  // Straight into a read: one site, named as a read, at the click's line.
+  const direct = run("  const n = await page.evaluate(() => editRows('comp').length);",
+    '  return n;');
+  expect(direct.unlisted).toEqual([ENTRY + ':2 (read at line 3)']);
+  expect(direct.sites).toHaveLength(1);
+  expect(direct.sites[0].kind).toBe('read');
+  // A statement with no await between the two does not hide the read.
+  expect(run("  const x = 'y';", '  await expect(page.locator(\'#t\')).toHaveText(x);').unlisted)
+    .toEqual([ENTRY + ':2 (read at line 4)']);
+  // The other direction: a wait on the answer, or on the confirm dialog, comes first.
+  for (const wait of [
+    "  await page.waitForResponse((r) => r.url().endsWith('/api/config'));",
+    "  const card = await awaitSaveCard(page, 'guards', 'ok', saved, 8000);",
+    '  await awaitConfirmDialog(page);',
+  ]) {
+    expect(run(wait, '  const n = await page.evaluate(() => 1);').sites, wait).toEqual([]);
   }
 });

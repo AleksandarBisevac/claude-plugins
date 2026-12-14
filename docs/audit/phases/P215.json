@@ -56,9 +56,23 @@
         "file": "tools/check-rendered-artifacts.py:502-504",
         "issue": "The new address check on the GENERATED_ARTIFACTS row has no case that makes it fail. ra34, ra35 and ra36 drive foreign_pages() only. ra5b runs drifted(generated=(g0, g0)), which passes clean, so deleting the added `foreign_address_detail(committed, project)` lines would leave every case green. This is the half of clause (1) that says to cover the generated artifact against its fixture.",
         "resolution": "Add a case that proves the generated-row branch can fail, for example by extracting the generated-row check into a helper that takes the fixture dir and page, and handing it a page carrying a foreign address. Then break the branch once and confirm that case goes red."
+      },
+      {
+        "id": "P215-R5",
+        "severity": "low",
+        "file": "tools/ui-checks/confirm-write.mjs:11-14",
+        "issue": "The dependant's header comment still says the unit test fails 'a confirm click followed by a fixed wait before the next read'. The scan now also fails a click followed directly by a read, so the comment under-describes the policed shape. The executor said the dependant was 'still correct' and left it unedited; its behaviour is, but this comment is not.",
+        "resolution": "Reword the header to say the test fails a confirm click whose next awaited statement is a fixed wait or a read, and not a wait on the answer."
+      },
+      {
+        "id": "P215-R6",
+        "severity": "low",
+        "file": "tools/ui-tests/confirm-write.test.mjs:19-22",
+        "issue": "The header comment was reflowed unevenly. The line starting '// it with a reason. A click whose ... ' is joined onto the old wrapping, and the line ending 'has no answer to' is far longer than its neighbours. This is cosmetic only.",
+        "resolution": "Rewrap the paragraph to the file's usual column width."
       }
     ],
-    "outcome": "[findings: 4 - 1 high, 0 med, 3 low; 1 with a recorded fix commit]"
+    "outcome": "[findings: 6 - 1 high, 0 med, 5 low; 1 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -1462,7 +1476,7 @@
     {
       "id": "P215.5",
       "title": "A suite's tally counts skipped cases apart, and a run narrowed to one block still reports a case id another block holds",
-      "status": "in_progress",
+      "status": "done",
       "description": "Two defects in the shared suite harness. (1) `skip()` in tests/_harness.py records a pass labelled as skipped, and neither the N/M line nor tools/sweep-selftests.py's summary counts skips apart, so a suite that skipped half its cases reads as fully green. Print a skipped count beside the N/M line (the N/M line itself unchanged, since the sweep and the runner parse it) and have the sweep's summary total it. (2) A run narrowed with --stage skips the static cross-block duplicate-id scan (`cross_block_ids`), so a writer's own-suite command, which runs only the blocks it touched, never hears that a new case id collides with one in another block; the collision then surfaces only in the full task gate. Run that scan over the whole suite source in a narrowed run too - it is static and reads no block.",
       "files": [
         "tests/_harness.py",
@@ -1498,14 +1512,18 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "f125ae07e324",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, tests/_harness.py, tools/sweep-selftests.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P215.5 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-14T08:20:30Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-14T08:47:38Z",
+      "verifiedBy": [
+        "tools/sweep-selftests.py: a fixture suite with one skipped case prints a skipped count of 1 beside an unchanged N/M line, and the sweep summary names one skip (red before: no count)",
+        "tools/sweep-selftests.py: a two-block fixture suite whose block b reuses an id block a holds, run with --stage b, reports the duplicate id across blocks (red before: green)",
+        "tools/sweep-selftests.py: allow case - a --stage run of a suite with unique ids prints no duplicate report"
+      ],
       "notes": [
         {
           "at": "2026-12-14T07:12:25Z",
@@ -1575,17 +1593,35 @@
             "ms": 31544,
             "basis": "durationMs in run 2026-12-14T08:45:33Z.015f97's record (run-test-gate --record)",
             "runId": "2026-12-14T08:45:33Z.015f97"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 56.92 s, task 57.70 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 68786,
+            "startedAt": "2026-12-14T08:31:02Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-14T08:44:45Z.863dd9",
+            "kind": "wait",
+            "ms": 11000,
+            "startedAt": "2026-12-14T08:32:14Z"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline not run (reused, key 12bbfbac2f756a60, recorded at 2026-12-14T08:32:10Z), task not run (reused, key 4d46c3120a2a50d6, recorded at 2026-12-14T08:32:10Z), fix 63.34 s (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 76105,
+            "startedAt": "2026-12-14T08:45:57Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit f125ae07e324",
+            "kind": "commit",
+            "ms": 3664,
+            "startedAt": "2026-12-14T08:47:31Z"
           }
         ],
         "firstStartedAt": "2026-12-14T08:20:30Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-14T08:20:30Z",
-        "dirtyPaths": 2,
-        "record": "6b21b1c569f351b0363d72d5d6390e03"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -2423,6 +2459,61 @@
           ],
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "f125ae07e324",
+        "at": "2026-12-14T08:47:38Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-14T08:47:12Z",
+        "basis": "`python3 tools/sweep-selftests.py tools/sweep-selftests.py` in a throwaway tree at HEAD exited 1 with 2 of 190 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code, the task's run with its inline suite tools/sweep-selftests.py laid over as HEAD's copy plus its 1 test hunk(s), 4 other hunk(s) held at HEAD), each passing with the working tree's implementation - sk1 (house FAIL), sk2 (house FAIL): SELFTEST FAILED: 188/190 cases passed; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tools/sweep-selftests.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: no time held back, .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; task leg keyed on the declared tests' code without comments (sha256:d4744599aabb45fb5aa77d480096783a2922f1e3a8293059b6985717961b9e79; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; the fix leg was made here because the task gate could not stand for it: run 2026-12-14T08:45:33Z.015f97's step `python3 tools/sweep-selftests.py tools/sweep-selftests.py` repeated another run's measurement rather than ran",
+        "head": "549d0fcbdba6135b589fe363c7b188caf1db0fa9",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md:8396-8410",
+              "sha256": null
+            },
+            {
+              "path": "plugins/audit/scripts/governance/stamp-verification.py:4176-4180",
+              "sha256": null
+            },
+            {
+              "path": "tools/prove-gates.py:950-956",
+              "sha256": null
+            }
+          ],
+          "sha256": "sha256:7d695de838fae5f6045767dd9a8609b6ef0b29306176d35e3cc24e11b162fccb"
+        },
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/_harness.py",
+              "sha256": "sha256:71dd98b6743d85c4c582d5decb9d8f07ff4e21302911a2d5f1b926b82397e729"
+            },
+            {
+              "path": "tests/test__affected_tests.py:25-29",
+              "sha256": null
+            },
+            {
+              "path": "tests/test__runner_collects.py:325-330",
+              "sha256": null
+            },
+            {
+              "path": "tests/test_stamp_verification.py:10790-10840",
+              "sha256": null
+            },
+            {
+              "path": "tools/sweep-selftests.py",
+              "sha256": "sha256:cf7d1acdb4fa85a522423043706d9f2ce9d5b64ee3a1feaa10bc2397a927ad5d"
+            }
+          ],
+          "sha256": "sha256:06c560f08bc6ca170c30e47ef3f84639c6eea9aede890b580157a94d348c85ef"
         }
       }
     },
@@ -5816,6 +5907,39 @@
             "ms": 21584,
             "basis": "durationMs in run 2026-12-14T08:32:50Z.66342e's record (run-test-gate --record)",
             "runId": "2026-12-14T08:32:50Z.66342e"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-14T08:48:03Z",
+            "ms": 9567,
+            "basis": "selectionMs in run 2026-12-14T08:48:36Z.1b933d's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-14T08:48:36Z.1b933d"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-14T08:48:13Z",
+            "ms": 22512,
+            "basis": "durationMs in run 2026-12-14T08:48:36Z.1b933d's record (run-test-gate --record)",
+            "runId": "2026-12-14T08:48:36Z.1b933d"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-14T08:32:50Z.66342e",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-14T08:32:24Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P215.36-8u5.20261214T082114Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-14T08:49:07Z"
+          },
+          {
+            "basis": "durationMs in session record P215.36-8u5.20261214T082114Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 20823,
+            "round": 1,
+            "startedAt": "2026-12-14T08:49:08Z"
           }
         ],
         "firstStartedAt": "2026-12-14T08:21:14Z"
@@ -5835,6 +5959,26 @@
         {
           "at": "2026-12-14T08:32:18Z",
           "text": "writer session 58b4b087-027e-4f52-a3e4-bbcda3dc61e1 round 0: total_cost_usd=0.30988299999999996 (from its own result; stream P215.36-8u5.writer.20261214T082132Z.85599.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-14T08:48:02Z",
+          "text": "drive mark: measured for the start of 2026-12-14T08:21:14Z: \"2026-12-14T08:32:50Z.66342e:sha256-09e59a73aa2d4deafcb1aa8a48697177\""
+        },
+        {
+          "at": "2026-12-14T08:48:39Z",
+          "text": "drive mark: measured for the start of 2026-12-14T08:21:14Z: \"2026-12-14T08:48:36Z.1b933d:sha256-3d323a8c40cd3237e901006d5fcb1046\""
+        },
+        {
+          "at": "2026-12-14T08:49:05Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-14T08:21:14Z over round {\"at\":\"2026-12-14T08:48:55Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-14T08:49:39Z",
+          "text": "reviewer session 21e9155e-4bac-4dfc-846b-9c6abea23228 round 0: total_cost_usd=0.1776761 (from its own result; stream P215.36-8u5.reviewer.20261214T084908Z.73221.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-14T08:49:50Z",
+          "text": "drive mark: integrated for the start of 2026-12-14T08:21:14Z: {\"followers\":[],\"head\":\"f125ae07e324a9b6bbeb1eab51efef8dd8bee180\",\"over\":\"2026-12-14T08:48:36Z.1b933d\",\"paths\":[\"tools/ui-tests/confirm-write.test.mjs\"],\"regate\":false}"
         }
       ],
       "sessions": [
@@ -5851,12 +5995,26 @@
           "head": "549d0fcbdba6135b589fe363c7b188caf1db0fa9",
           "startedAt": "2026-12-14T08:21:32Z",
           "ms": 63456
+        },
+        {
+          "role": "reviewer",
+          "start": "20261214T082114Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "21e9155e-4bac-4dfc-846b-9c6abea23228",
+          "record": ".claude/state/sessions/drive/P215.36-8u5.20261214T082114Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.1776761,
+          "stream": ".claude/state/sessions/P215.36-8u5.reviewer.20261214T084908Z.73221.jsonl",
+          "head": "f125ae07e324a9b6bbeb1eab51efef8dd8bee180",
+          "startedAt": "2026-12-14T08:49:08Z",
+          "ms": 20823
         }
       ],
       "lastRun": {
-        "runId": "2026-12-14T08:32:50Z.66342e",
+        "runId": "2026-12-14T08:48:36Z.1b933d",
         "status": "passed",
-        "durationMs": 21584,
+        "durationMs": 22512,
         "failed": [],
         "observations": {
           "ranTotal": 6,
@@ -5869,7 +6027,7 @@
           "coverageBasis": "the runner named 2 path(s); the work under test declares 1 file(s); 1 of them are test paths, matched to the files they are named after; among them: <outside-repo>, tools/ui-tests/confirm-write.test.mjs; every declared file was named by the run"
         },
         "banners": [],
-        "recorderHeld": true,
+        "recorderHeld": false,
         "gateReach": {
           "gaps": []
         },
@@ -5893,22 +6051,21 @@
           "tools/prove-gates.py",
           "tools/sweep-selftests.py"
         ],
-        "reuseKey": "1:sha256:84a44e7fc7e6647b83f9c74bc37c4e72e82639ddd677838c72f40f17122577a9",
+        "reuseKey": "1:sha256:96c7ae01d2a9b96235d2adcbe0f8761e833627410381f42399f805baceaeeb3b",
         "attempt": 1,
         "via": "cli",
         "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
-        "startedAt": "2026-12-14T08:32:28Z",
-        "launch": "2026-12-14T08:32:24Z-c85ce8b6",
-        "selectionMs": 2603,
-        "at": "2026-12-14T08:32:50Z",
+        "startedAt": "2026-12-14T08:48:13Z",
+        "selectionMs": 9567,
+        "at": "2026-12-14T08:48:36Z",
         "testedState": {
-          "head": "549d0fcbd",
+          "head": "f125ae07e",
           "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
           "scopeDigest": "sha256:1bf8cdcacff07e89cb7cb80d336cae1b5059821bc4cd0f7d8128779d4c3d174e",
           "scopeBasis": "1 declared file(s); 1 read, 0 missing",
           "scopeListDigest": "sha256:b84f2e0d20b3092d5090f385fb8f03f2110292c522c9c5d37055f0d2c887657f",
-          "dirtyDigest": "sha256:acce99c1b6390f8ccb5e020981ce3b849e7ec9fcf495e1e29b947f0e0a130068",
-          "dirtyBasis": "git described the tree before the run; 3 dirty path(s)",
+          "dirtyDigest": "sha256:683ac99d075a26abddbf7b6fe5b9b13de27178d2f476c8b42da455d009b9e278",
+          "dirtyBasis": "git described the tree before the run; 1 dirty path(s)",
           "treeKey": "21d063024b3a"
         },
         "steps": [
@@ -5917,7 +6074,7 @@
             "exit": 0,
             "ran": null,
             "measured": "not-knowable",
-            "durationMs": 19765,
+            "durationMs": 20672,
             "suiteReader": "none",
             "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
           },
@@ -5926,17 +6083,102 @@
             "exit": 0,
             "ran": 6,
             "measured": "checks",
-            "durationMs": 1769,
+            "durationMs": 1783,
             "suiteReader": "vitest",
             "command": "npx vitest run tools/ui-tests/confirm-write.test.mjs"
           }
         ],
-        "machine": "this run had the machine to itself"
+        "machine": "this run had the machine to itself",
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-14T08:32:50Z.66342e",
+            "launch": "2026-12-14T08:32:24Z-c85ce8b6",
+            "status": "passed",
+            "at": "2026-12-14T08:32:50Z"
+          }
+        ]
       },
       "testEvidence": {
-        "runId": "2026-12-14T08:32:50Z.66342e",
+        "runId": "2026-12-14T08:48:36Z.1b933d",
         "status": "passed",
-        "at": "2026-12-14T08:32:50Z"
+        "at": "2026-12-14T08:48:36Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-14T08:21:14Z",
+        "round": 1,
+        "at": "2026-12-14T08:48:55Z",
+        "scopeDigest": "sha256:1bf8cdcacff07e89cb7cb80d336cae1b5059821bc4cd0f7d8128779d4c3d174e",
+        "scope": [
+          "tools/ui-tests/confirm-write.test.mjs"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches tools/ui-tests/confirm-write.test.mjs; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P215.36-8u5 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tools/ui-tests/confirm-write.test.mjs: a click whose next awaited statement is a read yields one site; a click, then a response or confirm-dialog wait, then a read yields none"
+          ],
+          "redFirst": {
+            "at": "2026-12-14T08:48:43Z",
+            "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+            "head": "f125ae07e324a9b6bbeb1eab51efef8dd8bee180",
+            "status": "not-attempted"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:2f49bc0c9ab3740c932356342d58f6d8b64f9e755d4a2655fed315d8deb06ea7\",\"dirtyDigest\":\"sha256:683ac99d075a26abddbf7b6fe5b9b13de27178d2f476c8b42da455d009b9e278\",\"dirtyPaths\":{\"tools/ui-tests/confirm-write.test.mjs\":\"334c50fdf0bfe9eb\"},\"head\":\"f125ae07e\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"tools/ui-tests/confirm-write.test.mjs\"],\"scopeDigest\":\"sha256:1bf8cdcacff07e89cb7cb80d336cae1b5059821bc4cd0f7d8128779d4c3d174e\",\"v\":2}",
+          "writerClaim": "The scan in `tools/ui-tests/confirm-write.test.mjs` now reports a confirm click whose next awaited statement is a read, as well as one followed by a fixed wait. `npx vitest run tools/ui-tests/confirm-write.test.mjs` passes (6 tests), and the pre-gate lints (`--register-citations`, `--prose-numbers`) both report zero findings. I left the changes uncommitted.\n\n**What changed**\n- The scan used to stop at the first awaited statement and keep it only if it was a fixed wait. Now any awaited statement that is not a wait on the answer is a site. A new `ANSWER_WAITS` list names the answer waits: `waitForResponse`, `waitForRequest`, `waitForEvent`, `waitForFunction`, `awaitSaveCard` and `awaitConfirmDialog`.\n- Each site carries a `kind`, either `fixed wait` or `read`, so a read is named `file:line (read at line N)`. The existing fixed-wait messages are unchanged.\n- I added `awaitSaveCard`, `waitForRequest`, `waitForEvent` and `waitForFunction` to the list beyond the response and dialog waits you named. The real settings save in `tools/capture-screenshots.mjs` follows its confirm click with `awaitSaveCard`, and without it that site would be reported.\n- The scan's header comment now says reads are findings and that an answer wait spelled another way reads as a read, so it is reported rather than missed.\n- New case `cw6` locks the two behaviours. A click followed directly by a read, with or without a non-awaited statement between, yields one site, named as a read. A click, then a response, `awaitSaveCard` or dialog wait, then a read yields none.\n- Restoring the old behaviour (reporting only fixed waits) turns `cw6` red and leaves `cw1`–`cw5` green, so the case does catch the change. I then restored the file.\n\n**Dependant: `tools/ui-checks/confirm-write.mjs`.** Still correct. I did not edit it. Its `CONFIRM_WAIT_ALLOWED` rows all excuse Discard confirms followed by a fixed wait, and those are still reported as fixed-wait sites and still matched. `cw1` is green over the real gate sources, so no real click is followed directly by a read, and no new row was needed.\n\n```json\n{\"1\": {\"delivered\": true, \"file\": \"tools/ui-tests/confirm-write.test.mjs\", \"line\": 356}}\n```",
+          "diffPaths": [
+            "tools/ui-tests/confirm-write.test.mjs"
+          ],
+          "reproofs": [],
+          "testsAddGaps": [
+            "tools/ui-tests/confirm-write.test.mjs: a click whose next awaited statement is a read yields one site; a click, then a response or confirm-dialog wait, then a read yields none - no case id bound (`casesAdded[0]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-14T08:21:14Z",
+        "at": "2026-12-14T08:49:42Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "tools/ui-checks/confirm-write.mjs:11-14",
+              "issue": "The dependant's header comment still says the unit test fails 'a confirm click followed by a fixed wait before the next read'. The scan now also fails a click followed directly by a read, so the comment under-describes the policed shape. The executor said the dependant was 'still correct' and left it unedited; its behaviour is, but this comment is not.",
+              "resolution": "Reword the header to say the test fails a confirm click whose next awaited statement is a fixed wait or a read, and not a wait on the answer."
+            },
+            {
+              "id": 2,
+              "severity": "low",
+              "file": "tools/ui-tests/confirm-write.test.mjs:19-22",
+              "issue": "The header comment was reflowed unevenly. The line starting '// it with a reason. A click whose ... ' is joined onto the old wrapping, and the line ending 'has no answer to' is far longer than its neighbours. This is cosmetic only.",
+              "resolution": "Rewrap the paragraph to the file's usual column width."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "The task's clause says: 'a click whose next awaited statement is a read (no response or dialog wait between) is not reported ... Report it as a site too.' The diff in confirmWaitSites (test.mjs) replaces `if (isFixedWait(t)) wait = t` with `if (!isAnswerWait(t)) next = t`, so any awaited statement that is not an answer wait becomes a site, with kind 'fixed wait' or 'read'. The existing fixed-wait naming is kept in siteName. The executor widened ANSWER_WAITS beyond the response and dialog waits the task named, adding waitForRequest, waitForEvent, waitForFunction and awaitSaveCard. The real settings save in capture-screenshots.mjs follows its confirm click with awaitSaveCard, so without that entry the scan would report a false site. The widening is judged necessary, and it narrows the scope of what is reported only for waits on the answer. The CONFIRM_WAIT_ALLOWED rows in the dependant tools/ui-checks/confirm-write.mjs are all Discard rows followed by fixed waits. They are still classified 'fixed wait' and still matched, and the dependant file is unchanged. The claim that cw1 stays green over the real sources holds: I ran `npx vitest run tools/ui-tests/confirm-write.test.mjs` and it exited 0 with 6 tests passed. cw6 does cover both directions: a click straight into a read, and a click behind a non-await statement, are each one site, while a response, awaitSaveCard or confirm-dialog wait before a read gives none. The executor's outcome text is generic but not wrong. Its writerClaim describes the diff accurately. The only gap is the stale comment in the dependant (finding 1).",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "Filed basis: 'tests.mode regression: only a tdd task owes a red-first proof'. The task text itself says the cases lock the corrected behaviour rather than prove a red at HEAD. The writer's claim that restoring the old behaviour turns cw6 red is its own note, not a stamped red-first.",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "The gate is `npx vitest run tools/ui-tests/confirm-write.test.mjs`, which selects cw1 to cw6 in that one file. cw1 runs the scan over the real gate sources and expects no findings, which is a live assertion. cw2 to cw5 exercise the scan's behaviour and the helper's use, and none of them is a swallowing try or an empty filter. Nothing flagged."
+          },
+          "verdict": "findings",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-14T08:21:14Z",
+            "round": 1,
+            "tag": "2026-12-14T08:21:14Z round 1 sha256:cc6d5c5538ec69bf0940ce183893d52cd9888c2f8023e0872af9de22e9d82008",
+            "returnDigest": "sha256:669025deaa80da75eb27f515057a7874ae35a0767874da109c99b9f01cfd5a30"
+          }
+        }
       }
     },
     {
@@ -6411,6 +6653,9 @@
         "docs/audit/phases/P214.json",
         "docs/audit/journal",
         "docs/audit/evidence/returns"
+      ],
+      "retired": [
+        "P215.5"
       ]
     }
   },
@@ -6422,11 +6667,11 @@
   },
   "startedAt": "2026-12-14T04:39:12Z",
   "ci": {
-    "runId": "49223190639",
-    "sha": "5ab8227b7d392e787d7e90d31109da71e1e26873",
-    "at": "2026-12-14T07:48:44Z",
+    "runId": "49238422882",
+    "sha": "5f0fbec9398aa4e23a445465ff6d436349348400",
+    "at": "2026-12-14T08:47:41Z",
     "conclusion": "success",
-    "supersedes": "49214971766",
+    "supersedes": "49223190639",
     "history": [
       {
         "runId": "49214971766",
@@ -6447,6 +6692,12 @@
         "sha": "5ab8227b7d392e787d7e90d31109da71e1e26873",
         "conclusion": "success",
         "at": "2026-12-14T07:48:44Z"
+      },
+      {
+        "runId": "49238422882",
+        "sha": "5f0fbec9398aa4e23a445465ff6d436349348400",
+        "conclusion": "success",
+        "at": "2026-12-14T08:47:41Z"
       }
     ],
     "red": {
