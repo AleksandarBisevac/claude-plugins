@@ -885,6 +885,41 @@ def _dogfood_cases(check):
           unscoped and live and not without and graph["scanners"]
           and set(graph["scanners"]) <= swept)
 
+    # THE SCREENSHOTS' OWN SURFACES. Asked of an EMPTY graph so that only the rule can
+    # put the suite in the answer: over the real graph the assemblers reach
+    # test__refs.py through `_surface_digest`, which would hide a rule that had stopped
+    # firing. The `ui/` parts have no import edge at all, so for those the real
+    # listing is asked as well - that is the one a task's gate reads.
+    captured = ["plugins/audit/scripts/ui/panel/core.js",
+                "plugins/audit/scripts/ui/report-css/README.md",
+                "plugins/audit/scripts/ui/report/areas.js",
+                "plugins/audit/scripts/ui/shared/clipboard.js",
+                "plugins/audit/scripts/panel/_panel_page.py",
+                "plugins/audit/scripts/report/_report_ui.py",
+                "plugins/audit/scripts/_ui_theme.py"]
+    docs_only = [c for c in captured if c.endswith(".md")]
+    pictured = [c for c in captured if c not in docs_only]
+    named = dict((c, selector.select([c], no_edges)) for c in captured)
+    selected = dict((c, "test__refs.py" in named[c][0]) for c in captured)
+    reason_ok = dict(
+        (c, any("source digest" in r and "screenshots" in r
+                and "node tools/capture-screenshots.mjs" in r for r in named[c][2]))
+        for c in captured)
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        shots_exit = selector.main(["--list-related", pictured[0]])
+    shots_listed = [ln.strip() for ln in out.getvalue().splitlines() if ln.strip()]
+    check("af56 A CHANGE TO A SURFACE THE SCREENSHOTS CAPTURE SELECTS tests/test__refs.py: "
+          "over an empty graph each of %r selects it with a reason naming the source "
+          "digest and `node tools/capture-screenshots.mjs`; a documentation file under "
+          "ui/ is no part of a page and does not (%r); the real listing for %s carries "
+          "tests/test__refs.py (%r). Selected %r; reason found %r"
+          % (pictured, docs_only, pictured[0], shots_listed, selected, reason_ok),
+          shots_exit == 0 and pictured
+          and all(selected[c] and reason_ok[c] for c in pictured)
+          and not any(reason_ok[c] for c in docs_only)
+          and "tests/test__refs.py" in shots_listed)
+
 
 def _gather_cases(check):
     """`af38`-`af42` and `af55`: the one gathering of the facts `select`

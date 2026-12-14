@@ -242,6 +242,32 @@ def refs_reads(posix):
     return False
 
 
+# THE SURFACES THE COMMITTED SCREENSHOTS CAPTURE. Each picture records the digest of the
+# page its surface sends (`_surface_digest.py` takes it over the report's and the
+# panel's assembled text), so a change to anything that shapes either page turns
+# `test__refs.py` red until the pictures are re-shot. Those are the `scripts/ui/`
+# parts, the two assemblers and the token layer - the three things the digest module
+# imports or walks. Without this rule the ui arm and the plugin `.py` arm named the
+# surfaces' own suites and not this one, so a task closed green and the stale digest
+# turned the NEXT task red.
+UI_PARTS = "plugins/audit/scripts/ui/"
+CAPTURED_ASSEMBLERS = frozenset(("plugins/audit/scripts/panel/_panel_page.py",
+                                 "plugins/audit/scripts/report/_report_ui.py",
+                                 "plugins/audit/scripts/_ui_theme.py"))
+CAPTURE_REMEDY = "node tools/capture-screenshots.mjs"
+
+
+def captured_surface(posix):
+    """True when a change to this path moves a page the screenshots are pictures of.
+
+    A documentation file under `ui/` is no part of any page - `ui_surface_sources()`
+    skips the same extensions - so it does not move a digest.
+    """
+    if posix in CAPTURED_ASSEMBLERS:
+        return True
+    return posix.startswith(UI_PARTS) and not posix.endswith(_output.UI_DOC_EXT)
+
+
 def _repo_relative(path):
     """One repo-relative POSIX spelling of `path`.
 
@@ -1071,6 +1097,12 @@ def _select(paths, graph, scanners):
             # Applied to EVERY path rather than added inside four branches by hand,
             # which is how three of them came to disagree about it.
             by_rule(posix, "_refs reads this path", "test__refs.py")
+        if captured_surface(posix):
+            by_rule(posix, "the screenshots record this surface's source digest",
+                    "test__refs.py")
+            reasons.append("%s - the committed screenshots record each surface's "
+                           "source digest, so test__refs.py goes red until they are "
+                           "re-captured (`%s`)" % (posix, CAPTURE_REMEDY))
         # THE PROSE SCANS, and they are applied to every path for the same reason.
         # Their sets are derived now - every `.py` this repo keeps for
         # `prose_number_claims()`, every `.md` for `doc_prose_numbers()` - so the
