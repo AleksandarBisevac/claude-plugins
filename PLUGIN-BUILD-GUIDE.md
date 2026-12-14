@@ -6502,8 +6502,11 @@ print does. An applied answer writes `drive.answer` - `word`, `reason`, `at` - a
 (`set_aside_unmet`), so the record holds no stop open past the facts that gave it. `--answer
 sign-off` given in advance waits on no decision and writes none. Both writes go through
 `write_drive_record`, which is `_evidence_io.write_plan_file` - the plan-file lock every recorder
-takes - with the plan revalidated with the record in place; a record that cannot be written raises,
-and `drive` stops on it. A deleted `.claude/state` loses no answer, since the
+takes - with the plan revalidated with the record in place, through `write_waiting_index_lock`: a
+write refused for the busy index lock (`_evidence_io.index_lock_busy`, the one refusal that clears by
+waiting) is tried again after `INDEX_BUSY_PAUSE_SECONDS`, up to `INDEX_BUSY_ATTEMPTS` writes in all,
+and the did-line names the wait; any other refusal, an unwritable claim included, and a busy lock
+past the bound, raises, and `drive` stops on it. A deleted `.claude/state` loses no answer, since the
 identity is on the phase: the `dsr-block` stage of `tests/test_drive_phase.py` deletes it between a
 stop and each answer, and `dsr6` is the plan-writer case `_deps.PLAN_WRITERS` cites for
 `write_drive_record`. The record is written already scrubbed (`_manifest_io.scrubbed_plan`), which
@@ -6871,12 +6874,39 @@ charged to the suite that failed - unless none is red alone, when the run's own 
 to every suite, its tail saying it was red only together. `next` folds the result, all of it under `deferredRun` on that
 record: green, each record that ran goes into `checked` (task id to the record's run id),
 so no suite is run again until some task's record defers it anew; red, the failing suites are
-recorded with the tasks whose lists held them, a high finding is filed on the phase review for
-each (`file_deferred_findings`, once), and the drive asks `deferred-red` of the first task
-charged: `fix` adds a fix task for each finding, which the drive starts alone and ahead of every
-other ready task (`deferred_fix_ready`), at a wave width above one too; `block` blocks every
+recorded with the tasks whose lists held them, and each is charged to its introducer
+(`deferred_introducers`): the closed tasks of the run's records whose own commit diff
+(`commit_hunks`) touches a path a failing line names (`cited_ranges`; the suite file itself
+counts only on a line naming no other path). Deferring the suite only let a task close green
+over the red; touching the named source is what caused it. When no commit touches a named path,
+the red stays charged to the deferring tasks and the decision says why the introducer could not
+be read - never a guess. A high finding is filed on the phase review for each suite
+(`file_deferred_findings`, once), its `file` the suite, every path its failing lines name and
+the introducer's declared work files, record paths and changelog fragments left out - so the fix
+task `add_fix_tasks` adds is scoped over the cause, not only over the check a writer could
+otherwise make green only by weakening it. A widening's own failure is charged to the label
+`DEFERRED_WIDEN_OWNER`, which is an owner and no path - `add --fixes` refuses a finding naming
+none - so that finding's `file` is the suites that were red instead (`finding_suites`), else the
+suites the bare run held (`held` on the red record), and the label stays in its words; `dfr7`
+holds both. When only a widening was deferred, so neither exists and the failing tail names no
+path, the finding's `file` takes the work files of the tasks that deferred it
+(`widening_files`); a task declaring nothing but record paths and changelog fragments leaves the
+finding pathless, and `add --fixes` refuses it by name - `dfr8` holds both arms. The drive asks `deferred-red` of the introducer, its
+words naming it with the basis (the failing line and the path its commit touched) and the
+deferring tasks apart, else of the first deferring task: `fix` adds a fix task for each finding,
+which the drive starts alone and ahead of every other ready task (`deferred_fix_ready`), at a
+wave width above one too; `queued`, given with `next --to <taskId>`, names a pending or running
+task of the phase already queued for the red - nothing is added and nothing blocked, the task is
+kept on the red record and read as the fix by `deferred_fix_ready` and `deferred_fix_open`, and
+once it is done and the deferred run after it is green each finding is resolved with it through
+`audit-task.py resolve-finding --fix-task` - the record keeps naming the task until every finding is
+resolved (`finish_queued_fix`), so a verb that stops is retried by the next `next`
+(`deferred_step`) and `dfi6` holds it; a `queued` with no `--to`, or naming a task that is
+done, cancelled or of another phase, is refused before anything is written; `block` blocks every
 ready task with the reason. `dfr1` in `tests/test_drive_phase.py` holds the red arm, and `dfr2` the green
-one with its allow case - a suite no task deferred since the green run is not run again.
+one with its allow case - a suite no task deferred since the green run is not run again; the
+`dfi` cases hold the introducer, the fix task's scope and `queued`, `dfi5` the allow case where
+no commit touched a named path.
 
 **Deciding on facts: named planners, and no single `decide()`.** The drive's planners sit
 under `# --- deciding a step on facts ---`: `_advance_plan`
@@ -9166,7 +9196,14 @@ its declared paths head, so the answer widens that region — and met one scan a
 answer was followed by another refusal. So the scan repeats with every reader found so far
 declared as an answer until a pass finds nothing new; such a row names the readers whose
 declaration reaches it, and waiving those instead leaves it unasked, so a later start never asks
-more than this one did. The question is also asked where it can be answered: `add`, and `scope`
+more than this one did. The refusal names the phase's other pending tasks too: every other task of
+the same phase that `start` will ask (not running, not finished) and whose scan finds an unanswered
+reader is listed after the started task's own lines, task id first, then its readers and its own
+remedy lines, so one round of `scope <id> --files +<reader>` or `scope <id> --waive` answers the
+phase instead of one task per refusal; a sibling whose scan git could not complete is named as
+unsearched, never as clear. Only the refusal scans siblings, so a start with nothing unanswered
+costs nothing more, and whether `start` refuses, the exit code and the nothing-written guarantee
+are the started task's alone. The question is also asked where it can be answered: `add`, and `scope`
 on a task `start` will ask, print the same set after their write as a warning
 (`unansweredReaders` under `--json`), and the write stands. A later `scope` can widen what the
 task edits, so `start` still asks: the warning is the early answer, the refusal the backstop.

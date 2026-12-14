@@ -126,7 +126,8 @@ def _stderr_of(call, *args):
 # failing), dd (`start` refuses a task whose declared file has a reader it
 # neither declares nor waives, and `scope --files +a,b` adds to the held list),
 # rp (the readers `start` refuses over arrive in one refusal, and `add` and
-# `scope` print the same set first),
+# `scope` print the same set first), sib (the refusal also names the phase's
+# other pending tasks with unanswered readers, and only those),
 # gk (`scope --gate` keeps every held entry it was not told to drop, and the
 # success line prints the gate a task now holds), grt (a verb that writes the
 # manifest starts no listing to read a gate's reach).
@@ -23880,13 +23881,17 @@ def _reader_pass_cases(check):
 
         code, txt = said(["start", "P2.3", "--project-dir", proj])
         refusals = txt.count("REFUSED: P2.3 is not started")
+        # P2.5 declares the same files and is named after P2.3's own lines, so
+        # P2.3's readers are counted over its part of the message alone.
+        whole, txt = txt, txt.split("\nP2.5:")[0]
         check("rp1 the FIRST refusal names both readers - the direct one "
               "(`src/a.py`'s suite) and the one its declaration exposes (a pin "
               "on the guide's section headed by the suite's path) - each "
               "exactly once, in one refusal: %r" % ((code, txt[-700:]),),
               code != 0 and refusals == 1
               and listed(txt, "tests/test_a.py", "src/a.py") == 1
-              and listed(txt, "tools/pinsdoc.py", "docs/guide.md") == 1)
+              and listed(txt, "tools/pinsdoc.py", "docs/guide.md") == 1
+              and "\nP2.5:" in whole)
         plus = remedy(txt, "P2.3")
         check("rp2 ...and its one remedy line declares both: %r"
               % ((plus, txt[-300:]),),
@@ -23971,6 +23976,143 @@ def _reader_pass_cases(check):
               code == 0
               and listed(txt, "tools/pinsdoc.py", "docs/guide.md") == 1
               and listed(txt, "tests/test_a.py", "src/a.py") == 0)
+    finally:
+        _harness.remove_tree(tmp)
+
+
+def _sibling_reader_cases(check):
+    """`start`'s reader refusal names the phase's other pending tasks that
+    would be refused over the same question, each with its own remedy line, so
+    one round of answers covers the phase.
+
+    P2.3 and P2.4 each declare a file with an unanswered reader (`src/a.py` is
+    read by its suite, `src/c.py` is pinned by `tools/pinsc.py`) and are both
+    pending. The ones the refusal must NOT name: P2.5 declares its reader, P2.6
+    waives its reader, P2.7 is running with a reader unanswered (`start` asks a
+    running task nothing), and P2.8 is cancelled. `src/g.py` is the file the
+    clean start declares.
+    """
+    tmp = tempfile.mkdtemp(prefix="audit-task-selftest-")
+    (run, _run_on_stdin, base_manifest, mk, _mk_empty, task_in, _pin, _unpin,
+     _PD_SHA, _pd_fixture, _pd_repo, git) = _at_kit(tmp)
+    sources = {
+        "src/a.py": "def alpha():\n    return \"the alpha answer stands here\"\n",
+        "tests/test_a.py": "import a\n\nassert a.alpha()\n",
+        "src/c.py": "def gamma():\n    return \"the gamma answer stands here\"\n",
+        "tools/pinsc.py": ("ROWS = (\n    (\"src/c.py\",\n"
+                           "     \"the gamma answer stands here\"),\n)\n"),
+        "src/e.py": "def eps():\n    return \"the eps answer stands here\"\n",
+        "tests/test_e.py": "import e\n\nassert e.eps()\n",
+        "src/f.py": "def phi():\n    return \"the phi answer stands here\"\n",
+        "tests/test_f.py": "import f\n\nassert f.phi()\n",
+        "src/h.py": "def eta():\n    return \"the eta answer stands here\"\n",
+        "tests/test_h.py": "import h\n\nassert h.eta()\n",
+        "src/i.py": "def iota():\n    return \"the iota answer stands here\"\n",
+        "tests/test_i.py": "import i\n\nassert i.iota()\n",
+        "src/g.py": "def zeta():\n    return 1\n",
+    }
+
+    def task(tid, files, status="pending"):
+        return {"id": tid, "title": "change %s" % (files[0],),
+                "status": status, "description": "", "files": list(files),
+                "tests": {"mode": "gate-only", "add": [],
+                          "expectRedFirst": False, "gate": ["test"]},
+                "model": "sonnet", "skills": [], "risk": "low",
+                "blockedBy": [], "dependsOn": [], "attempts": 0,
+                "maxAttempts": 3, "commit": None,
+                "outcome": {"technical": None, "descriptive": None},
+                "startedAt": None, "completedAt": None, "verifiedBy": []}
+
+    def said(argv):
+        (code, txt), err = _stderr_of(run, argv)
+        return code, txt + "\n" + err
+
+    def bytes_of(mp):
+        with open(mp, "rb") as fh:
+            return fh.read()
+
+    try:
+        fx = base_manifest()
+        tasks = fx["phases"][1]["tasks"]
+        tasks[1] = task("P2.3", ["src/a.py"])
+        tasks.append(task("P2.4", ["src/c.py"]))
+        tasks.append(task("P2.5", ["src/e.py", "tests/test_e.py"]))
+        tasks.append(task("P2.6", ["src/f.py"]))
+        running = task("P2.7", ["src/h.py"], status="in_progress")
+        running["attempts"] = 1
+        tasks.append(running)
+        tasks.append(task("P2.8", ["src/i.py"], status="cancelled"))
+        tasks.append(task("P2.9", ["src/g.py"]))
+        for tid, files in (("P2.3", ["src/a.py"]), ("P2.4", ["src/c.py"]),
+                           ("P2.5", ["src/e.py", "tests/test_e.py"]),
+                           ("P2.6", ["src/f.py"]), ("P2.7", ["src/h.py"]),
+                           ("P2.8", ["src/i.py"]), ("P2.9", ["src/g.py"])):
+            for f in files:
+                fx["fileIndex"].setdefault(f, []).append(tid)
+        proj, mp = mk("sib-repo", fx, git=True)
+        for rel, text in sources.items():
+            full = os.path.join(proj, *rel.split("/"))
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, "w", encoding="utf-8") as fh:
+                fh.write(text)
+        git(proj, "add", "-A")
+        git(proj, "commit", "-qm", "seed")
+        code, txt = said(["scope", "P2.6", "--waive",
+                          "tests/test_f.py: the change keeps phi's answer",
+                          "--project-dir", proj])
+        waived_ok = code == 0
+
+        before = bytes_of(mp)
+        code, txt = said(["start", "P2.3", "--project-dir", proj])
+        lines = txt.splitlines()
+        check("sib1 the refusal of P2.3 names its own reader AND the pending "
+              "sibling P2.4 with its reader and P2.4's own remedy line, and "
+              "the plan is byte-identical after: %r"
+              % ((code, txt[-900:]),),
+              waived_ok and code != 0 and bytes_of(mp) == before
+              and sum(1 for ln in lines
+                      if ln.lstrip().startswith(
+                          "- tests/test_a.py reads src/a.py")) == 1
+              and sum(1 for ln in lines if ln.strip() == "P2.4:") == 1
+              and sum(1 for ln in lines
+                      if ln.lstrip().startswith(
+                          "- tools/pinsc.py reads src/c.py")) == 1
+              and txt.count("scope P2.4 --files +tools/pinsc.py") == 1
+              and txt.count("scope P2.3 --files +tests/test_a.py") == 1)
+        # The two mutations this case is here for: a sibling filter that lets
+        # anything through names the declared, waived, running and cancelled
+        # tasks; one that lets nothing through is sib1's red.
+        check("sib2 ALLOW CASE: the sibling that declared its reader (P2.5), "
+              "the one that waived it (P2.6), the running one with an "
+              "unanswered reader (P2.7), the cancelled one (P2.8) and the "
+              "clean one (P2.9) are not named: %r"
+              % ([t for t in ("P2.5", "P2.6", "P2.7", "P2.8", "P2.9")
+                  if t in txt],),
+              not any(t in txt for t in ("P2.5", "P2.6", "P2.7", "P2.8",
+                                         "P2.9")))
+
+        code_a, txt_a = said(["scope", "P2.3", "--files", "+tests/test_a.py",
+                              "--project-dir", proj])
+        code_c, txt_c = said(["scope", "P2.4", "--files", "+tools/pinsc.py",
+                              "--project-dir", proj])
+        code3, txt3 = said(["start", "P2.3", "--project-dir", proj])
+        code4, txt4 = said(["start", "P2.4", "--project-dir", proj])
+        check("sib3 one round of the printed remedies answers the phase: both "
+              "tasks then start: %r" % ((code_a, code_c, code3, code4,
+                                         txt3[-200:], txt4[-200:]),),
+              (code_a, code_c, code3, code4) == (0, 0, 0, 0)
+              and (task_in(mp, "P2.3") or {}).get("status") == "in_progress"
+              and (task_in(mp, "P2.4") or {}).get("status") == "in_progress")
+
+        code5, txt5 = said(["start", "P2.9", "--project-dir", proj])
+        # An ordinary start prints other task ids for its own reasons, so the
+        # sibling block is read by its header and by a reader line, not by id.
+        check("sib4 a start with no unanswered readers succeeds and names no "
+              "sibling: %r" % ((code5, txt5[-300:]),),
+              code5 == 0 and "REFUSED" not in txt5
+              and "Other pending tasks" not in txt5
+              and not [ln for ln in txt5.splitlines() if " reads " in ln]
+              and (task_in(mp, "P2.9") or {}).get("status") == "in_progress")
     finally:
         _harness.remove_tree(tmp)
 
@@ -25968,6 +26110,7 @@ STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("
           ("ocg-block", "_tdd_gate_clear_cases"),
           ("dd-block", "_dependant_dispatch_cases"),
           ("rp-block", "_reader_pass_cases"),
+          ("sib-block", "_sibling_reader_cases"),
           ("gk-block", "_gate_keep_cases"),
           ("lr-block", "_list_flag_cases"),
           ("grt-block", "_gate_reach_cases"),

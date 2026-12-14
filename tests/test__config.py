@@ -5115,6 +5115,9 @@ _FILES_ALONE_EXEMPT = (
      _REVIEW_DIFF + "each owed task's own diff in the phase brief"),
     ("audit-task.py", "_unanswered_readers", False, _IMPACT),
     ("audit-task.py", "_answered_readers", False, _IMPACT),
+    ("audit-task.py", "_sibling_unanswered", False,
+     _IMPACT + ", asked of every other pending task of the refused task's "
+     "phase so one refusal names them all"),
     ("audit-task.py", "_locked_start", False, _IMPACT),
     ("audit-task.py", "_locked_add", False,
      _IMPACT + ", asked after the add's write so its warning names the "
@@ -5148,6 +5151,9 @@ _FILES_ALONE_EXEMPT = (
      _WORK_NAMES + "handed to the close-evidence refusal and the span"),
     ("drive-phase.py", "own_commit", False,
      _WORK_NAMES + "the attempt's own commit is the one changing one of them"),
+    ("drive-phase.py", "work_files", False,
+     "the deferred-red fix task's scope is the introducer's enumerated "
+     "`files`; an `outputs` pattern names no file to scope a task to"),
     ("drive-phase.py", "widen_task", False, _WIDENING),
     ("drive-phase.py", "apply_answer", False, _WIDENING),
     ("drive-phase.py", "follow_red_gate", False, _WIDENING),

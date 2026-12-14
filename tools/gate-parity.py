@@ -1791,6 +1791,10 @@ AUDITED_EXEMPTIONS = {
     # session neither judges, so this is the weaker strength too.
     "CLAUDE_LIVE_WRITES": ("live", "tools/sweep-selftests.py cw10"),
     "EXCLUDED": ("live", "tests/test__refs.py t2"),
+    # The suites whose own cases walk every script's source: `af27c` reports a row
+    # whose suite file is gone or no longer defines the walk it names; the sentence
+    # beside each entry is not compared against anything.
+    "SCRIPT_WALKERS": ("live", "tests/test__affected_tests.py af27c"),
 }
 
 # ...and the tables the shape reaches that excuse nothing. `{subject: sentence}` is

@@ -1348,13 +1348,13 @@
     {
       "id": "P213",
       "title": "A reader refusal at start names every pending task of the phase, so one round of answers clears the phase",
-      "status": "pending",
+      "status": "done",
       "shard": "phases/P213.json"
     },
     {
       "id": "P214",
       "title": "A deferred red is charged to the task that introduced it, its fix task can reach the cause, and a queued fix task can answer it",
-      "status": "pending",
+      "status": "done",
       "shard": "phases/P214.json"
     },
     {
@@ -2785,6 +2785,10 @@
       "P215.33",
       "P215.34",
       "P215.35",
+      "P214.2-f8y",
+      "P214.4-f8y",
+      "P214.8-f8y",
+      "P214.11-f8y",
       "P215.39-8u5"
     ],
     "QUICKSTART.md": [
@@ -3417,7 +3421,8 @@
       "P212.20-wn7",
       "P212.22-wn7",
       "P212.21-wn7",
-      "P215.28"
+      "P215.28",
+      "P214.9-f8y"
     ],
     "plugins/audit/SECURITY.md": [
       "P72.1"
@@ -4562,7 +4567,8 @@
       "P212.3",
       "P212.21-wn7",
       "P212.22-wn7",
-      "P215.28"
+      "P215.28",
+      "P214.9-f8y"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -10513,7 +10519,8 @@
       "P195.16-fj9",
       "P195.18-fj9",
       "P210.5-meb",
-      "P211.11-nnq"
+      "P211.11-nnq",
+      "P214.7-f8y"
     ],
     "tools/harvest-worktree.py": [
       "P43.3"
@@ -12265,7 +12272,14 @@
       "P215.31",
       "P215.32",
       "P215.33",
-      "P215.35"
+      "P215.35",
+      "P214.2-f8y",
+      "P214.4-f8y",
+      "P214.5-f8y",
+      "P214.6-f8y",
+      "P214.7-f8y",
+      "P214.8-f8y",
+      "P214.11-f8y"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -13223,7 +13237,11 @@
       "P215.31",
       "P215.32",
       "P215.33",
-      "P215.35"
+      "P215.35",
+      "P214.2-f8y",
+      "P214.4-f8y",
+      "P214.8-f8y",
+      "P214.11-f8y"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -14360,7 +14378,8 @@
       "P212.6",
       "P212.10-wn7",
       "P215.29",
-      "P215.35"
+      "P215.35",
+      "P214.2-f8y"
     ],
     "tools/lints/_refs.py": [
       "P130.8",
@@ -14642,7 +14661,9 @@
       "P209.21-eiv",
       "P210.21-meb",
       "P215.5",
-      "P215.25"
+      "P215.25",
+      "P214.5-f8y",
+      "P214.6-f8y"
     ],
     "tests/test__areas.py": [
       "P131.1",
@@ -14731,7 +14752,9 @@
       "P209.24-eiv",
       "P211.7",
       "P210.18-meb",
-      "P215.14"
+      "P215.14",
+      "P213.2-zf2",
+      "P214.3-f8y"
     ],
     "tests/test__config_rules.py": [
       "P131.1",
@@ -15002,7 +15025,11 @@
       "P215.32",
       "P215.33",
       "P215.34",
-      "P215.35"
+      "P215.35",
+      "P214.2-f8y",
+      "P214.4-f8y",
+      "P214.8-f8y",
+      "P214.11-f8y"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -16364,7 +16391,12 @@
       "P215.31",
       "P215.32",
       "P215.33",
-      "P215.35"
+      "P215.35",
+      "P214.2-f8y",
+      "P214.4-f8y",
+      "P214.8-f8y",
+      "P214.10-f8y",
+      "P214.11-f8y"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -21420,6 +21452,86 @@
       "actual": null,
       "files": [],
       "taskId": "P215.37-8u5",
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-149-f8y",
+      "title": "A drive step stops when another phase's run holds the plan index lock past five seconds, though the refusal is one that clears by waiting",
+      "status": "fixed",
+      "severity": "med",
+      "reportedAt": "2026-12-14T04:42:26Z",
+      "reportedBy": null,
+      "description": "Three phases driven at once from sibling worktrees: P215's next stopped with 'wave P215-w1 could not be written on phase P215: the index lock was not free within 5s (held by another live run, pid 33742)'. index_lock_busy() marks exactly this refusal as the one a later run clears by waiting, yet the drive turns it into a stop that needs an operator to run next again. Parallel phases are the default for 4.0.0, so every concurrent plan write can stall a drive. Expected: the drive waits and retries a busy index lock (bounded, saying so on the did-line) instead of stopping; it stops only when the wait bound is spent.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": "P214.2-f8y",
+      "fixedIn": "ad5572af5cb6",
+      "notes": null
+    },
+    {
+      "id": "BUG-150-f8y",
+      "title": "A deferred-red fix answer is refused when a finding's file is the widening label, so fix stops the drive",
+      "status": "fixed",
+      "severity": "med",
+      "reportedAt": "2026-12-14T06:05:22Z",
+      "reportedBy": null,
+      "description": "P214 deferred-red after P214.1: the drive filed finding P214-R3 with file 'every suite (a deferred widening)' (the DEFERRED_WIDEN_OWNER label put into a red's failing list by suite_owners). Answering fix made the drive run add --fixes, which refused: the finding's file names no path. The drive stopped; the way past was adding a fix task by hand and answering queued. The label is an owner, not a file: a widening red must name the suites that actually failed (or, when none failed alone, the suite list of the bare run) as the finding's file. Was a carried low review finding of the phase that added the deferred run; it now stalls the drive.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": "P214.4-f8y",
+      "fixedIn": "3aa1b2697eda",
+      "notes": null
+    },
+    {
+      "id": "BUG-151-f8y",
+      "title": "The reader check does not name the tree-wide AST lints, so a new files-half reader is caught only by the phase gate or CI",
+      "status": "fixed",
+      "severity": "med",
+      "reportedAt": "2026-12-14T06:05:25Z",
+      "reportedBy": null,
+      "description": "Twice in one day (P213.1's _sibling_unanswered in audit-task.py, P214.1's work_files in drive-phase.py) a task added a function that reads a task's files half; tests/test__config.py dg8 (which walks every script's AST for such calls and requires an exemption row) went red only at CI or the deferred run, costing a fix task and a held sign-off each time. The impact/reader check owes readers by path reference, so a suite that reads every script through an AST walk is never named as a reader of the file the task edits, and the task gate does not run it. Expected: suites that walk all of scripts/ (test__config's files-half walk, _deps, _output_lints) are owed as readers of any edited script - or the task gate always includes them when a .py under scripts/ changes.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": "P214.5-f8y",
+      "fixedIn": "81fa97abe602",
+      "notes": null
+    },
+    {
+      "id": "BUG-152-f8y",
+      "title": "A task that changes a rendered surface closes green while the committed screenshots go stale, and the red lands on the next task",
+      "status": "fixed",
+      "severity": "med",
+      "reportedAt": "2026-12-14T06:53:06Z",
+      "reportedBy": null,
+      "description": "Twice on 2026-12-14 (P212.20 changed panel help text, P215.20 the usage tab) a task touching a surface the screenshots capture closed green; tests/test__refs.py sc1/sc2 (every committed picture records the live source digest) went red at the phase head, charged to the next task or the deferred run, and each time the orchestrator added a re-capture task by hand. Expected: a task whose files reach a captured surface (scripts/ui/, the panel/report assemblers, _ui_theme.py) owes the re-capture itself - its derived gate runs test__refs.py and its outputs include docs/screenshots/ so the writer (or the drive) runs node tools/capture-screenshots.mjs and commits the pictures with the change.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": "P214.6-f8y",
+      "fixedIn": "9948df0db79a",
+      "notes": null
+    },
+    {
+      "id": "BUG-153-f8y",
+      "title": "P214 low review findings, batched for the low phase",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-14T11:34:47Z",
+      "reportedBy": null,
+      "description": "Lows carried from the P214 phase review; each finding's text is on the phase review.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
       "fixedIn": null,
       "notes": null
     }

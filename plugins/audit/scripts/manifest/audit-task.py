@@ -6818,15 +6818,41 @@ def _reader_row_line(row):
     return line
 
 
-def _unanswered_refusal(tid, unanswered, unread):
+def _unanswered_refusal(tid, unanswered, unread, siblings=()):
     """The refusal naming each reader `start` will not dispatch over, and how
-    each is answered."""
+    each is answered. `siblings` is `[(taskId, unanswered, unread)]` for the
+    phase's other pending tasks that `start` would refuse over the same
+    question, each with its own remedy lines, so one round of answers covers
+    the phase rather than one task."""
     lines = ["[audit-task] REFUSED: %s is not started - a file it declares is "
              "read by a tracked file it neither declares nor waives, and an "
              "edit to the declared file - or the delete or rename the task "
              "records - can reach that reader:" % (tid,)]
-    return "\n".join(lines + _reader_remedy_lines(tid, unanswered, unread)
-                     + ["Nothing written."])
+    lines += _reader_remedy_lines(tid, unanswered, unread)
+    if siblings:
+        lines.append("Other pending tasks of this phase that `start` will "
+                     "refuse the same way - answer them in the same round:")
+        for sid, s_unanswered, s_unread in siblings:
+            lines.append("%s:" % (sid,))
+            lines += _reader_remedy_lines(sid, s_unanswered, s_unread)
+    return "\n".join(lines + ["Nothing written."])
+
+
+def _sibling_unanswered(project, config, mpath, tid, phase):
+    """`[(taskId, unanswered, unread)]` for every OTHER pending task of `phase`
+    that `start` will ask the reader question of and that has a reader unanswered
+    or a scan git could not complete. Only the refusal path calls it, so a start
+    with nothing unanswered scans no sibling."""
+    found = []
+    for task in (phase or {}).get("tasks") or []:
+        if not isinstance(task, dict) or task.get("id") == tid \
+                or task.get("status") != "pending" \
+                or not _start_asks_readers(task):
+            continue
+        unanswered, unread = _unanswered_readers(project, config, mpath, task)
+        if unanswered or unread:
+            found.append((task.get("id"), unanswered, unread))
+    return found
 
 
 def _unanswered_warning(tid, unanswered, unread):
@@ -7028,7 +7054,9 @@ def _locked_start(args, project, config, mpath, tid, out):
     unanswered, unread = (([], []) if status == "in_progress"
                           else _unanswered_readers(project, config, mpath, node))
     if unanswered or (unread and not args.force):
-        out(_unanswered_refusal(tid, unanswered, unread))
+        out(_unanswered_refusal(
+            tid, unanswered, unread,
+            _sibling_unanswered(project, config, mpath, tid, phase)))
         return E_USAGE
 
     # The PHASE's key, never the task's: a task moved in with its own keeps it,
