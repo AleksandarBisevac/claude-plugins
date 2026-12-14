@@ -665,10 +665,17 @@ STEPS = {
     "decide-deferred-red": {
         "line": "decide deferred-red %(task)s: %(why)s",
         "rule": ("A suite a task gate deferred to the phase gate is red at the "
-                 "phase head, charged to the task(s) whose deferred list held "
-                 "it, and a finding names each. fix adds a fix task for each "
-                 "finding, started before any other task; block blocks the "
-                 "ready tasks with the reason.",)},
+                 "phase head, charged to the closed task whose commit touched "
+                 "a path a failing line names - else to the task(s) whose "
+                 "deferred list held it, the words saying why the introducer "
+                 "could not be read - and a finding names each. fix adds a fix "
+                 "task for each finding, scoped over the suite, the paths its "
+                 "failing lines name and the introducer's files, started "
+                 "before any other task; queued with --to <task> takes a "
+                 "pending or running task of the phase as the fix, adding and "
+                 "blocking nothing, starts it first, and resolves the findings "
+                 "with it once the deferred run after it is green; block "
+                 "blocks the ready tasks with the reason.",)},
     "dispatch-base": {
         "line": "dispatch drive-phase.py base-run %(task)s: the base of red run "
                 "%(run)s, measured in the background",
@@ -2689,6 +2696,43 @@ def _journal_drive(ctx, rows):
                  % (action, ctx["phase"], why))
 
 
+# A write refused because another live run held the plan's index lock past the
+# lock's own wait is the one refusal that clears by itself
+# (`_evidence_io.index_lock_busy`), so the drive waits it out: a bounded number
+# of tries, a pause between them, and a stop only when they are spent. A claim
+# that could not be written names no holder, so it is never waited on.
+INDEX_BUSY_ATTEMPTS = 4
+INDEX_BUSY_PAUSE_SECONDS = 5
+
+
+def pause_between_writes(seconds):
+    """The one place the drive sleeps for a busy index lock."""
+    time.sleep(seconds)
+
+
+def write_waiting_index_lock(project, path, change, doing, outcome, repair):
+    """`(answer, waited)`: `_evio.write_plan_file`'s answer, and how many times
+    a busy index lock was waited out before it. Any refusal that is not the
+    busy lock comes back at once, as does the busy one once
+    `INDEX_BUSY_ATTEMPTS` writes have been refused."""
+    waited = 0
+    while True:
+        got = _evio.write_plan_file(project, path, change, doing,
+                                    outcome=outcome, repair=repair)
+        if not _evio.index_lock_busy(got["reason"]) \
+                or waited + 1 >= INDEX_BUSY_ATTEMPTS:
+            return got, waited
+        waited += 1
+        pause_between_writes(INDEX_BUSY_PAUSE_SECONDS)
+
+
+def _spent_note(waited):
+    """What a busy-lock stop adds to its reason: that the wait was spent."""
+    return ("" if not waited else " (waited %d time%s, %d s apart, before "
+            "giving up)" % (waited, "" if waited == 1 else "s",
+                            INDEX_BUSY_PAUSE_SECONDS))
+
+
 def write_drive_record(ctx, change, what, task_id=None):
     """Put what `change(record)` makes of phase `ctx["phase"]`'s `drive` record
     - or, given `task_id`, of that task's session record (`SESSIONS_KEY`) - on
@@ -2745,14 +2789,19 @@ def write_drive_record(ctx, change, what, task_id=None):
         if refused:
             return None, "the plan with it would not validate (%s)" % (refused,), None
         return new, None, record
-    got = _evio.write_plan_file(
+    got, waited = write_waiting_index_lock(
         ctx["project"], path, checked,
         "recording %s on phase %s" % (what, ctx["phase"]),
-        outcome="%s was not written on the phase" % (what,),
-        repair="run next again once the plan lock is free")
+        "%s was not written on the phase" % (what,),
+        "run next again once the plan lock is free")
     if got["reason"]:
-        raise ValueError("%s could not be written on phase %s: %s"
-                         % (what, ctx["phase"], got["reason"]))
+        raise ValueError("%s could not be written on phase %s: %s%s"
+                         % (what, ctx["phase"], got["reason"],
+                            _spent_note(waited)))
+    if waited:
+        ctx["did"].append("waited out the plan index lock (held by another "
+                          "run) %d time%s before writing %s" % (
+                              waited, "" if waited == 1 else "s", what))
     if got["releaseRefused"]:
         warn(ctx, "%s written on phase %s: %s" % (what, ctx["phase"],
                                                    got["releaseRefused"]))
@@ -5087,7 +5136,7 @@ ANSWER_SPENDS = {
     "discard": None, "file": None, "fix": None, "leave": None,
     "measure-base": None, "no-change": None, "no-ff": None, "not-asked": None,
     "not-reachable": None, "one-more-round": None, "override": None,
-    "re-review": None,
+    "queued": None, "re-review": None,
     "recheck": None, "redispatch": None, "redo": None, "rerun": None,
     "resume": SPENDS_ROUND, "retry": SPENDS_ATTEMPT, "sign-off": None,
     "widen": None, ("review-high", "resume"): SPENDS_ROUND}
@@ -17120,12 +17169,40 @@ def answer_refusal(ctx, pending, answer, reason, fixes=()):
     if answer == "carry" and not (ctx.get("carryTo") or "").strip():
         return ("--answer carry needs --to <task or bug id>: the carried "
                 "finding is recorded as now held there")
-    if answer != "carry" and ctx.get("carryTo"):
-        return "--to belongs to --answer carry"
+    if answer == "queued" and not (ctx.get("carryTo") or "").strip():
+        return ("--answer queued needs --to <task id>: the pending or running "
+                "task of this phase that fixes the red")
+    if answer not in ("carry", "queued") and ctx.get("carryTo"):
+        return "--to belongs to --answer carry or --answer queued"
     if triage_leave:
         return leave_refusal(pending, fixes)
     if pending["decision"] == "triage":
         return triage_refusal(pending, answer)
+    return None
+
+
+def queued_target_refusal(ctx, manifest, phase, answer):
+    """`--answer queued --to <id>` refused for a target that cannot be the fix
+    of a deferred red: no task of the plan, a task of another phase, or one
+    that will not run again - done, cancelled, blocked or held. None when it
+    may be queued."""
+    if answer != "queued":
+        return None
+    target = (ctx.get("carryTo") or "").strip()
+    mine = dict((t.get("id"), t) for t in _tasks(phase))
+    if target not in mine:
+        if target in _mio.tasks_by_id(manifest):
+            return ("--to %s is a task of another phase, which runs after this "
+                    "one rather than before its next task: name a pending or "
+                    "running task of %s" % (target, phase["id"]))
+        return ("--to %s names no task of %s: name the pending or running task "
+                "that fixes the red, or answer fix to add one"
+                % (target, phase["id"]))
+    status = mine[target].get("status")
+    if status not in QUEUED_STATUSES:
+        return ("--to %s is %s, so it will not run before the next task: name "
+                "a pending or running task of %s, or answer fix to add one"
+                % (target, status, phase["id"]))
     return None
 
 
@@ -20783,7 +20860,8 @@ def drive_answering(ctx, answer, reason, fixes):
         pending = met.pending
     manifest, phase = load_phase(ctx)
     refused = (answer_refusal(ctx, pending, answer, reason, fixes)
-               or carry_target_refusal(ctx, manifest, phase, answer))
+               or carry_target_refusal(ctx, manifest, phase, answer)
+               or queued_target_refusal(ctx, manifest, phase, answer))
     if refused:
         return E_USAGE, "%s %s: %s" % (PREFIX, ctx["phase"], refused)
     said = apply_answer(ctx, manifest, phase, pending, answer, reason,
@@ -20877,13 +20955,35 @@ def drive_phase(ctx, phase):
 # (`dispatch-deferred`, then `wait-deferred`). Green, each record whose list
 # ran is noted on the phase's `drive` record (`checked`, task id to the run id
 # of the record), so a suite no task deferred since is never run again. Red,
-# each failing suite is charged to the task(s) whose list held it: a finding is
-# filed on the phase review naming the suite and those tasks, and the drive
-# asks `deferred-red` - `fix` adds a fix task for each finding, run ahead of
-# every other ready task; `block` blocks the ready tasks with the reason.
+# each failing suite is charged to the closed task whose own commit touched a
+# path a failing line names (`deferred_introducers`) - the task that deferred
+# the suite only closed green over a red some other change may have made - and
+# to the task(s) whose list held it only when no commit did, the decision then
+# saying why. A finding is filed on the phase review naming the suite, the
+# paths its failing lines name and the introducer's files, and the drive asks
+# `deferred-red` - `fix` adds a fix task for each finding, scoped over those
+# paths and run ahead of every other ready task; `queued` takes a task of the
+# phase already queued for it as the fix (`QUEUED_KEY`); `block` blocks the
+# ready tasks with the reason.
 DEFERRED_RUN_KEY = "deferredRun"
 DEFERRED_RUN_VERB = "deferred-run"
 DEFERRED_RED = "deferred-red"
+# The task a `queued` answer names, kept on the red record: read as the fix by
+# `deferred_fix_ready` and `deferred_fix_open`, so it starts first and alone.
+# Once it is done the launch of the run that follows carries it, with the
+# findings, as `QUEUED_FIX_KEY`, and a green fold of that run resolves each
+# finding with it as the fix task; a red fold drops it, the findings open. A
+# green fold keeps the key until every finding is resolved, so a verb that
+# stops leaves the record naming the task and the next `next` resolves again.
+QUEUED_KEY = "queued"
+QUEUED_FIX_KEY = "queuedFix"
+# What a queued fix may be: a task of the phase that will still run.
+QUEUED_STATUSES = ("pending", "in_progress")
+# A changelog fragment declares what a task changed, never what a fix of it
+# must edit: an introducer's files reach a fix task's scope without it.
+CHANGELOG_FRAGMENTS = "changelog.d"
+# How much of the failing line the decision quotes; the red record keeps it whole.
+DEFERRED_LINE_BYTES = 60
 # A failing suite's output kept on the red record, its tail, for the decision's
 # reader; the run's own output is what a hand rerun of the suite prints.
 DEFERRED_TAIL_BYTES = 600
@@ -20991,18 +21091,23 @@ def deferred_fix_ready(ctx, manifest, phase):
     red = deferred_held(ctx).get("red")
     if not isinstance(red, dict):
         return None
-    findings = set(red.get("findings") or [])
     ready = set(_status_facts.ready_tasks(manifest))
     return next((t for t in _tasks(phase) if t["id"] in ready
-                 and findings.intersection(t.get("fixes") or [])), None)
+                 and fixes_deferred_red(t, red)), None)
+
+
+def fixes_deferred_red(task, red):
+    """Whether `task` is a fix of the red record `red`: it fixes a finding the
+    red filed, or it is the task a `queued` answer named (`QUEUED_KEY`)."""
+    findings = set(red.get("findings") or [])
+    return bool(findings.intersection(task.get("fixes") or [])
+                or (red.get(QUEUED_KEY) and task["id"] == red.get(QUEUED_KEY)))
 
 
 def deferred_fix_open(phase, red):
     """Whether a task of the phase still to run - pending or in progress -
-    fixes a finding the red record `red` filed."""
-    findings = set(red.get("findings") or [])
-    return any(t.get("status") in ("pending", "in_progress")
-               and findings.intersection(t.get("fixes") or [])
+    fixes the red record `red` (`fixes_deferred_red`)."""
+    return any(t.get("status") in QUEUED_STATUSES and fixes_deferred_red(t, red)
                for t in _tasks(phase))
 
 
@@ -21015,10 +21120,18 @@ def deferred_step(ctx, manifest, phase):
     this head over the same records asks again, unless a fix task for its
     findings is still to run - that task is started first, and the run is
     taken again at the head it lands."""
+    held = deferred_held(ctx)
+    unresolved = held.get(QUEUED_FIX_KEY)
+    if isinstance(unresolved, dict) and not isinstance(held.get("launch"), dict):
+        # A green fold whose `resolve-finding` stopped: nothing else records
+        # which task fixed those findings, so it is resolved again first.
+        stop = finish_queued_fix(ctx, unresolved)
+        if stop is not None:
+            return stop
+        held = deferred_held(ctx)
     ready = set(_status_facts.ready_tasks(manifest))
     if not any(t["id"] in ready for t in _tasks(phase)):
         return None
-    held = deferred_held(ctx)
     owed = deferred_owed(phase, held.get("checked") or {})
     records = owed["records"]
     if not records:
@@ -21053,10 +21166,19 @@ def launch_deferred(ctx, manifest, phase, owed, head, records):
                           % (", ".join(sorted(owners)), why))
         return None
     token = launch_token()
+    statuses = dict((t["id"], t.get("status")) for t in _tasks(phase))
 
     def change(held):
-        held.pop("red", None)
+        red = held.pop("red", None)
         held.pop("result", None)
+        queued = red.get(QUEUED_KEY) if isinstance(red, dict) else None
+        if queued and statuses.get(queued) == "done":
+            # The queued fix landed: this run is the one that says whether it
+            # fixed the red, so it carries the findings to resolve with it.
+            held[QUEUED_FIX_KEY] = {"task": queued,
+                                    "findings": list(red.get("findings") or [])}
+        elif isinstance(red, dict):
+            held.pop(QUEUED_FIX_KEY, None)
         held["launch"] = {"token": token, "head": head, "records": records,
                           "owners": owners, "at": _utc_stamp()}
         return held
@@ -21073,7 +21195,8 @@ def deferred_dispatch_said(ctx, task_ids, count):
                   tasks=join_ids(task_ids)),
         "the suites %s deferred, run at the phase head" % (join_ids(task_ids),),
         "the task gates left them to the phase gate, and a red in them is "
-        "charged to the task that deferred it before another task starts")
+        "charged to the task whose commit introduced it, else to the task "
+        "that deferred it, before another task starts")
 
 
 def deferred_wait_said(ctx, launch):
@@ -21098,6 +21221,7 @@ def fold_deferred(ctx, manifest, phase, launch, result):
     failing = dict((s, owners[s]) for s in sorted(owners)
                    if not isinstance(ran.get(s), dict)
                    or ran[s].get("code") != 0)
+    queued = deferred_held(ctx).get(QUEUED_FIX_KEY)
     if not failing:
         def green(held):
             checked = dict(held.get("checked") or {})
@@ -21106,38 +21230,252 @@ def fold_deferred(ctx, manifest, phase, launch, result):
             held.pop("launch", None)
             held.pop("result", None)
             held.pop("red", None)
+            if not isinstance(held.get(QUEUED_FIX_KEY), dict):
+                held.pop(QUEUED_FIX_KEY, None)
             return held
         put_deferred(ctx, green, "the deferred suites' green run")
         ctx["did"].append("deferred suite(s) %s green at %s" % (
             ", ".join(sorted(owners)), str(launch.get("head") or "?")[:7]))
+        if isinstance(queued, dict):
+            return finish_queued_fix(ctx, queued)
         return None
     tails = dict((s, _clip(str((ran.get(s) or {}).get("tail")
                                or "no exit recorded: the run did not reach it"),
                            DEFERRED_TAIL_BYTES)) for s in failing)
     red = {"head": launch.get("head"), "records": launch.get("records") or {},
-           "failing": failing, "tails": tails, "at": _utc_stamp()}
+           "failing": failing, "tails": tails, "at": _utc_stamp(),
+           "held": sorted(s for s in owners if s != DEFERRED_WIDEN_OWNER)}
+    red["introducers"] = deferred_introducers(ctx, phase, red)
     red["findings"] = file_deferred_findings(ctx, phase, red)
+    if isinstance(queued, dict):
+        ctx["did"].append("queued fix %s left the deferred suites red: %s "
+                          "stay open" % (queued.get("task"), finding_list(
+                              queued.get("findings") or [])))
 
     def change(held):
         held.pop("launch", None)
         held.pop("result", None)
+        held.pop(QUEUED_FIX_KEY, None)
         held["red"] = red
         return held
     put_deferred(ctx, change, "the deferred suites' red run")
     return deferred_red_decision(ctx, manifest, load_phase(ctx)[1], red)
 
 
+def finish_queued_fix(ctx, queued):
+    """`resolve_queued_fix`, then `QUEUED_FIX_KEY` dropped from the record -
+    only once it returned None, so a stop leaves the key naming the task and
+    its findings for `deferred_step` to resolve again. None, or the stop."""
+    stop = resolve_queued_fix(ctx, queued)
+    if stop is None:
+        def drop(held):
+            held.pop(QUEUED_FIX_KEY, None)
+            return held
+        put_deferred(ctx, drop, "the queued fix's findings resolved")
+    return stop
+
+
+def resolve_queued_fix(ctx, queued):
+    """Each still-open finding `queued` (`QUEUED_FIX_KEY`) names, recorded fixed
+    by the queued task through `resolve-finding --fix-task`, once the deferred
+    run after it came back green. None, or the stop."""
+    tid = queued.get("task")
+    held = set(f["id"] for f in open_findings(load_phase(ctx)[1]))
+    for fid in [f for f in queued.get("findings") or [] if f in held]:
+        _out, stop = _verb_or_stop(ctx, "audit-task.py", [
+            "resolve-finding", fid, ctx["manifest"], "--project-dir",
+            ctx["project"], "--fix-task", tid])
+        if stop is not None:
+            return stop
+        ctx["did"].append("%s fixed by %s, the deferred suites green after it"
+                          % (fid, tid))
+    return None
+
+
+def failing_line_paths(suite, tail):
+    """`[(line, [path])]` - each line of a failing suite's `tail` that cites a
+    path at a line (`cited_ranges`), with the paths it names. The suite file
+    itself counts only on a line naming no other path: a test's traceback
+    names the test on every line, and the source it points at is the cause."""
+    out = []
+    for line in str(tail or "").splitlines():
+        paths = list(dict.fromkeys(p for p, _a, _b in cited_ranges(line)))
+        others = [p for p in paths if p != suite]
+        if others or paths:
+            out.append((line.strip(), others or paths))
+    return out
+
+
+def commit_touch(ctx, sha, lines, cache):
+    """`(basis, unread)` - the first failing line of `lines`
+    (`failing_line_paths`) naming a path `sha`'s own diff touches, as
+    `{"line", "path"}`, or None; and why git could not say, for each path it
+    could not."""
+    unread = []
+    for line, paths in lines:
+        for path in paths:
+            hunks, why = commit_hunks(ctx, sha, path, cache)
+            if hunks is None:
+                unread.append(why)
+            elif hunks[0] or hunks[1]:
+                return {"line": line, "path": path}, unread
+    return None, unread
+
+
+def is_changelog_fragment(path):
+    """Whether `path` is a changelog fragment (`CHANGELOG_FRAGMENTS`)."""
+    return str(path).replace("\\", "/").split("/", 1)[0] == CHANGELOG_FRAGMENTS
+
+
+def work_files(ctx, phase, task):
+    """The files `task` declares as its own work, each without its line range:
+    the record paths (`_invariants.record_rels`) and changelog fragments left
+    out, since a fix of what the task changed edits neither."""
+    hc = _loader.load_hooks_config(modname="audit__config")
+    top = ctx.get("gitRoot") or ctx["project"]
+    records = _invariants.record_rels(ctx["manifest"], phase, ctx["project"],
+                                      top, config=ctx.get("config"))
+    out = []
+    for entry in task.get("files") or []:
+        path = hc.strip_line_suffix(entry)
+        spec = hc.plan_to_git(path, top, ctx["project"])
+        if is_changelog_fragment(path) or (
+                spec is not None and _invariants.is_record_path(spec, records)):
+            continue
+        if path not in out:
+            out.append(path)
+    return out
+
+
+def deferred_introducers(ctx, phase, red):
+    """`{suite: {"tasks", "basis", "named", "files", "why", "fallback"}}` - for
+    each failing suite of the red record `red`, the closed tasks of its records whose own
+    commit touched a path a failing line names (`commit_touch`), in id order;
+    each one's basis (the line and the path); every path the failing lines
+    name; the introducers' work files (`work_files`); the deferring tasks' work
+    files for a widening left with no other path (`widening_files`); and, when
+    no task was read, why - never a guess, so the red then stays charged to the
+    tasks that deferred the suite."""
+    records = red.get("records") or {}
+    closed = sorted((t for t in _tasks(phase) if t["id"] in records
+                     and t.get("status") == "done" and t.get("commit")),
+                    key=lambda t: _id_key(t["id"]))
+    tails = red.get("tails") or {}
+    cache = {}
+    out = {}
+    for suite in sorted(red.get("failing") or {}):
+        lines = failing_line_paths(suite, tails.get(suite))
+        named = list(dict.fromkeys(p for _l, paths in lines for p in paths))
+        basis, unread = {}, []
+        for task in closed if lines else []:
+            hit, why = commit_touch(ctx, str(task["commit"]), lines, cache)
+            unread.extend(why)
+            if hit is not None:
+                basis[task["id"]] = hit
+        tasks = [t["id"] for t in closed if t["id"] in basis]
+        files = []
+        for task in closed:
+            if task["id"] in basis:
+                files.extend(f for f in work_files(ctx, phase, task)
+                             if f not in files)
+        why = None
+        if not tasks:
+            why = introducer_unread(suite, closed, named, unread)
+        out[suite] = {"tasks": tasks, "basis": basis, "named": named,
+                      "files": files, "why": why,
+                      "fallback": [] if named or files else widening_files(
+                          ctx, phase, suite, red)}
+    return out
+
+
+def widening_files(ctx, phase, suite, red):
+    """The work files (`work_files`) of the tasks that deferred a widening, for
+    the one finding left with no path: `suite` is `DEFERRED_WIDEN_OWNER`, no
+    suite was red beside it and the bare run held none (`finding_suites` then
+    answers the label), and neither a failing line nor an introducer gave it a
+    path (`deferred_introducers` asks only then). Those tasks are the owners
+    the red is charged to when no introducer was read, so what they declared
+    is the scope a fix is given. `[]` for any other suite, or when they
+    declared nothing but record paths and changelog fragments - the finding is
+    then refused by `add --fixes` with its own reason."""
+    if suite != DEFERRED_WIDEN_OWNER or finding_suites(suite, red) != [suite]:
+        return []
+    owners = set((red.get("failing") or {}).get(suite) or [])
+    out = []
+    for task in _tasks(phase):
+        if task["id"] in owners:
+            out.extend(f for f in work_files(ctx, phase, task) if f not in out)
+    return out
+
+
+def introducer_unread(suite, closed, named, unread):
+    """Why no introducer of `suite` was read off the commits of `closed`."""
+    if not named:
+        return "no failing line of %s names a path at a line" % (suite,)
+    if not closed:
+        return "no closed task of the run's records carries a commit"
+    if unread:
+        return "git could not read every commit (%s)" % (_clip(unread[0], 120),)
+    return "no commit of %s touches %s" % (
+        ", ".join(t["id"] for t in closed), ", ".join(named))
+
+
+def finding_suites(suite, red):
+    """The suites that stand for `suite` in a finding's `file`: itself, except
+    `DEFERRED_WIDEN_OWNER`, which is an owner and no path - a finding naming
+    it alone is refused by `--fixes`, which scopes a task onto paths. That
+    label's finding names the suites of the run that were red (every one
+    charged, when the run was red only together), else the suites the bare run
+    held (`red["held"]`); the label stays in the finding's words. Both empty
+    - a widening with no listed suite - leaves the label, the one finding whose
+    file then rests on the paths its failing lines name, else on the work files
+    of the tasks that deferred it (`widening_files`)."""
+    if suite != DEFERRED_WIDEN_OWNER:
+        return [suite]
+    failed = [s for s in sorted(red.get("failing") or {})
+              if s != DEFERRED_WIDEN_OWNER]
+    return failed or list(red.get("held") or []) or [suite]
+
+
 def deferred_findings(red):
-    """The findings the red record `red` files: one per failing suite, the
-    suite as its file and the tasks that deferred it in its words."""
+    """The findings the red record `red` files: one per failing suite, its
+    file the suite (`finding_suites`), every path its failing lines name and
+    its introducers' work files (`deferred_introducers`) - the scope a fix
+    task is given, so the cause is in it and the check is not the only thing a
+    writer can edit (a widening's finding with nothing else to name takes the
+    deferring tasks' work files, `widening_files`) - and its words the
+    introducer with the basis, or the tasks that deferred it and why no
+    introducer was read."""
     head = str(red.get("head") or "?")[:7]
-    return [{"severity": "high", "file": suite,
-             "issue": "%s is red at %s; the task gate of %s deferred it to the "
-                      "phase gate, so the task closed green without running it"
-                      % (suite, head, ", ".join(tids)),
-             "resolution": "make %s pass at the phase head; the cause is in "
-                           "what %s changed" % (suite, ", ".join(tids))}
-            for suite, tids in sorted((red.get("failing") or {}).items())]
+    intro = red.get("introducers") or {}
+    found = []
+    for suite, tids in sorted((red.get("failing") or {}).items()):
+        mine = intro.get(suite) or {}
+        paths = list(dict.fromkeys(finding_suites(suite, red)
+                                   + list(mine.get("named") or [])
+                                   + list(mine.get("files") or [])
+                                   + list(mine.get("fallback") or [])))
+        deferred = ("the task gate of %s deferred it to the phase gate, so the "
+                    "task closed green without running it" % (", ".join(tids),))
+        by = mine.get("tasks") or []
+        if by:
+            hit = (mine.get("basis") or {}).get(by[0]) or {}
+            issue = ("%s is red at %s, introduced by %s: its commit touched %s, "
+                     "which the failing line %r names; %s"
+                     % (suite, head, ", ".join(by), hit.get("path"),
+                        hit.get("line"), deferred))
+            resolution = ("make %s pass at the phase head by correcting what %s "
+                          "changed, not by weakening the check"
+                          % (suite, ", ".join(by)))
+        else:
+            issue = "%s is red at %s; %s; the introducer could not be read: %s" \
+                    % (suite, head, deferred,
+                       mine.get("why") or "the red record predates the reading")
+            resolution = ("make %s pass at the phase head; the cause is in "
+                          "what %s changed" % (suite, ", ".join(tids)))
+        found.append({"severity": "high", "file": ", ".join(paths),
+                      "issue": issue, "resolution": resolution})
+    return found
 
 
 def file_deferred_findings(ctx, phase, red):
@@ -21164,26 +21502,77 @@ def file_deferred_findings(ctx, phase, red):
     return ids
 
 
+def deferred_red_clause(suite, deferrers, mine):
+    """One failing suite in the decision's words: its introducer and the basis
+    (the path its commit touched and the failing line naming it), the
+    deferring tasks named apart - or the deferring tasks and why no introducer
+    was read."""
+    by = (mine or {}).get("tasks") or []
+    if not by:
+        return "%s deferred by %s; the introducer could not be read: %s" % (
+            suite, ", ".join(deferrers),
+            (mine or {}).get("why") or "the red record predates the reading")
+    hit = ((mine or {}).get("basis") or {}).get(by[0]) or {}
+    return "%s introduced by %s (its commit touched %s, named by the failing " \
+           "line %r), deferred by %s" % (
+               suite, ", ".join(by), hit.get("path"),
+               _clip(str(hit.get("line") or ""), DEFERRED_LINE_BYTES),
+               ", ".join(deferrers))
+
+
 def deferred_red_decision(ctx, manifest, phase, red):
-    """`deferred-red`, asked of the first task charged with a failing suite,
-    naming every failing suite and the tasks whose deferred lists held it."""
+    """`deferred-red`, asked of the introducer of the first failing suite one
+    was read for (`deferred_introducers`), else of the first task that
+    deferred the first failing suite; naming every failing suite, its
+    introducer and the basis, and the tasks whose deferred lists held it."""
     failing = red.get("failing") or {}
-    first = failing[sorted(failing)[0]][0]
+    intro = red.get("introducers") or {}
+    charged = dict((s, (intro.get(s) or {}).get("tasks") or failing[s])
+                   for s in failing)
+    read = [s for s in sorted(failing) if (intro.get(s) or {}).get("tasks")]
+    first = charged[read[0]][0] if read else failing[sorted(failing)[0]][0]
     task = _mio.tasks_by_id(manifest).get(first) or {"id": first}
-    why = "%s red at %s; the next task is not started over it" % (
-        "; ".join("%s deferred by %s" % (s, ", ".join(failing[s]))
+    why = "%s; red at %s; the next task is not started over it" % (
+        "; ".join(deferred_red_clause(s, failing[s], intro.get(s))
                   for s in sorted(failing)),
         str(red.get("head") or "?")[:7])
     return decision(ctx, DEFERRED_RED, task, _clip(why, 240), extra={
         "suites": sorted(failing),
-        "owners": sorted(set(t for ts in failing.values() for t in ts)),
+        "owners": sorted(set(t for ts in charged.values() for t in ts),
+                         key=_id_key),
+        "introducers": sorted(set(t for s in read for t in charged[s]),
+                              key=_id_key),
+        "deferrers": sorted(set(t for ts in failing.values() for t in ts),
+                            key=_id_key),
         "findings": list(red.get("findings") or [])})
 
 
 def deferred_red_answer(ctx, manifest, phase, pending, answer, reason):
     """`fix`: a fix task for each finding the red filed that has none yet
-    (`add_fix_tasks`); `block`: every ready task of the phase blocked with
-    the reason, so nothing starts over the red. None, or the stop."""
+    (`add_fix_tasks`); `queued`: the task `--to` names kept on the red record
+    as its fix (`QUEUED_KEY`), nothing added and nothing blocked; `block`:
+    every ready task of the phase blocked with the reason, so nothing starts
+    over the red. None, or the stop."""
+    if answer == "queued":
+        # `drive_answering` refuses a bad --to before anything is written;
+        # met here only by a caller that skipped it, so it stops, writing none.
+        refused = (queued_target_refusal(ctx, manifest, phase, answer)
+                   if (ctx.get("carryTo") or "").strip() else
+                   "--answer queued needs --to <task id>")
+        if refused is not None:
+            return _stopped(ctx, "deferred-red was answered queued, and %s"
+                            % (refused,))
+        target = ctx["carryTo"].strip()
+
+        def change(held):
+            red = held.get("red")
+            if isinstance(red, dict):
+                held["red"] = dict(red, **{QUEUED_KEY: target})
+            return held
+        put_deferred(ctx, change, "the deferred red's queued fix")
+        ctx["did"].append("%s queued as the fix of %s, started first"
+                          % (target, finding_list(pending.get("findings") or [])))
+        return None
     if answer == "fix":
         open_ids = set(f["id"] for f in open_findings(phase)
                        if live_fix_task(phase, f) is None)
@@ -22809,7 +23198,10 @@ def build_parser():
                           "becoming a task through `add --fixes`")
     nxt.add_argument("--to", dest="carry_to", default=None, metavar="ID",
                      help="with --answer carry: the task of a later phase, or "
-                          "the bug, that now holds the carried findings")
+                          "the bug, that now holds the carried findings; with "
+                          "--answer queued: the pending or running task of "
+                          "this phase already queued to fix a deferred red, "
+                          "started first and taken as the findings' fix")
     nxt.add_argument("--verbose", action="store_true",
                      help="print each verb's run above the instruction")
     nxt.add_argument("--signal", action="store_true",

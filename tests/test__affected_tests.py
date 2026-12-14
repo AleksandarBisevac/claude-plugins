@@ -657,7 +657,9 @@ def _dogfood_cases(check):
     # task's listing for every `.py` they walk (af27b), so they are no blanket
     # scanner in the cases below.
     lint_runners = selector.directory_lint_runners()
-    scanners = [s for s in graph["scanners"] if s not in lint_runners]
+    walker_suites = [rel for rel, _fn, _walk in selector.SCRIPT_WALKERS]
+    scanners = [s for s in graph["scanners"]
+                if s not in lint_runners and s not in walker_suites]
     scanner_suites = [s for s in scanners if s.startswith("tests/")]
     sources = {}
     for top in ("plugins", "tests", "tools", os.path.join(".claude", "hooks")):
@@ -709,6 +711,43 @@ def _dogfood_cases(check):
           and set(lint_runners) <= set(listed)
           and set(lint_runners) <= set(picked)
           and "git_path_base_violations" in lint_runners["tests/test__deps.py"])
+
+    # The suite whose own walk reads every script, which no lint table derives and
+    # no import edge is promised to reach. Asked of an EMPTY graph, so the only
+    # thing that can put the suite in the answer is the rule; the real graph's
+    # answer is af27b's leaf above, where an edge may also reach it and would hide
+    # a rule that had stopped firing.
+    no_edges = {"imported_by": {}, "run_by": {}, "scanners": [], "broken": []}
+    bare_leaf = "plugins/audit/scripts/_utc_stamp.py"
+    own_suite = "tests/test__utc_stamp.py"
+    bare_suites, _bare_gates, bare_reasons, bare_full = selector.select(
+        [bare_leaf], no_edges)
+    bare_listed = selector._related([bare_leaf], no_edges)[0]
+    hook_edit = selector.select([".claude/hooks/guard-release.py"], no_edges)[0]
+    walk_src = {}
+    for rel, fn, _walk in selector.SCRIPT_WALKERS:
+        with open(os.path.join(_output.REPO_ROOT, *rel.split("/")),
+                  encoding="utf-8") as fh:
+            walk_src[rel] = ("def %s(" % fn) in fh.read()
+    check("af27c A CHANGED scripts/ .py SELECTS THE SUITES WHOSE WALK READS EVERY "
+          "SCRIPT, WITH NO EDGE TO THEM: over a graph holding no edge, %s selects "
+          "%r and its own suite %s; the reason names the walk (%r); the listing "
+          "carries %r; a hook edit selects none of them (%r); every row's walk "
+          "function is still in its suite (%r); and the real listing for the "
+          "leaf names tests/test__config.py as well as the lint suites %r"
+          % (bare_leaf, walker_suites, own_suite, bare_reasons, bare_listed, hook_edit,
+             walk_src, sorted(lint_runners)),
+          bare_full is False and walker_suites
+          and "tests/test__config.py" in walker_suites
+          and all(w[len("tests/"):] in bare_suites for w in walker_suites)
+          and own_suite[len("tests/"):] in bare_suites
+          and all(w in bare_listed for w in walker_suites)
+          and any("files-half walk reads every script" in r
+                  and "tests/test__config.py" in r for r in bare_reasons)
+          and not set(w[len("tests/"):] for w in walker_suites) & set(hook_edit)
+          and walk_src and all(walk_src.values())
+          and "tests/test__config.py" in listed
+          and set(lint_runners) <= set(listed))
 
     # A module the release hooks and the tools import: `--json` names gates
     # that are not `tests/` suites, and the per-task listing must carry every
@@ -845,6 +884,41 @@ def _dogfood_cases(check):
              sorted(set(graph["scanners"]) - swept)),
           unscoped and live and not without and graph["scanners"]
           and set(graph["scanners"]) <= swept)
+
+    # THE SCREENSHOTS' OWN SURFACES. Asked of an EMPTY graph so that only the rule can
+    # put the suite in the answer: over the real graph the assemblers reach
+    # test__refs.py through `_surface_digest`, which would hide a rule that had stopped
+    # firing. The `ui/` parts have no import edge at all, so for those the real
+    # listing is asked as well - that is the one a task's gate reads.
+    captured = ["plugins/audit/scripts/ui/panel/core.js",
+                "plugins/audit/scripts/ui/report-css/README.md",
+                "plugins/audit/scripts/ui/report/areas.js",
+                "plugins/audit/scripts/ui/shared/clipboard.js",
+                "plugins/audit/scripts/panel/_panel_page.py",
+                "plugins/audit/scripts/report/_report_ui.py",
+                "plugins/audit/scripts/_ui_theme.py"]
+    docs_only = [c for c in captured if c.endswith(".md")]
+    pictured = [c for c in captured if c not in docs_only]
+    named = dict((c, selector.select([c], no_edges)) for c in captured)
+    selected = dict((c, "test__refs.py" in named[c][0]) for c in captured)
+    reason_ok = dict(
+        (c, any("source digest" in r and "screenshots" in r
+                and "node tools/capture-screenshots.mjs" in r for r in named[c][2]))
+        for c in captured)
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        shots_exit = selector.main(["--list-related", pictured[0]])
+    shots_listed = [ln.strip() for ln in out.getvalue().splitlines() if ln.strip()]
+    check("af56 A CHANGE TO A SURFACE THE SCREENSHOTS CAPTURE SELECTS tests/test__refs.py: "
+          "over an empty graph each of %r selects it with a reason naming the source "
+          "digest and `node tools/capture-screenshots.mjs`; a documentation file under "
+          "ui/ is no part of a page and does not (%r); the real listing for %s carries "
+          "tests/test__refs.py (%r). Selected %r; reason found %r"
+          % (pictured, docs_only, pictured[0], shots_listed, selected, reason_ok),
+          shots_exit == 0 and pictured
+          and all(selected[c] and reason_ok[c] for c in pictured)
+          and not any(reason_ok[c] for c in docs_only)
+          and "tests/test__refs.py" in shots_listed)
 
 
 def _gather_cases(check):

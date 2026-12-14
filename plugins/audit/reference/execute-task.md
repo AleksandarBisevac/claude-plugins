@@ -265,7 +265,7 @@ verb writes and refuses, and what the run commands leave behind, is
         line run again after its run ran measures nothing and names what is open.
         The suites a task gate deferred to the phase gate have a background pair of
         their own, `dispatch-deferred` then `wait-deferred`, and a red there is asked
-        as `deferred-red` with the options `fix` and `block`; the paragraph headed
+        as `deferred-red` with the options `fix`, `queued` and `block`; the paragraph headed
         *What a task gate deferred to the phase gate runs before the next task
         starts*, below, says what each does.
         Where a decision is
@@ -330,10 +330,14 @@ verb writes and refuses, and what the run commands leave behind, is
         deferred-run <phase>`, and `wait-deferred` waits for the result that run leaves beside
         its launch on the phase's `drive` record. Green, the records that ran are marked
         checked and no suite is run again until a task defers it anew. Red, the failing
-        suites are charged to the tasks whose deferred lists held them, a finding is filed on
-        the phase review for each, and the drive asks `deferred-red` as `decide-deferred-red`:
-        `fix` adds a fix task for each finding, started alone and ahead of every other
-        ready task; `block` blocks the ready tasks with the reason. The mechanism and its
+        suites are charged to the task whose commit touched a path a failing line names (the
+        tasks whose deferred lists held them only when no commit did, and the decision says
+        why), a finding is filed on the phase review for each, naming those paths, and the
+        drive asks `deferred-red` as `decide-deferred-red`: `fix` adds a fix task for each
+        finding, scoped over the paths it names, started alone and ahead of every other
+        ready task; `queued`, answered with `next --to <task>`, takes a pending or running
+        task of the phase as the fix, adding and blocking nothing; `block` blocks the ready
+        tasks with the reason. The mechanism and its
         cases are in `PLUGIN-BUILD-GUIDE.md` under *What a task gate deferred runs before the
         next task starts*.
         **Under `auto` a reviewer due for the round runs beside this gate, not after it.**
