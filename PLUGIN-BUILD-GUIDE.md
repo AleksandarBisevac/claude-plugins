@@ -8142,7 +8142,9 @@ beside the token-priced cost and over the whole phase whatever the window or fil
 The same records place spend the meter left `unattributed`. `session_subjects(bodies, rows)` maps
 a session id to `(phaseId, taskId)` off the tasks' `sessions[]` and the `session.ran` rows,
 leaving out a session claimed by more than one place and a row naming no task or phase of the
-plan. `placed_rows` puts that place, with attribution `session`, on a copy of each unattributed
+plan. `claimed_sessions` is the map before that single-place filter, `{sessionId: set of places}`;
+`audit-usage.py --place-sessions` reads it so a session claimed twice is named rather than placed.
+`placed_rows` puts that place, with attribution `session`, on a copy of each unattributed
 ledger row, and `placed_for` does both for one plan on disk, reading the journal kept for that
 manifest. The ledger itself is not rewritten. `_usage_load` and `audit-usage.py` call it before
 anything is filtered or summed.

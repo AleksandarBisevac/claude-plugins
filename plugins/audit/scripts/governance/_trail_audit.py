@@ -20,7 +20,8 @@ a gap:
             one ending in it
   gate      a run id the plan holds (a timing stage's, `lastRun`'s, a phase's
             `fullGateRuns[]`, `meta.lastFullRun`) against a row of a gate
-            run's action - a moved pointer or a full run - with that `runId`
+            run's action - a moved pointer, a full run or a base run - with
+            that `runId`
   ci        `phase.ci.runId` against a `phase.ci` row with that `runId`
   drive     the held `drive.stop` / `drive.answer` against a row of that action
             on that phase recording the same decision - a stop by its
@@ -330,7 +331,7 @@ def trail_gaps(bodies, rows, since):
 
 # --- spend a ledger row holds no place for -----------------------------------
 
-def _claimed_sessions(bodies, rows):
+def claimed_sessions(bodies, rows):
     """`{sessionId: set((phaseId, taskId), ...)}` - every place the plan's
     `sessions[]` entries and the journal's `session.ran` rows name for each
     session. A row naming a task or phase the plan does not hold names no
@@ -362,7 +363,7 @@ def session_subjects(bodies, rows):
     session. A session claimed by more than one place is left out: nothing
     says which of them its spend belongs to."""
     return dict((session, next(iter(places)))
-                for session, places in _claimed_sessions(bodies, rows).items()
+                for session, places in claimed_sessions(bodies, rows).items()
                 if len(places) == 1)
 
 

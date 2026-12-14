@@ -2132,8 +2132,10 @@ def _place_sessions_cases(check):
                   encoding="utf-8") as fh:
             json.dump({"meta": {"version": 2, "repo": "x"}, "phases": [
                 {"id": "P1", "title": "P", "status": "done", "tasks": [
-                    {"id": "P1.2", "title": "T", "status": "done"},
-                    {"id": "P1.3", "title": "T", "status": "done"}]}]}, fh)
+                    {"id": "P1.2", "title": "T", "status": "done",
+                     "sessions": [{"sessionId": "S-twice"}]},
+                    {"id": "P1.3", "title": "T", "status": "done",
+                     "sessions": [{"sessionId": "S-twice"}]}]}]}, fh)
         # The 3.9 stream name: <task>.<role>.<stamp>.<pid>.jsonl.
         _ps_stream(sessions, "P1.2.writer.20261001T100000Z.4242.jsonl",
                    [{"type": "system", "subtype": "init", "session_id": "S"},
@@ -2144,13 +2146,26 @@ def _place_sessions_cases(check):
                    [{"type": "system", "subtype": "init"}])
         _ps_stream(sessions, "P1.2.writer.20261001T130000Z.4245.jsonl",
                    [{"type": "result", "session_id": "S-journal"}])
+        _ps_stream(sessions, "P1.2.writer.20261001T140000Z.4246.jsonl",
+                   [{"type": "result", "session_id": "S-twice"}])
+        _ps_stream(sessions, "P1.3.writer.20261001T150000Z.4247.jsonl",
+                   [{"type": "result", "session_id": "S-nots"}])
         wrote = _journal_io.append_event(
             root, _journal_io.SESSION_RAN_ACTION, {"taskId": "P1.3"},
             {"session": "S-journal"})[0]
+        # A row with no stamp has no month; it sits in a file of its own, which
+        # no placement rewrites, so its bytes are the witness it was left alone.
+        loose = os.path.join(root, ".claude", "usage", "2026-09.jsonl")
+        with open(loose, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(
+                {"sessionId": "S-nots", "msgs": 1, "model": "claude-opus-5",
+                 "attr": "unattributed", "in": 0, "out": 5, "cacheW5m": 0,
+                 "cacheW1h": 0, "cacheR": 0}) + "\n")
         month = os.path.join(root, ".claude", "usage", "2026-10.jsonl")
         with open(month, "w", encoding="utf-8") as fh:
             for sid, out_tok in (("S", 1000), ("S", 500), ("S-orphan", 70),
-                                 ("S-other", 30), ("S-journal", 9)):
+                                 ("S-other", 30), ("S-journal", 9),
+                                 ("S-twice", 11)):
                 fh.write(json.dumps(
                     {"ts": "2026-10-01T10", "sessionId": sid, "msgs": 1,
                      "model": "claude-opus-5", "attr": "unattributed", "in": 0,
@@ -2204,6 +2219,21 @@ def _place_sessions_cases(check):
               and journal_rows[0].get("attr") == "unattributed"
               and "taskId" not in journal_rows[0]
               and "skipped 1 stream(s)" in out)
+        twice = by_sid.get("S-twice") or []
+        twice_lines = [ln for ln in out.splitlines() if ".4246.jsonl" in ln]
+        check("ps5 a session two tasks claim in the plan and one stream names "
+              "is left unplaced and reported as claimed twice, naming both "
+              "places: rows=%r lines=%r" % (twice, twice_lines),
+              len(twice) == 1 and twice[0].get("attr") == "unattributed"
+              and "taskId" not in twice[0] and len(twice_lines) == 1
+              and "%s (P1.2, P1.3)" % (M.CLAIMED_TWICE,) in twice_lines[0])
+        nots_lines = [ln for ln in out.splitlines() if ".4247.jsonl" in ln]
+        check("ps6 a stream whose session's rows carry no timestamp is named "
+              "with that reason rather than reported as nothing left to "
+              "place: lines=%r out=%r" % (nots_lines, out),
+              len(nots_lines) == 1 and M.NO_TIMESTAMP in nots_lines[0]
+              and "(1 row(s))" in nots_lines[0]
+              and "left to place" not in out)
     finally:
         shutil.rmtree(root, ignore_errors=True)
 

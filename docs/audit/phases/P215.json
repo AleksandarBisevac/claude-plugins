@@ -8351,7 +8351,7 @@
     {
       "id": "P215.21",
       "title": "The panel and the report place a task's start on the same day",
-      "status": "in_progress",
+      "status": "done",
       "description": "`_plan_start` in plugins/audit/scripts/panel/_panel_usage.py buckets the raw startedAt string, and its parity case with the report has no duplicate task id and no offset startedAt; extend the parity case with both and make `_plan_start` agree with the report's rule where it does not.",
       "files": [
         "plugins/audit/scripts/panel/_panel_usage.py",
@@ -8381,14 +8381,17 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "36d2dc6e2b01",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, plugins/audit/scripts/panel/_panel_usage.py, tests/test__panel_usage.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P215.21 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-14T15:03:43Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-14T15:07:47Z",
+      "verifiedBy": [
+        "tests/test__panel_usage.py: a startedAt of 2026-08-02T23:00:00-05:00 gives the same day from the panel and the report (red before: they differ)",
+        "tests/test__panel_usage.py: a duplicate task id is read the same way by both"
+      ],
       "timing": {
         "stages": [
           {
@@ -8417,17 +8420,23 @@
             "ms": 18963,
             "basis": "durationMs in run 2026-12-14T15:07:13Z.7095d2's record (run-test-gate --record)",
             "runId": "2026-12-14T15:07:13Z.7095d2"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 0.78 s, task 0.81 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 11105,
+            "startedAt": "2026-12-14T15:06:09Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 36d2dc6e2b01",
+            "kind": "commit",
+            "ms": 2948,
+            "startedAt": "2026-12-14T15:07:41Z"
           }
         ],
         "firstStartedAt": "2026-12-14T15:03:43Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-14T15:03:43Z",
-        "dirtyPaths": 3,
-        "record": "52b62e265f164999f60a1053f102ccd5"
-      },
       "notes": [
         {
           "at": "2026-12-14T15:03:48Z",
@@ -8640,12 +8649,36 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "36d2dc6e2b01",
+        "at": "2026-12-14T15:07:47Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-14T15:06:19Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test__panel_usage.py` in a throwaway tree at HEAD exited 1 with 1 of 54 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - a duplicate task id is read the same way by the panel and the report (last wins, an id-less task is not counted) (2026-07-01) (house FAIL): SELFTEST FAILED: 53/54 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__panel_usage.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:d306ad818c6407809b40cf88de1e5e6d62e6f7f77f08da23810f880980677db8; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-14T15:07:13Z.7095d2, held for this start, ran the proof's command `python3 tools/sweep-selftests.py tests/test__panel_usage.py` as a step of its own, exit 0 over 54 check(s) - no fewer than the task leg's 54 collected - and named tests/test__panel_usage.py, its recorded digest of the declared files matching them as filed",
+        "fixLeg": "task-gate",
+        "head": "57bccea4405359f13028137e598840559109ba37",
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__panel_usage.py",
+              "sha256": "sha256:8d4019439c00308dcdec2cb49580394ca854445e313c28514ebbf7cebe5f66fa"
+            }
+          ],
+          "sha256": "sha256:79387b6f6b1e7d809210d6fcd3122ee2bf0b83170e6b19d3a1e2f758c93485ef"
+        },
+        "fixLegRunId": "2026-12-14T15:07:13Z.7095d2"
       }
     },
     {
       "id": "P215.22",
       "title": "Placing sessions skips one the plan or journal claim twice and names sessions whose rows carry no time",
-      "status": "pending",
+      "status": "in_progress",
       "description": "In plugins/audit/scripts/usage/audit-usage.py: (1) the placement reads `_trail_audit.session_subjects`, which drops a session claimed by two places, so the placement treats it as unclaimed and may place it; read the claimed-sessions map before its single-place filter, skip such a session and report it as claimed twice. (2) Months exclude 'unknown', so sessions whose rows carry no timestamp stay unplaced and unnamed while the head line says nothing is left to place; name them with that reason. Also correct the plugins/audit/scripts/governance/_trail_audit.py docstring that lists what moves the trail boundary: a moved pointer, a full run or a base run.",
       "files": [
         "plugins/audit/scripts/usage/audit-usage.py",
@@ -8675,16 +8708,332 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-14T15:18:07Z",
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P215.22.20261214T151807Z.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-14T15:18:14Z"
+          },
+          {
+            "basis": "durationMs in session record P215.22.20261214T151807Z.0.jsonl",
+            "kind": "writer",
+            "ms": 204223,
+            "round": 1,
+            "startedAt": "2026-12-14T15:18:15Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-14T15:22:17Z",
+            "ms": 31311,
+            "basis": "selectionMs in run 2026-12-14T15:23:21Z.664021's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-14T15:23:21Z.664021"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-14T15:22:49Z",
+            "ms": 32251,
+            "basis": "durationMs in run 2026-12-14T15:23:21Z.664021's record (run-test-gate --record)",
+            "runId": "2026-12-14T15:23:21Z.664021"
+          }
+        ],
+        "firstStartedAt": "2026-12-14T15:18:07Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-14T15:18:07Z",
+        "dirtyPaths": 2,
+        "record": "f4eb5cf701f85afa38e5765faef09060"
+      },
+      "notes": [
+        {
+          "at": "2026-12-14T15:18:13Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-14T15:18:07Z over scope c8f896f95578"
+        },
+        {
+          "at": "2026-12-14T15:21:45Z",
+          "text": "writer session 4e82ad7b-29c2-4574-9e80-e576e12cad02 round 0: total_cost_usd=0.6392592 (from its own result; stream P215.22.writer.20261214T151815Z.91698.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, no-silent-pass"
+        },
+        {
+          "at": "2026-12-14T15:23:30Z",
+          "text": "drive mark: measured for the start of 2026-12-14T15:18:07Z: \"2026-12-14T15:23:21Z.664021:sha256-4104c1d8f1b226a0b041f20d178654b4\""
+        },
+        {
+          "at": "2026-12-14T15:23:37Z",
+          "text": "drive mark: measured for the start of 2026-12-14T15:18:07Z: \"2026-12-14T15:23:33Z.d9f239:sha256-bbe7708e659af51862f95f507d48f229\""
+        }
+      ],
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261214T151807Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "4e82ad7b-29c2-4574-9e80-e576e12cad02",
+          "record": ".claude/state/sessions/drive/P215.22.20261214T151807Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.6392592,
+          "stream": ".claude/state/sessions/P215.22.writer.20261214T151815Z.91698.jsonl",
+          "head": "36d2dc6e2b0169a7752295b5eb8cf8b66286b8b0",
+          "startedAt": "2026-12-14T15:18:15Z",
+          "ms": 204223
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-14T15:23:33Z.d9f239",
+        "status": "passed",
+        "durationMs": 956,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateSource": "task",
+        "gateDigest": "sha256:4a76f8c84f8deb8106d0a0e83ee00a8986012fd1effcf59ad230a2097585c0d7",
+        "deferredDropped": 154,
+        "reuseKey": "1:sha256:12f4ca7f1d86daede19cdb19aa5a8fc92fc45409e014ec048aa50e1b4fc59aa6",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-14T15:23:21Z.664021",
+          "ts": "2026-12-14T15:23:21Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 120,
+        "at": "2026-12-14T15:23:33Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-14T15:23:21Z.664021",
+          "startedAt": "2026-12-14T15:22:49Z",
+          "durationMs": 32251,
+          "selectionMs": 31311,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:12f4ca7f1d86daede19cdb19aa5a8fc92fc45409e014ec048aa50e1b4fc59aa6",
+          "gateDigest": "sha256:4a76f8c84f8deb8106d0a0e83ee00a8986012fd1effcf59ad230a2097585c0d7",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__clause_coverage.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__commit_trail.py",
+            "tests/test__config.py",
+            "tests/test__config_rules.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__deps.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__doctor_trail.py",
+            "tests/test__evidence_io.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__filed_returns.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py",
+            "tests/test__id_refs.py",
+            "tests/test__id_shape.py"
+          ],
+          "deferredDropped": 154,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-14T15:22:17Z-4638f64e",
+          "gateReach": {
+            "gaps": [
+              {
+                "path": "PLUGIN-BUILD-GUIDE.md",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__refs.py"
+                ]
+              }
+            ]
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test_audit_usage.py tests/test__trail_audit.py), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__trail_audit.py",
+              "tests/test_audit_usage.py"
+            ],
+            "coverageBasis": "the runner named 9 path(s); the work under test declares 5 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 5 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md:9479-9490, plugins/audit/scripts/governance/_trail_audit.py, plugins/audit/scripts/usage/audit-usage.py; breadth: the run named 3 suite path(s) and this task declares 5 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-12-14T15:23:21Z",
+          "testedState": {
+            "head": "36d2dc6e2",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:989744d3b55734cf1c21637619a89f3ee90997ac6d277e57147777b858967402",
+            "scopeBasis": "5 declared file(s); 5 read, 0 missing",
+            "scopeListDigest": "sha256:2b89c21e3ed5aefc823e8309f5831135fef068de0125cf2b7042eab356ba389c",
+            "dirtyDigest": "sha256:bed7b5abf43e93df7131e775444b171d4b5d831032679ce7f370cf23c1a503f3",
+            "dirtyBasis": "git described the tree before the run; 7 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 18092,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test_audit_usage.py tests/test__trail_audit.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 14116,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 230,
+                "files": [
+                  {
+                    "path": "tests/test_audit_usage.py",
+                    "cases": 200,
+                    "seconds": 14.0
+                  },
+                  {
+                    "path": "tests/test__trail_audit.py",
+                    "cases": 30,
+                    "seconds": 0.4
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (2 timed); tests/test_audit_usage.py 14.0s; tests/test__trail_audit.py 0.4s",
+              "command": "python3 tools/sweep-selftests.py tests/test_audit_usage.py tests/test__trail_audit.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "gateReach",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-14T15:23:21Z.664021",
+            "launch": "2026-12-14T15:22:17Z-4638f64e",
+            "status": "passed",
+            "at": "2026-12-14T15:23:21Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-14T15:23:33Z.d9f239",
+        "status": "passed",
+        "at": "2026-12-14T15:23:33Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-14T15:18:07Z",
+        "round": 1,
+        "at": "2026-12-14T15:23:56Z",
+        "scopeDigest": "sha256:989744d3b55734cf1c21637619a89f3ee90997ac6d277e57147777b858967402",
+        "scope": [
+          "plugins/audit/scripts/usage/audit-usage.py",
+          "tests/test_audit_usage.py",
+          "plugins/audit/scripts/governance/_trail_audit.py",
+          "tests/test__trail_audit.py",
+          "PLUGIN-BUILD-GUIDE.md:9479-9490"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, plugins/audit/scripts/governance/_trail_audit.py, plugins/audit/scripts/usage/audit-usage.py, tests/test__trail_audit.py, tests/test_audit_usage.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P215.22 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_audit_usage.py: a session two tasks claim in the plan and one stream file names is left unplaced and reported as claimed twice (red before: placed)",
+            "tests/test_audit_usage.py: a stream whose session's rows have no timestamp is named with that reason (red before: 'nothing left to place')"
+          ],
+          "redFirst": {
+            "at": "2026-12-14T15:22:13Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test_audit_usage.py` in a throwaway tree at HEAD exited 1 with 3 of 200 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - ps1 (house FAIL), ps5 (house FAIL), ps6 (house FAIL): SELFTEST FAILED: 197/200 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test_audit_usage.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:52a944b0e6eb99989e2fe85051e3fc83ecac528279d38e8e106902f981b8d275; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-14T15:23:21Z.664021, held for this start as run 2026-12-14T15:23:33Z.d9f239, which repeated its verdict, ran the proof's command `python3 tools/sweep-selftests.py tests/test_audit_usage.py tests/test__trail_audit.py` whole as step `python3 tools/sweep-selftests.py tests/test_audit_usage.py tests/test__trail_audit.py`, a gate entry the proof ran cut to the task's own suites, printing tests/test__trail_audit.py: 30 case(s), tests/test_audit_usage.py: 200 case(s), exit 0 over 230 check(s) - no fewer than the task leg's 200 collected - and named tests/test__trail_audit.py, tests/test_audit_usage.py, its recorded digest of the declared files matching them as filed",
+            "fixLeg": "task-gate",
+            "head": "36d2dc6e2b0169a7752295b5eb8cf8b66286b8b0",
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__trail_audit.py",
+                  "sha256": "sha256:28e77ef36de8611fb5eb79601dfd8db3400ede6eae4b14ddc2c32dfe6710c3ab"
+                },
+                {
+                  "path": "tests/test_audit_usage.py",
+                  "sha256": "sha256:85a35f5fa00488af0e82fb1037f30c246f2afa8ef0d0068bb586ee2eac14e250"
+                }
+              ],
+              "sha256": "sha256:ba73a8c9539b984fba55c21d3102042d49fe1548cbeef630546bfe81234878f8"
+            },
+            "fixLegRunId": "2026-12-14T15:23:21Z.664021"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:6555d019699eed6a2f393f83e0cb83ece54e650559ff2072b2b2b0a2b7168381\",\"dirtyDigest\":\"sha256:57fe530d1be37922ab9c324fb0598a6a15e3fba677498e8bc30efed6502b46bd\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"937dd83dd25a0524\",\"plugins/audit/scripts/governance/_trail_audit.py\":\"16fcb312a3fb56a7\",\"plugins/audit/scripts/usage/audit-usage.py\":\"7cd1d63de675f22c\",\"tests/test__trail_audit.py\":\"28e77ef36de8611f\",\"tests/test_audit_usage.py\":\"85a35f5fa00488af\"},\"head\":\"36d2dc6e2\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"plugins/audit/scripts/governance/_trail_audit.py\",\"plugins/audit/scripts/usage/audit-usage.py\",\"tests/test__trail_audit.py\",\"tests/test_audit_usage.py\"],\"scopeDigest\":\"sha256:989744d3b55734cf1c21637619a89f3ee90997ac6d277e57147777b858967402\",\"v\":2}",
+          "writerClaim": "Both fixes are in. The `tests/test_audit_usage.py` suite passes all 200 cases, and `tests/test__trail_audit.py` passes 30/30. The pre-gate (`--register-citations` and `--prose-numbers`) finds nothing.\n\nRunning `python3 tools/sweep-selftests.py tests/test_audit_usage.py` itself ends `FAIL … wrote outside the fixtures it makes for itself: checkout .claude: REWROTE state/sessions/P215.22.writer.…jsonl`. That is this session's own stream file in the checkout's `.claude/`, not something the suite wrote, so I read it as environmental.\n\nWhat changed:\n\n- **Claimed twice:** `place_sessions` now reads `_trail_audit.claimed_sessions`, the map from session to every place that claims it, before its single-place filter. I renamed it from the private `_claimed_sessions`, which nothing else used. A session two places claim is left unplaced and reported as `session claimed by two places (P1.2, P1.3)`. A session claimed for one place is still skipped.\n- **No timestamp:** a session whose unattributed rows all have no `ts` is now named with `NO_TIMESTAMP` and a row count. If only some of its rows lack a stamp, the stamped ones are still placed and the stream is named with how many stay. The \"placed nothing\" head line no longer says nothing is left to place when streams are named below it.\n- **Docstring:** the gate line in `_trail_audit.py` now reads \"a moved pointer, a full run or a base run\", matching `GATE_ACTIONS`.\n- **Guide:** `PLUGIN-BUILD-GUIDE.md:9479-9490` describes `record-listing` and has nothing to do with this change. I put one sentence about `claimed_sessions` in the `session_subjects` paragraph near line 8142 instead.\n\nI proved the new cases red. With both fixes disabled, `ps5` and `ps6` fail, and `ps4` fails too, because the claimed-twice session was then skipped and changed its skipped-stream count. With the fix restored, all 200 pass. I also added `ta22b` to `tests/test__trail_audit.py`, which checks that the map keeps both places for a session two tasks claim.\n\nDependants:\n- `tests/test__usage_core.py`, `tests/test_audit_usage.py`, `tests/test__evidence_io.py`: still correct. They don't use `placement_plan`, and the public names they use are unchanged.\n- `PLUGIN-BUILD-GUIDE.md`: changed, with the added sentence.\n- `plugins/audit/scripts/_cli_fmt.py`, `_fmt.py`, `governance/audit-lock.py`, `governance/drive-phase.py`: still correct. They reference `audit-usage.py` by basename or call `acquire_lock` and `_changed`, whose signatures are unchanged.\n- `governance/drive-phase.py` (named in prose): still correct. It refers to the script by name only.\n- `manifest/audit-task.py`, `panel/_panel_usage.py`, `report/_usage_load.py`, `status/_doctor_trail.py`, `status/audit-status.py`: still correct. They use `placed_for`, `journal_sessions`, `with_journal_sessions`, `before_line` and `session_subjects`, none of which changed. Only the private `_claimed_sessions` was renamed, and nothing else referenced it.\n- `tests/test__evidence_io.py`: still correct, same reason.\n- `tests/test__trail_audit.py`: changed, with `ta22b` added.\n- `.github/sweep-costs.json`, `tools/verify.sh`: still correct. They reference the test file by path only, and I added cases, not files.\n- `PLUGIN-BUILD-GUIDE.md` dependants (`run-test-gate.py`, `_doctor_hygiene.py`, the evals, the tests): still correct. They reference the guide by basename or by prose, and the one sentence I added touches none of what they read.\n\nclaims:\n1 `audit-usage.py` `placement_plan` (the `len(claimed.get(sid) or ()) > 1` branch and the `loose` block) does what the docstring says; the `_trail_audit.py` docstring now matches `GATE_ACTIONS`.\n2 Both fixes disabled → `ps4`, `ps5`, `ps6` red (197/200) → restored 200/200. The allow case (a session claimed for one place is still skipped) stays covered by `ps4`.\n3 `grep -rn \"_claimed_sessions\" plugins tests tools PLUGIN-BUILD-GUIDE.md` found only the two uses inside `_trail_audit.py`, both renamed. Other readers (`_usage_load`, `audit-status`) use `session_subjects` for reading, where leaving out an ambiguous session is correct, so I left them.\n4 n/a — no rule addressed to an agent.\n5 n/a — no property measured.\n6 n/a — no guard.\n7 n/a — no number written in prose; the lints print 0 claims.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_audit_usage.py\", \"line\": 2189}, \"2\": {\"delivered\": true, \"file\": \"tests/test_audit_usage.py\", \"line\": 2199}}",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "plugins/audit/scripts/governance/_trail_audit.py",
+            "plugins/audit/scripts/usage/audit-usage.py",
+            "tests/test__trail_audit.py",
+            "tests/test_audit_usage.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n1 `audit-usage.py` `placement_plan` (the `len(claimed.get(sid) or ()) > 1` branch and the `loose` block) does what the docstring says; the `_trail_audit.py` docstring now matches `GATE_ACTIONS`.\n2 Both fixes disabled → `ps4`, `ps5`, `ps6` red (197/200) → restored 200/200. The allow case (a session claimed for one place is still skipped) stays covered by `ps4`.\n3 `grep -rn \"_claimed_sessions\" plugins tests tools PLUGIN-BUILD-GUIDE.md` found only the two uses inside `_trail_audit.py`, both renamed. Other readers (`_usage_load`, `audit-status`) use `session_subjects` for reading, where leaving out an ambiguous session is correct, so I left them.\n4 n/a — no rule addressed to an agent.\n5 n/a — no property measured.\n6 n/a — no guard.\n7 n/a — no number written in prose; the lints print 0 claims.",
+          "testsAddGaps": [
+            "tests/test_audit_usage.py: a session two tasks claim in the plan and one stream file names is left unplaced and reported as claimed twice (red before: placed) - no case id bound (`casesAdded[0]` is absent or not an id)",
+            "tests/test_audit_usage.py: a stream whose session's rows have no timestamp is named with that reason (red before: 'nothing left to place') - no case id bound (`casesAdded[1]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      }
     },
     {
       "id": "P215.23",
@@ -11745,7 +12094,8 @@
         "P215.14": "2026-12-14T13:31:42Z.f1ad51",
         "P215.16": "2026-12-14T13:45:13Z.293ad5",
         "P215.17": "2026-12-14T14:01:23Z.f24a47",
-        "P215.18": "2026-12-14T14:16:46Z.e4ad94"
+        "P215.18": "2026-12-14T14:16:46Z.e4ad94",
+        "P215.21": "2026-12-14T15:07:13Z.7095d2"
       }
     }
   },
@@ -11757,11 +12107,37 @@
   },
   "startedAt": "2026-12-14T04:39:12Z",
   "ci": {
-    "runId": "49303848759",
-    "sha": "e46c17b313e3bf1af47deffea9928f7a64475cbf",
-    "at": "2026-12-14T14:17:23Z",
-    "conclusion": "success",
-    "supersedes": "49298093202",
+    "runId": "49306998392",
+    "sha": "c28452dcfe48d40a96cbdd6e2bc4c8f99f08ce5b",
+    "at": "2026-12-14T15:07:50Z",
+    "conclusion": "failure",
+    "failing": [
+      {
+        "job": "selftests (linux, floor 1)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (linux, stress 1)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (linux, plain 1)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (windows, plain 3)",
+        "steps": [
+          "verify slice"
+        ]
+      }
+    ],
+    "supersedes": "49303848759",
     "history": [
       {
         "runId": "49214971766",
@@ -11924,25 +12300,72 @@
         "sha": "e46c17b313e3bf1af47deffea9928f7a64475cbf",
         "conclusion": "success",
         "at": "2026-12-14T14:17:23Z"
+      },
+      {
+        "runId": "49306998392",
+        "sha": "c28452dcfe48d40a96cbdd6e2bc4c8f99f08ce5b",
+        "conclusion": "failure",
+        "at": "2026-12-14T15:07:50Z",
+        "failing": [
+          {
+            "job": "selftests (linux, floor 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, stress 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, plain 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 3)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "49282179498",
-      "sha": "d8501691fd122bf7cc05867b3e2874b59b7a7a00",
+      "runId": "49306998392",
+      "sha": "c28452dcfe48d40a96cbdd6e2bc4c8f99f08ce5b",
       "conclusion": "failure",
-      "at": "2026-12-14T12:37:38Z",
+      "at": "2026-12-14T15:07:50Z",
       "failing": [
         {
-          "job": "selftests (windows, plain 1)",
+          "job": "selftests (linux, floor 1)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (linux, stress 1)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (linux, plain 1)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (windows, plain 3)",
           "steps": [
             "verify slice"
           ]
         }
       ],
-      "openedBy": "49282179498",
-      "closedBy": "49287935333",
-      "closedSha": "f1ffd629a4caefa5c576ecaefc342c201dd8fc2f",
-      "closedAt": "2026-12-14T12:56:40Z"
+      "openedBy": "49306998392"
     }
   }
 }

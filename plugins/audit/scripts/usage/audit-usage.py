@@ -1210,6 +1210,7 @@ NO_SESSION_ID = "no session_id in the stream"
 NOT_IN_PLAN = "task not in the plan"
 CLAIMED_TWICE = "session claimed by two places"
 NO_LEDGER_ROWS = "no ledger rows for it"
+NO_TIMESTAMP = "ledger rows carry no timestamp, so no month file holds them"
 UNREADABLE = "the stream could not be read"
 NOT_LEGACY_NAME = "name is not the 3.6-3.9 stream format"
 
@@ -1286,17 +1287,26 @@ def read_legacy_streams(sessions_dir, places):
     return {"claims": claims, "unplaced": unplaced, "read": len(names)}
 
 
+def _stampless(row):
+    """True for a ledger row no month file holds: its `ts` buckets to no month."""
+    return ul.bucket_month(row.get("ts")) in (None, "", "unknown")
+
+
 def placement_plan(streams, claimed, ledger_rows):
     """What a placement run would do, decided off one ledger read ->
     `{"subjects": {sessionId: place}, "unplaced": [(file, reason)],
     "skipped": [file], "settled": [file]}`.
 
-    A session the plan's `sessions[]` or the journal already claim
-    (`_trail_audit.session_subjects`) is skipped: its rows are placed at read time
-    already, and a stream must not argue with the record. A session two streams
-    name for different places is named rather than given to either. `settled`
-    are the streams whose session's rows all carry a place already - the state a
-    second run finds."""
+    `claimed` is `_trail_audit.claimed_sessions`, `{sessionId: set of places}`,
+    read before its single-place filter. A session the plan's `sessions[]` or
+    the journal claim for one place is skipped: its rows are placed at read time
+    already, and a stream must not argue with the record. One they claim for
+    two places is named rather than skipped - the readers leave it out, so it
+    is not placed already - and is given to neither. A session two streams name
+    for different places is named likewise. A session whose unattributed rows
+    all carry no timestamp is named with that reason (`_stampless`), and one
+    with some such rows names how many stay. `settled` are the streams whose
+    session's rows all carry a place already - the state a second run finds."""
     by_session = {}
     for row in ledger_rows:
         by_session.setdefault(row.get("sessionId"), []).append(row)
@@ -1304,6 +1314,10 @@ def placement_plan(streams, claimed, ledger_rows):
     for sid in sorted(streams["claims"]):
         entries = streams["claims"][sid]
         files = sorted(name for _place, name in entries)
+        if len(claimed.get(sid) or ()) > 1:
+            unplaced += [(name, "%s (%s)" % (CLAIMED_TWICE, ", ".join(
+                sorted(p[1] or p[0] for p in claimed[sid])))) for name in files]
+            continue
         if sid in claimed:
             skipped += files
             continue
@@ -1319,7 +1333,14 @@ def placement_plan(streams, claimed, ledger_rows):
         if all((r.get("attr") or "unattributed") != "unattributed" for r in rows):
             settled += files
             continue
-        subjects[sid] = next(iter(places))
+        open_rows = [r for r in rows
+                     if (r.get("attr") or "unattributed") == "unattributed"]
+        loose = [r for r in open_rows if _stampless(r)]
+        if loose:
+            unplaced += [(name, "%s (%d row(s))" % (NO_TIMESTAMP, len(loose)))
+                         for name in files]
+        if len(loose) < len(open_rows):
+            subjects[sid] = next(iter(places))
     return {"subjects": subjects, "unplaced": unplaced, "skipped": skipped,
             "settled": settled}
 
@@ -1359,7 +1380,7 @@ def place_sessions(args, project, ledger_dir, manifest, manifest_path):
     sessions_dir = legacy_sessions_dir(args, project, manifest_path)
     streams = read_legacy_streams(sessions_dir, plan_places(manifest))
     journal = _trail_audit.journal_rows(manifest_path, pricing_root(args, project))
-    claimed = _trail_audit.session_subjects([manifest], journal)
+    claimed = _trail_audit.claimed_sessions([manifest], journal)
 
     lock, err = acquire_lock(project)
     if err:
@@ -1375,9 +1396,8 @@ def place_sessions(args, project, ledger_dir, manifest, manifest_path):
         # file has, so it is left where it is rather than given a new file.
         months = sorted(set(
             ul.bucket_month(r.get("ts")) for r in ledger
-            if r.get("sessionId") in subjects
-            and (r.get("attr") or "unattributed") == "unattributed")
-            - {None, "", "unknown"})
+            if r.get("sessionId") in subjects and not _stampless(r)
+            and (r.get("attr") or "unattributed") == "unattributed"))
         for month in months:
             keep, tail = ul.open_month(ledger_dir, month, set())
             after = _trail_audit.placed_rows(keep, subjects)
@@ -1420,9 +1440,11 @@ def _placement_answer(streams, decided, placed, failed, sessions_dir, ledger_dir
                    "--place-sessions again.\n%s" % (", ".join(failed),
                                                     "\n".join(lines)))
     if not placed:
-        head = ("[OK] place-sessions: placed nothing - %d stream file(s) read, "
-                "no unattributed row of an unclaimed session left to place"
-                % (streams["read"],))
+        named = len(decided["unplaced"]) + len(streams["unplaced"])
+        head = ("[OK] place-sessions: placed nothing - %d stream file(s) read, %s"
+                % (streams["read"], "%d named below as not placed" % (named,)
+                   if named else "no unattributed row of an unclaimed session "
+                   "left to place"))
     else:
         head = ("[OK] place-sessions: placed %s row(s) of %d session(s), %s tokens"
                 % (fmt_int(len(placed)),

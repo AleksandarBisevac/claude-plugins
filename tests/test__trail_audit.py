@@ -399,6 +399,13 @@ def _cases(check):
           and M.session_subjects(two, [_session_row(SESSION),
                                        _session_row(SESSION, task="P9.2")]) == {})
 
+    both = M.claimed_sessions(two, [_session_row(SESSION),
+                                    _session_row(SESSION, task="P9.2")])
+    check("ta22b the claims map keeps a session two tasks claim, with both "
+          "places, which `session_subjects` leaves out of its single-place "
+          "reading: %r" % (both,),
+          both == {SESSION: {("P9", "P9.1"), ("P9", "P9.2")}})
+
     kept = [dict(unplaced, attr="task", phaseId="P1", taskId="P1.1"),
             dict(unplaced, sessionId=OTHER)]
     check("ta23 an attributed row keeps its place, and a session nothing names "
