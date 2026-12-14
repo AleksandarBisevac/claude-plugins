@@ -12318,7 +12318,7 @@
     {
       "id": "P215.30",
       "title": "build-command refuses a key spelled like a joined step, and two verdict-evidence cases count what they claim",
-      "status": "in_progress",
+      "status": "done",
       "description": "The build-command verb in plugins/audit/scripts/manifest/audit-task.py refuses a key that `_evidence_io.is_derived_step` reads as derived, but not one whose `step_parts` reading is not `(key, [])` - the joined spelling, which is refused only when a verdict binds. Refuse it at write time, naming the joined spelling, as the plan validator does. In tests/test_audit_task.py, ve5 should count the REUSED rows and require one, and ve8 should assert no REUSED row is sourced from the solo run.",
       "files": [
         "plugins/audit/scripts/manifest/audit-task.py",
@@ -12353,14 +12353,17 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "b705b53036c4",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P215.30.fixed.md, plugins/audit/scripts/manifest/audit-task.py, tests/test_audit_task.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P215.30 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-14T16:54:31Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-14T17:06:16Z",
+      "verifiedBy": [
+        "tests/test_audit_task.py: build-command with a key 'x + affected/arm: tests/t.py' is refused naming the joined spelling and writes nothing (red before: written)",
+        "tests/test_audit_task.py: allow case - an ordinary key is written"
+      ],
       "timing": {
         "stages": [
           {
@@ -12403,17 +12406,23 @@
             "ms": 45305,
             "basis": "durationMs in run 2026-12-14T17:06:03Z.3b4dee's record (run-test-gate --record)",
             "runId": "2026-12-14T17:06:03Z.3b4dee"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 18.55 s, task 18.50 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 31783,
+            "startedAt": "2026-12-14T17:01:38Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 3 run(s), timed by the drive and added up, commit b705b53036c4",
+            "kind": "commit",
+            "ms": 4958,
+            "startedAt": "2026-12-14T17:04:36Z"
           }
         ],
         "firstStartedAt": "2026-12-14T16:54:31Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-14T16:54:31Z",
-        "dirtyPaths": 2,
-        "record": "c29d92838d0ccd3e31ffb583184eb351"
-      },
       "notes": [
         {
           "at": "2026-12-14T16:54:38Z",
@@ -12647,6 +12656,30 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "b705b53036c4",
+        "at": "2026-12-14T17:06:16Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-14T17:02:08Z",
+        "basis": "`python3 tests/test_audit_task.py --selftest --stage at6-block --stage bcm-block` in a throwaway tree at HEAD exited 1 with 1 of 77 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - bcm5b (house FAIL): SELFTEST FAILED: 76/77 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran blocks at6-block, bcm-block of tests/test_audit_task.py, the blocks holding the task's new cases bcm5b, bcm5c, ve5, ve8; deadline: 480s, the default - the command is not a sweep naming suites, so there is no recorded cost to size it from; task leg keyed on the declared tests' code without comments (sha256:75112ad7c0078b2a43bf0cc27221e1635ac99f2a80602562376b6e6bbe3897b2; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-14T17:03:28Z.23e025, held for this start, ran the proof's command `python3 tools/sweep-selftests.py tests/test_audit_task.py` as a step of its own, exit 0 over 1386 check(s) - no fewer than the task leg's 77 collected - and named tests/test_audit_task.py, its recorded digest of the declared files matching them as filed",
+        "fixLeg": "task-gate",
+        "head": "86961e7b9b67ec32fb8185f06f42bcb6ab05b39f",
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test_audit_task.py",
+              "sha256": "sha256:ebd82e857bc8d135f2e68ec1ed2cf373fee61b11c845a3148a6734920febe241"
+            }
+          ],
+          "sha256": "sha256:06157aff0ef23089f679ec2e662103e7b29048532b1a2993eeefce1d22d9f13a"
+        },
+        "fixLegRunId": "2026-12-14T17:03:28Z.23e025"
       }
     },
     {
@@ -12808,7 +12841,7 @@
     {
       "id": "P215.34",
       "title": "Evidence reads: a held list past its bound, follower owners that answer, the moved-pointer row, and one reuse reader",
-      "status": "pending",
+      "status": "in_progress",
       "description": "In plugins/audit/scripts/governance/_evidence_io.py and its suite: (1) a held run list past `HELD_RUNS_MAX` is read whole; read the excess as not held, the basis naming the bound, and add cases with two recorders on one plan and one where a reader passes the shard phase so the malformed-run clause appears. (2) `FOLLOWER_OWNERS` lists tools/lints/_deps.py, which does not answer --follower-for; drop it. (3) `_say_moved` takes its verdict fields from a run other than the one the written pointer names when `_reconciled` swaps the target; take them only from the run whose runId the pointer names. (4) `reusable_run` survives beside `reuse_candidate` and `reuse_refusal`; delete it, point the docstring mentions in run-test-gate.py at the pair, and move its cases onto them.",
       "files": [
         "plugins/audit/scripts/governance/_evidence_io.py",
@@ -12845,16 +12878,27 @@
       "dependsOn": [
         "P215.1"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-14T17:16:49Z",
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-14T17:16:49Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-14T17:16:49Z",
+        "dirtyPaths": 2,
+        "record": "11f6101f3e5f2e5fa2c4b8d1f33129e0"
+      }
     },
     {
       "id": "P215.35",
@@ -14173,7 +14217,7 @@
     "Changelog text edits for the release notes and existing fragments: left to the release step (chosen), since a task never writes CHANGELOG.md"
   ],
   "drive": {
-    "waves": 5,
+    "waves": 6,
     "stop": {
       "at": "2026-12-14T17:04:02Z",
       "decision": "undeclared-change",
@@ -14215,8 +14259,20 @@
         "P215.21": "2026-12-14T15:07:13Z.7095d2",
         "P215.22": "2026-12-14T15:23:33Z.d9f239",
         "P215.26": "2026-12-14T15:41:15Z.44766b",
-        "P215.29": "2026-12-14T16:41:26Z.7104c3"
+        "P215.29": "2026-12-14T16:41:26Z.7104c3",
+        "P215.30": "2026-12-14T17:06:03Z.3b4dee"
       }
+    },
+    "wave": {
+      "id": "P215-w6",
+      "base": "b705b53036c4029a88437b4d376dc5f6c0fc75a5",
+      "tasks": [
+        "P215.34",
+        "P215.37-8u5"
+      ],
+      "width": 3,
+      "widthBasis": "executor.waveWidth 3",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
@@ -14227,11 +14283,11 @@
   },
   "startedAt": "2026-12-14T04:39:12Z",
   "ci": {
-    "runId": "49330788508",
-    "sha": "ddeb1b9b07c81e4cad665c579bcb56dc47956151",
-    "at": "2026-12-14T16:33:39Z",
+    "runId": "49336337244",
+    "sha": "36d1c700161596949c73d55906136508be619db3",
+    "at": "2026-12-14T17:06:18Z",
     "conclusion": "success",
-    "supersedes": "49325050317",
+    "supersedes": "49330788508",
     "history": [
       {
         "runId": "49214971766",
@@ -14458,6 +14514,12 @@
         "sha": "ddeb1b9b07c81e4cad665c579bcb56dc47956151",
         "conclusion": "success",
         "at": "2026-12-14T16:33:39Z"
+      },
+      {
+        "runId": "49336337244",
+        "sha": "36d1c700161596949c73d55906136508be619db3",
+        "conclusion": "success",
+        "at": "2026-12-14T17:06:18Z"
       }
     ],
     "red": {
