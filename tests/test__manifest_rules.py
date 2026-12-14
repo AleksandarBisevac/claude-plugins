@@ -1472,6 +1472,22 @@ def _cases_derived_gate_entries(record):
     record("dg2 ...and an entry that does not START with the prefix draws no such "
            "warning, nor does a plan with no gate at all",
            ordinary == [] and warnings_for(lambda m: None) == [], repr(ordinary))
+    joined = _evidence_io.joined_step_name("x", [prefix + "arm: tests/t.py"])
+    spelled = warnings_for(task_gate(["test", joined]))
+    record("dg4 a gate entry spelled like a joined step ('x + affected/arm: "
+           "tests/t.py') is reported under the reserved-entry rule, naming the "
+           "joined spelling",
+           joined == "x + affected/arm: tests/t.py" and len(spelled) == 1
+           and repr(joined) in spelled[0] and "joined step" in spelled[0]
+           and "P0.1" in spelled[0], repr(spelled))
+    # THE SECOND DIRECTION, because dg4 passes on a rule that warns about every
+    # entry holding " + ": a '+' in a path argument, and a '+' before something
+    # that is no affected step's name, are ordinary entries.
+    plain = warnings_for(task_gate(
+        ["test", "pytest tests/a+b.py", "make a + b", "x + affected/: ",
+         "x + " + prefix + "arm"]))
+    record("dg5 ...and an ordinary entry containing '+' is not reported",
+           plain == [], repr(plain))
     record("dg3 ...and a phase's own gate entry carrying the prefix is named too, "
            "under the phase and not under a task",
            len(phase) == 1 and "P0" in phase[0] and repr(entry) in phase[0]

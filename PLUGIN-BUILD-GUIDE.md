@@ -2440,8 +2440,10 @@ The referential rules, run after every manifest mutation — the checks the JSON
 can't express: unique ids, resolvable `blockedBy`/`dependsOn`, dependency **cycles** (incl.
 task-blocked-by-own-phase deadlocks), **bidirectional** `fileIndex ↔ task.files` integrity,
 `bugs[]` shape + **reciprocal** `bug.taskId ↔ task.bugId` cross-links, enums,
-`check_ado_meta`, plus non-fatal WARNINGs for unknown/typo'd keys (did-you-mean) and pre-0.3
-status combinations. `validate(manifest)` is pure: parsed JSON in, `(findings, warnings)`
+`check_ado_meta`, plus non-fatal WARNINGs for unknown/typo'd keys (did-you-mean), pre-0.3
+status combinations, and a gate entry spelled as a derived step or as a joined step
+(`rules.gate.reserved-entry`) - both read back as something a run adds, so no verdict
+binds them. `validate(manifest)` is pure: parsed JSON in, `(findings, warnings)`
 out, never raises, no I/O, no module state. It sits below every consumer because FOUR
 modules need it and only one is a command — `_panel_state`, `audit-doctor`, `audit-status`
 and `migrate-manifest` all used to load `validate-manifest.py` through `_loader`, four of the

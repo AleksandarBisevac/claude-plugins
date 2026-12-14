@@ -618,14 +618,32 @@ def _check_reserved_gate_entries(manifest):
 
 
 def _reserved_entry_warnings(subject, field, declaration):
+    entries = _mio.declared_gate_entries(declaration)
     return [_output.finding(
         "rules.gate.reserved-entry",
         "%s: %s entry %r starts with %r, which is reserved for the steps a run "
         "adds beside the gate - the entry is read back as one of those, so its "
         "gate never binds a verdict; rename it"
         % (subject, field, entry, _evidence_io.DERIVED_STEP_PREFIX))
-        for entry in _mio.declared_gate_entries(declaration)
-        if _evidence_io.is_derived_step(entry)]
+        for entry in entries if _evidence_io.is_derived_step(entry)
+    ] + [_output.finding(
+        "rules.gate.reserved-entry",
+        "%s: %s entry %r is spelled like a joined step - %r then %r, a spelling "
+        "reserved for what a run records when it ran a gate entry and affected "
+        "steps as one call - "
+        "so it is read back as that entry plus those steps and no verdict binds "
+        "the gate; rename it"
+        % (subject, field, entry, _evidence_io.JOINED_STEP_SEPARATOR,
+           _evidence_io.DERIVED_STEP_PREFIX))
+        for entry in entries if _is_joined_spelling(entry)]
+
+
+def _is_joined_spelling(entry):
+    """The one reading of "joined" is `step_parts`: an entry whose parts are
+    not just itself. A derived-prefix entry reads as derived and is the other
+    comprehension's, so it is left out here."""
+    return (not _evidence_io.is_derived_step(entry)
+            and _evidence_io.step_parts(entry) != (str(entry), []))
 
 
 # --- validate: one walk, then one question per piece ------------------------------
