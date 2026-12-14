@@ -6064,14 +6064,19 @@
   "startedAt": "2026-12-14T04:38:43Z",
   "drive": {
     "stop": {
-      "at": "2026-12-14T12:22:32Z",
+      "at": "2026-12-14T12:23:59Z",
       "decision": "not-fast-forward",
       "subject": "P214",
       "basis": "exit 3",
       "options": [
         "no-ff",
         "leave"
-      ]
+      ],
+      "parked": {
+        "decision": "not-fast-forward",
+        "task": null,
+        "start": null
+      }
     },
     "answer": {
       "word": "no-ff",
