@@ -335,10 +335,14 @@ def is_full_model_id(model):
 
 
 def phase_level(purpose, task):
-    """Whether a session is for a phase and not a task: `--purpose phase-review`,
-    or a `--task` with no dot, which is how the plan's allocator tells a phase id
-    from a task id. The one reading, shared by the journal row and the argv."""
-    return purpose == PHASE_REVIEW or "." not in task
+    """Whether a session is for a phase and not a task. A stated `--purpose`
+    decides: only `phase-review` is phase-level, so a writer, a task review or a
+    validation of a task whose id has no dot is still task-level. With no purpose
+    the dot decides, which is how the plan's allocator tells a phase id from a
+    task id. The one reading, shared by the journal row and the argv."""
+    if purpose is not None:
+        return purpose == PHASE_REVIEW
+    return "." not in task
 
 
 def session_purpose(args):
@@ -1192,8 +1196,9 @@ def session_event(args, code, ran, share=True):
     was told or learned. With `share` false (`usage.shareInJournal`) the spend
     is left out: no `costUsd` and no `modelTokens`.
 
-    A phase id is told from a task id by `--purpose phase-review`, or by the dot the
-    plan's allocator puts in a task id and not in a phase id."""
+    A phase id is told from a task id by `--purpose` when one was given, and only
+    otherwise by the dot the plan's allocator puts in a task id and not in a phase
+    id."""
     ids = {"phaseId" if phase_level(args.purpose, args.task) else "taskId": args.task}
     result = ran.get("result")
     heard = result or {}

@@ -3712,7 +3712,7 @@
     {
       "id": "P215.9",
       "title": "Journal rows: summaries from documented ids only, a longer CI basis, redaction across the clip pinned, a dead rewrite removed, and an unreadable journal failing the trail-gap gate",
-      "status": "in_progress",
+      "status": "done",
       "description": "In plugins/audit/scripts/governance/_journal_io.py and its suite: (1) `append_event` builds the summary words from every truthy ids value; build them only from the documented id keys (phaseId, taskId, runId), so an undocumented key never reaches the row. (2) A phase.ci basis is clipped at MAX_VALUE_CHARS by the default branch of `normalise_details`, cutting the drive's long unreported bases; give the basis key the larger quoted bound lastMessage and failTail get, after redaction. (3) The module docstring says a command's arguments are never written down at all, though lastMessage and failTail quote output verbatim; scope that sentence to the command key's digest and name the exception, as SECURITY.md does. (4) The main-to-role rewrite in `_normalise` never fires since journal-writes writes the session's role word itself; delete it and make the docstring say a runner-started session's row carries its role-session word from the hook. (5) Suite strength: the append_event arm of the details-handover lint walk never sets its writes flag, so a module whose only trail writer is append_event skips the local-details pass; no case puts a machine path across the excerpt boundary of lastMessage or failTail or across the clip of a failed list; and the live walk case would pass over no files - have it count the files and handovers it read. (6) The trail-gap condition of plugins/audit/scripts/status/audit-status.py and plugins/audit/commands/status.md say an unreadable journal fails the gate, but `read_file` returns an empty read on an unreadable file, so that branch is unreachable; give the gate a read that reports an unreadable or unlistable journal file and fail with that reason.",
       "files": [
         "plugins/audit/scripts/governance/_journal_io.py",
@@ -3750,14 +3750,21 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "316381c91e77",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, plugins/audit/commands/status.md, plugins/audit/scripts/governance/_journal_io.py, plugins/audit/scripts/status/audit-status.py, tests/test__journal_io.py, tests/test_audit_status.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P215.9 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-14T11:25:19Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-14T11:39:35Z",
+      "verifiedBy": [
+        "tests/test__journal_io.py: append_event with ids {'taskId': 'P1.1', 'secretKey': 'zzz'} - 'zzz' appears nowhere in the row (red before: in the summary)",
+        "tests/test__journal_io.py: a phase.ci basis as long as the drive's 'run list could not be read' text survives whole (red before: truncated)",
+        "tests/test__journal_io.py: a planted module whose only trail writer is append_event with a local details dict holding an unlisted key is reported (red before: empty)",
+        "tests/test__journal_io.py: a home-directory path across the excerpt boundary in lastMessage and failTail and across a failed list's clip leaves no part of the user segment (swapping redact and clip turns it red)",
+        "tests/test__journal_io.py: the live details walk reads a non-zero number of files including a known writer module",
+        "tests/test_audit_status.py: --gate --fail-on trail-gap over a plan with no gap and one unreadable journal file fails naming that file (red before: exit 0)"
+      ],
       "notes": [
         {
           "at": "2026-12-14T07:12:47Z",
@@ -3814,17 +3821,29 @@
             "ms": 56029,
             "basis": "durationMs in run 2026-12-14T11:38:29Z.ee7880's record (run-test-gate --record)",
             "runId": "2026-12-14T11:38:29Z.ee7880"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 39.70 s, task 37.84 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 54725,
+            "startedAt": "2026-12-14T11:35:42Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-14T11:38:29Z.ee7880",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-14T11:36:41Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 316381c91e77",
+            "kind": "commit",
+            "ms": 3795,
+            "startedAt": "2026-12-14T11:39:27Z"
           }
         ],
         "firstStartedAt": "2026-12-14T11:25:19Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-14T11:25:19Z",
-        "dirtyPaths": 2,
-        "record": "4aebb92fcd04aa218232f2751f89d953"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -4102,12 +4121,40 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "316381c91e77",
+        "at": "2026-12-14T11:39:35Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-14T11:36:35Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test__journal_io.py tests/test_audit_status.py` in a throwaway tree at HEAD exited 1 with 5 of 697 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - ev14 (house FAIL), ev17 (house FAIL), ev18 (house FAIL), ev19 (house FAIL), tg7 (house FAIL): SELFTEST FAILED: 456/457 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__journal_io.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:18c6486f18a54bf5c075b07b0e0b4762241e170050031673a3de732451888024; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-14T11:38:29Z.ee7880, held for this start as run 2026-12-14T11:38:49Z.36c8a8, which repeated its verdict, ran the proof's command `python3 tools/sweep-selftests.py tests/test__journal_io.py tests/test_audit_status.py` as a step of its own, exit 0 over 787 check(s) - no fewer than the task leg's 697 collected - and named tests/test__journal_io.py, tests/test_audit_status.py, its recorded digest of the declared files matching them as filed",
+        "fixLeg": "task-gate",
+        "head": "488361ac7a8ce81d7d2414d60fcb329a47f1393c",
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__journal_io.py",
+              "sha256": "sha256:4722dc0f86e0d3022c64d72e21b0aab3e30d339dba291a6a110b55e7bcb397d5"
+            },
+            {
+              "path": "tests/test_audit_status.py",
+              "sha256": "sha256:dc9479dd24beecf8e761711570d5e8e8cff60ed14f90786efb8e978c88f03e6e"
+            }
+          ],
+          "sha256": "sha256:d0e450a725e9edb7b4f99c20725d292cc3dc12a7f29bfdda3f281585a920f836"
+        },
+        "fixLegRunId": "2026-12-14T11:38:29Z.ee7880"
       }
     },
     {
       "id": "P215.10",
       "title": "A runner-started session's level follows its purpose, not the dots in its id",
-      "status": "pending",
+      "status": "in_progress",
       "description": "`phase_level` in plugins/audit/scripts/governance/run-agent-session.py reads a dotless --task as a phase for every purpose, so a writer, task review or validation session of a task whose id has no dot is journalled as phase-level. When --purpose is given, let the purpose decide the level (writer, task review and validation are task-level); keep the dot rule only for a run with no --purpose.",
       "files": [
         "plugins/audit/scripts/governance/run-agent-session.py",
@@ -4135,16 +4182,268 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-14T11:54:04Z",
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P215.10.20261214T115404Z.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-14T11:54:11Z"
+          },
+          {
+            "basis": "durationMs in session record P215.10.20261214T115404Z.0.jsonl",
+            "kind": "writer",
+            "ms": 148717,
+            "round": 1,
+            "startedAt": "2026-12-14T11:54:12Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-14T11:58:10Z",
+            "ms": 161663,
+            "basis": "selectionMs in run 2026-12-14T12:02:47Z.82316e's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-14T12:02:47Z.82316e"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-14T12:00:52Z",
+            "ms": 115587,
+            "basis": "durationMs in run 2026-12-14T12:02:47Z.82316e's record (run-test-gate --record)",
+            "runId": "2026-12-14T12:02:47Z.82316e"
+          }
+        ],
+        "firstStartedAt": "2026-12-14T11:54:04Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-14T11:54:04Z",
+        "dirtyPaths": 2,
+        "record": "c5c661193653738eb254e434d483089f"
+      },
+      "notes": [
+        {
+          "at": "2026-12-14T11:54:10Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-14T11:54:04Z over scope fdd438560615"
+        },
+        {
+          "at": "2026-12-14T11:56:47Z",
+          "text": "writer session 1f509952-5dbb-4ac8-8a7d-26cb6131b3e2 round 0: total_cost_usd=0.3499752 (from its own result; stream P215.10.writer.20261214T115412Z.99407.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-14T12:03:04Z",
+          "text": "drive mark: measured for the start of 2026-12-14T11:54:04Z: \"2026-12-14T12:02:47Z.82316e:sha256-e0ec04b0db7b979bd679d621159175e0\""
+        }
+      ],
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261214T115404Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "1f509952-5dbb-4ac8-8a7d-26cb6131b3e2",
+          "record": ".claude/state/sessions/drive/P215.10.20261214T115404Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.3499752,
+          "stream": ".claude/state/sessions/P215.10.writer.20261214T115412Z.99407.jsonl",
+          "head": "316381c91e7796aa1b44910d5157a988bbbeda04",
+          "startedAt": "2026-12-14T11:54:12Z",
+          "ms": 148717
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-14T12:02:47Z.82316e",
+        "status": "passed",
+        "durationMs": 115587,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test_run_agent_session.py), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test_run_agent_session.py"
+          ],
+          "coverageBasis": "the runner named 8 path(s); the work under test declares 3 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 4 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md:8784-8798, plugins/audit/scripts/governance/run-agent-session.py; breadth: the run named 2 suite path(s) and this task declares 3 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": true,
+        "gateReach": {
+          "gaps": [
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__deps.py",
+                "tests/test__refs.py"
+              ]
+            }
+          ]
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:c954cba715eda0ec7359e3df1215fba75446693e4b109b23dcda15f6e1c22f0b",
+        "deferred": [
+          ".claude/hooks/arm-release-bypass.py",
+          ".claude/hooks/guard-release.py",
+          "tests/test__affected_tests.py",
+          "tests/test__config.py",
+          "tests/test__config_rules.py",
+          "tests/test__deps.py",
+          "tests/test__doctor_policy.py",
+          "tests/test__evidence_io.py",
+          "tests/test__filed_returns.py",
+          "tests/test__gate_derive.py",
+          "tests/test__help.py",
+          "tests/test__help_lints.py",
+          "tests/test__impact.py",
+          "tests/test__invariants.py",
+          "tests/test__journal_io.py",
+          "tests/test__loader.py",
+          "tests/test__manifest_io.py",
+          "tests/test__manifest_phases.py",
+          "tests/test__manifest_vocab.py",
+          "tests/test__output.py",
+          "tests/test__output_lints.py",
+          "tests/test__panel_composition.py",
+          "tests/test__proc_group.py",
+          "tests/test__refs.py",
+          "tests/test__report_usage.py",
+          "tests/test__scoped_commit.py",
+          "tests/test__suite_command.py",
+          "tests/test__worktrees.py",
+          "tests/test_audit_lookup.py",
+          "tests/test_audit_status.py",
+          "tests/test_audit_task.py",
+          "tests/test_close_phase.py",
+          "tests/test_commit_task_work.py",
+          "tests/test_derive_phase_gate.py",
+          "tests/test_detect_plan_skip.py",
+          "tests/test_drive_phase.py",
+          "tests/test_drive_without_model.py",
+          "tests/test_full_gate.py",
+          "tests/test_gen_demo_manifest.py",
+          "tests/test_gen_demo_usage.py"
+        ],
+        "deferredDropped": 18,
+        "reuseKey": "1:sha256:ac44dc470c7684e1897797e2828fa5e980a9db9d45391dd0f8a4cb9a20c3a28c",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-14T12:00:52Z",
+        "selectionMs": 161663,
+        "at": "2026-12-14T12:02:47Z",
+        "testedState": {
+          "head": "316381c91",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:e8e438ebf63ad3e7694c804663e823f0f42c4b3294f80a86b8f0b42de4c9c9e0",
+          "scopeBasis": "3 declared file(s); 3 read, 0 missing",
+          "scopeListDigest": "sha256:5410dd7430282c965d0fac999f62f0788d70e3a0ee50af73391787dfeb131031",
+          "dirtyDigest": "sha256:acab55be1f5375f0ac0e737e1a9d79e612e2d07e0660a7c51452b0fcbe9d3589",
+          "dirtyBasis": "git described the tree before the run; 5 dirty path(s)"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 79165,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test_run_agent_session.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 36353,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 159,
+              "files": [
+                {
+                  "path": "tests/test_run_agent_session.py",
+                  "cases": 159,
+                  "seconds": 35.9
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test_run_agent_session.py 35.9s",
+            "command": "python3 tools/sweep-selftests.py tests/test_run_agent_session.py"
+          }
+        ],
+        "machine": "this run had the machine to itself"
+      },
+      "testEvidence": {
+        "runId": "2026-12-14T12:02:47Z.82316e",
+        "status": "passed",
+        "at": "2026-12-14T12:02:47Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-14T11:54:04Z",
+        "round": 1,
+        "at": "2026-12-14T12:04:36Z",
+        "scopeDigest": "sha256:e8e438ebf63ad3e7694c804663e823f0f42c4b3294f80a86b8f0b42de4c9c9e0",
+        "scope": [
+          "plugins/audit/scripts/governance/run-agent-session.py",
+          "tests/test_run_agent_session.py",
+          "PLUGIN-BUILD-GUIDE.md:8784-8798"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, plugins/audit/scripts/governance/run-agent-session.py, tests/test_run_agent_session.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P215.10 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_run_agent_session.py: --purpose writer --task T1 (dotless) journals taskId, not phaseId (red before: phaseId)",
+            "tests/test_run_agent_session.py: allow case - no --purpose and a dotless id still reads as a phase"
+          ],
+          "redFirst": {
+            "at": "2026-12-14T11:57:47Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test_run_agent_session.py` in a throwaway tree at HEAD exited 1 with 3 of 159 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - sr7c (house FAIL), sr7d (house FAIL), sr7e (house FAIL): SELFTEST FAILED: 156/159 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test_run_agent_session.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:cb9c4be356fd673d3bb7434dc75063100050eb836049fd6069e88ad580968806; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-14T12:02:47Z.82316e, held for this start, ran the proof's command `python3 tools/sweep-selftests.py tests/test_run_agent_session.py` as a step of its own, exit 0 over 159 check(s) - no fewer than the task leg's 159 collected - and named tests/test_run_agent_session.py, its recorded digest of the declared files matching them as filed",
+            "fixLeg": "task-gate",
+            "head": "316381c91e7796aa1b44910d5157a988bbbeda04",
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test_run_agent_session.py",
+                  "sha256": "sha256:77df7cf08c8abfee5a3852bf237fa7aa79bba2029683c4ccd61b63f685bad24b"
+                }
+              ],
+              "sha256": "sha256:8d26a00820bf59d3d6918c1764b25a7ad5eb630b5d84ee5478504881fb20b439"
+            },
+            "fixLegRunId": "2026-12-14T12:02:47Z.82316e"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:151ed63f1067db4c0b1f154dfa200544571c9808e67d2840e5e0ee8a896693dc\",\"dirtyDigest\":\"sha256:2aca8ebd8986f2a5f9589dd4290c57b820ea67bef82d866f10ac70e36bfcd6ed\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"62c463fb0d3169f4\",\"plugins/audit/scripts/governance/run-agent-session.py\":\"6d100f977a99baed\",\"tests/test_run_agent_session.py\":\"77df7cf08c8abfee\"},\"head\":\"316381c91\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"plugins/audit/scripts/governance/run-agent-session.py\",\"tests/test_run_agent_session.py\"],\"scopeDigest\":\"sha256:e8e438ebf63ad3e7694c804663e823f0f42c4b3294f80a86b8f0b42de4c9c9e0\",\"v\":2}",
+          "writerClaim": "`phase_level` now lets a stated `--purpose` decide the level, so a writer, task review or validation session of a dotless task is journalled as task-level. The suite passes 159 of 159 cases when run directly. The sweep runner (`python3 tools/sweep-selftests.py tests/test_run_agent_session.py`) still shows a FAIL, which I could not clear.\n\n**Sweep result.** The runner prints `ALL PASS: 159/159`, then fails the file for rewriting `state/sessions/P215.10.writer.20261214T115412Z.99407.jsonl` in the checkout's `.claude`. PID 99407 is still running, and that file looks like the transcript of the session driving this task. I think the live session rewrites it, not the suite, but I didn't confirm that by running the sweep without that session. A clean sweep needs a re-run after this session ends.\n\n**What changed**\n- **Code.** With `--purpose` given, only `phase-review` is phase-level. The dot rule applies only when there is no `--purpose`. I also updated the docstrings of `phase_level` and `session_event`.\n- **Tests.** I added `sr7c`, `sr7d`, `sr7e` and `sr7f` after `sr7b` in `tests/test_run_agent_session.py`.\n- **Red-first.** With the old `phase_level` restored, `sr7c`, `sr7d` and `sr7e` fail (156 of 159 pass), and the new code restores 159 of 159. `sr7f` is the allow case and passes either way. I reverted the mutation, and the diff shows only the intended change.\n- **Docs.** `PLUGIN-BUILD-GUIDE.md` now says a stated purpose decides the level and the dot is read only when `--purpose` is absent.\n- **Pre-gate.** Both lints report 0 findings.\n\n**Dependants**\n- `tests/test__config_rules.py`, `tests/test__doctor_policy.py` and `tests/test_drive_phase.py` import the script. They don't call `phase_level` (`test_drive_phase.py` only has a local variable of that name), so they are still correct.\n- `tools/affected.py` references the script by path and is still correct. I didn't open it.\n- `PLUGIN-BUILD-GUIDE.md` is changed: the `session_purpose` sentence now states the purpose-first rule.\n- `plugins/audit/hooks/_config.py` and `plugins/audit/schema/audit-config.schema.json` mention the script by basename only, so they are still correct. I didn't open them.\n- The prose mentions of `usage.shareInJournal`, `usage.authorMode` and `task-review` in `README.md`, `SECURITY.md` and `changelog.d/P199.5.changed.md` are untouched and still correct.\n- `tests/test_run_agent_session.py` is changed, as described above.\n- `.github/sweep-costs.json` is still correct: I added four cases and one journalled run, and I did not re-record the costs.\n\n```json\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_run_agent_session.py\", \"line\": 2105}, \"2\": {\"delivered\": true, \"file\": \"tests/test_run_agent_session.py\", \"line\": 2123}}\n```",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "plugins/audit/scripts/governance/run-agent-session.py",
+            "tests/test_run_agent_session.py"
+          ],
+          "reproofs": [],
+          "testsAddGaps": [
+            "tests/test_run_agent_session.py: --purpose writer --task T1 (dotless) journals taskId, not phaseId (red before: phaseId) - no case id bound (`casesAdded[0]` is absent or not an id)",
+            "tests/test_run_agent_session.py: allow case - no --purpose and a dotless id still reads as a phase - no case id bound (`casesAdded[1]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      }
     },
     {
       "id": "P215.11",
@@ -8534,7 +8833,8 @@
         "P215.25": "2026-12-14T09:06:39Z.b29702",
         "P215.6": "2026-12-14T09:03:39Z.d729be",
         "P215.7": "2026-12-14T10:45:12Z.ab0ce6",
-        "P215.8": "2026-12-14T11:09:00Z.c67d76"
+        "P215.8": "2026-12-14T11:09:00Z.c67d76",
+        "P215.9": "2026-12-14T11:38:49Z.36c8a8"
       }
     }
   },
@@ -8546,11 +8846,11 @@
   },
   "startedAt": "2026-12-14T04:39:12Z",
   "ci": {
-    "runId": "49268479332",
-    "sha": "dfd13e130452e60cbbb1b433323e63f2397181aa",
-    "at": "2026-12-14T11:09:43Z",
+    "runId": "49272529546",
+    "sha": "488361ac7a8ce81d7d2414d60fcb329a47f1393c",
+    "at": "2026-12-14T11:39:38Z",
     "conclusion": "success",
-    "supersedes": "49250953522",
+    "supersedes": "49268479332",
     "history": [
       {
         "runId": "49214971766",
@@ -8657,6 +8957,12 @@
         "sha": "dfd13e130452e60cbbb1b433323e63f2397181aa",
         "conclusion": "success",
         "at": "2026-12-14T11:09:43Z"
+      },
+      {
+        "runId": "49272529546",
+        "sha": "488361ac7a8ce81d7d2414d60fcb329a47f1393c",
+        "conclusion": "success",
+        "at": "2026-12-14T11:39:38Z"
       }
     ],
     "red": {

@@ -8832,7 +8832,9 @@ not handed `--disable-slash-commands` because the project's review skill reaches
 through its Skill tool, and the appended disclosure carries a skill's name, description and
 checklist, never its body; the agent file's `tools:` line still names Skill, so a task review's
 session simply has none. `session_purpose` reads the purpose off the role when `--purpose` is
-absent, by the rule the journal row files a session under (`phase_level`), and a purpose the table
+absent, by the rule the journal row files a session under (`phase_level`: a stated `--purpose` decides the
+level, so only `phase-review` is phase-level, and the dot in the id is read only for a run with no
+`--purpose`), and a purpose the table
 does not hold is refused by name rather than defaulted. The probe behind each flag, and the three
 alternatives it rejected, are in the module's docstring. `--resume <id>` appends the recorded session id and nothing else
 (`session_argv`), and an id that is not a UUID is refused (`SESSION_ID`), so a value beginning

@@ -2101,6 +2101,30 @@ def _row_cases(check, M, root, bindir):
     ids = M.session_event(dotted, 0, {})[0]
     check("sr7b a stated phase-review is filed under the phase whatever its id "
           "looks like: %r" % (ids,), ids == {"phaseId": "P9.5"})
+    # A stated purpose decides the level; the dot rule is for a run with none.
+    run, rows, det, _w = journaled("sr7c", extra=["--purpose", "writer", "--task", "T1"])
+    check("sr7c a writer session of a dotless task is filed under the task, not "
+          "a phase: %r" % (det,),
+          len(rows) == 1 and det.get("taskId") == "T1" and "phaseId" not in det
+          and det.get("subject") == "T1")
+    for case, purpose in (("sr7d", "task-review"), ("sr7e", "validation")):
+        stated = M.build_parser().parse_args(
+            ["--role", "reviewer", "--task", "T1", "--purpose", purpose,
+             "--tree", ".", "--scratch", ".", "--state-dir", ".", "--model", MODEL,
+             "--effort", "high", "--budget-usd", "2.5"])
+        ids = M.session_event(stated, 0, {})[0]
+        check("%s a stated %s of a dotless task is task-level: %r"
+              % (case, purpose, ids), ids == {"taskId": "T1"})
+    bare = M.build_parser().parse_args(
+        ["--role", "reviewer", "--task", "T1",
+         "--tree", ".", "--scratch", ".", "--state-dir", ".", "--model", MODEL,
+         "--effort", "high", "--budget-usd", "2.5"])
+    ids = M.session_event(bare, 0, {})[0]
+    # The allow case: with no --purpose the dot still tells a phase id from a task id.
+    check("sr7f no --purpose and a dotless id still reads as a phase: %r %r"
+          % (ids, M.session_purpose(bare)),
+          ids == {"phaseId": "T1"} and M.session_purpose(bare) == "phase-review"
+          and M.phase_level(None, "P9.5") is False)
     # The init event names the session before any result does. Three ids in one
     # stream, so the row can only match by taking the FIRST event that has one.
     stream = os.path.join(root, "no-result.jsonl")
