@@ -6839,7 +6839,8 @@ result beside the launch on the phase's `drive` record. The command is the plan'
 spelling pointed at those suites (`_gate_derive.resolve_shape` and `point_shape`, the derived
 task gate's own reading); a plan with none says so on the did-line and leaves them to the phase
 gate. The run takes every suite at once, and only on a red runs each again alone, so a failure is
-charged to the suite that failed. `next` folds the result, all of it under `deferredRun` on that
+charged to the suite that failed - unless none is red alone, when the run's own exit is charged
+to every suite, its tail saying it was red only together. `next` folds the result, all of it under `deferredRun` on that
 record: green, each record that ran goes into `checked` (task id to the record's run id),
 so no suite is run again until some task's record defers it anew; red, the failing suites are
 recorded with the tasks whose lists held them, a high finding is filed on the phase review for

@@ -26524,6 +26524,41 @@ def _deferred_run_units(check):
                                    "P1.1, P1.2" % (M.DEFERRED_WIDEN_OWNER,))
               and "start P1.3" not in asked
               and _computed(M).get("suites") == [M.DEFERRED_WIDEN_OWNER])
+
+        # TOGETHER: the run of both suites red, each green alone - the combined
+        # exit is charged to both, never folded as green. The allow case is
+        # dfr2: every run green stays green.
+        M, _w = _unit_driver("drive_phase_deferred_together")
+        phase = _step_phase([_deferring_task("P1.1", "R-A", [suite]),
+                             _deferring_task("P1.2", "R-B", [other]),
+                             _step_task("P1.3", status="pending")])
+        calls, ran = _deferred_rig(M, phase, state, lambda c: (
+            (3, "FAIL  only in company") if suite in c and other in c
+            else (0, "")))
+        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+        said = _text_of(_caught(M.deferred_run, _step_ctx(stateDir=state)))
+        held = M.deferred_held(_step_ctx(stateDir=state))
+        stored = (held.get("result") or {}).get("suites") or {}
+        tctx = _step_ctx(stateDir=state)
+        asked = _drive_text(_caught(M.drive_phase, tctx, phase))
+        red = M.deferred_held(_step_ctx(stateDir=state)).get("red") or {}
+        check("dfr6 the run of all the suites red while each is green alone: "
+              "the run's exit is recorded against every suite with the reason "
+              "in its tail, the run is reported red, the records are not "
+              "checked, and deferred-red names both suites and no task is "
+              "started: %r" % ((said, stored, asked, red, ran),),
+              len(ran) == 3 and ran[0] != ran[1] and ran[0] != ran[2]
+              and sorted(stored) == [other, suite]
+              and all(r.get("code") == 3
+                      and r.get("tail", "").startswith(M.TOGETHER_RED % (3,))
+                      and "FAIL  only in company" in r["tail"]
+                      for r in stored.values())
+              and "red: %s, %s" % (other, suite) in said
+              and not held.get("checked")
+              and asked.startswith("decide deferred-red P1.2: ")
+              and "start P1.3" not in asked
+              and sorted(red.get("failing") or {}) == [other, suite]
+              and _computed(M).get("suites") == [other, suite])
     finally:
         shutil.rmtree(state, ignore_errors=True)
 

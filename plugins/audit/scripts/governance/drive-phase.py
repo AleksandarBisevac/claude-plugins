@@ -20887,6 +20887,10 @@ DEFERRED_RED = "deferred-red"
 # A failing suite's output kept on the red record, its tail, for the decision's
 # reader; the run's own output is what a hand rerun of the suite prints.
 DEFERRED_TAIL_BYTES = 600
+# What leads the tail of a suite charged with the run of all of them together
+# (`deferred_run`) when it passed alone.
+TOGETHER_RED = ("red only in the run of all the suites together (exit %d), "
+                "green alone: ")
 
 
 def deferred_held(ctx):
@@ -21210,7 +21214,9 @@ def deferred_run(ctx):
     at the phase head, and leave the result beside the launch on the phase's
     record (`result`) for the next `next` to fold. All of them
     at once first; red, each again alone, so a failure is charged to the
-    suite that failed rather than to every suite of the run."""
+    suite that failed rather than to every suite of the run - unless none is
+    red alone, when the run's own exit is charged to every suite, since a
+    failure that appears only in company is not green."""
     manifest, phase = load_phase(ctx)
     launch = deferred_held(ctx).get("launch")
     if not isinstance(launch, dict) or not launch.get("owners"):
@@ -21241,6 +21247,14 @@ def deferred_run(ctx):
             got, alone = run([suite])
             ran[suite] = {"code": got} if got == 0 else {
                 "code": got, "tail": alone[-DEFERRED_TAIL_BYTES:]}
+        if all(r["code"] == 0 for r in ran.values()):
+            # The run of all of them was red and no suite is red alone: a
+            # failure that needs the company (or a flake) is still a failure,
+            # and an all-zero `ran` would fold as green and drop it. The
+            # combined exit is charged to every suite, with the reason first.
+            why = TOGETHER_RED % (code,)
+            ran = dict((s, {"code": code, "tail": why + text[
+                -max(DEFERRED_TAIL_BYTES - len(why), 0):]}) for s in suites)
     result = {"launch": launch.get("token"), "head": git_head(ctx),
               "suites": ran}
 
