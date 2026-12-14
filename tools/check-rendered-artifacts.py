@@ -382,6 +382,56 @@ def foreign_address_detail(committed, project_dir):
             "the plan's `meta.reportGitAuthors` set to false" % len(foreign))
 
 
+def source_project(rel, artifacts=None, copies=None):
+    """The project directory whose fixture `rel` was rendered from, or None.
+
+    A row of `ARTIFACTS` answers with its own directory. A copy declared in
+    `COPY_PROVEN` answers with its SOURCE's directory, because a byte copy has no
+    fixture of its own and the addresses it may carry are the ones its source's
+    fixture carries - not those of whichever artifact happens to be listed first.
+    None for a page neither table knows, which the caller reports.
+    """
+    rows = ARTIFACTS if artifacts is None else artifacts
+    own = dict((row[0], row[2]) for row in rows)
+    if rel in own:
+        return own[rel]
+    for copy_rel, source_rel, _sides in (COPY_PROVEN if copies is None
+                                         else copies):
+        if copy_rel == rel:
+            return own.get(source_rel)
+    return None
+
+
+def foreign_pages(root, artifacts=None, copies=None):
+    """[(page, detail), ...] -- every example page, and every declared byte copy of
+    one, that carries an address its own source's fixture does not.
+
+    Each page is judged against `source_project()`, never against one shared
+    directory: with two artifacts whose fixtures differ, a shared directory would
+    clear or convict the copy by the wrong fixture's addresses. A page with no
+    source, or one that cannot be read, is a finding too rather than a skip.
+    """
+    rows = ARTIFACTS if artifacts is None else artifacts
+    pairs = COPY_PROVEN if copies is None else copies
+    out = []
+    for rel in ([row[0] for row in rows] + [c for c, _s, _sides in pairs]):
+        project = source_project(rel, rows, pairs)
+        if project is None:
+            out.append((rel, "has no source artifact in the tables, so no "
+                             "fixture can be named for its addresses"))
+            continue
+        try:
+            with io.open(os.path.join(root, rel), "r", encoding="utf-8") as fh:
+                page = fh.read()
+        except (OSError, UnicodeDecodeError):
+            out.append((rel, "cannot be read, so its addresses cannot be asked"))
+            continue
+        why = foreign_address_detail(page, os.path.join(root, project))
+        if why:
+            out.append((rel, why))
+    return out
+
+
 def drifted(artifacts=None, generated=None):
     """[(path, detail), ...] -- committed artifacts a fresh render disagrees with.
 
@@ -449,6 +499,9 @@ def drifted(artifacts=None, generated=None):
                 out.append((rel, "the fixture generator exited non-zero, so this "
                                  "artifact could not be compared at all"))
                 continue
+            _address = foreign_address_detail(committed, project)
+            if _address:
+                out.append((rel, _address))
             os.makedirs(sub)
             _fx_manifest, _fx_project = render_args(project)
             if _render(_fx_manifest, _fx_project, sub, epoch) != 0:
@@ -1195,18 +1248,49 @@ def _cases(check):
     check("ra33 a fixture directory with no address in it is reported rather "
           "than read as 'nothing foreign': %r" % (_ra_bare,),
           bool(_ra_bare) and "no address at all" in _ra_bare)
-    _ra_pages = [row[0] for row in ARTIFACTS] + [row[0] for row in COPY_PROVEN]
-    _ra_foreign = []
-    for _rel in _ra_pages:
-        with io.open(os.path.join(REPO, _rel), "r", encoding="utf-8") as fh:
-            _page = fh.read()
-        _why = foreign_address_detail(_page, os.path.join(
-            REPO, os.path.dirname(ARTIFACTS[0][0])))
-        if _why:
-            _ra_foreign.append(_rel)
-    check("ra34 no committed example page or copy of one carries an address the "
-          "example's own fixture does not: %r" % (_ra_foreign,),
+    _ra_foreign = foreign_pages(REPO)
+    check("ra34 no committed example page or copy of one carries an address its "
+          "own source's fixture does not: %r" % (_ra_foreign,),
           _ra_foreign == [])
+    # TWO FIXTURES THAT DIFFER, because with one the shared directory and the
+    # right one cannot be told apart. The copy's source carries `b@two.example`
+    # and the first artifact does not: against the first artifact's directory the
+    # copy would be convicted, against its own source's it is clean. The second
+    # copy is the other direction - it names an address only the FIRST artifact's
+    # fixture carries - and must be convicted.
+    _ra_root = tempfile.mkdtemp(prefix="audit-fresh-own-")
+    try:
+        for _d, _who in (("one", "a@one.example"), ("two", "b@two.example")):
+            os.makedirs(os.path.join(_ra_root, _d))
+            with io.open(os.path.join(_ra_root, _d, "plan.json"), "w",
+                         encoding="utf-8") as fh:
+                fh.write('{"owner": "%s"}' % _who)
+        for _name, _who in (("one.html", "a@one.example"),
+                            ("two.html", "b@two.example"),
+                            ("copy-two.html", "b@two.example"),
+                            ("copy-wrong.html", "a@one.example")):
+            with io.open(os.path.join(_ra_root, _name), "w",
+                         encoding="utf-8") as fh:
+                fh.write("<p>%s</p>" % _who)
+        _ra_rows = [("one.html", "m.json", "one", "r"),
+                    ("two.html", "m.json", "two", "r")]
+        _ra_got = foreign_pages(_ra_root, _ra_rows, [
+            ("copy-two.html", "two.html", ()),
+            ("copy-wrong.html", "two.html", ())])
+        _ra_orphan = foreign_pages(_ra_root, _ra_rows, [
+            ("copy-two.html", "gone.html", ())])
+    finally:
+        from _suite import remove_tree   # tools/_suite.py says why the import is here
+        remove_tree(_ra_root)
+    check("ra35 a copy-proven page is judged against its OWN source's fixture, "
+          "not the first artifact's: the copy of the second artifact is clean, "
+          "a copy naming the first artifact's address is the one convicted: %r"
+          % (_ra_got,),
+          [rel for rel, _why in _ra_got] == ["copy-wrong.html"])
+    check("ra36 ...and a copy whose source is in no table is reported rather than "
+          "judged against some other directory: %r" % (_ra_orphan,),
+          [rel for rel, _why in _ra_orphan] == ["copy-two.html"]
+          and "no source artifact" in _ra_orphan[0][1])
 
     # THE SECOND ROW, DRIVEN FOR REAL. The generated half of the walk built its
     # fixture and its output under two FIXED names, so the row after the first

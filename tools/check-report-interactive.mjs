@@ -341,7 +341,7 @@ try {
 // Where this run's time went, one line per check group as it closes: the wall
 // seconds and the documents loaded off disk while it ran. Printed on every run,
 // so a CI log carries the figures and nobody has to re-instrument to get them.
-const timing = { group: 'first load', since: Date.now(), loads: 0, started: Date.now() };
+const timing = { group: 'first load', since: Date.now(), loads: 0 };
 const countLoads = (p) => p.on('load', () => { if (p.url().startsWith('file:')) timing.loads++; });
 function lap(next) {
   const now = Date.now();
@@ -2751,6 +2751,10 @@ lap('sticky header outside the Phases section');
 // built to carry the table.
 const BUGS_REQUIRED = new Set(['examples/acme-store/acme-store-audit.html']);
 const BUGS_LAYERS = [['top bar', '.topbar'], ['strip', '.snav']];
+// How far the header's top may sit from the stack's bottom and still read as flush:
+// both are fractional rects, so an exact match would make the assertion a rounding test.
+// The title below names it, so a red line says what was allowed.
+const BUGS_FLUSH_SLACK_PX = 0.5;
 const bugsHeadAt = async (back) => {
   await page.evaluate((gap) => {
     const t = document.querySelector('table.data.bugs');
@@ -2831,8 +2835,9 @@ if (!(await page.evaluate(() => Boolean(document.querySelector('table.data.bugs'
       + `(${stackSaid})`, underStack, true);
     expect(`bugs-table header: its first header cell sits at the pinned stack's bottom `
       + `(${m.headTop.toFixed(1)}px against ${m.bottom.toFixed(1)}px; the filter bar's `
-      + `${m.barH.toFixed(1)}px is ${m.barCounted ? 'in the stack' : 'not above this table'})`,
-      Math.abs(off) <= 0.5 ? 'flush' : `offset ${off.toFixed(1)}px`, 'flush');
+      + `${m.barH.toFixed(1)}px is ${m.barCounted ? 'in the stack' : 'not above this table'}; `
+      + `flush means within ${BUGS_FLUSH_SLACK_PX}px)`,
+      Math.abs(off) <= BUGS_FLUSH_SLACK_PX ? 'flush' : `offset ${off.toFixed(1)}px`, 'flush');
   } else {
     notes.push(`SKIP bugs-table header position: at ${m.vw}px this report's table cannot be `
       + `scrolled under the pinned stack even with room added (${stackSaid}); `
