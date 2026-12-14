@@ -9539,6 +9539,9 @@ session. The command is judged by `_machine_paths.executed_value_refusal` under 
 panel files it under, and is written byte for byte. An existing key is refused, naming its value,
 unless `--replace`; `--replace` or `--remove` of an absent key is refused; `--remove` is also
 refused, naming each entry, while a phase's `testGate` or a task's `tests.gate` names the key.
+A key the validator reads as reserved is refused at write time, in the validator's words: one with the derived-step
+prefix, and one spelled like a joined step (`_evidence_io.step_parts` reading it as more than itself), which is
+answered before the one-word rule because it carries whitespace.
 The write is index-only and records `buildcommand.change` with the key, the old and the new value.
 
 `trail-since --at <ISO UTC> --reason "<why>"` moves `meta.trailSince`, in either direction, and

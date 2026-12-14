@@ -16741,6 +16741,19 @@ def cmd_build_command(args, out):
         out("[audit-task] not a directory: %s" % project)
         return E_USAGE
     key = args.title or ""
+    # THE JOINED SPELLING IS READ BEFORE THE ONE-WORD RULE, because it carries
+    # whitespace and would otherwise be told only that a key is one word - the
+    # caller would fix the spaces and keep a key no gate can bind a verdict to.
+    if (not args.remove and not _evidence_io.is_derived_step(key)
+            and _evidence_io.step_parts(key) != (key, [])):
+        out("[audit-task] build-command: %r is spelled like a joined step - %r "
+            "then %r, a spelling reserved for what a run records when it ran a "
+            "gate entry and affected steps as one call - so a gate entry naming "
+            "it is read back as that entry plus those steps and no verdict "
+            "binds the gate; rename it; nothing written"
+            % (key, _evidence_io.JOINED_STEP_SEPARATOR,
+               _evidence_io.DERIVED_STEP_PREFIX))
+        return E_USAGE
     if not key.strip() or key != key.strip() or len(key.split()) != 1:
         out("[audit-task] build-command needs the key as one word, e.g. "
             "`build-command vitest --command \"npx vitest run\"` -- a "

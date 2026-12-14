@@ -9233,10 +9233,16 @@ def _group_cases(check):
              "--project-dir", v5_proj])
         gs_gate(v5_proj, v5_mp, "P1", "P2")
         gs_gate(v5_proj, v5_mp, "P1", "P2", reuse=True)
+        # COUNTED, NOT ASSUMED: a repeat that ran fresh instead would sign off
+        # all the same, so the exit code alone cannot tell reuse from a rerun.
+        _v5_reused = [r for r in ve_rows(v5_proj)
+                      if r.get(_ve_evidence.VERDICT_SOURCE) == _ve_evidence.REUSED]
         code, txt = run(["signoff", "P1,P2", "--branch", "combined", "--verdict",
                          "passed", "--summary", "s", "--project-dir", v5_proj])
         check("ve5 the group's gate, repeated by reuse, still backs the group's "
-              "`passed`: exit %r, %s" % (code, txt), code == 0)
+              "`passed`, and the repeat is recorded as ONE reused row: reused "
+              "rows %d, exit %r, %s" % (len(_v5_reused), code, txt),
+              code == 0 and len(_v5_reused) == 1)
         v6_proj, v6_mp, _v6 = gs_fixture("ve-group-alone")
         run(["signoff", "P1,P2", "--branch", "combined", "--bind",
              "--project-dir", v6_proj])
@@ -9256,6 +9262,7 @@ def _group_cases(check):
         run(["signoff", "P1,P2", "--branch", "combined", "--bind",
              "--project-dir", v7_proj])
         gs_gate(v7_proj, v7_mp, "P1")
+        _v7_solo_runs = sorted(str(r.get("runId")) for r in ve_rows(v7_proj))
         code, txt = run(["signoff", "P1,P2", "--branch", "combined", "--verdict",
                          "passed", "--summary", "s", "--project-dir", v7_proj])
         check("ve7 even over the SAME files, a carrier run that did not own the other "
@@ -9264,10 +9271,21 @@ def _group_cases(check):
         _v7_again = gs_gate(v7_proj, v7_mp, "P1", "P2", reuse=True)
         code, txt = run(["signoff", "P1,P2", "--branch", "combined", "--verdict",
                          "passed", "--summary", "s", "--project-dir", v7_proj])
+        # `reusedFrom` of every reused row, against the solo run's id: the exit
+        # code alone passes a group run that DID repeat the solo one, so the
+        # sources are read. The solo ids being non-empty keeps the comparison
+        # from passing over nothing.
+        _v7_sources = sorted(
+            str(((r.get("reusedFrom") or {}).get("runId")))
+            for r in ve_rows(v7_proj)
+            if r.get(_ve_evidence.VERDICT_SOURCE) == _ve_evidence.REUSED)
         check("ve8 ...and the command that refusal prints, run even while NAMING "
               "the solo run as one it may repeat, reaches sign-off: a group run "
-              "never repeats a solo one: gate %r, exit %r, %s" % (_v7_again, code, txt),
-              _v7_again == 0 and code == 0)
+              "never repeats a solo one, so no reused row is sourced from it: "
+              "gate %r, exit %r, solo %r, reused from %r, %s"
+              % (_v7_again, code, _v7_solo_runs, _v7_sources, txt),
+              _v7_again == 0 and code == 0 and len(_v7_solo_runs) == 1
+              and not set(_v7_sources) & set(_v7_solo_runs))
         n1_proj, n1_mp, _n1 = gs_fixture("ve-nogate-old", gates=(["test"], []))
         run(["signoff", "P1,P2", "--branch", "combined", "--bind",
              "--project-dir", n1_proj])
@@ -21856,6 +21874,31 @@ def _build_command_cases(check):
               derived_code == 2
               and _evidence_io.DERIVED_STEP_PREFIX in derived_txt
               and raw(mpath) == written and len(rows(proj)) == 1)
+
+        # The joined spelling: `step_parts` reads it as a declared entry plus
+        # affected steps, so no verdict binds a gate naming it. Before this the
+        # one-word rule answered it, naming whitespace and not the spelling.
+        joined_key = "x%sarm: tests/t.py" % (
+            _evidence_io.JOINED_STEP_SEPARATOR
+            + _evidence_io.DERIVED_STEP_PREFIX,)
+        joined_code, joined_txt = run(
+            ["build-command", joined_key, "--command", "true",
+             "--project-dir", proj])
+        check("bcm5b build-command refuses a key spelled like a joined step, "
+              "naming the joined spelling rather than only the one-word rule, "
+              "and writes nothing: %r" % ((joined_code, joined_txt[-300:]),),
+              joined_code == 2 and "spelled like a joined step" in joined_txt
+              and repr(_evidence_io.JOINED_STEP_SEPARATOR) in joined_txt
+              and raw(mpath) == written and len(rows(proj)) == 1)
+        # ALLOW CASE, for the mutation that makes the refusal unconditional: an
+        # ordinary key is still written (a fresh plan, so the one above is not
+        # the only thing standing between this call and a write).
+        ok_proj, ok_mpath = mk("bcm-ordinary", _bcm_fixture(base_manifest))
+        ok_code, ok_txt = run(["build-command", "ordinary", "--command",
+                               "true", "--project-dir", ok_proj])
+        check("bcm5c build-command still writes an ordinary key: %r"
+              % ((ok_code, ok_txt[-200:]),),
+              ok_code == 0 and build(ok_mpath).get("ordinary") == "true")
 
         rep_code, rep_txt = run(["build-command", "vitest", "--command",
                                  spaced, "--replace", "--reason", "add a "

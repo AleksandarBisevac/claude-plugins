@@ -18265,6 +18265,9 @@
     ],
     "tools/ui-tests/csv-quote.test.mjs": [
       "P215.20"
+    ],
+    "changelog.d/P215.30.fixed.md": [
+      "P215.30"
     ]
   },
   "bugs": [
