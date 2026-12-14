@@ -1,7 +1,7 @@
 {
   "id": "P213",
   "title": "A reader refusal at start names every pending task of the phase, so one round of answers clears the phase",
-  "status": "pending",
+  "status": "in_progress",
   "description": "start refuses a first start while a reader of a declared file is neither declared nor waived, and names that task's readers only. Four pending tasks that declare the same file therefore stop the drive four times on the same readers, each stop costing an operator answer and a commit. One task, in plugins/audit/scripts/manifest/audit-task.py and its suite only, makes the refusal name every pending sibling's unanswered readers through the same scan.",
   "desiredOutcome": "When start refuses a task for unanswered readers, the operator sees in that one refusal every pending task of the phase whose declared files have unanswered readers, with each reader and its remedy, so one round of scope --files + or --waive answers the whole phase and the drive does not stop again on the same readers for the next task",
   "testGate": [
@@ -18,8 +18,8 @@
   "blockedBy": [
     "P212"
   ],
-  "baseRef": null,
-  "branch": null,
+  "baseRef": "5f0aa7c61835616e92abb54e34bff8b1bf13d86c",
+  "branch": "audit/p213-a-reader-refusal-at-start-name",
   "mergedAt": null,
   "review": {
     "tool": null,
@@ -32,7 +32,7 @@
     {
       "id": "P213.1",
       "title": "start's reader refusal names every pending task of the phase with unanswered readers, so one round of declare or waive answers the whole phase",
-      "status": "pending",
+      "status": "in_progress",
       "description": "start (plugins/audit/scripts/manifest/audit-task.py, `_locked_start`, which prints `_unanswered_refusal`) refuses a first start while a reader `_impact.owed` finds for a declared file is neither in `files` nor waived, and names only that task's readers. The drive relays a verb's refusal whole (drive-phase.py `relay_refusal`) and stops; once the operator answers, the next pending task that declares the same file is refused for the same readers, so a phase whose pending tasks share a declared file stops once per task although every one of those refusals was knowable at the first. Fix, in audit-task.py alone: when start refuses for unanswered readers, the refusal goes on to name every OTHER pending task of the same phase whose `_unanswered_readers` is non-empty - each task id, then its readers and the remedy lines `_reader_remedy_lines` prints for it - computed by that same `_unanswered_readers` call, so one round of `scope <id> --files +<reader>` or `scope <id> --waive` answers the phase. Only tasks start will ask are scanned (`_start_asks_readers`: not running, not terminal); a sibling whose scan git could not complete is named as unsearched, never as clear. Unchanged: whether start refuses, the started task's own lines, the exit code, and that a refused start writes nothing; a start with no unanswered readers scans no sibling, so the path that succeeds costs nothing more. No new verb and no drive-phase.py change. Update the guide paragraph that describes start's reader refusal (PLUGIN-BUILD-GUIDE.md, the one beginning 'It also refuses a first start while a reader') to say the refusal names the pending siblings too.",
       "files": [
         "plugins/audit/scripts/manifest/audit-task.py",
@@ -60,21 +60,281 @@
       "risk": "med",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-14T04:38:38Z",
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P213.1.20261214T043838Z.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-14T04:38:47Z"
+          },
+          {
+            "basis": "durationMs in session record P213.1.20261214T043838Z.0.jsonl",
+            "kind": "writer",
+            "ms": 621941,
+            "round": 1,
+            "startedAt": "2026-12-14T04:38:48Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-14T04:49:37Z",
+            "ms": 29037,
+            "basis": "selectionMs in run 2026-12-14T04:51:03Z.1fade4's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-14T04:51:03Z.1fade4"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-14T04:50:07Z",
+            "ms": 55916,
+            "basis": "durationMs in run 2026-12-14T04:51:03Z.1fade4's record (run-test-gate --record)",
+            "runId": "2026-12-14T04:51:03Z.1fade4"
+          }
+        ],
+        "firstStartedAt": "2026-12-14T04:38:38Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-14T04:38:38Z",
+        "dirtyPaths": 0,
+        "record": "7ef5a390d14bcab662951214b897b360"
+      },
+      "notes": [
+        {
+          "at": "2026-12-14T04:38:45Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-14T04:38:38Z over scope 0077db465eae"
+        },
+        {
+          "at": "2026-12-14T04:49:16Z",
+          "text": "writer session 212cdf3f-bb97-4099-9e10-7ac3030803ce round 0: total_cost_usd=0.766142 (from its own result; stream P213.1.writer.20261214T043848Z.34156.jsonl, runner exit 0)"
+        },
+        {
+          "at": "2026-12-14T04:51:07Z",
+          "text": "drive mark: measured for the start of 2026-12-14T04:38:38Z: \"2026-12-14T04:51:03Z.1fade4:sha256-30b0a99b734c5582820a96ff8d1f871f\""
+        }
+      ],
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261214T043838Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "212cdf3f-bb97-4099-9e10-7ac3030803ce",
+          "record": ".claude/state/sessions/drive/P213.1.20261214T043838Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.766142,
+          "stream": ".claude/state/sessions/P213.1.writer.20261214T043848Z.34156.jsonl",
+          "head": "5f0aa7c61835616e92abb54e34bff8b1bf13d86c",
+          "startedAt": "2026-12-14T04:38:48Z",
+          "ms": 621941
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-14T04:51:03Z.1fade4",
+        "status": "passed",
+        "durationMs": 55916,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test_audit_task.py), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test_audit_task.py"
+          ],
+          "coverageBasis": "the runner named 9 path(s); the work under test declares 3 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 5 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md:9103-9143, plugins/audit/scripts/manifest/audit-task.py; breadth: the run named 3 suite path(s) and this task declares 3 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": true,
+        "gateReach": {
+          "gaps": [
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__deps.py",
+                "tests/test__refs.py"
+              ]
+            }
+          ]
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:827504f057810c8b28992d80a9212aad1de27bbdcff68fdc254f12cbfef3aa1b",
+        "deferred": [
+          ".claude/hooks/arm-release-bypass.py",
+          ".claude/hooks/guard-release.py",
+          "tests/test__ado_connect.py",
+          "tests/test__ado_conventions.py",
+          "tests/test__ado_drift.py",
+          "tests/test__ado_fetch.py",
+          "tests/test__ado_fields.py",
+          "tests/test__ado_parent.py",
+          "tests/test__ado_tracked.py",
+          "tests/test__affected_tests.py",
+          "tests/test__areas.py",
+          "tests/test__branch.py",
+          "tests/test__claude_home.py",
+          "tests/test__clause_coverage.py",
+          "tests/test__cli_fmt.py",
+          "tests/test__commit_trail.py",
+          "tests/test__config.py",
+          "tests/test__config_rules.py",
+          "tests/test__config_rules_lints.py",
+          "tests/test__decide.py",
+          "tests/test__demo_cast.py",
+          "tests/test__deps.py",
+          "tests/test__doctor_ado.py",
+          "tests/test__doctor_completions.py",
+          "tests/test__doctor_hygiene.py",
+          "tests/test__doctor_policy.py",
+          "tests/test__doctor_report.py",
+          "tests/test__doctor_setup.py",
+          "tests/test__doctor_trail.py",
+          "tests/test__evidence_io.py",
+          "tests/test__evidence_view.py",
+          "tests/test__excerpt.py",
+          "tests/test__filed_returns.py",
+          "tests/test__fmt.py",
+          "tests/test__gate_derive.py",
+          "tests/test__gate_feed.py",
+          "tests/test__help.py",
+          "tests/test__help_lints.py",
+          "tests/test__id_refs.py",
+          "tests/test__id_shape.py"
+        ],
+        "deferredDropped": 155,
+        "reuseKey": "1:sha256:81b453bc9bee79463cbf12be78969684fab229fa559d0b106542f96cd3aaa704",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-14T04:50:07Z",
+        "selectionMs": 29037,
+        "at": "2026-12-14T04:51:03Z",
+        "testedState": {
+          "head": "5f0aa7c61",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:89d47f5bd7c005183b65814fe97100c3fc041f0f0a97b5b3494309ce54dd0d6f",
+          "scopeBasis": "3 declared file(s); 3 read, 0 missing",
+          "scopeListDigest": "sha256:849954a10c4dcf62d5737af9eb3224057c66b527867f17afa4905062885259d3",
+          "dirtyDigest": "sha256:eda583c40a3d8e022bff594ba97b280cf309a996a261e1115d24ccc33fd55a8b",
+          "dirtyBasis": "git described the tree before the run; 6 dirty path(s)"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 19356,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test_audit_task.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 36481,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 1384,
+              "files": [
+                {
+                  "path": "tests/test_audit_task.py",
+                  "cases": 1384,
+                  "seconds": 213.9
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test_audit_task.py 213.9s",
+            "command": "python3 tools/sweep-selftests.py tests/test_audit_task.py"
+          }
+        ],
+        "machine": "this run had the machine to itself"
+      },
+      "testEvidence": {
+        "runId": "2026-12-14T04:51:03Z.1fade4",
+        "status": "passed",
+        "at": "2026-12-14T04:51:03Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-14T04:38:38Z",
+        "round": 1,
+        "at": "2026-12-14T04:51:30Z",
+        "scopeDigest": "sha256:89d47f5bd7c005183b65814fe97100c3fc041f0f0a97b5b3494309ce54dd0d6f",
+        "scope": [
+          "plugins/audit/scripts/manifest/audit-task.py",
+          "tests/test_audit_task.py",
+          "PLUGIN-BUILD-GUIDE.md:9103-9143"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, plugins/audit/scripts/manifest/audit-task.py, tests/test_audit_task.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P213.1 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_audit_task.py: a phase with pending tasks A and B whose declared files each have an unanswered reader - start A is refused, and the refusal names A's reader and also B with its reader and B's own remedy line; the plan is byte-identical after (red before: B is not named)",
+            "tests/test_audit_task.py: allow case - a pending sibling whose every reader is declared or waived, and a running sibling with an unanswered reader, are not named in A's refusal; a start with no unanswered readers succeeds and names no sibling"
+          ],
+          "redFirst": {
+            "at": "2026-12-14T04:49:32Z",
+            "basis": "`python3 tests/test_audit_task.py --selftest --stage sib-block` in a throwaway tree at HEAD exited 1 with 2 of 4 collected tests failing an assertion, the task's own among them (HEAD's own tests on HEAD's code failing only the unknown-stage check for `sib-block`, which the task's test files add - the stage is new at HEAD: its cases did not exist at HEAD, which is red for them) - sib1 (house FAIL), sib4 (house FAIL): SELFTEST FAILED: 2/4 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran blocks sib-block of tests/test_audit_task.py, the blocks holding the task's new cases sib1, sib2, sib3, sib4; deadline: 480s, the default - the command is not a sweep naming suites, so there is no recorded cost to size it from; task leg keyed on the declared tests' code without comments (sha256:6e6b8bf4f044a0c9eb17cb7951165dfb59952d5a7c7696496f5e0b32638e94b0; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-14T04:51:03Z.1fade4, held for this start, ran the proof's command `python3 tools/sweep-selftests.py tests/test_audit_task.py` as a step of its own, exit 0 over 1384 check(s) - no fewer than the task leg's 4 collected - and named tests/test_audit_task.py, its recorded digest of the declared files matching them as filed",
+            "fixLeg": "task-gate",
+            "head": "5f0aa7c61835616e92abb54e34bff8b1bf13d86c",
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test_audit_task.py",
+                  "sha256": "sha256:32e3addbcff996476da7f3e7171a3a9ecd773dcbe563c1643d2bf0d6f45ac057"
+                }
+              ],
+              "sha256": "sha256:c290c1e17ee0af84d1bab87309d6eae3ef840db538f270c1b4b19c876a3dbad0"
+            },
+            "fixLegRunId": "2026-12-14T04:51:03Z.1fade4"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:c070be69cd18be1c0dcfd9d67d56ea39f31b00b3ec7bd1786098900cb0e2bed0\",\"dirtyDigest\":\"sha256:b16c55f1f8ce2e183d677b73e89b7c3cb82912373f16a736fb3f7064d8535f4c\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"4881006be6cbb3d1\",\"plugins/audit/scripts/manifest/audit-task.py\":\"cb4e748057319eb3\",\"tests/test_audit_task.py\":\"32e3addbcff99647\"},\"head\":\"5f0aa7c61\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"plugins/audit/scripts/manifest/audit-task.py\",\"tests/test_audit_task.py\"],\"scopeDigest\":\"sha256:89d47f5bd7c005183b65814fe97100c3fc041f0f0a97b5b3494309ce54dd0d6f\",\"v\":2}",
+          "writerClaim": "`start`'s reader refusal now also names the phase's other pending tasks that have unanswered readers. The suite's 1384 cases pass, but `tools/sweep-selftests.py tests/test_audit_task.py` still exits red. It reports that `.claude/state/sessions/P213.1.writer.*.jsonl` was rewritten while it ran. That file is this drive's own live transcript, which the harness appends to, so no case caused it. The pre-gate lints (`--register-citations`, `--prose-numbers`) and `ruff` are clean. The related suites `tests/test__deps.py` and `tests/test__output_lints.py` also pass.\n\n**The change (`audit-task.py`):**\n- A new function, `_sibling_unanswered`, scans each other task of the phase. It takes only tasks whose status is `pending` and for which `_start_asks_readers` is true, and it calls the same `_unanswered_readers` as the refusal does.\n- A sibling whose scan git could not complete is named with the existing \"could not be searched\" line, not left out as clear.\n- `_unanswered_refusal` takes the sibling list and, after the started task's own lines, prints each sibling's id followed by the `_reader_remedy_lines` output for it.\n- Only the refusal path scans siblings, so a start with nothing unanswered scans none. Whether `start` refuses, its exit code and \"Nothing written.\" are unchanged.\n- The guide paragraph beginning \"It also refuses a first start while a reader\" now says the refusal names the pending siblings too.\n\n**Cases (new block `sib-block`, `_sibling_reader_cases`):**\n- `sib1` shows two pending tasks each refused over their own reader. Starting P2.3 names its reader, then P2.4 with its reader and P2.4's own `scope P2.4 --files +tools/pinsc.py` line. The plan is byte-identical after.\n- `sib2` is the allow case. A sibling that declared its reader, one that waived it, a running one with an unanswered reader, a cancelled one and a clean one are not named.\n- `sib3` follows the printed remedies once for both tasks, and both then start.\n- `sib4` starts a task with no unanswered readers. It succeeds, with no refusal, no sibling block and no reader lines.\n\nI also changed `rp1` in `tests/test_audit_task.py`. Its fixture's P2.5 declares the same files as P2.3, so P2.5 is now named in P2.3's refusal. `rp1` counts P2.3's readers over P2.3's own part of the message and asserts that P2.5 is named after it.\n\n**Red-first.** Stubbing out the sibling loop turned `rp1` and `sib1` red. Dropping the status filter turned `sib2` red. The file is restored byte-for-byte.\n\nclaims:\n1 `audit-task.py` `_sibling_unanswered` and `_unanswered_refusal` do what the guide paragraph says; the paragraph states only that behaviour.\n2 Mutations: empty sibling loop gave `rp1` and `sib1` red; status filter dropped gave `sib2` red; restored with `cmp`, `__pycache__` purged between cycles.\n3 n/a — not a fix of a reported defect.\n4 n/a — no rule addressed to an agent.\n5 n/a — no timing or property recorded.\n6 n/a — no guard.\n7 n/a — no number written; both prose-number lints report none.\n\nDependants, each answered:\n- `plugins/audit/scripts/governance/full-gate.py` and `run-test-gate.py`: still correct. Both import `audit-task.py` and call functions I did not change. `_unanswered_refusal` only gained an optional argument, so the call signature they use is unchanged.\n- `tests/test__doctor_trail.py`, `tests/test__evidence_io.py`, `tests/test__invariants.py`, `tests/test__scoped_commit.py` and `tests/test_close_phase.py`: still correct. They import other names from the module, and I added only `_sibling_unanswered`.\n- `tests/test_audit_task.py`: changed. It has the new `sib` block and the adjusted `rp1`. The names other suites import from it (`_attempt_cases` and the like) are untouched.\n- Prose naming `audit-task.py` (`PLUGIN-BUILD-GUIDE.md`, `verbs-in-full.md`, `manifest-conventions.md`): still correct. They name verbs and flags, none of which changed.\n- `PLUGIN-BUILD-GUIDE.md`: changed, only in that one paragraph. Its dependants (`run-test-gate.py`, `_doctor_hygiene.py` and the others) name the file, not the paragraph.\n- `tests/test_commit_task_work.py`, `tests/test__filed_returns.py`, `tests/test__refs.py`, `tests/test__suite_command.py`, `tools/affected.py` and `tools/sweep-selftests.py`: still correct. They read the suite by path or by existing helper name. The new block has no cost row in `.github/sweep-costs.json`, so it is weighed by the suite's own figure.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_audit_task.py\", \"line\": 24068}, \"2\": {\"delivered\": true, \"file\": \"tests/test_audit_task.py\", \"line\": 24084}}",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "plugins/audit/scripts/manifest/audit-task.py",
+            "tests/test_audit_task.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n1 `audit-task.py` `_sibling_unanswered` and `_unanswered_refusal` do what the guide paragraph says; the paragraph states only that behaviour.\n2 Mutations: empty sibling loop gave `rp1` and `sib1` red; status filter dropped gave `sib2` red; restored with `cmp`, `__pycache__` purged between cycles.\n3 n/a — not a fix of a reported defect.\n4 n/a — no rule addressed to an agent.\n5 n/a — no timing or property recorded.\n6 n/a — no guard.\n7 n/a — no number written; both prose-number lints report none.",
+          "testsAddGaps": [
+            "tests/test_audit_task.py: a phase with pending tasks A and B whose declared files each have an unanswered reader - start A is refused, and the refusal names A's reader and also B with its reader and B's own remedy line; the plan is byte-identical after (red before: B is not named) - no case id bound (`casesAdded[0]` is absent or not an id)",
+            "tests/test_audit_task.py: allow case - a pending sibling whose every reader is declared or waived, and a running sibling with an unanswered reader, are not named in A's refusal; a start with no unanswered readers succeeds and names no sibling - no case id bound (`casesAdded[1]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      }
     }
   ],
   "request": "4.0.0 ships only once the open med bugs are fixed. This phase takes the drive's stop on unanswered readers: a phase whose pending tasks share a declared file must not stop once per task. Each task fixes exactly one bug, red-first, smallest change, deleting any old path it replaces; it runs in parallel with a sibling phase in its own worktree, so its files are disjoint from that phase's.",
   "openChoices": [
     "Where the phase-wide list is produced: in start's own reader refusal in audit-task.py (chosen), which the drive already relays whole, rather than a new read-only verb plus a drive-side call; the chosen place keeps the fix out of drive-phase.py, which the sibling phase edits in parallel, and adds no verb to document",
     "Which siblings are named: pending tasks of the same phase only (chosen), the set start will ask next; running and terminal tasks are not asked, and other phases are not scanned"
-  ]
+  ],
+  "reviewPerTask": "signals",
+  "claim": {
+    "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+    "branch": "audit/p213-a-reader-refusal-at-start-name",
+    "at": "2026-12-14T04:38:38Z"
+  },
+  "startedAt": "2026-12-14T04:38:38Z"
 }

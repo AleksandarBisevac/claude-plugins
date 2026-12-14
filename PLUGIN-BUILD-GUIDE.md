@@ -9126,7 +9126,14 @@ its declared paths head, so the answer widens that region — and met one scan a
 answer was followed by another refusal. So the scan repeats with every reader found so far
 declared as an answer until a pass finds nothing new; such a row names the readers whose
 declaration reaches it, and waiving those instead leaves it unasked, so a later start never asks
-more than this one did. The question is also asked where it can be answered: `add`, and `scope`
+more than this one did. The refusal names the phase's other pending tasks too: every other task of
+the same phase that `start` will ask (not running, not finished) and whose scan finds an unanswered
+reader is listed after the started task's own lines, task id first, then its readers and its own
+remedy lines, so one round of `scope <id> --files +<reader>` or `scope <id> --waive` answers the
+phase instead of one task per refusal; a sibling whose scan git could not complete is named as
+unsearched, never as clear. Only the refusal scans siblings, so a start with nothing unanswered
+costs nothing more, and whether `start` refuses, the exit code and the nothing-written guarantee
+are the started task's alone. The question is also asked where it can be answered: `add`, and `scope`
 on a task `start` will ask, print the same set after their write as a warning
 (`unansweredReaders` under `--json`), and the write stands. A later `scope` can widen what the
 task edits, so `start` still asks: the warning is the early answer, the refusal the backstop.
