@@ -3634,7 +3634,8 @@ is a WARNING at most — a missing directory or an uninstalled runner is a gap i
 checkout or this machine, never proof the repo is broken, which is the lesson CI's manifest
 job taught by failing over a correct observation. `_leading_executable` resolves what a
 command would actually run (`cd x &&`, `env`, `VAR=v` prefixes) and returns None rather than
-guessing at shell control flow. `portability_mode` reads the tier the second half grades at,
+guessing at shell control flow; the runner a row names is the one after the `cd`, never `cd`
+itself. `portability_mode` reads the tier the second half grades at,
 falling back to the hooks' own `DEFAULTS` rather than to a literal. The layer is in
 `_deps.LAYERS` and is deliberately not restated here: two docstrings claimed a layer this
 file had already left, and nothing compared either of them to the table.

@@ -1336,6 +1336,16 @@ def check_trail_complete(rep, project, manifest, cfg, cfg_mod):
                  "remove journal.enabled false to keep the trail from here on")
         return
     if not isinstance(manifest, dict):
+        # A plan file that is there but would not assemble is not an absent
+        # plan: "no plan" is the honest OK only when the file is not there.
+        plan_file = _evidence_io.plan_file_of(project)
+        if os.path.exists(plan_file):
+            rep.warn(TRAIL_COMPLETE_CHECK,
+                     "the plan at %s will not read, so nothing was checked: no "
+                     "event was looked for a row of" % (
+                         _output.posix_rel(plan_file, project),),
+                     "repair the plan - the manifest row says why it will not read")
+            return
         rep.ok(TRAIL_COMPLETE_CHECK,
                "no plan was read, so no event was looked for a row of")
         return

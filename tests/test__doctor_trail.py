@@ -3282,6 +3282,20 @@ def _trail_complete_cases(check):
         check("tc8 ...directly after the journal's own rows: %r" % (names,),
               "journal" in names and name in names
               and names.index(name) == len(names) - names[::-1].index("journal"))
+        # A plan that is there and would not assemble reaches the check as no
+        # manifest, the same as an absent plan; only the file tells them apart.
+        rep = run(None)
+        check("tc9 a plan file present but unassembled is a WARNING that nothing "
+              "was checked, never an OK about a plan nobody read: %r" % (rep.rows,),
+              _levels(rep, name) == ["WARNING"]
+              and "nothing was checked" in _detail(rep, name)
+              and "audit-plan.json" in _detail(rep, name))
+        os.remove(os.path.join(plan_dir, "audit-plan.json"))
+        rep = run(None)
+        check("tc10 the other direction: with no plan file at all, no manifest "
+              "is the OK that says no plan was read: %r" % (rep.rows,),
+              _levels(rep, name) == ["OK"]
+              and "no plan was read" in _detail(rep, name))
     finally:
         _harness.remove_tree(tmp)
 

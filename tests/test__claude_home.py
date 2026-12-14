@@ -51,10 +51,12 @@ def _home(root, source="./plugins/audit", sha="a" * 40):
     os.makedirs(cache)
     _write(os.path.join(home, "plugins", "installed_plugins.json"),
            {"version": 2, "plugins": {"audit@qg": [
-               {"scope": "project", "projectPath": "/elsewhere",
-                "installPath": "/somewhere/else", "gitCommitSha": "b" * 40},
+               {"scope": "user", "installPath": "/somewhere/else",
+                "gitCommitSha": "b" * 40,
+                "lastUpdated": "2026-02-01T00:00:00.000Z"},
                {"scope": "user", "installPath": cache, "version": "1.0.0",
-                "gitCommitSha": sha}]}})
+                "gitCommitSha": sha,
+                "lastUpdated": "2026-01-01T00:00:00.000Z"}]}})
     return home, cache, clone
 
 
@@ -65,7 +67,7 @@ def _cases(check):
     rec, why = M.install_record(cache, home)
     check("ch1 the install record is the one naming THIS copy's path, carrying "
           "its marketplace and recorded commit - not the first record for the "
-          "plugin, which names another project's copy: %r" % ((rec, why),),
+          "plugin, which names a copy at another path: %r" % ((rec, why),),
           rec is not None and rec["marketplace"] == "qg"
           and rec["gitCommitSha"] == "a" * 40 and why == "")
     miss, why = M.install_record(os.path.join(root, "unrecorded"), home)

@@ -546,7 +546,6 @@ def _cases(check):
         rep = M.diagnose(tmp)
         check("a resolvable buildCommands runner is OK",
               levels(rep, "buildCommands") == ["OK"], detail(rep, "buildCommands"))
-        check("a `cd x && runner` form resolves the runner, not cd", True)
         check("phases with none running is reported as the deny step that "
               "names itself - none in_progress, the free file, and the command "
               "that adds a phase - never as a phase having work in progress",
@@ -567,6 +566,23 @@ def _cases(check):
         rep = M.diagnose(tmp)
         check("`cd x && runner` is resolved past the cd",
               levels(rep, "buildCommands") == ["OK"], detail(rep, "buildCommands"))
+
+        # The runner after the cd is the one looked up. `cd` itself is on PATH
+        # on some machines and not on others, so only a runner that is missing
+        # AFTER the cd tells reading past it from reading the first word.
+        with open(os.path.join(tmp, "plan.json"), "w", encoding="utf-8") as fh:
+            json.dump({"meta": {"version": 2, "buildCommands": {
+                "test": "cd app && definitely-not-a-real-runner x"}},
+                "phases": [{"id": "P1", "title": "p", "status": "done",
+                            "tasks": [{"id": "P1.1", "title": "t",
+                                       "status": "done"}]}]}, fh)
+        rep = M.diagnose(tmp)
+        check("a `cd x && runner` form names the runner after the cd as the "
+              "missing one, not cd",
+              levels(rep, "buildCommands") == ["WARNING"]
+              and "definitely-not-a-real-runner" in detail(rep, "buildCommands")
+              and "(cd)" not in detail(rep, "buildCommands"),
+              detail(rep, "buildCommands"))
 
         # areas (v0.28). The registry describes the tree, and nothing inside the
         # manifest can tell that the tree moved.
