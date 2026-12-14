@@ -17995,7 +17995,7 @@ def dispatch_phase_review(ctx, phase):
     try:
         with open(os.path.join(ctx["project"], brief), "r",
                   encoding="utf-8") as fh:
-            text = fh.read()
+            text = _ro.plain_text(fh.read())
     except OSError:
         text = ""
     head = _BRIEF_HEAD.search(text)
