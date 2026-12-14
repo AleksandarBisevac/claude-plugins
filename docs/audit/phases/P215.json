@@ -459,7 +459,7 @@
     {
       "id": "P215.4",
       "title": "The confirm-click scan reports a click followed directly by a read, as it reports a fixed wait",
-      "status": "in_progress",
+      "status": "blocked",
       "description": "The scan in tools/ui-tests/confirm-write.test.mjs that finds a confirm click followed by a fixed wait stops at the first awaited statement and reports only a fixed wait, so a click whose next awaited statement is a read (no response or dialog wait between) is not reported, although it races the write the same way. Report it as a site too.",
       "files": [
         "tools/ui-tests/confirm-write.test.mjs"
@@ -509,6 +509,37 @@
             "ms": 70725,
             "round": 1,
             "startedAt": "2026-12-14T04:40:04Z"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 1.63 s, task 1.61 s, fix not run (not owed: it follows a task run that showed a red over a sound baseline, and this one did not) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 12920,
+            "startedAt": "2026-12-14T04:49:42Z"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline not run (reused, key 642fbcdb2a875184, recorded at 2026-12-14T04:49:54Z), task not run (reused, key db272d1ea4ce00e0, recorded at 2026-12-14T04:49:54Z), fix not run (not owed: it follows a task run that showed a red over a sound baseline, and this one did not) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 9903,
+            "startedAt": "2026-12-14T04:52:12Z"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 3.49 s, task 3.18 s, fix not run (not owed: it follows a task run that showed a red over a sound baseline, and this one did not) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 21017,
+            "startedAt": "2026-12-14T04:53:21Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P215.4.20261214T043930Z.1.jsonl",
+            "kind": "wait",
+            "ms": 10000,
+            "startedAt": "2026-12-14T04:53:47Z"
+          },
+          {
+            "basis": "durationMs in session record P215.4.20261214T043930Z.1.jsonl",
+            "kind": "writer",
+            "ms": 22179,
+            "round": 2,
+            "startedAt": "2026-12-14T04:53:57Z"
           }
         ],
         "firstStartedAt": "2026-12-14T04:39:30Z"
@@ -528,6 +559,14 @@
         {
           "at": "2026-12-14T04:49:40Z",
           "text": "writer session 9ff9a264-db63-4ef8-99b1-7e0b7b62550a round 0: total_cost_usd=0.3135029 (from its own result; stream P215.4.writer.20261214T044004Z.43732.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass, writing-javascript"
+        },
+        {
+          "at": "2026-12-14T04:53:54Z",
+          "text": "drive stop: named the untrusted edits for the start of 2026-12-14T04:39:30Z (03a385234431)"
+        },
+        {
+          "at": "2026-12-14T04:54:29Z",
+          "text": "writer session 9ff9a264-db63-4ef8-99b1-7e0b7b62550a round 1: total_cost_usd=0.3610348 (from its own result; stream P215.4.writer.20261214T045357Z.40395.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass, writing-javascript"
         }
       ],
       "sessions": [
@@ -544,8 +583,23 @@
           "head": "5f0aa7c61835616e92abb54e34bff8b1bf13d86c",
           "startedAt": "2026-12-14T04:40:04Z",
           "ms": 70725
+        },
+        {
+          "role": "writer",
+          "start": "20261214T043930Z",
+          "seq": 1,
+          "round": 1,
+          "sessionId": "9ff9a264-db63-4ef8-99b1-7e0b7b62550a",
+          "record": ".claude/state/sessions/drive/P215.4.20261214T043930Z.1.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.3610348,
+          "stream": ".claude/state/sessions/P215.4.writer.20261214T045357Z.40395.jsonl",
+          "head": "5f0aa7c61835616e92abb54e34bff8b1bf13d86c",
+          "startedAt": "2026-12-14T04:53:57Z",
+          "ms": 22179
         }
-      ]
+      ],
+      "blockedReason": "the scan and its cases live in one file, so a red-first run at HEAD carries the fix and can never be red; re-added as a regression task"
     },
     {
       "id": "P215.5",
@@ -998,7 +1052,7 @@
     {
       "id": "P215.15",
       "title": "The brief cases in test_audit_lookup discriminate",
-      "status": "in_progress",
+      "status": "done",
       "description": "Three weak cases in tests/test_audit_lookup.py: the phase-brief case checks only two substrings while `PER_TASK_QUESTIONS` is added to the brief by no checked line - require each question after 'Ask of each:'; the CRLF/cp1252 block's bodies are `pass` with no check - restore the assertions (the brief exits OK, the console bytes encode, the return is carried as filed); and the function-context case fc2 asserts something always true and a bare 'submit' substring, while fc3 cannot go red - pin the ending (task text then the claim heading), narrow the submit check to the block's spelling, and feed fc3 the function-context diff.",
       "files": [
         "tests/test_audit_lookup.py"
@@ -1027,14 +1081,18 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "c106d45f0fae",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches tests/test_audit_lookup.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P215.15 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-14T04:39:46Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-14T04:52:52Z",
+      "verifiedBy": [
+        "tests/test_audit_lookup.py: dropping PER_TASK_QUESTIONS from the phase brief turns the brief case red",
+        "tests/test_audit_lookup.py: breaking the cp1252 encoding handling turns the restored block red",
+        "tests/test_audit_lookup.py: fc3 goes red when the function-context diff is not used"
+      ],
       "timing": {
         "stages": [
           {
@@ -1076,17 +1134,17 @@
             "ms": 27619,
             "round": 1,
             "startedAt": "2026-12-14T04:51:38Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit c106d45f0fae",
+            "kind": "commit",
+            "ms": 3949,
+            "startedAt": "2026-12-14T04:52:44Z"
           }
         ],
         "firstStartedAt": "2026-12-14T04:39:46Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-14T04:39:46Z",
-        "dirtyPaths": 2,
-        "record": "a72e654b65af4f3842771694eff7e79b"
-      },
       "notes": [
         {
           "at": "2026-12-14T04:40:00Z",
@@ -1303,6 +1361,18 @@
             "returnDigest": "sha256:95c0da4c1bd78d81cbe79441c5f9992a5296b1c7c4b44041a0162c4e67f6eb25"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "c106d45f0fae",
+        "at": "2026-12-14T04:52:52Z",
+        "return": "P215.15 `reviewerRecord` (start 2026-12-14T04:39:46Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-14T04:51:13Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "d7bdc99a5c8cc04af1f5c353ed92405689274e13",
+        "status": "not-attempted"
       }
     },
     {
@@ -2474,8 +2544,24 @@
         "docs/audit/evidence/returns"
       ],
       "retired": [
-        "P215.1"
+        "P215.1",
+        "P215.15"
       ]
+    },
+    "stop": {
+      "at": "2026-12-14T04:54:43Z",
+      "decision": "red-refused-writer",
+      "subject": "P215.4",
+      "basis": "the helper gave no block (exit 1): `npx vitest run tools/ui-tests/confirm-write.test.mjs` in a throwaway tree at HEAD exited 0 (Tests 6 passed (6)): the test...",
+      "options": [
+        "resume",
+        "block"
+      ]
+    },
+    "answer": {
+      "word": "block",
+      "reason": "the scan and its cases live in one file, so a red-first run at HEAD carries the fix and can never be red; re-added as a regression task",
+      "at": "2026-12-14T04:55:39Z"
     }
   },
   "reviewPerTask": "signals",
