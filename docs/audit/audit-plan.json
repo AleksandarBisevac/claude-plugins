@@ -10509,7 +10509,8 @@
       "P195.16-fj9",
       "P195.18-fj9",
       "P210.5-meb",
-      "P211.11-nnq"
+      "P211.11-nnq",
+      "P214.7-f8y"
     ],
     "tools/harvest-worktree.py": [
       "P43.3"
@@ -12262,7 +12263,8 @@
       "P214.2-f8y",
       "P214.4-f8y",
       "P214.5-f8y",
-      "P214.6-f8y"
+      "P214.6-f8y",
+      "P214.7-f8y"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -21438,7 +21440,7 @@
     {
       "id": "BUG-151-f8y",
       "title": "The reader check does not name the tree-wide AST lints, so a new files-half reader is caught only by the phase gate or CI",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "med",
       "reportedAt": "2026-12-14T06:05:25Z",
       "reportedBy": null,
@@ -21448,7 +21450,7 @@
       "actual": null,
       "files": [],
       "taskId": "P214.5-f8y",
-      "fixedIn": null,
+      "fixedIn": "81fa97abe602",
       "notes": null
     },
     {
