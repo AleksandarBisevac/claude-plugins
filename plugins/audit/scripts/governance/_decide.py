@@ -89,10 +89,14 @@ DECISIONS = {
     # spent either way: a cancel is not the work's fault.
     "gate-cancelled": (("rerun", "block"), ("block",)),
     # A suite a closed task's gate deferred to the phase gate, red at the phase
-    # head before the next task starts: charged to the task(s) that deferred
-    # it. `fix` adds a fix task for each finding the drive filed for it;
-    # `block` blocks the ready tasks with the reason.
-    "deferred-red": (("fix", "block"), ("block",)),
+    # head before the next task starts: charged to the task whose commit
+    # touched a path a failing line names, or to the task(s) that deferred it
+    # when no commit did. `fix` adds a fix task for each finding the drive
+    # filed for it, scoped over the paths the finding names; `queued`, given
+    # with `next --to <task>`, takes a pending or running task of the phase as
+    # the fix instead - nothing added, nothing blocked; `block` blocks the
+    # ready tasks with the reason.
+    "deferred-red": (("fix", "queued", "block"), ("block",)),
     # The same count reached by the phase's gate: `rerun` launches it once
     # more, `decline` is the human's no to signing the phase off over a gate
     # that never reached a verdict, as for sign-off's other decisions.

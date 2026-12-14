@@ -1354,7 +1354,7 @@
     {
       "id": "P214",
       "title": "A deferred red is charged to the task that introduced it, its fix task can reach the cause, and a queued fix task can answer it",
-      "status": "pending",
+      "status": "in_progress",
       "shard": "phases/P214.json"
     },
     {
@@ -2784,7 +2784,8 @@
       "P215.32",
       "P215.33",
       "P215.34",
-      "P215.35"
+      "P215.35",
+      "P214.2-f8y"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -12256,7 +12257,8 @@
       "P215.31",
       "P215.32",
       "P215.33",
-      "P215.35"
+      "P215.35",
+      "P214.2-f8y"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -13213,7 +13215,8 @@
       "P215.31",
       "P215.32",
       "P215.33",
-      "P215.35"
+      "P215.35",
+      "P214.2-f8y"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -14992,7 +14995,8 @@
       "P215.32",
       "P215.33",
       "P215.34",
-      "P215.35"
+      "P215.35",
+      "P214.2-f8y"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -16351,7 +16355,8 @@
       "P215.31",
       "P215.32",
       "P215.33",
-      "P215.35"
+      "P215.35",
+      "P214.2-f8y"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -21384,6 +21389,22 @@
       "actual": null,
       "files": [],
       "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-149-f8y",
+      "title": "A drive step stops when another phase's run holds the plan index lock past five seconds, though the refusal is one that clears by waiting",
+      "status": "in_progress",
+      "severity": "med",
+      "reportedAt": "2026-12-14T04:42:26Z",
+      "reportedBy": null,
+      "description": "Three phases driven at once from sibling worktrees: P215's next stopped with 'wave P215-w1 could not be written on phase P215: the index lock was not free within 5s (held by another live run, pid 33742)'. index_lock_busy() marks exactly this refusal as the one a later run clears by waiting, yet the drive turns it into a stop that needs an operator to run next again. Parallel phases are the default for 4.0.0, so every concurrent plan write can stall a drive. Expected: the drive waits and retries a busy index lock (bounded, saying so on the did-line) instead of stopping; it stops only when the wait bound is spent.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": "P214.2-f8y",
       "fixedIn": null,
       "notes": null
     }

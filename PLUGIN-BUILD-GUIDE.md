@@ -6843,12 +6843,30 @@ charged to the suite that failed - unless none is red alone, when the run's own 
 to every suite, its tail saying it was red only together. `next` folds the result, all of it under `deferredRun` on that
 record: green, each record that ran goes into `checked` (task id to the record's run id),
 so no suite is run again until some task's record defers it anew; red, the failing suites are
-recorded with the tasks whose lists held them, a high finding is filed on the phase review for
-each (`file_deferred_findings`, once), and the drive asks `deferred-red` of the first task
-charged: `fix` adds a fix task for each finding, which the drive starts alone and ahead of every
-other ready task (`deferred_fix_ready`), at a wave width above one too; `block` blocks every
+recorded with the tasks whose lists held them, and each is charged to its introducer
+(`deferred_introducers`): the closed tasks of the run's records whose own commit diff
+(`commit_hunks`) touches a path a failing line names (`cited_ranges`; the suite file itself
+counts only on a line naming no other path). Deferring the suite only let a task close green
+over the red; touching the named source is what caused it. When no commit touches a named path,
+the red stays charged to the deferring tasks and the decision says why the introducer could not
+be read - never a guess. A high finding is filed on the phase review for each suite
+(`file_deferred_findings`, once), its `file` the suite, every path its failing lines name and
+the introducer's declared work files, record paths and changelog fragments left out - so the fix
+task `add_fix_tasks` adds is scoped over the cause, not only over the check a writer could
+otherwise make green only by weakening it. The drive asks `deferred-red` of the introducer, its
+words naming it with the basis (the failing line and the path its commit touched) and the
+deferring tasks apart, else of the first deferring task: `fix` adds a fix task for each finding,
+which the drive starts alone and ahead of every other ready task (`deferred_fix_ready`), at a
+wave width above one too; `queued`, given with `next --to <taskId>`, names a pending or running
+task of the phase already queued for the red - nothing is added and nothing blocked, the task is
+kept on the red record and read as the fix by `deferred_fix_ready` and `deferred_fix_open`, and
+once it is done and the deferred run after it is green each finding is resolved with it through
+`audit-task.py resolve-finding --fix-task`; a `queued` with no `--to`, or naming a task that is
+done, cancelled or of another phase, is refused before anything is written; `block` blocks every
 ready task with the reason. `dfr1` in `tests/test_drive_phase.py` holds the red arm, and `dfr2` the green
-one with its allow case - a suite no task deferred since the green run is not run again.
+one with its allow case - a suite no task deferred since the green run is not run again; the
+`dfi` cases hold the introducer, the fix task's scope and `queued`, `dfi5` the allow case where
+no commit touched a named path.
 
 **Deciding on facts: named planners, and no single `decide()`.** The drive's planners sit
 under `# --- deciding a step on facts ---`: `_advance_plan`

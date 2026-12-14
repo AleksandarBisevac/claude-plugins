@@ -255,6 +255,17 @@ def _cases(check):
           and "confirm" not in options and tuple(needs) == ("block",)
           and M.verb_of("decide-review-high") == "judge")
 
+    # A red deferred suite: `queued` names a task already in the phase as the
+    # fix, beside `fix` (add one) and `block`; only block needs a reason, since
+    # queued names its task with --to rather than in words.
+    options, needs = M.DECISIONS["deferred-red"]
+    check("dc22 deferred-red offers fix, queued and block, only block needing "
+          "a reason, and is a step the pipeline commands ask: %r"
+          % ((options, needs, M.verb_of("decide-deferred-red")),),
+          tuple(options) == ("fix", "queued", "block")
+          and tuple(needs) == ("block",)
+          and M.verb_of("decide-deferred-red") == "ask")
+
     _clause_gap_cases(check)
     _clause_gap_prose_cases(check)
     _answer_cases(check)
