@@ -3693,6 +3693,32 @@ def _inline_suite_tdd_note(paths):
             "red-first proof" % (shape,))
 
 
+def _sole_file_red_first_warning(mode, files, add_paths, missing):
+    """The warning for a `tdd` task whose every `tests.add` case names the one
+    file the task declares, or None.
+
+    A red-first run lays the task's test files over HEAD. When the case file
+    is also the only file the task declares, the code the cases cover can only
+    live in that file (a test-tooling module holding both the scan and its
+    cases), so the copy laid over HEAD carries the fix with it and the cases
+    cannot be red there. Said at `add` and `scope`, before any attempt, while
+    the mode can still change; a warning and not a refusal, because the file
+    may still be new work. A file absent from the checkout (`missing`) is
+    left out: at HEAD it does not exist, so its cases are red by absence."""
+    if mode != "tdd" or not add_paths:
+        return None
+    declared = _union_paths(files, add_paths)
+    if len(declared) != 1 or declared[0] in (missing or []):
+        return None
+    return ("WARNING: %s is the only file this tdd task declares and also where "
+            "its tests.add cases live, so red-first cannot be proven there: a "
+            "run at HEAD lays the fix over with the cases and they pass. If "
+            "the file already holds the code they cover, set --tests-mode "
+            "regression (`scope <id> --tests-mode regression`) before any "
+            "attempt; otherwise declare the source file beside it."
+            % (declared[0],))
+
+
 # A signal word counts only as the title's first word, which is also where a
 # conventional-commit type (`docs:`, `refactor(scope):`) sits. Anywhere else
 # the same word is ordinary vocabulary of a feature ("Add comments to posts").
@@ -4720,6 +4746,11 @@ def _locked_add(args, project, config, mpath, title, out):
 
     jres = _journal_add(project, config, mpath, task_id, phase_id, title,
                         healed, _companion_basis(companions))
+    # The inline-suite note above already says this about a file of that shape,
+    # so the one line is printed once.
+    sole_file_warning = (None if tdd_note else _sole_file_red_first_warning(
+        task["tests"]["mode"], task["files"],
+        _tests_add_paths(task["tests"].get("add"))[0], missing))
     waiting = _waiting_on(assembled, task)
     index_note = _index_dirty_note(written, mpath, project, phase_id)
     git_root = os.path.abspath(os.path.join(project,
@@ -4744,6 +4775,7 @@ def _locked_add(args, project, config, mpath, title, out):
                   # with `--verbose`, and this reader cannot.
                   "warnings": _wg.collapse_machine(warnings, written_manifest),
                   "filesNotOnDisk": missing,
+                  "redFirstWarning": sole_file_warning,
                   # THE SAME ACCOUNT AS DATA: WHICH `tests.add` entries the `files` union
                   # could not carry. A machine surface that reported only the
                   # resulting `files` would show a scope with nothing wrong
@@ -4806,6 +4838,8 @@ def _locked_add(args, project, config, mpath, title, out):
     missing_note = _not_on_disk_note(project, missing)
     if missing_note:
         out(missing_note)
+    if sole_file_warning:
+        out(sole_file_warning)
     for row in healed:
         out("  healed: %s" % _panel_write._fmt_change(row))
     for line in _unanswered_warning(task_id, unanswered, unread):
@@ -12261,8 +12295,13 @@ def _locked_scope(args, project, config, mpath, tid, out):
     # at the next start. A running task is not asked again.
     unanswered, unread = (_unanswered_readers(project, config, mpath, node)
                           if asks_readers else ([], []))
+    node_tests = node.get("tests") if isinstance(node.get("tests"), dict) else {}
+    sole_file_warning = _sole_file_red_first_warning(
+        node_tests.get("mode"), node.get("files") or [],
+        _tests_add_paths(node_tests.get("add"))[0], missing)
     if args.as_json:
         result = {"ok": True, "id": tid, "phase": phase_id,
+                  "redFirstWarning": sole_file_warning,
                   "changes": changes, "written": written,
                   "unansweredReaders": _unanswered_rows(unanswered),
                   "readersUnsearched": unread,
@@ -12383,6 +12422,8 @@ def _locked_scope(args, project, config, mpath, tid, out):
     missing_note = _not_on_disk_note(project, missing)
     if missing_note:
         out(missing_note)
+    if sole_file_warning:
+        out(sole_file_warning)
     risk_rows = [row for row in changes if row["field"] == "risk"]
     if risk_rows and node.get("model") != _model_floor(risk_rows[0]["to"]):
         # THE BASIS FOR A NON-CHANGE. `add` derives the model from risk when the

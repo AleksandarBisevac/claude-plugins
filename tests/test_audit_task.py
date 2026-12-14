@@ -19859,6 +19859,123 @@ def _inline_suite_mode_cases(check):
         shutil.rmtree(root, ignore_errors=True)
 
 
+def _sole_file_red_first_cases(check):
+    """A tdd task whose `tests.add` cases all name the one file it declares has
+    nothing a red run at HEAD can fail against, because the copy laid over HEAD
+    carries the fix: `add` and `scope` say so, naming the file and the mode to
+    ask for, and write the task unchanged. A separate suite file, a file new
+    to the checkout and a mode that never promised a red each stay quiet."""
+    import io
+    root = _harness.fixture_root("audit-task-srf-")
+
+    def project(name):
+        proj = os.path.join(root, name)
+        os.makedirs(os.path.join(proj, ".claude"))
+        os.makedirs(os.path.join(proj, "tests"))
+        for rel in ("tests/test_thing.py", "tests/test_other.py"):
+            with open(os.path.join(proj, rel), "w") as handle:
+                handle.write("")
+        _panel_write._atomic_write_json(
+            os.path.join(proj, ".claude", "audit.config.json"),
+            {"manifestPath": "docs/audit/audit-plan.json"})
+        mpath = os.path.join(proj, "docs", "audit", "audit-plan.json")
+        os.makedirs(os.path.dirname(mpath))
+        _panel_write._atomic_write_json(mpath, {
+            "meta": {"version": 2, "buildCommands": {"test": "true"}},
+            "phases": [{"id": "P1", "title": "P1", "status": "in_progress",
+                        "testGate": ["test"], "tasks": []}],
+            "fileIndex": {}})
+        return proj, mpath
+
+    def verb(proj, *argv):
+        lines, real = [], sys.stdin
+        sys.stdin = io.StringIO("")
+        try:
+            code = M.main(list(argv) + ["--project-dir", proj], out=lines.append)
+        finally:
+            sys.stdin = real
+        return code, "\n".join(str(x) for x in lines)
+
+    def task(mpath):
+        tasks = _mio.load_manifest(mpath)["phases"][0]["tasks"]
+        return tasks[0] if tasks else {}
+
+    sole = "tests/test_thing.py"
+    # Counted, not found: the line must print once, not once per surface.
+    marker = "red-first cannot be proven there"
+    try:
+        proj, mpath = project("add-sole")
+        code, text = verb(proj, "add", "Sole", "--phase", "P1", "--tests-add",
+                          "%s: the new case" % (sole,))
+        t = task(mpath)
+        check("srf1 add of a tdd task whose tests.add cases name the only "
+              "declared file warns once that red-first cannot be proven there, "
+              "names the file and suggests regression, and still writes the "
+              "task as tdd: %r" % ((code, t.get("tests"), text[-400:]),),
+              code == 0 and (t.get("tests") or {}).get("mode") == "tdd"
+              and text.count(marker) == 1 and sole in text
+              and "--tests-mode regression" in text)
+
+        proj, mpath = project("add-suite")
+        code, text = verb(proj, "add", "Suite", "--phase", "P1", "--files",
+                          "tools/thing.py", "--tests-add",
+                          "%s: the new case" % (sole,))
+        check("srf2 ALLOW: a tdd task with a separate source beside its suite "
+              "file gets no such warning (it fails when the warning is made "
+              "unconditional): %r" % ((code, text[-300:]),),
+              code == 0 and marker not in text)
+
+        proj, mpath = project("add-new")
+        code, text = verb(proj, "add", "New", "--phase", "P1", "--tests-add",
+                          "tests/test_brand_new.py: the new case")
+        check("srf3 ALLOW: a case file the checkout does not hold is red at "
+              "HEAD by absence, so it gets no warning: %r" % ((code, text[-300:]),),
+              code == 0 and marker not in text)
+
+        proj, mpath = project("add-regression")
+        code, text = verb(proj, "add", "Regression", "--phase", "P1",
+                          "--tests-mode", "regression", "--tests-add",
+                          "%s: the new case" % (sole,))
+        check("srf4 ALLOW: a regression task never promised a red run, so the "
+              "same declaration gets no warning: %r" % ((code, text[-300:]),),
+              code == 0 and marker not in text)
+
+        proj, mpath = project("add-json")
+        code, text = verb(proj, "add", "Json", "--phase", "P1", "--json",
+                          "--tests-add", "%s: the new case" % (sole,))
+        try:
+            doc = json.loads(text)
+        except ValueError:
+            doc = {}
+        check("srf5 --json carries the same warning as data: %r"
+              % ((code, doc.get("redFirstWarning")),),
+              code == 0 and marker in (doc.get("redFirstWarning") or ""))
+
+        proj, mpath = project("scope-sole")
+        verb(proj, "add", "Later", "--phase", "P1", "--files", "tools/thing.py",
+             "--tests-mode", "tdd", "--tests-add", "tests/test_other.py: one")
+        tid = task(mpath).get("id")
+        code, text = verb(proj, "scope", tid, "--files", sole, "--tests-add",
+                          "%s: the new case" % (sole,))
+        t = task(mpath)
+        check("srf6 scope that leaves a tdd task naming one file for both its "
+              "source and its cases is a source+suite pair, not the sole-file "
+              "shape, so it stays quiet: %r" % ((code, t.get("files"), text[-300:]),),
+              code == 0 and marker not in text)
+
+        proj, mpath = project("scope-only")
+        verb(proj, "add", "Later", "--phase", "P1", "--tests-mode", "gate-only")
+        tid = task(mpath).get("id")
+        code, text = verb(proj, "scope", tid, "--tests-mode", "tdd",
+                          "--tests-add", "%s: the new case" % (sole,))
+        check("srf7 scope that leaves a tdd task whose cases name the only "
+              "declared file warns the same way: %r" % ((code, text[-400:]),),
+              code == 0 and text.count(marker) == 1 and sole in text
+              and "--tests-mode regression" in text)
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def _change_kind_discipline_cases(check):
     """A planned task naming no `--tests-mode` of its own is not left at
     `gate-only` by default: `init.md`'s mode rule is read off the task's own
@@ -26134,6 +26251,7 @@ STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("
           ("fd-block", "_finding_disposition_cases"),
           ("bf-block", "_bug_fix_discipline_cases"),
           ("is-block", "_inline_suite_mode_cases"),
+          ("srf-block", "_sole_file_red_first_cases"),
           ("ck-block", "_change_kind_discipline_cases"),
           ("cz-block", "_introduces_cases"),
           ("ps-block", "_stage_runner_cases"),
