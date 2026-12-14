@@ -178,8 +178,9 @@ MERGE_UNITS = (
      "the moment the ledger is read from, stamped by each branch's first recorded run: "
      "the boundary is the earlier moment, which only fails work it used to excuse"),
     ("plan.meta", ("trailSince",), "earliest",
-     "the moment the trail is complete from, stamped by each checkout's first start: "
-     "complete since the earlier stamp is complete since the later one too"),
+     "the moment the trail is complete from, stamped by each checkout's first start "
+     "or moved by `trail-since`: complete since the earlier moment is complete "
+     "since the later one too, whichever side stamped it and whichever moved it"),
     ("plan.meta", ("lastFullRun",), "newest",
      "the plan's newest full run of any verdict: the later of two branches' runs"),
     ("plan.meta", ("lastMeasuredFullRun",), "newest",

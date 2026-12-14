@@ -186,8 +186,9 @@ LAYERS = (
      # answers it: every decision with its answers, each step's verb, and the
      # exit code of each outcome of `next`. It reaches `_output` and nothing
      # else - what it decides on arrives as facts, the plan's status words
-     # among them - so it sits at the floor, which is the layer every reader
-     # of the decision table imports it from.
+     # among them - so it sits at the floor, which is the layer its readers
+     # import it from: `drive-phase` (the decisions and `next`'s exit code),
+     # `audit-status` (`open_stop`) and `_filed_returns` (`DRIVE_KEY`).
      "_decide"),
     # `_deps` (this module) and `_refs` are NOT here: they live under `tools/lints/`,
     # outside the plugin, and import only `_output`. A layer table orders what a user

@@ -4825,6 +4825,23 @@ def _git_path_base_cases(check):
           and all(fn in row[0][2] for _f, fn in real)
           and planted == sorted(real + [("planted.py", "compare")]))
 
+    # The `head_test_texts` row says it is "asked only by proof_cut"; that is a
+    # fact about its callers, held the same way. The planted second caller is
+    # the mutation this case is there for: a held-caller check that cannot
+    # see a new caller would pass on `real` alone.
+    head_row = [r for r in rows if r[:2] == ("drive-phase.py", "head_test_texts")]
+    head_real = _callers_of("head_test_texts", _plugin_sources())
+    head_planted = _callers_of("head_test_texts", _plugin_sources() + [(
+        "planted.py", "def compare(root, rels, entries):\n"
+                      "    return set(head_test_texts(root, rels)) & set(entries)\n")])
+    check("gb10 the callers of `head_test_texts` under hooks/ and scripts/ are "
+          "exactly `proof_cut`, which its GIT_PATH_BASE_EXEMPT row names, and a "
+          "planted second caller is reported: real %r, planted %r"
+          % (head_real, head_planted),
+          head_real == [("drive-phase.py", "proof_cut")] and head_row
+          and "proof_cut" in head_row[0][2]
+          and head_planted == sorted(head_real + [("planted.py", "compare")]))
+
 
 # The readers of `tree_changed_paths`' raw git-root listing whose rebasing the
 # GIT_PATH_BASE_EXEMPT row's reason vouches for.

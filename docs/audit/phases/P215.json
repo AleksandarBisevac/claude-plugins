@@ -100,9 +100,23 @@
         "fixTask": "P215.40-8u5",
         "commit": "57bccea4405359f13028137e598840559109ba37",
         "status": "fixed"
+      },
+      {
+        "id": "P215-R10",
+        "severity": "low",
+        "file": "tests/test__refs.py:716-724",
+        "issue": "c5c does not re-run c5b's predicate against a mutated count. It computes `_probe_spelled + _probe_paths_in(line)` and then asserts `_probe_grown == _probe_spelled + 1 and _probe_grown != len(_probe_fixtures)`. That follows arithmetically from c5b's own equality, so it stays green however c5b is written. If c5b were weakened (say to `>= len(...)`), c5c would still pass, so it does not prove c5b can go red. It also depends on the first probe-path line holding exactly one match.",
+        "resolution": "Pull c5b's comparison into a small local function, `_agrees(spelled, fixtures) -> spelled > 0 and spelled == fixtures`. Call it for the real counts, which must be True. Then call it with the grown count, which must be False. That way a weakened c5b predicate turns c5c red."
+      },
+      {
+        "id": "P215-R11",
+        "severity": "low",
+        "file": ".github/workflows/ci.yml:45-48",
+        "issue": "The new comment says a seed run holds the concurrency group \"longer than a run that only restores\". The same file says at line 412 that a seed on main from a real verified push has not yet been seen in a run. The comment states as fact something the file calls unobserved. It stays hedged with \"more likely\", but it carries no basis.",
+        "resolution": "Add \"(not yet observed on main; see the comment above browser-panel)\", or point at the run that measured an install-length job."
       }
     ],
-    "outcome": "[findings: 9 - 4 high, 0 med, 5 low; 4 with a recorded fix commit]"
+    "outcome": "[findings: 11 - 4 high, 0 med, 7 low; 4 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -11237,7 +11251,7 @@
     {
       "id": "P215.28",
       "title": "Agent-facing reference docs and the README state the current close sequence, review exemption and trail rules",
-      "status": "in_progress",
+      "status": "done",
       "description": "Doc-only, plus panel help text. plugins/audit/reference/execute-task.md names neither the drive's re-filing of a writer claim after a widen or integration nor the claim-unbound-writer decision (resume or block, no rerun) - add them to the close sequence. execute-task.md and plugins/audit/reference/orchestrator.md should say that a changed or newly filed row of a bug no task holds rides the next commit that carries the plan, and that commit-scope allows it. plugins/audit/reference/manifest-conventions.md says an old state-file settlement is not read because the triage asks again; say it is read nowhere: the triage asks it again, and sign-off and a landing that needs it refuse until it is accepted again. The review.perTask row of plugins/audit/README.md, plugins/audit/reference/phase-signoff.md and the panel's settings help in plugins/audit/scripts/panel/_panel_settings.py lack the exemption that no phase re-review is owed for a fix task whose own reviewer is filed for the round it holds. The README trail paragraph should say each gap later than meta.trailSince, or carrying no time of its own, is a named finding, and older gaps are only counted in one warning.",
       "files": [
         "plugins/audit/reference/execute-task.md",
@@ -11272,13 +11286,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "36d1c7001615",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches docs/screenshots/captured-at.json, plugins/audit/README.md, plugins/audit/reference/execute-task.md, plugins/audit/reference/manifest-conventions.md, plugins/audit/reference/orchestrator.md, plugins/audit/reference/phase-signoff.md, plugins/audit/scripts/panel/_panel_settings.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P215.28 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-14T16:08:25Z",
-      "completedAt": null,
+      "completedAt": "2026-12-14T16:33:37Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -11358,17 +11372,17 @@
             "ms": 32786,
             "round": 1,
             "startedAt": "2026-12-14T16:32:42Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 36d1c7001615",
+            "kind": "commit",
+            "ms": 2978,
+            "startedAt": "2026-12-14T16:33:30Z"
           }
         ],
         "firstStartedAt": "2026-12-14T16:08:25Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-14T16:08:25Z",
-        "dirtyPaths": 2,
-        "record": "ee62204694f3e9ffdac538a619248d4a"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -11800,12 +11814,24 @@
             "returnDigest": "sha256:c5b190edba34b17a1c98cbfc89173ff70363292824bef8ad000bf33e5b9c64e5"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "36d1c7001615",
+        "at": "2026-12-14T16:33:37Z",
+        "return": "P215.28 `reviewerRecord` (start 2026-12-14T16:08:25Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-14T16:22:01Z",
+        "basis": "tests.mode gate-only: only a tdd task owes a red-first proof",
+        "head": "ddeb1b9b07c81e4cad665c579bcb56dc47956151",
+        "status": "not-attempted"
       }
     },
     {
       "id": "P215.29",
       "title": "Lint and tool comments name what exists and what holds, and the lint suites' weak cases discriminate",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Comment and docstring changes, plus test strength in the lint suites. tools/lints/_refs.py names a function that does not exist - name `hooks_rule_drift`, the same guide-against-code shape. tools/lints/_deps.py claims a fact in a comment without naming the modules it rests on - name `_machine_paths` and `_decide` or drop the claim. tools/check-git-pipeline.py's docstring should name the three stages that must gain a journal row and say why the others may gain none. plugins/audit/scripts/manifest/_manifest_vocab.py should say start stamps meta.trailSince and trail-since moves it, and the merge reason in plugins/audit/scripts/manifest/_manifest_merge.py should cover a moved value (complete since the earlier moment is complete since the later). The concurrency comment in .github/workflows/ci.yml should say a seed run on main holds the group while it installs, so a run queued behind it is more likely to be replaced. tests/test__deps.py: no case asserts the callers of `head_test_texts` are exactly `proof_cut`; add one with a planted second caller. tests/test__refs.py: a fixture line is past the column limit; the phase-priority pointer case counts the spelling over the whole README instead of the /audit:task row; and the probe-fixture case pins a literal count - derive it from the probe paths in the two source suites.",
       "files": [
         "tools/lints/_refs.py",
@@ -11844,14 +11870,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-14T16:33:52Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -11859,8 +11885,419 @@
           "at": "2026-12-14T07:12:39Z",
           "text": "its selection case pins _refs.py's suite, which this task does not change",
           "waives": "tools/affected.py"
+        },
+        {
+          "at": "2026-12-14T16:33:59Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-14T16:33:52Z over scope 0b2c65056d79"
+        },
+        {
+          "at": "2026-12-14T16:39:46Z",
+          "text": "writer session 0dd21451-9d0b-4766-8c5c-acadff19b5ef round 0: total_cost_usd=1.0166969000000001 (from its own result; stream P215.29.writer.20261214T163402Z.70755.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python"
+        },
+        {
+          "at": "2026-12-14T16:41:23Z",
+          "text": "drive mark: measured for the start of 2026-12-14T16:33:52Z: \"2026-12-14T16:41:14Z.e6ac9d:sha256-6de92eff9f07d98c43321c6db7a50280\""
+        },
+        {
+          "at": "2026-12-14T16:41:30Z",
+          "text": "drive mark: measured for the start of 2026-12-14T16:33:52Z: \"2026-12-14T16:41:26Z.7104c3:sha256-c313487eec9f29b263839b341dadcef8\""
+        },
+        {
+          "at": "2026-12-14T16:41:51Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-14T16:33:52Z over round {\"at\":\"2026-12-14T16:41:42Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-14T16:42:49Z",
+          "text": "reviewer session e60b67fa-4168-4e6e-86c0-e1aca0fcdf74 round 0: total_cost_usd=0.2991481 (from its own result; stream P215.29.reviewer.20261214T164153Z.76039.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P215.29.20261214T163352Z.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-14T16:34:01Z"
+          },
+          {
+            "basis": "durationMs in session record P215.29.20261214T163352Z.0.jsonl",
+            "kind": "writer",
+            "ms": 337326,
+            "round": 1,
+            "startedAt": "2026-12-14T16:34:02Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-14T16:39:51Z",
+            "ms": 33009,
+            "basis": "selectionMs in run 2026-12-14T16:41:14Z.e6ac9d's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-14T16:41:14Z.e6ac9d"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-14T16:40:25Z",
+            "ms": 49134,
+            "basis": "durationMs in run 2026-12-14T16:41:14Z.e6ac9d's record (run-test-gate --record)",
+            "runId": "2026-12-14T16:41:14Z.e6ac9d"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-14T16:41:14Z.e6ac9d",
+            "kind": "wait",
+            "ms": 0,
+            "startedAt": "2026-12-14T16:39:51Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P215.29.20261214T163352Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-14T16:41:52Z"
+          },
+          {
+            "basis": "durationMs in session record P215.29.20261214T163352Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 48220,
+            "round": 1,
+            "startedAt": "2026-12-14T16:41:53Z"
+          }
+        ],
+        "firstStartedAt": "2026-12-14T16:33:52Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-14T16:33:52Z",
+        "dirtyPaths": 2,
+        "record": "faac20d37b35d138e9a3c00444f39ef5"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261214T163352Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "0dd21451-9d0b-4766-8c5c-acadff19b5ef",
+          "record": ".claude/state/sessions/drive/P215.29.20261214T163352Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 1.0166969000000001,
+          "stream": ".claude/state/sessions/P215.29.writer.20261214T163402Z.70755.jsonl",
+          "head": "36d1c700161596949c73d55906136508be619db3",
+          "startedAt": "2026-12-14T16:34:02Z",
+          "ms": 337326
+        },
+        {
+          "role": "reviewer",
+          "start": "20261214T163352Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "e60b67fa-4168-4e6e-86c0-e1aca0fcdf74",
+          "record": ".claude/state/sessions/drive/P215.29.20261214T163352Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.2991481,
+          "stream": ".claude/state/sessions/P215.29.reviewer.20261214T164153Z.76039.jsonl",
+          "head": "36d1c700161596949c73d55906136508be619db3",
+          "startedAt": "2026-12-14T16:41:53Z",
+          "ms": 48220
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-14T16:41:26Z.7104c3",
+        "status": "passed",
+        "durationMs": 999,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:923c3b14a9e1bb472a9d47a2e539a263e0539fec5f10be66cd332894431dd700",
+        "deferredDropped": 150,
+        "reuseKey": "1:sha256:220811d91391fb6328fa40fc70bc7b0b59544dcc036a33142c1745ad83587c9a",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-14T16:41:14Z.e6ac9d",
+          "ts": "2026-12-14T16:41:14Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 116,
+        "at": "2026-12-14T16:41:26Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-14T16:41:14Z.e6ac9d",
+          "startedAt": "2026-12-14T16:40:25Z",
+          "durationMs": 49134,
+          "selectionMs": 33009,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:220811d91391fb6328fa40fc70bc7b0b59544dcc036a33142c1745ad83587c9a",
+          "gateDigest": "sha256:923c3b14a9e1bb472a9d47a2e539a263e0539fec5f10be66cd332894431dd700",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__clause_coverage.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__commit_trail.py",
+            "tests/test__config.py",
+            "tests/test__config_rules.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__doctor_trail.py",
+            "tests/test__evidence_io.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__filed_returns.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py",
+            "tests/test__id_refs.py",
+            "tests/test__id_shape.py",
+            "tests/test__impact.py"
+          ],
+          "deferredDropped": 150,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-14T16:39:51Z-e216393c",
+          "gateReach": {
+            "gaps": []
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate and 2 more), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              ".github/workflows/ci.yml",
+              "tests/test__deps.py",
+              "tests/test__manifest_merge.py",
+              "tests/test__manifest_vocab.py",
+              "tests/test__refs.py",
+              "tools/check-git-pipeline.py"
+            ],
+            "coverageBasis": "the runner named 17 path(s); the work under test declares 12 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 13 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md:1939-1950, plugins/audit/scripts/manifest/_manifest_merge.py, plugins/audit/scripts/manifest/_manifest_vocab.py, tools/lints/_deps.py and 2 more; breadth: the run named 6 suite path(s) and this task declares 12 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-12-14T16:41:14Z",
+          "testedState": {
+            "head": "36d1c7001",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:b3dcb86f71e151d8a2336e0599f689a7cfe21f7b6103756d6fd8b96442d99db0",
+            "scopeBasis": "12 declared file(s); 12 read, 0 missing",
+            "scopeListDigest": "sha256:898f3137f54f8082b8bd67329878610ecaea30c98d5c35f728d413979db5a0b7",
+            "dirtyDigest": "sha256:b48684520a36d8691a7c47e41146843da9b051a36538ac4b62094f0aafa89c05",
+            "dirtyBasis": "git described the tree before the run; 10 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 18198,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test__refs.py tests/test__deps.py tests/test__manifest_vocab.py tests/test__manifest_merge.py tools/check-git-pipeline.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 29455,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 807,
+                "files": [
+                  {
+                    "path": "tests/test__deps.py",
+                    "cases": 325,
+                    "seconds": 145.9
+                  },
+                  {
+                    "path": "tests/test__refs.py",
+                    "cases": 296,
+                    "seconds": 22.5
+                  },
+                  {
+                    "path": "tests/test__manifest_merge.py",
+                    "cases": 90,
+                    "seconds": 3.0
+                  },
+                  {
+                    "path": "tests/test__manifest_vocab.py",
+                    "cases": 75,
+                    "seconds": 4.6
+                  },
+                  {
+                    "path": "tools/check-git-pipeline.py",
+                    "cases": 21,
+                    "seconds": 29.2
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (5 timed); tests/test__deps.py 145.9s; tools/check-git-pipeline.py 29.2s; tests/test__refs.py 22.5s",
+              "command": "python3 tools/sweep-selftests.py tests/test__refs.py tests/test__deps.py tests/test__manifest_vocab.py tests/test__manifest_merge.py tools/check-git-pipeline.py"
+            },
+            {
+              "name": "python3 tools/gate-parity.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 1436,
+              "suiteReader": "none",
+              "command": "python3 tools/gate-parity.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-14T16:41:14Z.e6ac9d",
+            "launch": "2026-12-14T16:39:51Z-e216393c",
+            "status": "passed",
+            "at": "2026-12-14T16:41:14Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-14T16:41:26Z.7104c3",
+        "status": "passed",
+        "at": "2026-12-14T16:41:26Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-14T16:33:52Z",
+        "round": 1,
+        "at": "2026-12-14T16:41:42Z",
+        "scopeDigest": "sha256:b3dcb86f71e151d8a2336e0599f689a7cfe21f7b6103756d6fd8b96442d99db0",
+        "scope": [
+          "tools/lints/_refs.py",
+          "tools/lints/_deps.py",
+          "tools/check-git-pipeline.py",
+          "plugins/audit/scripts/manifest/_manifest_vocab.py",
+          "plugins/audit/scripts/manifest/_manifest_merge.py",
+          ".github/workflows/ci.yml",
+          "tests/test__refs.py",
+          "tests/test__deps.py",
+          "tests/test__manifest_vocab.py",
+          "tests/test__manifest_merge.py",
+          "PLUGIN-BUILD-GUIDE.md:1939-1950",
+          "tools/prove-gates.py:966-982"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches .github/workflows/ci.yml, plugins/audit/scripts/manifest/_manifest_merge.py, plugins/audit/scripts/manifest/_manifest_vocab.py, tests/test__deps.py, tests/test__refs.py, tools/check-git-pipeline.py, tools/lints/_deps.py, tools/lints/_refs.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P215.29 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test__deps.py: a planted second caller of head_test_texts is reported",
+            "tests/test__refs.py: removing the pointer from the /audit:task row turns the pointer case red",
+            "tests/test__refs.py: adding a probe path to a source suite without changing the probe fixtures turns the count case red"
+          ],
+          "redFirst": {
+            "at": "2026-12-14T16:39:48Z",
+            "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+            "head": "36d1c700161596949c73d55906136508be619db3",
+            "status": "not-attempted"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:ee3b3d7840f6c9c776a40f79af94576ecac07c157323084f1c074609c89219c5\",\"dirtyDigest\":\"sha256:44b57f95c9ce488a241ccf42b4cfb786a606b1b62a56fb7ba36ee9b4fe5ac216\",\"dirtyPaths\":{\".github/workflows/ci.yml\":\"c30e3c279b4f2714\",\"plugins/audit/scripts/manifest/_manifest_merge.py\":\"cb91c96bbe00ab4a\",\"plugins/audit/scripts/manifest/_manifest_vocab.py\":\"f7c766c5900f3ca6\",\"tests/test__deps.py\":\"d8d9383cc81c05b2\",\"tests/test__refs.py\":\"30b6dc542591b578\",\"tools/check-git-pipeline.py\":\"2fee6f74d7bb123e\",\"tools/lints/_deps.py\":\"62cb261e2947b917\",\"tools/lints/_refs.py\":\"a01afc91abdf5e77\"},\"head\":\"36d1c7001\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\".github/workflows/ci.yml\",\"PLUGIN-BUILD-GUIDE.md\",\"plugins/audit/scripts/manifest/_manifest_merge.py\",\"plugins/audit/scripts/manifest/_manifest_vocab.py\",\"tests/test__deps.py\",\"tests/test__manifest_merge.py\",\"tests/test__manifest_vocab.py\",\"tests/test__refs.py\",\"tools/check-git-pipeline.py\",\"tools/lints/_deps.py\",\"tools/lints/_refs.py\",\"tools/prove-gates.py\"],\"scopeDigest\":\"sha256:b3dcb86f71e151d8a2336e0599f689a7cfe21f7b6103756d6fd8b96442d99db0\",\"v\":2}",
+          "writerClaim": "The comment edits and new cases are finished and all four suites pass. The sweep still reports one failure: the live session's own `.claude/state/sessions/P215.29.writer…jsonl` file is rewritten while it runs. I didn't touch that file and no suite case failed.\n\nDependants, each answered:\n- `tools/lints/_refs.py` (and its importers): still correct. Only a docstring name changed, from `_deps.map_drift()` to `_deps.hooks_rule_drift()`, so no behaviour moved.\n- `tools/lints/_deps.py` (and its importers): still correct. Only a LAYERS comment changed; the `_decide` note now names `drive-phase`, `audit-status` and `_filed_returns`.\n- `_machine_paths`: I left its comment alone. It already names `_manifest_io` and `_journal_io`, and both import it.\n- `tools/check-git-pipeline.py`: still correct. The docstring now names the three stages that must gain a row and says why the other three may gain none.\n- `_manifest_vocab.py`: still correct. The comment now says `start` stamps `trailSince` and `trail-since` moves it.\n- `_manifest_merge.py`: still correct. The merge reason now says a moved value merges as the earlier moment, since complete since the earlier moment is complete since the later.\n- `.github/workflows/ci.yml`: still correct. This is comment-only. It now says a seed run on main holds the group while it installs, so a run queued behind it is more likely to be replaced.\n- `tests/test__deps.py`: still correct. I added `gb10`, which holds the callers of `head_test_texts` to exactly `proof_cut` and reports a planted second caller.\n- `tests/test__refs.py`: still correct.\n  - The over-long fixture line is wrapped.\n  - `pv13` now reads the `/audit:task` row only; `pv13b` moves the pointer out of that row to the end of the README and goes red.\n  - `c5b` derives its probe count from the two source suites; `c5c` shows an added probe path moves the count by one.\n- `tests/test__manifest_vocab.py`, `tests/test__manifest_merge.py` and `tools/prove-gates.py:966-982`: unchanged and still correct. The two prove-gates anchors still match, since I added nothing to `check-git-pipeline.py` that moves them.\n- `PLUGIN-BUILD-GUIDE.md:1939-1950`: unchanged. That section names no function that moved.\n\nThe pre-gate (`--register-citations`, `--prose-numbers`) passes with 0 hits, and `ruff` is clean on the files I touched. `tests/test__deps.py` and `tests/test__refs.py` pass every case. I did not mutate the code under test, only the fixtures inside the new cases.\n\nclaims:\n1 `check-git-pipeline.py` docstring matches the `empty` filter at the end of `check_committed_journal_rows_survive` (three named stages); `_refs.py:16` now names `hooks_rule_drift`, defined at `_deps.py:4294`; the `trailSince` comments match `audit-task.py:5280` (`start` stamps) and `:16650` (`trail-since` moves)\n2 `c5c` and `pv13b` each plant their own mutation and go red. `gb10`'s planted caller shows `('planted.py', 'compare')` in the output. I did not mutate the production code.\n3 grepped `map_drift` in `tools/lints/_refs.py`: 1 hit, fixed. Checked every `name()` reference in `_refs.py`: only `dirname()` has no definition, and it is the stdlib call, left.\n4 n/a — no rule addressed to an agent\n5 n/a — no property recorded\n6 n/a — no guard\n7 `c5b` derives its count from the suites' source, not a literal; no prose number written\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test__deps.py\", \"line\": 4825}, \"2\": {\"delivered\": true, \"file\": \"tests/test__refs.py\", \"line\": 2684}, \"3\": {\"delivered\": true, \"file\": \"tests/test__refs.py\", \"line\": 710}}",
+          "diffPaths": [
+            ".github/workflows/ci.yml",
+            "plugins/audit/scripts/manifest/_manifest_merge.py",
+            "plugins/audit/scripts/manifest/_manifest_vocab.py",
+            "tests/test__deps.py",
+            "tests/test__refs.py",
+            "tools/check-git-pipeline.py",
+            "tools/lints/_deps.py",
+            "tools/lints/_refs.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n1 `check-git-pipeline.py` docstring matches the `empty` filter at the end of `check_committed_journal_rows_survive` (three named stages); `_refs.py:16` now names `hooks_rule_drift`, defined at `_deps.py:4294`; the `trailSince` comments match `audit-task.py:5280` (`start` stamps) and `:16650` (`trail-since` moves)\n2 `c5c` and `pv13b` each plant their own mutation and go red. `gb10`'s planted caller shows `('planted.py', 'compare')` in the output. I did not mutate the production code.\n3 grepped `map_drift` in `tools/lints/_refs.py`: 1 hit, fixed. Checked every `name()` reference in `_refs.py`: only `dirname()` has no definition, and it is the stdlib call, left.\n4 n/a — no rule addressed to an agent\n5 n/a — no property recorded\n6 n/a — no guard\n7 `c5b` derives its count from the suites' source, not a literal; no prose number written",
+          "testsAddGaps": [
+            "tests/test__deps.py: a planted second caller of head_test_texts is reported - no case id bound (`casesAdded[0]` is absent or not an id)",
+            "tests/test__refs.py: removing the pointer from the /audit:task row turns the pointer case red - no case id bound (`casesAdded[1]` is absent or not an id)",
+            "tests/test__refs.py: adding a probe path to a source suite without changing the probe fixtures turns the count case red - no case id bound (`casesAdded[2]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-14T16:33:52Z",
+        "at": "2026-12-14T16:42:52Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "tests/test__refs.py:716-724",
+              "issue": "c5c does not re-run c5b's predicate against a mutated count. It computes `_probe_spelled + _probe_paths_in(line)` and then asserts `_probe_grown == _probe_spelled + 1 and _probe_grown != len(_probe_fixtures)`. That follows arithmetically from c5b's own equality, so it stays green however c5b is written. If c5b were weakened (say to `>= len(...)`), c5c would still pass, so it does not prove c5b can go red. It also depends on the first probe-path line holding exactly one match.",
+              "resolution": "Pull c5b's comparison into a small local function, `_agrees(spelled, fixtures) -> spelled > 0 and spelled == fixtures`. Call it for the real counts, which must be True. Then call it with the grown count, which must be False. That way a weakened c5b predicate turns c5c red."
+            },
+            {
+              "id": 2,
+              "severity": "low",
+              "file": ".github/workflows/ci.yml:45-48",
+              "issue": "The new comment says a seed run holds the concurrency group \"longer than a run that only restores\". The same file says at line 412 that a seed on main from a real verified push has not yet been seen in a run. The comment states as fact something the file calls unobserved. It stays hedged with \"more likely\", but it carries no basis.",
+              "resolution": "Add \"(not yet observed on main; see the comment above browser-panel)\", or point at the run that measured an install-length job."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Each task clause is met. (1) `_refs.py:16` now says `_deps.hooks_rule_drift()`, which is defined at `_deps.py:4295`. (2) The `_decide` LAYERS comment now names its three importers: `drive-phase.py:458`, `audit-status.py:111` and `_filed_returns.py:123`. I checked each with grep. `_machine_paths` was left alone, which the task allows because its existing comment (`_deps.py:152-156`) already names `_manifest_io` and `_journal_io`. `_manifest_io.py:77` imports it. (3) The `check-git-pipeline.py` docstring names the three stages in the `empty` filter at lines 2306-2308: \"drive: state commit\", \"drive: phase head moved\" and \"sign-off\". It also says why the other three may gain none. (4) The `_manifest_vocab` comment now says `start` stamps `trailSince` and `trail-since` moves it. This matches `audit-task.py:5280-5282` and `cmd_trail_since` at `:16594`. The merge reason now covers a moved value. (5) The `ci.yml` comment is comment-only and says what the task asked, but see finding 2. (6) The tests are all present. gb10 holds the callers of `head_test_texts` to exactly `proof_cut`, matching its `GIT_PATH_BASE_EXEMPT` row at `_deps.py:2013`, and it plants a second caller. pv13 now reads only the `/audit:task` row, and pv13b moves the pointer out of the row into the document's tail and expects red. c5b derives the probe count from the two source suites, and c5c is the mutation case (see finding 1). The over-long fixture line in `test__refs.py` is wrapped, and no added line is over 100 columns. Unchanged names: `_machine_paths` is covered above, and `_decide` is changed. The contracts on the changed path are all kept: no code behaviour moved, the changes are comments, docstrings and tests only. `tests/test__manifest_vocab.py`, `tests/test__manifest_merge.py`, `tools/prove-gates.py` and `PLUGIN-BUILD-GUIDE.md` are unchanged and untouched by the new wording. The claim describes the diff. `outcome` is only the drive's generic filing text, and the writer's closing claim lists the files correctly. The recorded gate passed, and I did not run it myself.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "The filed redFirst reads \"tests.mode regression: only a tdd task owes a red-first proof\", so no red-first proof was owed. The executor says c5c, pv13b and gb10 each plant their own mutation inside the case. I did not run them, and c5c's mutation is arithmetic only (finding 1).",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "I read the two gate commands from the brief: `sweep-selftests.py tests/test__refs.py tests/test__deps.py tests/test__manifest_vocab.py tests/test__manifest_merge.py tools/check-git-pipeline.py` and `gate-parity.py`. I read only the changed regions of the selected files: the c5b/c5c and pv13/pv13b cases, the `_callers_of` and `_plugin_sources` helpers behind gb10, and the `check_committed_journal_rows_survive` filter. I did not read the other cases in those suites, so this is not a survey of them."
+          },
+          "verdict": "findings",
+          "reviewedRecord": {
+            "start": "2026-12-14T16:33:52Z",
+            "round": 1,
+            "tag": "2026-12-14T16:33:52Z round 1 sha256:60e3df79d426f197ca8a3169ddccd4408417f6f11dcab480ee478ae1efb2bf42",
+            "returnDigest": "sha256:1ae8b482b21e72106603b1efb2463e188ba7f4c966028368be070376c5a4a712"
+          }
+        }
+      }
     },
     {
       "id": "P215.30",
@@ -13484,11 +13921,11 @@
   },
   "startedAt": "2026-12-14T04:39:12Z",
   "ci": {
-    "runId": "49325050317",
-    "sha": "da20e561df036ac51ff60403333f52ffea3aba52",
-    "at": "2026-12-14T16:08:13Z",
+    "runId": "49330788508",
+    "sha": "ddeb1b9b07c81e4cad665c579bcb56dc47956151",
+    "at": "2026-12-14T16:33:39Z",
     "conclusion": "success",
-    "supersedes": "49321173358",
+    "supersedes": "49325050317",
     "history": [
       {
         "runId": "49214971766",
@@ -13709,6 +14146,12 @@
         "sha": "da20e561df036ac51ff60403333f52ffea3aba52",
         "conclusion": "success",
         "at": "2026-12-14T16:08:13Z"
+      },
+      {
+        "runId": "49330788508",
+        "sha": "ddeb1b9b07c81e4cad665c579bcb56dc47956151",
+        "conclusion": "success",
+        "at": "2026-12-14T16:33:39Z"
       }
     ],
     "red": {

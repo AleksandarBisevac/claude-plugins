@@ -503,8 +503,10 @@ KNOWN_META = {"version", "repo", "title", "createdISO", "node",
               # finds it missing; the evidence ledger is the second, independent
               # source, and the boundary is the EARLIER of the two.
               "evidenceSince",
-              # From when the plan's trail is meant to be complete. Written once,
-              # by `audit-task.py start` on a plan that records none.
+              # From when the plan's trail is meant to be complete. Stamped by
+              # `audit-task.py start` on a plan that records none, and moved
+              # afterwards only by `audit-task.py trail-since`, which leaves its
+              # own journal row.
               "trailSince",
               # The newest full run of any verdict, in a task record's shape, and
               # the newest MEASURED one in a held run's shape - written together

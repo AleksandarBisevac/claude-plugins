@@ -13,7 +13,7 @@ them was ever checked against the filesystem:
     _areas.py` keeps passing on the day `_areas.py` moves into a subdirectory.
 
 So a path can rot today, silently, and a restructure that moves files is exactly the
-event that would rot many at once. Same shape as `_deps.map_drift()`: a document
+event that would rot many at once. Same shape as `_deps.hooks_rule_drift()`: a document
 makes a claim, the code says what is true, and the two are compared every run
 instead of trusted.
 

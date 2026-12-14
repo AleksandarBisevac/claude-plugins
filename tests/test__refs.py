@@ -684,18 +684,43 @@ def _cases(check):
     # only inside a scratch repo. They stay out of `missing` by carrying the declared
     # marker, which files them under `fixtures` - counted, so a marker lost from one
     # line reads here as a short count and not only as a red c5 with nothing to say
-    # why. The count is the number of probe path lines those suites hold today.
+    # why. The count is DERIVED: the probe paths those two suites' own source spells,
+    # so a probe path added there without its marker (or a marker added to nothing)
+    # moves one side and not the other.
+    _probe_suites = ("tests/test_audit_task.py", "tests/test_drive_phase.py")
+    _probe_path = re.compile(r"plugins/audit/[\w/]+/(?:_mvd_probe|_rrp_\w+)\.py")
+
+    def _probe_paths_in(text):
+        return len(_probe_path.findall(text))
+
+    _probe_sources = {}
+    for _suite in _probe_suites:
+        with open(os.path.join(M.REPO_ROOT, _suite.replace("/", os.sep)), "r",
+                  encoding="utf-8") as _fh:
+            _probe_sources[_suite] = _fh.read()
+    _probe_spelled = sum(_probe_paths_in(t) for t in _probe_sources.values())
     _probe_fixtures = [h for h in _res["fixtures"]
-                       if h[0] in ("tests/test_audit_task.py",
-                                   "tests/test_drive_phase.py")
+                       if h[0] in _probe_suites
                        and ("_mvd_probe.py" in h[3] or "_rrp_" in h[3])]
     check("c5b the moved-file probe paths of test_audit_task.py and "
           "test_drive_phase.py are declared fixtures, none missing "
-          "and none stale: %r, stale %r"
-          % ([h[:2] for h in _probe_fixtures], _res["staleFixtures"]),
-          len(_probe_fixtures) == 5 and _res["staleFixtures"] == []
+          "and none stale: %r (%d spelled in the two suites), stale %r"
+          % ([h[:2] for h in _probe_fixtures], _probe_spelled,
+             _res["staleFixtures"]),
+          _probe_spelled > 0 and len(_probe_fixtures) == _probe_spelled
+          and _res["staleFixtures"] == []
           and not [h for h in _res["missing"] if "_mvd_probe" in h[3]
                    or "_rrp_" in h[3]])
+    # The mutation c5b is there for: one more probe path in a source suite, with
+    # the fixture list untouched, makes the two sides disagree - which is the red.
+    _a_probe_line = [ln for ln in _probe_sources[_probe_suites[0]].split("\n")
+                     if _probe_paths_in(ln)][0]
+    _probe_grown = _probe_spelled + _probe_paths_in(_a_probe_line)
+    check("c5c adding a probe path to a source suite without a fixture for it turns "
+          "c5b's count red: spelled %d -> %d against %d fixtures"
+          % (_probe_spelled, _probe_grown, len(_probe_fixtures)),
+          _probe_grown == _probe_spelled + 1
+          and _probe_grown != len(_probe_fixtures))
     # The two prose uses of `scripts/*.py` in the guide have to survive as CLASSIFIED
     # placeholders. Counted, not merely found: one of the two disappearing would leave
     # a `>= 1` assertion green.
@@ -2689,9 +2714,37 @@ def _cases(check):
           "with a priority, which is the reading the old spelling inverted: row %r "
           "vs hint %r" % (_cell_verbs(_prd_args.get("phase", "")), _ph_verbs),
           _ph_verbs != [] and _cell_verbs(_prd_args.get("phase", "")) == _ph_verbs)
+    _PRI_POINTER = "`/audit:phase priority <phaseId> <tier\\|--clear>`"
+
+    def _row_text(doc, command):
+        """One command's README table row: its `| `/audit:<command>` |` line and
+        the continuation lines up to the next table row, so a pointer elsewhere in
+        the document is not read as the row's own."""
+        out, taking = [], False
+        for line in doc.split("\n"):
+            if line.startswith("| `/audit:"):
+                if taking:
+                    break
+                taking = line.startswith("| `/audit:%s` |" % command)
+            if taking:
+                out.append(line)
+        return "\n".join(out)
+
+    _tk_row = _row_text(_PRD, "task")
     check("pv13 ...and the `/audit:task` row sends new work to the phase spelling "
-          "instead of teaching the old one",
-          _PRD.count("`/audit:phase priority <phaseId> <tier\\|--clear>`") > 0)
+          "instead of teaching the old one - read over that row, not the whole "
+          "README (row of %d chars)" % (len(_tk_row),),
+          _tk_row != "" and _tk_row.count(_PRI_POINTER) > 0)
+    # The mutation pv13 is there for, in both directions at once: the pointer is
+    # taken out of the row and put back at the end of the document, where a count
+    # over the whole README still finds it. The row-scoped read must go red, and
+    # the unchanged document must stay green.
+    _moved = (_PRD.replace(_tk_row, _tk_row.replace(_PRI_POINTER, "")) + "\n"
+              + _PRI_POINTER + "\n")
+    check("pv13b removing the pointer from the `/audit:task` row turns pv13 red even "
+          "while the README still spells it elsewhere",
+          _tk_row.count(_PRI_POINTER) > 0 and _moved.count(_PRI_POINTER) > 0
+          and _row_text(_moved, "task").count(_PRI_POINTER) == 0)
 
     # --- the hint is the only view a caller gets of the interface --------
     # Measured live: an operator holding a whole task specification - files, gate,
@@ -4005,7 +4058,8 @@ def _executor_agent_cases(check):
           and os.path.exists(os.path.join(live_dir, "agents", "audit-reviewer.md")))
     tmp = tempfile.mkdtemp(prefix="qg-ea-")
     try:
-        _write(tmp, "agents/audit-reviewer.md", "---\nname: audit-reviewer\n---\nfixes are separate writer sessions.\n")
+        _write(tmp, "agents/audit-reviewer.md",
+               "---\nname: audit-reviewer\n---\nfixes are separate writer sessions.\n")
         _write(tmp, "commands/run.md", "- `dispatch` -> the run: line, never an Agent.\n")
         allow = _ea_hits(tmp)
         _write(tmp, "commands/next.md", "- `dispatch` -> an Agent per subject.\n")

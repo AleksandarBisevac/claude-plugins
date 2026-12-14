@@ -2178,8 +2178,14 @@ def check_committed_journal_rows_survive(fx):
     at the base, and one it does not, which is taken out of the index and
     removed before the head is checked out.
 
-    A stage that committed no new row fails the check: it would be asserting
-    survival of nothing.
+    Three stages must gain a row, and the check fails when one gains none: the
+    drive's first state commit, the state commit the task tree is left behind, and
+    the sign-off's state commit - each commits a row of its own, and a stage that
+    committed none would be asserting survival of nothing. The other three may gain
+    none and are not held to it: "before" runs ahead of every verb, "drive: task
+    tree moved" moves rows an earlier stage already committed (what it must not
+    lose is held by `short` and `left`), and "merge and worktree removal" brings
+    onto the development branch rows the sign-off stage already harvested.
     """
     import _manifest_io as _mio
     import _worktrees
