@@ -855,9 +855,14 @@ def _cases(check):
             _io.open = nw_real_open
     finally:
         shutil.rmtree(nw_rec, ignore_errors=True)
+    # Judged per write-mode open, not as one list: every handle opened for
+    # writing must name the newline, and at least one must exist, because
+    # `all()` over no opens is true.
+    nw_writes = [asked for asked in nw_asked if "w" in asked[0]]
     check("nw7 the setup record is opened for writing with newline=\"\\n\" and "
           "no failure reported: %r, %r" % (nw_asked, nw_why),
-          nw_why == "" and nw_asked == [("w", "\n")])
+          nw_why == "" and len(nw_writes) >= 1
+          and all(nl == "\n" for _mode, nl in nw_writes))
 
     # --------------------------- a shell script finds its dir on any $0
     sd = tempfile.mkdtemp(prefix="audit-shself-")

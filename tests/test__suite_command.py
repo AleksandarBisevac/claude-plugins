@@ -445,10 +445,12 @@ def _sp_shown(line, command):
     return line == "- %s" % (command,) or line.startswith("- %s (" % (command,))
 
 
-def _sp_render_gaps(lookup, name, plan, left, slow):
+def _sp_render_gaps(lookup, name, plan, left, slow, drive_line):
     """Every way the prompt for `plan` departs from `suite_plan`'s entries: a
     writer entry with no line carrying its command, a drive entry without its
-    drive line, a red command differing from the drive entry's, a run line
+    drive line - `drive_line`, the sentence template the caller expects, never
+    one computed by the function the prompt is built with - a red command
+    differing from the drive entry's, a run line
     carrying a command the "Do not run" sentence names, or a red that moves
     with phaseGateOnly or the slow readings."""
     got = M.suite_plan(plan[0], plan[1], plan[2], left, slow)
@@ -460,7 +462,7 @@ def _sp_render_gaps(lookup, name, plan, left, slow):
         if e["who"] == M.WHO_WRITER and not any(_sp_shown(i, e["command"]) for i in items):
             gaps.append((name, "writer line", e))
         if e["who"] == M.WHO_DRIVE and (
-                lines.count(M.drive_runs_line(got, e)) != 1
+                lines.count(drive_line % (e["command"],)) != 1
                 or got["red"][0] != e["command"]):
             gaps.append((name, "drive", e, got["red"]))
         if e["who"] in (M.WHO_PHASE, M.WHO_NONE) and any(
@@ -554,7 +556,11 @@ def _suite_plan_cases(check):
           twice == [] and len(_sp_items(lines)) == 2)
     gaps = []
     for name, plan, left, slow in _sp_fixtures():
-        ok, found = _harness.attempt(_sp_render_gaps, lookup, name, plan, left, slow)
+        # Every drive entry in these fixtures is made from a held gate step, so
+        # the sentence expected is the gate-command one, stated here and not
+        # derived from `drive_runs_line`.
+        ok, found = _harness.attempt(_sp_render_gaps, lookup, name, plan, left, slow,
+                                     M.DRIVE_RUNS_LINE)
         gaps += found if ok else [(name, "raised", found)]
     check("sp9 THE PROPERTY over every fixture: each writer entry's command is a "
           "prompt line, each drive entry is its drive line and red's command, "

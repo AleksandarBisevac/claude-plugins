@@ -643,6 +643,25 @@ def _dogfood_cases(check):
     # name up in at each call, and the sources' reading is measured once by the
     # function `select` measures it with and handed over as `pyReading`, which
     # `select` uses only when its digests are these sources'.
+    # Both builders are counted from here to the end of this function, by the
+    # last case in it, because a rebinding nobody counts can be deleted and
+    # leave every other case green - only slower.
+    real_graph = selector.reach_graph
+    real_read = M.read_python
+    graph_builds = []
+    readings = []
+
+    def counted_graph():
+        graph_builds.append(1)
+        return real_graph()
+
+    def counted_read(sources, runners=None, want_refs=False, held=None,
+                     trees=None):
+        readings.append((tuple(runners) if runners is not None else None,
+                         bool(want_refs)))
+        return real_read(sources, runners, want_refs, held, trees)
+    selector.reach_graph = counted_graph
+    M.read_python = counted_read
     graph = selector.reach_graph()
 
     def built():
@@ -845,6 +864,21 @@ def _dogfood_cases(check):
              sorted(set(graph["scanners"]) - swept)),
           unscoped and live and not without and graph["scanners"]
           and set(graph["scanners"]) <= swept)
+
+    # The sharing the opening comment describes, counted. Every call above went
+    # through `selector.main` or `M.select`; a graph built per call, or a
+    # reading `select` measured again instead of taking the one handed over,
+    # leaves more builds than one and a request made twice. The second
+    # direction is the `readings` being non-empty: a spy that saw nothing
+    # would pass the no-repeat half for any code.
+    M.read_python = real_read
+    repeated = sorted(set(r for r in readings if readings.count(r) > 1),
+                      key=repr)
+    check("af28b THE GRAPH AND THE PYTHON READING THESE CASES SHARE ARE BUILT "
+          "ONCE: %d graph builds over every listing and selection above, the "
+          "readings asked for %r, asked for twice %r"
+          % (len(graph_builds), readings, repeated),
+          len(graph_builds) == 1 and readings and not repeated)
 
 
 def _gather_cases(check):
