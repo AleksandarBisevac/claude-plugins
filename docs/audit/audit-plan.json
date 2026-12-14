@@ -1354,7 +1354,7 @@
     {
       "id": "P214",
       "title": "A deferred red is charged to the task that introduced it, its fix task can reach the cause, and a queued fix task can answer it",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P214.json"
     },
     {

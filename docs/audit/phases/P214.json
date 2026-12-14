@@ -1,7 +1,7 @@
 {
   "id": "P214",
   "title": "A deferred red is charged to the task that introduced it, its fix task can reach the cause, and a queued fix task can answer it",
-  "status": "in_progress",
+  "status": "done",
   "description": "The first live deferred red showed three gaps in the deferred-red decision in plugins/audit/scripts/governance/drive-phase.py: the fix task declared only the red suite, so a writer could only make it green by weakening the check; the red was charged to every task whose deferred list held the suite while the task that introduced it was not named; and a fix task already queued for the same red could not be named as the answer. One task, in drive-phase.py and _decide.py with their suites, closes all three.",
   "desiredOutcome": "When a suite a task gate deferred is red at the phase head, the drive names the task whose change introduced it, the fix task it adds declares the files the failing cases name and that task's work, and the operator can answer with a fix task already queued for the same red instead of adding a duplicate or blocking it",
   "testGate": [
@@ -20,7 +20,7 @@
   ],
   "baseRef": "5f0aa7c61835616e92abb54e34bff8b1bf13d86c",
   "branch": "audit/p214-a-deferred-red-is-charged-to-t",
-  "mergedAt": null,
+  "mergedAt": "2026-12-14T12:24:46Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -6094,10 +6094,7 @@
         "P214.8-f8y": "2026-12-14T11:01:09Z.628930"
       }
     },
-    "waves": 1,
-    "signOff": {
-      "noFf": true
-    }
+    "waves": 1
   },
   "ci": {
     "runId": "49276860398",
@@ -6968,5 +6965,6 @@
     "runId": "2026-12-14T11:56:46Z.72d79e",
     "status": "passed",
     "at": "2026-12-14T11:56:46Z"
-  }
+  },
+  "mergedHead": "cede03e593c64add110179364b2cf023f6282140"
 }
