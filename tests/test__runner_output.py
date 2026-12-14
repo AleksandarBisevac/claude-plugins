@@ -536,7 +536,23 @@ def _private_line_end_cases(check):
           readers and not differ and answered == every)
 
 
+def _house_tally_cases(check):
+    two = M.read_tally("SELFTEST FAILED: 2/5 cases passed\n"
+                       "ALL PASS: 3/3 cases passed\n")
+    one = M.read_tally("SELFTEST FAILED: 2/5 cases passed\n")
+    check("ru18 two house suites in one output are graded by both tallies, a "
+          "red first suite followed by a green second one reading as 3 failed "
+          "of 8, not as the second's 0 failed: %r" % (two,),
+          two is not None and two["runner"] == "house"
+          and two["failed"] == 3 and two["collected"] == 8)
+    check("ru19 a single house tally line reads as itself, the sum of one "
+          "line changing nothing: %r" % (one,),
+          one is not None and one["runner"] == "house"
+          and one["failed"] == 3 and one["collected"] == 5)
+
+
 def _cases(check):
+    _house_tally_cases(check)
     _line_end_cases(check)
     _private_line_end_cases(check)
     _printed_cases(check)

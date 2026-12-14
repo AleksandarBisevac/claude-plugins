@@ -637,7 +637,11 @@ def _house_tally(text):
     hits = _HOUSE_TALLY.findall(text)
     if not hits:
         return None
-    passed, total = int(hits[-1][0]), int(hits[-1][1])
+    # Every tally line is counted, as pytest's summary lines and unittest's
+    # `Ran N` lines are: a command running two house suites prints two, and
+    # reading only the last would grade the run by its second suite alone.
+    passed = sum(int(p) for p, _t in hits)
+    total = sum(int(t) for _p, t in hits)
     asserting = _house_cases(text)
     return {"runner": "house", "collected": total, "failed": total - passed,
             "assertions": len(asserting)}

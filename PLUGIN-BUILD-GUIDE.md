@@ -8388,7 +8388,9 @@ for a sweep or house step, escapes included, since a block that raised is the li
 **It also holds what `red` reads** — `TALLY_READERS`, `CASE_READERS`, `read_tally` and
 `failing_cases`, the narrower question of whether a NAMED case failed an ASSERTION. The house
 harness, pytest and unittest have tally and case readers of their own there - pytest's is not the
-gate's summary row; jest and vitest are read through this module's own summary and failure
+gate's summary row. The house, pytest and unittest tallies each add up every tally line the output
+prints, so a command running two suites is graded by both and a red first one is not read away by a
+green second; jest and vitest are read through this module's own summary and failure
 readers, each case carrying its `suite` path, its title `chain` and an `assertion` flag. Under
 jest the flag is set by the first line under the bullet: a matcher hint
 (`expect(received).toBe(expected)`) or the hint jest prints for a `node:assert` call
