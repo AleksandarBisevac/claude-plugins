@@ -4163,7 +4163,7 @@ def reuse_identity(project, manifest_path, manifest, commands, owns, group=None,
     match to be a repeat, and the entries that are measured whatever matches.
 
     `key` is None when the tree's content could not be established; the basis
-    then says why, and a None never matches a None - `reusable_run` refuses an
+    then says why, and a None never matches a None - `reuse_candidate` refuses an
     empty key outright, for `field_state`'s reason one module over.
 
     `grading` is non-empty when an entry names a path the identity leaves out:
@@ -4364,8 +4364,8 @@ def reused_result(identity, row, elapsed_ms, newer=None):
 # An entry naming a path the identity leaves out (the plan, the trail) grades
 # bytes no repeat can vouch for, so it is measured on every run. The entries
 # beside it grade the tree, which the identity does hold, so they are repeated
-# from the newest row that measured them (`_evidence_io.reusable_run` with
-# `steps`) - the same rule a whole-run repeat follows, one step at a time.
+# from the newest row that measured them (`_evidence_io.reuse_candidate` with
+# `steps`, then `reuse_refusal` against what was named) - the same rule a whole-run repeat follows, one step at a time.
 def repeat_plan(commands, grading):
     """`(repeated names, measured commands)` for a gate whose `grading` entries
     name a path the identity leaves out: every other entry may be repeated, and

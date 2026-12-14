@@ -4434,7 +4434,7 @@ twin, the row and its grammar, the basis and its bound; `swc8` and `swc9` the ga
 (`STEP_REUSED_KEY`, kept to `runId` and `ts`) and `_step` writes no `durationMs` for it.
 `step_repeated()` is the one reading of that key: `_gate_cost_walk` and `_matching_steps` skip such a
 step, so `gate_mean_ms`, `step_mean_ms`, `gate_cost_ms` and the tallies count a step's time and its
-run once, on the row that measured it. `reusable_run(..., steps=names)` finds the newest row that
+run once, on the row that measured it. `reuse_candidate(..., steps=names)` finds the newest row that
 measured every named step - a `part-reused` row qualifies for the steps it measured, never for a
 whole-run repeat - and `measured_row()` returns a `part-reused` row itself, since it read the tree.
 
@@ -4775,7 +4775,7 @@ newest measurement of an identity only while no newer run held by the same subje
 
 **A repeat is made only from a run its caller named.** The identity is the key a candidate is
 found by, not a reason to trust it: the record is plain JSON a session running as the same user
-can rewrite, and no key can be kept from such a session. So `reusable_run()` repeats the candidate
+can rewrite, and no key can be kept from such a session. So the recorder repeats `reuse_candidate()`'s row
 only when `--reuse-only RUNID:DIGEST` names its `runId` and `record_digest()` of the record as read
 equals the named digest; `reuse_refusal()` says which refusal it is otherwise (not named, digest
 differs, nothing matched), and a run that measured over a refused row prints that row's id. The
@@ -5801,7 +5801,7 @@ gate half of the key is read from the same plan, so the two halves speak for one
 
 **It is the entry that is measured, not the whole gate.** `repeat_plan` splits the gate: the
 entries `grades_left_out` names run, and every other entry is repeated from the newest row that
-measured it — `_evidence_io.reusable_run(..., steps=...)`, the whole-run rule asked one step at a
+measured it — `_evidence_io.reuse_candidate(..., steps=...)`, the whole-run rule asked one step at a
 time, so a row that only copied a step is no source for it, a muted newest row is none, and a step
 that reached no verdict there is not copied. `part_reused_result` joins the two halves in declared
 order: each copied step carries `reusedFrom` (`STEP_REUSED_KEY`) and no `durationMs`, the row's

@@ -9100,7 +9100,7 @@ def _reuse_cases(check):
           and "GATE COULD NOT RUN" in "\n".join(unrenderable)
           and "GATE GREEN" not in "\n".join(unrenderable))
 
-    # THE REFUSAL, END TO END. The pure cases above prove `reusable_run` sorts
+    # THE REFUSAL, END TO END. The pure cases above prove `reuse_candidate` and `reuse_refusal` sort
     # the words; this proves `main` hands it the set at all. The run is planted
     # rather than produced, because manufacturing a real infrastructure failure
     # would test the OS rather than this decision - and a planted record is
@@ -18672,7 +18672,7 @@ def _plan_handed_cases(check):
         # own plan's shard, which the other plan's key reads as content), so
         # "the record repeats nothing" alone cannot fail. What the reuse
         # lookup was HANDED is the claim: the rows it searched, captured at
-        # `reusable_run`, with a run of the first plan as the control that
+        # `reuse_candidate`, with a run of the first plan as the control that
         # the capture sees a record at all.
         real_reusable = M._ev.reuse_candidate
         searched = []

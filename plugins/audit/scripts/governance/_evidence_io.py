@@ -1899,7 +1899,7 @@ def followers_in(text):
 # follower line for every path it owns and nothing for the rest. Asked by
 # command, never imported, so the tree's own copy answers and a script the tree
 # does not hold is no owner there.
-FOLLOWER_OWNERS = ("tools/lints/_deps.py", "tools/check-rendered-artifacts.py",
+FOLLOWER_OWNERS = ("tools/check-rendered-artifacts.py",
                    "tools/capture-screenshots.mjs")
 # A recipe is a regeneration, not a suite: bounded so a hung one ends the run.
 RECIPE_TIMEOUT = 600
@@ -3610,7 +3610,10 @@ def _say_moved(project, path, scope, ids, previous, pointer, run, session_id,
     """The journal row saying the plan's pointer moved - the row every pointer
     write ends with. It also keeps `run`'s verdict and why
     (`_verdict_details`): `lastRun` shows the subject's newest run only, so
-    this row still says it once a later run replaces that one. The shard
+    this row still says it once a later run replaces that one. Only a `run`
+    whose runId the written `pointer` names is read: `_reconciled` may point
+    the subject at the record the shard holds, not the run asked for, and
+    that run's own verdict is then the one given. The shard
     write's redaction report stays with each write, beside its save, where
     the plan-writer contract reads it.
 
@@ -3621,7 +3624,13 @@ def _say_moved(project, path, scope, ids, previous, pointer, run, session_id,
     release before this one wrote for a run: that one's subject is the evidence
     file. The pointer moved is the one
     `_holders` placed: a task's, whenever `ids` names a task."""
-    details = _verdict_details(run, scope)
+    # THE VERDICT IS THE RUN THE POINTER NAMES. A run that is another run than
+    # the pointer's contributes no status, failure or digest to this row: a
+    # row naming one run beside another run's verdict is the plan moved to a
+    # run it does not describe.
+    named = run if isinstance(run, dict) \
+        and str(run.get("runId")) == str(pointer.get("runId")) else {}
+    details = _verdict_details(named, scope)
     details.update({"runId": pointer.get("runId"), "field": POINTER_KEY,
                     "from": (previous or {}).get("runId"),
                     "to": pointer.get("runId")})
@@ -3990,7 +3999,7 @@ def repeat_carried(record, source):
     run it came from; a part repeat keeps its own steps, which already name
     theirs. `source`'s own record goes under `REPEATED_RUN_KEY` and carries no
     older run - the run a repeat copies measured what it gives. No longer chain
-    occurs: `reusable_run` never hands out a whole repeat, and hands out a part
+    occurs: `reuse_candidate` never hands out a whole repeat, and hands out a part
     repeat only for steps that run measured itself (prt3), so a repeat of a
     part repeat copies nothing that run copied. A `source` that
     is not the run `reusedFrom` names carries nothing: the record then says it
@@ -5447,10 +5456,9 @@ def records_of_bodies(bodies, doc=None, plan=None):
             (copies if graded else carried).extend((r, label) for r in runs)
         # The full runs the phase holds, each as the scope-`full` row it was
         # recorded as; a run two phases hold is read once, below.
-        full_runs = phase.get(FULL_GATE_RUNS_KEY)
         carried.extend((row, label) for row in (
-            held_run_row(h)
-            for h in (full_runs if isinstance(full_runs, list) else []))
+            held_run_row(h) for h in held_runs_within_bound(
+                phase.get(FULL_GATE_RUNS_KEY)))
             if row is not None)
     seen, out = set(), []
     for row, label in carried + copies:
@@ -6510,18 +6518,9 @@ def reuse_refusal(candidate, named):
     return None
 
 
-def reusable_run(rows, scope, ids, key, statuses, steps=None, named=None):
-    """The newest recorded run the caller NAMED (`named`, `parse_reuse_only`)
-    that it may repeat instead of measuring, or None - `reuse_candidate`'s
-    row when `reuse_refusal` has nothing against it. With nothing named,
-    nothing is repeated."""
-    chosen = reuse_candidate(rows, scope, ids, key, statuses, steps=steps)
-    return chosen if reuse_refusal(chosen, named) is None else None
-
-
 def reuse_candidate(rows, scope, ids, key, statuses, steps=None):
     """The newest recorded run a caller could repeat instead of measuring, if
-    it names it (`reusable_run`), or None.
+    it names it (`reuse_refusal` says whether it does), or None.
 
     `steps` names the steps a caller repeats when it repeats only some of its
     gate (the rest it measures, `PART_REUSED`); None repeats the whole run. A
@@ -6773,15 +6772,18 @@ def _reconcile_subject(project, manifest_path, scope, ids, target, record,
         "holder is done", config=config)
     if not got["written"]:
         return {"written": False, "reason": got["reason"], "runId": None}
-    previous, pointer = got["answer"]
-    _say_moved(project, path, scope, ids, previous, pointer, run,
-               session_id, config)
+    previous, pointer, held_run = got["answer"]
+    _say_moved(project, path, scope, ids, previous, pointer,
+               held_run if held_run is not None else run, session_id, config)
     return {"written": True, "reason": None, "runId": pointer.get("runId")}
 
 
 def _reconciled(body, scope, ids, sharded, target, record):
     """`write_plan_file`'s change for one reconciled subject -> `(body | None,
-    problem, (previous pointer, pointer written))`.
+    problem, (previous pointer, pointer written, run the pointer names or
+    None))`. The run is given only when the record the shard holds replaced
+    `target` (below): it is that record, as `resolved_shared` reads it, and
+    the journal row saying the move takes its verdict from it.
 
     ASKED AGAIN OF THE SHARD AS READ UNDER THE LOCK. A record written since the
     rows were read, and newer than `target`, is the subject's newest run now: the
@@ -6808,12 +6810,14 @@ def _reconciled(body, scope, ids, sharded, target, record):
         record = finished_record(repeat_carried(
             dict((k, v) for k, v in record.items() if k != REPEAT_UNREAD_KEY),
             source), RECORD_MAX_BYTES)
+    swapped = None
     if record is not None and isinstance(held, dict):
         mine = stamp_moment(held.get("at"))
         theirs = stamp_moment(target.get("ts"))
         if mine is not None and theirs is not None and mine >= theirs:
             record, target = None, dict(pointer_from_record(held),
                                         ts=held.get("at"))
+            swapped = resolved_shared(held)
     run = str(target.get("runId"))
     current = subject.get(POINTER_KEY) or {}
     agrees = (not isinstance(held, dict)) or str(held.get("runId")) == run
@@ -6825,7 +6829,7 @@ def _reconciled(body, scope, ids, sharded, target, record):
     if record is not None:
         subject[RECORD_KEY] = record
     subject[POINTER_KEY] = pointer
-    return body, None, (previous, pointer)
+    return body, None, (previous, pointer, swapped)
 
 
 # --- full_status: whole, provisional, unknown, or not declared -----------------
@@ -7383,16 +7387,29 @@ def held_run_problem(held):
     return None
 
 
+def held_runs_within_bound(value):
+    """The runs of `value` (what a phase holds under `FULL_GATE_RUNS_KEY`) a
+    reader reads as held: the first `HELD_RUNS_MAX` of a list, none of
+    anything else. A writer never leaves more, so a run past the bound is
+    one this build did not write, and it is read as not held rather than
+    read whole (`held_runs_problems` names it)."""
+    return value[:HELD_RUNS_MAX] if isinstance(value, list) else []
+
+
 def held_runs_problems(value):
     """Every way the value a phase holds under `FULL_GATE_RUNS_KEY` is not
     the writer's shape, each naming the key and the field - `[]` when it is,
-    or when the phase holds none."""
+    or when the phase holds none. A run past `HELD_RUNS_MAX` is named for the
+    bound it is past: it is not read (`held_runs_within_bound`)."""
     if value is None:
         return []
     if not isinstance(value, list):
         return ["%s is not a list of held runs" % (FULL_GATE_RUNS_KEY,)]
-    out = []
-    for i, held in enumerate(value):
+    out = ["%s[%d] is past the bound of %d held runs a phase holds "
+           "(HELD_RUNS_MAX), so it is read as not held"
+           % (FULL_GATE_RUNS_KEY, i, HELD_RUNS_MAX)
+           for i in range(HELD_RUNS_MAX, len(value))]
+    for i, held in enumerate(value[:HELD_RUNS_MAX]):
         found = held_run_problem(held)
         if found is not None:
             field, why = found
@@ -7472,7 +7489,7 @@ def held_choice(phase, held, row, declared, git_root, run=None):
     offered = held_run_record(row)
     if offered is None:
         return None
-    current = [h for h in (held if isinstance(held, list) else [])
+    current = [h for h in held_runs_within_bound(held)
                if held_run_problem(h) is None]
     if any(str(h["runId"]) == str(offered["runId"]) for h in current):
         return None

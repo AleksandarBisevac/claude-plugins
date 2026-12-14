@@ -12889,7 +12889,35 @@
       "completedAt": null,
       "verifiedBy": [],
       "timing": {
-        "stages": [],
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P215.34.20261214T171649Z.0.jsonl",
+            "kind": "wait",
+            "ms": 67000,
+            "startedAt": "2026-12-14T17:17:07Z"
+          },
+          {
+            "basis": "durationMs in session record P215.34.20261214T171649Z.0.jsonl",
+            "kind": "writer",
+            "ms": 466088,
+            "round": 1,
+            "startedAt": "2026-12-14T17:18:14Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-14T17:28:05Z",
+            "ms": 33224,
+            "basis": "selectionMs in run 2026-12-14T17:29:48Z.e31c84's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-14T17:29:48Z.e31c84"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-14T17:28:39Z",
+            "ms": 68726,
+            "basis": "durationMs in run 2026-12-14T17:29:48Z.e31c84's record (run-test-gate --record)",
+            "runId": "2026-12-14T17:29:48Z.e31c84"
+          }
+        ],
         "firstStartedAt": "2026-12-14T17:16:49Z"
       },
       "reviewPerTask": "signals",
@@ -12903,8 +12931,238 @@
         {
           "at": "2026-12-14T17:17:05Z",
           "text": "drive stop: handed out the executor (session) for the start of 2026-12-14T17:16:49Z over scope c25f737197de"
+        },
+        {
+          "at": "2026-12-14T17:26:07Z",
+          "text": "writer session bd635ef6-2b66-42c5-976e-41e5cc1796db round 0: total_cost_usd=1.3103622000000008 (from its own result; stream P215.34.writer.20261214T171814Z.91009.jsonl, runner exit 0)"
+        },
+        {
+          "at": "2026-12-14T17:29:51Z",
+          "text": "drive mark: measured for the start of 2026-12-14T17:16:49Z: \"2026-12-14T17:29:48Z.e31c84:sha256-e0200ef6940e6c5c6294cf7d04d7b4e2\""
+        },
+        {
+          "at": "2026-12-14T17:30:21Z",
+          "text": "drive mark: integrated for the start of 2026-12-14T17:16:49Z: {\"followers\":[],\"head\":\"f8444f0671d269a75886bd6d1e7286f989cf5ac4\",\"over\":\"2026-12-14T17:29:48Z.e31c84\",\"paths\":[\"PLUGIN-BUILD-GUIDE.md\",\"plugins/audit/scripts/governance/_evidence_io.py\",\"plugins/audit/scripts/governance/run-test-gate.py\",\"tests/test__evidence_io.py\",\"tests/test_run_test_gate.py\"],\"regate\":false}"
         }
-      ]
+      ],
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261214T171649Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "bd635ef6-2b66-42c5-976e-41e5cc1796db",
+          "record": ".claude/state/sessions/drive/P215.34.20261214T171649Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 1.3103622000000008,
+          "stream": ".claude/state/sessions/P215.34.writer.20261214T171814Z.91009.jsonl",
+          "head": "b705b53036c4029a88437b4d376dc5f6c0fc75a5",
+          "startedAt": "2026-12-14T17:18:14Z",
+          "ms": 466088
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-14T17:29:48Z.e31c84",
+        "status": "passed",
+        "durationMs": 68726,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test__evidence_io.py tests/test_run_test_gate.py), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test__evidence_io.py",
+            "tests/test_run_test_gate.py"
+          ],
+          "coverageBasis": "the runner named 11 path(s); the work under test declares 7 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 7 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md:4415-4425, PLUGIN-BUILD-GUIDE.md:4754-4765, plugins/audit/scripts/governance/_evidence_io.py and 2 more; breadth: the run named 5 suite path(s) and this task declares 7 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": true,
+        "gateReach": {
+          "gaps": [
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__deps.py",
+                "tests/test__refs.py"
+              ]
+            }
+          ]
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:ebf3ce5138da894a043414257651ff24b260954d7263743799a8c7e6653d0567",
+        "deferred": [
+          ".claude/hooks/arm-release-bypass.py",
+          ".claude/hooks/guard-release.py",
+          "tests/test__ado_connect.py",
+          "tests/test__ado_conventions.py",
+          "tests/test__ado_drift.py",
+          "tests/test__ado_fetch.py",
+          "tests/test__ado_fields.py",
+          "tests/test__ado_parent.py",
+          "tests/test__ado_tracked.py",
+          "tests/test__affected_tests.py",
+          "tests/test__areas.py",
+          "tests/test__branch.py",
+          "tests/test__claude_home.py",
+          "tests/test__clause_coverage.py",
+          "tests/test__cli_fmt.py",
+          "tests/test__commit_trail.py",
+          "tests/test__config.py",
+          "tests/test__config_rules.py",
+          "tests/test__config_rules_lints.py",
+          "tests/test__decide.py",
+          "tests/test__demo_cast.py",
+          "tests/test__deps.py",
+          "tests/test__doctor_ado.py",
+          "tests/test__doctor_completions.py",
+          "tests/test__doctor_hygiene.py",
+          "tests/test__doctor_policy.py",
+          "tests/test__doctor_report.py",
+          "tests/test__doctor_setup.py",
+          "tests/test__doctor_trail.py",
+          "tests/test__evidence_view.py",
+          "tests/test__excerpt.py",
+          "tests/test__filed_returns.py",
+          "tests/test__fmt.py",
+          "tests/test__gate_derive.py",
+          "tests/test__gate_feed.py",
+          "tests/test__help.py",
+          "tests/test__help_lints.py",
+          "tests/test__id_refs.py",
+          "tests/test__id_shape.py",
+          "tests/test__impact.py"
+        ],
+        "deferredDropped": 154,
+        "reuseKey": "1:sha256:08172133ff710243a88b4783acf3587bf5076a9ca08d9ba71114dd63de14fede",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-14T17:28:39Z",
+        "selectionMs": 33224,
+        "at": "2026-12-14T17:29:48Z",
+        "testedState": {
+          "head": "b705b5303",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:8ae18e386da4bd3699685eb1f144e6624c479c9afa0c66df08a395beec681127",
+          "scopeBasis": "6 declared file(s); 6 read, 0 missing",
+          "scopeListDigest": "sha256:bd8689ecdcbfe7ae3b4dc54fc74babeb07bb140f384b34a7230ecc5ece57146c",
+          "dirtyDigest": "sha256:364520d0a54276f7963f45ebdc078fa80a75192b06f804a44343d8b542033fed",
+          "dirtyBasis": "git described the tree before the run; 7 dirty path(s)",
+          "treeKey": "9cb70e2bf180"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 18102,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test__evidence_io.py tests/test_run_test_gate.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 50453,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 1553,
+              "files": [
+                {
+                  "path": "tests/test__evidence_io.py",
+                  "cases": 651,
+                  "seconds": 132.7
+                },
+                {
+                  "path": "tests/test_run_test_gate.py",
+                  "cases": 902,
+                  "seconds": 142.1
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (2 timed); tests/test_run_test_gate.py 142.1s; tests/test__evidence_io.py 132.7s",
+            "command": "python3 tools/sweep-selftests.py tests/test__evidence_io.py tests/test_run_test_gate.py"
+          }
+        ],
+        "machine": "this run had the machine to itself"
+      },
+      "testEvidence": {
+        "runId": "2026-12-14T17:29:48Z.e31c84",
+        "status": "passed",
+        "at": "2026-12-14T17:29:48Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-14T17:16:49Z",
+        "round": 1,
+        "at": "2026-12-14T17:30:12Z",
+        "scopeDigest": "sha256:8ae18e386da4bd3699685eb1f144e6624c479c9afa0c66df08a395beec681127",
+        "scope": [
+          "plugins/audit/scripts/governance/_evidence_io.py",
+          "tests/test__evidence_io.py",
+          "plugins/audit/scripts/governance/run-test-gate.py",
+          "PLUGIN-BUILD-GUIDE.md:4415-4425",
+          "PLUGIN-BUILD-GUIDE.md:4754-4765",
+          "tools/check-example-ledgers.py:153-157",
+          "tests/test_run_test_gate.py"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, plugins/audit/scripts/governance/_evidence_io.py, plugins/audit/scripts/governance/run-test-gate.py, tests/test__evidence_io.py, tests/test_run_test_gate.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P215.34 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test__evidence_io.py: a phase holding HELD_RUNS_MAX+1 runs reads the extra one as not held and names the bound (red before: all read)",
+            "tests/test__evidence_io.py: every FOLLOWER_OWNERS script answers --follower-for with exit 0 (red before: _deps.py)",
+            "tests/test__evidence_io.py: a held record newer than the target with the pointer naming neither - the journal row's status and runId name the held run (red before: the older run's)"
+          ],
+          "redFirst": {
+            "at": "2026-12-14T17:27:59Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test__evidence_io.py` in a throwaway tree at HEAD exited 1 with 5 of 651 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - fh21 (house FAIL), fh23 (house FAIL), fh24 (house FAIL), jv1g (house FAIL), fc3 (house FAIL): SELFTEST FAILED: 646/651 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: case fs16 sits in _full_status_cases, which no STAGES row names, so it could not be placed in one block (in tests/test__evidence_io.py); deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:cf6d029056e0ea883ce7d7db037c1080b6b3d33ed637c2531d796031f2ea9251; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-14T17:29:48Z.e31c84, held for this start, ran the proof's command `python3 tools/sweep-selftests.py tests/test__evidence_io.py tests/test_run_test_gate.py` whole as step `python3 tools/sweep-selftests.py tests/test__evidence_io.py tests/test_run_test_gate.py`, a gate entry the proof ran cut to the task's own suites, printing tests/test__evidence_io.py: 651 case(s), tests/test_run_test_gate.py: 902 case(s), exit 0 over 1553 check(s) - no fewer than the task leg's 651 collected - and named tests/test__evidence_io.py, tests/test_run_test_gate.py, its recorded digest of the declared files matching them as filed",
+            "fixLeg": "task-gate",
+            "head": "b705b53036c4029a88437b4d376dc5f6c0fc75a5",
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__evidence_io.py",
+                  "sha256": "sha256:652776f8208d8c01fedde5f36d9fb155802731324297728144a50b4a02bf2469"
+                },
+                {
+                  "path": "tests/test_run_test_gate.py",
+                  "sha256": "sha256:e4955a8b879b99e29c60bf5c65f76173f7c4c9bded1a6afecca286536fd0fbe6"
+                }
+              ],
+              "sha256": "sha256:732ccd6cc95fdce3a40a752595074d5844dfbc4bf0cb7bb2f641fef3d334c0d2"
+            },
+            "fixLegRunId": "2026-12-14T17:29:48Z.e31c84"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:e4e80f22cf2f284636ff019b2eadb78b75e44add059af10c3233ac21385dcaa2\",\"dirtyDigest\":\"sha256:3404b08285f1cd4aadd2dbc227b070e6cefdfb286edfdee1c05a0b88747c19a9\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"6361e338912bdeeb\",\"plugins/audit/scripts/governance/_evidence_io.py\":\"8ef190cf34c2fa19\",\"plugins/audit/scripts/governance/run-test-gate.py\":\"103d430f58397464\",\"tests/test__evidence_io.py\":\"652776f8208d8c01\",\"tests/test_run_test_gate.py\":\"e4955a8b879b99e2\"},\"head\":\"b705b5303\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"plugins/audit/scripts/governance/_evidence_io.py\",\"plugins/audit/scripts/governance/run-test-gate.py\",\"tests/test__evidence_io.py\",\"tests/test_run_test_gate.py\",\"tools/check-example-ledgers.py\"],\"scopeDigest\":\"sha256:8ae18e386da4bd3699685eb1f144e6624c479c9afa0c66df08a395beec681127\",\"v\":2}",
+          "writerClaim": "All four changes are in, and `python3 tools/sweep-selftests.py tests/test__evidence_io.py` passes at 651 cases. Both pre-gate lints report 0. I did not run `tests/test_run_test_gate.py`, as instructed. I only compile-checked it and `run-test-gate.py`.\n\n**Red-first.** I put all three bugs back at once and ran the suite. `fh21`, `fh23`, `fh24`, `jv1g` and `fc3` went red (646/651 passed). `fh22`, the allow case for a list exactly at the bound, stayed green, as intended. I restored the file byte for byte afterwards.\n\n**What changed**\n1. **Held list past the bound.** A `fullGateRuns` list longer than `HELD_RUNS_MAX` now has only its first `HELD_RUNS_MAX` runs read. The rest give no row, and `held_runs_problems` names each excess run and the bound, so the status basis says so. The same cut applies in `held_choice`.\n2. **`FOLLOWER_OWNERS`.** `tools/lints/_deps.py` is gone from the list. It exited 2 on `--follower-for`.\n3. **Moved-pointer row.** `_say_moved` takes verdict fields only from a run whose `runId` the written pointer names. When `_reconciled` swaps to the newer held record, it now hands that record back as the run, so the journal row carries the held run's status and failed step.\n4. **`reusable_run`.** Deleted. Docstring and comment mentions in `_evidence_io.py`, `run-test-gate.py` and three paragraphs of `PLUGIN-BUILD-GUIDE.md` now point at `reuse_candidate` and `reuse_refusal`. The `rd2`/`rd3` cases now call the pair directly.\n\n**Left undone.** `plugins/audit/schema/audit-plan.schema.json:2606` still says `_evidence_io.reusable_run`. It isn't one of this task's declared files, and the plan gate refused my edit there, so I reverted it. The line needs a one-word follow-up to `reuse_candidate`.\n\n**Tests added** (`tests/test__evidence_io.py`)\n- `fh21`: a list past the bound reads the extra run as not held and names the bound.\n- `fh22`: the allow case at exactly the bound, with no bound in the basis.\n- `fh23`: two phases on one plan, each bounded alone.\n- `fh24`: only a reader that passes the shard phase gets the malformed-run clause.\n- `fc3`: every `FOLLOWER_OWNERS` script exits 0 on `--follower-for`.\n- `jv1g`: a held record newer than the target, with the existing pointer naming neither, gives a journal row with the held run's status and runId.\n\n**Dependants.** I changed code only in `_evidence_io.py`, the `run-test-gate.py` comments, the two test files and the guide. The only signature change is `_reconciled`'s third return element, whose single caller I updated.\n- `.claude/hooks/guard-release.py`, `close-phase.py`, `integrate-task.py`, `_affected_tests.py`, `_gate_derive.py`, `_invariants.py`, `_suite_command.py`, `_trail_audit.py`: still correct. They import names whose signatures I didn't touch.\n- `tests/test_run_test_gate.py`: still correct. Two comments now name `reuse_candidate`, and no case read `reusable_run`.\n- `tests/test_integrate_task.py` and `tests/test_drive_phase.py`: still correct. They pick the first `.py` owner or one under `tools/`, now `check-rendered-artifacts.py`, which answers `--follower-for` with exit 0.\n- `tools/check-example-ledgers.py:153-157` and `PLUGIN-BUILD-GUIDE.md:4415-4425` and `4754-4765`: still correct. They say nothing about this change.\n- `drive-phase.py`, `full-gate.py`, `_panel_composition.py`: still correct. They do not call `reusable_run`.\n\n```json\n{\"1\": {\"delivered\": true, \"file\": \"tests/test__evidence_io.py\", \"line\": 9568}, \"2\": {\"delivered\": true, \"file\": \"tests/test__evidence_io.py\", \"line\": 4601}, \"3\": {\"delivered\": true, \"file\": \"tests/test__evidence_io.py\", \"line\": 1840}}\n```",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "plugins/audit/scripts/governance/_evidence_io.py",
+            "plugins/audit/scripts/governance/run-test-gate.py",
+            "tests/test__evidence_io.py",
+            "tests/test_run_test_gate.py"
+          ],
+          "reproofs": [],
+          "testsAddGaps": [
+            "tests/test__evidence_io.py: a phase holding HELD_RUNS_MAX+1 runs reads the extra one as not held and names the bound (red before: all read) - no case id bound (`casesAdded[0]` is absent or not an id)",
+            "tests/test__evidence_io.py: every FOLLOWER_OWNERS script answers --follower-for with exit 0 (red before: _deps.py) - no case id bound (`casesAdded[1]` is absent or not an id)",
+            "tests/test__evidence_io.py: a held record newer than the target with the pointer naming neither - the journal row's status and runId name the held run (red before: the older run's) - no case id bound (`casesAdded[2]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      }
     },
     {
       "id": "P215.35",
@@ -13358,6 +13616,10 @@
           "at": "2026-12-14T17:17:49Z",
           "text": "the section headed by audit-task.py names its verbs; the task adds a warning to add and scope and changes no verb, flag or name the section states",
           "waives": "PLUGIN-BUILD-GUIDE.md"
+        },
+        {
+          "at": "2026-12-14T17:18:11Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-14T17:17:58Z over scope aefa22414e44"
         }
       ],
       "timing": {
@@ -14297,7 +14559,8 @@
       "width": 3,
       "widthBasis": "executor.waveWidth 3",
       "held": [
-        "P215.34"
+        "P215.34",
+        "P215.37-8u5"
       ],
       "records": [
         "docs/audit/audit-plan.json",

@@ -550,7 +550,7 @@ def _cases(check):
         _mr_rows = [dict(_rmq, **{M.REUSE_KEY: "k-mute", "ts": "2026-09-01T00:00:00Z"})]
         check("mq4 A VERDICT A MUTE EXCUSED IS NOT REPEATED: whether the mute "
               "still holds depends on the day it is graded, which no content "
-              "identity can see - so `reusable_run` measures again: %r"
+              "identity can see - so `reuse_candidate` finds nothing, so it measures again: %r"
               % (M.reuse_candidate(_mr_rows, "task", {"taskId": "P1.2"},
                                 "k-mute", ("passed", "failed")),),
               M.reuse_candidate(_mr_rows, "task", {"taskId": "P1.2"}, "k-mute",
@@ -811,7 +811,7 @@ def _cases(check):
                           **{"runId": "MO-B", "ts": _mo_late_text})]
         _mo_reused = M.reuse_candidate(_mo_reuse, "task", {"taskId": "P1.2"},
                                     "k-mute", ("passed", "failed"))
-        check("mo2 `reusable_run` repeats the run whose ts names the later "
+        check("mo2 `reuse_candidate` repeats the run whose ts names the later "
               "MOMENT: %r" % ((_mo_reused or {}).get("runId"),),
               (_mo_reused or {}).get("runId") == "MO-A")
         _mo_caught = [
@@ -1805,6 +1805,54 @@ def _cases(check):
               len(said) == 2 and said[0] == said[1]
               and said[1]["failTail"] == "FAIL tests/test_x.py::test_one"
               and said[1]["scope"] == "phase")
+
+        # THE ROW SAYS THE RUN THE POINTER NAMES. A record the shard holds
+        # that is newer than the run reconcile asked for is the run the
+        # pointer is written to name (the older run's record never replaces
+        # it), so the row's verdict is that record's: the held run is red, the
+        # run asked for is green, and the pointer before named neither.
+        sproj, spath = _manifest_project("verdicts-swapped")
+        sshard = os.path.join(sproj, "docs", "audit", "phases", "P1.json")
+        held_row = M.row_for(
+            sproj, {"status": "failed", "failed": ["lint"], "steps": bad,
+                    "durationMs": 77, "gateDigest": "sha256:held"},
+            "task", vids, {"runId": "S-held", "ts": "2026-11-20T10:00:00Z"})
+        M.write_record(sproj, spath, "task", vids, M.run_record(held_row),
+                       config=None)
+        with io.open(sshard, encoding="utf-8") as fh:
+            sbody = _json.load(fh)
+        sbody["tasks"][0]["testEvidence"] = {
+            "runId": "S-other", "status": "passed", "at": "2026-11-18T10:00:00Z"}
+        with io.open(sshard, "w", encoding="utf-8") as fh:
+            _json.dump(sbody, fh)
+        older_row = M.row_for(
+            sproj, {"status": "passed", "failed": [], "steps": good,
+                    "durationMs": 11, "gateDigest": "sha256:older"},
+            "task", vids, {"runId": "S-older", "ts": "2026-11-19T10:00:00Z"})
+        swapped = M._reconcile_subject(
+            sproj, spath, "task", vids, older_row, M.run_record(older_row),
+            older_row, None, None, 0)
+        with io.open(sshard, encoding="utf-8") as fh:
+            after = _json.load(fh)["tasks"][0]
+        said_swap = [r["details"] for r in _journal_io.read_all(sproj)
+                     if r.get("action") == "task.testEvidence"
+                     and r["details"].get("from") == "S-other"]
+        check("jv1g A POINTER MOVED TO THE RECORD THE SHARD HOLDS, NOT THE RUN "
+              "ASKED FOR, says the held run's verdict: the pointer, the row's "
+              "runId and its status, failed step and digest all name the red "
+              "run, none the green older one: %r / %r"
+              % (swapped, said_swap),
+              swapped["written"] is True and swapped["runId"] == "S-held"
+              and after["testEvidence"]["runId"] == "S-held"
+              and len(said_swap) == 1
+              and said_swap[0].get("runId") == "S-held"
+              and said_swap[0].get("status") == "failed"
+              and said_swap[0].get("failed") == "lint"
+              and said_swap[0].get(M.GATE_DIGEST_KEY) == "sha256:held"
+              and said_swap[0].get("durationMs") == 77)
+        # The allow side - the run asked for IS the one the pointer names, and
+        # its verdict is still given - is jv1e (write_pointer) and jv1f
+        # (reconcile from a record), which stay green beside this case.
 
         wproj, wpath = _manifest_project("verdicts-pointer")
         M.write_pointer(wproj, wpath, "task", vids,
@@ -4011,7 +4059,7 @@ def _full_status_cases(check):
               res_recon["moved"] == [] and res_recon["refused"] == []
               and res_recon["subjects"] == 0)
 
-        # --- _same_subject / reusable_run: a head arm, widen-only --------------
+        # --- _same_subject / reuse_candidate: a head arm, widen-only --------------
         head1 = _fs_row("run-h1", "2026-01-02T00:00:00Z", "h1", ["echo x"],
                         extra={"reuseKey": "k1"})
         head2 = _fs_row("run-h2", "2026-01-03T00:00:00Z", "h2", ["echo x"],
@@ -4021,7 +4069,7 @@ def _full_status_cases(check):
                            "phaseId": "P1", "reuseKey": "k1"}
         reused = M.reuse_candidate([head1, head2, phase_scope_row], M.FULL_SCOPE,
                                 {"head": "h1"}, "k1", ["passed"])
-        check("fs16 WIDEN-ONLY: reusable_run over scope:full matches the row "
+        check("fs16 WIDEN-ONLY: reuse_candidate over scope:full matches the row "
               "measured at the SAME head and never the other head or a "
               "phase-scope row sharing the same reuseKey: %r"
               % (reused and reused.get("runId"),),
@@ -4534,6 +4582,26 @@ def _claimed_followers_cases(check):
         os.makedirs(empty)
         none = M.claimed_followers(empty, ["gen/a.txt"])
         check("fc2 a tree holding no owner claims nothing: %r" % (none,), none == [])
+        # THE REAL OWNERS, ASKED AS `claimed_followers` ASKS THEM: a script on
+        # the list that does not know the flag exits non-zero with usage text,
+        # which `claimed_followers` reads as "owns nothing" - an owner that
+        # can never claim anything, listed as if it did.
+        answers, unasked = [], []
+        for rel in M.FOLLOWER_OWNERS:
+            runner = sys.executable if rel.endswith(".py") \
+                else shutil.which("node")
+            if not runner:
+                unasked.append(rel)
+                continue
+            done = subprocess.run(
+                [runner, os.path.join(_output.REPO_ROOT, *rel.split("/")),
+                 "--follower-for", "README.md"],
+                cwd=_output.REPO_ROOT, capture_output=True, timeout=120)
+            answers.append((rel, done.returncode))
+        check("fc3 EVERY FOLLOWER OWNER ANSWERS `--follower-for` with exit 0 "
+              "(asked: %r; no runner for: %r)" % (answers, unasked),
+              answers and all(code == 0 for _rel, code in answers)
+              and len(answers) + len(unasked) == len(M.FOLLOWER_OWNERS))
     finally:
         _harness.remove_tree(tmp)
 
@@ -9475,6 +9543,76 @@ def _full_held_cases(check):
                   and M.FULL_GATE_RUNS_KEY in res["basis"]
                   and (field is None or field in res["basis"]))
 
+        # --- a list past HELD_RUNS_MAX is read as not held -------------------
+        # The run that would certify is the one PAST the bound: the two the
+        # bound keeps do not contain the merge, so a reader that reads the list
+        # whole answers WHOLE from a run the writer never leaves there.
+        over_git = _fh_head_git({"c" * 40: 0}, default=1)
+
+        def over_held(pid, count, certifier):
+            runs = [dict(good, runId="%s-r%d" % (pid, n),
+                         at="2026-01-0%dT00:00:00Z" % (n + 1),
+                         head=("c" if n == certifier else "a") * 40)
+                    for n in range(count)]
+            return {"id": pid, "mergedHead": "m" * 40,
+                    M.FULL_GATE_RUNS_KEY: runs}
+
+        def read_over(bodies, pid):
+            rows = [r for r, _label in M.records_of_bodies(
+                [(b["id"], b) for b in bodies])]
+            body = [b for b in bodies if b["id"] == pid][0]
+            return rows, M.full_status(rows, body, "/", ["echo x"],
+                                       run=over_git)
+        past = over_held("P1", M.HELD_RUNS_MAX + 1, M.HELD_RUNS_MAX)
+        rows_past, res_past = read_over([past], "P1")
+        check("fh21 A HELD LIST PAST THE BOUND IS READ AS NOT HELD: the run "
+              "past it gives no row, so the run that alone contains the merge "
+              "does not certify, and the basis names the bound and the index "
+              "of the run it did not read: %r / %r"
+              % ([r["runId"] for r in rows_past], res_past),
+              [r["runId"] for r in rows_past]
+              == ["P1-r0", "P1-r1"]
+              and res_past["answer"] != _manifest_vocab.FULL_STATUS_WHOLE
+              and "HELD_RUNS_MAX" in res_past["basis"]
+              and "%s[%d]" % (M.FULL_GATE_RUNS_KEY, M.HELD_RUNS_MAX)
+              in res_past["basis"])
+        # The mutation this is here for is a bound that fires always: the same
+        # certifier INSIDE the bound reads WHOLE with no bound in its basis.
+        inside = over_held("P1", M.HELD_RUNS_MAX, M.HELD_RUNS_MAX - 1)
+        rows_in, res_in = read_over([inside], "P1")
+        check("fh22 ALLOW: a list exactly at the bound is read whole - the "
+              "certifier at its last place certifies, and the basis names no "
+              "bound: %r" % (res_in,),
+              len(rows_in) == M.HELD_RUNS_MAX
+              and res_in["answer"] == _manifest_vocab.FULL_STATUS_WHOLE
+              and "HELD_RUNS_MAX" not in res_in["basis"])
+        # Two recorders on one plan: each phase's own list is bounded alone,
+        # and each phase's basis names its own phase, never the other's.
+        other = over_held("P2", M.HELD_RUNS_MAX + 1, M.HELD_RUNS_MAX)
+        rows_two, res_one = read_over([past, other], "P1")
+        _rows_two, res_two = read_over([past, other], "P2")
+        check("fh23 TWO RECORDERS ON ONE PLAN: each phase reads its first "
+              "%d runs and no more, and each basis names its own phase: %r / "
+              "%r" % (M.HELD_RUNS_MAX, [r["runId"] for r in rows_two],
+                      (res_one["basis"], res_two["basis"])),
+              sorted(r["runId"] for r in rows_two)
+              == ["P1-r0", "P1-r1", "P2-r0", "P2-r1"]
+              and "phase P1" in res_one["basis"]
+              and "phase P2" not in res_one["basis"]
+              and "phase P2" in res_two["basis"]
+              and "phase P1" not in res_two["basis"])
+        # The malformed-run clause is the reader's to ask: it is appended only
+        # where the reader passes the shard's phase, so a reader that passes a
+        # phase carrying no list reads the same rows and says nothing of them.
+        bare = M.full_status(rows_past, {"id": "P1", "mergedHead": "m" * 40},
+                             "/", ["echo x"], run=over_git)
+        check("fh24 a reader that passes the shard phase gets the clause that "
+              "names the run it did not read; one that passes a phase with "
+              "no list does not: %r / %r" % (res_past["basis"], bare["basis"]),
+              "does not read" in res_past["basis"]
+              and "does not read" not in bare["basis"]
+              and M.FULL_GATE_RUNS_KEY not in bare["basis"])
+
         # --- the plan file: one-file layout, refusal, schema, bound ---------
         proj, mp = _fh_project(tmp, "onefile", [
             dict(_fh_started("P1"), status="done",
@@ -9946,7 +10084,7 @@ def _wh_project(tmp, name, scope, malformed=True):
 def _wh_answers(rows, ids, scope, subject):
     """What every reader of a subject's newest run takes from `rows`: the
     helpers, and the filters written by hand around them - each the row it
-    picks (`reusable_run` included: the run a repeat would copy)."""
+    picks (`reuse_candidate` included: the run a repeat would copy)."""
     import _verdict_binding
     mine_task = [r for r in rows if isinstance(r, dict)
                  and str(r.get("taskId")) == str(ids.get("taskId"))]
@@ -9959,7 +10097,7 @@ def _wh_answers(rows, ids, scope, subject):
         "latest_by_subject": M.latest_by_subject(rows).get((scope, subject)),
         "newest_or_unreadable, asked with nothing said lost":
             M.newest_or_unreadable(rows, [], scope, subject)["row"],
-        "reusable_run": M.reuse_candidate(rows, scope, ids, _WH_KEY,
+        "reuse_candidate": M.reuse_candidate(rows, scope, ids, _WH_KEY,
                                        ("passed", "failed")),
         "by hand: its id": M.newest_row(mine_task if scope == "task"
                                         else mine_phase),
@@ -10004,12 +10142,12 @@ def _withheld_cases(check):
               "picked=%r statuses=%r named=%r"
               % (picked, statuses, [e.get("file") for e in asked["unreadable"]]),
               _WH_GREEN not in picked.values()
-              and picked["reusable_run"] is None
+              and picked["reuse_candidate"] is None
               and "passed" not in statuses.values()
               and [e.get("file") for e in asked["unreadable"]]
               == ["docs/audit/phases/P1.json"]
               and all(v is not None for k, v in picked.items()
-                      if k not in ("reusable_run", "by hand: red_after_green",
+                      if k not in ("reuse_candidate", "by hand: red_after_green",
                                    "newest_or_unreadable, asked with nothing "
                                    "said lost")))
         check("wh2 ...THE ORACLE: the same fixture with the red record "
@@ -10069,7 +10207,7 @@ def _withheld_cases(check):
                  (fb_latest or {}).get("runId"), (p12 or {}).get("runId")),
               _WH_GREEN not in phase_picked.values()
               and "WH-FB" not in phase_picked.values()
-              and phase_picked["reusable_run"] is None
+              and phase_picked["reuse_candidate"] is None
               and (fb_same or {}).get("runId") == "WH-FB"
               and (fb_reuse or {}).get("runId") == "WH-FB"
               and (fb_latest or {}).get("runId") == "WH-FB"
@@ -13308,29 +13446,32 @@ def _record_digest_cases(check):
         row("new", "2026-01-02T00:00:00Z")
     ids = {"taskId": "P1.1", "phaseId": "P1"}
     named_old = {"old": "sha256-old"}
+    def repeated(rows, named=None):
+        """What a caller repeats: `reuse_candidate`'s row when `reuse_refusal`
+        has nothing against it under `named`, else None."""
+        chosen = M.reuse_candidate(rows, "task", ids, key, ("passed",))
+        return chosen if M.reuse_refusal(chosen, named) is None else None
+
     check("rd2 a named set that names only an OLDER row does not fall back to "
           "it when the newest row is unnamed - the newest decides, and an "
           "unnamed newest is measured: %r"
-          % ((M.reusable_run([older, newer], "task", ids, key, ("passed",),
-                             named=named_old),
+          % ((repeated([older, newer], named_old),
               M.reuse_refusal(newer, named_old)),),
-          M.reusable_run([older, newer], "task", ids, key, ("passed",),
-                         named=named_old) is None
+          repeated([older, newer], named_old) is None
+          and M.reuse_candidate([older, newer], "task", ids, key,
+                                ("passed",)) is newer
           and M.reuse_refusal(newer, named_old) == "unnamed")
     named_new = {"new": "sha256-new"}
-    found = M.reusable_run([older, newer], "task", ids, key, ("passed",),
-                           named=named_new)
+    found = repeated([older, newer], named_new)
     check("rd3 THE TWIN: the newest named with its digest is repeated, named "
           "with another digest it is refused as a digest mismatch, and with "
           "nothing named nothing is repeated: %r"
           % (((found or {}).get("runId"),
               M.reuse_refusal(newer, {"new": "sha256-other"}),
-              M.reusable_run([older, newer], "task", ids, key,
-                             ("passed",))),),
+              repeated([older, newer])),),
           (found or {}).get("runId") == "new"
           and M.reuse_refusal(newer, {"new": "sha256-other"}) == "digest"
-          and M.reusable_run([older, newer], "task", ids, key,
-                             ("passed",)) is None
+          and repeated([older, newer]) is None
           and M.reuse_refusal(None, named_new) == "none")
     check("rd4 --reuse-only values split on their last colon, and a value "
           "with no digest is reported rather than named: %r"
