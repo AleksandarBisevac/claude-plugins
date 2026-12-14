@@ -31,14 +31,16 @@
         "severity": "low",
         "file": "plugins/audit/scripts/governance/drive-phase.py:21189-21198",
         "issue": "In the green branch of `fold_deferred`, `QUEUED_FIX_KEY` is popped inside `put_deferred(green)` before `resolve_queued_fix` runs. If one `resolve-finding` verb stops, the findings stay open with no record of which task was meant to resolve them, and the next `next` cannot retry. Nothing else says that task fixed them.",
-        "resolution": "Pop `QUEUED_FIX_KEY` only after `resolve_queued_fix` returns None, or keep the unresolved findings under it until each is resolved."
+        "resolution": "Pop `QUEUED_FIX_KEY` only after `resolve_queued_fix` returns None, or keep the unresolved findings under it until each is resolved.",
+        "fixTask": "P214.8-f8y"
       },
       {
         "id": "P214-R2",
         "severity": "low",
         "file": "plugins/audit/README.md:418; plugins/audit/reference/execute-task.md:268,334",
         "issue": "These prose surfaces name the `decide-deferred-red` rule, `decide-gate-red` and `decide-gate-cancelled` in the product docs. They still say a red is charged to the tasks that deferred it and that only `fix` or `block` are offered. The diff changes the charge and adds `queued`, so they are now wrong. The task listed only PLUGIN-BUILD-GUIDE.md for docs, and the executor reported these as stale.",
-        "resolution": "Add a follow-up task, or a Faults entry, to update both documents for the introducer charge and the `queued` answer."
+        "resolution": "Add a follow-up task, or a Faults entry, to update both documents for the introducer charge and the `queued` answer.",
+        "fixTask": "P214.9-f8y"
       },
       {
         "id": "P214-R3",
@@ -65,14 +67,16 @@
         "severity": "low",
         "file": "tests/test_drive_phase.py:26563-26600",
         "issue": "dfr7's fixture tail is `FAIL  tests/test_scan.py: a lint`, which names the suite's path. On the unfixed code the label finding's file was already `every suite (a deferred widening), tests/test_scan.py`, which `_finding_paths` reads as [suite], so `add --fixes` would not have refused it. The case reaches red only through `DEFERRED_WIDEN_OWNER not in of_label[0][\"file\"]`. The refusal the task describes needs a tail that names no path (dfr5 uses `FAIL  somewhere else`), and no case covers that tail. The recording rig also stubs `audit-task.py add`, so the refusal is never exercised end to end and the 'fix adds a task instead of stopping' assertions only count stubbed calls. The writer's claim that dfr7 goes red on restoring the old behaviour was never recorded, because the red-first run timed out.",
-        "resolution": "Run the dfr7 loop with a path-less tail as well (`FAIL  somewhere else`). Assert `_finding_paths(of_label[0][\"file\"]) == [suite]` there too, so the case reds on the old code for the reason the task gives. Optionally call the real `audit-task.py add --fixes` path, or `_pathless_refusal`, on the filed finding."
+        "resolution": "Run the dfr7 loop with a path-less tail as well (`FAIL  somewhere else`). Assert `_finding_paths(of_label[0][\"file\"]) == [suite]` there too, so the case reds on the old code for the reason the task gives. Optionally call the real `audit-task.py add --fixes` path, or `_pathless_refusal`, on the filed finding.",
+        "fixTask": "P214.10-f8y"
       },
       {
         "id": "P214-R6",
         "severity": "low",
         "file": "plugins/audit/scripts/governance/drive-phase.py:21376-21389",
         "issue": "When a widening red has no failing suite apart from the label and `held` is empty, `finding_suites` returns the label. That happens when only a widening was deferred and no task listed a suite. With a path-less failing tail the finding's file is then still pathless, so `add --fixes` still refuses and the drive stops, which is the failure this task set out to remove. The docstring admits this residual case, but no case or fallback covers it.",
-        "resolution": "Give that case a path-bearing fallback, or add a case that pins the intended behaviour (a different refusal message, or a stop that says why). The fallback could be the tasks' declared work files, the failing tail's paths, or the phase gate's own suite list."
+        "resolution": "Give that case a path-bearing fallback, or add a case that pins the intended behaviour (a different refusal message, or a stop that says why). The fallback could be the tasks' declared work files, the failing tail's paths, or the phase gate's own suite list.",
+        "fixTask": "P214.11-f8y"
       },
       {
         "id": "P214-R7",
@@ -2383,7 +2387,7 @@
     {
       "id": "P214.6-f8y",
       "title": "A change to a captured surface selects the screenshot-currency suite in its task gate",
-      "status": "in_progress",
+      "status": "done",
       "description": "tools/affected.py --list-related, which derives a task's gate, does not select tests/test__refs.py for a change to a surface the committed screenshots capture, so the task closes green and the stale-digest red (sc1/sc2) lands on the next task. Select test__refs.py for changes under plugins/audit/scripts/ui/, the panel and report page assemblers and _ui_theme.py, with a reason line saying the screenshots record each surface's source digest and the remedy is node tools/capture-screenshots.mjs. The writer then sees the red in its own gate and re-captures within the task.",
       "files": [
         "tools/affected.py",
@@ -2412,14 +2416,16 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "9948df0db79a",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches tests/test__affected_tests.py, tools/affected.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P214.6-f8y written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-14T09:43:16Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-14T09:51:55Z",
+      "verifiedBy": [
+        "tests/test__affected_tests.py: a change under plugins/audit/scripts/ui/ (and to a panel or report assembler, and _ui_theme.py) selects tests/test__refs.py with a reason naming the screenshot digests"
+      ],
       "bugId": "BUG-152-f8y",
       "timing": {
         "stages": [
@@ -2449,17 +2455,23 @@
             "ms": 49292,
             "basis": "durationMs in run 2026-12-14T09:51:21Z.a20395's record (run-test-gate --record)",
             "runId": "2026-12-14T09:51:21Z.a20395"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 32.26 s, task 32.42 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 42925,
+            "startedAt": "2026-12-14T09:49:13Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 9948df0db79a",
+            "kind": "commit",
+            "ms": 2933,
+            "startedAt": "2026-12-14T09:51:48Z"
           }
         ],
         "firstStartedAt": "2026-12-14T09:43:16Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-14T09:43:16Z",
-        "dirtyPaths": 2,
-        "record": "86bba164de0ba26eda6fc7ac26d62751"
-      },
       "notes": [
         {
           "at": "2026-12-14T09:43:22Z",
@@ -2655,6 +2667,30 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "9948df0db79a",
+        "at": "2026-12-14T09:51:55Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-14T09:49:55Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test__affected_tests.py` in a throwaway tree at HEAD exited 1 with 1 of 95 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - af56 (house FAIL): SELFTEST FAILED: 94/95 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__affected_tests.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:1e7168345194e8b4b2d21f070863b861d116ffdb0e68705a40d0108eff208a4f; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-14T09:51:21Z.a20395, held for this start, ran the proof's command `python3 tools/sweep-selftests.py tests/test__affected_tests.py` as a step of its own, exit 0 over 95 check(s) - no fewer than the task leg's 95 collected - and named tests/test__affected_tests.py, its recorded digest of the declared files matching them as filed",
+        "fixLeg": "task-gate",
+        "head": "342616ecef359448f15fffe5de4cd3e761d1431e",
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__affected_tests.py",
+              "sha256": "sha256:7dcd317856b48f8d1de549464a72c3761e8e9ad84014ae2d5800640043c4eb34"
+            }
+          ],
+          "sha256": "sha256:18fdfaec606bec9d02edd42f1f7ea14cc0a3c88536682ae39ebc09876f68a49b"
+        },
+        "fixLegRunId": "2026-12-14T09:51:21Z.a20395"
       }
     },
     {
@@ -3624,6 +3660,283 @@
         "head": "81fa97abe602622b6e3bdd098959f9993dacfb17",
         "status": "not-attempted"
       }
+    },
+    {
+      "id": "P214.8-f8y",
+      "title": "fix P214-R1: In the green branch of `fold_deferred`, `QUEUED_FIX_KEY` is popp...",
+      "status": "pending",
+      "description": "In the green branch of `fold_deferred`, `QUEUED_FIX_KEY` is popped inside `put_deferred(green)` before `resolve_queued_fix` runs. If one `resolve-finding` verb stops, the findings stay open with no record of which task was meant to resolve them, and the next `next` cannot retry. Nothing else says that task fixed them.\n\nResolution asked: Pop `QUEUED_FIX_KEY` only after `resolve_queued_fix` returns None, or keep the unresolved findings under it until each is resolved.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "PLUGIN-BUILD-GUIDE.md:6830-6850"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: Pop `QUEUED_FIX_KEY` only after `resolve_queued_fix` returns None, or keep the unresolved findings under it until each is resolved"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-14T09:54:53Z",
+          "text": "scope: plugins/audit/scripts/governance/drive-phase.py, every path the finding(s) P214-R1 name"
+        },
+        {
+          "at": "2026-12-14T09:54:53Z",
+          "text": "scope: tests/test_drive_phase.py, the suite that tests plugins/audit/scripts/governance/drive-phase.py (python: its import closure reaches plugins/audit/scripts/governance/drive-phase.py)"
+        },
+        {
+          "at": "2026-12-14T10:04:48Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-14T10:04:48Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-14T10:04:48Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/drive-phase.py - a section headed by its path"
+        }
+      ],
+      "fixes": [
+        "P214-R1"
+      ]
+    },
+    {
+      "id": "P214.9-f8y",
+      "title": "fix P214-R2: These prose surfaces name the `decide-deferred-red` rule, `decid...",
+      "status": "pending",
+      "description": "These prose surfaces name the `decide-deferred-red` rule, `decide-gate-red` and `decide-gate-cancelled` in the product docs. They still say a red is charged to the tasks that deferred it and that only `fix` or `block` are offered. The diff changes the charge and adds `queued`, so they are now wrong. The task listed only PLUGIN-BUILD-GUIDE.md for docs, and the executor reported these as stale.\n\nResolution asked: Add a follow-up task, or a Faults entry, to update both documents for the introducer charge and the `queued` answer.",
+      "files": [
+        "plugins/audit/README.md",
+        "plugins/audit/reference/execute-task.md"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "selftests",
+          "validate",
+          "plugin-validate",
+          "gate",
+          "report",
+          "lint",
+          "shots",
+          "interactive",
+          "vitest"
+        ],
+        "gateBasis": "phase-no-paths"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-14T09:54:53Z",
+          "text": "scope: plugins/audit/README.md, plugins/audit/reference/execute-task.md, every path the finding(s) P214-R2 name"
+        },
+        {
+          "at": "2026-12-14T09:54:53Z",
+          "text": "no suite: plugins/audit/README.md - a document, so no test of it is inferred; the files that name it, the checks that read it, are .claude/hooks/require-claim-block.py, tests/test__affected_tests.py, tests/test__config.py, tests/test__deps.py, tests/test__doctor_hygiene.py and 29 more"
+        },
+        {
+          "at": "2026-12-14T09:54:53Z",
+          "text": "no suite: plugins/audit/reference/execute-task.md - a document, so no test of it is inferred; the files that name it, the checks that read it, are plugins/audit/scripts/manifest/_areas.py, tests/test__config.py, tests/test__refs.py, tests/test_audit_task.py, tests/test_drive_phase.py and 6 more"
+        },
+        {
+          "at": "2026-12-14T09:54:53Z",
+          "text": "gate-only, not tdd: every file P214-R2 names is a document (plugins/audit/README.md, plugins/audit/reference/execute-task.md) with no test of its own, so there is no case to write first and no red to show; the gate the task carries is its check"
+        },
+        {
+          "at": "2026-12-14T10:05:00Z",
+          "text": "it quotes the decide-high-risk row, which this task does not touch; the task rewords only the deferred-red and gate rows",
+          "waives": "tools/prove-gates.py"
+        },
+        {
+          "at": "2026-12-14T10:05:03Z",
+          "text": "its README section heads by path; the task rewords table rows, not the file's path or headings",
+          "waives": "PLUGIN-BUILD-GUIDE.md"
+        }
+      ],
+      "fixes": [
+        "P214-R2"
+      ]
+    },
+    {
+      "id": "P214.10-f8y",
+      "title": "fix P214-R5: dfr7's fixture tail is `FAIL  tests/test_scan.py: a lint`, which...",
+      "status": "in_progress",
+      "description": "dfr7's fixture tail is `FAIL  tests/test_scan.py: a lint`, which names the suite's path. On the unfixed code the label finding's file was already `every suite (a deferred widening), tests/test_scan.py`, which `_finding_paths` reads as [suite], so `add --fixes` would not have refused it. The case reaches red only through `DEFERRED_WIDEN_OWNER not in of_label[0][\"file\"]`. The refusal the task describes needs a tail that names no path (dfr5 uses `FAIL  somewhere else`), and no case covers that tail. The recording rig also stubs `audit-task.py add`, so the refusal is never exercised end to end and the 'fix adds a task instead of stopping' assertions only count stubbed calls. The writer's claim that dfr7 goes red on restoring the old behaviour was never recorded, because the red-first run timed out.\n\nResolution asked: Run the dfr7 loop with a path-less tail as well (`FAIL  somewhere else`). Assert `_finding_paths(of_label[0][\"file\"]) == [suite]` there too, so the case reds on the old code for the reason the task gives. Optionally call the real `audit-task.py add --fixes` path, or `_pathless_refusal`, on the filed finding.",
+      "files": [
+        "tests/test_drive_phase.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_drive_phase.py: the case P214-R5 asks for, locking the behaviour at HEAD"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-14T10:05:10Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-14T09:54:53Z",
+          "text": "scope: tests/test_drive_phase.py, every path the finding(s) P214-R5 name"
+        },
+        {
+          "at": "2026-12-14T09:54:53Z",
+          "text": "no test runner in this task's gate for the test P214-R5 asks for: the gate is ['python3 tools/sweep-selftests.py tests/test_drive_phase.py'], derived as narrowed to this task's tests.add paths, in the spelling meta.phaseGate.derived.spelling records; name the runner with `retarget --gate-set`, or the test will have nothing that runs it"
+        },
+        {
+          "at": "2026-12-14T10:04:57Z",
+          "text": "it parses test_drive_phase.py only to list its case ids; a fixture-tail edit in one case changes no id",
+          "waives": "tools/affected.py"
+        }
+      ],
+      "fixes": [
+        "P214-R5"
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-14T10:05:10Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-14T10:05:10Z",
+        "dirtyPaths": 3,
+        "record": "5eae85837bfdcfa0f5896fb3d64cc607"
+      }
+    },
+    {
+      "id": "P214.11-f8y",
+      "title": "fix P214-R6: When a widening red has no failing suite apart from the label an...",
+      "status": "pending",
+      "description": "When a widening red has no failing suite apart from the label and `held` is empty, `finding_suites` returns the label. That happens when only a widening was deferred and no task listed a suite. With a path-less failing tail the finding's file is then still pathless, so `add --fixes` still refuses and the drive stops, which is the failure this task set out to remove. The docstring admits this residual case, but no case or fallback covers it.\n\nResolution asked: Give that case a path-bearing fallback, or add a case that pins the intended behaviour (a different refusal message, or a stop that says why). The fallback could be the tasks' declared work files, the failing tail's paths, or the phase gate's own suite list.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "PLUGIN-BUILD-GUIDE.md:6830-6850"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: Give that case a path-bearing fallback, or add a case that pins the intended behaviour (a different refusal message, or a stop that says why)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-14T09:54:58Z",
+          "text": "scope: plugins/audit/scripts/governance/drive-phase.py, every path the finding(s) P214-R6 name"
+        },
+        {
+          "at": "2026-12-14T09:54:58Z",
+          "text": "scope: tests/test_drive_phase.py, the suite that tests plugins/audit/scripts/governance/drive-phase.py (python: its import closure reaches plugins/audit/scripts/governance/drive-phase.py)"
+        },
+        {
+          "at": "2026-12-14T10:04:54Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-14T10:04:54Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-14T10:04:54Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/drive-phase.py - a section headed by its path"
+        }
+      ],
+      "fixes": [
+        "P214-R6"
+      ]
     }
   ],
   "request": "4.0.0 ships only once the open med bugs are fixed. This phase takes the deferred-red decision: the fix task it adds must be able to fix the cause, the red must be charged to the task that introduced it, and an answer must accept a fix task already queued. Each task fixes exactly one bug, red-first, smallest change, deleting any old path it replaces; it runs in parallel with a sibling phase in its own worktree, so its files are disjoint from that phase's.",
@@ -3641,74 +3954,53 @@
   "startedAt": "2026-12-14T04:38:43Z",
   "drive": {
     "stop": {
-      "at": "2026-12-14T09:08:51Z",
-      "decision": "deferred-red",
-      "subject": "P214.5-f8y",
-      "basis": "tools/gate-parity.py deferred by P214.5-f8y; the introducer could not be read: no failing line of tools/gate-parity.py names a path at a line; red at 81fa97a; the next task is not started over it",
+      "at": "2026-12-14T09:52:08Z",
+      "decision": "triage",
+      "subject": "P214",
+      "basis": "no phase review is due; 4 finding(s) open",
       "options": [
+        "sign-off",
         "fix",
-        "queued",
-        "block"
+        "carry",
+        "leave",
+        "accept",
+        "decline",
+        "re-review"
       ]
     },
     "answer": {
       "word": "fix",
       "reason": "",
-      "at": "2026-12-14T09:10:07Z"
+      "at": "2026-12-14T09:54:45Z"
     },
     "deferredRun": {
       "checked": {
         "P214.1": "2026-12-14T05:10:01Z.10c388",
         "P214.2-f8y": "2026-12-14T07:25:40Z.d4f92c",
         "P214.4-f8y": "2026-12-14T08:05:20Z.b02e40",
-        "P214.5-f8y": "2026-12-14T08:42:16Z.c35341"
+        "P214.5-f8y": "2026-12-14T08:42:16Z.c35341",
+        "P214.6-f8y": "2026-12-14T09:51:21Z.a20395"
       }
-    }
+    },
+    "wave": {
+      "id": "P214-w1",
+      "base": "9948df0db79afbb3ae085e53936c7e5f9b932cf9",
+      "tasks": [
+        "P214.10-f8y",
+        "P214.9-f8y"
+      ],
+      "width": 3,
+      "widthBasis": "executor.waveWidth 3",
+      "held": []
+    },
+    "waves": 1
   },
   "ci": {
-    "runId": "49246770898",
-    "sha": "81fa97abe602622b6e3bdd098959f9993dacfb17",
-    "at": "2026-12-14T09:30:44Z",
-    "conclusion": "failure",
-    "failing": [
-      {
-        "job": "lint + manifests + e2e (linux)",
-        "steps": [
-          "verify slices"
-        ]
-      },
-      {
-        "job": "selftests (linux, stress 1)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, plain 1)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, plain 1)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, floor 1)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, cp1252 3)",
-        "steps": [
-          "verify slice"
-        ]
-      }
-    ],
-    "supersedes": "49241116241",
+    "runId": "49254976745",
+    "sha": "342616ecef359448f15fffe5de4cd3e761d1431e",
+    "at": "2026-12-14T09:51:57Z",
+    "conclusion": "success",
+    "supersedes": "49246770898",
     "history": [
       {
         "runId": "49217691134",
@@ -3803,6 +4095,12 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "49254976745",
+        "sha": "342616ecef359448f15fffe5de4cd3e761d1431e",
+        "conclusion": "success",
+        "at": "2026-12-14T09:51:57Z"
       }
     ],
     "red": {
@@ -3848,7 +4146,10 @@
           ]
         }
       ],
-      "openedBy": "49246770898"
+      "openedBy": "49246770898",
+      "closedBy": "49254976745",
+      "closedSha": "342616ecef359448f15fffe5de4cd3e761d1431e",
+      "closedAt": "2026-12-14T09:51:57Z"
     }
   }
 }
