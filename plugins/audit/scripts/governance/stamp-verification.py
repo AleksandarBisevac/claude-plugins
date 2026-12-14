@@ -4126,32 +4126,22 @@ SUITE_MARK = "== narrowed suite: "
 
 def merge_suite_runs(runs):
     """`(code, text)` of `runs` - `[(argv, suite, code, text)]`, one per suite -
-    read as one house run: each suite's output under its `SUITE_MARK` line, then
-    ONE tally line over all of them - the passing and the total summed - when
-    every suite printed one, because a house run is judged by its last tally and
-    the last suite's alone would let a red one before it pass. The code is the
-    first one that is not zero, so the run is green only when every suite is."""
-    parts, passed, total, tallied = [], 0, 0, True
-    for argv, suite, _code, text in runs:
-        parts.append("%s%s\n%s" % (SUITE_MARK, suite, text))
-        tally = _runner_output.read_run_tally(text, argv)
-        if tally is None or tally.get("collected") is None:
-            tallied = False
-        else:
-            total += tally["collected"]
-            passed += tally["collected"] - tally["failed"]
+    read as one house run: each suite's output under its `SUITE_MARK` line, and
+    nothing added after them, because a house run's tally is the sum of every
+    tally line it prints - so a red suite before a green one stays counted, and
+    a suite that printed none leaves the run without a tally for its crash to
+    hide in. The code is the first one that is not zero, so the run is green
+    only when every suite is."""
+    parts = ["%s%s\n%s" % (SUITE_MARK, suite, text)
+             for _argv, suite, _code, text in runs]
     text = "\n".join(p.rstrip("\n") for p in parts) + "\n"
-    if tallied:
-        text += "%s: %d/%d cases passed\n" % (
-            "ALL PASS" if passed == total else "SELFTEST FAILED", passed, total)
     codes = [code for _argv, _suite, code, _text in runs if code != 0]
     return (codes[0] if codes else 0), text
 
 
 def split_suite_runs(text):
-    """`{suite: its own output}` of a text `merge_suite_runs` wrote - the
-    combined tally line stays out of every suite's - or an empty dict for one
-    that carries no `SUITE_MARK`."""
+    """`{suite: its own output}` of a text `merge_suite_runs` wrote, or an empty
+    dict for one that carries no `SUITE_MARK`."""
     found, current = {}, None
     for line in text.splitlines():
         if line.startswith(SUITE_MARK):
@@ -4159,12 +4149,6 @@ def split_suite_runs(text):
             found[current] = []
         elif current is not None:
             found[current].append(line)
-    # The combined line follows the last suite's own tally, so two tally lines
-    # in a row at the end are the suite's and the merge's.
-    last = found[current] if current is not None else []
-    if len(last) > 1 and all(_runner_output.read_tally(line) is not None
-                             for line in last[-2:]):
-        last.pop()
     return dict((suite, "\n".join(lines) + "\n") for suite, lines in found.items())
 
 
