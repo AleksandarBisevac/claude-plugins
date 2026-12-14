@@ -3130,7 +3130,8 @@
       "P200.3",
       "P209.23-eiv",
       "P211.12-nnq",
-      "P212.24-wn7"
+      "P212.24-wn7",
+      "P215.38-8u5"
     ],
     "examples/acme-store/acme-store-audit.html": [
       "P13.3",
@@ -11295,7 +11296,8 @@
       "P196.2",
       "P200.3",
       "P211.12-nnq",
-      "P212.24-wn7"
+      "P212.24-wn7",
+      "P215.38-8u5"
     ],
     "docs/screenshots/authors.png": [
       "P84.7-791",
@@ -11947,7 +11949,8 @@
       "P169.35-6l3",
       "P196.2",
       "P209.23-eiv",
-      "P211.12-nnq"
+      "P211.12-nnq",
+      "P215.38-8u5"
     ],
     "docs/screenshots/panel-overview.png": [
       "P80.8",
@@ -12021,7 +12024,8 @@
       "P169.35-6l3",
       "P196.2",
       "P209.23-eiv",
-      "P211.12-nnq"
+      "P211.12-nnq",
+      "P215.38-8u5"
     ],
     "docs/screenshots/panel-policy-expanded.png": [
       "P80.8",
