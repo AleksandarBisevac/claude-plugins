@@ -10,6 +10,7 @@ Stdlib only, Python 3.8 compatible.
 """
 import os
 import sys
+import time
 
 # The path bootstrap: byte-identical in every `.py` under `scripts/`, counted by
 # `_output.path_preamble_violations()`. It walks UP to the directory holding
@@ -311,14 +312,23 @@ def _plan_start(ul, manifest):
     `_usage_load.plan_start` applies for the report, which sits in this file's
     own layer and so cannot be imported from here; a case in
     `tests/test__panel_usage.py` holds the two to one answer. The client names
-    spend dated before it a first-run backfill and never recomputes it."""
+    spend dated before it a first-run backfill and never recomputes it.
+
+    The tasks are read through `_mio.tasks_by_id`, as the report reads them: a
+    task with no id is not one, and of two tasks sharing an id the last is the
+    one that counts - walking every task would date the plan from a row the
+    report never sees."""
     try:
-        starts = [(ul.parse_ts(t.get("startedAt")), t.get("startedAt"))
-                  for _ph, t in _mio.iter_tasks(manifest)]
+        epochs = [ul.parse_ts(t.get("startedAt"))
+                  for t in _mio.tasks_by_id(manifest).values()
+                  if isinstance(t, dict)]
     except Exception:
         return None
-    starts = [x for x in starts if x[0] is not None]
-    return ul.hour_bucket(min(starts)[1])[:10] if starts else None
+    epochs = [x for x in epochs if x is not None]
+    if not epochs:
+        return None
+    g = time.gmtime(min(epochs))
+    return "%04d-%02d-%02d" % (g.tm_year, g.tm_mon, g.tm_mday)
 
 
 def _usage_pricing(ul, manifest, config):

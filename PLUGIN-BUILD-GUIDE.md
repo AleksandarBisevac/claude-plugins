@@ -10176,6 +10176,9 @@ re-aggregates on every filter change, rolled from hourly to daily past `_MAX_FAC
 so rather than truncating silently), plus the small slice of plan the analytics need — read
 ONCE per request for all five of its manifest-derived fields. Every branch returns
 `_usage_shape`, so the no-ledger path and the populated one cannot ship different key sets.
+`planStart`, the day spend before it is called a first-run backfill, reads the plan's tasks
+through `_manifest_io.tasks_by_id` and buckets the parsed UTC moment, so a task with no id, a
+repeated id (the last row wins) and an offset `startedAt` land on the day the report puts them.
 
 ### `plugins/audit/scripts/panel/_panel_state.py`
 The panel's READ side, moved out of `panel-server.py` and split six ways at U3.1. What is left

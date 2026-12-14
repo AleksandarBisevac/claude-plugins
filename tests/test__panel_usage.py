@@ -83,6 +83,25 @@ def _cases(check):
           and u["planStart"] is None
           and M.usage_state(os.path.join(tmp, "no-such-proj"))["planStart"]
           is None, u["planStart"])
+    _lp = _loader.load_script("_usage_load.py", modname="usage_load_x")
+    # An offset startedAt: 23:00 at -05:00 is 04:00 UTC the NEXT day.
+    _offset = {"phases": [{"id": "P1", "tasks": [
+        {"id": "P1.1", "startedAt": "2026-08-02T23:00:00-05:00"}]}]}
+    check("an offset startedAt is placed on the same UTC day by the panel "
+          "and the report",
+          M._plan_start(_ul, _offset) == "2026-08-03"
+          and M._plan_start(_ul, _offset) == _lp.plan_start(_offset, _ul),
+          M._plan_start(_ul, _offset))
+    # A repeated id is one task whose LAST row counts; an id-less task is none.
+    _dup = {"phases": [{"id": "P1", "tasks": [
+        {"id": "P1.1", "startedAt": "2026-08-01T10:00:00Z"},
+        {"startedAt": "2026-07-01T10:00:00Z"},
+        {"id": "P1.1", "startedAt": "2026-08-05T10:00:00Z"}]}]}
+    check("a duplicate task id is read the same way by the panel and the "
+          "report (last wins, an id-less task is not counted)",
+          M._plan_start(_ul, _dup) == "2026-08-05"
+          and M._plan_start(_ul, _dup) == _lp.plan_start(_dup, _ul),
+          M._plan_start(_ul, _dup))
     check("usage_state carries phase titles for labelling",
           isinstance(u["phaseTitles"], dict))
     check("usage_state does not roll up a small ledger", u["rolled"] is False)
