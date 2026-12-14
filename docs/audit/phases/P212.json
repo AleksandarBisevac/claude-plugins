@@ -6939,7 +6939,7 @@
     {
       "id": "P212.18-wn7",
       "title": "fix P212-R10: The drive re-reads what tasks deferred with its own `deferred_o...",
-      "status": "pending",
+      "status": "in_progress",
       "description": "The drive re-reads what tasks deferred with its own `deferred_owed`, which looks only at `record[DEFERRED_KEY]`. The repo already has `_affected_tests.deferred_owed`, which the phase gate's `deferred_signoff_steps` uses. It also treats a record carrying `DEFERRED_WIDEN_KEY` or `DEFERRED_DROPPED_KEY`, or one that is not the record's shape, as 'run every suite', because that deferral cannot be listed. The new reader skips those records. A task that deferred a widening, or whose list was cut at MAX_PATHS, is still folded into `checked` on a green run, as if everything it deferred had run. Part of what it deferred never ran before the next task starts. A red there would still surface as gate-red-base on an unrelated task, which is the failure the task set out to remove. The suite-spelling code is also a second copy of `_affected_tests._spell` and `_spelling`.\n\nResolution asked: Build `owed` from `_affected_tests.deferred_owed([phase])` so suites, `by` and `widen` come from the one reader. For widen tasks, run the bare recorded spelling (`signoff_steps` does this) or leave them out of `checked` and say so on the did-line. Spell the suite commands through `_affected_tests.signoff_steps` or `_spell` instead of a parallel `resolve_shape` / `point_shape` call.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -6963,14 +6963,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-14T00:07:50Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -7006,7 +7006,18 @@
       ],
       "fixes": [
         "P212-R10"
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-14T00:07:50Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-14T00:07:50Z",
+        "dirtyPaths": 1,
+        "record": "97bb4afd96fe8e544c119569dca2b388"
+      }
     },
     {
       "id": "P212.19-wn7",
