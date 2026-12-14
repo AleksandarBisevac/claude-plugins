@@ -71,7 +71,8 @@ Run only when **all** tasks in the phase are `done`. All review/test work runs o
    return's `tasks` entries; the sign-off verb refuses while a task owed its answers lacks one.
    A re-review (a phase already carrying findings) lists only the fix task(s) in its place, and
    the driver owes one only where it can change the answer: a fix task whose finding was `med` or
-   `high`, or whose own recorded gate went red on the way. A fixed `low` closes on its green gate,
+   `high`, or whose own recorded gate went red on the way - and none is owed for such a fix task
+   whose own reviewer is filed for the round it holds, since that review read its diff. A fixed `low` closes on its green gate,
    and the triage recommends `--answer carry --to <task or bug id>` for an open `low` rather than a
    fix, recorded at sign-off as `carried`. Rounds are capped by `review.maxRounds` (the README's
    config table gives its default), counted from the recorded phase returns: at the cap, with a fix still unreviewed or a `med`+

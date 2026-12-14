@@ -861,6 +861,20 @@ verb writes and refuses, and what the run commands leave behind, is
         read to be put back, or the task's verdict refused the commit; **2** the manifest will not
         load, there is no such task, or an override carries no reason.
 
+        **Before the commit is asked, the drive files the writer's claim again where the drive
+        itself moved what the claim is bound to.** A widening of the task's scope
+        (`audit-task.py scope`) or an integration into the phase tree changes the declared-work
+        digest the commit checks the claim's tree against, and the writer's bytes did not move.
+        The drive then files the same return over the tree as it stands (`refile_moved_claim` in
+        `drive-phase.py`) and records the re-filing in a `task.writerClaim.refiled` journal row,
+        beside the filing verb's own row - only where the files the claim was filed over still hash
+        to its digest in the tree the writer wrote. Where they do not, the writer's own bytes moved
+        too, no re-filing is about the claims the writer made, and the decision is
+        `claim-unbound-writer`: `resume` has the session that wrote it answer again over the tree as
+        it stands, its return filed anew and no attempt spent, and `block` keeps the task. No rerun
+        is offered, because it would ask the commit over the same record, and with no resume round
+        left the commit's own refusal is the answer. Nothing here is yours to run by hand.
+
         **The commit carries exactly this attempt, and it refuses the two ways it could carry
         anything else.** `/audit:task start` recorded a snapshot of every dirty path's bytes. A
         declared file whose uncommitted change is still at the bytes it had then **predates the
@@ -960,7 +974,10 @@ verb writes and refuses, and what the run commands leave behind, is
           dropped or a task moved away takes its row with it - and a scope widened mid-run or a
           task added to the running phase is committed by the next task commit with no other command run -
           and leaves any other index edit in the working tree, because the rest of the shared index
-          is what parallel phases would meet on. `/audit:task scope` re-derives `fileIndex` for you
+          is what parallel phases would meet on. **One exception: a changed or newly filed row of
+          a bug no task holds** (`taskId` empty, or naming no task of any shard) belongs to no phase,
+          so it rides the next commit that carries the plan from this checkout, and `verify-invariants.py`'s `commit-scope` allows it
+          (`_invariants.owned_index`; `/audit:bug` prints a line saying so). `/audit:task scope` re-derives `fileIndex` for you
           (`audit-task.py reindex` does it for the whole plan after a shard edited by hand); a row
           the working index lacks as well is refused by the task commit, naming `reindex`. The rest
           of the index lands with the phase's state commit,

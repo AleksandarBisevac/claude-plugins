@@ -56,7 +56,9 @@ either layout, but WRITES must target the right file:
   **only its own shard** — which is exactly why two phase branches merge without a manifest conflict.
   The exception is the part of the index a phase owns - its `fileIndex` rows, a **bug link**, its
   stub: either half alone fails validation, so `commit-task-work.py` derives that part from the
-  shard over the parent's index, and `commit-scope` allows exactly that.
+  shard over the parent's index, and `commit-scope` allows exactly that. A changed or newly
+  filed row of a **bug no task holds** (`taskId` empty, or naming no task of any shard) is no
+  phase's: it rides the next commit that carries the plan, and `commit-scope` allows that too.
   A structural write is the opposite case: it appends to the index, so two branches that each add a
   record conflict there unless the merge driver is installed (`/audit:layout merge-driver`), which
   merges by record and leaves only a genuine collision — one field changed two ways, or one id

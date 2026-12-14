@@ -238,8 +238,9 @@ only for a return carrying the signature it records; a key recorded without one 
 there, and only the landing of a verdict recording no `readReturns` still reads `keys` alone. The
 verdict spends the rest of the sign-off record and keeps `answersAccepted` (with a `leave` or
 `noFf` answer) for the landing of a phase with a branch; the landing's stamp spends those too. A
-settlement an earlier driver kept in its state file under `stateDir` is not read: the triage puts
-that answer to the human again.
+settlement an earlier driver kept in its state file under `stateDir` is read nowhere: the triage
+asks that answer again, and sign-off and a landing that needs it refuse until it is accepted
+again.
 
 ## Phase priority (`phase.priority`)
 

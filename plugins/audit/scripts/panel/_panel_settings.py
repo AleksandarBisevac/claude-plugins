@@ -315,7 +315,9 @@ FIELD_HELP = {
         "red-first did not come back proved gets its own reviewer before it closes. "
         "phase (the default) spawns no other reviewer per task: the phase review "
         "still answers every task at sign-off, the ones already reviewed included, "
-        "and sign-off and the merge refuse while one lacks its answers. always "
+        "and sign-off and the merge refuse while one lacks its answers; no phase "
+        "re-review is owed for a fix task whose own reviewer is filed for the "
+        "round it holds. always "
         "spawns a reviewer for every task before its close. signals spawns one also "
         "where the task's return disagrees with the recorded gate.",
     "review.maxRounds":
@@ -323,7 +325,8 @@ FIELD_HELP = {
         "asks once, showing the findings still open and the rounds' spend: carry "
         "every open finding to a task or bug, run one more round, or sign off "
         "accepting them open. A re-review is owed only for a fix whose finding "
-        "was med or high, or whose gate went red; an open low is recommended "
+        "was med or high, or whose gate went red, and none for a fix whose own "
+        "reviewer is filed for the round it holds; an open low is recommended "
         "carried. A whole number of at least 1; 0 is refused, not read as the "
         "default.",
     "executor.waveWidth":
