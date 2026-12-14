@@ -188,6 +188,10 @@ SWEEP_DIRS = (
 
 # The contract every swept suite must print.
 CONTRACT = re.compile(r"(\d+)/(\d+) cases passed")
+# The line a suite prints above its contract line when it skipped a case
+# (`_harness.SKIPPED_LINE`): a skip is counted as a pass in the contract, so this is
+# the only place the sweep can learn the suite did not run every case it counted.
+SKIPPED = re.compile(r"^skipped: (\d+)[ \t]*$", re.M)
 
 # A file that has not finished by then is reported as a TIMEOUT rather than waited
 # on forever. Neither old copy had one, so a hung selftest was indistinguishable
@@ -1547,6 +1551,15 @@ def cases_in(output):
     return int(found[-1][0])
 
 
+def skipped_in(output):
+    """How many cases the suite says it skipped; 0 when it prints no such line.
+
+    The LAST match, for the reason `cases_in` reads the last contract line: a
+    staged suite's replay prints the whole suite's line after any a block printed."""
+    found = SKIPPED.findall(output or "")
+    return int(found[-1]) if found else 0
+
+
 def _reasons(head, wrote, reached):
     """One red row's why: `head` first, then what the run wrote outside its
     fixtures, then which shadowed CLIs it ran, joined in that order."""
@@ -1620,7 +1633,9 @@ def grade(rel_path, code, output, debris=()):
     if claimed is None:
         return row(False, "no --selftest (every test and tool the sweep runs must "
                           "carry one)")
-    return row(True, None, cases=claimed)
+    verdict = row(True, None, cases=claimed)
+    verdict["skipped"] = skipped_in(output)
+    return verdict
 
 
 # --- the sweep ----------------------------------------------------------------
@@ -2839,6 +2854,13 @@ def _render_tail(rows, bad, total_cases, out):
     for row in rows:
         if row.get("exempt"):
             out.write("EXEMPT %s: %s\n" % (row["path"], row["exempt"]))
+    # The skip count goes on its own line above the summary, which keeps its
+    # spelling for the readers that parse it; no skip, no line.
+    skipping = [r for r in rows if r.get("skipped")]
+    if skipping:
+        out.write("skipped: %d cases in %d files, each counted as passed in the "
+                  "total below\n"
+                  % (sum(r["skipped"] for r in skipping), len(skipping)))
     out.write("%d/%d files ok, %d cases\n"
               % (len(rows) - len(bad), len(rows), total_cases))
     return 1 if bad else 0
@@ -6304,6 +6326,103 @@ def _cases(check):
                for i in ("ka1", "ka2")] == [1, 1]
           and CONTRACT.findall(sb_out)[-1:] == [("2", "3")],
           sb_out[-600:])
+
+    # --- a run narrowed to one block still reads the whole source for an id ----
+    # The duplicate-id scan is static, so a writer's own-suite command, which
+    # runs only the blocks it touched, hears of a new id that collides with one
+    # in a block it did not run. `dup-suite` is the two blocks with the second
+    # reusing the first's `ka1`; `clean-suite` is the same split with unique ids.
+    # Each is launched as a process with `--stage b-block`, exactly as a writer's
+    # command does, so the narrowed path itself is what is read.
+    nb_tests = os.path.join(REPO, "tests")
+    nb_dup = (sb_head + "def _b_cases(check):\n"
+              "    check('ka1 the second block reuses the first block id', True)\n"
+              "    check('kb2 the second block, second case', True)\n\n\n"
+              + sb_staged)
+    nb_sources = {"dup-suite": nb_dup, "clean-suite": sb_head + sb_second + sb_staged}
+    nb_box = tempfile.mkdtemp(prefix="sweep-narrow-")
+    nb_runs = {}
+    try:
+        for nb_name, nb_text in nb_sources.items():
+            nb_path = os.path.join(nb_box, nb_name)
+            with io.open(nb_path, "w", encoding="utf-8") as fh:
+                fh.write(nb_text)
+            nb_done = subprocess.run(
+                [sys.executable, nb_path, "--selftest", "--stage", "b-block"],
+                cwd=nb_box, stdin=subprocess.DEVNULL, capture_output=True,
+                universal_newlines=True, errors="replace", timeout=120)
+            nb_runs[nb_name] = (nb_done.returncode,
+                                nb_done.stdout + nb_done.stderr)
+    finally:
+        remove_tree(nb_box)
+    nb_dup_out = nb_runs["dup-suite"][1]
+    check("sb3 a staged suite run with `--stage b-block` reports a case id the "
+          "block shares with the block it did not run - one duplicate report "
+          "naming `ka1`, the file red: %r"
+          % ((nb_runs["dup-suite"][0], nb_dup_out[-300:]),),
+          nb_runs["dup-suite"][0] == 1
+          and len(re.findall(r"(?m)^FAIL DUPLICATE CASE ID `ka1` ACROSS BLOCKS",
+                             nb_dup_out)) == 1)
+    nb_clean_out = nb_runs["clean-suite"][1]
+    check("sb4 ...and the allow case: the same narrowed run of a suite whose ids "
+          "are unique prints no duplicate report and passes, its own two cases "
+          "and no other block's: %r" % ((nb_runs["clean-suite"][0],
+                                         nb_clean_out[-300:]),),
+          nb_runs["clean-suite"][0] == 0 and "DUPLICATE" not in nb_clean_out
+          and CONTRACT.findall(nb_clean_out)[-1:] == [("2", "2")]
+          and "ka1" not in nb_clean_out)
+
+    # --- a skipped case is counted apart from the cases that ran ---------------
+    # A skip is a passing case, so the contract line cannot tell a suite that
+    # skipped from one that ran. `skip-suite` skips one of its two cases: its N/M
+    # line must stay `2/2`, a `skipped: 1` line must sit above it, and the
+    # sweep's own summary must name the one skip while keeping its
+    # `files ok` line - the one the runner parses - as the last line.
+    sk_head = ("import sys\n"
+               "sys.path.insert(0, %r)\n"
+               "import _harness\n\n\n" % (nb_tests,))
+    sk_sources = {
+        "skip-suite": sk_head + "def _all(check):\n"
+        "    check('sk0 a case that ran', True)\n"
+        "    _harness.skip(check, 'sk1 a case this platform cannot run', "
+        "'no such mechanism', True)\n\n\n"
+        "raise SystemExit(_harness.run(_all))\n",
+        "plain-suite": sk_head + "def _all(check):\n"
+        "    check('sk2 a case that ran', True)\n\n\n"
+        "raise SystemExit(_harness.run(_all))\n",
+    }
+    sk_box = tempfile.mkdtemp(prefix="sweep-skip-")
+    try:
+        for sk_name, sk_text in sk_sources.items():
+            with io.open(os.path.join(sk_box, sk_name), "w", encoding="utf-8") as fh:
+                fh.write(sk_text)
+        sk_rows = dict((r["path"], r) for r in sweep(sorted(sk_sources), jobs=2,
+                                                     repo=sk_box))
+    finally:
+        remove_tree(sk_box)
+    sk_out = sk_rows["skip-suite"]["output"]
+    sk_buf = io.StringIO()
+    render_quiet(list(sk_rows.values()), 2, stream=sk_buf)
+    sk_lines = sk_buf.getvalue().splitlines()
+    check("sk1 a suite that skipped a case prints one `skipped: 1` line above an "
+          "unchanged `2/2 cases passed` line, and the sweep's row carries the "
+          "skip: %r" % ((sk_rows["skip-suite"]["cases"],
+                         sk_rows["skip-suite"].get("skipped"), sk_out[-200:]),),
+          sk_rows["skip-suite"]["ok"] and sk_rows["skip-suite"]["cases"] == 2
+          and sk_rows["skip-suite"].get("skipped") == 1
+          and sk_out.splitlines()[-2:] == ["skipped: 1",
+                                           "ALL PASS: 2/2 cases passed"])
+    check("sk2 the sweep's summary names the skip on a line of its own and keeps "
+          "the `files ok` line, unchanged, last: %r" % (sk_lines[-3:],),
+          sk_lines[-2:] == ["skipped: %d cases in %d files, each counted as "
+                            "passed in the total below" % (1, 1),
+                            "%d/%d files ok, %d cases" % (2, 2, 3)])
+    sk_plain = sk_rows["plain-suite"]
+    check("sk3 ...and the allow case: a suite that skipped nothing prints no "
+          "`skipped` line and its row carries no skip: %r"
+          % ((sk_plain.get("skipped"), sk_plain["output"][-120:]),),
+          sk_plain["ok"] and not sk_plain.get("skipped")
+          and "skipped" not in sk_plain["output"])
 
     # --- blocks, not suites, share the budget ----------------------------------
     # Two staged suites of three blocks each on a four-slot budget, read off the

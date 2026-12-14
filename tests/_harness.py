@@ -455,6 +455,11 @@ def stage(check, label, fn):
         return False
 
 
+# The words `skip()` puts between a case's id and its mechanism. `_render` reads a
+# skip back off the label by them, so the writer and the counter share one spelling.
+SKIP_MARK = " SKIPPED HERE - "
+
+
 def skip(check, label, mechanism, absent):
     """Record `label` as a case that did NOT run here, and say why - as a case.
 
@@ -478,7 +483,7 @@ def skip(check, label, mechanism, absent):
     `lc10` that renamed itself would be a different case to every reader and every
     tool that reads the report.
     """
-    check("%s SKIPPED HERE - %s" % (label, mechanism), bool(absent),
+    check("%s%s%s" % (label, SKIP_MARK, mechanism), bool(absent),
           "skipped on a platform that HAS this mechanism, so the case asserted "
           "nothing and the reason printed for skipping it is false")
 
@@ -790,6 +795,20 @@ def _call_site(frame):
 _HARNESS_SOURCE = _call_site.__code__.co_filename
 
 
+# The line `_render` prints when a suite skipped a case; `tools/sweep-selftests.py`
+# reads it back with a pattern of its own, so a change of spelling is red there.
+SKIPPED_LINE = "skipped: %d"
+
+
+def skipped_count(cases):
+    """How many of `cases` - `(label, ok, detail)` rows - are a passing `skip()`.
+
+    A skip that FAILED (the mechanism was present) is a failure already and is
+    not counted here: this is the number of cases that asserted nothing and were
+    allowed to."""
+    return sum(1 for label, ok, _detail in cases if ok and SKIP_MARK in label)
+
+
 def _render(cases):
     """`(text, passed, total)` - the report, not printed yet.
 
@@ -810,6 +829,13 @@ def _render(cases):
         lines.append("%s %s%s" % ("PASS" if ok else "FAIL", label,
                                   (" (%s)" % detail) if detail and not ok else ""))
     lines.append("")
+    # A skip is recorded as a passing case, so the N/M line below cannot tell a
+    # suite that skipped half its cases from one that ran them. The count goes on
+    # its own line ABOVE that line, which stays the last and keeps its spelling
+    # for the sweep and the runner that parse it; a suite with no skip prints none.
+    skipped = skipped_count(cases)
+    if skipped:
+        lines.append(SKIPPED_LINE % (skipped,))
     lines.append("%s: %d/%d cases passed"
                  % ("ALL PASS" if cases and passed == len(cases) else "SELFTEST FAILED",
                     passed, len(cases)))
@@ -1308,7 +1334,8 @@ def replay_results(check, results):
 def staged_selftest(stages, namespace, prefix, only=()):
     """Every block of `stages`, each in a process of its own, or only the ones
     `only` names, run in this process - a narrowed run for one block, which a
-    red-first proof in a throwaway tree can afford. The exit code `run()`
+    red-first proof in a throwaway tree can afford - plus, in that narrowed run
+    too, the source's cross-block duplicate-id scan. The exit code `run()`
     gives."""
     script = os.path.abspath(namespace["__file__"])
     unknown = [o for o in only if o not in dict(stages)]
@@ -1316,9 +1343,9 @@ def staged_selftest(stages, namespace, prefix, only=()):
     def body(check):
         if unknown:
             check(unknown_stage_label(unknown), False)
+        with open(script, "r", encoding="utf-8") as fh:
+            src = fh.read()
         if not only:
-            with open(script, "r", encoding="utf-8") as fh:
-                src = fh.read()
             run_stages(check, script, [label for label, _fn in stages], prefix)
             for label, ok, detail in stage_faults(src, stages):
                 check(label, ok, detail)
@@ -1327,6 +1354,12 @@ def staged_selftest(stages, namespace, prefix, only=()):
         for label, fn in stages:
             if label in only:
                 stage(check, label, namespace[fn])
+        # A NARROWED RUN STILL READS THE WHOLE SOURCE for a case id two blocks
+        # write: the scan is static and runs no block, and a writer's own-suite
+        # command runs only the blocks it touched - the one place a new id that
+        # collides with another block's can be heard before the full gate.
+        for label, ok, detail in cross_block_ids(src, stages):
+            check(label, ok, detail)
     return run(body)
 
 

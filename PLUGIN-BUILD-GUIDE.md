@@ -10328,6 +10328,7 @@ section rather than becoming forty-eight.
 import time: `scripts/` and `hooks/` go on `sys.path`, derived from the harness's own location,
 so a test file writes `import _output` or `import _config`. *The runner*: `run(body)` calls
 `body(check)` and prints the `PASS`/`FAIL` lines and the `N/M cases passed` tally CI greps for.
+A `skip()` is a passing case, so a suite that skipped one prints `skipped: <n>` on the line above the tally, which keeps its spelling and stays last; the sweep totals those on a line above its `files ok` summary. A run narrowed with `--stage` also reads the whole source for a case id two blocks write.
 It unified a measured vocabulary — 18 files took `check(label, cond)`, 18 took a third `detail`
 argument, 22 called the first parameter `label` and 20 called it `name`, 39 printed `ALL PASS`
 and 9 printed their own module name *with no failure sentinel at all* — into one shape:
