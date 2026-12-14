@@ -2683,8 +2683,11 @@ id and role a caller files under are the caller's word. Cases in `tests/test__fi
 `description` is returned unchanged. One without it is read with the report it links - the bug its
 `bugId` names (title, description, repro, expected, actual), then each finding of its phase's review
 its `fixes` names (issue, resolution) - labelled with where each came from. A link with no report
-text behind it is named beside "The task records no description." (`no_description`). The copy is
-never written to the plan. `audit-lookup.py`'s briefs print it, and `drive-phase.py` numbers the
+text behind it is never put into that description - whether every link lost its text or only some
+did - but carried on the copy's own `danglingLinks` key: `no_description` names it beside "The task
+records no description." when nothing resolved, and `dangling_notice` states it after the text when
+something did, so `claim_section` shows it and no clause is numbered from it or graded against it.
+The copy is never written to the plan. `audit-lookup.py`'s briefs print it, and `drive-phase.py` numbers the
 writer's clauses and grades a reviewer's `matches` quote against the same words (`dsc1`-`dsc7`;
 `lr-*` in `test_audit_lookup.py`, `lrd1`-`lrd4` in `test_drive_phase.py`).
 

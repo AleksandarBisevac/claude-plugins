@@ -472,8 +472,9 @@ def described(task, phase, manifest):
     """`task` with the text the briefs and the driver read it by. A task with a
     description, or with no bug or finding link, is returned as it is. Else a
     copy whose `description` is the linked reports, each labelled with where it
-    came from; a link that gave no text is named on the copy instead
-    (`no_description`).
+    came from. A link that gave no text is never put into that description: it
+    is named on the copy beside it (`dangling_notice`), whether every link
+    lost its text or only some did.
 
     ONE HOME because the brief numbers the task's clauses and the driver checks
     the answer against that numbering and grades a reviewer's quote against
@@ -487,11 +488,10 @@ def described(task, phase, manifest):
              for label, entry, fields in linked]
     held = [text for _label, text in texts if text]
     lost = [label for label, text in texts if not text]
+    carried = {_DANGLING_KEY: lost} if lost else {}
     if held:
-        held += ["The task links %s, and the plan holds no report text for it."
-                 % (label,) for label in lost]
-        return dict(task, description="\n\n".join(held))
-    return dict(task, **{_DANGLING_KEY: lost})
+        return dict(task, description="\n\n".join(held), **carried)
+    return dict(task, **carried)
 
 
 def no_description(task):
@@ -501,6 +501,16 @@ def no_description(task):
         ["The task records no description."]
         + ["It links %s, and the plan holds no report text for it." % (label,)
            for label in task.get(_DANGLING_KEY) or []])
+
+
+def dangling_notice(task):
+    """What a brief says of the links `described` found no report text behind
+    when the task has text from the others, or "" when none was lost. It is
+    read off the copy's own key, so it is never part of the description a
+    clause is numbered from or a quote is graded against."""
+    return " ".join(
+        "The task links %s, and the plan holds no report text for it."
+        % (label,) for label in task.get(_DANGLING_KEY) or [])
 
 
 def claim_section(task, filed_return):
@@ -532,6 +542,8 @@ def claim_section(task, filed_return):
     said = (task.get("description") or "").strip()
     if not said and task.get(_DANGLING_KEY):
         said = no_description(task)
+    elif task.get(_DANGLING_KEY):
+        said = "%s\n\n%s" % (said, dangling_notice(task))
     return "\n".join([
         "## Task", said, "",
         "## Claim under review (the executor's filed return)", body])
@@ -1378,30 +1390,45 @@ def mark_note_text(project, task, kind, value=None):
     return "%s: %s" % (text, _escaped_json(scrubbed))
 
 
-def _mark_value(kind, start, raw):
+def _mark_value(kind, start, raw, place):
     """A note's value: True for none, else the JSON it holds - `MarkUnreadable`,
-    naming the mark, for one that does not parse."""
+    naming the mark and where the note sits (`place`), for one that does not
+    parse."""
     if raw is None:
         return True
     try:
         return json.loads(raw)
     except ValueError as exc:
-        raise MarkUnreadable("the `%s` mark noted for the start of %s does not "
-                             "read as JSON (%s), so what it recorded is not "
-                             "known: %s" % (kind, start, exc, raw[:120]))
+        raise MarkUnreadable("the `%s` mark noted for the start of %s (%s) does "
+                             "not read as JSON (%s), so what it recorded is not "
+                             "known: %s" % (kind, start, place, exc, raw[:120]))
 
 
-def _mark_notes(task, kinds):
-    """`[(kind, start, value)]` - every mark note of one of `kinds` on `task`,
-    any start, in the order noted."""
+def _mark_notes(task, kinds, start=None):
+    """`[(kind, start, value)]` - every mark note of one of `kinds` on `task`
+    in the order noted: any start, or, given `start`, only the notes made for
+    that start, which are the only ones parsed - a note of another start that
+    does not read costs a reader of this one nothing. An unreadable note is
+    named by the shard it sits in (the task's phase) and its place in the
+    task's notes."""
     found = []
-    for note in (task or {}).get("notes") or []:
+    for place, note in enumerate((task or {}).get("notes") or []):
         text = note.get("text") if isinstance(note, dict) else None
         hit = _MARK_NOTE_RE.match(text) if isinstance(text, str) else None
-        if hit and hit.group(1) in kinds:
+        if hit and hit.group(1) in kinds and (start is None
+                                              or hit.group(2) == start):
             found.append((hit.group(1), hit.group(2),
-                          _mark_value(hit.group(1), hit.group(2), hit.group(3))))
+                          _mark_value(hit.group(1), hit.group(2), hit.group(3),
+                                      _note_place(task, place))))
     return found
+
+
+def _note_place(task, place):
+    """Where a note sits, for an error: the shard file of the task's phase (the
+    task id up to its first dot - the file a sharded plan keeps it in) and the
+    note's zero-based position in the task's `notes`."""
+    phase = str((task or {}).get("id")).split(".", 1)[0]
+    return "%s.json, task %s, notes[%d]" % (phase, (task or {}).get("id"), place)
 
 
 def mark_order(task, kinds):
@@ -1410,8 +1437,8 @@ def mark_order(task, kinds):
     which is how a fact answered by a later one - a refusal by the answer to
     it - is told."""
     start = str((task or {}).get("startedAt"))
-    return [(kind, value) for kind, at, value in _mark_notes(task, kinds)
-            if at == start]
+    return [(kind, value)
+            for kind, _at, value in _mark_notes(task, kinds, start)]
 
 
 def marks_any_start(task, kind):

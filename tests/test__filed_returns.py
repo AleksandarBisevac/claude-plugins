@@ -1034,6 +1034,15 @@ def _falsifiers_cases(check):
           % (M.return_problems("executor", broken),),
           len(M.return_problems("executor", broken)) == 1
           and "`stamp`" in M.return_problems("executor", broken)[0])
+    demanded = {}
+    for key in ("gates", "outcome", "testsAdded", "redFirst", "stamp"):
+        short = _executor()
+        del short[key]
+        demanded[key] = M.return_problems("executor", short)
+    check("fz2b an executor return missing any one key it demands is refused "
+          "with exactly one problem, and it names that key: %r" % (demanded,),
+          all(len(found) == 1 and "`%s`" % (key,) in found[0]
+              for key, found in demanded.items()))
     gone = [name for name in ("return_falsifiers", "falsifier_gaps",
                               "RETURN_FALSIFIERS") if hasattr(M, name)]
     check("fz3 the module holds none of the falsifier readings (%r still "
@@ -1187,9 +1196,19 @@ def _described_cases(check):
           and "BUG-9" in said and "R-9" in said)
     half = described({"id": "P1.5", "fixes": ["R-1", "R-9"]}, phase,
                      manifest).get("description") or ""
-    check("dsc5 one finding found and one not: the found one's text is given "
-          "and the other is named as missing: %r" % (half,),
-          "the sum is never asserted" in half and "R-9" in half)
+    mixed = described({"id": "P1.5", "fixes": ["R-1", "R-9"]}, phase, manifest)
+    check("dsc5 one finding found and one not: the found one's text is given, "
+          "and the other is named on the dangling-link key, not in the "
+          "description a clause is numbered from: %r" % (mixed,),
+          "the sum is never asserted" in half and "R-9" not in half
+          and "plan holds no report text" not in half
+          and mixed.get("danglingLinks") == ["finding R-9"]
+          and "finding R-9" in M.dangling_notice(mixed)
+          and "finding R-9" in M.claim_section(mixed, "{}"))
+    whole = described({"id": "P1.7", "fixes": ["R-1"]}, phase, manifest)
+    check("dsc5b a task whose links all resolved carries no dangling key and "
+          "no notice: %r" % (whole,),
+          "danglingLinks" not in whole and M.dangling_notice(whole) == "")
     unlinked = {"id": "P1.6", "description": ""}
     check("dsc6 no description and no link is left as it was, so the task "
           "section stays empty: %r" % (M.claim_section(unlinked, "{}"),),
@@ -1306,6 +1325,39 @@ def _mark_note_cases(check):
                                                   "commitOverride"))]
           == ["commitRefusal", "commitOverride", "commitRefusal"]
           and M.start_mark(task, "commitRefusal") is False)
+    # An unreadable note of an EARLIER start is that start's, so a read of this
+    # one never parses it; the same note under this start is still an error,
+    # naming the shard it sits in and its place among the task's notes.
+    stale = {"id": "P1.1", "startedAt": _START, "notes": [
+        {"at": "z", "text": "drive mark: y for the start of "
+                            "2025-01-01T00:00:00Z: not json"},
+        {"at": "z", "text": M.mark_note_text(None, task, "y", {"n": 1})}]}
+    try:
+        current, trouble = M.mark_order(stale, ("y",)), None
+    except M.MarkUnreadable as exc:
+        current, trouble = None, str(exc)
+    check("mn2b an unparseable note of an earlier start does not poison a read "
+          "of the current one: %r" % ((current, trouble),),
+          current == [("y", {"n": 1})] and trouble is None
+          and M.start_mark(stale, "y") == {"n": 1})
+    stale["notes"].append({"at": "z", "text": "drive mark: y for the start of "
+                           "%s: {broken" % (_START,)})
+    try:
+        M.mark_order(stale, ("y",))
+        place = None
+    except M.MarkUnreadable as exc:
+        place = str(exc)
+    try:
+        M.marks_any_start(stale, "y")
+        any_place = None
+    except M.MarkUnreadable as exc:
+        any_place = str(exc)
+    check("mn2c an unreadable note names the shard file and the note's "
+          "position - the any-start read meets the earlier one first, at "
+          "notes[0]: %r" % ((place, any_place),),
+          place is not None and "P1.json" in place and "notes[2]" in place
+          and any_place is not None and "notes[0]" in any_place)
+    del stale
     task["notes"].append({"at": "z", "text": "drive mark: x for the start of %s"
                           ": not json" % (_START,)})
     try:
