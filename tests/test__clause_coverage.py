@@ -78,6 +78,21 @@ def _numbering_cases(check):
           and clauses[3]["text"].startswith("the first item")
           and clauses[4]["text"].startswith("the second item"))
 
+    # A bug's joined report: Acceptance list, then its Repro/Expected/Actual blocks.
+    bug = ("Title:\nT\n\nDescription:\nFix it. Acceptance: (1) the first item; "
+           "(2) the last item alone.\n\nRepro:\nrun it (3) twice\n\n"
+           "Expected:\nfine\n\nActual:\nbroken")
+    items = M.acceptance_items(bug)
+    check("cc1b the last Acceptance item of a bug ends at the next report label, "
+          "so its text is the item alone and not the Repro, Expected and Actual "
+          "blocks after it: %r" % (items,),
+          items == ["the first item;", "the last item alone."])
+    inline = M.acceptance_items("Acceptance: (1) one; (2) see Expected: nothing.")
+    check("cc1c a label mid-line is the item's own words, not a report label "
+          "(the allow case: a label found anywhere would cut this item): %r"
+          % (inline,),
+          inline == ["one;", "see Expected: nothing."])
+
 
 def _verdict_cases(check):
     clauses = M.task_clauses(_task())

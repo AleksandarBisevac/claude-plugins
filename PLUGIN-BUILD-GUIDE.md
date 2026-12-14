@@ -8229,7 +8229,9 @@ words a withheld answer is refused with. Its cases are `tests/test__decide.py` (
 Whether a writer answered every clause its task owes.
 
 `task_clauses(task)` is the one numbering: the `tests.add` entries in order, then the numbered items
-of the description after its last `Acceptance:` marker. `audit-lookup.py` builds the writer's closing
+of the description after its last `Acceptance:` marker, the last item ending at the next report label
+at a line's start (`Repro:`, `Expected:`, `Actual:`, `Issue:`, `Resolution:`) rather than at the end of a bug's
+joined report. `audit-lookup.py` builds the writer's closing
 line from it and `drive-phase.py` reads the writer's answer against it, which is why it lives below
 both rather than in either - two entry points may not load each other. `check(clauses, message,
 changed, root)` reads the JSON object the message ends with and returns `covered`, or a `gaps` list

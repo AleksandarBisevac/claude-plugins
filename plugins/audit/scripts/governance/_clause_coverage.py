@@ -63,6 +63,11 @@ ACCEPTANCE_MARK = "Acceptance:"
 # How much of the text after a JSON object a refusal quotes: enough to be
 # recognised as the writer's own note, short enough for a one-line reason.
 QUOTE_CHARS = 40
+# The labels a joined bug or finding report prints its own fields under, each at
+# the start of a line (`_filed_returns._report_text`): the first one after the
+# last Acceptance item ends that item, so the Repro, Expected and Actual blocks
+# that follow are not the item's words.
+REPORT_LABEL = re.compile(r"^(?:Repro|Expected|Actual|Issue|Resolution):", re.M)
 
 
 def acceptance_items(description):
@@ -71,19 +76,22 @@ def acceptance_items(description):
     Read after the LAST `Acceptance:` - a description numbers its own steps
     before it - and by sequence: `(2)` opens the second item only once `(1)`
     has opened the first, so a parenthesised number inside an item's own words
-    (`the last of (7) lines`) stays in that item. A description with no
-    `Acceptance:`, or no `(1)` after it, has no items."""
+    (`the last of (7) lines`) stays in that item. The last item ends at the next
+    report label (`REPORT_LABEL`) rather than at the end of the joined text. A
+    description with no `Acceptance:`, or no `(1)` after it, has no items."""
     text = description if isinstance(description, str) else ""
     at = text.rfind(ACCEPTANCE_MARK)
     if at < 0:
         return []
     body = text[at + len(ACCEPTANCE_MARK):]
+    label = REPORT_LABEL.search(body)
+    stop = label.start() if label else len(body)
     opens, want = [], 1
-    for m in re.finditer(r"\((\d+)\)", body):
+    for m in re.finditer(r"\((\d+)\)", body[:stop]):
         if int(m.group(1)) == want:
             opens.append((m.start(), m.end()))
             want += 1
-    return [body[end:(opens[i + 1][0] if i + 1 < len(opens) else len(body))].strip()
+    return [body[end:(opens[i + 1][0] if i + 1 < len(opens) else stop)].strip()
             for i, (_start, end) in enumerate(opens)]
 
 

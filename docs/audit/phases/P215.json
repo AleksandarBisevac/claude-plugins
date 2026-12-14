@@ -5571,7 +5571,7 @@
     {
       "id": "P215.14",
       "title": "The hook config names a runner-started session as one, states what maxHours and stop_row actually do, and its plan-reading cases cover shards",
-      "status": "in_progress",
+      "status": "done",
       "description": "In plugins/audit/hooks/_config.py: (1) `slot_spender_words` names a runner-started session 'agent writer-session' in a refusal, while `session_agent`'s docstring says the word exists to show it was not a dispatched agent; name a session-agent word as a runner-started session of that role. (2) The executor.maxHours lead sentence (config docs entry, docstring, and its description in plugins/audit/schema/audit-config.schema.json) describes a behaviour no run has, right before saying no run reads it; recast it as what the key would bound, with 'validated and shown in the panel, read by no run' as its status. (3) The `stop_row` docstring says both stamps are read as moments, but only the whole-second Z spelling is read; any other is treated as unshown. Say so, and add direct stop_row cases (row before at: not found; equal: found; unreadable stamp: not found; unreadable at: None) in tests/test_detect_plan_skip.py. (4) The plan reader's index check is a counter (`seen == 1`) standing in for 'this is the index'; test the name. Add cases with a BOM shard behind a parseable index, and an unparseable shard listed ahead of a BOM shard, both asserting the re-save sentence names the BOM shard.",
       "files": [
         "plugins/audit/hooks/_config.py",
@@ -5604,14 +5604,18 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "26d4561d5768",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, plugins/audit/hooks/_config.py, plugins/audit/schema/audit-config.schema.json, tests/test__config.py, tests/test_detect_plan_skip.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P215.14 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-14T13:24:21Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-14T13:32:17Z",
+      "verifiedBy": [
+        "tests/test__config.py: a slot spent by writer-session is named as a runner-started writer session and never 'agent writer-session' (red before)",
+        "tests/test__config.py: a BOM shard behind a parseable index, and an unparseable shard ahead of a BOM shard - the re-save sentence names the BOM shard (dropping the shard traversal turns them red)",
+        "tests/test_detect_plan_skip.py: stop_row with a row earlier than at, equal to at, an unreadable stamp and an unreadable at (removing the moment bound turns the first red)"
+      ],
       "notes": [
         {
           "at": "2026-12-14T07:13:19Z",
@@ -5663,17 +5667,29 @@
             "ms": 30722,
             "basis": "durationMs in run 2026-12-14T13:31:31Z.fc5e6c's record (run-test-gate --record)",
             "runId": "2026-12-14T13:31:31Z.fc5e6c"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 14.82 s, task 14.65 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 25993,
+            "startedAt": "2026-12-14T13:29:59Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-14T13:31:31Z.fc5e6c",
+            "kind": "wait",
+            "ms": 0,
+            "startedAt": "2026-12-14T13:30:29Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 26d4561d5768",
+            "kind": "commit",
+            "ms": 2857,
+            "startedAt": "2026-12-14T13:32:10Z"
           }
         ],
         "firstStartedAt": "2026-12-14T13:24:21Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-14T13:24:21Z",
-        "dirtyPaths": 2,
-        "record": "2ce6b01523cdda5f18da0d881ad001c5"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -5934,6 +5950,34 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "26d4561d5768",
+        "at": "2026-12-14T13:32:17Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-14T13:30:24Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test__config.py tests/test_detect_plan_skip.py` in a throwaway tree at HEAD exited 1 with 3 of 454 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - ss1 (house FAIL), ss1 (house FAIL), ss2 (house FAIL): SELFTEST FAILED: 451/454 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__config.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:17f6fbf8c9c83813729c25d62fe1fe272a367df7384427c42a7880b206b400aa; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-14T13:31:31Z.fc5e6c, held for this start as run 2026-12-14T13:31:42Z.f1ad51, which repeated its verdict, ran the proof's command `python3 tools/sweep-selftests.py tests/test__config.py tests/test_detect_plan_skip.py` as a step of its own, exit 0 over 517 check(s) - no fewer than the task leg's 454 collected - and named tests/test__config.py, tests/test_detect_plan_skip.py, its recorded digest of the declared files matching them as filed",
+        "fixLeg": "task-gate",
+        "head": "bed2ba5a4ba08b8cb250ae92b19395c701822153",
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__config.py",
+              "sha256": "sha256:23654638c68ba9f63048831042cb8c81ca3af18fc1f58a2e92fbb41915e4a0d2"
+            },
+            {
+              "path": "tests/test_detect_plan_skip.py",
+              "sha256": "sha256:b26c18fc6b8b330f3c63af4e7df1079d8686691a4ebe02b6ecea09aebad1aeac"
+            }
+          ],
+          "sha256": "sha256:af11700857eeda8c9a14b2d4e40cdd80c1e00151be3b945a7bfe6d8f44dc8486"
+        },
+        "fixLegRunId": "2026-12-14T13:31:31Z.fc5e6c"
       }
     },
     {
@@ -6265,7 +6309,7 @@
     {
       "id": "P215.16",
       "title": "The last Acceptance item of a bug ends at the next report label",
-      "status": "pending",
+      "status": "in_progress",
       "description": "`acceptance_items` in plugins/audit/scripts/governance/_clause_coverage.py runs the last item to the end of the joined report, so its clause text swallows the Repro, Expected and Actual blocks that follow. End the last item at the next report label of the joined text (Repro:, Expected:, Actual:, Issue:, Resolution:).",
       "files": [
         "plugins/audit/scripts/governance/_clause_coverage.py",
@@ -6292,16 +6336,316 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-14T13:42:34Z",
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P215.16.20261214T134234Z.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-14T13:42:41Z"
+          },
+          {
+            "basis": "durationMs in session record P215.16.20261214T134234Z.0.jsonl",
+            "kind": "writer",
+            "ms": 66583,
+            "round": 1,
+            "startedAt": "2026-12-14T13:42:42Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-14T13:44:12Z",
+            "ms": 30338,
+            "basis": "selectionMs in run 2026-12-14T13:45:01Z.cd8d3b's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-14T13:45:01Z.cd8d3b"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-14T13:44:43Z",
+            "ms": 18548,
+            "basis": "durationMs in run 2026-12-14T13:45:01Z.cd8d3b's record (run-test-gate --record)",
+            "runId": "2026-12-14T13:45:01Z.cd8d3b"
+          }
+        ],
+        "firstStartedAt": "2026-12-14T13:42:34Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-14T13:42:34Z",
+        "dirtyPaths": 2,
+        "record": "21c57d0011541564f87d9d289060864e"
+      },
+      "notes": [
+        {
+          "at": "2026-12-14T13:42:40Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-14T13:42:34Z over scope a2d009098583"
+        },
+        {
+          "at": "2026-12-14T13:43:55Z",
+          "text": "writer session 7afaed19-094b-490e-8d19-e7710e3b8d31 round 0: total_cost_usd=0.32155100000000003 (from its own result; stream P215.16.writer.20261214T134242Z.93227.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-14T13:45:10Z",
+          "text": "drive mark: measured for the start of 2026-12-14T13:42:34Z: \"2026-12-14T13:45:01Z.cd8d3b:sha256-806a59ee9df4692025c00266aac34c33\""
+        },
+        {
+          "at": "2026-12-14T13:45:16Z",
+          "text": "drive mark: measured for the start of 2026-12-14T13:42:34Z: \"2026-12-14T13:45:13Z.293ad5:sha256-37d7abce79a54546ba9a04bc02a5bf90\""
+        }
+      ],
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261214T134234Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "7afaed19-094b-490e-8d19-e7710e3b8d31",
+          "record": ".claude/state/sessions/drive/P215.16.20261214T134234Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.32155100000000003,
+          "stream": ".claude/state/sessions/P215.16.writer.20261214T134242Z.93227.jsonl",
+          "head": "26d4561d576824fc39bed64f6099b591c43d1069",
+          "startedAt": "2026-12-14T13:42:42Z",
+          "ms": 66583
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-14T13:45:13Z.293ad5",
+        "status": "passed",
+        "durationMs": 970,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateSource": "task",
+        "gateDigest": "sha256:447cf39bcb1b7ec5fc300e543e7358314f58aea3755f8fb0ea45034839896c72",
+        "deferredDropped": 17,
+        "reuseKey": "1:sha256:52bac6c135a0c4907e68452f0224d6b9d98a9c6f661283d6c9a2c9e39e93c5fa",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-14T13:45:01Z.cd8d3b",
+          "ts": "2026-12-14T13:45:01Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 123,
+        "at": "2026-12-14T13:45:13Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-14T13:45:01Z.cd8d3b",
+          "startedAt": "2026-12-14T13:44:43Z",
+          "durationMs": 18548,
+          "selectionMs": 30338,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:52bac6c135a0c4907e68452f0224d6b9d98a9c6f661283d6c9a2c9e39e93c5fa",
+          "gateDigest": "sha256:447cf39bcb1b7ec5fc300e543e7358314f58aea3755f8fb0ea45034839896c72",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            "tests/test__affected_tests.py",
+            "tests/test__config.py",
+            "tests/test__deps.py",
+            "tests/test__evidence_io.py",
+            "tests/test__filed_returns.py",
+            "tests/test__gate_derive.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py",
+            "tests/test__impact.py",
+            "tests/test__invariants.py",
+            "tests/test__journal_io.py",
+            "tests/test__loader.py",
+            "tests/test__manifest_io.py",
+            "tests/test__manifest_phases.py",
+            "tests/test__manifest_vocab.py",
+            "tests/test__output.py",
+            "tests/test__output_lints.py",
+            "tests/test__panel_composition.py",
+            "tests/test__proc_group.py",
+            "tests/test__refs.py",
+            "tests/test__report_usage.py",
+            "tests/test__scoped_commit.py",
+            "tests/test__suite_command.py",
+            "tests/test__worktrees.py",
+            "tests/test_audit_lookup.py",
+            "tests/test_audit_status.py",
+            "tests/test_audit_task.py",
+            "tests/test_close_phase.py",
+            "tests/test_commit_task_work.py",
+            "tests/test_derive_phase_gate.py",
+            "tests/test_detect_plan_skip.py",
+            "tests/test_drive_phase.py",
+            "tests/test_drive_without_model.py",
+            "tests/test_full_gate.py",
+            "tests/test_gen_demo_manifest.py",
+            "tests/test_gen_demo_usage.py",
+            "tests/test_panel_server.py",
+            "tests/test_render_report.py"
+          ],
+          "deferredDropped": 17,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-14T13:44:11Z-8d7e8599",
+          "gateReach": {
+            "gaps": [
+              {
+                "path": "PLUGIN-BUILD-GUIDE.md",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__refs.py"
+                ]
+              }
+            ]
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test__clause_coverage.py), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__clause_coverage.py"
+            ],
+            "coverageBasis": "the runner named 8 path(s); the work under test declares 3 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 4 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md:8204-8215, plugins/audit/scripts/governance/_clause_coverage.py; breadth: the run named 2 suite path(s) and this task declares 3 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-12-14T13:45:01Z",
+          "testedState": {
+            "head": "26d4561d5",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:62443ca9a5abe04a9478facb4e13f12adcb263425ab592a3df5d256873b1c4c8",
+            "scopeBasis": "3 declared file(s); 3 read, 0 missing",
+            "scopeListDigest": "sha256:cdfddfd65c7b2a33ae7b59c3df1f27a4af77aa3c4f50e130ba7734ad03b9b2ba",
+            "dirtyDigest": "sha256:ddc5403ae2325f171137238da15182d742fb31448ea4887bf08d90361aaaa324",
+            "dirtyBasis": "git described the tree before the run; 5 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 18098,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test__clause_coverage.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 407,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 23,
+                "files": [
+                  {
+                    "path": "tests/test__clause_coverage.py",
+                    "cases": 23,
+                    "seconds": 0.2
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test__clause_coverage.py 0.2s",
+              "command": "python3 tools/sweep-selftests.py tests/test__clause_coverage.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "gateReach",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-14T13:45:01Z.cd8d3b",
+            "launch": "2026-12-14T13:44:11Z-8d7e8599",
+            "status": "passed",
+            "at": "2026-12-14T13:45:01Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-14T13:45:13Z.293ad5",
+        "status": "passed",
+        "at": "2026-12-14T13:45:13Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-14T13:42:34Z",
+        "round": 1,
+        "at": "2026-12-14T13:45:35Z",
+        "scopeDigest": "sha256:62443ca9a5abe04a9478facb4e13f12adcb263425ab592a3df5d256873b1c4c8",
+        "scope": [
+          "plugins/audit/scripts/governance/_clause_coverage.py",
+          "tests/test__clause_coverage.py",
+          "PLUGIN-BUILD-GUIDE.md:8204-8215"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, plugins/audit/scripts/governance/_clause_coverage.py, tests/test__clause_coverage.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P215.16 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test__clause_coverage.py: a bug with an Acceptance list and a repro - the last clause equals the item alone (red before: includes the Repro block)"
+          ],
+          "redFirst": {
+            "at": "2026-12-14T13:44:07Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test__clause_coverage.py` in a throwaway tree at HEAD exited 1 with 1 of 23 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - cc1b (house FAIL): SELFTEST FAILED: 22/23 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__clause_coverage.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:2bf57e7184c69bda943f54f2a21f17c3eb10ed631e477829cf76160642b750ed; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-14T13:45:01Z.cd8d3b, held for this start as run 2026-12-14T13:45:13Z.293ad5, which repeated its verdict, ran the proof's command `python3 tools/sweep-selftests.py tests/test__clause_coverage.py` as a step of its own, exit 0 over 23 check(s) - no fewer than the task leg's 23 collected - and named tests/test__clause_coverage.py, its recorded digest of the declared files matching them as filed",
+            "fixLeg": "task-gate",
+            "head": "26d4561d576824fc39bed64f6099b591c43d1069",
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__clause_coverage.py",
+                  "sha256": "sha256:adba91ce57d18d318bd57668f5e366aa6422a63e8a07049b550f3787810dfa20"
+                }
+              ],
+              "sha256": "sha256:60fd25f40d3b1a807ded6a439edbf79d57ac3176952fb113799a3288c7a46818"
+            },
+            "fixLegRunId": "2026-12-14T13:45:01Z.cd8d3b"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:5558c9905fc06311526a7c491b14b7bfa2a4027c091bf10123207f911bf6d269\",\"dirtyDigest\":\"sha256:e24e09d1bec49795a177144d5ca72d94bef828dccbf4cc20cab1a3b67206d14d\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"f446be45974fb138\",\"plugins/audit/scripts/governance/_clause_coverage.py\":\"f06b373f01147d22\",\"tests/test__clause_coverage.py\":\"adba91ce57d18d31\"},\"head\":\"26d4561d5\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"plugins/audit/scripts/governance/_clause_coverage.py\",\"tests/test__clause_coverage.py\"],\"scopeDigest\":\"sha256:62443ca9a5abe04a9478facb4e13f12adcb263425ab592a3df5d256873b1c4c8\",\"v\":2}",
+          "writerClaim": "`acceptance_items` now ends the last Acceptance item at the next report label, so a bug's Repro, Expected and Actual blocks are no longer part of that clause. The task's selftest file passes (23/23, including the two new cases), and the pre-gate passes with 0 register citations and 0 prose-number claims.\n\nI also checked that the new test can fail. With the old end-of-text behaviour restored it goes red (22/23), and the old code even read a `(3)` inside the Repro text as a third item. I restored the fix afterwards.\n\nThe change is in `plugins/audit/scripts/governance/_clause_coverage.py`. A label counts only at the start of a line, because that is how `_filed_returns._report_text` prints them. A mid-line `Expected:` stays in the item's own words, and the second new case pins that.\n\nThe task listed `PLUGIN-BUILD-GUIDE.md:8204-8215`, but the `_clause_coverage.py` section that describes this is around line 8232. I edited it there, adding one sentence that the last item ends at the next report label.\n\nDependants:\n- **`drive-phase.py`**: still correct. It imports the module and reads the same clause numbering. The change only shortens the last acceptance item's text, and nothing there reads that text's tail.\n- **`audit-lookup.py`**: still correct. It re-exports `acceptance_items` unchanged, and the writer's closing line is built from the same list with the same numbering.\n- **`tests/test__clause_coverage.py`**: changed. I added `cc1b` (the last item equals the item alone) and `cc1c` (a mid-line label stays in the item).\n- **`tests/test_audit_lookup.py`**: still correct. I did not run it, but it uses `acceptance_items` on descriptions without report labels, and those give the same result.\n- **`PLUGIN-BUILD-GUIDE.md`**: changed. The `_clause_coverage.py` section now states where the last item ends.\n\nclaims:\n- `acceptance_items` ends the last item at the first line-start `Repro:`, `Expected:`, `Actual:`, `Issue:` or `Resolution:` label. Evidence: `cc1b` was red with the old end-of-text behaviour restored and green with the fix.\n- A label in the middle of a line stays in the item. Evidence: `cc1c`.\n- No numbers were added to prose.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test__clause_coverage.py\", \"line\": 82}}",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "plugins/audit/scripts/governance/_clause_coverage.py",
+            "tests/test__clause_coverage.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n- `acceptance_items` ends the last item at the first line-start `Repro:`, `Expected:`, `Actual:`, `Issue:` or `Resolution:` label. Evidence: `cc1b` was red with the old end-of-text behaviour restored and green with the fix.\n- A label in the middle of a line stays in the item. Evidence: `cc1c`.\n- No numbers were added to prose.",
+          "testsAddGaps": [
+            "tests/test__clause_coverage.py: a bug with an Acceptance list and a repro - the last clause equals the item alone (red before: includes the Repro block) - no case id bound (`casesAdded[0]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      }
     },
     {
       "id": "P215.17",
@@ -10139,7 +10483,8 @@
         "P215.10": "2026-12-14T12:02:47Z.82316e",
         "P215.11": "2026-12-14T12:37:02Z.5167ed",
         "P215.12": "2026-12-14T12:56:04Z.72af12",
-        "P215.13": "2026-12-14T13:13:30Z.c5f3d1"
+        "P215.13": "2026-12-14T13:13:30Z.c5f3d1",
+        "P215.14": "2026-12-14T13:31:42Z.f1ad51"
       }
     }
   },
@@ -10151,11 +10496,11 @@
   },
   "startedAt": "2026-12-14T04:39:12Z",
   "ci": {
-    "runId": "49291346117",
-    "sha": "ba65539dd8552b51452866d60b33aff93496a5ea",
-    "at": "2026-12-14T13:14:07Z",
+    "runId": "49294616352",
+    "sha": "bed2ba5a4ba08b8cb250ae92b19395c701822153",
+    "at": "2026-12-14T13:32:19Z",
     "conclusion": "success",
-    "supersedes": "49287935333",
+    "supersedes": "49291346117",
     "history": [
       {
         "runId": "49214971766",
@@ -10300,6 +10645,12 @@
         "sha": "ba65539dd8552b51452866d60b33aff93496a5ea",
         "conclusion": "success",
         "at": "2026-12-14T13:14:07Z"
+      },
+      {
+        "runId": "49294616352",
+        "sha": "bed2ba5a4ba08b8cb250ae92b19395c701822153",
+        "conclusion": "success",
+        "at": "2026-12-14T13:32:19Z"
       }
     ],
     "red": {
