@@ -384,7 +384,7 @@
     {
       "id": "P215.2",
       "title": "A verdict binds only while the phase gate still holds every entry a row left to it",
-      "status": "in_progress",
+      "status": "done",
       "description": "In plugins/audit/scripts/governance/_verdict_binding.py, `gate_mismatch` removes `left_to_phase_gate_names(measured)` from the declaration without asking whether the phase gate, as it stands at the bind, still holds each of those entries; a row that left an entry to the phase gate therefore binds after that entry was dropped from the phase gate, and nothing ever measures it. Ask the phase gate at the bind for each left-out entry: one it no longer holds is a mismatch naming the entry, so the commit does not bind. Also reword the docstring that names only executor.phaseGateOnly as the source of those entries: they come from a recorded basis (executor.phaseGateOnly or the foreground bound), and the key is `_evidence_io.LEFT_TO_PHASE_GATE_KEY`.",
       "files": [
         "plugins/audit/scripts/governance/_verdict_binding.py",
@@ -415,14 +415,17 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "4b1704ab85ea",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, plugins/audit/scripts/governance/_verdict_binding.py, plugins/audit/scripts/governance/commit-task-work.py, tests/test__verdict_binding.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P215.2 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-14T05:20:10Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-14T06:00:27Z",
+      "verifiedBy": [
+        "tests/test__verdict_binding.py: a row that left entry E to the phase gate, bound after E was removed from the phase gate - gate_mismatch names E and the commit does not bind (red before: binds)",
+        "tests/test__verdict_binding.py: allow case - E still in the phase gate binds as today"
+      ],
       "timing": {
         "stages": [
           {
@@ -490,17 +493,17 @@
             "ms": 23008,
             "basis": "durationMs in run 2026-12-14T06:00:06Z.6d8bab's record (run-test-gate --record)",
             "runId": "2026-12-14T06:00:06Z.6d8bab"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 4b1704ab85ea",
+            "kind": "commit",
+            "ms": 3747,
+            "startedAt": "2026-12-14T06:00:19Z"
           }
         ],
         "firstStartedAt": "2026-12-14T05:20:10Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-14T05:20:10Z",
-        "dirtyPaths": 3,
-        "record": "570a17ab20dcafc998bbc16695dd827e"
-      },
       "notes": [
         {
           "at": "2026-12-14T05:20:28Z",
@@ -867,6 +870,41 @@
             "tag": "2026-12-14T05:20:10Z round 1 sha256:a269e6ba724cc37ccadf16d913757e6bc415b844916fa1722d144f62c8b6453b",
             "returnDigest": "sha256:bdf6c719ce505e8f9655ec9189534be54e1b3b8766c950e04c4ef08b846f89a4"
           }
+        }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "4b1704ab85ea",
+        "at": "2026-12-14T06:00:27Z",
+        "return": "P215.2 `reviewerRecord` (start 2026-12-14T05:20:10Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-14T05:32:01Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test__verdict_binding.py` in a throwaway tree at HEAD exited 1, but no test was collected or none reached an assertion: SELFTEST FAILED: 4/5 cases passed; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names 'phase_gate_lost': TypeError: gate_mismatch() got an unexpected keyword argument 'phase_gate'; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__verdict_binding.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:233c19368a8fdd2011c4e1f5dcd66eab58706cd3e89d798fc9fd0d3799ec0e37; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "898caa9798a1c4e1e6110934f2180325bb3814de",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md:8048-8060",
+              "sha256": null
+            },
+            {
+              "path": "plugins/audit/scripts/governance/_verdict_binding.py",
+              "sha256": "sha256:2237d41c60d25ec962a1b7987800683a7ae978668cbf6d8d2bfac5f7e4de955a"
+            }
+          ],
+          "sha256": "sha256:3beae61bbc6d725bd43481bb109a9c55e9b7906018883b7c35448c4bca7ff8ae"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__verdict_binding.py",
+              "sha256": "sha256:c2b1426a7d24dd249421ec4588982c7e3b24a473d07eab9757df4787854aab0e"
+            }
+          ],
+          "sha256": "sha256:8f2dde67fa1d8705ef53023f222e8d53d2855d20e59ea5984762efd99ec56b9a"
         }
       }
     },
@@ -2492,7 +2530,9 @@
         "plugins/audit/scripts/ui/panel/usage-cards.js",
         "plugins/audit/scripts/ui/panel/usage-view.js",
         "tools/ui-tests/usage-authors.test.mjs",
-        "tools/capture-screenshots.mjs"
+        "tools/capture-screenshots.mjs",
+        "tests/test__panel_page.py",
+        "tools/ui-tests/csv-quote.test.mjs"
       ],
       "tests": {
         "mode": "tdd",
@@ -2557,6 +2597,20 @@
             "ms": 22642,
             "basis": "durationMs in run 2026-12-14T05:33:50Z.b435c8's record (run-test-gate --record)",
             "runId": "2026-12-14T05:33:50Z.b435c8"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-14T06:01:41Z",
+            "ms": 38880,
+            "basis": "selectionMs in run 2026-12-14T06:02:42Z.73a3ec's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-14T06:02:42Z.73a3ec"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-14T06:02:20Z",
+            "ms": 21988,
+            "basis": "durationMs in run 2026-12-14T06:02:42Z.73a3ec's record (run-test-gate --record)",
+            "runId": "2026-12-14T06:02:42Z.73a3ec"
           }
         ],
         "firstStartedAt": "2026-12-14T05:21:10Z"
@@ -2580,6 +2634,26 @@
         {
           "at": "2026-12-14T05:33:53Z",
           "text": "drive mark: measured for the start of 2026-12-14T05:21:10Z: \"2026-12-14T05:33:50Z.b435c8:sha256-1d02586431562b2af5370572d38c81ec\""
+        },
+        {
+          "at": "2026-12-14T06:01:17Z",
+          "text": "drive mark: undeclared for the start of 2026-12-14T05:21:10Z: {\"answer\":\"widen\",\"paths\":[\"tests/test__panel_page.py\",\"tools/ui-tests/csv-quote.test.mjs\"]}"
+        },
+        {
+          "at": "2026-12-14T06:01:29Z",
+          "text": "files widened by tests/test__panel_page.py, tools/ui-tests/csv-quote.test.mjs: widened by the integration answer"
+        },
+        {
+          "at": "2026-12-14T06:01:32Z",
+          "text": "drive mark: scopeAccepted for the start of 2026-12-14T05:21:10Z: {\"scope\":[\"plugins/audit/scripts/ui/panel/usage-cards.js\",\"plugins/audit/scripts/ui/panel/usage-metrics.js\",\"plugins/audit/scripts/ui/panel/usage-view.js\",\"tests/test__panel_page.py\",\"tools/capture-screenshots.mjs\",\"tools/ui-tests/csv-quote.test.mjs\",\"tools/ui-tests/usage-authors.test.mjs\"],\"why\":\"widened by the integration answer\"}"
+        },
+        {
+          "at": "2026-12-14T06:01:36Z",
+          "text": "drive mark: integrated for the start of 2026-12-14T05:21:10Z: {\"followers\":[],\"head\":\"4b1704ab85ea86dd9a60b657dba9c9c904177097\",\"over\":\"2026-12-14T05:33:50Z.b435c8\",\"paths\":[\"plugins/audit/scripts/ui/panel/usage-cards.js\",\"plugins/audit/scripts/ui/panel/usage-metrics.js\",\"tests/test__panel_page.py\",\"tools/capture-screenshots.mjs\",\"tools/ui-tests/csv-quote.test.mjs\",\"tools/ui-tests/usage-authors.test.mjs\"],\"regate\":true}"
+        },
+        {
+          "at": "2026-12-14T06:02:46Z",
+          "text": "drive mark: measured for the start of 2026-12-14T05:21:10Z: \"2026-12-14T06:02:42Z.73a3ec:sha256-10b7bdcac4fb8b94b4d09153da0805fd\""
         }
       ],
       "sessions": [
@@ -2599,9 +2673,9 @@
         }
       ],
       "lastRun": {
-        "runId": "2026-12-14T05:33:50Z.b435c8",
+        "runId": "2026-12-14T06:02:42Z.73a3ec",
         "status": "passed",
-        "durationMs": 22642,
+        "durationMs": 21988,
         "failed": [],
         "observations": {
           "ranTotal": 16,
@@ -2611,7 +2685,7 @@
           "coverage": [
             "tools/ui-tests/usage-authors.test.mjs"
           ],
-          "coverageBasis": "the runner named 2 path(s); the work under test declares 5 file(s); 1 of them are test paths, matched to the files they are named after; among them: <outside-repo>, tools/ui-tests/usage-authors.test.mjs; declared but not named by the run: plugins/audit/scripts/ui/panel/usage-cards.js, plugins/audit/scripts/ui/panel/usage-metrics.js, plugins/audit/scripts/ui/panel/usage-view.js and 1 more"
+          "coverageBasis": "the runner named 2 path(s); the work under test declares 7 file(s); 1 of them are test paths, matched to the files they are named after; among them: ., tools/ui-tests/usage-authors.test.mjs; declared but not named by the run: plugins/audit/scripts/ui/panel/usage-cards.js, plugins/audit/scripts/ui/panel/usage-metrics.js, plugins/audit/scripts/ui/panel/usage-view.js and 3 more"
         },
         "banners": [],
         "recorderHeld": true,
@@ -2653,6 +2727,52 @@
               "suites": [
                 "tests/test__refs.py"
               ]
+            },
+            {
+              "path": "tests/test__panel_page.py",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__deps.py",
+                "tests/test__filed_returns.py",
+                "tests/test__output.py",
+                "tests/test__output_lints.py",
+                "tests/test__panel_page.py",
+                "tests/test__refs.py",
+                "tools/_suite.py",
+                "tests/test__affected_tests.py",
+                "tests/test__help_lints.py",
+                "tests/test__panel_settings.py",
+                "tests/test_derive_phase_gate.py",
+                "tests/test_drive_phase.py",
+                "tests/test_run_test_gate.py",
+                "tests/test_stamp_verification.py",
+                "tools/affected.py",
+                "tools/count-ui-pins.py",
+                "tools/sweep-selftests.py"
+              ]
+            },
+            {
+              "path": "tools/ui-tests/csv-quote.test.mjs",
+              "why": "the affected-test derivation cannot say which suite reaches it",
+              "suites": [
+                "tests/test__refs.py",
+                "tests/test__affected_tests.py",
+                "tests/test__deps.py",
+                "tests/test__help_lints.py",
+                "tests/test__output.py",
+                "tests/test__output_lints.py",
+                "tests/test__panel_settings.py",
+                "tests/test__status_facts.py",
+                "tests/test__ui_theme.py",
+                "tests/test_derive_phase_gate.py",
+                "tests/test_gen_demo_manifest.py",
+                "tools/_suite.py",
+                "tools/affected.py",
+                "tools/gate-parity.py",
+                "tools/prove-gates.py",
+                "tools/sweep-selftests.py"
+              ],
+              "cause": "test support: tools/ui-tests/csv-quote.test.mjs changed and no arm selected it - a file under a test directo [truncated]"
             }
           ]
         },
@@ -2667,22 +2787,21 @@
           }
         ],
         "deferredWiden": "test support: tools/ui-tests/csv-quote.test.mjs changed and no arm selected it - a file under a test directo [truncated]",
-        "reuseKey": "1:sha256:0ebe0ca5e08631b9c6628ec01fdf60fad00b34efc42f7671dbd335a527dd508e",
+        "reuseKey": "1:sha256:532afa88138d246d5c19a624aec3371e8bfb54de619a7bebee96fb90bfb14e16",
         "attempt": 1,
         "via": "cli",
         "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
-        "startedAt": "2026-12-14T05:33:27Z",
-        "selectionMs": 24444,
-        "at": "2026-12-14T05:33:50Z",
+        "startedAt": "2026-12-14T06:02:20Z",
+        "selectionMs": 38880,
+        "at": "2026-12-14T06:02:42Z",
         "testedState": {
-          "head": "898caa979",
+          "head": "4b1704ab8",
           "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
-          "scopeDigest": "sha256:9f28244a591fd3c9b4d2cda1422b568ae47b5f7f46dea0522c8e7e675c29b938",
-          "scopeBasis": "5 declared file(s); 5 read, 0 missing",
-          "scopeListDigest": "sha256:6ed8670f8dea0d66897777d5617a051d82be197bf8d530374e43c42bef74a389",
+          "scopeDigest": "sha256:9e1c68d1a6dea90bd99344360c8f08c85c99f3df9f1a87b0c13d827c7dea2ab3",
+          "scopeBasis": "7 declared file(s); 7 read, 0 missing",
+          "scopeListDigest": "sha256:b28885a6af247fb5b5bb2f50ce66aad10a942a01eff35f929c2920d3ad55e67d",
           "dirtyDigest": "sha256:6fcb3f525eb44658c945628efdae3e8158fe74bc9e010654346b76d73bd157de",
-          "dirtyBasis": "git described the tree before the run; 9 dirty path(s)",
-          "treeKey": "76087c168538"
+          "dirtyBasis": "git described the tree before the run; 9 dirty path(s)"
         },
         "steps": [
           {
@@ -2690,7 +2809,7 @@
             "exit": 0,
             "ran": null,
             "measured": "not-knowable",
-            "durationMs": 21462,
+            "durationMs": 20835,
             "suiteReader": "none",
             "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
           },
@@ -2699,7 +2818,7 @@
             "exit": 0,
             "ran": 16,
             "measured": "checks",
-            "durationMs": 1113,
+            "durationMs": 1100,
             "suiteReader": "vitest",
             "command": "npx vitest run tools/ui-tests/usage-authors.test.mjs"
           }
@@ -2707,21 +2826,23 @@
         "machine": "this run had the machine to itself"
       },
       "testEvidence": {
-        "runId": "2026-12-14T05:33:50Z.b435c8",
+        "runId": "2026-12-14T06:02:42Z.73a3ec",
         "status": "passed",
-        "at": "2026-12-14T05:33:50Z"
+        "at": "2026-12-14T06:02:42Z"
       },
       "writerClaim": {
         "start": "2026-12-14T05:21:10Z",
-        "round": 1,
-        "at": "2026-12-14T05:34:16Z",
-        "scopeDigest": "sha256:9f28244a591fd3c9b4d2cda1422b568ae47b5f7f46dea0522c8e7e675c29b938",
+        "round": 2,
+        "at": "2026-12-14T06:02:50Z",
+        "scopeDigest": "sha256:9e1c68d1a6dea90bd99344360c8f08c85c99f3df9f1a87b0c13d827c7dea2ab3",
         "scope": [
           "plugins/audit/scripts/ui/panel/usage-metrics.js",
           "plugins/audit/scripts/ui/panel/usage-cards.js",
           "plugins/audit/scripts/ui/panel/usage-view.js",
           "tools/ui-tests/usage-authors.test.mjs",
-          "tools/capture-screenshots.mjs"
+          "tools/capture-screenshots.mjs",
+          "tests/test__panel_page.py",
+          "tools/ui-tests/csv-quote.test.mjs"
         ],
         "outdatesRun": null,
         "return": {
@@ -2773,7 +2894,16 @@
             "tools/ui-tests/usage-authors.test.mjs: reverting the heatmap to every fact turns the renderUsage case red; uHourNote with rolled true returns null - no case id bound (`casesAdded[3]` is absent or not an id)"
           ],
           "testsAddUnchecked": [],
-          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps",
+          "reboundByDrive": {
+            "act": "widen: the declared files grew by tests/test__panel_page.py, tools/ui-tests/csv-quote.test.mjs after the writer's claim was filed; and its integration: the member's tree was carried into the phase tree",
+            "by": "drive-phase.py",
+            "at": "2026-12-14T06:02:49Z",
+            "head": "4b1704ab85ea86dd9a60b657dba9c9c904177097",
+            "from": "sha256:9f28244a591fd3c9b4d2cda1422b568ae47b5f7f46dea0522c8e7e675c29b938",
+            "round": 1,
+            "why": "the drive moved the declared-work digest, not the writer: the files the claim was filed over still hash to its digest in the tree the writer wrote"
+          }
         }
       }
     },
@@ -3570,10 +3700,10 @@
   "drive": {
     "waves": 2,
     "stop": {
-      "at": "2026-12-14T05:58:01Z",
+      "at": "2026-12-14T06:00:42Z",
       "decision": "undeclared-change",
-      "subject": "P215.2",
-      "basis": "plugins/audit/scripts/governance/commit-task-work.py",
+      "subject": "P215.20",
+      "basis": "tests/test__panel_page.py, tools/ui-tests/csv-quote.test.mjs",
       "options": [
         "widen",
         "discard",
@@ -3582,8 +3712,8 @@
     },
     "answer": {
       "word": "widen",
-      "reason": "the one caller of binding() must pass the phase gate the new parameter reads; P215.17 also declares this file and runs after",
-      "at": "2026-12-14T05:58:35Z"
+      "reason": "two pins of the panel/report text and CSV basis column the task changes; same change, its own pins",
+      "at": "2026-12-14T06:01:14Z"
     },
     "deferredRun": {
       "checked": {
@@ -3830,7 +3960,8 @@
         "docs/audit/evidence/returns"
       ],
       "retired": [
-        "P215.19"
+        "P215.19",
+        "P215.2"
       ]
     }
   },

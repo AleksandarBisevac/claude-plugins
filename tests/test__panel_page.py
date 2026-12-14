@@ -3147,7 +3147,7 @@ def _cases(check):
           and "card.append(...uPerson())" in M.UI_HTML)
     check("c4: it is all-time and says so, while everything below follows "
           "the filters",
-          "'All time, whole ledger - this header does not follow the filters; '"
+          "'All time, ledger and journal rows both - this header does not follow the filters; '"
           in M.UI_HTML)
     check("c4: the viewer's own header wears the my-spend badge, compared "
           "against the same STATE.viewer string the topbar and the chip use",

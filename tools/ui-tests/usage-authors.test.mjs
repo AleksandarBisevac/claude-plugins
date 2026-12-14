@@ -8,14 +8,17 @@
 // The sandbox's element stub does not keep a tree, so `document.createElement`
 // is replaced by one that does and records listeners; `tipShow` is replaced to
 // capture what a tooltip would have been built from.
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
 import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
-import { loadPanel, reach } from './sandbox.mjs';
+import { loadPanel, reach, REPO_ROOT } from './sandbox.mjs';
 
 function recordingElement(tag) {
   return {
     nodeType: 1, tag, className: '', kids: [], attrs: {}, style: {}, handlers: {},
     append(...k) { this.kids.push(...k); },
+    appendChild(k) { this.kids.push(k); return k; },
     setAttribute(k, v) { this.attrs[k] = String(v); },
     getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },
     addEventListener(type, fn) { this.handlers[type] = fn; },
@@ -35,7 +38,7 @@ function load(usage, filters) {
   ctx.tipShow = (e, nodes) => { shown.tip = nodes; };
   vm.runInContext('USAGE = ' + JSON.stringify(usage) + ';', ctx);
   const got = reach(ctx, ['uBasisNote', 'uBars', 'uPersonBasis', 'uHourFacts', 'uHourNote', 'uBasisSplit',
-    'uBasisShort', 'UF', 'F']);
+    'uBasisShort', 'uUnattrNote', 'uCsvText', 'UF', 'F']);
   Object.assign(got.UF, filters || {});
   return { ctx, shown, ...got };
 }
@@ -183,5 +186,141 @@ describe('renderUsage puts that line on screen', () => {
     expect(render(Object.assign({}, base, { factBasis: Object.assign({}, err, {
       readError: null, sessions: '1 session(s) from the ledger, 0 from the journal' }) })))
       .toContain('Sessions by basis: 1 session(s) from the ledger');
+  });
+});
+
+// The unattributed note is worded twice, once in Python for the report and once
+// here over the facts the filter bar kept. Asking the report's own function for
+// its sentence over the same numbers is what makes "worded as the report does"
+// something that can fail; a literal copied into this file would agree with
+// itself.
+function reportNote(rowsIn, drawn) {
+  const src = [
+    'import sys, json, html, re',
+    'sys.path.insert(0, ' + JSON.stringify(path.join(REPO_ROOT, 'plugins', 'audit', 'scripts')) + ')',
+    'import _output; _output.install_path()',
+    'import _usage_load as L, _usage_overview as O, usage_ledger as ul',
+    'rows = json.loads(sys.argv[1])',
+    'block = L.unattributed_block(rows, None, ul)',
+    'out = O._unattributed_note(block, drawn=(sys.argv[2] == "1"))',
+    'print(html.unescape(re.sub(r"<[^>]+>", "", out)))',
+  ].join('\n');
+  return execFileSync('python3', ['-c', src, JSON.stringify(rowsIn), drawn ? '1' : '0'],
+    { encoding: 'utf8' }).replace(/\n$/, '');
+}
+
+describe('the unattributed note is the report\'s sentence, with a way to act on it', () => {
+  const mk = (F, { phase, agent, tokens }) => {
+    const f = fact(F, { author: 'a@x.io', tokens, basis: 'ledger' });
+    f[F.phase] = phase;
+    f[F.agent] = agent;
+    return f;
+  };
+  // Same numbers both sides: orchestrator = a row with no agentId, anything else
+  // is a subagent row.
+  const spec = [
+    { phase: '--', agent: 'orchestrator', tokens: 3000 },
+    { phase: '--', agent: 'a1', tokens: 500 },
+    { phase: 'P1', agent: 'a1', tokens: 1000 },
+  ];
+  const rowsOf = (list) => list.map((x, i) => Object.assign(
+    { ts: '2026-12-02T1' + i, in: x.tokens, out: 0 },
+    x.phase === '--' ? {} : { phaseId: x.phase },
+    x.agent === 'orchestrator' ? {} : { agentId: x.agent }));
+  const noteText = (n) => textOf(n.kids[0]);
+
+  it('carries the report\'s tail when a bar sits above it', () => {
+    const { uUnattrNote, F } = load(payload);
+    const note = uUnattrNote(spec.map((x) => mk(F, x)), 'phase', true);
+    const want = reportNote(rowsOf(spec), true);
+    expect(want).toContain('Shares in the list above are of all spend, this included.');
+    expect(noteText(note)).toBe(want);
+  });
+
+  it('carries the report\'s lead, and no tail, when no bar is drawn', () => {
+    const { uUnattrNote, F } = load(payload);
+    const only = spec.slice(0, 2);
+    const note = uUnattrNote(only.map((x) => mk(F, x)), 'phase', false);
+    const want = reportNote(rowsOf(only), false);
+    expect(want).toMatch(/^No phase bars: all spend in this ledger is unattributed\. /);
+    expect(noteText(note)).toBe(want);
+  });
+
+  it('clicking its control sets the filter to the unattributed bucket', () => {
+    const { uUnattrNote, F, UF, ctx } = load(payload);
+    // setF repaints the tab; the repaint is not what is asked here.
+    vm.runInContext('renderUsage = function () {};', ctx);
+    const note = uUnattrNote(spec.map((x) => mk(F, x)), 'phase', true);
+    const button = walk(note).find((n) => n.tag === 'button');
+    expect(button).toBeDefined();
+    expect(UF.phase).toBe('');
+    button.handlers.click({});
+    expect(UF.phase).toBe('--');
+    // SECOND DIRECTION: the task note's control sets the task slot, not the phase one.
+    const tnote = uUnattrNote(spec.map((x) => mk(F, Object.assign({}, x))).map((f) => {
+      f[F.task] = '--';
+      return f;
+    }), 'task', true);
+    walk(tnote).find((n) => n.tag === 'button').handlers.click({});
+    expect(UF.task).toBe('--');
+  });
+});
+
+describe('the CSV names where each row was read from', () => {
+  it('a journal fact and a ledger fact each carry their basis, and a bare one says so', () => {
+    const { uCsvText, F } = load(Object.assign({}, payload, { showCost: true }));
+    const bare = fact(F, { author: 'c@x.io', tokens: 1, basis: undefined });
+    const text = uCsvText([
+      fact(F, { author: 'a@x.io', tokens: 3000, basis: 'ledger' }),
+      fact(F, { author: 'b@x.io', tokens: 1000, basis: 'journal' }), bare]);
+    const [head, ...lines] = text.split('\r\n').filter(Boolean);
+    const cols = head.split(',');
+    expect(cols[cols.length - 1]).toBe('basis');
+    const basisOf = (line) => line.split(',')[cols.indexOf('basis')];
+    expect(lines.map(basisOf)).toEqual(['ledger', 'journal', 'not recorded']);
+  });
+});
+
+describe('renderUsage keeps the journal out of the hour views and says so', () => {
+  const containerElement = () => {
+    const e = recordingElement('div');
+    e.querySelector = () => null;
+    Object.defineProperty(e, 'textContent', { set() { this.kids = []; }, get() { return ''; } });
+    return e;
+  };
+  // uHeatmap is replaced by a recorder: what it was handed is the claim.
+  const render = (extra, filters) => {
+    const { ctx, F, UF } = load(payload);
+    Object.assign(UF, filters || {});
+    const facts = [fact(F, { author: 'a@x.io', tokens: 3000, basis: 'ledger' }),
+      fact(F, { author: 'a@x.io', tokens: 1000, basis: 'journal', ts: '2026-12-03T09' })];
+    vm.runInContext('USAGE = ' + JSON.stringify(Object.assign({}, payload, {
+      enabled: true, facts, counts: {}, taskMeta: {} }, extra)) + ';', ctx);
+    const seen = { calls: 0, facts: null };
+    ctx.__heat = (fs) => { seen.calls += 1; seen.facts = fs; return []; };
+    vm.runInContext('uHeatmap = __heat;', ctx);
+    const box = containerElement();
+    ctx.document.querySelector = () => box;
+    ctx.document.createElementNS = (_ns, tag) => recordingElement(tag);
+    vm.runInContext('renderUsage()', ctx);
+    return { seen, text: textOf(box), F };
+  };
+
+  it('hands the heatmap the ledger facts alone, and shows the hour note and the basis line', () => {
+    const { seen, text, F } = render({}, { author: 'a@x.io' });
+    expect(seen.calls).toBe(1);
+    expect(seen.facts.map((f) => f[F.basis])).toEqual(['ledger']);
+    expect(text).toContain('Hour-by-day view: 1.0K tokens');
+    expect(text).toMatch(/Basis: ledger 3\.0K \(75%\), journal 1\.0K \(25%\)/);
+  });
+
+  it('a rolled ledger draws no hour view, so it leaves nothing out and says nothing', () => {
+    const { text } = render({ rolled: true }, { author: 'a@x.io' });
+    expect(text).not.toContain('Hour-by-day view');
+  });
+
+  it('uHourNote with rolled true returns null even when a fact was left out', () => {
+    const { uHourNote } = load(Object.assign({}, payload, { rolled: true }));
+    expect(uHourNote({ n: 1, tokens: 1000 }, 4000)).toBeNull();
   });
 });

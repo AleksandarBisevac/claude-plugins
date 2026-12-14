@@ -308,11 +308,14 @@ function uDelta(facts,days){
  *   dollar figure the screen was configured to withhold. `!USAGE` reads as
  *   "on" (the default), which is what the suites that call this function
  *   directly, with no payload loaded at all, already assume.
+ *   The last column, `basis`, names where each row was read from ('ledger' or
+ *   'journal'); a fact whose payload carried no basis says 'not recorded'
+ *   rather than leaving a cell that reads as a ledger row.
  */
 function uCsvText(facts){
  const showCost=!USAGE||USAGE.showCost!==false;
  const head=['ts','phase','task','model','author','agent','attr','tokens']
-   .concat(showCost?['costUSD']:[]).concat(['msgs']);
+   .concat(showCost?['costUSD']:[]).concat(['msgs','basis']);
  // RFC 4180: quote anything containing a comma, a quote or a newline, and double
  // the quotes inside. A task title with a comma in it is not exotic.
  const q=v=>{const s=v==null?'':String(v);
@@ -320,7 +323,8 @@ function uCsvText(facts){
  const out=[head.join(',')];
  for(const f of facts)out.push([f[F.ts],f[F.phase],f[F.task],f[F.model],
    f[F.author],f[F.agent],f[F.attr],f[F.tokens]]
-  .concat(showCost?[f[F.cost].toFixed(6)]:[]).concat([f[F.msgs]])
+  .concat(showCost?[f[F.cost].toFixed(6)]:[]).concat([f[F.msgs],
+   f[F.basis]||'not recorded'])
   .map(q).join(','));
  return out.join('\r\n')+'\r\n';}
 /**
@@ -466,15 +470,22 @@ function uUnattrNote(facts,dim,drawn){
  const main=sum(mine.filter(f=>f[F.agent]==='orchestrator'));
  const start=USAGE.planStart;
  const early=start?sum(mine.filter(f=>String(f[F.ts]).slice(0,10)<start)):0;
- const text=(drawn?'':'No '+dim+' bars: every row here is unattributed. ')
+ // Lead and tail are the report's own (`_usage_overview._unattributed_note`):
+ // the lead only when no bar sits above, the tail only when one does.
+ const text=(drawn?'':'No '+dim+' bars: all spend in this ledger is unattributed. ')
   +'Unattributed spend (no '+dim+') is '+uTok(got)+' tokens, '
   +uPct(uShare(got,sum(facts)))+' of all spend: '+uTok(main)
   +' in the main loop, '+uTok(got-main)+' in subagents. '
   +(early?uTok(early)+' of it is dated before '+start+', the plan\'s first '
    +'recorded task start - a first-run backfill of older transcripts. ':'')
   +'It is not drawn as a bar, so it does not set the scale. List it with '
-  +UNATTR_POINTER+'.';
- return el('div',{class:'unote mut'},text);}
+  +UNATTR_POINTER+'.'
+  +(drawn?' Shares in the list above are of all spend, this included.':'');
+ // The control does what the pointer says, here: the same bucket the chip row
+ // names, so the filter and the figure above it are one set of rows.
+ return el('div',{class:'unote mut','data-unattr':dim},el('span',{},text),' ',
+  el('button',{class:'btn small',type:'button','data-unattr-filter':dim,
+   onclick:()=>setF(dim,UNCAT)},'Show only unattributed '+dim));}
 
 /**
  * One ranked list: a heading, a bar row per value, and the controls that page or

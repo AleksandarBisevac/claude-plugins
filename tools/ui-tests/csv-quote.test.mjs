@@ -54,9 +54,10 @@ function panelRow(value) {
 
 function reportRow(value) {
   const row = panelRow(value);
-  const fields = row.slice();
+  const fields = row.slice(0, F.msgs + 1);
   fields[F.cost] = row[F.cost].toFixed(6);   // uCsvText's own shaping, before quoting
-  return fields.map(csvQuote).join(',');
+  // The basis column closes the record; a fact naming none says so.
+  return fields.map(csvQuote).concat([csvQuote('not recorded')]).join(',');
 }
 
 describe('the two CSV quoters agree', () => {

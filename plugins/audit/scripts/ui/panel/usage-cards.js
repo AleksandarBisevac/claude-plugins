@@ -327,8 +327,8 @@ function uHeatmap(facts){
  * @returns {Array<HTMLElement>} Nodes for the caller to append, empty unless an
  *   author filter is on - and empty too when that author has no rows at all,
  *   which is what makes the empty state below the one thing that explains it.
- *   Everything here is recomputed from the whole ledger per render, so it holds
- *   no state of its own.
+ *   Everything here is recomputed from every fact the payload carries - ledger
+ *   and journal rows both - per render, so it holds no state of its own.
  */
 function uPerson(){
  if(!UF.author)return[];
@@ -351,7 +351,7 @@ function uPerson(){
  const h=el('h2',{'data-person':who},who);
  if(me)h.append(' ',el('span',{class:'badge'},'my spend'));
  const out=[h,el('div',{class:'ucrumb mut'},
-   'All time, whole ledger - this header does not follow the filters; '
+   'All time, ledger and journal rows both - this header does not follow the filters; '
    +'the tiles and bars below do.')];
  const bits=[uTok(tok)+' tokens ('+uPct(uShare(tok,allTok))+' of the project)'];
  if(USAGE.showCost)bits.push(uCost(cost)+' of '+uCost(allCost));

@@ -2344,7 +2344,7 @@ async function assertUsageWorks(page) {
       ['tokens', 'costUSD', 'msgs']);
     if (lines.length !== want + 1) {
       fail(`usage: CSV has ${lines.length - 1} data rows for ${want} facts`);
-    } else if (!/^ts,phase,task,model,author,agent,attr,tokens,costUSD,msgs$/.test(lines[0])) {
+    } else if (!/^ts,phase,task,model,author,agent,attr,tokens,costUSD,msgs,basis$/.test(lines[0])) {
       fail(`usage: CSV header is "${lines[0]}"`);
     } else if (badNum) {
       fail(`usage: CSV numeric fields are not raw numbers ("${badNum}") — a `
@@ -4875,10 +4875,12 @@ async function assertUncategorizedNamed(page) {
     });
     const marks = [...document.querySelectorAll('#usage .uncat')];
     // The phase and task lists state the bucket once, in a sentence, instead
-    // of drawing a bar for it.
+    // of drawing a bar for it. The sentence must carry the way to list it: a
+    // note that only starts like the statement is not the statement.
     const sentences = [...document.querySelectorAll('#usage .unote')]
-      .filter((n) => /^(No \w+ bars: every row here is unattributed\. )?Unattributed spend/
-        .test((n.textContent || '').trim()));
+      .filter((n) => /^(No \w+ bars: all spend in this ledger is unattributed\. )?Unattributed spend/
+        .test((n.textContent || '').trim())
+        && (n.textContent || '').includes('/audit:usage --attr unattributed'));
     return {
       raw, warn,
       sentences: sentences.length,
