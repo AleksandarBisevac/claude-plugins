@@ -263,6 +263,11 @@ verb writes and refuses, and what the run commands leave behind, is
         wait), the launch is read as cut short - its tree removed, its claim given
         back, nothing killed - and decided as a base nobody can know. The `run:`
         line run again after its run ran measures nothing and names what is open.
+        The suites a task gate deferred to the phase gate have a background pair of
+        their own, `dispatch-deferred` then `wait-deferred`, and a red there is asked
+        as `deferred-red` with the options `fix` and `block`; the paragraph headed
+        *What a task gate deferred to the phase gate runs before the next task
+        starts*, below, says what each does.
         Where a decision is
         answered, the drive refuses every answer that spends (`retry` an attempt,
         `resume` a session round, as `ANSWER_SPENDS` prices them) while the start's
