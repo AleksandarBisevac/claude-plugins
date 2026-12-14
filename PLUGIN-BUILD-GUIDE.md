@@ -10294,6 +10294,12 @@ and the schema types each field the stop and the answer require (`parked`, the d
 of a waiting decision, stays undeclared, as `COMPATIBILITY.md` promises nothing of it, and so do
 the drive's `wave`, `waves` and `signOff` records - its own bookkeeping between two calls, which
 `$defs/drive` admits since it closes no property set).
+`phase.ci` (`$defs/ci`) types what `full-gate.py --ci-run` keeps beside the newest run: `history`,
+an array of `$defs/ciRun`, and `red`, the one `$defs/ciRed` record (`openedBy` required, `closedBy`,
+`closedSha` and `closedAt` once a green run closed it), both sharing `failing` (`$defs/ciFailing`,
+jobs with their steps) and `failingWhy`. Both used to pass as any shape under the permissive
+`additionalProperties`; a value the writer never writes is now a schema warning in 3.x, and
+`full-gate.py` refuses to put a record that would add one (`ci_validation_problem`).
 A shape the plugin writes for itself carries `readOnly: true` - `lastRun`, `testEvidence`,
 `fullGateRun`, `fullGateRuns`, `ci`, `drive`, `timing`, `claim`, `adoLink`, `redFirst`,
 `intentCheck`, and inline `meta.evidenceSince`, a task's `sessions` (the sessions its start ran,

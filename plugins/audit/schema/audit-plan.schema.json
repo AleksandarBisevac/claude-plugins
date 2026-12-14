@@ -2328,7 +2328,7 @@
         }
       ],
       "additionalProperties": true,
-      "description": "The phase's newest CI run (`full-gate.py --ci-run`). No `conclusion`: CI's word was not had, and `basis` says why.",
+      "description": "The phase's newest CI run (`full-gate.py --ci-run`), beside the two things that verb keeps with it: `history`, every run recorded in order, and `red`, the one record of CI red at the phase head. No `conclusion`: CI's word was not had, and `basis` says why.",
       "properties": {
         "runId": {
           "type": "string",
@@ -2354,7 +2354,69 @@
         "supersedes": {
           "type": "string",
           "description": "The run id it replaced."
+        },
+        "failing": {"$ref": "#/$defs/ciFailing"},
+        "failingWhy": {"$ref": "#/$defs/ciFailingWhy"},
+        "red": {"$ref": "#/$defs/ciRed"},
+        "history": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/ciRun"},
+          "description": "Every run recorded for the phase, oldest first; each entry holds the fields of a record without `history`, `red` and `supersedes`."
         }
+      }
+    },
+    "ciFailing": {
+      "readOnly": true,
+      "type": "array",
+      "description": "The jobs of a red run that ended red, in the order gh lists them.",
+      "items": {
+        "type": "object",
+        "required": ["job", "steps"],
+        "additionalProperties": true,
+        "properties": {
+          "job": {"type": "string"},
+          "steps": {"type": "array", "items": {"type": "string"}, "description": "The failing steps of the job."}
+        }
+      }
+    },
+    "ciFailingWhy": {
+      "readOnly": true,
+      "type": "string",
+      "description": "Why a red run names no failing job: the jobs could not be read, or none of them ended red."
+    },
+    "ciRun": {
+      "readOnly": true,
+      "type": "object",
+      "required": ["sha"],
+      "additionalProperties": true,
+      "description": "One CI run as `ci.history` keeps it: the run's id, the head it graded, CI's conclusion or the `basis` for having none, when it was read, and a red run's failing jobs.",
+      "properties": {
+        "runId": {"type": "string", "minLength": 1},
+        "sha": {"type": "string", "minLength": 7, "description": "The head the run graded."},
+        "conclusion": {"type": "string", "minLength": 1},
+        "basis": {"type": "string", "minLength": 1},
+        "at": {"type": "string", "minLength": 1},
+        "failing": {"$ref": "#/$defs/ciFailing"},
+        "failingWhy": {"$ref": "#/$defs/ciFailingWhy"}
+      }
+    },
+    "ciRed": {
+      "readOnly": true,
+      "type": "object",
+      "required": ["runId", "sha", "openedBy"],
+      "additionalProperties": true,
+      "description": "The phase's one record of CI red at its head: the newest red run, `openedBy` the run that turned the phase red. A later red run updates it; a green run at a later head closes it (`closedBy`, `closedSha`, `closedAt`), and it stays.",
+      "properties": {
+        "runId": {"type": "string", "minLength": 1},
+        "sha": {"type": "string", "minLength": 7, "description": "The head the newest red run graded."},
+        "conclusion": {"type": "string", "minLength": 1},
+        "at": {"type": "string", "minLength": 1},
+        "failing": {"$ref": "#/$defs/ciFailing"},
+        "failingWhy": {"$ref": "#/$defs/ciFailingWhy"},
+        "openedBy": {"type": "string", "description": "The id of the run that turned the phase red."},
+        "closedBy": {"type": "string", "description": "The id of the green run that closed the record."},
+        "closedSha": {"type": "string", "description": "The head the closing run graded."},
+        "closedAt": {"type": "string", "description": "When the closing run was read."}
       }
     },
     "fullGateRuns": {

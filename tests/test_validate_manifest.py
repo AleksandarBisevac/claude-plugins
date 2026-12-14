@@ -316,6 +316,7 @@ def _cases(record):
         _cases_schema_parity(record, path2)
         _cases_run_record_schema(record, path2)
         _cases_full_run_record(record, path2)
+        _cases_ci_record(record, path2)
         _cases_reader_rules(record)
         _cases_never_raises(record, path2)
         _cases_directory_entries(record)
@@ -723,6 +724,72 @@ def _cases_full_run_record(record, path):
            and "selectionMiss" in miss[1][0]
            and "sharedWithRepeated" in share[1][0]
            and "lastMeasuredFullRun" in red[1][0])
+
+
+_CI_SHA_RED = "a" * 40
+_CI_SHA_GREEN = "b" * 40
+
+
+def _ci_run(run_id, sha, conclusion, at):
+    return {"runId": run_id, "sha": sha, "conclusion": conclusion, "at": at}
+
+
+def _ci_written():
+    """A phase's `ci` as `full-gate.py` leaves it after a red run and the green
+    one that closed it: the newest run, `history` of both, and the closed `red`."""
+    red = _ci_run("101", _CI_SHA_RED, "failure", "2026-12-01T10:00:00Z")
+    red["failing"] = [{"job": "sweep", "steps": ["Run the sweep"]}]
+    unread = _ci_run("102", _CI_SHA_RED, "timed_out", "2026-12-01T11:00:00Z")
+    unread["failingWhy"] = "the failing jobs could not be read (gh); open the run"
+    green = _ci_run("103", _CI_SHA_GREEN, "success", "2026-12-01T12:00:00Z")
+    held = dict(unread, openedBy="101", closedBy="103", closedSha=_CI_SHA_GREEN,
+                closedAt=green["at"])
+    return dict(green, supersedes="102", history=[red, unread, green], red=held)
+
+
+def _ci_said(path, ci):
+    """`(exit code, lines naming the phase's ci)` of the validator over
+    `_valid_manifest` with `ci` as its phase's."""
+    plan = _valid_manifest()
+    plan["phases"][0]["ci"] = ci
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(plan, fh)
+    code, out = _run([path, "--verbose"])
+    return code, [ln for ln in out.splitlines() if ".ci" in ln]
+
+
+def _cases_ci_record(record, path):
+    """(cir) A phase's `ci` declares what `full-gate.py` keeps beside the run:
+    `red` and `history` are typed, so a shape the writer never writes is said."""
+    good = _ci_said(path, _ci_written())
+    record("cir1 ALLOW: a ci record as full-gate.py writes it - the newest run, "
+           "a history of runs read and unread, and a closed red record - "
+           "validates with nothing said about ci: %r" % (good,),
+           good == (0, []))
+    open_red = _ci_written()
+    open_red["red"] = dict(open_red["history"][0], openedBy="101")
+    open_ok = _ci_said(path, open_red)
+    record("cir2 ALLOW: an open red record (no closedBy) validates: %r"
+           % (open_ok,), open_ok == (0, []))
+    bad = {}
+    for label, plant in (
+            ("red a string", lambda c: c.update(red="red")),
+            ("red without openedBy", lambda c: c["red"].pop("openedBy")),
+            ("history a string", lambda c: c.update(history="runs")),
+            ("a history entry a number", lambda c: c["history"].append(5)),
+            ("a history entry's failing a string",
+             lambda c: c["history"][0].update(failing="sweep")),
+            ("red's failing a job without steps",
+             lambda c: c["red"].update(failing=[{"job": "sweep"}]))):
+        ci = _ci_written()
+        plant(ci)
+        bad[label] = _ci_said(path, ci)
+    record("cir3 RED-FIRST: a ci whose red is a string, whose red names no "
+           "openedBy, whose history is not a list of runs, or whose failing is "
+           "not a list of jobs is each said once, at the key, and the plan "
+           "still validates in 3.x: %r" % (bad,),
+           all(code == 0 and len(said) == 1 and "(a warning in 3.x)" in said[0]
+               for code, said in bad.values()))
 
 
 def _cases_run_record_schema(record, path):
