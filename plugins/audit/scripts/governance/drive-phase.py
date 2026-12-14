@@ -20972,7 +20972,9 @@ DEFERRED_RED = "deferred-red"
 # `deferred_fix_ready` and `deferred_fix_open`, so it starts first and alone.
 # Once it is done the launch of the run that follows carries it, with the
 # findings, as `QUEUED_FIX_KEY`, and a green fold of that run resolves each
-# finding with it as the fix task; a red fold drops it, the findings open.
+# finding with it as the fix task; a red fold drops it, the findings open. A
+# green fold keeps the key until every finding is resolved, so a verb that
+# stops leaves the record naming the task and the next `next` resolves again.
 QUEUED_KEY = "queued"
 QUEUED_FIX_KEY = "queuedFix"
 # What a queued fix may be: a task of the phase that will still run.
@@ -21118,10 +21120,18 @@ def deferred_step(ctx, manifest, phase):
     this head over the same records asks again, unless a fix task for its
     findings is still to run - that task is started first, and the run is
     taken again at the head it lands."""
+    held = deferred_held(ctx)
+    unresolved = held.get(QUEUED_FIX_KEY)
+    if isinstance(unresolved, dict) and not isinstance(held.get("launch"), dict):
+        # A green fold whose `resolve-finding` stopped: nothing else records
+        # which task fixed those findings, so it is resolved again first.
+        stop = finish_queued_fix(ctx, unresolved)
+        if stop is not None:
+            return stop
+        held = deferred_held(ctx)
     ready = set(_status_facts.ready_tasks(manifest))
     if not any(t["id"] in ready for t in _tasks(phase)):
         return None
-    held = deferred_held(ctx)
     owed = deferred_owed(phase, held.get("checked") or {})
     records = owed["records"]
     if not records:
@@ -21220,13 +21230,14 @@ def fold_deferred(ctx, manifest, phase, launch, result):
             held.pop("launch", None)
             held.pop("result", None)
             held.pop("red", None)
-            held.pop(QUEUED_FIX_KEY, None)
+            if not isinstance(held.get(QUEUED_FIX_KEY), dict):
+                held.pop(QUEUED_FIX_KEY, None)
             return held
         put_deferred(ctx, green, "the deferred suites' green run")
         ctx["did"].append("deferred suite(s) %s green at %s" % (
             ", ".join(sorted(owners)), str(launch.get("head") or "?")[:7]))
         if isinstance(queued, dict):
-            return resolve_queued_fix(ctx, queued)
+            return finish_queued_fix(ctx, queued)
         return None
     tails = dict((s, _clip(str((ran.get(s) or {}).get("tail")
                                or "no exit recorded: the run did not reach it"),
@@ -21249,6 +21260,19 @@ def fold_deferred(ctx, manifest, phase, launch, result):
         return held
     put_deferred(ctx, change, "the deferred suites' red run")
     return deferred_red_decision(ctx, manifest, load_phase(ctx)[1], red)
+
+
+def finish_queued_fix(ctx, queued):
+    """`resolve_queued_fix`, then `QUEUED_FIX_KEY` dropped from the record -
+    only once it returned None, so a stop leaves the key naming the task and
+    its findings for `deferred_step` to resolve again. None, or the stop."""
+    stop = resolve_queued_fix(ctx, queued)
+    if stop is None:
+        def drop(held):
+            held.pop(QUEUED_FIX_KEY, None)
+            return held
+        put_deferred(ctx, drop, "the queued fix's findings resolved")
+    return stop
 
 
 def resolve_queued_fix(ctx, queued):

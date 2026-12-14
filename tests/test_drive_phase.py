@@ -26818,6 +26818,65 @@ def _deferred_introducer_units(check):
               and resolved[0][:2] == ["resolve-finding", "P1-R1"]
               and resolved[0][-2:] == ["--fix-task", "P1.4"])
 
+        # A STOPPED RESOLVE: the run after the queued fix is green, but the
+        # `resolve-finding` verb stops. The record keeps naming the task and
+        # the finding, so the next `next` resolves again instead of leaving
+        # the finding open with nothing saying who fixed it.
+        M, _w = _unit_driver("drive_phase_deferred_queued_stop")
+        phase = _intro_phase([_step_task("P1.3", status="pending"),
+                              _step_task("P1.4", status="pending")])
+        green = {"now": False}
+        calls, _ran, _looked = _intro_rig(
+            M, phase, state, {("b" * 40, "src/mod_b.py"): [(10, 14)]}, green)
+        _asked, pending = _intro_red(M, phase, state)
+        plan = dict(_step_plan(phase, _DEFERRED_META))
+        ctx_q = _step_ctx(stateDir=state, carryTo="P1.4")
+        _caught(M.deferred_red_answer, ctx_q, plan, phase, pending, "queued", "")
+        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+        phase["tasks"][3].update(status="done", commit="e" * 40)
+        M.git_head = lambda ctx: "f" * 40
+        green["now"] = True
+        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+        _caught(M.deferred_run, _step_ctx(stateDir=state))
+        working = M.run_verb
+        refusing = {"on": True}
+
+        def stopping(ctx, script, args, stdin=None, record=False):
+            if script == "audit-task.py" and (args or [""])[0] == "resolve-finding" \
+                    and refusing["on"]:
+                calls.append((script, list(args), stdin))
+                return 1, "", "resolve-finding: refused"
+            return working(ctx, script, args, stdin=stdin, record=record)
+        M.run_verb = stopping
+
+        def resolves():
+            return [a for sc, a, _i in calls
+                    if sc == "audit-task.py" and a[:1] == ["resolve-finding"]]
+        del calls[:]
+        stopped = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
+                                      phase))
+        kept = M.deferred_held(_step_ctx(stateDir=state)).get(M.QUEUED_FIX_KEY)
+        refusing["on"] = False
+        again = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
+                                    phase))
+        dropped = M.QUEUED_FIX_KEY not in M.deferred_held(
+            _step_ctx(stateDir=state))
+        after_ok = len(resolves())
+        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+        check("dfi6 a stopped resolve-finding after a green run keeps the "
+              "queued fix on the record, the next drive resolves it again with "
+              "the same fix task, and only then is it dropped - and not "
+              "resolved a third time: %r"
+              % ((stopped, kept, again, dropped, resolves()),),
+              kept == {"task": "P1.4", "findings": ["P1-R1"]}
+              and "start P1.3" not in stopped
+              and again == "start P1.3"
+              and dropped
+              and after_ok == 2
+              and len(resolves()) == 2
+              and all(r[:2] == ["resolve-finding", "P1-R1"]
+                      and r[-2:] == ["--fix-task", "P1.4"] for r in resolves()))
+
         # THE ALLOW CASE: the failing line names a path no closed task's commit
         # touched - the red stays on the tasks that deferred it, and the words
         # say the introducer could not be read and why.

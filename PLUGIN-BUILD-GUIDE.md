@@ -6868,7 +6868,9 @@ wave width above one too; `queued`, given with `next --to <taskId>`, names a pen
 task of the phase already queued for the red - nothing is added and nothing blocked, the task is
 kept on the red record and read as the fix by `deferred_fix_ready` and `deferred_fix_open`, and
 once it is done and the deferred run after it is green each finding is resolved with it through
-`audit-task.py resolve-finding --fix-task`; a `queued` with no `--to`, or naming a task that is
+`audit-task.py resolve-finding --fix-task` - the record keeps naming the task until every finding is
+resolved (`finish_queued_fix`), so a verb that stops is retried by the next `next`
+(`deferred_step`) and `dfi6` holds it; a `queued` with no `--to`, or naming a task that is
 done, cancelled or of another phase, is refused before anything is written; `block` blocks every
 ready task with the reason. `dfr1` in `tests/test_drive_phase.py` holds the red arm, and `dfr2` the green
 one with its allow case - a suite no task deferred since the green run is not run again; the
