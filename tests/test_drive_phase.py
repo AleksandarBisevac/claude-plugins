@@ -26584,6 +26584,56 @@ def _deferred_run_units(check):
                   and fixed is None and len(added) == 1
                   and len(added[0]["tasks"]) == len(filed))
 
+        # WIDEN ONLY: the widening is the only thing deferred, so no suite was
+        # red beside the label and the bare run held none; with a tail naming
+        # no path the finding's file has nothing but the label to rest on
+        # unless the deferring task's own work files stand in for it. The
+        # second arm is the residual the stand-in cannot fill (a task whose
+        # only file is a changelog fragment, which a fix never edits): its
+        # finding stays pathless and `add --fixes` says so by name - the
+        # case that goes red if the fallback were widened to name a path no
+        # task declared as its work.
+        only_arms = (("a deferring task with a work file", ["src/f1.txt"],
+                      ["src/f1.txt"]),
+                     ("a deferring task whose only file is a changelog "
+                      "fragment", ["changelog.d/P1.1.fixed.md"], []))
+        for n, (arm, files, wanted) in enumerate(only_arms):
+            M, _w = _unit_driver("drive_phase_deferred_widen_only_%d" % (n,))
+            held_task = _deferring_task("P1.1", "R-A", [],
+                                        deferredWiden="no arm reads x.svg")
+            held_task["files"] = list(files)
+            phase = _step_phase([held_task, _step_task("P1.3",
+                                                       status="pending")])
+            phase["review"] = {"findings": []}
+            calls, ran = _deferred_rig(M, phase, state, lambda c: (
+                (1, "FAIL  somewhere else") if c == bare else (0, "")))
+            _file_findings_onto(M, phase)
+            _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+            _caught(M.deferred_run, _step_ctx(stateDir=state))
+            asked = _drive_text(_caught(M.drive_phase,
+                                        _step_ctx(stateDir=state), phase))
+            filed = phase["review"]["findings"]
+            named = (task_mod._finding_paths(filed[0]["file"])
+                     if len(filed) == 1 else None)
+            # Only the pathless arm asks `add --fixes`: whether a named path
+            # resolves in a repository is that verb's own question, answered
+            # by its own suite, and this scratch directory holds no source.
+            refusal = (task_mod._pathless_refusal(filed, [], state)
+                       if filed and not wanted else None)
+            check("dfr8 a deferred widening and nothing else, its tail naming "
+                  "no path (%s): the one finding names %r as its file - the "
+                  "deferring task's work files, and the label stays in its "
+                  "words - and %s: %r"
+                  % (arm, wanted, "`add --fixes` has a path to scope to"
+                     if wanted else "`add --fixes` refuses it as naming no "
+                     "path",
+                     (asked, filed, named, refusal)),
+                  asked.startswith("decide deferred-red")
+                  and len(filed) == 1 and named == wanted
+                  and filed[0]["issue"].startswith(M.DEFERRED_WIDEN_OWNER)
+                  and (bool(wanted) or "names no path" in str(refusal)
+                       and filed[0]["id"] in str(refusal)))
+
         # TOGETHER: the run of both suites red, each green alone - the combined
         # exit is charged to both, never folded as green. The allow case is
         # dfr2: every run green stays green.

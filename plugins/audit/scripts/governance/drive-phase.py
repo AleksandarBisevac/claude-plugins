@@ -21348,13 +21348,14 @@ def work_files(ctx, phase, task):
 
 
 def deferred_introducers(ctx, phase, red):
-    """`{suite: {"tasks", "basis", "named", "files", "why"}}` - for each failing
-    suite of the red record `red`, the closed tasks of its records whose own
+    """`{suite: {"tasks", "basis", "named", "files", "why", "fallback"}}` - for
+    each failing suite of the red record `red`, the closed tasks of its records whose own
     commit touched a path a failing line names (`commit_touch`), in id order;
     each one's basis (the line and the path); every path the failing lines
-    name; the introducers' work files (`work_files`); and, when no task was
-    read, why - never a guess, so the red then stays charged to the tasks that
-    deferred the suite."""
+    name; the introducers' work files (`work_files`); the deferring tasks' work
+    files for a widening left with no other path (`widening_files`); and, when
+    no task was read, why - never a guess, so the red then stays charged to the
+    tasks that deferred the suite."""
     records = red.get("records") or {}
     closed = sorted((t for t in _tasks(phase) if t["id"] in records
                      and t.get("status") == "done" and t.get("commit")),
@@ -21381,7 +21382,29 @@ def deferred_introducers(ctx, phase, red):
         if not tasks:
             why = introducer_unread(suite, closed, named, unread)
         out[suite] = {"tasks": tasks, "basis": basis, "named": named,
-                      "files": files, "why": why}
+                      "files": files, "why": why,
+                      "fallback": [] if named or files else widening_files(
+                          ctx, phase, suite, red)}
+    return out
+
+
+def widening_files(ctx, phase, suite, red):
+    """The work files (`work_files`) of the tasks that deferred a widening, for
+    the one finding left with no path: `suite` is `DEFERRED_WIDEN_OWNER`, no
+    suite was red beside it and the bare run held none (`finding_suites` then
+    answers the label), and neither a failing line nor an introducer gave it a
+    path (`deferred_introducers` asks only then). Those tasks are the owners
+    the red is charged to when no introducer was read, so what they declared
+    is the scope a fix is given. `[]` for any other suite, or when they
+    declared nothing but record paths and changelog fragments - the finding is
+    then refused by `add --fixes` with its own reason."""
+    if suite != DEFERRED_WIDEN_OWNER or finding_suites(suite, red) != [suite]:
+        return []
+    owners = set((red.get("failing") or {}).get(suite) or [])
+    out = []
+    for task in _tasks(phase):
+        if task["id"] in owners:
+            out.extend(f for f in work_files(ctx, phase, task) if f not in out)
     return out
 
 
@@ -21405,7 +21428,8 @@ def finding_suites(suite, red):
     charged, when the run was red only together), else the suites the bare run
     held (`red["held"]`); the label stays in the finding's words. Both empty
     - a widening with no listed suite - leaves the label, the one finding whose
-    file then rests on the paths its failing lines name."""
+    file then rests on the paths its failing lines name, else on the work files
+    of the tasks that deferred it (`widening_files`)."""
     if suite != DEFERRED_WIDEN_OWNER:
         return [suite]
     failed = [s for s in sorted(red.get("failing") or {})
@@ -21418,8 +21442,10 @@ def deferred_findings(red):
     file the suite (`finding_suites`), every path its failing lines name and
     its introducers' work files (`deferred_introducers`) - the scope a fix
     task is given, so the cause is in it and the check is not the only thing a
-    writer can edit - and its words the introducer with the basis, or the
-    tasks that deferred it and why no introducer was read."""
+    writer can edit (a widening's finding with nothing else to name takes the
+    deferring tasks' work files, `widening_files`) - and its words the
+    introducer with the basis, or the tasks that deferred it and why no
+    introducer was read."""
     head = str(red.get("head") or "?")[:7]
     intro = red.get("introducers") or {}
     found = []
@@ -21427,7 +21453,8 @@ def deferred_findings(red):
         mine = intro.get(suite) or {}
         paths = list(dict.fromkeys(finding_suites(suite, red)
                                    + list(mine.get("named") or [])
-                                   + list(mine.get("files") or [])))
+                                   + list(mine.get("files") or [])
+                                   + list(mine.get("fallback") or [])))
         deferred = ("the task gate of %s deferred it to the phase gate, so the "
                     "task closed green without running it" % (", ".join(tids),))
         by = mine.get("tasks") or []
