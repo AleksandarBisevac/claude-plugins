@@ -1012,17 +1012,24 @@ def _brief_cases(check):
     code7, said7 = brief(proj6, mpath6, "P1", "phase")
     ptext6 = read(brief_file(proj6, "P1", "phase.md")) or ""
     owed = [ln for ln in ptext6.splitlines() if ln.startswith("owed:")]
+    # The questions are read off the brief itself - the lines after "Ask of
+    # each:" up to the next section - and compared as a list with the
+    # constant, so one dropped, reworded or reordered turns this red - two
+    # substrings could not say which of the three questions was missing.
+    after6 = ptext6.split("Ask of each:\n", 1)[1:]
+    asked6 = (after6[0].split("\n## ", 1)[0].split("\n")[:len(M.PER_TASK_QUESTIONS)]
+              if after6 else [])
     check("bf13 under the shipped `review.perTask: phase` the phase brief names "
           "the head it was computed at, lists exactly the tasks owed their "
           "three answers - not the one a filed return already answers at its "
           "commit, not the one whose key reads `always` - asks the three "
           "questions, and names the filing command keyed on that head: %r"
-          % ((code7, owed, head),),
+          % ((code7, owed, head, asked6),),
           code7 == M.E_OK and len(head) == 40 and ("head: %s" % (head,)) in ptext6
           and owed == ["owed: P1.1"]
           and "submit P1 --role reviewer" in ptext6
           and "--head %s" % (head,) in ptext6 and "file-return" not in ptext6
-          and "inherited" in ptext6.lower() and "red-first" in ptext6.lower()
+          and asked6 == list(M.PER_TASK_QUESTIONS)
           and "recorded by returns/P1/" in ptext6)
 
     unowed = _bf_signed_phase()
@@ -1600,23 +1607,47 @@ def _brief_cases(check):
     # is what a Windows console pipe is: cp1252, strict, and every "\n"
     # written through it leaving as "\r\n".
     proj_w, mpath_w = project("bf-crlf", _bf_manifest())
+    filed_w = _BF_EXEC.replace('"descriptive": "d"',
+                               '"descriptive": "d \u2190 e"').replace("\n", "\r\n")
+    rpath_w = os.path.join(proj_w, "docs", "audit", "evidence", "returns",
+                           "P1.1", "20260101T000000Z.executor.json")
+    os.makedirs(os.path.dirname(rpath_w))
+    with open(rpath_w, "w", encoding="utf-8", newline="") as fh:
+        fh.write(filed_w)
     crlf_code, _crlf_said = brief(proj_w, mpath_w, "P1.1", "reviewer")
     try:
         with open(brief_file(proj_w, "P1.1", "20260101T000000Z.reviewer.md"),
                   "rb") as fh:
-                      pass
+            written_w = fh.read()
     except OSError:
-        pass
+        written_w = b""
     raw_w = io.BytesIO()
     console = io.TextIOWrapper(raw_w, encoding="cp1252", errors="strict",
                                newline="\r\n")
     err_w = io.StringIO()
     with contextlib.redirect_stdout(console), contextlib.redirect_stderr(err_w):
         try:
-            pass
-        except Exception:                                          # noqa: BLE001
-            pass
+            read_w = M.main([mpath_w, "brief", "P1.1", "--role", "reviewer",
+                             "--read", "--project", proj_w])
+        except Exception as exc:                                   # noqa: BLE001
+            read_w = "%s: %s" % (type(exc).__name__, exc)
     console.flush()
+    printed_w = raw_w.getvalue()
+    # Counted, not found: a stdout that translated "\n" a second time leaves
+    # "\r\r\n", and a bare find of "\r\n" would still pass over it.
+    check("bf27 a reviewer brief carrying a character cp1252 cannot spell and "
+          "a CRLF return as filed, read back through `brief --read` under a "
+          "cp1252 strict console, exits OK, prints exactly the bytes written "
+          "and doubles no line ending: %r"
+          % ((crlf_code, read_w, len(written_w), len(printed_w),
+              printed_w.count(b"\r\r\n"), err_w.getvalue()[:120]),),
+          crlf_code == M.E_OK and read_w == M.E_OK
+          and filed_w.encode("utf-8") in written_w
+          and "\u2190".encode("utf-8") in written_w
+          and written_w.count(b"\r\n") >= filed_w.count("\r\n")
+          and printed_w == written_w
+          and printed_w.count(b"\r\r\n") == written_w.count(b"\r\r\n")
+          and not err_w.getvalue())
 
 
 
@@ -4033,7 +4064,11 @@ def _function_context_cases(check):
     split off the plain diff, and carries no submit block."""
     root = _harness.fixture_root("audit-lookup-fc-")
     try:
-        body = "".join("    step_%d = %d\n" % (i, i) for i in range(40))
+        # Two body lines spell the names the task keeps, far from the edited
+        # line: only the function-context hunk carries them, as context.
+        body = "".join(
+            {5: "    first = _at_head()\n", 35: "    last = _after()\n"}.get(
+                i, "    step_%d = %d\n" % (i, i)) for i in range(40))
         before = ("def _at_head():\n    return 1\n\n\n"
                   "def _long_one():\n%s    return 2\n\n\n"
                   "def _after():\n    return 3\n" % (body,))
@@ -4047,12 +4082,18 @@ def _function_context_cases(check):
               and "\n def _long_one():\n" in text
               and "\n     return 2\n" in text
               and "-    step_20 = 20" in text)
+        fc_heads = [ln for ln in text.split("\n") if ln.startswith("## ")]
         check("fc2 the brief has no submit block - the drive files the "
-              "reviewer's last message - and ends on the claim: %r"
-              % ([ln for ln in text.split("\n") if ln.startswith("## ")],),
-              "## Your return" not in text and "submit" not in text
-              and text.rstrip("\n").split("\n")[-1] != ""
-              and "## Claim under review" in text)
+              "reviewer's last message - and ends on the task text then the "
+              "claim: %r" % ([ln for ln in text.split("\n")
+                              if ln.startswith("## ")],),
+              "## Your return" not in text
+              and 'drive-phase.py" submit' not in text
+              and "submit P1.1 --role reviewer" not in text
+              and fc_heads[-2:-1] == ["## Task"]
+              and fc_heads[-1].startswith("## Claim under review")
+              and ("\n## Task\nChange `step_20`; keep `_at_head` and "
+                   "`_after`.\n\n## Claim under review") in text)
         agent = _tn_brief(root, "agent", "Change `step_20`; keep `_at_head` "
                           "and `_after`.", before=before, edit=edit,
                           session=False)
@@ -4077,10 +4118,15 @@ def _function_context_cases(check):
                   root, "agent", ".claude", "state", "briefs", "P1.1",
                   "20260101T000000Z.writer.md")))
         _heads, names = _tn_first_section(text)
+        shown = text[text.find("## The diff"):]
         check("fc3 the names split reads the plain diff: `_at_head` and "
               "`_after` stand in the function-context hunk's context lines "
-              "and stay unchanged: %r" % (names,),
-              _tn_listed(names, "unchanged") == ["`_at_head`", "`_after`"]
+              "(the diff shown holds both, as context) and stay unchanged: %r"
+              % (names,),
+              "\n     first = _at_head()\n" in shown
+              and "\n     last = _after()\n" in shown
+              and "+    first" not in shown and "-    first" not in shown
+              and _tn_listed(names, "unchanged") == ["`_at_head`", "`_after`"]
               and _tn_listed(names, "changed") == ["`step_20`"])
         big = "".join("    v%d = %d\n" % (i, i) for i in range(12000))
         before2 = ("def _at_head():\n    return 1\n\n\n"
