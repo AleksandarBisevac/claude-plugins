@@ -8021,8 +8021,9 @@ child runs the session and judges the return it left through the `sendback` poin
 `low` naming a contradicted clause halts the gate as the `med` it is filed as); it files and decides nothing, and exits non-zero only for a send-back, which
 `auto_run`'s `halts` reads as the order to tear the gate's run down. The next step files the review
 as any reviewer's, and `stop_gate_for_review` spends a run that ended with no verdict - a
-`cancelled` row, or none when it was stopped before its first step - as stopped: the launch is
-spent, so no row of that run is read back as the task's evidence, and a `gate.stopped` journal row
+`cancelled` row, or none when it was stopped before its first step and `auto` marked the run
+ended or its recorded pid is dead (`gate_run_ended`; a run with no row that may still be going is
+left alone) - as stopped: the launch is spent, so no row of that run is read back as the task's evidence, and a `gate.stopped` journal row
 holds the task, the run when it recorded one (`runId`) and why (`reason`) - no verdict. The send-back then goes out, and the fix
 round is filed and gated once, its re-review beside it. A run that ended in a verdict is read back
 as it always was, so a review that finished before a gate that then went red leaves the red to

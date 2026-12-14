@@ -21629,6 +21629,7 @@ def _steps_unit_cases(check):
     _fix_by_gate_units(check)
     _proof_beside_units(check)
     _review_beside_units(check)
+    _review_applied_units(check)
     _brief_scope_units(check)
     _banner_units(check)
     _deferred_run_units(check)
@@ -23308,6 +23309,453 @@ def _proof_beside_units(check):
     _proof_beside_cut(check)
     _fix_leg_beside(check)
     _proof_cover_units(check)
+
+
+_RA_PATH = "/Users/someone/dev/proj/src/a.py"
+_RA_DIVERGES = {"findings": [], "verdict": "clean",
+                "intent": {"answer": "diverges", "note": "n"}}
+
+
+def _review_applied_units(check):
+    """A due review's send-back, refusal and beside-gate proof are applied once
+    and shown (`ra` cases): the close that holds an answer no send-back covered
+    asks it; a hand-out that fails leaves no send-back to read as made; a gate
+    run that may still be going is not spent as stopped; the proof child's
+    did-lines and the fix leg's printed labels reach the step that reads them;
+    a machine path is refused before its return is shape-checked; and the
+    answers a decision is given to are applied, or said not applied."""
+    _ra_close_asks(check)
+    _ra_handout_mark(check)
+    _ra_gate_run_ended(check)
+    _ra_gate_run_marks(check)
+    _ra_auto_end_to_end(check)
+    _ra_beside_lines(check)
+    _ra_fix_labels(check)
+    _ra_machine_path(check)
+    _ra_deferred_answers(check)
+    _ra_member_block(check)
+
+
+def _ra_close_asks(check):
+    """`ra1`: a close over a filed reviewer answer no send-back covered notes
+    the review as asked and parks the review-answer decision, so the next
+    `next` asks it again - it used to stop with the items and note nothing, and
+    no later step read the review again. `ra1b`, the SECOND DIRECTION: the same
+    close with a send-back made asks it as before, and `ra1c` a refused note
+    stops saying the answer is given by hand."""
+    got = {}
+    for case, sent in (("ra1", False), ("ra1b", True)):
+        M, _w = _unit_driver("drive_phase_%s" % (case,))
+        task_u = _step_task()
+        phase = _step_phase([task_u], key="phase")
+        _step_rig(M, phase, filed={("P1.1", "reviewer"): dict(_RA_DIVERGES)})
+        if sent:
+            real = M.task_mark
+            M.task_mark = lambda c, t, kind, real=real, M=M: (
+                True if kind == M.REVIEW_SENT_BACK else real(c, t, kind))
+        ctx = _step_ctx()
+        said = _caught(M.close_task, ctx, phase, task_u)
+        again = _caught(M.review_answer_owed, ctx, task_u)
+        got[case] = (said, M.task_mark(ctx, task_u, M.REVIEW_ASKED), again)
+    for case in ("ra1", "ra1b"):
+        said, asked, again = got[case]
+        check("%s a close holding the reviewer's diverging answer %s parks the "
+              "review-answer decision with the review noted as asked, so the "
+              "next call asks it again: %r" % (
+                  case, "with a send-back made" if case == "ra1b"
+                  else "no send-back covered", got[case]),
+              isinstance(said, dict) and "review-answer" in " ".join(
+                  said.get("lines") or [""]) and asked
+              and isinstance(again, dict))
+    M, _w = _unit_driver("drive_phase_ra1c")
+    task_u = _step_task()
+    phase = _step_phase([task_u], key="phase")
+    _step_rig(M, phase, filed={("P1.1", "reviewer"): dict(_RA_DIVERGES)},
+              answers={("audit-task.py", "note"): (1, "", "refused: fixture")})
+    stopped = _caught(M.close_task, _step_ctx(), phase, task_u)
+    text = stopped[1] if isinstance(stopped, tuple) else ""
+    check("ra1c a refused review-asked note after the close stops saying the "
+          "task is closed and the answer is given by hand, not that `next` asks "
+          "again: %r" % (stopped,),
+          isinstance(stopped, tuple) and "closed" in text and "by hand" in text
+          and "next asks again" not in text)
+
+
+def _ra_handout_mark(check):
+    """`ra2`: a send-back whose hand-out failed leaves no `REVIEW_SENT_BACK`
+    mark, so the next `next` sends it again; `ra2b`, the SECOND DIRECTION: one
+    whose hand-out went through notes it."""
+    out = {}
+    for case, fails in (("ra2", True), ("ra2b", False)):
+        M, _w = _unit_driver("drive_phase_%s" % (case,))
+        task_u = _step_task()
+        phase = _step_phase([task_u], key="phase")
+        _step_rig(M, phase)
+        ctx = _scratch_step_ctx()
+        brief = os.path.join(ctx["project"], "brief.md")
+        with open(brief, "w", encoding="utf-8") as fh:
+            fh.write("brief\n")
+        M.warm_session = lambda c, t, last, tree: (None, "cold")
+        M.session_record = lambda c, t, seq, role="writer": os.path.join(
+            c["project"], "rec%s.jsonl" % (seq,))
+        M.writer_state = lambda c, t, key="writer": {"seq": 0}
+
+        def handed(c, t, n, build, tree=None, key="writer", kind=None,
+                   fails=fails):
+            if fails:
+                raise OSError("fixture: the hand-out could not be written")
+            return "rec", ["x"]
+        M.open_dispatch = handed
+        M.writer_said = lambda *a, **k: "said"
+        went = _caught(M.findings_dispatch, ctx, task_u, "w", brief, ["- x"],
+                       "HEAD", {}, mark=(M.REVIEW_SENT_BACK, {"findings": 1}),
+                       what="w", step="sendback-writer")
+        out[case] = (went, M.task_mark(ctx, task_u, M.REVIEW_SENT_BACK))
+        _harness.remove_tree(ctx["project"])
+    check("ra2 a hand-out that failed leaves the send-back unmarked, so it is "
+          "sent again: %r" % (out["ra2"],),
+          out["ra2"][0][0] == "raised" and not out["ra2"][1])
+    check("ra2b ...and a hand-out that went through notes it: %r" % (out["ra2b"],),
+          out["ra2b"][0] == "said" and out["ra2b"][1])
+
+
+def _ra_gate_run_ended(check):
+    """`ra3`: a send-back over a gate launch beside the review whose run left
+    no row and is not known to have ended leaves the launch unspent and writes
+    no `gate.stopped` row. `ra3b`/`ra3c`, the SECOND DIRECTION: a launch `auto`
+    marked ended, or whose recorded pid is dead, is spent and the row written."""
+    ctx = dict(_scratch_step_ctx(), auto=True)
+    try:
+        dead = subprocess.Popen([sys.executable, "-c", "pass"])
+        dead.wait()
+        for case, extra, spent in (("ra3", {}, False),
+                                   ("ra3b", {"runEnded": True}, True),
+                                   ("ra3c", {"runPid": dead.pid}, True)):
+            task_u = _step_task()
+            phase = _step_phase([task_u], key="phase")
+            plain = _rbs_driver("drive_phase_%s_seed" % (case,))
+            _step_rig(plain, phase, filed={("P1.1", "executor"): _rbs_executor()})
+            plain.dispatch_out = lambda ctx_, task_, role: False
+            _caught(plain.launch_review_beside, ctx, phase, task_u, "auto")
+            sent, rows, launches = [], [], []
+            M, task_u, phase, _calls = _rbs_sendback_driver(
+                "drive_phase_%s" % (case,), sent, rows, launches,
+                {("P1.1", "executor"): _rbs_executor(),
+                 ("P1.1", "reviewer"): dict(_RBS_SENDBACK)})
+            M.new_gate_row = lambda ctx_, launched, key: (None, None)
+            launched = M.read_launch(ctx, task_u) or {}
+            M.write_launch(ctx, task_u, dict(launched, **extra))
+            reviewer = dict(_RBS_SENDBACK)
+            stopped = _caught(M.stop_gate_for_review, ctx, task_u, reviewer)
+            left = M.read_launch(ctx, task_u)
+            check("%s a send-back over a gate launch with no row%s %s: %r" % (
+                      case, " whose run is known to have ended" if spent
+                      else " whose run may still be going",
+                      "spends it and writes one gate.stopped row" if spent
+                      else "leaves it unspent and writes no gate.stopped row",
+                      (stopped, left is None, rows)),
+                  stopped is spent and (left is None) == spent
+                  and len(rows) == (1 if spent else 0)
+                  and all("runId" not in d for _a, d in rows))
+            M.spend_launch(ctx, task_u)
+    finally:
+        _harness.remove_tree(ctx["project"])
+
+
+def _ra_gate_run_marks(check):
+    """`ra3d`: `auto` notes the gate's pid and its end on the launch mark - the
+    gate's command alone, and only while the mark still names its token - and
+    `auto_run` reports each child it starts (`started`)."""
+    ctx = dict(_scratch_step_ctx(), auto=True)
+    try:
+        task_u = _step_task()
+        phase = _step_phase([task_u], key="phase")
+        M = _rbs_driver("drive_phase_ra3d")
+        _step_rig(M, phase, filed={("P1.1", "executor"): _rbs_executor()})
+        M.dispatch_out = lambda ctx_, task_, role: False
+        _caught(M.launch_review_beside, ctx, phase, task_u, "auto")
+        mark = M.read_launch(ctx, task_u) or {}
+        gate = " ".join(shlex.quote(w) for w in mark.get("argv") or [])
+        other = gate.replace(mark.get("launch") or "-", "OTHER")
+        review = " ".join(shlex.quote(w) for w in
+                          mark.get(M.REVIEW_BESIDE_FIELD) or [])
+        said = {"subject": "P1.1"}
+        for command in (review, other):
+            M.note_gate_run(ctx, said, command, runPid=1)
+        untouched = "runPid" not in (M.read_launch(ctx, task_u) or {})
+        M.note_gate_run(ctx, said, gate, runPid=7)
+        M.note_gate_run(ctx, said, gate, **{M.GATE_RUN_ENDED: True})
+        now = M.read_launch(ctx, task_u) or {}
+        seen = []
+        results, _confirmed = M.auto_run(
+            ctx, ["python3 -c pass"], [], (),
+            started=lambda command, pid: seen.append((command, type(pid))))
+        check("ra3d a pid and an end are noted on the launch for the gate's own "
+              "command under its token - not the review's, not another token's "
+              "- and `auto_run` reports each child it started: %r"
+              % ((untouched, now.get("runPid"), now.get("runEnded"), seen),),
+              untouched and now.get("runPid") == 7
+              and now.get("runEnded") is True
+              and seen == [("python3 -c pass", int)] and results[0][1] == 0)
+        M.spend_launch(ctx, task_u)
+    finally:
+        _harness.remove_tree(ctx["project"])
+
+
+_RA_SLEEPER = "import time\ntime.sleep(120)\n"
+
+
+def _ra_auto_launch(M, root, mpath, token, gate, review):
+    """`(ctx, task)` of P1.1 started in the fixture, its gate launch marked as
+    `launch_gate` marks one beside a reviewer: the gate's command and the
+    review's, both carrying `token`."""
+    _verb(root, "audit-task.py", ["start", "P1.1", mpath, "--project-dir", root])
+    ctx = dict(_drive_ctx(root, mpath), auto=True)
+    task = M._mio.tasks_by_id(M.load_phase(ctx)[0])["P1.1"]
+    M.write_launch(ctx, task, {
+        "at": M._utc_stamp(), "argv": shlex.split(gate), "launch": token,
+        M.CANCELLED_BEFORE: 0, M.REPLACED_BEFORE: 0,
+        M.REVIEW_BESIDE_FIELD: shlex.split(review)})
+    return ctx, task
+
+
+def _ra_stopped_rows(root):
+    """The `gate.stopped` rows of the project's journal, whole."""
+    import _journal_io
+    return [r for r in _journal_io.read_all(root)
+            if isinstance(r, dict) and r.get("action") == "gate.stopped"]
+
+
+def _ra_auto_end_to_end(check):
+    """`ra9`: UNDER `auto`, a gate launched beside a review that sends the task
+    back - the gate's run still going, writing no row - is torn down by the
+    review child's non-zero exit (`halts`), `auto_steps` notes its pid and its
+    end on the launch, and the next step spends the launch with exactly one
+    `gate.stopped` row and no verdict on it. `ra9b`, the SECOND DIRECTION: the
+    same launch with the run still going - its recorded pid alive, no end noted
+    - is not spent and writes no row, and is spent once that pid is dead."""
+    M, why = _load("drive_phase_ra9")
+    if M is None:
+        check("ra9 the driver loads: %r" % (why,), False)
+        return
+    root, mpath = _repo("ra9", task_ids=TASKS[:1])
+    bindir = os.path.join(root, "ra9-bin")
+    os.makedirs(bindir)
+    script = os.path.join(bindir, "run-test-gate.py")
+    with open(script, "w", encoding="utf-8") as fh:
+        fh.write(_RA_SLEEPER)
+    review = " ".join(shlex.quote(w) for w in [
+        sys.executable, "-c", "import sys; sys.exit(1)", "--launch", "TOKA"])
+    gate = " ".join(shlex.quote(w) for w in [
+        sys.executable, script, "--launch", "TOKA"])
+    ctx, task = _ra_auto_launch(M, root, mpath, "TOKA", gate, review)
+    step = _auto_said(M, "dispatch-gate", runs=[gate, review])
+    step["halts"] = [review]
+    run = _auto_scripted(M, root, mpath, [step, _auto_said(M, "done-task")])
+    noted = M.read_launch(ctx, task) or {}
+    pid = noted.get(M.GATE_RUN_PID)
+    gone = isinstance(pid, int) and M._locks.pid_alive(pid) is False
+    stopped = _caught(M.stop_gate_for_review, ctx, task, dict(_RBS_SENDBACK))
+    rows = _ra_stopped_rows(root)
+    details = [r.get("details") or {} for r in rows]
+    check("ra9 under auto a review that sends the task back halts the gate's "
+          "run, which the next step spends: the pid and the end noted on the "
+          "launch, the run gone, one gate.stopped row holding no verdict, the "
+          "launch spent: %r" % ((run["code"], noted.get(M.GATE_RUN_ENDED), pid,
+                                 gone, stopped, details,
+                                 M.read_launch(ctx, task)),),
+          run["code"] == AUTO_DONE and noted.get(M.GATE_RUN_ENDED) is True
+          and gone and stopped is True and len(rows) == 1
+          and not set(details[0]) & {"status", "verdict", "passed"}
+          and M.read_launch(ctx, task) is None)
+
+    root, mpath = _repo("ra9b", task_ids=TASKS[:1])
+    live = subprocess.Popen([sys.executable, "-c", _RA_SLEEPER])
+    try:
+        ctx, task = _ra_auto_launch(M, root, mpath, "TOKB", gate, review)
+        M.write_launch(ctx, task, dict(M.read_launch(ctx, task),
+                                       **{M.GATE_RUN_PID: live.pid}))
+        going = _caught(M.stop_gate_for_review, ctx, task, dict(_RBS_SENDBACK))
+        kept = (M.read_launch(ctx, task) is not None, len(_ra_stopped_rows(root)))
+    finally:
+        live.kill()
+        live.wait()
+    over = _caught(M.stop_gate_for_review, ctx, task, dict(_RBS_SENDBACK))
+    check("ra9b the same launch while its run is still going - its recorded pid "
+          "alive - is not spent and writes no row; once the pid is dead it is "
+          "spent with one: %r" % ((going, kept, over, len(_ra_stopped_rows(root))),),
+          going is False and kept == (True, 0) and over is True
+          and len(_ra_stopped_rows(root)) == 1)
+
+
+def _ra_beside_lines(check):
+    """`ra4`: the proof child filed the return and left its mark done, so the
+    next step's `writer_settle` skips the proof step; the mark's did-lines are
+    printed and the mark dropped there. `ra4b`, the SECOND DIRECTION: a mark of
+    another dispatch is left, and prints nothing."""
+    got = {}
+    for case, seq in (("ra4", 1), ("ra4b", 2)):
+        M, _w = _unit_driver("drive_phase_%s" % (case,))
+        task_u = _step_task()
+        phase = _step_phase([task_u], key="phase")
+        settle = M.writer_settle
+        _step_rig(M, phase)
+        kept = _memory_writer(M)
+        kept[("P1.1", "writer")] = {
+            "dispatches": [{"seq": 1, "head": "H1", "round": 1}],
+            "beside": {"seq": seq, "done": True, "did": ["proof held", "return filed"]}}
+        M.writer_round_done = lambda c, t: True
+        M.tree_head = lambda c, tree: "H1"
+        M.already_filed = lambda c, t: "filed"
+        M.refile_owed = lambda c, t: False
+        ctx = dict(_step_ctx(), did=[])
+        said = _caught(settle, ctx, _step_plan(phase), phase, task_u)
+        got[case] = (said, ctx["did"], "beside" in kept[("P1.1", "writer")],
+                     kept[("P1.1", "writer")].get("settled"))
+    check("ra4 the proof child's did-lines reach the step that finds the return "
+          "filed, and the mark is gone: %r" % (got["ra4"],),
+          got["ra4"] == (None, ["proof held", "return filed"], False, 1))
+    check("ra4b ...a mark of another dispatch prints nothing and stays: %r"
+          % (got["ra4b"],), got["ra4b"] == (None, [], True, 1))
+
+
+def _ra_fix_labels(check):
+    """`ra5`: a fix leg read from its run beside the gate holds the printed
+    labels the child saw, as the in-step ask does, so the filing's unchecked
+    list is the same one; it was empty (`printed` None) read from the mark."""
+    held = {}
+    for case, beside in (("ra5", True), ("ra5b", False)):
+        M, _w = _unit_driver("drive_phase_%s" % (case,))
+        task_u = _step_task()
+        phase = _step_phase([task_u], key="phase")
+        _step_rig(M, phase)
+        kept = _memory_writer(M)
+        block = {"status": "proved", "basis": "b", "head": "H1",
+                 "testDigest": {"files": []}}
+        kept[("P1.1", "writer")] = {"proof": {"block": block, "printed": None}}
+        M.tree_head = lambda c, tree: "H1"
+        M.locked_paths_now = lambda c, impl, tree: {}
+        M.changed_tests = lambda impl, now: []
+        M.queue_proof_stage = lambda c, t: None
+        labels = ["tests/test_a.py::a", "tests/test_a.py::b"]
+
+        def prove(ctx_, manifest, phase_, task_, tree, by_gate=False,
+                  labels=labels):
+            ctx_["printed"] = list(labels)
+            return dict(block), {"implementationDigest": {"files": []}}, None
+        M.writer_prove = prove
+        parent = _step_ctx()
+        if beside:
+            kept[("P1.1", "writer")][M.FIX_BESIDE_FIELD] = {"launch": "T1",
+                                                            "at": "x"}
+            child = dict(_step_ctx(), did=[])
+            _caught(M.fix_leg_beside, child, "P1.1", "T1")
+        _caught(M.fix_leg_proof, parent, _step_plan(phase), phase, task_u, "why")
+        held[case] = (kept[("P1.1", "writer")].get("proof") or {}).get("printed")
+    check("ra5 a fix leg read from its run beside the gate holds the printed "
+          "labels the in-step ask holds: %r" % (held,),
+          held["ra5"] == held["ra5b"] and bool(held["ra5"]))
+
+
+def _ra_machine_path(check):
+    """`ra6`: a reviewer session's return holding a machine path AND a shape
+    problem stops on the machine path, as `submit` does; no decision text
+    holds the path. `ra6b`, the SECOND DIRECTION: the same shape problem with
+    no path is the reviewer-return-refused decision."""
+    for case, verdict, path_in in (("ra6", _RA_PATH, True), ("ra6b", "maybe", False)):
+        M, _w = _unit_driver("drive_phase_%s" % (case,))
+        task_u = _step_task()
+        phase = _step_phase([task_u], key="phase")
+        _step_rig(M, phase)
+        kept = _memory_writer(M)
+        kept[("P1.1", M.REVIEWER_KEY)] = {"dispatches": [{"seq": 1, "argv": ["x"]}]}
+        body = {"findings": [], "verdict": verdict,
+                "intent": {"answer": "matches", "note": "n"}}
+        M.session_outcome = lambda held, body=body: (
+            "read", ({"session": "S1"}, json.dumps(body)))
+        M.refused_returns = lambda c, t: []
+        project = tempfile.mkdtemp(prefix="ra6-")
+        try:
+            ctx = _step_ctx(project=project)
+            reviewer, stop = _caught(M.reviewer_session_step, ctx,
+                                     _step_plan(phase), task_u)
+        finally:
+            _harness.remove_tree(project)
+        text = json.dumps([stop, M.computed if hasattr(M, "computed") else None],
+                          default=str)
+        if path_in:
+            check("ra6 a return with a machine path and a shape problem stops "
+                  "on the machine path and no decision text holds it: %r"
+                  % (stop,),
+                  reviewer is None and isinstance(stop, tuple)
+                  and "machine path" in stop[1] and _RA_PATH not in text
+                  and "reviewer-return-refused" not in text)
+        else:
+            check("ra6b ...the same shape problem with no path is the refused "
+                  "decision, as before: %r" % (stop,),
+                  reviewer is None and "reviewer-return-refused" in text)
+
+
+def _ra_deferred_answers(check):
+    """`ra7`: a deferred-red answered `fix` or `block` is applied through
+    `apply_answer`, the one place an answer is applied - a fix task added for
+    the finding the red filed, every ready task blocked. Removing the
+    deferred-red branch leaves both unapplied."""
+    for answer, verb in (("fix", "add"), ("block", "block")):
+        M, _w = _unit_driver("drive_phase_ra7_%s" % (answer,))
+        phase = _step_phase([_step_task("P1.1", status="done"),
+                             _step_task("P1.2", status="pending")])
+        phase["review"]["findings"] = [{
+            "id": "P1-R1", "severity": "med", "file": "tests/test_scan.py",
+            "issue": "a lint fails", "status": "open"}]
+        calls = _step_rig(M, phase, answers={
+            ("audit-task.py", "add"): (0, '{"tasks": ["P1.3"]}', "")})
+        pending = {"decision": M.DEFERRED_RED, "task": "P1.1", "start": None,
+                   "why": "w", "findings": ["P1-R1"],
+                   "suites": ["tests/test_scan.py"], "owners": ["P1.1"]}
+        ctx = _step_ctx()
+        done = _caught(M.apply_answer, ctx, _step_plan(phase), phase, pending,
+                       answer, "because")
+        check("ra7 a deferred-red answered %s is applied through apply_answer "
+              "- the %s verb is run: %r" % (answer, verb, (done, _scripts(calls),
+                                                          ctx.get("did"))),
+              done is None and ("audit-task.py", verb) in _scripts(calls)
+              and (answer != "block" or "blocked P1.2" in ctx["did"]))
+
+
+def _ra_member_block(check):
+    """`ra8`: a `block` given to a member's red gate decision is met before
+    `advance_member` moves the tree; a `retry` or `resume` given to it meets
+    the decision that move computes instead, and is said not applied."""
+    got = {}
+    for word in ("block", "retry", "resume"):
+        M, _w = _unit_driver("drive_phase_ra8_%s" % (word,))
+        task_u = _step_task()
+        phase = _step_phase([task_u], key="phase")
+        _step_rig(M, phase)
+        moved = []
+
+        def advance(ctx_, task_, tree, M=M, moved=moved):
+            moved.append(task_["id"])
+            return M.decision(ctx_, "tree-not-moved", task_, "the phase moved")
+        M.advance_member = advance
+        ctx = dict(_step_ctx(), did=[])
+        ctx[M.ANSWER_GIVEN] = {"word": word, "spent": False, "asked": {
+            "decision": "gate-red", "task": "P1.1", "start": M.start_key(task_u)}}
+        try:
+            M.gate_step(ctx, _step_plan(phase), phase, task_u, "/member/tree")
+            met = "stepped"
+        except M.AnswerMet:
+            met = "met"
+        got[word] = (met, moved, " ".join(ctx["did"]))
+    check("ra8 a block given to a member's red decision is met before the tree "
+          "is moved: %r" % (got["block"],),
+          got["block"][0] == "met" and got["block"][1] == [])
+    check("ra8b ...and a retry or a resume given to it is reported not applied "
+          "once the move computes another decision: %r" % (got,),
+          all(got[w][0] == "stepped" and got[w][1] == ["P1.1"]
+              and "--answer %s not applied" % (w,) in got[w][2]
+              for w in ("retry", "resume")))
 
 
 def _review_beside_units(check):

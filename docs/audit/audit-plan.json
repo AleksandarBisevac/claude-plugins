@@ -2789,7 +2789,8 @@
       "P214.4-f8y",
       "P214.8-f8y",
       "P214.11-f8y",
-      "P215.39-8u5"
+      "P215.39-8u5",
+      "P215.43-8u5"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -5578,7 +5579,8 @@
       "P202.1",
       "P202.4-4cu",
       "P202.5-4cu",
-      "P215.34"
+      "P215.34",
+      "P215.42-8u5"
     ],
     "plugins/audit/scripts/governance/_invariants.py": [
       "P22.5",
@@ -7842,7 +7844,8 @@
       "P208.6-z1w",
       "P208.7-z1w",
       "P212.2",
-      "P212.6"
+      "P212.6",
+      "P215.42-8u5"
     ],
     "plugins/audit/scripts/status/audit-status.py": [
       "P3.2",
@@ -11053,7 +11056,8 @@
       "P210.23-meb",
       "P210.19-meb",
       "P215.19",
-      "P215.26"
+      "P215.26",
+      "P215.41-8u5"
     ],
     ".claude/hooks/arm-release-bypass.py": [
       "P80.11",
@@ -11066,7 +11070,8 @@
       "P131.1",
       "P169.19-6l3",
       "P169.27-6l3",
-      "P169.28-6l3"
+      "P169.28-6l3",
+      "P215.41-8u5"
     ],
     "plugins/audit/tests/test_verify_invariants.py": [
       "P75.1",
@@ -12279,7 +12284,8 @@
       "P214.6-f8y",
       "P214.7-f8y",
       "P214.8-f8y",
-      "P214.11-f8y"
+      "P214.11-f8y",
+      "P215.43-8u5"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -13241,7 +13247,8 @@
       "P214.2-f8y",
       "P214.4-f8y",
       "P214.8-f8y",
-      "P214.11-f8y"
+      "P214.11-f8y",
+      "P215.43-8u5"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -14586,25 +14593,32 @@
       "P131.1"
     ],
     "tests/test__ado_connect.py": [
-      "P131.1"
+      "P131.1",
+      "P215.41-8u5"
     ],
     "tests/test__ado_conventions.py": [
-      "P131.1"
+      "P131.1",
+      "P215.41-8u5"
     ],
     "tests/test__ado_drift.py": [
-      "P131.1"
+      "P131.1",
+      "P215.41-8u5"
     ],
     "tests/test__ado_fetch.py": [
-      "P131.1"
+      "P131.1",
+      "P215.41-8u5"
     ],
     "tests/test__ado_fields.py": [
-      "P131.1"
+      "P131.1",
+      "P215.41-8u5"
     ],
     "tests/test__ado_parent.py": [
-      "P131.1"
+      "P131.1",
+      "P215.41-8u5"
     ],
     "tests/test__ado_tracked.py": [
-      "P131.1"
+      "P131.1",
+      "P215.41-8u5"
     ],
     "tests/test__affected_tests.py": [
       "P131.1",
@@ -14663,14 +14677,16 @@
       "P215.5",
       "P215.25",
       "P214.5-f8y",
-      "P214.6-f8y"
+      "P214.6-f8y",
+      "P215.41-8u5"
     ],
     "tests/test__areas.py": [
       "P131.1",
       "P138.2",
       "P169.7",
       "P197.37-m4f",
-      "P197.38-m4f"
+      "P197.38-m4f",
+      "P215.41-8u5"
     ],
     "tests/test__branch.py": [
       "P131.1",
@@ -14678,7 +14694,8 @@
       "P155.18-gfj",
       "P155.35-gfj",
       "P156.18-3st",
-      "P156.20-3st"
+      "P156.20-3st",
+      "P215.41-8u5"
     ],
     "tests/test__claude_home.py": [
       "P131.1",
@@ -14686,16 +14703,19 @@
       "P210.6-meb",
       "P210.9-meb",
       "P210.10-meb",
-      "P215.13"
+      "P215.13",
+      "P215.41-8u5"
     ],
     "tests/test__cli_fmt.py": [
-      "P131.1"
+      "P131.1",
+      "P215.41-8u5"
     ],
     "tests/test__commit_trail.py": [
       "P131.1",
       "P169.2",
       "P169.13-6l3",
-      "P211.5"
+      "P211.5",
+      "P215.41-8u5"
     ],
     "tests/test__config.py": [
       "P131.1",
@@ -14754,7 +14774,8 @@
       "P210.18-meb",
       "P215.14",
       "P213.2-zf2",
-      "P214.3-f8y"
+      "P214.3-f8y",
+      "P215.41-8u5"
     ],
     "tests/test__config_rules.py": [
       "P131.1",
@@ -14778,11 +14799,13 @@
       "P199.4",
       "P200.3",
       "P201.10-zs2",
-      "P211.7"
+      "P211.7",
+      "P215.41-8u5"
     ],
     "tests/test__demo_cast.py": [
       "P131.1",
-      "P131.2"
+      "P131.2",
+      "P215.41-8u5"
     ],
     "tests/test__deps.py": [
       "P131.1",
@@ -14859,22 +14882,26 @@
       "P210.20-meb",
       "P212.10-wn7",
       "P215.29",
-      "P215.35"
+      "P215.35",
+      "P215.41-8u5"
     ],
     "tests/test__doctor_ado.py": [
-      "P131.1"
+      "P131.1",
+      "P215.41-8u5"
     ],
     "tests/test__doctor_completions.py": [
       "P131.1",
       "P169.27-6l3",
-      "P209.1-9dw"
+      "P209.1-9dw",
+      "P215.41-8u5"
     ],
     "tests/test__doctor_hygiene.py": [
       "P131.1",
       "P148.15-xpz",
       "P161.6-toy",
       "P161.7-toy",
-      "P211.8"
+      "P211.8",
+      "P215.41-8u5"
     ],
     "tests/test__doctor_policy.py": [
       "P131.1",
@@ -14887,11 +14914,13 @@
       "P166.3-b8m",
       "P199.4",
       "P209.11-9dw",
-      "P209.2-9dw"
+      "P209.2-9dw",
+      "P215.41-8u5"
     ],
     "tests/test__doctor_report.py": [
       "P131.1",
-      "P199.11"
+      "P199.11",
+      "P215.41-8u5"
     ],
     "tests/test__doctor_setup.py": [
       "P131.1",
@@ -14899,7 +14928,8 @@
       "P86.1",
       "P155.1",
       "P169.32-6l3",
-      "P209.11-9dw"
+      "P209.11-9dw",
+      "P215.41-8u5"
     ],
     "tests/test__doctor_trail.py": [
       "P131.1",
@@ -14937,7 +14967,8 @@
       "P199.31-qq3",
       "P209.11-9dw",
       "P209.2-9dw",
-      "P215.13"
+      "P215.13",
+      "P215.41-8u5"
     ],
     "tests/test__evidence_io.py": [
       "P131.1",
@@ -15029,17 +15060,22 @@
       "P214.2-f8y",
       "P214.4-f8y",
       "P214.8-f8y",
-      "P214.11-f8y"
+      "P214.11-f8y",
+      "P215.41-8u5",
+      "P215.42-8u5",
+      "P215.43-8u5"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
       "P169.2",
       "P169.16-6l3",
       "P169.19-6l3",
-      "P169.34-6l3"
+      "P169.34-6l3",
+      "P215.41-8u5"
     ],
     "tests/test__excerpt.py": [
-      "P131.1"
+      "P131.1",
+      "P215.41-8u5"
     ],
     "tests/test__filed_returns.py": [
       "P131.1",
@@ -15066,10 +15102,12 @@
       "P205.1",
       "P205.3-ex3",
       "P205.4-ex3",
-      "P215.12"
+      "P215.12",
+      "P215.41-8u5"
     ],
     "tests/test__fmt.py": [
-      "P131.1"
+      "P131.1",
+      "P215.41-8u5"
     ],
     "tests/test__gate_derive.py": [
       "P131.1",
@@ -15080,10 +15118,12 @@
       "P149.4-hwg",
       "P155.15",
       "P212.1",
-      "P215.7"
+      "P215.7",
+      "P215.41-8u5"
     ],
     "tests/test__gate_feed.py": [
-      "P131.1"
+      "P131.1",
+      "P215.41-8u5"
     ],
     "tests/test__help.py": [
       "P131.1",
@@ -15095,14 +15135,17 @@
       "P197.35-m4f",
       "P199.3",
       "P200.3",
-      "P209.4-9dw"
+      "P209.4-9dw",
+      "P215.41-8u5"
     ],
     "tests/test__id_refs.py": [
-      "P131.1"
+      "P131.1",
+      "P215.41-8u5"
     ],
     "tests/test__id_shape.py": [
       "P131.1",
-      "P152.6"
+      "P152.6",
+      "P215.41-8u5"
     ],
     "tests/test__invariants.py": [
       "P131.1",
@@ -15798,7 +15841,8 @@
       "P208.7-z1w",
       "P212.2",
       "P212.6",
-      "P215.15"
+      "P215.15",
+      "P215.42-8u5"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -16396,7 +16440,8 @@
       "P214.4-f8y",
       "P214.8-f8y",
       "P214.10-f8y",
-      "P214.11-f8y"
+      "P214.11-f8y",
+      "P215.43-8u5"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -17023,15 +17068,18 @@
     "tests/test__clause_coverage.py": [
       "P131.7",
       "P212.2",
-      "P215.16"
+      "P215.16",
+      "P215.41-8u5"
     ],
     "tests/test__config_rules_lints.py": [
       "P131.2",
-      "P200.3"
+      "P200.3",
+      "P215.41-8u5"
     ],
     "tests/test__help_lints.py": [
       "P131.2",
-      "P180.1"
+      "P180.1",
+      "P215.41-8u5"
     ],
     "tests/test__output_lints.py": [
       "P131.2",
@@ -17092,7 +17140,8 @@
       "P155.10",
       "P157.9-mwz",
       "P157.12-mwz",
-      "P210.2"
+      "P210.2",
+      "P215.41-8u5"
     ],
     ".claude/audit.config.json": [
       "P132.4"
@@ -17565,7 +17614,8 @@
       "P207.8-wcw",
       "P207.9-wcw",
       "P212.3",
-      "P214.1"
+      "P214.1",
+      "P215.41-8u5"
     ],
     "changelog.d/P177.1.changed.md": [
       "P177.1",
@@ -21445,7 +21495,7 @@
     {
       "id": "BUG-149-8u5",
       "title": "A tdd task whose code under test and cases share one file can never prove red-first, and its mode cannot be changed after the first attempt",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "med",
       "reportedAt": "2026-12-14T04:56:12Z",
       "reportedBy": null,
@@ -21455,7 +21505,7 @@
       "actual": null,
       "files": [],
       "taskId": "P215.37-8u5",
-      "fixedIn": null,
+      "fixedIn": "e9140dad4764",
       "notes": null
     },
     {
@@ -21535,6 +21585,22 @@
       "actual": null,
       "files": [],
       "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-154-8u5",
+      "title": "A widening red whose tail names the failing suite still scopes the fix task over every suite the bare run held",
+      "status": "in_progress",
+      "severity": "med",
+      "reportedAt": "2026-12-14T17:58:37Z",
+      "reportedBy": null,
+      "description": "P215 deferred-red after P215.34: the bare widening run was red and its tail says 'FAIL tests/test_audit_lookup.py: exited 1', yet the red's failing map held only the widening owner label, so fix added P215.41 scoped over every suite the bare run held (dozens of tests/ files plus .claude/hooks), whose start then refused on readers. The fix that names real suites instead of the label falls back to the whole held list when no suite was re-run alone; the bare run's own 'FAIL <suite>' lines already name the culprit. Expected: when no suite failed alone, the finding's file is the suites the bare run's tail names as failed, and the whole held list only when the tail names none.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": "P215.43-8u5",
       "fixedIn": null,
       "notes": null
     }

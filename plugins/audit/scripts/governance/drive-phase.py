@@ -4380,6 +4380,13 @@ def reviewer_session_step(ctx, manifest, task):
     kept = refused_returns(ctx, task)
     if what[0]["session"] in [k.get("session") for k in kept]:
         return None, refused_return_decision(ctx, task, kept)
+    # THE MACHINE PATH IS ASKED FIRST, as `submit` asks it: a return holding
+    # one that also has a shape problem would otherwise put the path into the
+    # refused decision's words, which are recorded and printed.
+    machine = machine_path_refusal(ctx["project"], body)
+    if machine:
+        return None, _stopped(ctx, "the reviewer return for %s: %s" % (
+            task["id"], machine))
     target, phase = submit_target(manifest, task["id"])
     problems = submitted_shape("reviewer", body, [],
                                _fr.described(target, phase, manifest))
@@ -8818,10 +8825,26 @@ def writer_settle(ctx, manifest, phase, task, tree=None):
                           "resume round %d" % (last["round"],), tree)
         if stop is not None:
             return stop
+    else:
+        drain_done_beside(ctx, task, last["seq"])
     held = writer_state(ctx, task)
     held["settled"] = last["seq"]
     keep_writer(ctx, task, "writer", held)
     return None
+
+
+def drain_done_beside(ctx, task, seq):
+    """A proof child that finished and filed the return itself
+    (`review_after_proof`) leaves its mark done with the return already filed,
+    so the proof step is never reached and its did-lines would be lost with the
+    mark: a done mark of dispatch `seq` is read here - its lines into this
+    step's output, the mark dropped. A mark of another dispatch, or one not
+    done, is left to `proof_step`."""
+    mark = read_beside(ctx, task)
+    if isinstance(mark, dict) and mark.get("seq") == seq \
+            and mark.get("done") is True:
+        ctx["did"].extend(str(d) for d in mark.get("did") or [])
+        keep_beside(ctx, task, None)
 
 
 # --- the red-first proof beside the task gate --------------------------------------
@@ -9595,8 +9618,11 @@ def fix_leg_beside(ctx, task_id, token):
     queue_proof_stage(ctx, task)
     kept = dict((k, (payload or {}).get(k)) for k in
                 ("implementationDigest", "testCodeDigest", "run"))
+    # The suite's printed labels are the child's own `ctx["printed"]`, which
+    # the step that reads this mark never sees (`fix_made_beside`).
     keep_beside(ctx, task, dict(mark, done=True, ended=_utc_stamp(),
-                                block=block, payload=kept, refused=refused),
+                                block=block, payload=kept, refused=refused,
+                                printed=ctx.get("printed")),
                 FIX_BESIDE_FIELD)
     return E_OK, ("%s %s: red-first fix leg of %s taken beside the gate - %s"
                   % (PREFIX, ctx["phase"], task_id,
@@ -9642,6 +9668,10 @@ def fix_made_beside(ctx, task, tree=None):
                           "not read - %s moved since; made here"
                           % (task["id"], ", ".join(moved)))
         return None
+    # What `red_reading` leaves on the context for `hold_proof` after the
+    # in-step ask: the labels the suite printed, from the child's run.
+    printed = mark.get("printed")
+    ctx["printed"] = printed if isinstance(printed, list) else None
     ctx["did"].append("%s: red-first fix leg read from its run beside the gate"
                       % (task["id"],))
     return block, payload, None
@@ -9778,7 +9808,9 @@ def stop_gate_for_review(ctx, task, reviewer):
     """Whether the gate launched beside `task`'s reviewer was stopped for that
     review: the filed review sends the task back (`review_sends_back`) and the
     run the launch started ended with no verdict - a `cancelled` row, or none
-    at all when it was stopped before its first step. The launch is then spent,
+    at all when it was stopped before its first step and its end is known
+    (`gate_run_ended`); a run with no row that may still be going is left.
+    The launch is then spent,
     so no row of that run is ever read back as the task's, and a
     `GATE_STOPPED` journal row names the run (when it recorded one) and the
     reason, holding no verdict.
@@ -9798,6 +9830,10 @@ def stop_gate_for_review(ctx, task, reviewer):
         return False
     if found is not None and found[1] != GATE_CANCELLED:
         return False
+    # A launch with no row is a run that has not written one YET as readily as
+    # one stopped before its first step: spent only when its end is known.
+    if found is None and not gate_run_ended(launched):
+        return False
     spend_launch(ctx, task)
     reason = ("the review launched beside it sends %s back, and the fix round "
               "replaces the tree it was measuring" % (task["id"],))
@@ -9813,6 +9849,41 @@ def stop_gate_for_review(ctx, task, reviewer):
     ctx["did"].append("gate %s stopped, no verdict (%s): %s"
                       % (task["id"], run, reason))
     return True
+
+
+# The launch mark's keys `auto` writes about the gate's own run, so a launch
+# no row answers for can be told ended from running (`gate_run_ended`): the
+# child's pid once started, and that the run's group was reaped or torn down
+# when `auto_run` returned.
+GATE_RUN_PID = "runPid"
+GATE_RUN_ENDED = "runEnded"
+
+
+def gate_run_ended(launched):
+    """Whether the run `launched` started is known to have ended: `auto`
+    marked it ended (`GATE_RUN_ENDED`), or the pid it recorded
+    (`GATE_RUN_PID`) is dead. A mark with neither says nothing - a run that is
+    still going and has written no row looks the same - so it is not."""
+    if launched.get(GATE_RUN_ENDED) is True:
+        return True
+    pid = launched.get(GATE_RUN_PID)
+    return isinstance(pid, int) and _locks.pid_alive(pid) is False
+
+
+def note_gate_run(ctx, said, command, **fields):
+    """Add `fields` to the launch mark of the gate `command` carries the token
+    of, when `command` is a gate run of the step `said` (a task's) and the mark
+    still names that token. Nothing otherwise: a launch that moved on is not
+    this run's to write."""
+    words = shlex.split(command)
+    if not any(w.endswith("run-test-gate.py") for w in words) \
+            or LAUNCH_FLAG not in words[:-1]:
+        return
+    token = words[words.index(LAUNCH_FLAG) + 1]
+    task = _mio.tasks_by_id(load_phase(ctx)[0]).get(said["subject"])
+    launched = read_launch(ctx, task) if task is not None else None
+    if isinstance(launched, dict) and launched.get("launch") == token:
+        write_launch(ctx, task, dict(launched, **fields))
 
 
 def review_beside(ctx, task_id, token):
@@ -12540,19 +12611,22 @@ def close_task(ctx, phase, task, intent_basis=None):
         "items": review_items(reviewer),
         "sentBack": lambda: task_mark(ctx, task, REVIEW_SENT_BACK),
         "unsuppliable": unsuppliable_intent(reviewer)})
-    if asked == "unsent":
-        return _stopped(ctx, "%s closed with the reviewer's %s, which go back to "
-                        "its writer before the commit and were never sent; the "
-                        "close stands, so settle them at sign-off" % (
-                            task["id"], items))
-    if asked == "review-answer":
+    if asked in ("unsent", "review-answer"):
         manifest, _phase = load_phase(ctx)
         closed = _mio.tasks_by_id(manifest).get(task["id"]) or task
         # Decided from the items this close read; the note is what the next
-        # call computes the same decision from (`review_answer_owed`).
-        stop = note_mark(ctx, closed, REVIEW_ASKED)
-        if stop is not None:
-            return stop
+        # call computes the same decision from (`review_answer_owed`). An
+        # answer no send-back covered (`unsent`) is asked the same way: the
+        # close stands and nothing after it reads the review again, so
+        # without the note the items would be asked of nobody.
+        if note_mark(ctx, closed, REVIEW_ASKED) is not None:
+            # The close above already stands, and `next` does not come back to
+            # a closed task: the refusal's own "next asks again" would be
+            # false here, so the stop says what is owed and to whom.
+            return _stopped(ctx, "%s closed, but the note that asks the "
+                            "reviewer's %s was refused, and no next call asks "
+                            "them again - the answer must be given by hand, "
+                            "at sign-off" % (task["id"], items))
         return decision(ctx, "review-answer", closed, items)
     return None
 
@@ -19396,9 +19470,12 @@ def findings_dispatch(ctx, task, writer, brief, lines, head, last, tree=None,
     warm (`warm_session`, by tree key, so a wave member's goes to its own
     tree), prompted with the findings alone; otherwise - a cold session, or
     `fresh` naming why none is tried - a fresh session is given the task's
-    brief, then the findings. `mark` `(kind, value)` is noted before the
-    hand-out, its value carrying the session resumed and the did-line, so a
-    dispatch is never made that a later step cannot tell was made."""
+    brief, then the findings. `mark` `(kind, value)` is noted once the
+    hand-out is on disk (`open_dispatch` returned), its value carrying the
+    session resumed and the did-line: a hand-out that failed leaves no mark
+    to read as a send-back made, and one whose note was then refused is
+    still on disk, so the next step waits on it (`writer_wait`) rather than
+    handing the same findings out twice."""
     if fresh:
         session, why = None, fresh
     else:
@@ -19417,13 +19494,13 @@ def findings_dispatch(ctx, task, writer, brief, lines, head, last, tree=None,
                  "%s\n\n%s\n\n%s\n" % (text.rstrip("\n"), head, "\n".join(lines)))
     said = "%s go to %s (%s)" % (what, "a resume of session %s" % (
         session,) if session else "a fresh writer session", why)
+    _record, argv = open_dispatch(ctx, task, 0, lambda record: writer_argv(
+        ctx, task, writer, prompt, record, tree, resume=session), tree, kind=kind)
     if mark is not None:
         stop = note_mark(ctx, task, mark[0], dict(mark[1], resumed=session,
                                                   said=said))
         if stop is not None:
             return stop
-    _record, argv = open_dispatch(ctx, task, 0, lambda record: writer_argv(
-        ctx, task, writer, prompt, record, tree, resume=session), tree, kind=kind)
     ctx["did"].append(_clip(said, 120))
     return writer_said(ctx, task["id"], writer, project_relative(ctx, prompt),
                        argv, resume=session, step=step)
@@ -22958,7 +23035,7 @@ def auto_log_path(ctx):
     return explain_path(ctx)[:-len(EXPLAIN_SUFFIX)] + AUTO_LOG_SUFFIX
 
 
-def auto_run(ctx, commands, interrupted, halts=()):
+def auto_run(ctx, commands, interrupted, halts=(), started=None):
     """`(results, confirmed)`: `(command, exit code or None, problem or None)`
     for each of `commands`, started together - a wave's members are - each a
     child in its own process group. On a stop signal every group still live is
@@ -22966,7 +23043,8 @@ def auto_run(ctx, commands, interrupted, halts=()):
     is every group still live once one of `halts` exits non-zero: a red-first
     proof launched beside the gate that did not hold (`launch_beside`) stops
     the gate's run, which then ends with no verdict (`cancelled`, or no row
-    when it was stopped before its first step)."""
+    when it was stopped before its first step). `started(command, pid)` is
+    called as each child starts."""
     path = auto_log_path(ctx)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     env = dict(os.environ, CLAUDE_PROJECT_DIR=ctx["project"])
@@ -22974,12 +23052,16 @@ def auto_run(ctx, commands, interrupted, halts=()):
     with open(path, "ab") as log:
         for command in commands:
             try:
-                children.append((command, subprocess.Popen(
+                proc = subprocess.Popen(
                     auto_argv(command), cwd=ctx["project"], env=env,
                     stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                    **_proc_group.group_kwargs()), None))
+                    **_proc_group.group_kwargs())
             except (OSError, ValueError) as exc:
                 children.append((command, None, "could not start: %s" % (exc,)))
+                continue
+            children.append((command, proc, None))
+            if started is not None:
+                started(command, proc.pid)
         try:
             while any(p is not None and p.poll() is None for _c, p, _w in children):
                 if interrupted or halted(children, halts):
@@ -23133,8 +23215,16 @@ def auto_steps(args, out, interrupted):
                 "%s %s came back with the same command after %d runs of it; %s"
                 % (said["step"], said["subject"], AUTO_REPEAT_BOUND, again)), warned)
         seen[key] = seen.get(key, 0) + 1
+        beside = bool(said.get("halts"))
+        # Only a step with a run beside the gate's can end that run early, so
+        # only there is its pid and its end worth a note on the launch.
+        noting = {"started": lambda command, pid: note_gate_run(
+            ctx, said, command, **{GATE_RUN_PID: pid})} if beside else {}
         results, confirmed = auto_run(ctx, said["runs"], interrupted,
-                                      said.get("halts") or ())
+                                      said.get("halts") or (), **noting)
+        if beside and confirmed:
+            for command in said["runs"]:
+                note_gate_run(ctx, said, command, **{GATE_RUN_ENDED: True})
         ran.update(said["runs"])
         auto_report(ctx, said, results)
         if interrupted:
