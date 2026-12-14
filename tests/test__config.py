@@ -5115,6 +5115,9 @@ _FILES_ALONE_EXEMPT = (
      _REVIEW_DIFF + "each owed task's own diff in the phase brief"),
     ("audit-task.py", "_unanswered_readers", False, _IMPACT),
     ("audit-task.py", "_answered_readers", False, _IMPACT),
+    ("audit-task.py", "_sibling_unanswered", False,
+     _IMPACT + ", asked of every other pending task of the refused task's "
+     "phase so one refusal names them all"),
     ("audit-task.py", "_locked_start", False, _IMPACT),
     ("audit-task.py", "_locked_add", False,
      _IMPACT + ", asked after the add's write so its warning names the "
