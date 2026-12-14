@@ -511,7 +511,7 @@ def stage_targets(manifest, phase, task, manifest_path, project, git_root,
             "changed": changed}
 
 
-def with_index(git_root, targets, carry):
+def with_index(git_root, targets, carry, kept=None):
     """`(targets, blobs)` - `targets` with the index added to `paths` and
     `kinds` when the shard moves something the phase owns of the index, else
     unchanged, and `blobs` (`{rel: build}`) the builders `stage_and_commit`
@@ -521,7 +521,11 @@ def with_index(git_root, targets, carry):
 
     THE INDEX BLOB IS THE PARENT'S INDEX WITH THE PHASE'S OWNED PART DERIVED
     FROM ITS SHARD (`_scoped_commit.blob_builder`), never the working file: an
-    index edit the shard does not derive stays where it is."""
+    index edit the shard does not derive stays where it is.
+
+    `kept`, a list the caller owns, is filled by the builder with the ids of
+    the bug rows it kept from the parent (`newer_bugs_kept`), so the answer can
+    stop saying the commit carries them."""
     if not carry or carry.get("doc") is None:
         return targets, _scoped_commit.paired_blobs(carry, targets["kinds"])
     rel = carry["rel"]
@@ -530,7 +534,7 @@ def with_index(git_root, targets, carry):
     out["kinds"] = dict(targets["kinds"])
     out["kinds"][rel] = _scoped_commit.IN_INDEX
     return out, _scoped_commit.paired_blobs(
-        carry, out["kinds"], newer_bugs_kept(git_root, carry))
+        carry, out["kinds"], newer_bugs_kept(git_root, carry, kept))
 
 
 def decided_carry(phase, manifest_path, git_root):
@@ -552,14 +556,29 @@ def _bugs_by_id(index):
                 if isinstance(b, dict))
 
 
-def newer_bugs_kept(git_root, carry):
+def without_kept(needs, kept):
+    """`needs` with the bug links of the ids in `kept` removed: a row the
+    commit left as the parent had it is not one the commit carries, whatever
+    the working index said when it was decided."""
+    if not kept or not (needs or {}).get("bugLinks"):
+        return needs
+    gone = set(kept)
+    return dict(needs, bugLinks=[link for link in needs["bugLinks"]
+                                 if link[0] not in gone])
+
+
+def newer_bugs_kept(git_root, carry, report=None):
     """`_scoped_commit.blob_builder` over the parent's index, with the parent's
     row kept for a bug this phase's shard does not link that another commit
     moved since `carry["decidedAt"]`.
 
     A task commit takes no index lock, and the working index was read when the
     commit was decided, so over such a row it is the older side: taking it would
-    reopen a bug the other commit closed."""
+    reopen a bug the other commit closed.
+
+    `report`, when a list, is REPLACED on every call with the sorted ids of the
+    rows kept from the parent - empty when none - so it always names the bytes
+    of the last build, which is the ones committed."""
     build = _scoped_commit.blob_builder(git_root, carry)
 
     def kept(head):
@@ -576,6 +595,8 @@ def newer_bugs_kept(git_root, carry):
         newer = set(bid for bid, row in _bugs_by_id(doc).items()
                     if bid not in linked and row != landed.get(bid)
                     and landed.get(bid) != known.get(bid))
+        if report is not None:
+            report[:] = sorted(newer)
         if not newer:
             return data, why
         rows = [landed.get(b.get("id"))
@@ -1497,7 +1518,8 @@ def _commit_work(manifest, phase, task, manifest_path, project, git_root,
     # The part of the index the phase owns, when its shard moved it: built by
     # `stage_and_commit` from the parent it commits onto, not from this read;
     # and the shard at the bytes that part was derived from.
-    carrying, blobs = with_index(git_root, targets, carry)
+    kept_bugs = []
+    carrying, blobs = with_index(git_root, targets, carry, kept_bugs)
 
     def rows(nonce):
         """The rows naming this commit, written before it: the anchor, and the
@@ -1566,7 +1588,7 @@ def _commit_work(manifest, phase, task, manifest_path, project, git_root,
     answer["claims"] = claim_line
     if review_line:
         answer["review"] = review_line
-    answer.update(needs_fields(needs))
+    answer.update(needs_fields(without_kept(needs, kept_bugs)))
     return E_OK, answer
 
 

@@ -4263,14 +4263,68 @@ def _taskless_bug_commit_cases(check, repos):
               code == 0 and bool(closed) and made not in (before, closed[0])
               and kept.get("status") == "fixed")
 
+    # --- the row the commit left as the parent had it is not one it carries ----
+    # The working index closed the bug as `fixed`, so the decision carries its
+    # row; another commit then moved it to `wontfix`, so the commit keeps that
+    # one. Both outputs - the lines and `--json` - must stop naming the row.
+    fx = repos.make()
+    _acode, bid = _filed_bug(fx)
+    _audit_task(fx, "bug-close", bid, "--status", "fixed", "--reason", "by hand")
+    _dirty_work(fx)
+    _gate(fx)
+    before = _head(fx)
+    real = _scoped_commit.commit_with_rows
+    closed = []
+    _scoped_commit.commit_with_rows = _racing_close(
+        fx, bid, "commit_with_rows", real, closed, status="wontfix")
+    try:
+        code, text = _run(fx)
+    finally:
+        _scoped_commit.commit_with_rows = real
+    made = _head(fx)
+    kept = _bug_at(fx, made, bid)
 
-def _racing_close(fx, bid, name, real, closed):
-    """`real` (`_scoped_commit.<name>`) with another session's commit closing
-    `bid` landing once: before `commit_with_rows` runs, or just after
+    fx2 = repos.make()
+    _acode, bid2 = _filed_bug(fx2)
+    _audit_task(fx2, "bug-close", bid2, "--status", "fixed",
+                "--reason", "by hand")
+    _dirty_work(fx2)
+    _gate(fx2)
+    closed2 = []
+    _scoped_commit.commit_with_rows = _racing_close(
+        fx2, bid2, "commit_with_rows", real, closed2, status="wontfix")
+    try:
+        jcode, jtext = _run(fx2, TASK, "--json")
+    finally:
+        _scoped_commit.commit_with_rows = real
+    links = json.loads(jtext).get("bugLinks")
+    # The same fixture with no race is the allow case: the row IS carried and
+    # named, so a fix that dropped every bug link would not pass here.
+    fx3 = repos.make()
+    _acode, bid3 = _filed_bug(fx3)
+    _audit_task(fx3, "bug-close", bid3, "--status", "fixed",
+                "--reason", "by hand")
+    _dirty_work(fx3)
+    _gate(fx3)
+    ccode, ctext = _run(fx3)
+    check("tbc5 RED-FIRST: a bug row another commit moved after the decision is "
+          "kept from the parent, and neither the lines nor `--json` name it as "
+          "carried: %r" % ((code, jcode, kept.get("status"), links,
+                            text[-300:]),),
+          code == 0 and jcode == 0 and bool(closed) and made != before
+          and kept.get("status") == "wontfix"
+          and ("row of %s, a bug no task holds" % (bid,)) not in text
+          and links == [] and ccode == 0
+          and ("row of %s, a bug no task holds" % (bid3,)) in ctext)
+
+
+def _racing_close(fx, bid, name, real, closed, status="fixed"):
+    """`real` (`_scoped_commit.<name>`) with another session's commit moving
+    `bid` to `status` landing once: before `commit_with_rows` runs, or just after
     `_document` has read the working index. The commit's SHA goes to `closed`."""
     def close():
         closed.append(_commit_head_index(
-            fx, lambda ix: [b.update(status="fixed") for b in ix["bugs"]
+            fx, lambda ix: [b.update(status=status) for b in ix["bugs"]
                             if b.get("id") == bid],
             "chore(audit-index): another session closes the bug"))
 

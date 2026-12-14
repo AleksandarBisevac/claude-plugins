@@ -5554,7 +5554,10 @@ run, while an unrelated index edit — another phase's row, a title — stays in
 the rest of the shared index is what two parallel phases would meet on. The decision is taken
 early (`_scoped_commit.index_to_carry`); the bytes are built by `stage_and_commit` against the
 parent the commit is actually made on (`blob_builder`), so another session's index commit landing
-in between is kept rather than undone. A row the working index lacks as well is refused, naming
+in between is kept rather than undone - and a bug row it kept from the parent
+(`newer_bugs_kept`, which reports the ids it kept) is dropped from `bugLinks` before the lines
+(`index_lines`) and the `--json` fields read it, so the answer never says the commit carries a
+row it left as the parent had it (`without_kept`). A row the working index lacks as well is refused, naming
 `audit-task.py reindex`, because the working plan itself does not validate there.
 `_invariants.commit_scope()` grades with the same function from git afterwards: the committed
 index must equal its parent's with the owned part derived from the committed shard, and the
