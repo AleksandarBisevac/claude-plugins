@@ -139,6 +139,17 @@ def _cases(check):
           and "writer" not in _pg_fields[0]["label"].lower()
           and "recorded gate" in _pg_help and "writer" in _pg_help
           and "does not hold" in _pg_help)
+    _ws_help = M.FIELD_HELP.get("executor.worktreeSetup", "")
+    _ws_fields = [f for g in M.SETTINGS_GROUPS for f in g["fields"]
+                  if f["path"] == "executor.worktreeSetup"]
+    check("wsp1 the help and the label for executor.worktreeSetup say the setup "
+          "runs in the phase checkout as well as in a task worktree, wave or "
+          "not: %r / %r"
+          % (_ws_fields[0]["label"] if _ws_fields else None, _ws_help),
+          len(_ws_fields) == 1
+          and "task worktree" in _ws_help and "phase checkout" in _ws_help
+          and "whatever the wave width" in _ws_help
+          and "phase" in _ws_fields[0]["label"].lower())
     check("no path is bound twice (a duplicate would render two controls writing "
           "the same key)", len(M._settings_paths()) == len(_bound))
     # Named by what they DO, with the key beside them. Every heading used to BE a

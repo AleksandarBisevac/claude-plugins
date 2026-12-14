@@ -333,8 +333,10 @@ FIELD_HELP = {
         "Unset or 1 runs one task at a time in the phase tree, as before; 0 or "
         "any other word stops the drive by name.",
     "executor.worktreeSetup":
-        "A command run inside each new task worktree before its executor starts - "
-        "typically the dependency install. Unset runs none. A setup that fails is "
+        "A command run inside each new task worktree before its executor starts, "
+        "and in the phase checkout too - when it is made and before every gate the "
+        "drive launches there, whatever the wave width - typically the dependency "
+        "install. Unset runs none. A setup that fails is "
         "reported as could-not-run, never as a red gate, and spends no attempt. It "
         "must not rewrite files git tracks: a rewrite surfaces as an "
         "undeclared-change decision on a task that changed nothing there.",
@@ -725,7 +727,7 @@ SETTINGS_GROUPS = (
              "kind": "number", "min": 0},
             {"path": "executor.waveWidth", "label": "Tasks run at once",
              "kind": "intOrAuto", "placeholder": "1, or auto"},
-            {"path": "executor.worktreeSetup", "label": "Setup run in each task tree",
+            {"path": "executor.worktreeSetup", "label": "Setup run in each task and phase tree",
              "kind": "text", "placeholder": "none"},
             {"path": "executor.worktreeRoot", "label": "Where task trees are made",
              "kind": "text", "placeholder": "beside the git root"},

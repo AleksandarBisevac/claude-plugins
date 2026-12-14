@@ -658,7 +658,9 @@ is still true of a nested key.
   An absent `waveWidth` means 1 — one task at a time in the phase tree, the drive every
   config ran before the key existed, with no worktree made and no new journal row
   written — and an absent `worktreeSetup` or `worktreeRoot` is read only once a wave
-  runs. `/audit:init` writes `"waveWidth": "auto"` into a config it *creates*, and never
+  runs. A *declared* `worktreeSetup` is no longer wave-only: it also runs on the phase
+  checkout, when `manage-worktrees.py add` makes it and before every gate the drive
+  launches there, at `waveWidth` 1 as well. `/audit:init` writes `"waveWidth": "auto"` into a config it *creates*, and never
   into one that already exists, so waves are new behaviour only for a project set up
   from this release on.
 
