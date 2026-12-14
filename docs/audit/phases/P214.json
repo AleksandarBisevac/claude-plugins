@@ -6064,19 +6064,19 @@
   "startedAt": "2026-12-14T04:38:43Z",
   "drive": {
     "stop": {
-      "at": "2026-12-14T11:35:03Z",
-      "decision": "triage",
+      "at": "2026-12-14T12:22:32Z",
+      "decision": "not-fast-forward",
       "subject": "P214",
-      "basis": "no phase review is due; no finding open",
+      "basis": "exit 3",
       "options": [
-        "sign-off",
-        "fix",
-        "carry",
-        "leave",
-        "accept",
-        "decline",
-        "re-review"
-      ]
+        "no-ff",
+        "leave"
+      ],
+      "parked": {
+        "decision": "not-fast-forward",
+        "task": null,
+        "start": null
+      }
     },
     "answer": {
       "word": "sign-off",
