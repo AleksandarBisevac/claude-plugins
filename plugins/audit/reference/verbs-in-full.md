@@ -864,7 +864,8 @@ current start is not filed, and beside a typed `--descriptive`, `--technical` or
 `--verified-by`: one close takes its account from one place. A close with a commit holds the
 writer's claim record to its verdict as `commit-task-work.py` does, refusing a record bound to
 another tree, and prints a `claims:` line saying what it found otherwise — the record bound,
-not compared because no run binds, or no record for the start.
+not compared because no run binds, the record carrying no claims with its reason, or no record
+for the start.
 
 **Call it at the END of step 4c, after `git rev-parse HEAD`** — the SHA does not exist
 until the commit does. The manifest write then rides along with the next task's commit
@@ -1079,7 +1080,7 @@ staging nothing, a record whose digest is not the one the bound gate run graded 
 task's files grew since and the record's own files still hash to it), or that names none
 against a run that records one; every commit says on a `claims:` line what that paragraph
 stood on — the record bound, re-bound by the drive (naming the act), not compared, a return
-file's claims filed before the record existed, or no record for the start. **What it cannot hold:** the task id and the role are the caller's
+file's claims filed before the record existed, the record carrying no claims with its reason, or no record for the start. **What it cannot hold:** the task id and the role are the caller's
 word — a filing under the wrong role, or for a task nobody has filed for yet, is not refused.
 
 **A phase review is recorded too:** `finding <phaseId> --role reviewer --head <sha>`

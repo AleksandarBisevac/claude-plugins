@@ -1215,10 +1215,11 @@ A promise nothing checks is a sentence. These run on every push:
   --parse` on real commits - folded, repeated, empty and unknown-word trailers included -
   and `tests/test_commit_task_work.py` pins that the verb's own commit carries those
   names and reads back from a clone with no evidence directory.
-- `tools/check-git-pipeline.py` (the `g25` check) collects the journal rows committed
-  by the verbs a drive uses - state commit, task tree add, record refresh, move,
-  integration and removal, `close-phase.py` - on a real repository, and fails if any is
-  missing from the development branch's tip or from the moved task tree. It does not run
+- `tools/check-git-pipeline.py` (the `g25` check) runs the verbs a drive uses - state
+  commit, task tree add, record refresh, move, integration and removal, `close-phase.py` -
+  on a real repository, collects every journal row committed after each stage, and fails
+  when one is missing from the development branch's tip or when the moved task tree lacks
+  a row of the head it moved to. It does not run
   `drive-phase.py` itself, a task's own commit, `archive` or `merge` (whose own cases are
   in `tests/test_audit_journal.py`), so for those the promise is not held by this check.
 - The config key sets are owned in one place, and the control panel's Settings

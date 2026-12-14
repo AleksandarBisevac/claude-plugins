@@ -5229,7 +5229,9 @@ that the run missed them (`dsn4`). A deferral a plan no longer backs - its
 spelling removed after a task deferred under it - refuses the phase gate's run,
 and sign-off asks for the reason to name it rather than for a run (`dsn3`). On the drive's path the red-first
 proof is made with the gate entry naming the `tests.add` suite (`drive-phase.py`'s
-`writer_test_text`), so the proof's file runs at the task gate as well.
+`writer_test_text`), so the proof's file runs at the task gate as well; for an entry
+derived from a declared step the proof binds the gate's run only when the recorded run ran that
+step (`gate_binding`), and otherwise the helper makes the fix leg.
 `deferred()` says what was left once per arm - the count, the first
 `DEFERRED_SHOWN` paths and the first suite's basis - and the record keeps every
 path, which the drive's green did-line points at with the count
@@ -5528,8 +5530,9 @@ review of a round the writer replaced since is set aside, so the commit binds no
 so naming both rounds (`wcc4`).
 Every commit says what the paragraph stood on - the record bound, the record re-bound by the
 drive and by which act (`wcc5`), not compared because the verdict binds no run, a return file's
-claims filed before the record existed and so not compared (`LEGACY_CLAIMS_LINE`, `wcc6`), or no
-record for the start - as a `claims:` line, and on the one-line form ahead of the verdict, where
+claims filed before the record existed and so not compared (`LEGACY_CLAIMS_LINE`, `wcc6`), the
+record carrying no claims with its reason (`UNCLAIMED_WORDS`), or no record for the start - as
+a `claims:` line, and on the one-line form ahead of the verdict, where
 the clip cannot take it (`claims_word`, `sl1`).
 
 **What a task commit stages.** Exactly these, each named in the output (`stage_targets`):
@@ -6981,7 +6984,9 @@ base can still be measured (`base_still_open`, `open_mark`: a base settled as un
 start past `UNMEASURED_BOUND`, carries none, and a green gate takes it off); and `apply_answer`, the
 one place an answer is applied, refuses before anything is written every answer that spends while
 that mark leaves the base unmeasured (`base_open_of`, `base_refusal`, exit 2, naming the answers
-open now), whatever decision is staged there. An unknown red with no mark to say what its base
+open now), whatever decision is staged there. Every answer is met where the
+drive computes its decision again, except a `block` given to a red gate's decision, which is met
+at the top of `gate_step` (`block_given_here`), before anything there measures the gate again. An unknown red with no mark to say what its base
 stands on fails closed. What is open is one predicate, `answers_open`, which the printed decision
 (`BASE_HELD_LINE` naming what it holds back), the base's refusal and the refusal of a resume with no
 recorded session all read; `auto` answers no decision, so it never meets it. The sites that decide
@@ -7438,6 +7443,7 @@ grades rather than refusing them as claims about bytes that no longer exist (`ar
 record whose digest already holds over the recut tree is left as it is. The re-binding made, the
 note is spent (`false`); a run that dies between the recut and the re-binding, its drive state
 lost, still re-binds at the next step (`ar3l`).
+
 **A widen or an integration re-files the writer's claim, because the drive moved the digest.** A
 widen - the drive's answer, or a scope change the drive applies on a `close` - declares files
 beside the ones the writer's claim was filed over, and an integration that merged a sibling's
