@@ -93,6 +93,7 @@ _output.install_path()
 import _evidence_io  # noqa: E402  (the ledger, the subject rule, the recorder's own paths)
 import _journal_io  # noqa: E402  (the ledger's config and its line parser)
 import _manifest_io as _mio  # noqa: E402  (which gate measures a task or a phase)
+import _manifest_vocab  # noqa: E402  (review-only entries: a read, never a step the phase gate runs)
 import _tree_stamp  # noqa: E402  (the declared-work digest a gate row records)
 
 # The one status a verdict binds as.
@@ -284,7 +285,22 @@ def unreadable_lines(project, ids, config=None, texts=None):
     return blocking, excused
 
 
-def gate_mismatch(measured, entries, source, build=None):
+def phase_gate_lost(left, phase_gate, build=None):
+    """The names in `left` the phase gate `phase_gate` (its declared entries)
+    does not hold, once each, in order. The rule is the run's own
+    (`_config_rules.phase_gate_only_split`): an entry of that name, or one
+    resolving through `build` to the same command, with the review-only
+    entries - a read the sign-off says and never runs - not counted."""
+    build = build if isinstance(build, dict) else {}
+    held = [e for e in phase_gate or []
+            if not _manifest_vocab.review_only_entry(e, build)]
+    names = set(held)
+    commands = set(build.get(e, e) for e in held)
+    return [e for e in dict.fromkeys(left)
+            if e not in names and build.get(e, e) not in commands]
+
+
+def gate_mismatch(measured, entries, source, build=None, phase_gate=None):
     """The sentence a verdict measured under a different gate earns, or None.
 
     THE ROW'S STEPS ARE ITS GATE: `run-test-gate` runs every declared entry in
@@ -306,11 +322,18 @@ def gate_mismatch(measured, entries, source, build=None):
     entry, so it is compared as the entry; one whose name does not open with
     the entry is not that entry and does not bind.
 
-    THE ENTRIES A TASK'S RUN LEFT TO THE PHASE GATE ARE ITS GATE TOO: a row
-    that lists a declared entry under `_evidence_io.LEFT_TO_PHASE_GATE_KEY`
-    (`executor.phaseGateOnly`, with the phase gate holding it) is one step short
-    for that stated reason, so the comparison is made against the declaration
-    less those entries. A listed name the gate does not declare, or one the row
+    THE ENTRIES A TASK'S RUN LEFT TO THE PHASE GATE ARE ITS GATE TOO, WHILE
+    THE PHASE GATE STILL HOLDS THEM: a row that lists a declared entry under
+    `_evidence_io.LEFT_TO_PHASE_GATE_KEY` is one step short for the reason its
+    recorded basis states (`executor.phaseGateOnly`, or the foreground bound),
+    which holds only while the phase gate runs that entry. The comparison is
+    made against the declaration less those entries, and each of them is asked
+    of `phase_gate` - the phase's declared entries as they stand at the bind -
+    so an entry dropped from the phase gate since is a mismatch naming it:
+    nothing measures it any more. `phase_gate` is `entries` itself for a phase
+    verdict, and for a task's verdict a caller that does not hand it over has
+    not said what the phase gate holds, so a row listing an entry is refused
+    rather than bound. A listed name the gate does not declare, or one the row
     also ran, describes some other gate and does not bind.
 
     THE ONE GATE THAT CAN NEVER BIND, AND SAID AS THAT: an entry of the gate being
@@ -344,6 +367,21 @@ def gate_mismatch(measured, entries, source, build=None):
     # leaves `ran_now` whole, so the recorded steps fall short of it, and one
     # the row also ran is a step `ran_now` no longer holds.
     left = _evidence_io.left_to_phase_gate_names(measured)
+    if phase_gate is None and source != "task":
+        phase_gate = entries
+    asked = [e for e in left if e in now]
+    if asked and phase_gate is None:
+        return ("it left [%s] to the phase gate, and the phase gate as it "
+                "stands now was not read, so nothing says it still measures "
+                "them" % (", ".join(dict.fromkeys(asked)),))
+    lost = phase_gate_lost(asked, phase_gate, build)
+    if lost:
+        return ("it left [%s] to the phase gate, and the phase gate no longer "
+                "holds %s, so nothing measures %s - a verdict that rests on a "
+                "gate run elsewhere does not bind once that gate dropped the "
+                "entry"
+                % (", ".join(dict.fromkeys(asked)), ", ".join(lost),
+                   "it" if len(lost) == 1 else "them"))
     ran_now = [e for e in now if e not in left]
     same_steps = (recorded == ran_now[:len(recorded)]
                   and len(recorded) + dropped == len(ran_now))
@@ -469,7 +507,7 @@ def unreadable_refusal(who, row, record):
 
 def binding(project, ids, entries, source, owns, manifest_path, record,
             no_gate, config=None, build=None, texts=None, digest_root=None,
-            records=None, records_lost=()):
+            records=None, records_lost=(), phase_gate=None):
     """`{"state", "sentence", "row", "measured", "notes"}` - whether the subject's
     newest recorded verdict binds the declared work `owns` as it stands now.
 
@@ -481,7 +519,9 @@ def binding(project, ids, entries, source, owns, manifest_path, record,
     plan at `manifest_path` holds - the branch's, for a landing - and
     `records_lost` the plan files that read could not read; a lost file
     holding this subject's record refuses (`ARM_UNREADABLE`), as a ledger
-    file lost whole does.
+    file lost whole does. `phase_gate` is the phase's declared `testGate`
+    entries, which `gate_mismatch` asks of every entry a task's run left to
+    it.
 
     THE RECORDS ARE RUNS AS THE ROWS ARE: the newest run of the subject is
     read from the union, so a plan whose ledger holds no row of a run its
@@ -599,7 +639,8 @@ def binding(project, ids, entries, source, owns, manifest_path, record,
     if last.get("status") == VERDICT_EMPTY_GATE:
         out["sentence"] = ("%s's newest verdict is `%s` (%s), but %s; %s"
                            % (who, VERDICT_EMPTY_GATE, run,
-                              gate_mismatch(last, entries, source, build), record))
+                              gate_mismatch(last, entries, source, build,
+                                            phase_gate), record))
         out["arm"] = ARM_EMPTY_GATE
         return out
     if last.get("status") != VERDICT_PASSED:
@@ -645,7 +686,7 @@ def binding(project, ids, entries, source, owns, manifest_path, record,
         out["arm"] = ARM_UNREADABLE
         return out
     out["measured"] = measured
-    mismatch = gate_mismatch(measured, entries, source, build)
+    mismatch = gate_mismatch(measured, entries, source, build, phase_gate)
     if mismatch:
         out["sentence"] = ("%s's newest verdict is `%s` (%s), but %s; %s"
                            % (who, VERDICT_PASSED, run, mismatch, record))
@@ -769,7 +810,8 @@ def task_binding(project, manifest_path, manifest, phase, task, record, no_gate,
     return binding(project, {"taskId": str(task.get("id")),
                              "phaseId": str(phase.get("id"))},
                    entries, source, list(task.get("files") or []), manifest_path,
-                   record, no_gate, config=config, build=build)
+                   record, no_gate, config=config, build=build,
+                   phase_gate=_mio.declared_gate_entries(phase.get("testGate")))
 
 
 def phase_binding(project, manifest_path, manifest, phase, files, record,

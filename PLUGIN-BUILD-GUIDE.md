@@ -8055,7 +8055,8 @@ state's `scopeDigest` and `scopeListDigest`), and refused when neither place hol
 sentence names the steps it copied and their run (`repeated_clause()`); a row listing declared
 entries under `leftToPhaseGate` (`_evidence_io.left_to_phase_gate_names`) compared against the
 declaration less those entries, so it binds one step short for that reason and for no other
-(`vb38`, `vb39`); a gate changed after the run; a red nothing
+(`vb38`, `vb39`) - and only while the phase gate, read at the bind (`phase_gate`), still holds each of
+them: an entry it dropped since is a mismatch naming it (`vb39b`, `vb39c`); a gate changed after the run; a red nothing
 retired; an unparseable line that could be the subject's; the digest with the recorder's paths
 left out on both sides. Every refusal carries the `arm` that produced it, and a close reads the
 arm rather than the sentence: `close_refusal()` refuses a close on every arm in

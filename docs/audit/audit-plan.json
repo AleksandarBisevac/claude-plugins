@@ -5985,7 +5985,8 @@
       "P210.3",
       "P210.8-meb",
       "P212.7",
-      "P215.17"
+      "P215.17",
+      "P215.2"
     ],
     "plugins/audit/scripts/governance/record-risk-confirmation.py": [
       "P42.6",

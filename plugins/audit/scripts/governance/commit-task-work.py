@@ -906,7 +906,8 @@ def verdict_binding(manifest_path, phase, task, project, config=None,
     answer = _vb.binding(project, {"taskId": task_id, "phaseId": phase_id},
                          entries, source, list(task.get("files") or []),
                          manifest_path, record, no_gate, config=config,
-                         build=build)
+                         build=build, phase_gate=_mio.declared_gate_entries(
+                             (phase or {}).get("testGate")))
     if answer["state"] == "refused" and answer["row"] is not None \
             and not entries:
         answer["sentence"] += ", or commit over it with a reason"

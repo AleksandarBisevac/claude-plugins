@@ -142,16 +142,21 @@ def _left_to_phase_gate_cases(check):
                 {"name": n, "arm": "declared", "basis": "executor.phaseGateOnly",
                  "matched": "browser.py"} for n in left]
         return measured
-    bound = M.gate_mismatch(row(["sweep"], ["browser"]), entries, "task")
-    every = M.gate_mismatch(row([], ["sweep", "browser"]), entries, "task")
+    held = list(entries)
+    bound = M.gate_mismatch(row(["sweep"], ["browser"]), entries, "task",
+                            phase_gate=held)
+    every = M.gate_mismatch(row([], ["sweep", "browser"]), entries, "task",
+                            phase_gate=held)
     check("vb38 a row one step short of the declared gate BECAUSE the step is "
           "listed as left to the phase gate binds - and so does a row that left "
           "every entry: %r / %r" % (bound, every),
           bound is None and every is None)
-    short = M.gate_mismatch(row(["sweep"]), entries, "task") or ""
-    wrong = M.gate_mismatch(row(["sweep"], ["lint"]), entries, "task") or ""
+    short = M.gate_mismatch(row(["sweep"]), entries, "task",
+                            phase_gate=held) or ""
+    wrong = M.gate_mismatch(row(["sweep"], ["lint"]), entries, "task",
+                            phase_gate=held) or ""
     twice = M.gate_mismatch(row(["sweep", "browser"], ["browser"]), entries,
-                            "task") or ""
+                            "task", phase_gate=held) or ""
     derived = M.gate_mismatch(
         {"steps": [{"name": "sweep"}], "gateSource": "task",
          _evidence_io.GATE_DIGEST_KEY: digest,
@@ -159,7 +164,7 @@ def _left_to_phase_gate_cases(check):
                               "arm": "phase-gate",
                               "basis": "executor.phaseGateOnly",
                               "matched": "browser.py"}]},
-        entries, "task") or ""
+        entries, "task", phase_gate=held) or ""
     different = "a verdict about a different gate is not this gate's verdict"
     check("vb39 THE REFUSING HALF: a row one step short with nothing listed, "
           "with a DIFFERENT entry listed, with the listed entry ALSO run, or "
@@ -168,6 +173,45 @@ def _left_to_phase_gate_cases(check):
           % (short, wrong, twice, derived),
           different in short and different in wrong and different in twice
           and different in derived)
+    # THE PHASE GATE AT THE BIND IS ASKED: the row left `browser` to it, and
+    # a phase gate that dropped `browser` since measures it nowhere.
+    dropped = M.gate_mismatch(row(["sweep"], ["browser"]), entries, "task",
+                              phase_gate=["sweep", "lint"]) or ""
+    both = M.gate_mismatch(row([], ["sweep", "browser"]), entries, "task",
+                           phase_gate=["browser"]) or ""
+    unread = M.gate_mismatch(row(["sweep"], ["browser"]), entries, "task") or ""
+    check("vb39b THE ENTRY THE PHASE GATE NO LONGER HOLDS DOES NOT BIND: a row "
+          "that left `browser` to the phase gate is a mismatch naming it once "
+          "the phase gate dropped it, and so is one that left both and the "
+          "phase gate keeps only one; the phase gate not being handed over is "
+          "refused, not bound: %r / %r / %r"
+          % (dropped, both, unread),
+          "[browser]" in dropped and "no longer holds browser" in dropped
+          and "nothing measures it" in dropped
+          and "[sweep, browser]" in both
+          and "no longer holds sweep, so nothing measures it" in both
+          and "was not read" in unread and "[browser]" in unread)
+    # The allow case: the entry still in the phase gate binds as it did - by
+    # name, or as a different name resolving to the same command - and a
+    # review-only entry is not a step the phase gate runs.
+    by_name = M.gate_mismatch(row(["sweep"], ["browser"]), entries, "task",
+                              phase_gate=["lint", "browser"])
+    build = {"browser": "npx playwright test", "e2e": "npx playwright test",
+             "docs": "review-only: read the docs"}
+    digest_b = _evidence_io.gate_digest(entries, build)
+    resolved = M.gate_mismatch(
+        dict(row(["sweep"], ["browser"]), gateDigest=digest_b), entries,
+        "task", build, phase_gate=["e2e"])
+    reviewed = M.gate_mismatch(
+        dict(row(["sweep"], ["docs"]), gateDigest=_evidence_io.gate_digest(
+            ["sweep", "docs"], build)), ["sweep", "docs"], "task", build,
+        phase_gate=["docs"]) or ""
+    check("vb39c THE ALLOW HALF: an entry still in the phase gate binds as "
+          "before - held by its name, or by another entry resolving to the "
+          "same command - while a review-only entry is not held: "
+          "%r / %r / %r" % (by_name, resolved, reviewed),
+          by_name is None and resolved is None
+          and "no longer holds docs" in reviewed)
 
 
 def _joined_step_cases(check):
