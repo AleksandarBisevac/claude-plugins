@@ -1162,7 +1162,14 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-14T07:12:25Z",
+          "text": "its selection case names this tool's own gate command, which this task does not change",
+          "waives": "tools/affected.py"
+        }
+      ]
     },
     {
       "id": "P215.6",
@@ -1344,7 +1351,19 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-14T07:12:47Z",
+          "text": "it loads prove-gates.py only for its lint list; the rows this task may touch are not read",
+          "waives": "tools/affected.py"
+        },
+        {
+          "at": "2026-12-14T07:13:08Z",
+          "text": "_claude_watch_cases reads only PLUGIN_WRITE_SIDECAR and CLI_JOURNAL_WRITER from _journal_io.py, which this task leaves alone",
+          "waives": "tools/sweep-selftests.py"
+        }
+      ]
     },
     {
       "id": "P215.10",
@@ -1472,7 +1491,14 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-14T07:13:16Z",
+          "text": "_claude_watch_cases reads only BRIEFS_DIRNAME and DRIVE_DIRNAME from _filed_returns.py, which this task leaves alone",
+          "waives": "tools/sweep-selftests.py"
+        }
+      ]
     },
     {
       "id": "P215.13",
@@ -1562,7 +1588,14 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-14T07:13:19Z",
+          "text": "_claude_watch_cases reads only CALL_START_FILE, TRIVIAL_SLOT, BASH_WRITES_STATE_FILE and RUNNING_STAMP from hooks/_config.py, which this task leaves alone",
+          "waives": "tools/sweep-selftests.py"
+        }
+      ]
     },
     {
       "id": "P215.15",
@@ -2013,7 +2046,14 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-14T07:12:58Z",
+          "text": "it loads prove-gates.py only for its lint list; the rows this task may touch are not read",
+          "waives": "tools/affected.py"
+        }
+      ]
     },
     {
       "id": "P215.19",
@@ -3103,12 +3143,18 @@
         "startedAt": "2026-12-14T07:11:35Z",
         "dirtyPaths": 2,
         "record": "1849291481f250e5eda8d849f4d628b7"
-      }
+      },
+      "notes": [
+        {
+          "at": "2026-12-14T07:11:53Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-14T07:11:35Z over scope 1e42bb19dc17"
+        }
+      ]
     },
     {
       "id": "P215.24",
       "title": "The artifact checks judge each page against its own source and lose a dead timing field",
-      "status": "pending",
+      "status": "in_progress",
       "description": "(1) tools/check-rendered-artifacts.py judges every page, copy-proven ones included, against the first artifact's project directory, and its drift check asks only ARTIFACTS, never GENERATED_ARTIFACTS; give each copy-proven page its source artifact's directory, and cover the generated artifact against its fixture or say in the comment that it is left out. (2) tools/check-report-interactive.mjs carries an unread `started` field in its timing object; delete it. Its sticky-header expectation title omits the slack the comment derives; name it.",
       "files": [
         "tools/check-rendered-artifacts.py",
@@ -3136,16 +3182,34 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-14T07:13:37Z",
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-14T07:12:36Z",
+          "text": "its selection case names this tool's own gate command, which this task does not change",
+          "waives": "tools/affected.py"
+        }
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-14T07:13:37Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-14T07:13:37Z",
+        "dirtyPaths": 2,
+        "record": "c955323713c9aa263df633396b4775c2"
+      }
     },
     {
       "id": "P215.25",
@@ -3322,7 +3386,14 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-14T07:13:03Z",
+          "text": "it loads prove-gates.py only for its lint list; the rows this task may touch are not read",
+          "waives": "tools/affected.py"
+        }
+      ]
     },
     {
       "id": "P215.29",
@@ -3375,7 +3446,14 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-14T07:12:39Z",
+          "text": "its selection case pins _refs.py's suite, which this task does not change",
+          "waives": "tools/affected.py"
+        }
+      ]
     },
     {
       "id": "P215.30",
@@ -3967,7 +4045,8 @@
       "width": 3,
       "widthBasis": "executor.waveWidth 3",
       "held": [
-        "P215.3"
+        "P215.3",
+        "P215.23"
       ],
       "records": [
         "docs/audit/audit-plan.json",
