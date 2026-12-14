@@ -6943,7 +6943,9 @@
       "description": "The drive re-reads what tasks deferred with its own `deferred_owed`, which looks only at `record[DEFERRED_KEY]`. The repo already has `_affected_tests.deferred_owed`, which the phase gate's `deferred_signoff_steps` uses. It also treats a record carrying `DEFERRED_WIDEN_KEY` or `DEFERRED_DROPPED_KEY`, or one that is not the record's shape, as 'run every suite', because that deferral cannot be listed. The new reader skips those records. A task that deferred a widening, or whose list was cut at MAX_PATHS, is still folded into `checked` on a green run, as if everything it deferred had run. Part of what it deferred never ran before the next task starts. A red there would still surface as gate-red-base on an unrelated task, which is the failure the task set out to remove. The suite-spelling code is also a second copy of `_affected_tests._spell` and `_spelling`.\n\nResolution asked: Build `owed` from `_affected_tests.deferred_owed([phase])` so suites, `by` and `widen` come from the one reader. For widen tasks, run the bare recorded spelling (`signoff_steps` does this) or leave them out of `checked` and say so on the did-line. Spell the suite commands through `_affected_tests.signoff_steps` or `_spell` instead of a parallel `resolve_shape` / `point_shape` call.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
-        "tests/test_drive_phase.py"
+        "tests/test_drive_phase.py",
+        "tests/test__evidence_io.py",
+        "tools/affected.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -6952,7 +6954,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -6983,6 +6985,23 @@
         {
           "at": "2026-12-13T23:56:41Z",
           "text": "Fix by calling the existing _affected_tests.deferred_owed (the one deferred_signoff_steps uses) instead of the drive's own copy, and delete the copy in the same task, so a record carrying the widen or dropped keys (or not the record's shape) runs every suite as the phase gate does. Add a case for each of those record shapes."
+        },
+        {
+          "at": "2026-12-14T00:06:46Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-14T00:06:46Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-14T00:06:51Z",
+          "text": "the guide's drive-phase section names steps and decisions; this fix changes how a step reads its input, not which steps exist",
+          "waives": "PLUGIN-BUILD-GUIDE.md"
         }
       ],
       "fixes": [
@@ -6996,7 +7015,9 @@
       "description": "When the run of all suites together is red and every suite then passes when run alone, `ran` ends with all `code: 0`. `fold_deferred` reads that as green and marks the records checked, so a combined-run failure is dropped without a word. The failure could come from a suite that passes only in company, or from a flake.\n\nResolution asked: When the combined run was red and no suite is red alone, record the combined exit against every suite, or add a result key that `fold_deferred` treats as red. At the least, say it on the did-line.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
-        "tests/test_drive_phase.py"
+        "tests/test_drive_phase.py",
+        "tests/test__evidence_io.py",
+        "tools/affected.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -7005,7 +7026,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -7032,6 +7053,23 @@
         {
           "at": "2026-12-13T23:55:53Z",
           "text": "scope: tests/test_drive_phase.py, the suite that tests plugins/audit/scripts/governance/drive-phase.py (python: its import closure reaches plugins/audit/scripts/governance/drive-phase.py)"
+        },
+        {
+          "at": "2026-12-14T00:06:56Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-14T00:06:56Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-14T00:07:01Z",
+          "text": "the guide's drive-phase section names steps and decisions; this fix changes how a step reads its input, not which steps exist",
+          "waives": "PLUGIN-BUILD-GUIDE.md"
         }
       ],
       "fixes": [
@@ -7091,6 +7129,41 @@
         {
           "at": "2026-12-13T23:55:59Z",
           "text": "no suite: COMPATIBILITY.md - a document, so no test of it is inferred; the files that name it, the checks that read it, are tests/test__config_rules.py, tests/test__manifest_phases.py, tests/test_validate_manifest.py, tools/lints/_refs.py"
+        },
+        {
+          "at": "2026-12-14T00:07:04Z",
+          "text": "it quotes a sentence this task does not reword - the task edits only its finding's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "tools/prove-gates.py"
+        },
+        {
+          "at": "2026-12-14T00:07:07Z",
+          "text": "it quotes a sentence this task does not reword - the task edits only its finding's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "PLUGIN-BUILD-GUIDE.md"
+        },
+        {
+          "at": "2026-12-14T00:07:09Z",
+          "text": "it quotes a sentence this task does not reword - the task edits only its finding's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "plugins/audit/hooks/_config.py"
+        },
+        {
+          "at": "2026-12-14T00:07:12Z",
+          "text": "it quotes a sentence this task does not reword - the task edits only its finding's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "plugins/audit/scripts/manifest/_branch.py"
+        },
+        {
+          "at": "2026-12-14T00:07:14Z",
+          "text": "it quotes a sentence this task does not reword - the task edits only its finding's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "plugins/audit/scripts/manifest/_manifest_vocab.py"
+        },
+        {
+          "at": "2026-12-14T00:07:16Z",
+          "text": "it quotes a sentence this task does not reword - the task edits only its finding's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "tests/test__config_rules.py"
+        },
+        {
+          "at": "2026-12-14T00:07:19Z",
+          "text": "it quotes a sentence this task does not reword - the task edits only its finding's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "tests/test__manifest_phases.py"
         }
       ],
       "fixes": [
@@ -7149,6 +7222,11 @@
         {
           "at": "2026-12-13T23:55:59Z",
           "text": "gate-only, not tdd: every file P212-R9 names is a document (plugins/audit/reference/execute-task.md) with no test of its own, so there is no case to write first and no red to show; the gate the task carries is its check"
+        },
+        {
+          "at": "2026-12-14T00:07:21Z",
+          "text": "it quotes a sentence this task does not reword - the task edits only its finding's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "tools/prove-gates.py"
         }
       ],
       "fixes": [
@@ -7212,6 +7290,16 @@
         {
           "at": "2026-12-13T23:56:00Z",
           "text": "gate-only, not tdd: every file P212-R11 names is a document (plugins/audit/reference/execute-task.md, plugins/audit/README.md) with no test of its own, so there is no case to write first and no red to show; the gate the task carries is its check"
+        },
+        {
+          "at": "2026-12-14T00:07:36Z",
+          "text": "it quotes a sentence this task does not reword - the task edits only its finding's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "tools/prove-gates.py"
+        },
+        {
+          "at": "2026-12-14T00:07:38Z",
+          "text": "it quotes a sentence this task does not reword - the task edits only its finding's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "PLUGIN-BUILD-GUIDE.md"
         }
       ],
       "fixes": [
@@ -7221,7 +7309,7 @@
     {
       "id": "P212.23-wn7",
       "title": "P212's user-visible changes carry their changelog fragments",
-      "status": "pending",
+      "status": "in_progress",
       "description": "No P212 task wrote a changelog fragment (review findings P212-R3 and P212-R12). Write one fragment per user-visible change, in the form CONTRIBUTING.md Release rule states and existing changelog.d/ fragments show: P212.1 (gate entry add/scope writes run what they name: the sweep gets only suites it sweeps, a bare suite carries --selftest, a .test.mjs goes to vitest); P212.3 (a refused task reviewer return becomes the reviewer-return-refused decision: re-review or block); P212.5 (a gate on the phase checkout runs after executor.worktreeSetup ran there; phase-setup); P212.12-wn7 (the drive runs the suites task gates deferred before the next task and asks deferred-red, charged to the deferring tasks). Read each task commit (git log --grep) to state it truly. No register ids in the text.",
       "files": [
         "changelog.d/P212.1.changed.md",
@@ -7245,16 +7333,27 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-14T00:07:25Z",
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-14T00:07:25Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-14T00:07:25Z",
+        "dirtyPaths": 3,
+        "record": "a89bfc2c253ae46292568522737e4a65"
+      }
     }
   ],
   "request": "Fix the phase-drive defects observed live on 2026-12-11 while driving two phases at once: derived and declared gate entries that cannot run, a no-json grade whose reason never reaches the writer, a refused reviewer return that stops the drive forever, an integrated wave tree whose re-gate is refused in a loop, concurrent drives each taking every core, a phase-checkout gate with no worktree setup, and a reviewer brief that carries generated bytes whole",
@@ -7265,7 +7364,7 @@
     "The defect where test__affected_tests does not finish beside test_drive_phase is not fixed here: the pending task in the sibling phase that makes that two-suite sweep finish owns it; this phase only makes concurrent drives share one core budget and label a red that ran under another run's load"
   ],
   "drive": {
-    "waves": 2,
+    "waves": 3,
     "stop": {
       "at": "2026-12-13T23:55:35Z",
       "decision": "triage",
@@ -7287,608 +7386,31 @@
       "at": "2026-12-13T23:55:40Z"
     },
     "deferredRun": {
-      "launch": {
-        "token": "2026-12-13T23:56:01Z-939e0574",
-        "head": "2429e0e404750fa519c71204e592eb450d5619b1",
-        "records": {
-          "P212.1": "2026-12-13T12:55:12Z.64c03f",
-          "P212.2": "2026-12-13T13:58:26Z.b7d60f",
-          "P212.3": "2026-12-13T14:28:46Z.4864db",
-          "P212.4": "2026-12-13T15:06:49Z.c7f55c",
-          "P212.5": "2026-12-13T15:37:11Z.732004",
-          "P212.6": "2026-12-13T16:15:32Z.eb3382",
-          "P212.7": "2026-12-13T17:04:53Z.a0cb87",
-          "P212.8": "2026-12-13T12:57:11Z.590d2b",
-          "P212.12-wn7": "2026-12-13T21:50:19Z.5613df",
-          "P212.15-wn7": "2026-12-13T22:51:46Z.c672a5",
-          "P212.17-wn7": "2026-12-13T23:36:49Z.37a547"
-        },
-        "owners": {
-          ".claude/hooks/arm-release-bypass.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.15-wn7",
-            "P212.2",
-            "P212.3",
-            "P212.4",
-            "P212.5",
-            "P212.6",
-            "P212.7",
-            "P212.8"
-          ],
-          ".claude/hooks/guard-release.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.15-wn7",
-            "P212.2",
-            "P212.3",
-            "P212.4",
-            "P212.5",
-            "P212.6",
-            "P212.7",
-            "P212.8"
-          ],
-          ".claude/hooks/guard-uncommitted.py": [
-            "P212.3"
-          ],
-          ".claude/hooks/require-claim-block.py": [
-            "P212.3"
-          ],
-          "tests/test__ado_connect.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.3",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__ado_conventions.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.3",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__ado_drift.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.3",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__ado_fetch.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.3",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__ado_fields.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.3",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__ado_parent.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.3",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__ado_tracked.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.3",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__affected_tests.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.15-wn7",
-            "P212.17-wn7",
-            "P212.2",
-            "P212.3",
-            "P212.4",
-            "P212.5",
-            "P212.6",
-            "P212.7",
-            "P212.8"
-          ],
-          "tests/test__areas.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.3",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__branch.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.3",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__claude_home.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.3",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__clause_coverage.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.3",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__cli_fmt.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.3",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__commit_trail.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.3",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__config.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.15-wn7",
-            "P212.2",
-            "P212.3",
-            "P212.4",
-            "P212.5",
-            "P212.6",
-            "P212.7",
-            "P212.8"
-          ],
-          "tests/test__config_rules.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.3",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__config_rules_lints.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.3",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__decide.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__demo_cast.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.3",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__deps.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.15-wn7",
-            "P212.17-wn7",
-            "P212.2",
-            "P212.3",
-            "P212.4",
-            "P212.5",
-            "P212.6",
-            "P212.7",
-            "P212.8"
-          ],
-          "tests/test__doctor_ado.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.3",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__doctor_completions.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.3",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__doctor_hygiene.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.3",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__doctor_policy.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.3",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__doctor_report.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.3",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__doctor_setup.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.3",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__doctor_trail.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.3",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__evidence_io.py": [
-            "P212.1",
-            "P212.15-wn7",
-            "P212.8"
-          ],
-          "tests/test__evidence_view.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.3",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__excerpt.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.3",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__filed_returns.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.15-wn7",
-            "P212.17-wn7",
-            "P212.2",
-            "P212.3",
-            "P212.4",
-            "P212.5",
-            "P212.6",
-            "P212.7",
-            "P212.8"
-          ],
-          "tests/test__fmt.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.3",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__gate_derive.py": [
-            "P212.12-wn7",
-            "P212.15-wn7",
-            "P212.2",
-            "P212.3",
-            "P212.4",
-            "P212.5",
-            "P212.6",
-            "P212.7",
-            "P212.8"
-          ],
-          "tests/test__gate_feed.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.3",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__help.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.15-wn7",
-            "P212.2",
-            "P212.3",
-            "P212.4",
-            "P212.5",
-            "P212.6",
-            "P212.7",
-            "P212.8"
-          ],
-          "tests/test__help_lints.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.15-wn7",
-            "P212.17-wn7",
-            "P212.2",
-            "P212.3",
-            "P212.4",
-            "P212.5",
-            "P212.6",
-            "P212.7",
-            "P212.8"
-          ],
-          "tests/test__id_refs.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.3",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__id_shape.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.3",
-            "P212.6",
-            "P212.7"
-          ],
-          "tests/test__impact.py": [
-            "P212.1",
-            "P212.12-wn7",
-            "P212.15-wn7",
-            "P212.2",
-            "P212.4",
-            "P212.5",
-            "P212.6",
-            "P212.7",
-            "P212.8"
-          ],
-          "tests/test__invariants.py": [
-            "P212.15-wn7",
-            "P212.2",
-            "P212.4",
-            "P212.5",
-            "P212.8"
-          ],
-          "tests/test__journal_io.py": [
-            "P212.15-wn7",
-            "P212.2",
-            "P212.4",
-            "P212.5",
-            "P212.8"
-          ],
-          "tests/test__loader.py": [
-            "P212.15-wn7",
-            "P212.2",
-            "P212.4",
-            "P212.5",
-            "P212.8"
-          ],
-          "tests/test__manifest_io.py": [
-            "P212.15-wn7",
-            "P212.2",
-            "P212.4",
-            "P212.5",
-            "P212.8"
-          ],
-          "tests/test__manifest_phases.py": [
-            "P212.15-wn7",
-            "P212.2",
-            "P212.4",
-            "P212.5",
-            "P212.8"
-          ],
-          "tests/test__manifest_vocab.py": [
-            "P212.15-wn7",
-            "P212.2",
-            "P212.4",
-            "P212.5",
-            "P212.8"
-          ],
-          "tests/test__output.py": [
-            "P212.15-wn7",
-            "P212.17-wn7",
-            "P212.2",
-            "P212.4",
-            "P212.5",
-            "P212.8"
-          ],
-          "tests/test__output_lints.py": [
-            "P212.17-wn7",
-            "P212.2",
-            "P212.4",
-            "P212.5",
-            "P212.8"
-          ],
-          "tests/test__panel_composition.py": [
-            "P212.15-wn7",
-            "P212.2",
-            "P212.4",
-            "P212.5",
-            "P212.8"
-          ],
-          "tests/test__panel_settings.py": [
-            "P212.17-wn7"
-          ],
-          "tests/test__proc_group.py": [
-            "P212.15-wn7",
-            "P212.2",
-            "P212.4",
-            "P212.5",
-            "P212.8"
-          ],
-          "tests/test__refs.py": [
-            "P212.15-wn7",
-            "P212.2",
-            "P212.4",
-            "P212.5",
-            "P212.8"
-          ],
-          "tests/test__report_usage.py": [
-            "P212.15-wn7",
-            "P212.2",
-            "P212.4",
-            "P212.5",
-            "P212.8"
-          ],
-          "tests/test__scoped_commit.py": [
-            "P212.15-wn7",
-            "P212.2",
-            "P212.4",
-            "P212.5",
-            "P212.8"
-          ],
-          "tests/test__suite_command.py": [
-            "P212.15-wn7",
-            "P212.2",
-            "P212.4",
-            "P212.5",
-            "P212.8"
-          ],
-          "tests/test__worktrees.py": [
-            "P212.15-wn7",
-            "P212.2",
-            "P212.4",
-            "P212.5",
-            "P212.8"
-          ],
-          "tests/test_audit_lookup.py": [
-            "P212.15-wn7",
-            "P212.4",
-            "P212.5",
-            "P212.8"
-          ],
-          "tests/test_audit_status.py": [
-            "P212.15-wn7",
-            "P212.2",
-            "P212.4",
-            "P212.5",
-            "P212.8"
-          ],
-          "tests/test_audit_task.py": [
-            "P212.15-wn7",
-            "P212.17-wn7",
-            "P212.2",
-            "P212.4",
-            "P212.5",
-            "P212.8"
-          ],
-          "tests/test_close_phase.py": [
-            "P212.15-wn7",
-            "P212.2",
-            "P212.4",
-            "P212.5",
-            "P212.8"
-          ],
-          "tests/test_commit_task_work.py": [
-            "P212.15-wn7",
-            "P212.17-wn7",
-            "P212.2",
-            "P212.4",
-            "P212.5",
-            "P212.8"
-          ],
-          "tests/test_derive_phase_gate.py": [
-            "P212.15-wn7",
-            "P212.17-wn7",
-            "P212.2",
-            "P212.4",
-            "P212.5",
-            "P212.8"
-          ],
-          "tests/test_detect_plan_skip.py": [
-            "P212.15-wn7",
-            "P212.2",
-            "P212.4",
-            "P212.5",
-            "P212.8"
-          ],
-          "tests/test_drive_phase.py": [
-            "P212.15-wn7",
-            "P212.17-wn7",
-            "P212.8"
-          ],
-          "tests/test_drive_without_model.py": [
-            "P212.15-wn7",
-            "P212.17-wn7",
-            "P212.2",
-            "P212.4",
-            "P212.5",
-            "P212.8"
-          ],
-          "tests/test_full_gate.py": [
-            "P212.15-wn7",
-            "P212.2",
-            "P212.4",
-            "P212.5",
-            "P212.8"
-          ],
-          "tests/test_gen_demo_manifest.py": [
-            "P212.15-wn7",
-            "P212.2",
-            "P212.4",
-            "P212.5",
-            "P212.8"
-          ],
-          "tests/test_gen_demo_usage.py": [
-            "P212.15-wn7",
-            "P212.2",
-            "P212.4",
-            "P212.5",
-            "P212.8"
-          ],
-          "tests/test_integrate_task.py": [
-            "P212.15-wn7",
-            "P212.5"
-          ],
-          "tests/test_manage_worktrees.py": [
-            "P212.15-wn7"
-          ],
-          "tests/test_panel_server.py": [
-            "P212.15-wn7",
-            "P212.2",
-            "P212.4",
-            "P212.5",
-            "P212.8"
-          ],
-          "tests/test_render_report.py": [
-            "P212.2",
-            "P212.4",
-            "P212.5",
-            "P212.8"
-          ],
-          "tests/test_run_agent_session.py": [
-            "P212.2",
-            "P212.4",
-            "P212.5"
-          ],
-          "tests/test_run_test_gate.py": [
-            "P212.17-wn7",
-            "P212.2"
-          ],
-          "tests/test_stamp_verification.py": [
-            "P212.17-wn7",
-            "P212.2",
-            "P212.4"
-          ],
-          "tools/_suite.py": [
-            "P212.17-wn7"
-          ],
-          "tools/affected.py": [
-            "P212.17-wn7"
-          ],
-          "tools/count-ui-pins.py": [
-            "P212.17-wn7"
-          ],
-          "tools/sweep-selftests.py": [
-            "P212.17-wn7"
-          ]
-        },
-        "at": "2026-12-13T23:56:01Z"
+      "checked": {
+        "P212.1": "2026-12-13T12:55:12Z.64c03f",
+        "P212.2": "2026-12-13T13:58:26Z.b7d60f",
+        "P212.3": "2026-12-13T14:28:46Z.4864db",
+        "P212.4": "2026-12-13T15:06:49Z.c7f55c",
+        "P212.5": "2026-12-13T15:37:11Z.732004",
+        "P212.6": "2026-12-13T16:15:32Z.eb3382",
+        "P212.7": "2026-12-13T17:04:53Z.a0cb87",
+        "P212.8": "2026-12-13T12:57:11Z.590d2b",
+        "P212.12-wn7": "2026-12-13T21:50:19Z.5613df",
+        "P212.15-wn7": "2026-12-13T22:51:46Z.c672a5",
+        "P212.17-wn7": "2026-12-13T23:36:49Z.37a547"
       }
+    },
+    "wave": {
+      "id": "P212-w3",
+      "base": "80dee1a6f36622c23a060bbd52a2d238d5b3daf5",
+      "tasks": [
+        "P212.18-wn7",
+        "P212.20-wn7",
+        "P212.21-wn7"
+      ],
+      "width": 3,
+      "widthBasis": "executor.waveWidth 3",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
