@@ -56,7 +56,8 @@ this repo has gone red exactly that way.
 selected only when it imports or runs a changed file, like any other suite - or
 when it proves a lint whose subject is a whole directory the changed `.py` sits in
 (`directory_lint_runners()`, derived by `prove-gates.py`), because that lint turns
-red over a file no edge reaches and its suites are cheap beside a sweep - and the
+red over a file no edge reaches and its suites are cheap beside a sweep, or when the
+suite's own cases walk every script's source (`SCRIPT_WALKERS`) - and the
 rest are left to the gates that run every one of them - the phase gate, whose
 `selftests` is the unscoped sweep in this plan, and verify.sh's per-run tier, which
 CI runs on a push to `main`, a pull request and a dispatched run. A task pays for the
@@ -831,6 +832,32 @@ def in_lint_subject(posix):
     return posix.endswith(".py") and posix.startswith(LINT_SUBJECT_DIRS)
 
 
+# A SUITE WHOSE OWN CASES WALK EVERY SCRIPT'S SOURCE for a rule that is not one of
+# `prove-gates.py`'s lints, so nothing derives it and no edge is promised to reach
+# it. `tests/test__config.py`'s files-half walk (`_files_half_cases`) convicts any
+# function in a script that reads a task's `files` half alone, and it went red only
+# at the phase's deferred run, twice, because a task's gate came from import edges.
+# Read by the path a listing prints, with the walk each one is for - the reason a
+# listing prints. A row whose file is gone, or whose walk the suite no longer
+# holds, is refused by `tests/test__affected_tests.py`, so the table cannot go
+# stale without a case turning red.
+SCRIPT_WALKERS = (
+    ("tests/test__config.py", "_files_half_cases",
+     "its files-half walk reads every script's source"),
+)
+SCRIPTS_PREFIX = _rel(_output.SCRIPTS_DIR) + "/"
+
+
+def script_walk_suites(posix):
+    """`[(suite path, walk), ...]` for a changed path: every `SCRIPT_WALKERS` suite
+    when `posix` is a `.py` under the scripts directory, else none. A suite whose
+    file is gone is left out, since the sweep refuses a path it does not hold."""
+    if not (posix.endswith(".py") and posix.startswith(SCRIPTS_PREFIX)):
+        return []
+    return [(rel, walk) for rel, _fn, walk in SCRIPT_WALKERS
+            if os.path.isfile(os.path.join(REPO, *rel.split("/")))]
+
+
 def directory_lint_runners():
     """`{runner path: (lint, ...)}` - every suite or tool whose cases prove a lint
     that walks a whole directory, by the path a listing prints it as, each with the
@@ -1277,6 +1304,16 @@ def _select(paths, graph, scanners):
         reasons.append("%s - a .py the directory-wide lints walk, so the suites "
                        "proving those lints are included (`prove-gates.py` "
                        "derives them)" % (linted,))
+    walked = next((_repo_relative(p) for p in paths
+                   if script_walk_suites(_repo_relative(p))), None)
+    if walked is not None:
+        # Whatever `scanners` says, as with the lints above: the walk goes red over
+        # a function in a script no import edge joins to the suite.
+        for rel, walk in script_walk_suites(walked):
+            by_rule(walked, walk, rel[len(TESTS) + 1:])
+            reasons.append("%s - a script, and %s: %s walks it, so that suite is "
+                           "included whether or not an edge reaches it"
+                           % (walked, walk, rel))
     if touched_py and scanners:
         for rel in graph["scanners"]:
             if _is_suite(rel):

@@ -21422,7 +21422,7 @@
     {
       "id": "BUG-150-f8y",
       "title": "A deferred-red fix answer is refused when a finding's file is the widening label, so fix stops the drive",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "med",
       "reportedAt": "2026-12-14T06:05:22Z",
       "reportedBy": null,
@@ -21432,7 +21432,7 @@
       "actual": null,
       "files": [],
       "taskId": "P214.4-f8y",
-      "fixedIn": null,
+      "fixedIn": "3aa1b2697eda",
       "notes": null
     },
     {

@@ -657,7 +657,9 @@ def _dogfood_cases(check):
     # task's listing for every `.py` they walk (af27b), so they are no blanket
     # scanner in the cases below.
     lint_runners = selector.directory_lint_runners()
-    scanners = [s for s in graph["scanners"] if s not in lint_runners]
+    walker_suites = [rel for rel, _fn, _walk in selector.SCRIPT_WALKERS]
+    scanners = [s for s in graph["scanners"]
+                if s not in lint_runners and s not in walker_suites]
     scanner_suites = [s for s in scanners if s.startswith("tests/")]
     sources = {}
     for top in ("plugins", "tests", "tools", os.path.join(".claude", "hooks")):
@@ -709,6 +711,43 @@ def _dogfood_cases(check):
           and set(lint_runners) <= set(listed)
           and set(lint_runners) <= set(picked)
           and "git_path_base_violations" in lint_runners["tests/test__deps.py"])
+
+    # The suite whose own walk reads every script, which no lint table derives and
+    # no import edge is promised to reach. Asked of an EMPTY graph, so the only
+    # thing that can put the suite in the answer is the rule; the real graph's
+    # answer is af27b's leaf above, where an edge may also reach it and would hide
+    # a rule that had stopped firing.
+    no_edges = {"imported_by": {}, "run_by": {}, "scanners": [], "broken": []}
+    bare_leaf = "plugins/audit/scripts/_utc_stamp.py"
+    own_suite = "tests/test__utc_stamp.py"
+    bare_suites, _bare_gates, bare_reasons, bare_full = selector.select(
+        [bare_leaf], no_edges)
+    bare_listed = selector._related([bare_leaf], no_edges)[0]
+    hook_edit = selector.select([".claude/hooks/guard-release.py"], no_edges)[0]
+    walk_src = {}
+    for rel, fn, _walk in selector.SCRIPT_WALKERS:
+        with open(os.path.join(_output.REPO_ROOT, *rel.split("/")),
+                  encoding="utf-8") as fh:
+            walk_src[rel] = ("def %s(" % fn) in fh.read()
+    check("af27c A CHANGED scripts/ .py SELECTS THE SUITES WHOSE WALK READS EVERY "
+          "SCRIPT, WITH NO EDGE TO THEM: over a graph holding no edge, %s selects "
+          "%r and its own suite %s; the reason names the walk (%r); the listing "
+          "carries %r; a hook edit selects none of them (%r); every row's walk "
+          "function is still in its suite (%r); and the real listing for the "
+          "leaf names tests/test__config.py as well as the lint suites %r"
+          % (bare_leaf, walker_suites, own_suite, bare_reasons, bare_listed, hook_edit,
+             walk_src, sorted(lint_runners)),
+          bare_full is False and walker_suites
+          and "tests/test__config.py" in walker_suites
+          and all(w[len("tests/"):] in bare_suites for w in walker_suites)
+          and own_suite[len("tests/"):] in bare_suites
+          and all(w in bare_listed for w in walker_suites)
+          and any("files-half walk reads every script" in r
+                  and "tests/test__config.py" in r for r in bare_reasons)
+          and not set(w[len("tests/"):] for w in walker_suites) & set(hook_edit)
+          and walk_src and all(walk_src.values())
+          and "tests/test__config.py" in listed
+          and set(lint_runners) <= set(listed))
 
     # A module the release hooks and the tools import: `--json` names gates
     # that are not `tests/` suites, and the per-task listing must carry every
