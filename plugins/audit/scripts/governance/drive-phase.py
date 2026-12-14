@@ -20897,56 +20897,68 @@ def deferred_held(ctx):
     return held if isinstance(held, dict) else {}
 
 
+# What a task whose deferral cannot be listed is charged as: the suite the run
+# of a widening is named by, so a red of it is filed and attributed like any
+# other failing suite.
+DEFERRED_WIDEN_OWNER = "every suite (a deferred widening)"
+
+
 def deferred_owed(phase, checked):
-    """`{task id: (run id, [suite])}` - every done task of `phase` whose
-    record lists suites deferred to the phase gate, and whose record's run is
-    not the one `checked` says ran green. A task re-gated since carries a new
-    run id, so what its new record deferred is owed again."""
+    """`{"records": {task id: run id}, "suites": [...], "by": {...},
+    "widen": [...]}` - what the done tasks of `phase` deferred to the phase
+    gate that `checked` does not say ran green, read by the one reader the
+    phase gate's sign-off reads (`_affected_tests.deferred_owed`):
+    `suites`, `by` and `widen` are its answer over the records not yet
+    checked, so a task that deferred a widening, whose list was cut, or whose
+    record is not the record's shape is owed too, answered only by every
+    suite. `records` names each owed task's record by its run id; a task
+    re-gated since carries a new run id, so what its new record deferred is
+    owed again."""
     done = set(t["id"] for t in _tasks(phase) if t.get("status") == "done")
-    out = {}
-    for tid, record in _evio.deferred_records([phase]):
-        if tid not in done or not isinstance(record, dict):
-            continue
-        suites = [str(s) for s in record.get(_evio.DEFERRED_KEY) or [] if s]
-        run = str(record.get("runId") or "")
-        if suites and (checked or {}).get(tid) != run:
-            out[tid] = (run, suites)
-    return out
+    runs = dict((tid, str((record or {}).get("runId") or ""))
+                for tid, record in _evio.deferred_records([phase]))
+    unchecked = [t for t in _tasks(phase) if t["id"] in done
+                 and t["id"] in runs
+                 and (checked or {}).get(t["id"]) != runs[t["id"]]]
+    owed = _affected.deferred_owed([dict(phase, tasks=unchecked)])
+    holders = set(owed["widen"])
+    for tids in owed["by"].values():
+        holders.update(tids)
+    return dict(owed, records=dict((tid, runs[tid]) for tid in sorted(holders)))
 
 
 def suite_owners(owed):
-    """`{suite: [task id]}` - which tasks' deferred lists in `owed` hold each
-    suite, both sorted."""
-    owners = {}
-    for tid in sorted(owed):
-        for suite in owed[tid][1]:
-            owners.setdefault(suite, [])
-            if tid not in owners[suite]:
-                owners[suite].append(tid)
+    """`{suite: [task id]}` - which tasks' deferred lists in `owed`
+    (`deferred_owed`) hold each suite, both sorted; the tasks that deferred a
+    widening are charged to `DEFERRED_WIDEN_OWNER`."""
+    owners = dict((s, sorted(set(tids))) for s, tids in owed["by"].items())
+    if owed["widen"]:
+        owners[DEFERRED_WIDEN_OWNER] = sorted(set(owed["widen"]))
     return dict((s, owners[s]) for s in sorted(owners))
 
 
-def deferred_commands(manifest, phase, suites):
-    """`(commands, None)` - the plan's path-scoped spelling of a gate pointed
-    at `suites` (`_gate_derive.resolve_shape`, then `point_shape`: the same
-    reading the derived task gate takes) - or `(None, why)` when the plan
-    records no shape a suite can be named to, or the shape takes none of
-    them."""
+def deferred_commands(manifest, phase, project, owners, names):
+    """`(commands, None)` - what runs `names`, each a key of `owners`
+    (`suite_owners`), spelled the way the phase gate's sign-off spells what
+    its tasks deferred (`_affected_tests.signoff_steps`: the plan's recorded
+    path-scoped spelling over the suites, or called bare for a widening, which
+    runs every suite and so the listed ones too) - or `(None, why)` when the
+    plan records no spelling that can run them."""
     meta = manifest.get("meta") or {}
-    build = meta.get("buildCommands")
-    build = build if isinstance(build, dict) else {}
-    derived = (meta.get("phaseGate") or {}).get("derived")
-    shape, source, lines = _gate_derive.resolve_shape(phase, build, derived)
-    if shape is None:
-        return None, "; ".join(lines + [
-            "the plan records no path-scoped spelling "
-            "(meta.phaseGate.derived.spelling) and no task gate of the phase "
-            "names its suites, so no runner can be handed a deferred suite"])
-    commands = [str(build.get(c, c)) for c in _gate_derive.point_shape(
-        shape, source, build, list(suites))]
+    build = (meta.get("buildCommands")
+             if isinstance(meta.get("buildCommands"), dict) else {})
+    owed = {"suites": [n for n in names if n != DEFERRED_WIDEN_OWNER],
+            "by": dict((n, owners.get(n) or []) for n in names
+                       if n != DEFERRED_WIDEN_OWNER),
+            "widen": (owners.get(DEFERRED_WIDEN_OWNER) or []
+                      if DEFERRED_WIDEN_OWNER in names else [])}
+    added, _lines, why = _affected.signoff_steps(owed, [], phase, meta, project)
+    if why:
+        return None, why
+    commands = [str(build.get(command, command)) for _name, command in added]
     if not commands:
         return None, ("the path-scoped spelling takes none of %s"
-                      % (", ".join(suites),))
+                      % (", ".join(names),))
     return commands, None
 
 
@@ -21004,10 +21016,10 @@ def deferred_step(ctx, manifest, phase):
         return None
     held = deferred_held(ctx)
     owed = deferred_owed(phase, held.get("checked") or {})
-    if not owed:
+    records = owed["records"]
+    if not records:
         return None
     head = git_head(ctx)
-    records = dict((tid, owed[tid][0]) for tid in owed)
     red = held.get("red")
     if isinstance(red, dict) and red.get("head") == head \
             and red.get("records") == records:
@@ -21030,7 +21042,8 @@ def launch_deferred(ctx, manifest, phase, owed, head, records):
     print its dispatch - or, when the plan names no way to run a suite by
     name, say so on the did-line and leave the suites to the phase gate."""
     owners = suite_owners(owed)
-    commands, why = deferred_commands(manifest, phase, sorted(owners))
+    commands, why = deferred_commands(manifest, phase, ctx["project"], owners,
+                                      sorted(owners))
     if commands is None:
         ctx["did"].append("deferred suite(s) %s left to the phase gate: %s"
                           % (", ".join(sorted(owners)), why))
@@ -21044,7 +21057,7 @@ def launch_deferred(ctx, manifest, phase, owed, head, records):
                           "owners": owners, "at": _utc_stamp()}
         return held
     put_deferred(ctx, change, "the deferred suites' launch")
-    return deferred_dispatch_said(ctx, sorted(owed), len(owners))
+    return deferred_dispatch_said(ctx, sorted(records), len(owners))
 
 
 def deferred_dispatch_said(ctx, task_ids, count):
@@ -21206,7 +21219,8 @@ def deferred_run(ctx):
     suites = sorted(launch["owners"])
 
     def run(names):
-        commands, why = deferred_commands(manifest, phase, names)
+        commands, why = deferred_commands(
+            manifest, phase, ctx["project"], launch["owners"], names)
         if commands is None:
             return 127, why
         texts, code = [], 0

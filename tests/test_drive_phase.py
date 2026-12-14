@@ -26316,12 +26316,16 @@ _DEFERRED_META = {"phaseGate": {"derived": {
     "spelling": "python3 run-suites.py {paths}"}}}
 
 
-def _deferring_task(tid, run_id, suites):
+def _deferring_task(tid, run_id, suites, **kept):
     """A closed task whose recorded gate run deferred `suites` to the phase
-    gate, under the run id `run_id`."""
-    return _step_task(tid, status="done", commit="c" * 40, lastRun={
-        "runId": run_id, "at": "2026-12-01T00:00:00Z", "status": "passed",
-        "steps": [], "gateSource": "task", "deferred": list(suites)})
+    gate, under the run id `run_id`; `kept` is what else the record holds of
+    what it deferred (a widening, a cut list)."""
+    run = {"runId": run_id, "at": "2026-12-01T00:00:00Z", "status": "passed",
+           "steps": [], "gateSource": "task"}
+    if suites:
+        run["deferred"] = list(suites)
+    run.update(kept)
+    return _step_task(tid, status="done", commit="c" * 40, lastRun=run)
 
 
 def _deferred_rig(M, phase, state, probe):
@@ -26467,6 +26471,59 @@ def _deferred_run_units(check):
               and ran == first_ran + ["python3 run-suites.py %s" % (other,)]
               and not any(_computed(M).get("decision") == d
                           for d in ("deferred-red", "gate-red-base")))
+
+        # WIDEN: a task that deferred a widening, and one whose list was cut,
+        # are answered only by every suite - the plan's spelling called bare -
+        # and what that run left red is charged to them, never read as run.
+        bare = "python3 run-suites.py"
+
+        def widened():
+            return _step_phase([
+                _deferring_task("P1.1", "R-A", [], deferredWiden="no arm "
+                                "reads x.svg"),
+                _deferring_task("P1.2", "R-B", [suite], deferredDropped=2),
+                _step_task("P1.3", status="pending")])
+        M, _w = _unit_driver("drive_phase_deferred_widen_green")
+        phase = widened()
+        calls, ran = _deferred_rig(M, phase, state, lambda c: (0, ""))
+        launched = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
+                                    phase))
+        _caught(M.deferred_run, _step_ctx(stateDir=state))
+        wctx = _step_ctx(stateDir=state)
+        went = _drive_text(_caught(M.drive_phase, wctx, phase))
+        again = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
+                                 phase))
+        check("dfr4 a task that deferred a widening and one whose list was "
+              "cut: the run is the recorded spelling called bare, once, and "
+              "green it checks BOTH records - the next task starts and "
+              "nothing is run again: %r"
+              % ((launched, went, again, ran, wctx["did"]),),
+              launched.startswith("dispatch drive-phase.py deferred-run %s: "
+                                  "2 suite(s) the gates of " % (PHASE,))
+              and " deferred, run at the phase head" in launched
+              and ran == [bare] and went == "start P1.3"
+              and again == "start P1.3"
+              and wctx["did"] == ["deferred suite(s) %s, %s green at %s"
+                                  % (M.DEFERRED_WIDEN_OWNER, suite,
+                                     _DEFERRED_HEAD[:7])])
+
+        M, _w = _unit_driver("drive_phase_deferred_widen_red")
+        phase = widened()
+        calls, ran = _deferred_rig(M, phase, state, lambda c: (
+            (1, "FAIL  somewhere else") if c == bare else (0, "")))
+        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+        _caught(M.deferred_run, _step_ctx(stateDir=state))
+        asked = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
+                                 phase))
+        check("dfr5 the bare run red while the listed suite alone is green: "
+              "the red is charged to the tasks that deferred the widening, "
+              "deferred-red names them, and no task is started over it: %r"
+              % ((asked, ran),),
+              ran == [bare, bare, "%s %s" % (bare, suite)]
+              and asked.startswith("decide deferred-red P1.1: %s deferred by "
+                                   "P1.1, P1.2" % (M.DEFERRED_WIDEN_OWNER,))
+              and "start P1.3" not in asked
+              and _computed(M).get("suites") == [M.DEFERRED_WIDEN_OWNER])
     finally:
         shutil.rmtree(state, ignore_errors=True)
 
