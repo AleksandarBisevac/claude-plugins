@@ -26533,9 +26533,20 @@ def _deferred_run_units(check):
         # over a path where `add --fixes` used to refuse a finding naming none.
         task_mod = _loader.load_script("audit-task.py", "audit_task_dfr7",
                                        cache=False)
-        fail_line = "FAIL  %s: a lint" % (suite,)
-        for name, alone_red in (("alone", True), ("held", False)):
-            M, _w = _unit_driver("drive_phase_deferred_widen_file_" + name)
+        # Two tails, because they reach the old behaviour differently: a tail
+        # naming the suite's path put that path into the label's file beside
+        # the label, which `_finding_paths` already reads as the suite, so only
+        # the owner-label assertion below reds on the old code; a tail naming
+        # no path leaves the label alone in the file, which names no path at
+        # all, and that is the refusal `add --fixes` gave.
+        tails = (("a tail naming the suite", "FAIL  %s: a lint" % (suite,)),
+                 ("a tail naming no path", "FAIL  somewhere else"))
+        rigs = [(n, tail_name, fail_line, name, alone_red)
+                for n, (tail_name, fail_line) in enumerate(tails)
+                for name, alone_red in (("alone", True), ("held", False))]
+        for n, tail_name, fail_line, name, alone_red in rigs:
+            M, _w = _unit_driver("drive_phase_deferred_widen_file_%s_%d"
+                                 % (name, n))
             phase = widened()
             phase["review"] = {"findings": []}
             calls, ran = _deferred_rig(M, phase, state, lambda c: (
@@ -26555,14 +26566,14 @@ def _deferred_run_units(check):
                             _computed(M), "fix", "")
             added = [json.loads(i) for sc, a, i in calls
                      if sc == "audit-task.py" and a[:1] == ["add"]]
-            check("dfr7 a red bare run of a deferred widening (%s): the finding "
+            check("dfr7 a red bare run of a deferred widening (%s, %s): the finding "
                   "charged to the widening names %s as its file - never the "
                   "owner label, which names no path - every finding filed "
                   "names a path a task can be scoped to, the label stays in "
                   "the finding's words, and fix adds a task for each instead "
                   "of stopping: %r"
                   % ("its listed suite red alone too" if alone_red else
-                     "the listed suite green alone", suite,
+                     "the listed suite green alone", tail_name, suite,
                      (asked, filed, fixed, added),),
                   asked.startswith("decide deferred-red")
                   and len(of_label) == 1
