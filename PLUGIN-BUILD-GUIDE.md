@@ -6323,8 +6323,9 @@ head, the conclusion, `failing` (each failing job with its failing steps, a step
 `cancelled` standing in when a job ran out of time) or `failingWhy` when that list cannot say them,
 and `openedBy`, the run that turned the phase red. A later red run updates the same record rather
 than adding one, a run that is neither red nor green leaves it as it was, and a green run at a different head than the record's `sha` closes it
-(`closedBy`, `closedSha`, `closedAt`) where it stays (`_red_after`); a green run at the same head, or one
-naming no head, is recorded and leaves it open, since a rerun of the code CI graded red is not a fix. Every record written is also
+(`closedBy`, `closedSha`, `closedAt`) where it stays (`_red_after`), and so does a green run at the same head when the
+record's conclusion is `timed_out` or `startup_failure` - CI's own word, not the code's; a green run at the same head of a
+`failure`, or one naming no head, is recorded and leaves it open, since a rerun of the code CI graded red is not a fix. Every record written is also
 appended to `ci.history`, so no run is dropped from the plan. The jobs are a second call
 (`read_ci_jobs`), so jobs `gh` cannot list put `gh`'s words in `failingWhy` and never refuse the
 run. This replaced one high bug per red run: an open high bug fails `status --gate`, which every
@@ -6336,11 +6337,11 @@ every phase whose `ci.red` is open, merged or not and under any cadence or none,
 `full-gate.py`'s own `open_red`, beside the provisional and unanswerable phases. A run whose core cannot be read - `gh`
 absent or failing, output that is not the run asked for, a completed run with no conclusion - is
 refused with its own exit, `E_UNREAD` (6, above the lock codes), nothing written. A run not yet
-concluded is recorded with a `basis` and no `conclusion`, and `--ci-unreported SHA --phase P
+concluded is recorded with a `basis` and no `conclusion` - the basis names the status and not the time it was read, which the record's `at` carries - and `--ci-unreported SHA --phase P
 --basis TEXT|- [--run RUNID]` records the same way a run not listed, or listed and not readable;
 the basis says which. A record written also appends a `phase.ci` journal row (the phase, the run
 id, the sha as `head`, the conclusion, the basis): a run recorded after another leaves both rows,
-and reading the same run again writes neither a record nor a row (`fgcr1`–`fgcr3`). The module docstring holds the table of what each case writes
+and reading the same run again writes neither a record nor a row, a run still in progress included (`fgcr1`–`fgcr3`). The module docstring holds the table of what each case writes
 and what the drive does after it. The drive's CI cadence (`drive-phase.ci_settle`) only finds the run and hands
 it here: at a close anything unread is a did-line, and just before the sign-off commit every outcome
 is recorded, so the read stops only on a refused record, a usage error or the lock - each stop
@@ -6350,8 +6351,8 @@ commit), and the stop names the record and what closes it: with no run out and a
 graded since, the drive dispatches one there (`ci_dispatch`, which returns whether a run went out and was left out to read, and the stop says a run is dispatched only when it did - after a refused push it says none went out and that the next `next` dispatches again); with a run out, the next `next` reads
 it; at the very head CI graded red, a task that fixes it comes first, and its gate does not count
 the record - unless that run ended `timed_out` or `startup_failure`, the run's own and not the code's, where the stop
-names a commit with no change (`git commit --allow-empty`) as the way on, since a green run at the
-same head would not close the record (`_red_after`) and so none is dispatched there. Under no `ci.cadence` the drive makes no CI call and holds neither sign-off nor landing
+names a commit with no change (`git commit --allow-empty`) as the way on, and the drive
+dispatches no run there. Under no `ci.cadence` the drive makes no CI call and holds neither sign-off nor landing
 on CI - it says the open record in a did-line - so `CI_WAY_ON` stays a way on; the release guard
 still holds a release on the record until a green run closes it or the owner types the bypass
 keyword.

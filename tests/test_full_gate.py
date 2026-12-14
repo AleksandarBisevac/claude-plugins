@@ -1758,6 +1758,7 @@ def _ci_run_cases(check):
         _harness.remove_tree(root)
     _ci_gh_stub_cases(check)
     _ci_red_record_cases(check)
+    _ci_same_head_cases(check)
 
     # --- the real seam, with no `gh` to find -----------------------------------
     root, mpath = _full_repo("ci-no-gh", fullgate=None)
@@ -1826,6 +1827,48 @@ def _ci_red_record_cases(check):
         _harness.remove_tree(root)
 
 
+def _ci_same_head_cases(check):
+    """(fgcs) A green run at the very head a red record names: it closes a red
+    that ended `timed_out` or `startup_failure` - CI's word, not the code's -
+    and leaves a `failure` open."""
+    outcome = {}
+    for conclusion in ("timed_out", "startup_failure", "failure"):
+        root, mpath = _full_repo("ci-same-head-%s" % conclusion, fullgate=None)
+        try:
+            _ci(root, mpath, ["--ci-run", "777", "--phase", "P1"],
+                (0, _ci_json(777, conclusion=conclusion), ""))
+            code, _l, _v = _ci(root, mpath, ["--ci-run", "778", "--phase", "P1"],
+                               (0, _ci_json(778, conclusion="success"), ""))
+            rec = _phase_ci(mpath) or {}
+            outcome[conclusion] = (code, rec.get("runId"),
+                                   (rec.get("red") or {}).get("closedBy"),
+                                   M.open_red(rec) is None)
+        finally:
+            _harness.remove_tree(root)
+    check("fgcs1 RED-FIRST: a green run at the same head closes a red that "
+          "ended timed_out or startup_failure, naming the run and the head that "
+          "closed it: %r" % (outcome,),
+          all(outcome[c] == (M.E_OK, "778", "778", True)
+              for c in ("timed_out", "startup_failure")))
+    # ALLOW CASE: the same green run at the same head leaves a `failure` open -
+    # the code graded red is not fixed by a rerun.
+    check("fgcs2 a green run at the same head leaves a failure red open, "
+          "recorded as the newest run with no closedBy: %r" % (outcome,),
+          outcome["failure"] == (M.E_OK, "778", None, False))
+    check("fgcs3 a red naming no conclusion is not told apart from a failure, "
+          "so the same head does not close it, and a record naming no head "
+          "never closes: %r"
+          % ([M._red_after({"runId": "1", "sha": _CI_SHA}, {
+              "runId": "2", "sha": _CI_SHA, "conclusion": "success"}),],),
+          "closedBy" not in M._red_after(
+              {"runId": "1", "sha": _CI_SHA, "openedBy": "1"},
+              {"runId": "2", "sha": _CI_SHA, "conclusion": "success"})
+          and "closedBy" not in M._red_after(
+              {"runId": "1", "sha": "", "conclusion": "timed_out",
+               "openedBy": "1"},
+              {"runId": "2", "sha": "", "conclusion": "success"}))
+
+
 def _status_gate(root, mpath, ci_job=False):
     """`(exit, output)` of `audit-status.py <plan> --gate` with its default
     conditions - with `ci_job`, as the CI job's own status step grades the
@@ -1875,6 +1918,38 @@ def _ci_row_cases(check):
               and last.get("basis") == "no run was listed"
               and last.get("head") == _CI_SHA
               and "runId" not in last and "conclusion" not in last)
+
+        # A run CI has not concluded, read at two different times: its basis
+        # names the status and not the read time, so the second read is the
+        # same record and writes neither a record nor a row. (RED-FIRST: the
+        # basis carried the read time, so every re-read wrote both again.)
+        clock = iter(["2026-12-14T10:00:00Z", "2026-12-14T10:05:00Z"])
+        stamp = M._utc_stamp
+        real_stamp = stamp.utc_stamp
+        stamp.utc_stamp = lambda: next(clock)
+        try:
+            running = (0, _ci_json(130, status="in_progress", conclusion=""), "")
+            _ci(root, mpath, ["--ci-run", "130", "--phase", "P1"], running)
+            first_rec, first_rows = _phase_ci(mpath), len(_ci_rows(root))
+            before = _plan_bytes(mpath)
+            code, _l, _v = _ci(root, mpath, ["--ci-run", "130", "--phase", "P1"],
+                               running)
+        finally:
+            stamp.utc_stamp = real_stamp
+        check("fgcr4 RED-FIRST: one in-progress run read at two times - the second "
+              "read is the same record, so it writes no record and no row, the "
+              "record keeps the first read's `at`, and the basis carries no read "
+              "time: %r" % ((code, first_rec, len(_ci_rows(root)),
+                             _phase_ci(mpath)),),
+              code == M.E_OK and _plan_bytes(mpath) == before
+              and len(_ci_rows(root)) == first_rows
+              and first_rec.get("at") == "2026-12-14T10:00:00Z"
+              and "2026-12-14" not in (first_rec.get("basis") or "")
+              and M._unchanged(
+                  M.ci_record({"runId": "130", "sha": _CI_SHA,
+                               "status": "in_progress"}, "t1"),
+                  M.ci_record({"runId": "130", "sha": _CI_SHA,
+                               "status": "in_progress"}, "t2")))
     finally:
         _harness.remove_tree(root)
 

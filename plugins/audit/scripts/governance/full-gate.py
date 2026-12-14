@@ -879,9 +879,11 @@ def ci_record(run, at, jobs=None, jobs_why=None):
     or none of the jobs the run lists ended red."""
     record = {"runId": run["runId"], "sha": run["sha"], "at": at}
     if run["status"] != "completed":
-        record["basis"] = ("run %s was %s when read at %s, so CI had not "
-                           "reported a conclusion" % (run["runId"],
-                                                      run["status"], at))
+        # The read time is `at`, never part of the basis: a basis carrying it
+        # differs on every re-read of the same run, and `_unchanged` would
+        # write the record and its row again.
+        record["basis"] = ("run %s was %s when read, so CI had not reported "
+                           "a conclusion" % (run["runId"], run["status"]))
         return record
     record["conclusion"] = run["conclusion"]
     if run["conclusion"] not in CI_RED:
@@ -972,16 +974,30 @@ def _later_head(red_sha, green_sha):
     return bool(red_sha) and bool(green_sha) and red_sha != green_sha
 
 
+def _same_head_not_the_code(red, green_sha):
+    """Whether a green run at the very head the red record names closes it: the
+    red ended `timed_out` or `startup_failure` (in `CI_RED`, not `failure`) -
+    CI's own word, not the code's - so a rerun of that head is the answer a
+    failure's is not. A `failure` is the code graded red; a rerun of it fixes
+    nothing. A record or run naming no head, or a red naming no conclusion,
+    cannot be told apart, so it does not close."""
+    return (bool(green_sha) and green_sha == red.get("sha")
+            and red.get("conclusion") in CI_RED
+            and red.get("conclusion") != "failure")
+
+
 def _red_after(previous_red, written):
     """What `red` holds once `written` is the phase's newest run: updated by a
     red run (keeping the run that opened it), closed by a green run at a
-    DIFFERENT head, and otherwise as it was - None when there was none and the
-    run is not red.
+    DIFFERENT head - or at the same head when the red's conclusion is not
+    `failure` - and otherwise as it was - None when there was none and the run
+    is not red.
 
-    A green run closes only when its `sha` is set and differs from the red
-    record's `sha`: green at the very head CI graded red is a rerun of the
-    same code, not a later head, so it leaves the record open and the head
-    needs a commit CI grades green. A record or run naming no `sha` cannot be
+    A green run closes when its `sha` is set and differs from the red record's
+    `sha`. At the very head CI graded red it closes only a red that ended
+    `timed_out` or `startup_failure`; a `failure` is the code graded red, so
+    green there is a rerun of the same code, not a fix, and the head needs a
+    commit CI grades green. A record or run naming no `sha` cannot be
     compared, so it does not close either - the basis is missing, and the
     record stays open rather than being closed on a guess. What a differing
     sha cannot tell is older from newer: a green run read late for an EARLIER
@@ -996,7 +1012,8 @@ def _red_after(previous_red, written):
                               or written.get("runId") or "")
         return red
     if held is not None and conclusion in CI_GREEN \
-            and _later_head(held.get("sha"), written.get("sha")):
+            and (_later_head(held.get("sha"), written.get("sha"))
+                 or _same_head_not_the_code(held, written.get("sha"))):
         return dict(held, closedBy=str(written.get("runId") or ""),
                     closedSha=written.get("sha"), closedAt=written.get("at"))
     return previous_red if isinstance(previous_red, dict) else None
