@@ -4318,6 +4318,25 @@ def _row_cover_cases(check):
           "row of its own - so a raw write added to a plan writer is red by name: "
           "%r %r" % (bare_plan, converter),
           bare_plan == [] and len(converter) == 1 and converter[0][2] == "<write>")
+    # The three-way merge exists once. The row that justified the drive's copy
+    # is gone with the copy, and putting it back must be red: a row for a
+    # function that no longer writes is a claim about code nobody wrote. The
+    # ALLOW half (the one row left stays quiet) is pw1 over the real tree; this
+    # is the half that fails when the table keeps a row for a second copy.
+    merge_rows = [r[:2] for r in M.OTHER_WRITERS if r[1] in
+                  ("merge_bytes", "_integration_merge")]
+    stale = ("scripts/governance/drive-phase.py", "_integration_merge", "<write>",
+             _PW_REASON)
+    kept = M.plan_writer_violations(other_table=M.OTHER_WRITERS + (stale,))
+    check("pw14c THE MERGE HAS ONE HOME: the table names `merge_bytes` in "
+          "`_merge_bytes.py` once and no `_integration_merge` row, and a row "
+          "restored for the drive's old copy is red by name: %r %r"
+          % (merge_rows, kept[:2]),
+          merge_rows == [("scripts/git/_merge_bytes.py", "merge_bytes")]
+          and [w for _f, w in kept] == [
+              "OTHER_WRITERS row for _integration_merge() names no function that "
+              "decides a written path, so the row is a claim about code nobody "
+              "wrote"])
     _forward_and_count_cases(check)
 
 

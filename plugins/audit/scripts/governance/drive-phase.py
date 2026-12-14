@@ -448,6 +448,7 @@ import _tree_stamp  # noqa: E402  (parse_stamp, declared_scope: the scope a fili
 import _clause_coverage as _cc  # noqa: E402  (check: whether the writer answered every clause)
 import _scope_companions  # noqa: E402  (derive: the runner config a widen declares)
 import _branch  # noqa: E402  (parent_branch: the branch a landed phase's checkout stands on)
+import _merge_bytes  # noqa: E402  (merge_bytes: the merge integrate-task.py makes, read again by integration_explains)
 import _worktrees  # noqa: E402  (task_trees: which tree each member and each kept key stands in, off git's list and the markers; read_provenance, write_record: a kept tree's marker; advance_task_tree: a member's tree brought to the phase head)
 import _scoped_commit  # noqa: E402  (plugin_owned_rels: the one table of what the plugin owns under .claude/)
 import _proc_group  # noqa: E402  (shell_invocation, stop_and_drain: the lint probe and the base run as one stoppable tree)
@@ -16668,33 +16669,15 @@ def _bytes_at(ctx, rev, rel):
 
 def _integration_merge(head, base, mine):
     """`(content, True)` - what carrying `mine` into a tree holding `head`, over
-    `base`, writes: `integrate-task.py`'s `merge_bytes` taken again - equal
-    sides, a side equal to the base, else a clean `git merge-file` - or `(None,
-    False)` for a merge that verb would refuse or that cannot be run here. A
-    reading of that verb's merge it no longer makes can only refuse a
-    re-filing, never allow one: an answer that differs is a tree the drive
-    does not explain."""
-    if head == mine or head == base:
-        return mine, True
-    if mine == base:
-        return head, True
-    if not isinstance(head, bytes) or not isinstance(mine, bytes) \
-            or not isinstance(base, (bytes, type(None))):
-        return None, False
-    scratch = tempfile.mkdtemp(prefix="drive-refile-")
+    `base`, writes: `_merge_bytes.merge_bytes`, the merge `integrate-task.py`
+    makes, taken again - or `(None, False)` for a merge that verb would refuse or
+    that cannot be run here. Both read the one merge, so an answer that differs
+    can only be a tree the drive does not explain."""
     try:
-        names = []
-        for name, body in (("current", head), ("base", base or b""),
-                           ("other", mine)):
-            names.append(os.path.join(scratch, name))
-            with open(names[-1], "wb") as fh:
-                fh.write(body)
-        code, out, _why = _git_run(scratch, ["merge-file", "-p"] + names)
-    except OSError:
+        merged, why = _merge_bytes.merge_bytes(head, base, mine)
+    except (OSError, subprocess.SubprocessError):
         return None, False
-    finally:
-        shutil.rmtree(scratch, ignore_errors=True)
-    return (out, True) if code == 0 else (None, False)
+    return (None, False) if why else (merged, True)
 
 
 def _foreign_commits(ctx, since, ats):

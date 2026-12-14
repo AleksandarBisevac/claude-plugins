@@ -96,6 +96,7 @@ import _invariants  # noqa: E402  (the git root, and the one record-path definit
 import _journal_io  # noqa: E402,F401  (not read here: test_integrate_task.py finds the journal through it)
 import _loader  # noqa: E402  (load_hooks_config: the one door between git's path base and the plan's)
 import _manifest_io as _mio  # noqa: E402  (dual-format loader)
+import _merge_bytes  # noqa: E402  (merge_bytes: the one three-way merge of a path's bytes, shared with the drive)
 import _task_outputs  # noqa: E402  (the ONE rule for what a declared entry covers)
 import _wave  # noqa: E402  (which path classes a text merge cannot be trusted with)
 import _worktrees as _wt  # noqa: E402  (git's worktree list and the task marker)
@@ -279,38 +280,6 @@ def attribution(entries, task_id, base, path):
                   and path in (e.get("paths") or []))
 
 
-def merge_bytes(current, base, other):
-    """(bytes, None) for a clean three-way result, or (None, why).
-
-    Equal sides and a side equal to the base need no text merge; a deletion against
-    an edit is a conflict; anything else is `git merge-file`, whose refusal of
-    binary content is a conflict too."""
-    if current == other:
-        return other, None
-    if current == base:
-        return other, None
-    if other == base:
-        return current, None
-    if not isinstance(current, bytes) or not isinstance(other, bytes) \
-            or not isinstance(base, (bytes, type(None))):
-        return None, "one side is deleted, absent at the base or a link"
-    scratch = tempfile.mkdtemp(prefix="integrate-")
-    try:
-        names = []
-        for name, body in (("current", current), ("base", base or b""),
-                           ("other", other)):
-            names.append(os.path.join(scratch, name))
-            with open(names[-1], "wb") as fh:
-                fh.write(body)
-        code, out, err = _git(scratch, ["merge-file", "-p"] + names)
-    finally:
-        shutil.rmtree(scratch, ignore_errors=True)
-    if code == 0:
-        return out, None
-    return None, ("%d conflicting hunk(s)" % code if 0 < code < 128
-                  else "git merge-file refused: %s" % (err.strip() or "binary content"))
-
-
 # --- followers: an undeclared path its owner's recipe writes byte for byte --------
 def reproduced(tree, base, records):
     """`(followers, refused)` - the records whose recipe, run in a scratch copy
@@ -467,8 +436,12 @@ def _integrate(manifest, phase, task, manifest_path, project, git_root, undeclar
         if path not in clash:
             results[path] = mine
             continue
-        merged, why = merge_bytes(_file_bytes(git_root, path),
-                                  _base_bytes(git_root, base, path), mine)
+        try:
+            merged, why = _merge_bytes.merge_bytes(
+                _file_bytes(git_root, path), _base_bytes(git_root, base, path), mine)
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise GitUnavailable("git merge-file could not be run for %s: %s"
+                                 % (path, exc))
         if why:
             conflicts[path] = why
         else:

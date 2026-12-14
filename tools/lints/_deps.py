@@ -251,6 +251,13 @@ LAYERS = (
      # branch names, the parent names and the cwd all arrive as ARGUMENTS, which is
      # what keeps it here rather than one layer up beside `_branch`'s readers.
      "_worktrees",
+     # `_merge_bytes` is the three-way merge of one path's bytes: `integrate-task`
+     # makes it when two tasks of a wave changed a path, and `drive-phase` makes
+     # it again to tell whether the phase tree holds what that integration wrote.
+     # Two entry points may not import each other and a second copy of a merge is
+     # a second answer, so it sits below both. It reaches nothing but `_output`
+     # and `git merge-file`; the three sides arrive as ARGUMENTS.
+     "_merge_bytes",
      # `_locks` is `audit-lock.py`'s read side: where a lock lives, what it may be
      # called, and whether its holder is alive. It reaches nothing but `_output`,
      # and it had to land here rather than beside its command because
@@ -3051,10 +3058,11 @@ OTHER_WRITERS = (
      "the phase tree `git_root_for` names, handed to `integrate`: its git "
      "directory's integration state and its working tree's copies of a task's "
      "changed files, record paths left out by `is_record_path`"),
-    ("scripts/git/integrate-task.py", "merge_bytes",
+    ("scripts/git/_merge_bytes.py", "merge_bytes",
      "<write>",
      "the scratch files `git merge-file` merges a path's three sides in, "
-     "removed after the merge"),
+     "removed after the merge; the one copy both `integrate-task.py` and "
+     "`drive-phase.py` take"),
     ("scripts/git/manage-worktrees.py", "copy_worktree_include",
      "<write>",
      "the untracked files `.worktreeinclude` names, copied into a new task "
@@ -3118,10 +3126,6 @@ OTHER_WRITERS = (
       "_locks._take_over"), _PW_LOCK_FILE),
     ("scripts/governance/_locks.py", "refresh", "_locks._rerecord",
      _PW_LOCK_FILE),
-    ("scripts/governance/drive-phase.py", "_integration_merge", "<write>",
-     "the scratch files `git merge-file` merges a claimed path's three sides "
-     "in, taken again as `integrate-task.py`'s `merge_bytes` takes them - an "
-     "entry point may not load another - and removed after the merge"),
     ("scripts/governance/drive-phase.py", "aside_patch", "<write>", _PW_SCRATCH),
     ("scripts/governance/drive-phase.py", "auto_leave_owed",
      "drive-phase.write_json_atomic", _PW_DRIVE_FILE),

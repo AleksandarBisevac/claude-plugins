@@ -173,6 +173,7 @@ claude-plugins/                           # this repo (personal, public)
           close-phase.py                  # sign-off 5c-5e as one step: merge into the resolved parent, stamp it, clean up
           manage-worktrees.py             # list / add / remove / sweep: the account of what /audit:worktree created
           integrate-task.py               # one wave task tree's bytes into the phase tree's working tree - or a named refusal (dirty tree, conflict, lockfile) or a decision (undeclared paths); never the index
+          _merge_bytes.py                 # the three-way merge of one path's bytes: integrate-task.py's, read again by drive-phase.py
         governance/                       # the governance domain: the policy, the lock, the audit trail
           _policy.py                      # capability policy: shape, validation, required -> deny -> allow -> default
           _locks.py                       # the lock library: where one lives, is it live, acquire/release
@@ -1319,6 +1320,20 @@ the wrong one.
 ancestry is re-asked with `merge-base --is-ancestor`; comparing the merge command's own output
 against itself would be a check that cannot go red. Cleanup runs only after that answer is
 `contained`, and stops at the first refusal — the steps are ordered because git enforces the order.
+
+### `plugins/audit/scripts/git/_merge_bytes.py`
+`merge_bytes(current, base, other)` — the three-way merge of one path's bytes: `(bytes, None)` for a
+clean result, `(None, why)` for a refusal that says what it refused. Equal sides and a side equal to
+the base need no text merge, a side that is not bytes (a deletion, an absent base entry, a link)
+against an edit is a conflict, and the rest is `git merge-file -p` over three scratch files, whose
+refusal of binary content is a conflict too. It exists once because two entry points read it:
+`integrate-task.py` merges a path two tasks of a wave changed, and `drive-phase.py`'s
+`integration_explains` takes the same merge again to tell whether the phase tree holds exactly what
+that integration wrote - two entry points may not import each other, and a copy of the merge that read
+one case differently would call a tree the verb wrote "bytes nobody wrote". Git that cannot be started
+raises `OSError` or `subprocess.SubprocessError` rather than reading as a conflict: the verb answers it
+with exit 4 and the drive refuses to re-file. The one write is the scratch directory, removed after the
+merge (`_deps.OTHER_WRITERS`). Its cases are `tests/test__merge_bytes.py`.
 
 ### `plugins/audit/scripts/git/integrate-task.py`
 `integrate-task.py <manifest> <taskId> [--undeclared widen|discard|block] [--json]` — carries one
@@ -7498,7 +7513,7 @@ its gate ran is left to the commit too: its verdict refuses first, and a claim r
 no gate measured would be bound to nothing (`lm1r`). For an integrated member the member's own
 tree is not the only tree asked: the phase tree must hold, at every file the claim was filed
 over, exactly what the integration writes there - the member's bytes merged three-way with the
-phase tree's HEAD over the member's base, `integrate-task.py`'s own merge taken again
+phase tree's HEAD over the member's base, `_merge_bytes.merge_bytes`, the merge `integrate-task.py` makes, taken again
 (`integration_explains`) - so it differs from the member's tree by the lines the integration
 merged and by nothing else. A hand edit to a claimed file in the phase tree, a green rerun after
 it, or a file that cannot be read that exactly (no base, a directory, a merge that does not come

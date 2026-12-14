@@ -166,9 +166,16 @@
         "file": "tests/test_drive_phase.py:34380-34540",
         "issue": "The `ewr-block` cases (`ewr3`, `ewr5`, `ewr7`, `ewr8`) rebind module attributes on freshly loaded driver copies (`M.open_dispatch = lambda ...`, `F.release_lock = ...`, `S._mio = SimpleNamespace(...)`). `ewr8` for example replaces `write_drive_record` and `release_lock` and asserts only the order of the stubs' own calls. These pin call order, not the real lock or plan write, so they cannot catch a change in how a real refused spend surfaces. The real-write path is covered only by the unit stubs.",
         "resolution": "Add one end-to-end `finish` case over a real fixture with a plan file the lock refuses to write, asserting the stop and that the lock file still exists."
+      },
+      {
+        "id": "P215-R19",
+        "severity": "low",
+        "file": "tests/test__merge_bytes.py:104-110",
+        "issue": "m9 guards against a second copy of the merge only by counting the double-quoted literal `\"merge-file\"`, and it checks `^def merge_bytes` in the verb only. A copy re-added to `drive-phase.py` with a single-quoted or built-up argv (`'merge-file'`, `'merge' + '-file'`) would leave every case green. The one-home rule would then rest on `pw14c` alone, which reads the `OTHER_WRITERS` table, not the source.",
+        "resolution": "Match both quote styles (`re.search(r\"['\\\"]merge-file['\\\"]\", src)`). Also fail on a `def _integration_merge` body in the drive that calls `subprocess` or `_git_run` with a `merge-file` argument."
       }
     ],
-    "outcome": "[findings: 18 - 5 high, 0 med, 13 low; 5 with a recorded fix commit]"
+    "outcome": "[findings: 19 - 5 high, 0 med, 14 low; 5 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -13988,7 +13995,7 @@
     {
       "id": "P215.33",
       "title": "The drive's gate read-back names its basis and its cases discriminate",
-      "status": "in_progress",
+      "status": "done",
       "description": "In plugins/audit/scripts/governance/drive-phase.py: (1) `recorded_red` lists every step's failing lines with no mute filter, and a red read back from a whole-verdict repeat row lists none; read the repeat's source run and leave muted steps out. The second left-out sentence the read-back matches ('cannot be read for the paths it names') is driven by no case. (2) The moved-key reason says the tree identity moved, though a change to the plan's meta now moves it too; name both. (3) `blocked_tree_stop` loads the phase twice; load once. (4) Docstrings: the module docstring and `advance_applies` should say 'an unreviewed fix task' and point to `fixes_after`; the plain-diff fallback sentence should be qualified ('unless the brief says it fell back to the plain diff', kept first for its order pin); `auto_run` and `halted` should name both halting commands (the red-first proof and the review beside the gate); the recorded-runs reader docstrings state a duration with no basis - delete it and keep 'a pass over the ledger and every plan record'. (5) tests/test_drive_phase.py: the gc7 comment calls a decision 'reported as a defect' though no bug records it - state what it pins as current behaviour; sp1/sp2 should check the deep directory's own absolute length; ar3l should compare the re-bound mark with its kept twin rather than pin both None; lsw1 should bind its ran value to the kept twin and wrap the over-long line; the base-unknown condition in the wave case needs the reason it is reached stated beside it; rh7 should be noted as the case the raw match fails; ob2 should hand a distinct non-empty base-red list and assert both answers equal it; add a case where a newer clean run of another gate is red on a different suite and only the ready tasks' gate suite is returned; and the bx1 wrong row should carry `base_liveness`'s cut-short reason.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -14026,14 +14033,19 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "311d26494086",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, plugins/audit/scripts/governance/drive-phase.py, tests/test__evidence_io.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P215.33 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-14T20:07:16Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-14T21:03:35Z",
+      "verifiedBy": [
+        "tests/test_drive_phase.py: a red repeated whole from run X shows X's failing lines and no muted step's (red before: none)",
+        "tests/test_drive_phase.py: gate output carrying the unreadable left-out sentence is read back as measured on every ask (a mutation dropping that form turns it red)",
+        "tests/test_drive_phase.py: ob2 goes red when the held answer returns an empty list",
+        "tests/test_drive_phase.py: dropping the step-names argument ready_red_at_base passes turns the other-gate case red"
+      ],
       "timing": {
         "stages": [
           {
@@ -14120,17 +14132,30 @@
             "ms": 54064,
             "round": 1,
             "startedAt": "2026-12-14T21:02:18Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 311d26494086",
+            "kind": "commit",
+            "ms": 3034,
+            "startedAt": "2026-12-14T21:03:28Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-14T20:41:17Z.0062af",
+            "kind": "wait",
+            "ms": 5000,
+            "startedAt": "2026-12-14T20:37:02Z"
+          },
+          {
+            "basis": "durationMs in run 2026-12-14T20:41:17Z.0062af",
+            "kind": "base",
+            "ms": 250704,
+            "runId": "2026-12-14T20:41:17Z.0062af",
+            "startedAt": "2026-12-14T20:37:07Z"
           }
         ],
         "firstStartedAt": "2026-12-14T20:07:16Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-14T20:07:16Z",
-        "dirtyPaths": 2,
-        "record": "481fe9a27bb8a6fe96a48ae9fa21b91d"
-      },
       "notes": [
         {
           "at": "2026-12-14T20:07:24Z",
@@ -14515,6 +14540,49 @@
             "returnDigest": "sha256:f5da0884d515adceae1ba4ba19ac06cfceac2a826be274e03fedd50a4f6a46fe"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "311d26494086",
+        "at": "2026-12-14T21:03:35Z",
+        "return": "P215.33 `reviewerRecord` (start 2026-12-14T20:07:16Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-14T20:56:51Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py` in a throwaway tree at HEAD: the run timed out after 468 s and its process group was torn down; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: case rd12 sits in _readback_row_cases, which no STAGES row names, so it could not be placed in one block (in tests/test_drive_phase.py); deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:2c931bc3360626069540d61758530777e5a81dbb556f30e78f4cedf972f3c399; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "fa03e1df2b453e50870ca9d509ffa5e1774a24e0",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md:7725-7735",
+              "sha256": null
+            },
+            {
+              "path": "plugins/audit/scripts/governance/drive-phase.py",
+              "sha256": "sha256:eee44f17c0393bc58cd714c83a9ac801fd0f1eb41ad5d6d7f9898aa832b93b73"
+            },
+            {
+              "path": "tools/affected.py:2200-2210",
+              "sha256": null
+            }
+          ],
+          "sha256": "sha256:1d58fd6320c2c23d12b405322d58d547df669963c06f962c629fea26974e4d9a"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__evidence_io.py:11596-11605",
+              "sha256": null
+            },
+            {
+              "path": "tests/test_drive_phase.py",
+              "sha256": "sha256:d450792f3c76b0aa4ff68b15f8590c3a7021fe46e2953a92d4298ce9996e97ea"
+            }
+          ],
+          "sha256": "sha256:b5f7b8cea1cb6252c66a5ce69244c0a3ce859ad21bca7b9a454348fe9f379f46"
+        }
       }
     },
     {
@@ -14884,7 +14952,7 @@
     {
       "id": "P215.35",
       "title": "The three-way merge exists once, shared by the integrate verb and the drive",
-      "status": "pending",
+      "status": "in_progress",
       "description": "The three-way merge exists twice: `merge_bytes` in plugins/audit/scripts/git/integrate-task.py and `_integration_merge` in plugins/audit/scripts/governance/drive-phase.py, held together only by an `OTHER_WRITERS` row in tools/lints/_deps.py. Move it into one helper, plugins/audit/scripts/git/_merge_bytes.py (stdlib only, the path preamble, a `_deps.LAYERS` row both importers may reach, a tree line and a section in PLUGIN-BUILD-GUIDE.md beside integrate-task.py's), have both entry points import it, and delete the `OTHER_WRITERS` row and the old copies in the same task.",
       "files": [
         "plugins/audit/scripts/git/_merge_bytes.py",
@@ -14926,16 +14994,403 @@
         "P215.33",
         "P215.29"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-14T21:14:01Z",
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P215.35.20261214T211401Z.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-14T21:14:12Z"
+          },
+          {
+            "basis": "durationMs in session record P215.35.20261214T211401Z.0.jsonl",
+            "kind": "writer",
+            "ms": 1346361,
+            "round": 1,
+            "startedAt": "2026-12-14T21:14:13Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-14T21:36:52Z",
+            "ms": 33385,
+            "basis": "selectionMs in run 2026-12-14T21:41:52Z.fa1f0a's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-14T21:41:52Z.fa1f0a"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-14T21:37:26Z",
+            "ms": 265755,
+            "basis": "durationMs in run 2026-12-14T21:41:52Z.fa1f0a's record (run-test-gate --record)",
+            "runId": "2026-12-14T21:41:52Z.fa1f0a"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-14T21:41:52Z.fa1f0a",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-14T21:36:51Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P215.35.20261214T211401Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-14T21:42:33Z"
+          },
+          {
+            "basis": "durationMs in session record P215.35.20261214T211401Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 36553,
+            "round": 1,
+            "startedAt": "2026-12-14T21:42:34Z"
+          }
+        ],
+        "firstStartedAt": "2026-12-14T21:14:01Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-14T21:14:01Z",
+        "dirtyPaths": 2,
+        "record": "8e646d0fe35c6c768c826c8757234b9d"
+      },
+      "notes": [
+        {
+          "at": "2026-12-14T21:14:10Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-14T21:14:01Z over scope faf7514bed88"
+        },
+        {
+          "at": "2026-12-14T21:36:46Z",
+          "text": "writer session fc54bfac-1297-4655-b728-4ae1b970ca7c round 0: total_cost_usd=1.2975265999999996 (from its own result; stream P215.35.writer.20261214T211413Z.33955.jsonl, runner exit 0)"
+        },
+        {
+          "at": "2026-12-14T21:42:01Z",
+          "text": "drive mark: measured for the start of 2026-12-14T21:14:01Z: \"2026-12-14T21:41:52Z.fa1f0a:sha256-b7cea5e229ed725762aad86a8a702af5\""
+        },
+        {
+          "at": "2026-12-14T21:42:08Z",
+          "text": "drive mark: measured for the start of 2026-12-14T21:14:01Z: \"2026-12-14T21:42:04Z.20568d:sha256-6102fa35c7a5b456185cf4ec5929d54e\""
+        },
+        {
+          "at": "2026-12-14T21:42:32Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-14T21:14:01Z over round {\"at\":\"2026-12-14T21:42:21Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-14T21:43:19Z",
+          "text": "reviewer session f1298026-927d-4fe6-954a-9831f772d0b1 round 0: total_cost_usd=0.2713856 (from its own result; stream P215.35.reviewer.20261214T214234Z.92676.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        }
+      ],
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261214T211401Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "fc54bfac-1297-4655-b728-4ae1b970ca7c",
+          "record": ".claude/state/sessions/drive/P215.35.20261214T211401Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 1.2975265999999996,
+          "stream": ".claude/state/sessions/P215.35.writer.20261214T211413Z.33955.jsonl",
+          "head": "311d264940866b35401b5937e0729965691c3e42",
+          "startedAt": "2026-12-14T21:14:13Z",
+          "ms": 1346361
+        },
+        {
+          "role": "reviewer",
+          "start": "20261214T211401Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "f1298026-927d-4fe6-954a-9831f772d0b1",
+          "record": ".claude/state/sessions/drive/P215.35.20261214T211401Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.2713856,
+          "stream": ".claude/state/sessions/P215.35.reviewer.20261214T214234Z.92676.jsonl",
+          "head": "311d264940866b35401b5937e0729965691c3e42",
+          "startedAt": "2026-12-14T21:42:34Z",
+          "ms": 36553
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-14T21:42:04Z.20568d",
+        "status": "passed",
+        "durationMs": 1038,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:e06ed0b6040a73cde45bdf133582fca8132225960c2c28e5dc70468076070575",
+        "deferredDropped": 153,
+        "reuseKey": "1:sha256:85b7adf6d2baabb69269b64d286e90fecf95265e7ea25eaa8ff184001be69d0e",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-14T21:41:52Z.fa1f0a",
+          "ts": "2026-12-14T21:41:52Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 134,
+        "at": "2026-12-14T21:42:04Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-14T21:41:52Z.fa1f0a",
+          "startedAt": "2026-12-14T21:37:26Z",
+          "durationMs": 265755,
+          "selectionMs": 33385,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:85b7adf6d2baabb69269b64d286e90fecf95265e7ea25eaa8ff184001be69d0e",
+          "gateDigest": "sha256:e06ed0b6040a73cde45bdf133582fca8132225960c2c28e5dc70468076070575",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__clause_coverage.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__commit_trail.py",
+            "tests/test__config.py",
+            "tests/test__config_rules.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__doctor_trail.py",
+            "tests/test__evidence_io.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__filed_returns.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py",
+            "tests/test__id_refs.py",
+            "tests/test__id_shape.py",
+            "tests/test__impact.py"
+          ],
+          "deferredDropped": 153,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-14T21:36:51Z-d88e29eb",
+          "gateReach": {
+            "gaps": []
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test__merge_bytes.py tests/test_integrate_task.py tests/test_drive_phase.py tests/test__deps.py), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__deps.py",
+              "tests/test__merge_bytes.py",
+              "tests/test_drive_phase.py",
+              "tests/test_integrate_task.py"
+            ],
+            "coverageBasis": "the runner named 13 path(s); the work under test declares 12 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 9 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md:1318-1330, PLUGIN-BUILD-GUIDE.md:170-180, plugins/audit/scripts/git/_merge_bytes.py, plugins/audit/scripts/git/integrate-task.py and 4 more; breadth: the run named 7 suite path(s) and this task declares 12 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-12-14T21:41:52Z",
+          "testedState": {
+            "head": "311d26494",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:702f9032bc810722b84ddab753bb3fd0bc4c5a81bf4255ab38fabdad54e9b13e",
+            "scopeBasis": "11 declared file(s); 11 read, 0 missing",
+            "scopeListDigest": "sha256:02c9fd02459ad4794669367a1cad9dced7e6c30c323f3297fa6d2c3efde93bd1",
+            "dirtyDigest": "sha256:0f7e6cb0f4ddb9b6376fe8cebf2ebf7a24556ff71a86b0672cafb5a501b1134b",
+            "dirtyBasis": "git described the tree before the run; 9 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 18150,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test__merge_bytes.py tests/test_integrate_task.py tests/test_drive_phase.py tests/test__deps.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 247554,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 1920,
+                "files": [
+                  {
+                    "path": "tests/test__deps.py",
+                    "cases": 326,
+                    "seconds": 148.7
+                  },
+                  {
+                    "path": "tests/test__merge_bytes.py",
+                    "cases": 9,
+                    "seconds": 0.2
+                  },
+                  {
+                    "path": "tests/test_drive_phase.py",
+                    "cases": 1549,
+                    "seconds": 2244.6
+                  },
+                  {
+                    "path": "tests/test_integrate_task.py",
+                    "cases": 36,
+                    "seconds": 6.1
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (4 timed); tests/test_drive_phase.py 2244.6s; tests/test__deps.py 148.7s; tests/test_integrate_task.py 6.1s",
+              "command": "python3 tools/sweep-selftests.py tests/test__merge_bytes.py tests/test_integrate_task.py tests/test_drive_phase.py tests/test__deps.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-14T21:41:52Z.fa1f0a",
+            "launch": "2026-12-14T21:36:51Z-d88e29eb",
+            "status": "passed",
+            "at": "2026-12-14T21:41:52Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-14T21:42:04Z.20568d",
+        "status": "passed",
+        "at": "2026-12-14T21:42:04Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-14T21:14:01Z",
+        "round": 1,
+        "at": "2026-12-14T21:42:21Z",
+        "scopeDigest": "sha256:702f9032bc810722b84ddab753bb3fd0bc4c5a81bf4255ab38fabdad54e9b13e",
+        "scope": [
+          "plugins/audit/scripts/git/_merge_bytes.py",
+          "tests/test__merge_bytes.py",
+          "plugins/audit/scripts/git/integrate-task.py",
+          "plugins/audit/scripts/governance/drive-phase.py",
+          "tools/lints/_deps.py",
+          "tests/test_integrate_task.py",
+          "PLUGIN-BUILD-GUIDE.md:170-180",
+          "PLUGIN-BUILD-GUIDE.md:1318-1330",
+          "tests/test_drive_phase.py",
+          "tests/test__deps.py",
+          "tools/affected.py:2200-2210",
+          "tests/test__evidence_io.py:11596-11605"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, plugins/audit/scripts/git/_merge_bytes.py, plugins/audit/scripts/git/integrate-task.py, plugins/audit/scripts/governance/drive-phase.py, tests/test__deps.py, tests/test__merge_bytes.py, tools/lints/_deps.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P215.35 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test__merge_bytes.py: a clean merge, a conflict and an identical-sides merge read as the old integrate cases did",
+            "tests/test__deps.py: the OTHER_WRITERS lint fails if the row remains with no second copy"
+          ],
+          "redFirst": {
+            "at": "2026-12-14T21:36:48Z",
+            "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+            "head": "311d264940866b35401b5937e0729965691c3e42",
+            "status": "not-attempted"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:e0ade9a6447b3108ac80d6a325f442b198352d543275c86cac61d337fd10fec4\",\"dirtyDigest\":\"sha256:c367f9f13158b7d2497e1a1333a5b13b1fe4b9c60b972b8b6206f182368863e8\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"c061dc5994c9c59c\",\"plugins/audit/scripts/git/_merge_bytes.py\":\"07a960cf3499c60d\",\"plugins/audit/scripts/git/integrate-task.py\":\"c649a641aadf7293\",\"plugins/audit/scripts/governance/drive-phase.py\":\"74f9e09add3b914d\",\"tests/test__deps.py\":\"f234b1d23e16bc07\",\"tests/test__merge_bytes.py\":\"db80856239f6749f\",\"tools/lints/_deps.py\":\"ca6be95588490a8d\"},\"head\":\"311d26494\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"plugins/audit/scripts/git/_merge_bytes.py\",\"plugins/audit/scripts/git/integrate-task.py\",\"plugins/audit/scripts/governance/drive-phase.py\",\"tests/test__deps.py\",\"tests/test__evidence_io.py\",\"tests/test__merge_bytes.py\",\"tests/test_drive_phase.py\",\"tests/test_integrate_task.py\",\"tools/affected.py\",\"tools/lints/_deps.py\"],\"scopeDigest\":\"sha256:702f9032bc810722b84ddab753bb3fd0bc4c5a81bf4255ab38fabdad54e9b13e\",\"v\":2}",
+          "writerClaim": "The three-way merge now lives once, in `plugins/audit/scripts/git/_merge_bytes.py`. Both `integrate-task.py` and `drive-phase.py` import it, and the old copies and the `drive-phase.py` `OTHER_WRITERS` row are gone. The pre-gate passes, `tests/test__merge_bytes.py` passes, and `tests/test__deps.py` passes when run directly. I did not run the four-suite sweep. `tests/test_drive_phase.py` run directly fails `lsw4` (details below).\n\n- **`tests/test__deps.py` through the sweep:** it fails with `wrote outside the fixtures it makes for itself: checkout .claude: REWROTE state/sessions/P215.35.writer…jsonl`. That file is this session's own transcript, which grows on every tool call, and the sweep's allowlist for live-session files doesn't name it. Run directly, the suite passes all 326 cases. The cause is the sweep's allowlist, not the code, and the drive's own run after this session shouldn't see it. I did not file it in the manifest from a writer session, so someone should file it as a process stall.\n- **`test_drive_phase.py` run directly:**\n  - `sh1a`, `sh1b` and `sh1` failed because of the writer-session environment variables. They pass with `CLAUDE*` and `AUDIT_*` stripped.\n  - `lsw4` still fails (1548 of 1549 pass) with the variables stripped. It fails the same way on a clean `git archive HEAD` export, so my change did not cause it. The failure text says the task-tree binding isn't established because `installed_plugins.json` can't be read.\n\nWhat changed:\n- **The helper:** `merge_bytes(current, base, other)` returns `(bytes, None)` or `(None, why)`. If git can't be started it raises `OSError` or `subprocess.SubprocessError`.\n- **The verb:** `integrate-task.py` turns a failure to start git into `GitUnavailable`, so it still exits 4.\n- **The drive:** `_integration_merge` is now a thin wrapper that returns `(None, False)` on a refusal or a failure to start git. `tests/test_drive_phase.py` monkeypatches that name, so I kept it.\n- **`_deps.py`:** `_merge_bytes` gets a `LAYERS` row beside `_worktrees`. The `merge_bytes` `OTHER_WRITERS` row moved to the new file, and the `_integration_merge` row is deleted.\n- **`PLUGIN-BUILD-GUIDE.md`:** a tree line and a section for `_merge_bytes.py`, plus the drive paragraph now points at the helper.\n- **Not edited:** `tests/test_integrate_task.py`, `tests/test_drive_phase.py`, `tools/affected.py` and `tests/test__evidence_io.py` needed no change. `tests/test_integrate_task.py` passes 36/36 as it was.\n\nDependants:\n- `_merge_bytes.py` and `test__merge_bytes.py`: new files, with no dependants yet other than the two entry points and the suite.\n- `integrate-task.py`: still correct. Its answer shape and refusal wording are unchanged, and `GitUnavailable` still maps to exit 4. The importers of its other names (`dirty_paths`, `changed_since`, `refresh_records`) are untouched, and `merge_bytes` no longer exists there. Nothing outside it named that, so the removal breaks no caller.\n- `drive-phase.py`: still correct. Only `_integration_merge`'s body changed. It was used in `integration_explains` and as a monkeypatch target in `rfw6`, and both are unchanged.\n- `tools/lints/_deps.py`: changed. The `merge_bytes` row now points at the new file, the drive row is gone, and the layer map has the new module.\n- `PLUGIN-BUILD-GUIDE.md`: changed. It has a new tree line and section, and the drive paragraph names the helper.\n- `tests/test_integrate_task.py`: still correct. It covers the verb through its CLI and passes unchanged.\n- `tests/test_drive_phase.py`: still correct. The only failure is `lsw4`, which also fails on HEAD.\n- `tests/test__deps.py`: changed. New case `pw14c` re-adds the `_integration_merge` row and requires it to be reported as naming no function.\n- `tools/affected.py` and `tests/test__evidence_io.py`: still correct. Neither references the merge.\n\nclaims:\n1 `_merge_bytes.py` `merge_bytes` does what its docstring says, and `tests/test__merge_bytes.py` m9 checks both entry points call it and neither holds a `merge-file` argv\n2 Mutation: the hunk count was changed to a constant, and the suite went red on 2 cases. The restore passes 9/9. m2 uses fixtures with one and two hunks so it can tell a count from a constant. For `pw14c`, the ALLOW half is pw1 over the real tree, and the red half is the restored stale row. I did not mutate `pw14c` itself.\n3 `grep -rn \"merge_bytes\\|_integration_merge\\|OTHER_WRITERS\"` before the edit: two copies, one `OTHER_WRITERS` row each. After the edit there is one copy and one row. The remaining `_integration_merge` hits are the wrapper, its docstring and the `rfw6` monkeypatch, which I left on purpose.\n4 n/a. No rule is addressed to an agent. The one-home rule is held by `pw14c` and m9.\n5 n/a. No timing or property is recorded.\n6 n/a. No guard changed.\n7 n/a. No number was written into prose. The pre-gate prose-number lint reports 0 claims.\n\n```json\n{\"1\": {\"delivered\": true, \"file\": \"tests/test__merge_bytes.py\", \"line\": 58}, \"2\": {\"delivered\": true, \"file\": \"tests/test__deps.py\", \"line\": 4331}}\n```",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "plugins/audit/scripts/git/_merge_bytes.py",
+            "plugins/audit/scripts/git/integrate-task.py",
+            "plugins/audit/scripts/governance/drive-phase.py",
+            "tests/test__deps.py",
+            "tests/test__merge_bytes.py",
+            "tools/lints/_deps.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n1 `_merge_bytes.py` `merge_bytes` does what its docstring says, and `tests/test__merge_bytes.py` m9 checks both entry points call it and neither holds a `merge-file` argv\n2 Mutation: the hunk count was changed to a constant, and the suite went red on 2 cases. The restore passes 9/9. m2 uses fixtures with one and two hunks so it can tell a count from a constant. For `pw14c`, the ALLOW half is pw1 over the real tree, and the red half is the restored stale row. I did not mutate `pw14c` itself.\n3 `grep -rn \"merge_bytes\\|_integration_merge\\|OTHER_WRITERS\"` before the edit: two copies, one `OTHER_WRITERS` row each. After the edit there is one copy and one row. The remaining `_integration_merge` hits are the wrapper, its docstring and the `rfw6` monkeypatch, which I left on purpose.\n4 n/a. No rule is addressed to an agent. The one-home rule is held by `pw14c` and m9.\n5 n/a. No timing or property is recorded.\n6 n/a. No guard changed.\n7 n/a. No number was written into prose. The pre-gate prose-number lint reports 0 claims.",
+          "testsAddGaps": [
+            "tests/test__merge_bytes.py: a clean merge, a conflict and an identical-sides merge read as the old integrate cases did - no case id bound (`casesAdded[0]` is absent or not an id)",
+            "tests/test__deps.py: the OTHER_WRITERS lint fails if the row remains with no second copy - no case id bound (`casesAdded[1]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-14T21:14:01Z",
+        "at": "2026-12-14T21:43:21Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "tests/test__merge_bytes.py:104-110",
+              "issue": "m9 guards against a second copy of the merge only by counting the double-quoted literal `\"merge-file\"`, and it checks `^def merge_bytes` in the verb only. A copy re-added to `drive-phase.py` with a single-quoted or built-up argv (`'merge-file'`, `'merge' + '-file'`) would leave every case green. The one-home rule would then rest on `pw14c` alone, which reads the `OTHER_WRITERS` table, not the source.",
+              "resolution": "Match both quote styles (`re.search(r\"['\\\"]merge-file['\\\"]\", src)`). Also fail on a `def _integration_merge` body in the drive that calls `subprocess` or `_git_run` with a `merge-file` argument."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Task: \"Move it into one helper, plugins/audit/scripts/git/_merge_bytes.py (stdlib only, the path preamble, a `_deps.LAYERS` row both importers may reach, a tree line and a section in PLUGIN-BUILD-GUIDE.md beside integrate-task.py's), have both entry points import it, and delete the `OTHER_WRITERS` row and the old copies in the same task.\" The diff does each part. (1) `_merge_bytes.py` imports only stdlib and `_output`, and carries the path preamble. (2) `_deps.LAYERS` gets a `_merge_bytes` row beside `_worktrees`. I did not run the lint that checks it. (3) PLUGIN-BUILD-GUIDE.md gets a tree line and a section directly before integrate-task.py's. (4) Both entry points do `import _merge_bytes`: the verb at integrate-task.py:99 and :440, the drive at drive-phase.py:451 and :16677. (5) The verb's `merge_bytes` body is gone, and the drive's `_integration_merge` scratch-file logic is gone. The drive keeps a thin wrapper (`(None, False)` on a refusal or an OSError/SubprocessError), because tests/test_drive_phase.py:13304 (`rfw6`) monkeypatches that name. (6) The drive's `OTHER_WRITERS` row is deleted, and the `merge_bytes` row now points at `scripts/git/_merge_bytes.py`.\n\nChanged names: `merge_bytes` moved and its behaviour is unchanged. I compared the equal-side, base-equal-side and non-bytes branches against the removed code and they match. `_integration_merge` is now a wrapper. `OTHER_WRITERS` lost one row and repointed one. The unchanged name `_deps.LAYERS` is changed on lines that do not spell it: `_deps.py` lines 254-260 add a row inside the tuple.\n\nContracts on the changed path are kept. The verb used to turn \"git is not on PATH\" and timeouts into `GitUnavailable`, which exits with the no-basis code, and it still does: `OSError` and `SubprocessError` from the helper are re-raised as `GitUnavailable` at integrate-task.py:440-444. The drive still returns `(None, False)`, so it refuses to re-file rather than allow it. The helper's git call no longer sets `GIT_OPTIONAL_LOCKS=0`, which is harmless because it runs in a scratch directory with no index. The timeout is 120 s for both (the drive's was 60 s, which is more lenient and cannot cause a false allow). `integration_explains` and the `rfw6` monkeypatch target are untouched.\n\nThe executor's claim matches the diff. It says `tests/test_integrate_task.py`, `tests/test_drive_phase.py`, `tools/affected.py` and `tests/test__evidence_io.py` were not edited, and they do not appear in the diff. The `lsw4` failure it reports is pre-existing by the executor's own account; I did not rerun it. I ran `python3 tests/test__merge_bytes.py --selftest` once: 9/9 pass.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "tests.mode regression: only a tdd task owes a red-first proof (filed redFirst.status not-attempted). The executor's claims block does report a mutation of the hunk-count line that turned two cases red, and a clean restore. That is a mutation claim, not a red-first run, and I did not re-run it.",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "Gate command read: `python3 tools/sweep-selftests.py tests/test__merge_bytes.py tests/test_integrate_task.py tests/test_drive_phase.py tests/test__deps.py`. I read the new `tests/test__merge_bytes.py` whole. I read the new pw14c case in `tests/test__deps.py` and the one `_integration_merge` monkeypatch in `tests/test_drive_phase.py` (13304). test_integrate_task.py drives the verb through its CLI, so it reaches the moved merge. I did not read test_drive_phase.py's other cases. The one case I read that touches the merge (rfw6) replaces `_integration_merge` with a stub, so it cannot detect a behaviour change in the helper. The helper's own cases m1-m8 cover that."
+          },
+          "verdict": "findings",
+          "reviewedRecord": {
+            "start": "2026-12-14T21:14:01Z",
+            "round": 1,
+            "tag": "2026-12-14T21:14:01Z round 1 sha256:9c668b065da639452e74e023bb1b89e3486beefd992c7e41e7e4b4f0a2a1b7ca",
+            "returnDigest": "sha256:d06ec5463e72465e94aee548851dffb4a84ebf26a421ad2fef0122d4b51674c6"
+          }
+        }
+      }
     },
     {
       "id": "P215.36-8u5",
@@ -16910,7 +17365,8 @@
         "P215.34": "2026-12-14T17:29:48Z.e31c84",
         "P215.37-8u5": "2026-12-14T17:32:23Z.0f2644",
         "P215.31": "2026-12-14T19:01:49Z.735e78",
-        "P215.32": "2026-12-14T19:56:31Z.03d5c4"
+        "P215.32": "2026-12-14T19:56:31Z.03d5c4",
+        "P215.33": "2026-12-14T21:01:48Z.0e6971"
       }
     }
   },
@@ -16922,11 +17378,11 @@
   },
   "startedAt": "2026-12-14T04:39:12Z",
   "ci": {
-    "runId": "49367942818",
-    "sha": "75cb9565c87e6b7811cf2bb6d0a77b12625c6448",
-    "at": "2026-12-14T19:56:52Z",
+    "runId": "49378748619",
+    "sha": "fa03e1df2b453e50870ca9d509ffa5e1774a24e0",
+    "at": "2026-12-14T21:03:38Z",
     "conclusion": "success",
-    "supersedes": "49348578129",
+    "supersedes": "49367942818",
     "history": [
       {
         "runId": "49214971766",
@@ -17209,6 +17665,12 @@
         "sha": "75cb9565c87e6b7811cf2bb6d0a77b12625c6448",
         "conclusion": "success",
         "at": "2026-12-14T19:56:52Z"
+      },
+      {
+        "runId": "49378748619",
+        "sha": "fa03e1df2b453e50870ca9d509ffa5e1774a24e0",
+        "conclusion": "success",
+        "at": "2026-12-14T21:03:38Z"
       }
     ],
     "red": {
