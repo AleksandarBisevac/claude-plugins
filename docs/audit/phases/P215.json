@@ -1,7 +1,7 @@
 {
   "id": "P215",
   "title": "Every open low bug and carried low review finding is fixed or closed with a reason",
-  "status": "pending",
+  "status": "in_progress",
   "description": "The low batches carry review findings from many phases beside standalone low bugs. Those fixed since are closed from the notes; the rest are grouped by the files their fix touches into small tasks with disjoint file sets. Tasks touching drive-phase.py, its suite, the evidence suite or audit-task.py wait for the parallel phases that own those files.",
   "desiredOutcome": "No low-severity bug stays open: each finding a low batch carried is fixed at HEAD with a case that would have caught it, or closed with its evidence or reason, and the plan holds no open low bug",
   "testGate": [
@@ -18,8 +18,8 @@
   "blockedBy": [
     "P212"
   ],
-  "baseRef": null,
-  "branch": null,
+  "baseRef": "5f0aa7c61835616e92abb54e34bff8b1bf13d86c",
+  "branch": "audit/p215-every-open-low-bug-and-carried",
   "mergedAt": null,
   "review": {
     "tool": null,
@@ -32,7 +32,7 @@
     {
       "id": "P215.1",
       "title": "run-test-gate: a part-repeated run's word, the reuse key under --tree, the duration pin and --json refusals say what they do",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Four defects in plugins/audit/scripts/governance/run-test-gate.py and its suite. (1) `part_reused_result` takes a part-repeated run's word and counts from the measured half alone, so a measured half with no checks reads no-checks where the same tree measured whole reads passed; state that consequence in its docstring and pin it with a case. (2) Under --tree the reuse key's meta half (`meta_part`) is read from the project's plan, not the member tree's copy; read it from the tree the gate runs over, or say in the docstring that it is the project's. The key cases ru2, ru3 and ru47 compare plans whose meta.buildCommands differ, so the meta half alone keeps them unequal and the gate half is unguarded: hold the meta constant in them. (3) The output normaliser in the suite replaces any run of spaces before a duration with one space, swallowing a column-width change; substitute the placeholder right-justified to the matched width. (4) A bad --reuse-only shape line is printed to stdout under --json, so stdout is not one JSON object; route it through the same stderr-under---json choice `_say_refused` uses.",
       "files": [
         "plugins/audit/scripts/governance/run-test-gate.py",
@@ -63,16 +63,27 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-14T04:39:12Z",
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-14T04:39:12Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-14T04:39:12Z",
+        "dirtyPaths": 2,
+        "record": "9c55b9882d67d6f58445ecf0d6049679"
+      }
     },
     {
       "id": "P215.2",
@@ -1614,5 +1625,27 @@
     "How findings are grouped: by the files a fix touches, so tasks are disjoint (chosen), rather than by the bug that carried them; one task covers findings from several bugs, and the notes map each task to its bugs and findings",
     "Findings that need the files of the parallel phases: separate tasks blocked by that phase (chosen), chained with dependsOn where they share drive-phase.py, rather than folded into those phases",
     "Changelog text edits for the release notes and existing fragments: left to the release step (chosen), since a task never writes CHANGELOG.md"
-  ]
+  ],
+  "drive": {
+    "wave": {
+      "id": "P215-w1",
+      "base": "5f0aa7c61835616e92abb54e34bff8b1bf13d86c",
+      "tasks": [
+        "P215.1",
+        "P215.4",
+        "P215.15"
+      ],
+      "width": 3,
+      "widthBasis": "executor.waveWidth 3",
+      "held": []
+    },
+    "waves": 1
+  },
+  "reviewPerTask": "signals",
+  "claim": {
+    "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+    "branch": "audit/p215-every-open-low-bug-and-carried",
+    "at": "2026-12-14T04:39:12Z"
+  },
+  "startedAt": "2026-12-14T04:39:12Z"
 }
