@@ -7515,7 +7515,7 @@
     {
       "id": "P212.19-wn7",
       "title": "fix P212-R6: When the run of all suites together is red and every suite then ...",
-      "status": "pending",
+      "status": "in_progress",
       "description": "When the run of all suites together is red and every suite then passes when run alone, `ran` ends with all `code: 0`. `fold_deferred` reads that as green and marks the records checked, so a combined-run failure is dropped without a word. The failure could come from a suite that passes only in company, or from a flake.\n\nResolution asked: When the combined run was red and no suite is red alone, record the combined exit against every suite, or add a result key that `fold_deferred` treats as red. At the least, say it on the did-line.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -7539,14 +7539,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-14T02:33:30Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -7578,7 +7578,18 @@
       ],
       "fixes": [
         "P212-R6"
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-14T02:33:30Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-14T02:33:30Z",
+        "dirtyPaths": 2,
+        "record": "ff71d527fc64cd365668a327e090c27a"
+      }
     },
     {
       "id": "P212.20-wn7",
@@ -8969,7 +8980,7 @@
     {
       "id": "P212.23-wn7",
       "title": "P212's user-visible changes carry their changelog fragments",
-      "status": "in_progress",
+      "status": "done",
       "description": "No P212 task wrote a changelog fragment (review findings P212-R3 and P212-R12). Write one fragment per user-visible change, in the form CONTRIBUTING.md Release rule states and existing changelog.d/ fragments show: P212.1 (gate entry add/scope writes run what they name: the sweep gets only suites it sweeps, a bare suite carries --selftest, a .test.mjs goes to vitest); P212.3 (a refused task reviewer return becomes the reviewer-return-refused decision: re-review or block); P212.5 (a gate on the phase checkout runs after executor.worktreeSetup ran there; phase-setup); P212.12-wn7 (the drive runs the suites task gates deferred before the next task and asks deferred-red, charged to the deferring tasks). Read each task commit (git log --grep) to state it truly. No register ids in the text.",
       "files": [
         "changelog.d/P212.1.changed.md",
@@ -8995,13 +9006,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "6500af247381",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P212.1.changed.md, changelog.d/P212.12-wn7.added.md, changelog.d/P212.3.added.md, changelog.d/P212.5.changed.md; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P212.23-wn7 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-14T00:07:25Z",
-      "completedAt": null,
+      "completedAt": "2026-12-14T02:23:17Z",
       "verifiedBy": [],
       "timing": {
         "stages": [
@@ -9050,17 +9061,17 @@
             "ms": 23926,
             "round": 1,
             "startedAt": "2026-12-14T02:22:32Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 6500af247381",
+            "kind": "commit",
+            "ms": 2789,
+            "startedAt": "2026-12-14T02:23:11Z"
           }
         ],
         "firstStartedAt": "2026-12-14T00:07:25Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-14T00:07:25Z",
-        "dirtyPaths": 3,
-        "record": "a89bfc2c253ae46292568522737e4a65"
-      },
       "notes": [
         {
           "at": "2026-12-14T02:10:02Z",
@@ -9507,6 +9518,18 @@
             "returnDigest": "sha256:e3bafbf557ef95c44f31a7253ea328d45c2b19ef19d77eaba650f092207d2e77"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "6500af247381",
+        "at": "2026-12-14T02:23:17Z",
+        "return": "P212.23-wn7 `reviewerRecord` (start 2026-12-14T00:07:25Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-14T02:12:20Z",
+        "basis": "tests.mode gate-only: only a tdd task owes a red-first proof",
+        "head": "45621da1bd6a5e7b664320376fbecff9455328c2",
+        "status": "not-attempted"
       }
     },
     {
@@ -9703,7 +9726,7 @@
     "The defect where test__affected_tests does not finish beside test_drive_phase is not fixed here: the pending task in the sibling phase that makes that two-suite sweep finish owns it; this phase only makes concurrent drives share one core budget and label a red that ran under another run's load"
   ],
   "drive": {
-    "waves": 3,
+    "waves": 4,
     "stop": {
       "at": "2026-12-14T01:47:57Z",
       "decision": "undeclared-change",
@@ -9732,8 +9755,21 @@
         "P212.8": "2026-12-13T12:57:11Z.590d2b",
         "P212.12-wn7": "2026-12-13T21:50:19Z.5613df",
         "P212.15-wn7": "2026-12-13T22:51:46Z.c672a5",
-        "P212.17-wn7": "2026-12-13T23:36:49Z.37a547"
+        "P212.17-wn7": "2026-12-13T23:36:49Z.37a547",
+        "P212.18-wn7": "2026-12-14T01:16:47Z.bdd83a",
+        "P212.20-wn7": "2026-12-14T00:49:15Z.090aa4"
       }
+    },
+    "wave": {
+      "id": "P212-w4",
+      "base": "6500af2473812efcded846415fe155920e643ce4",
+      "tasks": [
+        "P212.19-wn7",
+        "P212.22-wn7"
+      ],
+      "width": 3,
+      "widthBasis": "executor.waveWidth 3",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
