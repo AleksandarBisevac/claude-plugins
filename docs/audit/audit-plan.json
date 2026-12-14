@@ -21406,7 +21406,7 @@
     {
       "id": "BUG-149-f8y",
       "title": "A drive step stops when another phase's run holds the plan index lock past five seconds, though the refusal is one that clears by waiting",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "med",
       "reportedAt": "2026-12-14T04:42:26Z",
       "reportedBy": null,
@@ -21416,7 +21416,7 @@
       "actual": null,
       "files": [],
       "taskId": "P214.2-f8y",
-      "fixedIn": null,
+      "fixedIn": "ad5572af5cb6",
       "notes": null
     },
     {

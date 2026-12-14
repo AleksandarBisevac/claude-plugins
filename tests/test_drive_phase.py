@@ -26528,6 +26528,51 @@ def _deferred_run_units(check):
               and "start P1.3" not in asked
               and _computed(M).get("suites") == [M.DEFERRED_WIDEN_OWNER])
 
+        # WIDEN FILE: the label of a widening is an owner, not a path. The
+        # finding it files names the suites instead, so `fix` adds its task
+        # over a path where `add --fixes` used to refuse a finding naming none.
+        task_mod = _loader.load_script("audit-task.py", "audit_task_dfr7",
+                                       cache=False)
+        fail_line = "FAIL  %s: a lint" % (suite,)
+        for name, alone_red in (("alone", True), ("held", False)):
+            M, _w = _unit_driver("drive_phase_deferred_widen_file_" + name)
+            phase = widened()
+            phase["review"] = {"findings": []}
+            calls, ran = _deferred_rig(M, phase, state, lambda c: (
+                (1, fail_line) if c == bare or (alone_red and suite in c)
+                else (0, "")))
+            _file_findings_onto(M, phase)
+            _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+            _caught(M.deferred_run, _step_ctx(stateDir=state))
+            asked = _drive_text(_caught(M.drive_phase,
+                                        _step_ctx(stateDir=state), phase))
+            filed = phase["review"]["findings"]
+            of_label = [f for f in filed if f["issue"].startswith(
+                M.DEFERRED_WIDEN_OWNER)]
+            del calls[:]
+            fixed = _caught(M.deferred_red_answer, _step_ctx(stateDir=state),
+                            _step_plan(phase, _DEFERRED_META), phase,
+                            _computed(M), "fix", "")
+            added = [json.loads(i) for sc, a, i in calls
+                     if sc == "audit-task.py" and a[:1] == ["add"]]
+            check("dfr7 a red bare run of a deferred widening (%s): the finding "
+                  "charged to the widening names %s as its file - never the "
+                  "owner label, which names no path - every finding filed "
+                  "names a path a task can be scoped to, the label stays in "
+                  "the finding's words, and fix adds a task for each instead "
+                  "of stopping: %r"
+                  % ("its listed suite red alone too" if alone_red else
+                     "the listed suite green alone", suite,
+                     (asked, filed, fixed, added),),
+                  asked.startswith("decide deferred-red")
+                  and len(of_label) == 1
+                  and task_mod._finding_paths(of_label[0]["file"]) == [suite]
+                  and M.DEFERRED_WIDEN_OWNER not in of_label[0]["file"]
+                  and all(task_mod._finding_paths(f["file"]) for f in filed)
+                  and len(filed) == (2 if alone_red else 1)
+                  and fixed is None and len(added) == 1
+                  and len(added[0]["tasks"]) == len(filed))
+
         # TOGETHER: the run of both suites red, each green alone - the combined
         # exit is charged to both, never folded as green. The allow case is
         # dfr2: every run green stays green.
@@ -26600,6 +26645,13 @@ def _intro_rig(M, phase, state, touched, green=None):
         asked.append((sha, path))
         return (touched.get((sha, path), []), []), None
     M.commit_hunks = hunks
+    _file_findings_onto(M, phase)
+    return calls, ran, asked
+
+
+def _file_findings_onto(M, phase):
+    """`M.run_verb` writing every finding the drive files onto `phase`'s
+    review with an id, as `audit-task.py finding` would."""
     recording = M.run_verb
 
     def filing(ctx, script, args, stdin=None, record=False):
@@ -26609,7 +26661,6 @@ def _intro_rig(M, phase, state, touched, green=None):
                         for i, f in enumerate(json.loads(stdin)))
         return recording(ctx, script, args, stdin=stdin, record=record)
     M.run_verb = filing
-    return calls, ran, asked
 
 
 def _intro_red(M, phase, state):

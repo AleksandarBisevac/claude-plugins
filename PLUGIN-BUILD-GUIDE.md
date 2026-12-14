@@ -6856,7 +6856,11 @@ be read - never a guess. A high finding is filed on the phase review for each su
 (`file_deferred_findings`, once), its `file` the suite, every path its failing lines name and
 the introducer's declared work files, record paths and changelog fragments left out - so the fix
 task `add_fix_tasks` adds is scoped over the cause, not only over the check a writer could
-otherwise make green only by weakening it. The drive asks `deferred-red` of the introducer, its
+otherwise make green only by weakening it. A widening's own failure is charged to the label
+`DEFERRED_WIDEN_OWNER`, which is an owner and no path - `add --fixes` refuses a finding naming
+none - so that finding's `file` is the suites that were red instead (`finding_suites`), else the
+suites the bare run held (`held` on the red record), and the label stays in its words; `dfr7`
+holds both. The drive asks `deferred-red` of the introducer, its
 words naming it with the basis (the failing line and the path its commit touched) and the
 deferring tasks apart, else of the first deferring task: `fix` adds a fix task for each finding,
 which the drive starts alone and ahead of every other ready task (`deferred_fix_ready`), at a

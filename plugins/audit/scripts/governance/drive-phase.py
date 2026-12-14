@@ -21232,7 +21232,8 @@ def fold_deferred(ctx, manifest, phase, launch, result):
                                or "no exit recorded: the run did not reach it"),
                            DEFERRED_TAIL_BYTES)) for s in failing)
     red = {"head": launch.get("head"), "records": launch.get("records") or {},
-           "failing": failing, "tails": tails, "at": _utc_stamp()}
+           "failing": failing, "tails": tails, "at": _utc_stamp(),
+           "held": sorted(s for s in owners if s != DEFERRED_WIDEN_OWNER)}
     red["introducers"] = deferred_introducers(ctx, phase, red)
     red["findings"] = file_deferred_findings(ctx, phase, red)
     if isinstance(queued, dict):
@@ -21372,19 +21373,36 @@ def introducer_unread(suite, closed, named, unread):
         ", ".join(t["id"] for t in closed), ", ".join(named))
 
 
+def finding_suites(suite, red):
+    """The suites that stand for `suite` in a finding's `file`: itself, except
+    `DEFERRED_WIDEN_OWNER`, which is an owner and no path - a finding naming
+    it alone is refused by `--fixes`, which scopes a task onto paths. That
+    label's finding names the suites of the run that were red (every one
+    charged, when the run was red only together), else the suites the bare run
+    held (`red["held"]`); the label stays in the finding's words. Both empty
+    - a widening with no listed suite - leaves the label, the one finding whose
+    file then rests on the paths its failing lines name."""
+    if suite != DEFERRED_WIDEN_OWNER:
+        return [suite]
+    failed = [s for s in sorted(red.get("failing") or {})
+              if s != DEFERRED_WIDEN_OWNER]
+    return failed or list(red.get("held") or []) or [suite]
+
+
 def deferred_findings(red):
     """The findings the red record `red` files: one per failing suite, its
-    file the suite, every path its failing lines name and its introducers'
-    work files (`deferred_introducers`) - the scope a fix task is given, so
-    the cause is in it and the check is not the only thing a writer can
-    edit - and its words the introducer with the basis, or the tasks that
-    deferred it and why no introducer was read."""
+    file the suite (`finding_suites`), every path its failing lines name and
+    its introducers' work files (`deferred_introducers`) - the scope a fix
+    task is given, so the cause is in it and the check is not the only thing a
+    writer can edit - and its words the introducer with the basis, or the
+    tasks that deferred it and why no introducer was read."""
     head = str(red.get("head") or "?")[:7]
     intro = red.get("introducers") or {}
     found = []
     for suite, tids in sorted((red.get("failing") or {}).items()):
         mine = intro.get(suite) or {}
-        paths = list(dict.fromkeys([suite] + list(mine.get("named") or [])
+        paths = list(dict.fromkeys(finding_suites(suite, red)
+                                   + list(mine.get("named") or [])
                                    + list(mine.get("files") or [])))
         deferred = ("the task gate of %s deferred it to the phase gate, so the "
                     "task closed green without running it" % (", ".join(tids),))
