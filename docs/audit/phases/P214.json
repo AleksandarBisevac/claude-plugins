@@ -67,8 +67,10 @@
         "severity": "low",
         "file": "tests/test_drive_phase.py:26563-26600",
         "issue": "dfr7's fixture tail is `FAIL  tests/test_scan.py: a lint`, which names the suite's path. On the unfixed code the label finding's file was already `every suite (a deferred widening), tests/test_scan.py`, which `_finding_paths` reads as [suite], so `add --fixes` would not have refused it. The case reaches red only through `DEFERRED_WIDEN_OWNER not in of_label[0][\"file\"]`. The refusal the task describes needs a tail that names no path (dfr5 uses `FAIL  somewhere else`), and no case covers that tail. The recording rig also stubs `audit-task.py add`, so the refusal is never exercised end to end and the 'fix adds a task instead of stopping' assertions only count stubbed calls. The writer's claim that dfr7 goes red on restoring the old behaviour was never recorded, because the red-first run timed out.",
-        "resolution": "Run the dfr7 loop with a path-less tail as well (`FAIL  somewhere else`). Assert `_finding_paths(of_label[0][\"file\"]) == [suite]` there too, so the case reds on the old code for the reason the task gives. Optionally call the real `audit-task.py add --fixes` path, or `_pathless_refusal`, on the filed finding.",
-        "fixTask": "P214.10-f8y"
+        "resolution": "fixed in P214.10-f8y (38a964d9c6f8): Run the dfr7 loop with a path-less tail as well (`FAIL  somewhere else`). Assert `_finding_paths(of_label[0][\"file\"]) == [suite]` there too, so the case reds on the old code for the reason the task gives. Optionally call the real `audit-task.py add --fixes` path, or `_pathless_refusal`, on the filed finding.",
+        "fixTask": "P214.10-f8y",
+        "commit": "38a964d9c6f8",
+        "status": "fixed"
       },
       {
         "id": "P214-R6",
@@ -96,7 +98,7 @@
         "resolution": "Optional follow-up: for the path-less-tail rigs, call `task_mod._pathless_refusal` on the filed findings in a scratch project that holds `tests/test_scan.py`, and assert it returns no refusal."
       }
     ],
-    "outcome": "[findings: 8 - 3 high, 0 med, 5 low; 3 with a recorded fix commit]"
+    "outcome": "[findings: 8 - 3 high, 0 med, 5 low; 4 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -3825,6 +3827,14 @@
         {
           "at": "2026-12-14T10:29:09Z",
           "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-14T10:05:29Z over round {\"at\":\"2026-12-14T10:29:00Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-14T10:30:31Z",
+          "text": "reviewer session 557a38ab-1576-4e18-8240-d8f62faa449f round 0: total_cost_usd=0.3263328 (from its own result; stream P214.9-f8y.reviewer.20261214T102913Z.73200.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-14T10:30:41Z",
+          "text": "drive mark: integrated for the start of 2026-12-14T10:05:29Z: {\"followers\":[],\"head\":\"38a964d9c6f893b9d8c1fd16ceb7beb06344df91\",\"over\":\"2026-12-14T10:28:38Z.f4410c\",\"paths\":[\"plugins/audit/README.md\",\"plugins/audit/reference/execute-task.md\"],\"regate\":false}"
         }
       ],
       "fixes": [
@@ -3878,6 +3888,19 @@
             "kind": "wait",
             "ms": 0,
             "startedAt": "2026-12-14T10:07:36Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P214.9-f8y.20261214T100529Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 2000,
+            "startedAt": "2026-12-14T10:29:11Z"
+          },
+          {
+            "basis": "durationMs in session record P214.9-f8y.20261214T100529Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 23333,
+            "round": 1,
+            "startedAt": "2026-12-14T10:29:13Z"
           }
         ],
         "firstStartedAt": "2026-12-14T10:05:29Z"
@@ -3903,6 +3926,20 @@
           "head": "9948df0db79afbb3ae085e53936c7e5f9b932cf9",
           "startedAt": "2026-12-14T10:05:42Z",
           "ms": 46369
+        },
+        {
+          "role": "reviewer",
+          "start": "20261214T100529Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "557a38ab-1576-4e18-8240-d8f62faa449f",
+          "record": ".claude/state/sessions/drive/P214.9-f8y.20261214T100529Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.3263328,
+          "stream": ".claude/state/sessions/P214.9-f8y.reviewer.20261214T102913Z.73200.jsonl",
+          "head": "9948df0db79afbb3ae085e53936c7e5f9b932cf9",
+          "startedAt": "2026-12-14T10:29:13Z",
+          "ms": 23333
         }
       ],
       "lastRun": {
@@ -4622,12 +4659,37 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
         }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-14T10:05:29Z",
+        "at": "2026-12-14T10:30:33Z",
+        "return": {
+          "findings": [],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Task clause: \"They still say a red is charged to the tasks that deferred it and that only `fix` or `block` are offered... Add a follow-up task, or a Faults entry, to update both documents for the introducer charge and the `queued` answer.\" The diff updates both documents. README.md:418 (the decide-deferred-red row) now says the charge goes to the task whose commit touched a path a failing line names, with the deferring tasks only as the fallback and the decision saying why. It lists `fix`, `queued` (with `--to <task>`) and `block`. execute-task.md has two edits: the options sentence at ~268 now reads `fix`, `queued` and `block`, and the deferred-suites paragraph at ~333-340 describes the introducer charge, the finding naming paths, the fix task scoped over those paths, and `queued` via `next --to`, which adds and blocks nothing. I read these against PLUGIN-BUILD-GUIDE.md:6849-6875 and `_decide.py:99` (`\"deferred-red\": ((\"fix\", \"queued\", \"block\"), (\"block\",))`), and they agree. The pending-or-running wording and the 'nothing added, nothing blocked' wording match the guide. Unchanged names: `decide-gate-red` and `decide-gate-cancelled` are not touched, and that is correct. Their README rows concern a task gate's red and cancelled runs, and neither says anything about a deferred red or an offered-answer list, so nothing in them is stale. The task text lists them only as surfaces that share the docs, not as lines to rewrite. Dependants: the README path dependants and `tools/affected.py` (`README.md`:532) are unaffected, since only table-row prose changed and no path or command did. `tests/test_run_test_gate.py` (`execute-task.md`:2116) names 'step 4', not a line number, and the edit only adds lines above step 4. Claim check: the executor's writerClaim (2 stale sites in execute-task.md, 1 in README.md, all fixed; the two gate rows left alone) describes the diff accurately. The `tasks.add` list is empty and the task is gate-only. The recorded gate run passed.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "tests.mode gate-only: only a tdd task owes a red-first proof (filed redFirst basis)",
+            "inheritedTests": "not-asked",
+            "inheritedTestsBasis": "tests.gate runs whole projects: the `selftests` entry is `python3 tools/sweep-selftests.py`, the full sweep, and `vitest`, `lint` and `report` are whole-project commands. No command selects a bounded set of test files for a docs-only change, so the question is not asked."
+          },
+          "verdict": "clean",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-14T10:05:29Z",
+            "round": 1,
+            "tag": "2026-12-14T10:05:29Z round 1 sha256:97313c7a94d20eca2481c5883e0cb4df82abf07448652936da2ef1060386bdd3",
+            "returnDigest": "sha256:f4fc591a7e482e0f2696f2e9b3e70dcb5bd235005aed28f1fc74afa4a46d0301"
+          }
+        }
       }
     },
     {
       "id": "P214.10-f8y",
       "title": "fix P214-R5: dfr7's fixture tail is `FAIL  tests/test_scan.py: a lint`, which...",
-      "status": "in_progress",
+      "status": "done",
       "description": "dfr7's fixture tail is `FAIL  tests/test_scan.py: a lint`, which names the suite's path. On the unfixed code the label finding's file was already `every suite (a deferred widening), tests/test_scan.py`, which `_finding_paths` reads as [suite], so `add --fixes` would not have refused it. The case reaches red only through `DEFERRED_WIDEN_OWNER not in of_label[0][\"file\"]`. The refusal the task describes needs a tail that names no path (dfr5 uses `FAIL  somewhere else`), and no case covers that tail. The recording rig also stubs `audit-task.py add`, so the refusal is never exercised end to end and the 'fix adds a task instead of stopping' assertions only count stubbed calls. The writer's claim that dfr7 goes red on restoring the old behaviour was never recorded, because the red-first run timed out.\n\nResolution asked: Run the dfr7 loop with a path-less tail as well (`FAIL  somewhere else`). Assert `_finding_paths(of_label[0][\"file\"]) == [suite]` there too, so the case reds on the old code for the reason the task gives. Optionally call the real `audit-task.py add --fixes` path, or `_pathless_refusal`, on the filed finding.",
       "files": [
         "tests/test_drive_phase.py"
@@ -4650,14 +4712,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "38a964d9c6f8",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches tests/test_drive_phase.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P214.10-f8y written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-14T10:05:10Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-14T10:30:09Z",
+      "verifiedBy": [
+        "tests/test_drive_phase.py: the case P214-R5 asks for, locking the behaviour at HEAD"
+      ],
       "notes": [
         {
           "at": "2026-12-14T09:54:53Z",
@@ -4751,17 +4815,17 @@
             "ms": 21251,
             "round": 1,
             "startedAt": "2026-12-14T10:29:13Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 38a964d9c6f8",
+            "kind": "commit",
+            "ms": 3467,
+            "startedAt": "2026-12-14T10:30:02Z"
           }
         ],
         "firstStartedAt": "2026-12-14T10:05:10Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-14T10:05:10Z",
-        "dirtyPaths": 3,
-        "record": "5eae85837bfdcfa0f5896fb3d64cc607"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -5001,6 +5065,18 @@
             "returnDigest": "sha256:2a2dbfd82c932bf7dd0956342f1bccdd085ac373a0a31526e3261c3cd19a3737"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "38a964d9c6f8",
+        "at": "2026-12-14T10:30:09Z",
+        "return": "P214.10-f8y `reviewerRecord` (start 2026-12-14T10:05:10Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-14T10:07:21Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "9948df0db79afbb3ae085e53936c7e5f9b932cf9",
+        "status": "not-attempted"
       }
     },
     {
@@ -5353,15 +5429,18 @@
         "docs/audit/phases/P215.json",
         "docs/audit/journal",
         "docs/audit/evidence/returns"
+      ],
+      "retired": [
+        "P214.10-f8y"
       ]
     }
   },
   "ci": {
-    "runId": "49254976745",
-    "sha": "342616ecef359448f15fffe5de4cd3e761d1431e",
-    "at": "2026-12-14T09:51:57Z",
+    "runId": "49258754560",
+    "sha": "9948df0db79afbb3ae085e53936c7e5f9b932cf9",
+    "at": "2026-12-14T10:30:11Z",
     "conclusion": "success",
-    "supersedes": "49246770898",
+    "supersedes": "49254976745",
     "history": [
       {
         "runId": "49217691134",
@@ -5462,6 +5541,12 @@
         "sha": "342616ecef359448f15fffe5de4cd3e761d1431e",
         "conclusion": "success",
         "at": "2026-12-14T09:51:57Z"
+      },
+      {
+        "runId": "49258754560",
+        "sha": "9948df0db79afbb3ae085e53936c7e5f9b932cf9",
+        "conclusion": "success",
+        "at": "2026-12-14T10:30:11Z"
       }
     ],
     "red": {
