@@ -224,7 +224,13 @@
         "startedAt": "2026-12-14T04:39:30Z",
         "dirtyPaths": 2,
         "record": "0395bb810fb0596b64d531fecc8b632d"
-      }
+      },
+      "notes": [
+        {
+          "at": "2026-12-14T04:39:42Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-14T04:39:30Z over scope dc465670c3ea"
+        }
+      ]
     },
     {
       "id": "P215.5",
@@ -677,7 +683,7 @@
     {
       "id": "P215.15",
       "title": "The brief cases in test_audit_lookup discriminate",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Three weak cases in tests/test_audit_lookup.py: the phase-brief case checks only two substrings while `PER_TASK_QUESTIONS` is added to the brief by no checked line - require each question after 'Ask of each:'; the CRLF/cp1252 block's bodies are `pass` with no check - restore the assertions (the brief exits OK, the console bytes encode, the return is carried as filed); and the function-context case fc2 asserts something always true and a bare 'submit' substring, while fc3 cannot go red - pin the ending (task text then the claim heading), narrow the submit check to the block's spelling, and feed fc3 the function-context diff.",
       "files": [
         "tests/test_audit_lookup.py"
@@ -704,16 +710,27 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-14T04:39:46Z",
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-14T04:39:46Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-14T04:39:46Z",
+        "dirtyPaths": 2,
+        "record": "a72e654b65af4f3842771694eff7e79b"
+      }
     },
     {
       "id": "P215.16",
@@ -1656,7 +1673,8 @@
       "width": 3,
       "widthBasis": "executor.waveWidth 3",
       "held": [
-        "P215.1"
+        "P215.1",
+        "P215.4"
       ],
       "records": [
         "docs/audit/audit-plan.json",
