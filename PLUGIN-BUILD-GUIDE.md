@@ -442,7 +442,8 @@ rules). Typed getters: `state_dir`, `logs_dir`, `token_vars`, `custom_rules`,
 `extra_secret_patterns`, `tdd_reminder`. `writer_role(data)` beside `is_subagent` answers
 whether a runner-started writer or reviewer session made the call, read from the
 `WRITER_SESSION_ENV` mark in the environment and from no payload field; any non-blank value is a
-mark, so a forged one can only add restriction. Also hosts the shared path/manifest helpers
+mark, so a forged one can only add restriction; a free-file slot such a session spent is named in a
+refusal (`slot_spender_words`) as a runner-started session of that role, never as `agent <word>`. Also hosts the shared path/manifest helpers
 (`rel_path`, `within_root`, `matches_exempt`, `strip_line_suffix`, `in_progress_files`,
 `in_progress_task_map` — the latter exposes each covering task's `tests.mode` for remind-tdd).
 `declared_task_map` is the `files` half of the one reading of "declared" behind that map: the

@@ -113,21 +113,21 @@ Config keys (all optional; defaults in DEFAULTS below):
         deliberate choice.
   executor.driveWithoutModel bool — whether the UserPromptSubmit hook may run
         the drive for a typed run verb (default true, on every config).
-  executor.maxHours      number — how many hours a single spawned executor may
-        be CONTINUED onto further tasks (never re-spawned) before the
-        orchestrator stops preferring that and hands it back instead. Default 3
-        — the point measured here where a continued agent's per-turn cost
-        roughly triples, almost entirely in material it had already read once,
-        because every later turn still carries everything earlier and the
-        cache is rewritten as it lapses. Validated and shown in the panel,
-        read by no run: no hook reads it, and the drive hands a session one
-        task and never a second (`reference/execute-task.md`'s continuation
-        rule), so `executor_context_bound_hours` below has no caller that
-        acts on it. A value that is not a positive number is REFUSED
-        (the function returns None), the same shape `executor_gate_policy`
-        uses for its own key and for the same reason — zero, negative or
-        garbled is a mistake nobody meant, and folding it into the default
-        would make the mistake look like a decision.
+  executor.maxHours      number — what the key would bound: how many hours a single
+        spawned executor could be CONTINUED onto further tasks (never
+        re-spawned) before the orchestrator handed it back instead. Status:
+        validated and shown in the panel, read by no run - no hook reads it,
+        and the drive hands a session one task and never a second
+        (`reference/execute-task.md`'s continuation rule), so
+        `executor_context_bound_hours` below has no caller that acts on it.
+        Default 3 - the point measured here where a continued agent's per-turn
+        cost roughly triples, almost entirely in material it had already read
+        once, because every later turn still carries everything earlier and the
+        cache is rewritten as it lapses. A value that is not a positive number
+        is REFUSED (the function returns None), the same shape
+        `executor_gate_policy` uses for its own key and for the same reason -
+        zero, negative or garbled is a mistake nobody meant, and folding it
+        into the default would make the mistake look like a decision.
   executor.waveWidth     int|"auto" — how many ready tasks with disjoint
         declared files the phase driver runs at once, each in a worktree of its
         own. 1 (the default) is one task at a time in the phase tree; "auto" is
@@ -1858,9 +1858,22 @@ def slot_spender_words(owner):
     refusal that names a slot's spender uses, the plan gate's and the shell
     guard's alike. An unrecorded half is said as unrecorded."""
     agent = owner.get("agent")
-    who = ("the main loop" if agent == MAIN_AGENT
-           else "agent %s" % agent if agent else SLOT_UNRECORDED_WHO)
+    if agent == MAIN_AGENT:
+        who = "the main loop"
+    elif agent in _session_agent_words():
+        who = _session_spender_words(agent)
+    else:
+        who = "agent %s" % agent if agent else SLOT_UNRECORDED_WHO
     return who, owner.get("at") or SLOT_UNRECORDED_AT
+
+
+def _session_spender_words(word):
+    """A `session_agent` word said as what it is: a session the runner started,
+    of that role - never `agent <word>`, which would read as a dispatched agent.
+    A mark naming no role is said as a session of an unrecognised role."""
+    if word == session_agent(UNKNOWN_WRITER_ROLE):
+        return "a runner-started session of an unrecognised role"
+    return "a runner-started %s session" % word[:-len("-session")]
 
 
 def text_lines(text):
@@ -4206,7 +4219,8 @@ def _unreadable_plan(path, exc):
     if str(path) in why or getattr(exc, "pointers", None) is not None:
         return why
     base = os.path.dirname(os.path.abspath(str(path)))
-    todo, seen = [str(path)], 0
+    index = str(path)
+    todo, seen = [index], 0
     resave, where = None, None
     try:
         while seen < len(todo):
@@ -4222,10 +4236,15 @@ def _unreadable_plan(path, exc):
             except ValueError:
                 where = where or name
                 continue
-            if seen == 1 and isinstance(value, dict):
+            if name == index and isinstance(value, dict):
                 stubs = [s for s in (value.get("phases") or [])
                          if isinstance(s, dict) and s.get("shard")]
-                todo.extend(os.path.join(base, str(s["shard"])) for s in stubs)
+                # Once per name: a shard that names the index itself must not
+                # put the index back on the list it is being read from.
+                for s in stubs:
+                    shard = os.path.join(base, str(s["shard"]))
+                    if shard not in todo:
+                        todo.append(shard)
     except Exception:
         pass
     if resave is not None:
@@ -5114,11 +5133,13 @@ def stop_row(rows, phase_id, stop):
     `stop` on `phase_id` - its decision and subject, written no earlier than
     the stop's `at` - or None when the journal holds none.
 
-    Both stamps are read as moments (`ts_epoch`): an appended entry may bring
-    its own `ts`, so one writer and one spelling are not given. A stamp
-    `ts_epoch` cannot read names no moment, so such a row is not shown to be
-    late enough, and such an `at` finds none. A stop with no `at` sets no
-    bound."""
+    Both stamps are compared as moments (`ts_epoch`), not as text, so a row
+    stamped before `at` is not found and one stamped at `at` is. Only the
+    whole-second `%Y-%m-%dT%H:%M:%SZ` spelling is read as a moment: any other
+    spelling - fractional seconds, an offset, a space for the `T` - names no
+    moment to `ts_epoch`, so a row so stamped is treated as unshown (not found,
+    however late it was written) and such an `at` finds nothing. A stop with no
+    `at` sets no bound."""
     at = stop.get("at")
     floor = ts_epoch(at) if at else float("-inf")
     if floor is None:
@@ -5434,11 +5455,12 @@ def executor_gate_policy(cfg):
 
 
 def executor_context_bound_hours(cfg):
-    """`executor.maxHours`: how many hours a single spawned executor may be
-    CONTINUED onto further tasks (never re-spawned) before the orchestrator
-    stops preferring that, the DOCUMENTED DEFAULT when the key is ABSENT, or
-    None when it is set to something outside its vocabulary — a positive
-    number, and nothing else.
+    """`executor.maxHours`: what the key would bound - how many hours a single
+    spawned executor could be CONTINUED onto further tasks (never re-spawned)
+    before the orchestrator handed it back - as the number, the DOCUMENTED
+    DEFAULT when the key is ABSENT, or None when it is set to something outside
+    its vocabulary - a positive number, and nothing else. Status: validated
+    and shown in the panel, read by no run.
 
     Absent-vs-invalid is the same distinction `executor_gate_policy` draws
     for its own key, for the same reason: most projects write nothing here

@@ -830,8 +830,54 @@ def _repo_wide_reader_cases(check):
           "real=%r planted=%r" % (real, planted))
 
 
+def _stop_row_cases(check):
+    """`stop_row` against rows that differ in one thing: where their stamp sits
+    against the stop's `at`, and whether either stamp is one `ts_epoch` reads."""
+    at = "2026-01-01T10:00:00Z"
+    stop = {"decision": "d", "subject": "s", "at": at}
+
+    def row(ts, tag):
+        return {"action": _config.DRIVE_STOP_ACTION, "ts": ts,
+                "hash": tag * 16,
+                "details": {"phaseId": "P1", "decision": "d", "subject": "s"}}
+
+    def ref(tag):
+        return _config._row_ref(row("x", tag))
+
+    check("sr1 a row stamped a second before the stop's at is not found: %r"
+          % (_config.stop_row([row("2026-01-01T09:59:59Z", "a")], "P1", stop),),
+          _config.stop_row([row("2026-01-01T09:59:59Z", "a")], "P1", stop) is None)
+    check("sr2 a row stamped at the stop's at is found - the bound is "
+          "inclusive: %r"
+          % (_config.stop_row([row(at, "b")], "P1", stop),),
+          _config.stop_row([row(at, "b")], "P1", stop) == ref("b"))
+    check("sr3 a later row is found, and the newest of several is the one: %r"
+          % (_config.stop_row([row("2026-01-01T09:00:00Z", "a"),
+                               row("2026-01-01T10:00:01Z", "c"),
+                               row("2026-01-01T10:00:00Z", "b")],
+                              "P1", stop),),
+          _config.stop_row([row("2026-01-01T09:00:00Z", "a"),
+                            row("2026-01-01T10:00:01Z", "c"),
+                            row("2026-01-01T10:00:00Z", "b")],
+                           "P1", stop) == ref("b"))
+    for bad in ("2026-01-01T10:00:00.5Z", "2026-01-01 10:00:00Z",
+                "2026-01-01T10:00:00+00:00", "garbage", None):
+        got = _config.stop_row([row(bad, "d")], "P1", stop)
+        check("sr4 a row whose stamp is not the whole-second Z spelling is not "
+              "shown to be late enough, however late it is: %r -> %r"
+              % (bad, got), got is None)
+    got = _config.stop_row([row("2026-01-01T10:00:05Z", "e")], "P1",
+                           dict(stop, at="2026-01-01 10:00:00"))
+    check("sr5 a stop whose at is unreadable finds none, even with a readable "
+          "row after it: %r" % (got,), got is None)
+    got = _config.stop_row([row("2026-01-01T10:00:05Z", "e")], "P1",
+                           {"decision": "d", "subject": "s"})
+    check("sr6 a stop with no at sets no bound: %r" % (got,), got == ref("e"))
+
+
 def _all_cases(check):
     _cases(check)
+    _stop_row_cases(check)
     _standing_cases(check)
     _owner_answer_cases(check)
     _bypass_cases(check)

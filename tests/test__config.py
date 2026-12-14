@@ -5880,9 +5880,81 @@ def _unreadable_plan_state_cases(check):
         _harness.remove_tree(str(tmp))
 
 
+def _resave_shard_cases(check):
+    """(rs) The plan reader names the shard that needs a re-save: the index is
+    told apart by its name, so a shard read after it is looked at whatever else
+    sits in the list."""
+    tmp = Path(_harness.fixture_root("config-resave-shard-"))
+    why = ValueError("Expecting value: line 1 column 1 (char 0)")
+    bom = b"\xef\xbb\xbf" + b'{"id": "P2"}'
+
+    def sentence(name, shards, files):
+        root = tmp / name
+        root.mkdir(parents=True, exist_ok=True)
+        index = root / "audit-plan.json"
+        index.write_text(json.dumps({"meta": {"version": 2}, "phases": [
+            {"id": "P%d" % n, "shard": s} for n, s in enumerate(shards)]}),
+            encoding="utf-8")
+        for fname, raw in files.items():
+            (root / fname).write_bytes(raw)
+        return M._unreadable_plan(str(index), why)
+
+    try:
+        behind = sentence("behind", ["bom.json"], {"bom.json": bom})
+        check("rs1 a BOM shard behind a parseable index is named in the re-save "
+              "sentence, not left to the by-hand one: %r" % (behind[:240],),
+              "bom.json" in behind and "without a BOM" in behind
+              and "repaired by hand" not in behind)
+        ahead = sentence("ahead", ["bad.json", "bom.json"],
+                         {"bad.json": b"{ not json", "bom.json": bom})
+        check("rs2 an unparseable shard listed ahead of a BOM shard does not "
+              "hide it: the re-save sentence names the BOM shard: %r"
+              % (ahead[:240],),
+              "bom.json" in ahead and "bad.json" not in ahead
+              and "without a BOM" in ahead)
+        loop = sentence("loop", ["audit-plan.json", "bom.json"],
+                        {"bom.json": bom})
+        check("rs3 an index that lists itself as a shard is read once, and the "
+              "BOM shard is still named: %r" % (loop[:240],),
+              "bom.json" in loop and "without a BOM" in loop)
+        plain = sentence("plain", ["bad.json"], {"bad.json": b"{ not json"})
+        check("rs4 SECOND DIRECTION: with no BOM anywhere the by-hand sentence "
+              "names the unparseable shard and says nothing of an encoding: %r"
+              % (plain[:240],),
+              "bad.json" in plain and "repaired by hand" in plain
+              and "BOM" not in plain)
+    finally:
+        _harness.remove_tree(str(tmp))
+
+
+def _slot_spender_cases(check):
+    """(ss) A slot a runner-started session spent is named as that session."""
+    at = "2026-01-01T10:00:00Z"
+    for role in M.WRITER_ROLES:
+        who, when = M.slot_spender_words(
+            {"agent": M.session_agent(role), "at": at})
+        check("ss1 a slot spent by %s-session is a runner-started %s session, "
+              "never an agent: %r" % (role, role, who),
+              who == "a runner-started %s session" % role
+              and "agent" not in who and when == at)
+    who, _when = M.slot_spender_words(
+        {"agent": M.session_agent(M.UNKNOWN_WRITER_ROLE), "at": at})
+    check("ss2 a mark naming no role is still a runner-started session: %r"
+          % (who,), who.startswith("a runner-started session") and "agent" not in who)
+    check("ss3 SECOND DIRECTION: a dispatched agent, the main loop and an "
+          "unrecorded spender keep their words: %r"
+          % ([M.slot_spender_words({"agent": a})[0]
+              for a in ("a6773d750dcfc821b", M.MAIN_AGENT, None)],),
+          [M.slot_spender_words({"agent": a})[0]
+           for a in ("a6773d750dcfc821b", M.MAIN_AGENT, None)]
+          == ["agent a6773d750dcfc821b", "the main loop", M.SLOT_UNRECORDED_WHO])
+
+
 def _all_cases(check):
     _cases(check)
     _unreadable_plan_state_cases(check)
+    _resave_shard_cases(check)
+    _slot_spender_cases(check)
     _declared_outputs_cases(check)
     _status_listing_cases(check)
     _shared_payload_cases(check)
