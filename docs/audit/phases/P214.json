@@ -1,0 +1,88 @@
+{
+  "id": "P214",
+  "title": "A deferred red is charged to the task that introduced it, its fix task can reach the cause, and a queued fix task can answer it",
+  "status": "pending",
+  "description": "The first live deferred red showed three gaps in the deferred-red decision in plugins/audit/scripts/governance/drive-phase.py: the fix task declared only the red suite, so a writer could only make it green by weakening the check; the red was charged to every task whose deferred list held the suite while the task that introduced it was not named; and a fix task already queued for the same red could not be named as the answer. One task, in drive-phase.py and _decide.py with their suites, closes all three.",
+  "desiredOutcome": "When a suite a task gate deferred is red at the phase head, the drive names the task whose change introduced it, the fix task it adds declares the files the failing cases name and that task's work, and the operator can answer with a fix task already queued for the same red instead of adding a duplicate or blocking it",
+  "testGate": [
+    "selftests",
+    "validate",
+    "plugin-validate",
+    "gate",
+    "report",
+    "lint",
+    "shots",
+    "interactive",
+    "vitest"
+  ],
+  "blockedBy": [
+    "P212"
+  ],
+  "baseRef": null,
+  "branch": null,
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": []
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P214.1",
+      "title": "A deferred red is charged to the task that introduced it, its fix task declares the files the failing cases name, and an answer accepts a queued fix task",
+      "status": "pending",
+      "description": "When the deferred suites' run is red (plugins/audit/scripts/governance/drive-phase.py: `fold_deferred`, `deferred_findings`, `deferred_red_decision`, `deferred_red_answer`, `deferred_fix_ready`, `deferred_fix_open`; `_decide.DECISIONS[\"deferred-red\"]`), three things go wrong. (1) `deferred_findings` files each finding with the red suite alone as its `file`, and `add_fix_tasks` scopes the fix task from that, so the task declares only the lint or suite and its writer can make it green only by weakening the check; the source that broke it is out of scope. (2) The red is charged to every task whose deferred list held the suite and the decision is asked of the first of them, while the task whose change introduced the red is not named unless it also deferred the suite. (3) A fix task already queued for the same red cannot be named: the only answers are `fix`, which adds a duplicate, and `block`, which blocks the queued fix too. Fix: (1) read the introducer - among the closed tasks of the run's records, the ones whose commit diff touches a path a failing line of that suite names (the suite file itself counts only when a failing line names it and no other path), using the drive's own `cited_ranges` and `commit_hunks`; the decision is asked of the introducer and its words name it and the basis (the failing line and the path its commit touched), the deferring tasks named apart as deferrers. When no closed task's commit touches a named path, the red stays charged to the deferring tasks and the decision says the introducer could not be read and why - never a guess. (2) Each finding's `file` names the suite, every path its failing lines name, and the introducer's declared work files (record paths and changelog fragments left out), so `add_fix_tasks` scopes the fix task over the cause through the scoping it already does. (3) `deferred-red` gains an answer, `queued`, given with `next --to <taskId>` naming a pending or running task of the same phase: no task is added and none is blocked, the named task is kept on the red record and read as the fix by `deferred_fix_ready` and `deferred_fix_open` (so it starts first and alone), and once it is done and the deferred run that follows is green, each finding is resolved through `audit-task.py resolve-finding <id> --fix-task <taskId>`. `queued` without --to, or naming a done, cancelled or other-phase task, is refused before anything is written. Extend `next --to`'s help, the `decide-deferred-red` rule in STEPS and the `deferred-red` comment in _decide.py. Update the guide paragraph 'What a task gate deferred runs before the next task starts' in PLUGIN-BUILD-GUIDE.md for the charge, the fix task's scope and the new answer. No audit-task.py change.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/governance/_decide.py",
+        "tests/test_drive_phase.py",
+        "tests/test__decide.py",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "PLUGIN-BUILD-GUIDE.md:6830-6850"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: tasks A and B both deferred suite S, and S's failing line names a source file only B's commit changed - deferred-red is asked of B and names B as the introducer with that path as its basis, A only as a deferrer (red before: asked of A, B not named as introducer)",
+          "tests/test_drive_phase.py: answering fix to that red adds a task whose files hold S, the source path the failing line names and B's declared work files (red before: S alone)",
+          "tests/test_drive_phase.py: answering queued with --to T, T a pending task of the phase - no task is added and none blocked, T starts next ahead of every other ready task, and after T is done and the deferred run is green each finding is resolved with T as its fix task; queued naming a done task, a task of another phase, or no --to is refused and writes nothing (red before: queued is not an option)",
+          "tests/test_drive_phase.py: allow case - a failing line naming no path any closed task's commit touched keeps the charge on the deferring tasks, and the decision says the introducer could not be read",
+          "tests/test__decide.py: deferred-red offers fix, queued and block"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__decide.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    }
+  ],
+  "request": "4.0.0 ships only once the open med bugs are fixed. This phase takes the deferred-red decision: the fix task it adds must be able to fix the cause, the red must be charged to the task that introduced it, and an answer must accept a fix task already queued. Each task fixes exactly one bug, red-first, smallest change, deleting any old path it replaces; it runs in parallel with a sibling phase in its own worktree, so its files are disjoint from that phase's.",
+  "openChoices": [
+    "How an existing task is accepted as the fix: a new deferred-red answer that names a pending or running task of the phase with next --to (chosen), kept on the drive's deferred-run record and settled through the existing resolve-finding verb once that task is done; no audit-task.py change, since the sibling phase edits that file in parallel",
+    "How the introducing task is found: the closed tasks of the deferred run whose commit diff touches a path a failing line of the suite names (chosen), not a bisect over closed tasks, which would cost a suite run per step; when no path matches, the red is charged to the deferring tasks as today and the decision says the introducer could not be read",
+    "What the added fix task declares: the red suite, every path its failing lines name, and the introducing task's declared work files (chosen), so the writer can repair the cause instead of weakening the check"
+  ]
+}

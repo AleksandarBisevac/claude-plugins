@@ -1,0 +1,80 @@
+{
+  "id": "P213",
+  "title": "A reader refusal at start names every pending task of the phase, so one round of answers clears the phase",
+  "status": "pending",
+  "description": "start refuses a first start while a reader of a declared file is neither declared nor waived, and names that task's readers only. Four pending tasks that declare the same file therefore stop the drive four times on the same readers, each stop costing an operator answer and a commit. One task, in plugins/audit/scripts/manifest/audit-task.py and its suite only, makes the refusal name every pending sibling's unanswered readers through the same scan.",
+  "desiredOutcome": "When start refuses a task for unanswered readers, the operator sees in that one refusal every pending task of the phase whose declared files have unanswered readers, with each reader and its remedy, so one round of scope --files + or --waive answers the whole phase and the drive does not stop again on the same readers for the next task",
+  "testGate": [
+    "selftests",
+    "validate",
+    "plugin-validate",
+    "gate",
+    "report",
+    "lint",
+    "shots",
+    "interactive",
+    "vitest"
+  ],
+  "blockedBy": [
+    "P212"
+  ],
+  "baseRef": null,
+  "branch": null,
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": []
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P213.1",
+      "title": "start's reader refusal names every pending task of the phase with unanswered readers, so one round of declare or waive answers the whole phase",
+      "status": "pending",
+      "description": "start (plugins/audit/scripts/manifest/audit-task.py, `_locked_start`, which prints `_unanswered_refusal`) refuses a first start while a reader `_impact.owed` finds for a declared file is neither in `files` nor waived, and names only that task's readers. The drive relays a verb's refusal whole (drive-phase.py `relay_refusal`) and stops; once the operator answers, the next pending task that declares the same file is refused for the same readers, so a phase whose pending tasks share a declared file stops once per task although every one of those refusals was knowable at the first. Fix, in audit-task.py alone: when start refuses for unanswered readers, the refusal goes on to name every OTHER pending task of the same phase whose `_unanswered_readers` is non-empty - each task id, then its readers and the remedy lines `_reader_remedy_lines` prints for it - computed by that same `_unanswered_readers` call, so one round of `scope <id> --files +<reader>` or `scope <id> --waive` answers the phase. Only tasks start will ask are scanned (`_start_asks_readers`: not running, not terminal); a sibling whose scan git could not complete is named as unsearched, never as clear. Unchanged: whether start refuses, the started task's own lines, the exit code, and that a refused start writes nothing; a start with no unanswered readers scans no sibling, so the path that succeeds costs nothing more. No new verb and no drive-phase.py change. Update the guide paragraph that describes start's reader refusal (PLUGIN-BUILD-GUIDE.md, the one beginning 'It also refuses a first start while a reader') to say the refusal names the pending siblings too.",
+      "files": [
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test_audit_task.py",
+        "PLUGIN-BUILD-GUIDE.md:9103-9143"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_task.py: a phase with pending tasks A and B whose declared files each have an unanswered reader - start A is refused, and the refusal names A's reader and also B with its reader and B's own remedy line; the plan is byte-identical after (red before: B is not named)",
+          "tests/test_audit_task.py: allow case - a pending sibling whose every reader is declared or waived, and a running sibling with an unanswered reader, are not named in A's refusal; a start with no unanswered readers succeeds and names no sibling"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    }
+  ],
+  "request": "4.0.0 ships only once the open med bugs are fixed. This phase takes the drive's stop on unanswered readers: a phase whose pending tasks share a declared file must not stop once per task. Each task fixes exactly one bug, red-first, smallest change, deleting any old path it replaces; it runs in parallel with a sibling phase in its own worktree, so its files are disjoint from that phase's.",
+  "openChoices": [
+    "Where the phase-wide list is produced: in start's own reader refusal in audit-task.py (chosen), which the drive already relays whole, rather than a new read-only verb plus a drive-side call; the chosen place keeps the fix out of drive-phase.py, which the sibling phase edits in parallel, and adds no verb to document",
+    "Which siblings are named: pending tasks of the same phase only (chosen), the set start will ask next; running and terminal tasks are not asked, and other phases are not scanned"
+  ]
+}
