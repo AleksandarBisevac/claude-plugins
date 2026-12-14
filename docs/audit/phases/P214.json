@@ -6071,17 +6071,12 @@
       "options": [
         "no-ff",
         "leave"
-      ],
-      "parked": {
-        "decision": "not-fast-forward",
-        "task": null,
-        "start": null
-      }
+      ]
     },
     "answer": {
-      "word": "sign-off",
-      "reason": "P214: deferred red charged to its introducer with a fix scoped over the cause and a queued answer (BUG-147); busy plan lock waited out (BUG-149-f8y); widening red names real suites (BUG-150); tree-wide script lints and the screenshot suite selected for script and surface changes (BUG-151, BUG-152); fix round green; one low carried",
-      "at": "2026-12-14T11:35:10Z"
+      "word": "no-ff",
+      "reason": "",
+      "at": "2026-12-14T12:23:36Z"
     },
     "deferredRun": {
       "checked": {
@@ -6094,7 +6089,10 @@
         "P214.8-f8y": "2026-12-14T11:01:09Z.628930"
       }
     },
-    "waves": 1
+    "waves": 1,
+    "signOff": {
+      "noFf": true
+    }
   },
   "ci": {
     "runId": "49276860398",
