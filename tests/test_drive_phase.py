@@ -33495,6 +33495,78 @@ def _resume_from_shard_cases(check):
           and sent[0]["failing"] == [U.NO_RETURN_RESUME_LINE])
 
 
+def _busy_wave_run(M, prefix, refusals):
+    """`(code, text, tried, pauses, tasks)` of one `next` over a two-member wave
+    fixture whose wave record is refused with each of `refusals`, in order, one
+    per write, and written for real once they are spent. `tried` counts the
+    wave record's writes; `pauses` are the waits the drive took between them."""
+    root, mpath = _wave_repo(prefix, 2)
+    cfg_path = os.path.join(root, ".claude", "audit.config.json")
+    with open(cfg_path, encoding="utf-8") as fh:
+        cfg = json.load(fh)
+    cfg["executor"]["writerBudgetUsd"] = 2.5
+    with open(cfg_path, "w", encoding="utf-8") as fh:
+        json.dump(cfg, fh)
+    evio = M._evio
+    real_write, real_pause = evio.write_plan_file, M.pause_between_writes
+    left, tried, pauses = list(refusals), [], []
+
+    def write(project, path, change, note, **kwargs):
+        if not str(note).startswith("recording wave "):
+            return real_write(project, path, change, note, **kwargs)
+        tried.append(note)
+        if left:
+            return evio._unwritten(left.pop(0))
+        return real_write(project, path, change, note, **kwargs)
+    # The real pause is not waited out here; the drive's own wait is the only
+    # sleep this run makes, and it is recorded.
+    M.pause_between_writes = pauses.append
+    evio.write_plan_file = write
+    try:
+        code, text = _next_wave(M, root, mpath, play=False)
+    finally:
+        evio.write_plan_file = real_write
+        M.pause_between_writes = real_pause
+    return code, text, tried, pauses, tasks_of(mpath)
+
+
+def _index_busy_cases(check):
+    """A plan write refused because another live run held the index lock past
+    its wait is waited out a bounded number of times and stops only when the
+    bound is spent; a claim that could not be written stops at once."""
+    M, why = _load("drive_phase_index_busy")
+    if M is None:
+        check("ib1 the driver loads", False, why)
+        return
+    busy = "%s %d s (held by a live run)" % (M._evio.INDEX_BUSY_HEAD, 5)
+    unwritable = M._evio.unwritable_claim_reason(["[audit-lock] cannot write"])
+    code, text, tried, pauses, tasks = _busy_wave_run(M, "ib-wait", [busy, busy])
+    wave = [t for t in tasks.values() if t.get("status") == "in_progress"]
+    check("ib1 a busy index lock on the first two wave writes is waited out: the "
+          "third write lands, next completes the step instead of stopping, and "
+          "its did-line names the wait: %r" % ((code, text[-400:], len(tried),
+                                                pauses),),
+          code == 0 and len(tried) == 3 and len(pauses) == 2
+          and "waited out the plan index lock" in text
+          and "stopped" not in text.split("\n")[0] and wave)
+    code, text, tried, pauses, _tasks = _busy_wave_run(
+        M, "ib-spent", [busy] * M.INDEX_BUSY_ATTEMPTS)
+    check("ib2 a lock busy for every try stops once the bound is spent, after "
+          "exactly that many writes and one fewer pauses, and says so: %r"
+          % ((code, text[-400:], len(tried), pauses),),
+          code == 1 and len(tried) == M.INDEX_BUSY_ATTEMPTS
+          and len(pauses) == M.INDEX_BUSY_ATTEMPTS - 1
+          and "stopped" in text and M._evio.INDEX_BUSY_HEAD in text
+          and "giving up" in text)
+    code, text, tried, pauses, tasks = _busy_wave_run(M, "ib-claim", [unwritable])
+    check("ib3 an unwritable claim still stops on the first try: one write, no "
+          "pause, the claim's own words and no member started: %r"
+          % ((code, text[-400:], len(tried), pauses),),
+          code == 1 and len(tried) == 1 and not pauses
+          and "claim could not be written" in text
+          and not [t for t in tasks.values() if t.get("status") == "in_progress"])
+
+
 STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("ws-block", "_writer_session_cases"),
           ("bg-block", "_background_gate_cases"),
@@ -33627,7 +33699,8 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("lpw-block", "_lost_phase_wave_cases"),
           ("lsd-block", "_lost_state_dir_cases"),
           ("rs-block", "_resume_from_shard_cases"),
-          ("ap-block", "_argv_floor_cases"))
+          ("ap-block", "_argv_floor_cases"),
+          ("ib-block", "_index_busy_cases"))
 
 
 CI_CADENCE_CLAUSE = ("tests/test_drive_phase.py: with ci.cadence "

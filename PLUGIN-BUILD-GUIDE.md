@@ -6474,8 +6474,11 @@ print does. An applied answer writes `drive.answer` - `word`, `reason`, `at` - a
 (`set_aside_unmet`), so the record holds no stop open past the facts that gave it. `--answer
 sign-off` given in advance waits on no decision and writes none. Both writes go through
 `write_drive_record`, which is `_evidence_io.write_plan_file` - the plan-file lock every recorder
-takes - with the plan revalidated with the record in place; a record that cannot be written raises,
-and `drive` stops on it. A deleted `.claude/state` loses no answer, since the
+takes - with the plan revalidated with the record in place, through `write_waiting_index_lock`: a
+write refused for the busy index lock (`_evidence_io.index_lock_busy`, the one refusal that clears by
+waiting) is tried again after `INDEX_BUSY_PAUSE_SECONDS`, up to `INDEX_BUSY_ATTEMPTS` writes in all,
+and the did-line names the wait; any other refusal, an unwritable claim included, and a busy lock
+past the bound, raises, and `drive` stops on it. A deleted `.claude/state` loses no answer, since the
 identity is on the phase: the `dsr-block` stage of `tests/test_drive_phase.py` deletes it between a
 stop and each answer, and `dsr6` is the plan-writer case `_deps.PLAN_WRITERS` cites for
 `write_drive_record`. The record is written already scrubbed (`_manifest_io.scrubbed_plan`), which

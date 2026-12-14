@@ -2696,6 +2696,43 @@ def _journal_drive(ctx, rows):
                  % (action, ctx["phase"], why))
 
 
+# A write refused because another live run held the plan's index lock past the
+# lock's own wait is the one refusal that clears by itself
+# (`_evidence_io.index_lock_busy`), so the drive waits it out: a bounded number
+# of tries, a pause between them, and a stop only when they are spent. A claim
+# that could not be written names no holder, so it is never waited on.
+INDEX_BUSY_ATTEMPTS = 4
+INDEX_BUSY_PAUSE_SECONDS = 5
+
+
+def pause_between_writes(seconds):
+    """The one place the drive sleeps for a busy index lock."""
+    time.sleep(seconds)
+
+
+def write_waiting_index_lock(project, path, change, doing, outcome, repair):
+    """`(answer, waited)`: `_evio.write_plan_file`'s answer, and how many times
+    a busy index lock was waited out before it. Any refusal that is not the
+    busy lock comes back at once, as does the busy one once
+    `INDEX_BUSY_ATTEMPTS` writes have been refused."""
+    waited = 0
+    while True:
+        got = _evio.write_plan_file(project, path, change, doing,
+                                    outcome=outcome, repair=repair)
+        if not _evio.index_lock_busy(got["reason"]) \
+                or waited + 1 >= INDEX_BUSY_ATTEMPTS:
+            return got, waited
+        waited += 1
+        pause_between_writes(INDEX_BUSY_PAUSE_SECONDS)
+
+
+def _spent_note(waited):
+    """What a busy-lock stop adds to its reason: that the wait was spent."""
+    return ("" if not waited else " (waited %d time%s, %d s apart, before "
+            "giving up)" % (waited, "" if waited == 1 else "s",
+                            INDEX_BUSY_PAUSE_SECONDS))
+
+
 def write_drive_record(ctx, change, what, task_id=None):
     """Put what `change(record)` makes of phase `ctx["phase"]`'s `drive` record
     - or, given `task_id`, of that task's session record (`SESSIONS_KEY`) - on
@@ -2752,14 +2789,19 @@ def write_drive_record(ctx, change, what, task_id=None):
         if refused:
             return None, "the plan with it would not validate (%s)" % (refused,), None
         return new, None, record
-    got = _evio.write_plan_file(
+    got, waited = write_waiting_index_lock(
         ctx["project"], path, checked,
         "recording %s on phase %s" % (what, ctx["phase"]),
-        outcome="%s was not written on the phase" % (what,),
-        repair="run next again once the plan lock is free")
+        "%s was not written on the phase" % (what,),
+        "run next again once the plan lock is free")
     if got["reason"]:
-        raise ValueError("%s could not be written on phase %s: %s"
-                         % (what, ctx["phase"], got["reason"]))
+        raise ValueError("%s could not be written on phase %s: %s%s"
+                         % (what, ctx["phase"], got["reason"],
+                            _spent_note(waited)))
+    if waited:
+        ctx["did"].append("waited out the plan index lock (held by another "
+                          "run) %d time%s before writing %s" % (
+                              waited, "" if waited == 1 else "s", what))
     if got["releaseRefused"]:
         warn(ctx, "%s written on phase %s: %s" % (what, ctx["phase"],
                                                    got["releaseRefused"]))

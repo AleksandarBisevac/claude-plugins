@@ -12261,7 +12261,8 @@
       "P215.35",
       "P214.2-f8y",
       "P214.4-f8y",
-      "P214.5-f8y"
+      "P214.5-f8y",
+      "P214.6-f8y"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -14357,7 +14358,8 @@
       "P212.6",
       "P212.10-wn7",
       "P215.29",
-      "P215.35"
+      "P215.35",
+      "P214.2-f8y"
     ],
     "tools/lints/_refs.py": [
       "P130.8",
@@ -14640,7 +14642,8 @@
       "P210.21-meb",
       "P215.5",
       "P215.25",
-      "P214.5-f8y"
+      "P214.5-f8y",
+      "P214.6-f8y"
     ],
     "tests/test__areas.py": [
       "P131.1",
@@ -21445,6 +21448,22 @@
       "actual": null,
       "files": [],
       "taskId": "P214.5-f8y",
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-152-f8y",
+      "title": "A task that changes a rendered surface closes green while the committed screenshots go stale, and the red lands on the next task",
+      "status": "in_progress",
+      "severity": "med",
+      "reportedAt": "2026-12-14T06:53:06Z",
+      "reportedBy": null,
+      "description": "Twice on 2026-12-14 (P212.20 changed panel help text, P215.20 the usage tab) a task touching a surface the screenshots capture closed green; tests/test__refs.py sc1/sc2 (every committed picture records the live source digest) went red at the phase head, charged to the next task or the deferred run, and each time the orchestrator added a re-capture task by hand. Expected: a task whose files reach a captured surface (scripts/ui/, the panel/report assemblers, _ui_theme.py) owes the re-capture itself - its derived gate runs test__refs.py and its outputs include docs/screenshots/ so the writer (or the drive) runs node tools/capture-screenshots.mjs and commits the pictures with the change.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": "P214.6-f8y",
       "fixedIn": null,
       "notes": null
     }
