@@ -1,7 +1,7 @@
 {
   "id": "P213",
   "title": "A reader refusal at start names every pending task of the phase, so one round of answers clears the phase",
-  "status": "in_progress",
+  "status": "done",
   "description": "start refuses a first start while a reader of a declared file is neither declared nor waived, and names that task's readers only. Four pending tasks that declare the same file therefore stop the drive four times on the same readers, each stop costing an operator answer and a commit. One task, in plugins/audit/scripts/manifest/audit-task.py and its suite only, makes the refusal name every pending sibling's unanswered readers through the same scan.",
   "desiredOutcome": "When start refuses a task for unanswered readers, the operator sees in that one refusal every pending task of the phase whose declared files have unanswered readers, with each reader and its remedy, so one round of scope --files + or --waive answers the whole phase and the drive does not stop again on the same readers for the next task",
   "testGate": [
@@ -20,7 +20,7 @@
   ],
   "baseRef": "5f0aa7c61835616e92abb54e34bff8b1bf13d86c",
   "branch": "audit/p213-a-reader-refusal-at-start-name",
-  "mergedAt": null,
+  "mergedAt": "2026-12-14T07:10:17Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -1425,5 +1425,6 @@
       "closedSha": "b752c13d7a58177e68ddf83daf135de503654c7d",
       "closedAt": "2026-12-14T06:42:34Z"
     }
-  }
+  },
+  "mergedHead": "1591d0df4e3167511708e678d24f95fe763da33a"
 }

@@ -1348,7 +1348,7 @@
     {
       "id": "P213",
       "title": "A reader refusal at start names every pending task of the phase, so one round of answers clears the phase",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P213.json"
     },
     {
