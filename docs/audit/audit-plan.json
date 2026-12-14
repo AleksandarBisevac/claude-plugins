@@ -21481,6 +21481,22 @@
       "taskId": "P214.6-f8y",
       "fixedIn": "9948df0db79a",
       "notes": null
+    },
+    {
+      "id": "BUG-153-f8y",
+      "title": "P214 low review findings, batched for the low phase",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-14T11:34:47Z",
+      "reportedBy": null,
+      "description": "Lows carried from the P214 phase review; each finding's text is on the phase review.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {
