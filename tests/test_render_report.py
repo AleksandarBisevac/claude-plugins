@@ -93,6 +93,28 @@ def _media_rules(css, prefix):
     return out
 
 
+def _sticky_fit_headers_outside(css, wide):
+    """`(where, selector)` for every rule that sets `position:sticky` on a header
+    cell selector (`th` or `thead`) naming `data-fits`, anywhere but inside the
+    `wide` query: at the top level, or under any other `@media`. A pinned header
+    is only right where the fit rule released the frame, so one found elsewhere
+    sticks to a box that scrolls sideways."""
+    sticky = re.compile(r"(?<![\w-])position\s*:\s*sticky")
+    header = re.compile(r"(?<![\w-])(?:th|thead)(?![\w-])")
+
+    def named(sel):
+        return "data-fits" in sel and header.search(sel)
+
+    found = [("top level", sel.strip())
+             for prelude, body in _top_level_rules(css) if sticky.search(body)
+             for sel in prelude.split(",") if named(sel)]
+    found += [(q, sel.strip())
+              for q, prelude, body in _media_rules(css, "")
+              if q != wide and sticky.search(body)
+              for sel in prelude.split(",") if named(sel)]
+    return found
+
+
 def _scroll_framed_classes(css):
     """The classes whose LAST top-level `overflow-x` (or `overflow`) says the
     element scrolls its own content, read off rules whose selector list names
@@ -2167,6 +2189,25 @@ def _cases(check):
           _static_bar == [("(max-width:52rem)", ".sectools:has(.fdetails[open])",
                            "position:static")]
           and all(q == "(width>52rem)" for q, _s, _b in _fit))
+    # The check above reads only the rules whose selector STARTS with a fitting
+    # frame or the static bar, so a sticky fitting header written under another
+    # prefix, at the top level or inside the narrow query would pass it. This one
+    # reads every rule: none outside the wide query may pin a header cell that
+    # names data-fits. The second case proves the reader fires: the same sheet
+    # with such a rule added inside the narrow query must report it.
+    _wide_q = "(width>52rem)"
+    _stray = _sticky_fit_headers_outside(M._CSS, _wide_q)
+    _planted = _sticky_fit_headers_outside(
+        M._CSS + "@media (max-width:52rem){.tablewrap[data-fits] thead th"
+        "{position:sticky;top:0}}", _wide_q)
+    check("no rule outside the wide query sets position:sticky on a header cell "
+          "that names data-fits (stray: %r; with one planted in the narrow query: %r)"
+          % (_stray, _planted),
+          _stray == []
+          and _planted == [("(max-width:52rem)", ".tablewrap[data-fits] thead th")]
+          and _sticky_fit_headers_outside(
+              M._CSS + ".tablewrap[data-fits] th{position:sticky}", _wide_q)
+          == [("top level", ".tablewrap[data-fits] th")])
     # Interaction-state parity for .dtoggle, .shacopy and tr is a browser claim, and
     # tools/check-report-interactive.mjs is where it is measured: it hovers each
     # control for real and compares the control's OWN computed style with its rest
@@ -2215,7 +2256,9 @@ def _cases(check):
           and _filt.get(".filt:hover", "").strip().rstrip(";")
           == "border-color:var(--field-border-hover)")
     check(".filt is named by exactly four rules across the panel sheets, so no later "
-          "rule can beat its hover (%r)" % (_filt_sels,),
+          "rule can beat its hover - a deliberate new .filt rule extends this list in "
+          "the same change, and whether hover still wins is the browser probe's "
+          "verdict, not this comparison's (%r)" % (_filt_sels,),
           _filt_sels == [".filt", ".filt.on", ".filt.on::before", ".filt:hover"])
     with open(os.path.join(_output.REPO_ROOT, "tools", "ui-checks", "stage-tabs.mjs"),
               encoding="utf-8") as _fh:
