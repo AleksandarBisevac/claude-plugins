@@ -6920,7 +6920,8 @@
       "P212.7",
       "P212.13-wn7",
       "P213.1",
-      "P215.30"
+      "P215.30",
+      "P215.37-8u5"
     ],
     "plugins/audit/scripts/manifest/merge-manifest.py": [
       "P60.2",
@@ -15900,7 +15901,8 @@
       "P212.16-wn7",
       "P212.17-wn7",
       "P213.1",
-      "P215.30"
+      "P215.30",
+      "P215.37-8u5"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
@@ -17307,7 +17309,8 @@
     ],
     "tools/ui-tests/confirm-write.test.mjs": [
       "P168.13-icj",
-      "P215.4"
+      "P215.4",
+      "P215.36-8u5"
     ],
     ".github/actions/browser-install/action.yml": [
       "P169.11-6l3",
@@ -21384,6 +21387,22 @@
       "actual": null,
       "files": [],
       "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-149-8u5",
+      "title": "A tdd task whose code under test and cases share one file can never prove red-first, and its mode cannot be changed after the first attempt",
+      "status": "in_progress",
+      "severity": "med",
+      "reportedAt": "2026-12-14T04:56:12Z",
+      "reportedBy": null,
+      "description": "P215.4 declared only tools/ui-tests/confirm-write.test.mjs (a scan and its vitest cases in one file) with tests.mode tdd. The drive's red-first run takes the writer's cases into a HEAD tree, but the cases carry the fixed scan with them, so the run is green twice and the drive asks resume|block each round; scope then refuses to move tests.mode to regression because the task was attempted. The only way out was block, cancel and re-add. Expected: add/scope refuses or warns at planning time when tdd's red-first cases live in the only declared source file, and a red-refused-writer where the helper's case file is the task's own source offers a mode change instead of a resume that cannot succeed.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": "P215.37-8u5",
       "fixedIn": null,
       "notes": null
     }
