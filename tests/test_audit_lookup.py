@@ -3847,7 +3847,7 @@ def _tn_brief(root, name, description, new_files=(), before=_TN_BEFORE,
     for rel, _was, now in tracked:
         with open(os.path.join(proj, rel), "wb") as fh:
             fh.write(now)
-    for rel, text in (("tools/lints/_deps.py", owner), (".gitattributes", attrs)):
+    for rel, text in (("tools/check-rendered-artifacts.py", owner), (".gitattributes", attrs)):
         if text is not None:
             os.makedirs(os.path.dirname(os.path.join(proj, rel)), exist_ok=True)
             with open(os.path.join(proj, rel), "w", encoding="utf-8",
@@ -4257,8 +4257,8 @@ def _generated_files_cases(check):
         git("commit", "-qm", "base")
         put("src/a.py", b"a = 2\n")
         put("src/page.html", html_now)
-        os.makedirs(os.path.join(repo, "tools", "lints"))
-        put("tools/lints/_deps.py", _GF_OWNER.replace(
+        os.makedirs(os.path.join(repo, "tools"))
+        put("tools/check-rendered-artifacts.py", _GF_OWNER.replace(
             "site/report.html", "src/page.html").encode("utf-8"))
         git("add", "-A")
         git("commit", "-qm", "work")
