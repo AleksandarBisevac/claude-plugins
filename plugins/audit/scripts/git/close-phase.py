@@ -731,17 +731,26 @@ def _phase_file(manifest_path, phase_id):
     return None
 
 
+def _read_phase(manifest_path, phase_id):
+    """`(phase, problem)` - the phase as the plan at `manifest_path` records it
+    now. `(None, why)` when the plan cannot be read, so a reader that must not
+    take an unreadable plan for one recording nothing can say so; `(None, "")`
+    when the plan is read and does not hold the phase."""
+    try:
+        plan_now = _mio.load_manifest(manifest_path)
+    except Exception as exc:                                   # noqa: BLE001
+        return None, ("the plan at %s could not be read (%s: %s)"
+                      % (manifest_path, type(exc).__name__, exc))
+    for ph in ((plan_now or {}).get("phases") or []):
+        if isinstance(ph, dict) and str(ph.get("id")) == str(phase_id):
+            return ph, ""
+    return None, ""
+
+
 def _recorded_phase(manifest_path, phase_id):
     """The phase as the plan at `manifest_path` records it now, or {} when the plan
     cannot be read or does not hold it."""
-    try:
-        plan_now = _mio.load_manifest(manifest_path)
-    except Exception:
-        return {}
-    for ph in ((plan_now or {}).get("phases") or []):
-        if isinstance(ph, dict) and str(ph.get("id")) == str(phase_id):
-            return ph
-    return {}
+    return _read_phase(manifest_path, phase_id)[0] or {}
 
 
 def recorded_merge(manifest_path, phase_id):
@@ -3204,7 +3213,7 @@ def _checkout_phase(project, manifest_path, checkout, phase_id):
     parse is `(None, why)` - listed with its problem, never read as holding
     no review."""
     if _same_path(checkout, project):
-        return _recorded_phase(manifest_path, phase_id) or None, ""
+        return _read_phase(manifest_path, phase_id)
     if _plan_outside(project, manifest_path):
         return None, ""
     there = os.path.join(checkout, *_tree_rel(project, manifest_path).split("/"))
@@ -3590,7 +3599,7 @@ def _settlements_in(project, manifest_path, trees, phase_id):
         if any(_same_path(where, w) for w in seen):
             continue
         seen.append(where)
-        phase, problem = ((_recorded_phase(manifest_path, phase_id), "") if own
+        phase, problem = (_read_phase(manifest_path, phase_id) if own
                           else _checkout_phase(project, manifest_path, tree,
                                                phase_id))
         found.append(_fr.phase_settlement(phase, "of phase %s's sign-off in the "

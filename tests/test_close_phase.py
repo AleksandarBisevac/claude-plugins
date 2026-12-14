@@ -31,6 +31,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 import _harness                                    # sets sys.path for scripts/ + hooks/
@@ -1838,7 +1839,27 @@ def _verdict_reach_layout_cases(check, fixture):
           % (filed[0], code, text[-500:]),
           filed[0] == 0 and _reach_outcome(git, sha, code, text, False)
           and "recorded in the plan at" in text
-          and "move it out of" not in text)
+          and "move it out of" not in text
+          # the remedy is the accept answer that records the settlement in the
+          # plan, and no longer reads a driver's state file
+          and "--answer accept" in text
+          and "drive.signOff.answersAccepted" in text
+          and "state file" not in text and "state-file" not in text)
+
+    # An unreadable handed-in plan is a problem entry, never nothing settled.
+    bad = tempfile.mkdtemp()
+    try:
+        broken = os.path.join(bad, "audit-plan.json")
+        with open(broken, "w", encoding="utf-8") as fh:
+            fh.write("{ not json")
+        found = M._settlements_in(bad, broken, [bad], "P1")
+        check("vr16rd an unreadable handed-in plan yields one settlement "
+              "entry carrying a problem, not an empty one: %r" % (found,),
+              len(found) == 1 and bool(found[0].get("problem"))
+              and "could not be read" in found[0]["problem"]
+              and found[0]["keys"] == set())
+    finally:
+        shutil.rmtree(bad, ignore_errors=True)
 
     root, wt, mpath, wpath, git, wgit, sha = fixture("parent-signed-versioned")
     _reach_put(wt, sha)
