@@ -1069,6 +1069,25 @@ def _run_cases(check, root):
           "everything: refused %r" % (_accepted,),
           _accepted == [])
 
+    # --- render: an error answer prints its error ONCE -----------------------
+    # `render` answers an error at its top and returns; the key loop below it
+    # carries no `error` key, so nothing can print it a second time. Counted,
+    # not searched for: a second copy would still contain the text once.
+    _err_lines = []
+    M.render("add", {"error": "no such phase", "remedy": "name one", "path": "/x"},
+             out=_err_lines.append)
+    check("rn1 an error answer prints its error once, then its remedy, and nothing "
+          "else - the `path` it also carries is not listed (mutation: drop the early "
+          "return from `render` -> red, the `path:` row and a second pass appear): %r"
+          % (_err_lines,),
+          _err_lines == ["[worktrees] no such phase", "            name one"]
+          and "".join(_err_lines).count("no such phase") == 1)
+    _ok_lines = []
+    M.render("add", {"path": "/x", "task": "P2.1"}, out=_ok_lines.append)
+    check("rn2 ...and an answer with no error still lists its keys, the allow case "
+          "without which rn1 passes by a `render` that prints nothing: %r" % (_ok_lines,),
+          _ok_lines == ["  path:    /x", "  task:    P2.1"])
+
 
 def _selftest():
     return _harness.run(_cases)

@@ -2360,6 +2360,28 @@ def _cases(check):
                         "output pool, measured: %s subagents 100 tokens (modelUsage less "
                         "the main loop's)" % _FX_SONNET])
 
+    # Fixture chosen so the two versions disagree on a CURRENT interpreter: three main
+    # requests emitting 1, 2 and 8 bytes split a 25-token pool into floats whose sum, taken
+    # off the model's 32, leaves 6.9999999999999964 rather than the 7 modelUsage implies
+    # - even where `sum()` is compensated. Unrounded, `%d` prints that as 6.
+    def _fx_req(rid, context, emitted):
+        return {"id": rid, "context": context, "model": _FX_OPUS, "emitWrite": {},
+                "emitOther": emitted}
+    hair_reqs = [_fx_req("h1", MAIN, 1), _fx_req("h2", MAIN, 2), _fx_req("h3", MAIN, 8),
+                 _fx_req("hs", "t1", 5)]
+    hair_session = {"result": {"usage": {"output_tokens": 25},
+                               "modelUsage": {_FX_OPUS: {"outputTokens": 32}}},
+                    "requests": hair_reqs[:3], "ends": [{"usage": {"output_tokens": 25}}],
+                    "inits": 1}
+    hair_out, hair_notes = apportion_output(hair_session, hair_reqs)
+    check("sc4b a subagent pool that the main loop's float shares leave a hair under 7 "
+          "is still 7 tokens, printed as 7 (mutation: drop the round() in "
+          "apportion_output -> red, `6 tokens` and 6.9999999999999964): %r"
+          % ((hair_out["hs"], hair_notes),),
+          hair_out["hs"] == 7.0
+          and ("output pool, measured: %s subagents 7 tokens (modelUsage less the main "
+               "loop's)" % _FX_OPUS) in hair_notes)
+
     rows, _total = reconciliation(reading)
     check("sc5 priced by the shipped table with each write at its own TTL rate, the session "
           "agrees with every model's costUSD: %r" % (rows,),

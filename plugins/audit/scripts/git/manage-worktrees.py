@@ -980,8 +980,7 @@ def render(verb, answer, out=print):
             % (answer["examined"],
                answer["examined"] - len(answer["strangers"])))
         return
-    for key in ("path", "task", "base", "branch", "parent", "removed", "note",
-                "error"):
+    for key in ("path", "task", "base", "branch", "parent", "removed", "note"):
         if answer.get(key):
             out("  %-8s %s" % (key + ":", answer[key]))
     inc = answer.get("include")

@@ -2784,7 +2784,8 @@
       "P215.32",
       "P215.33",
       "P215.34",
-      "P215.35"
+      "P215.35",
+      "P215.39-8u5"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -6298,7 +6299,8 @@
       "P201.15-zs2",
       "P202.4-4cu",
       "P208.5-z1w",
-      "P215.5"
+      "P215.5",
+      "P215.39-8u5"
     ],
     "plugins/audit/scripts/governance/verify-invariants.py": [
       "P55.4",
@@ -12371,7 +12373,8 @@
       "P148.12-xpz",
       "P157.2",
       "P157.10-mwz",
-      "P215.6"
+      "P215.6",
+      "P215.39-8u5"
     ],
     "plugins/audit/tests/test__runner_output.py": [
       "P102.3",
@@ -15492,7 +15495,8 @@
       "P148.12-xpz",
       "P157.2",
       "P157.10-mwz",
-      "P215.6"
+      "P215.6",
+      "P215.39-8u5"
     ],
     "tests/test__scope_companions.py": [
       "P131.1"
@@ -16813,7 +16817,8 @@
       "P201.15-zs2",
       "P202.4-4cu",
       "P208.5-z1w",
-      "P215.5"
+      "P215.5",
+      "P215.39-8u5"
     ],
     "tests/test_usage_ledger.py": [
       "P131.1",

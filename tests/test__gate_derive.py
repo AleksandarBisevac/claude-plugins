@@ -781,6 +781,20 @@ def _cases(check):
           "the oldest row instead -> red): %r"
           % (M.newest_red_phase_row(rows, "P1"),),
           M.newest_red_phase_row(rows, "P1") == row_failed_new)
+    # A green run AFTER the only failure does not retire it: the reader returns the
+    # failed row whatever came later, because the gate that consumes it only widens.
+    row_only_red = {"scope": "phase", "phaseId": "P7", "status": "failed",
+                    "ts": "2026-02-01T00:00:00Z", "steps": []}
+    row_then_green = {"scope": "phase", "phaseId": "P7", "status": "passed",
+                      "ts": "2026-02-02T00:00:00Z", "steps": []}
+    check("dg-red-superseded rows [failed t1, passed t2] return the t1 row - a newer "
+          "green does not retire the failure (mutation: return None when a newer "
+          "green exists -> red): %r"
+          % (M.newest_red_phase_row([row_only_red, row_then_green], "P7"),),
+          M.newest_red_phase_row([row_only_red, row_then_green], "P7") is row_only_red
+          and M.newest_red_phase_row([row_then_green, row_only_red], "P7")
+          is row_only_red
+          and M.newest_red_phase_row([row_then_green], "P7") is None)
     # An offset puts the LATER moment at the smaller spelling: 10:30+02:00 is
     # 08:30Z, so the Z row an hour later is newest while it sorts first as text.
     row_red_offset = {"scope": "phase", "phaseId": "P1", "status": "failed",

@@ -921,9 +921,12 @@ def newest_red_phase_row(rows, phase_id):
     `_evidence_io.subject_key` is the one reading of "which row belongs to this
     phase" -- it refuses a row missing the id its own scope needs, the same
     filter `latest_by_subject` uses to decide what a pointer may name. `status`
-    is added here because a phase whose newest run went green owes a derivation
-    nothing further to narrow around: an OLD failure a later green run already
-    superseded would understate a gate that has since been fixed.
+    is added here so that a green row is never the answer, but the answer is the
+    newest FAILED row whatever came after it: a phase whose newest run went
+    green still gets its older failure back, and nothing here consults the
+    green row. That is safe because the one consumer (`lastFailedSuites`) only
+    ever ADDS suites to a derived gate - a stale failure widens it by a suite
+    that already ran green, never narrows it.
 
     NEWEST BY THE MOMENT `ts` NAMES (`_evidence_io.newest_row`), never by its
     text: an offset or a fractional second orders apart from its spelling, and
