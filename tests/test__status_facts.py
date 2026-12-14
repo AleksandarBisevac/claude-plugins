@@ -2544,6 +2544,39 @@ def _timing_cases(check):
           % (agg.get("leftOut"),),
           agg.get("leftOut") == {"TT.3": "not finished"})
     _cancelled_cases(check)
+    _resolution_basis_cases(check)
+
+
+def _resolution_basis_cases(check):
+    """A task whose window was read at its stamps' resolution says so in its own
+    basis; the phase's sum of windows must say so too."""
+    plain = _timed_task("TB.1", "2026-06-01T00:00:00Z", "2026-06-01T00:10:00Z",
+                        [("writer", "2026-06-01T00:00:00Z", 400000, "w1")])
+    # Stages 500 ms past a whole-second window: rounding, read as the sum.
+    rounded = _timed_task("TB.2", "2026-06-01T01:00:00Z", "2026-06-01T01:00:03Z",
+                          [("writer", "2026-06-01T01:00:00Z", 3500, "w2")])
+    only = M.timing_rollup({"meta": {"version": 2}, "phases": [{
+        "id": "TB", "title": "t", "status": "in_progress", "tasks": [rounded]}]})
+    agg = ((only or {}).get("phases") or {}).get("TB") or {}
+    basis = agg.get("windowBasis") or ""
+    check("tb1 a phase whose one windowed task was read at its stamps' "
+          "resolution names that in the aggregate windowBasis, and keeps the "
+          "plain basis as its start: %r" % (basis,),
+          basis.startswith(_timing_tf.WINDOW_BASIS) and basis != _timing_tf.WINDOW_BASIS
+          and "1 of 1" in basis and "resolution" in basis)
+    mixed = M.timing_rollup({"meta": {"version": 2}, "phases": [{
+        "id": "TB", "title": "t", "status": "in_progress",
+        "tasks": [plain, rounded]}]})
+    mixed_basis = (((mixed or {}).get("phases") or {}).get("TB") or {}).get(
+        "windowBasis") or ""
+    check("tb2 with two windowed tasks, one of them read at resolution, the "
+          "count says 1 of 2: %r" % (mixed_basis,), "1 of 2" in mixed_basis)
+    clean = M.timing_rollup({"meta": {"version": 2}, "phases": [{
+        "id": "TB", "title": "t", "status": "in_progress", "tasks": [plain]}]})
+    check("tb3 SECOND DIRECTION: when every windowed task keeps the plain "
+          "basis, so does the aggregate",
+          (((clean or {}).get("phases") or {}).get("TB") or {}).get("windowBasis")
+          == _timing_tf.WINDOW_BASIS)
 
 
 def _cancelled_plan():

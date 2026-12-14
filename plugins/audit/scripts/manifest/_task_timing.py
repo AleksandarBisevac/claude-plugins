@@ -26,10 +26,10 @@ first start to its NEW completion, and the time it sat closed is inside it as
 unattributed time. A median of windows is therefore time on the plan, not
 time worked, for any task that was reopened.
 
-THE WINDOW IS READ AT ITS STAMPS' RESOLUTION. Its two stamps are written in
-whole seconds while most stages are timed in milliseconds, so a window whose
+THE WINDOW IS READ AT ITS COMPLETION STAMP'S RESOLUTION. The stamps are written
+in whole seconds while most stages are timed in milliseconds, so a window whose
 true length is 3999 ms reads as 3000, and stages that really fit inside it can
-sum past it by up to one resolution step. An excess under that step is
+sum past it by up to one step of the completion's resolution. An excess under that step is
 rounding, not an overrun: the window is read as the stages' sum and
 `windowBasis` says by how much and why. An excess of a whole step or more is
 reported as `overrunMs`, against the stamps' own difference.
@@ -342,8 +342,9 @@ def summarize(task):
     window, `unattributedMs` is 0 and `overrunMs` says by how much, so
     `attributedMs - overrunMs + unattributedMs` is the window either way.
 
-    `windowResolutionMs` is the coarser step of the window's two stamps
-    (`stamp_resolution_ms`). A sum past the stamps' difference by less than
+    `windowResolutionMs` is the step of `completedAt` alone
+    (`stamp_resolution_ms`): a floored completion shortens the stamps'
+    difference, while a floored start only lengthens it. A sum past the stamps' difference by less than
     that step is rounding the stamps cannot tell from no overrun: `windowMs`
     is then the sum, `overrunMs` 0, and `windowBasis` names the stamps'
     difference and the step it was read at. A sum a whole step or more past
@@ -387,8 +388,10 @@ def summarize(task):
                               "timing.firstStartedAt"]
         return summary
     attributed = sum(row["ms"] for row in summary["byKind"].values())
-    step = max(stamp_resolution_ms(timing["firstStartedAt"]),
-               stamp_resolution_ms(task["completedAt"]))
+    # Only the completion's spelling is an allowance: a floored start is
+    # earlier than the true one, so it only lengthens the window the stamps
+    # give, and the stages cannot sum past it because of it.
+    step = stamp_resolution_ms(task["completedAt"])
     summary["windowResolutionMs"] = step
     if 0 < attributed - window < step:
         summary["windowBasis"] = (

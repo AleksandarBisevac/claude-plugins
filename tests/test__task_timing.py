@@ -527,10 +527,17 @@ def _resolution_cases(check):
           s.get("windowResolutionMs") == 1 and s.get("overrunMs") == 521
           and s.get("windowMs") == 3000 and s.get("windowBasis") == T.WINDOW_BASIS)
     s = T.summarize(_resolution_task("2026-01-01T00:00:00Z",
-                                     "2026-01-01T00:00:03.000Z", 2059))
-    check("tr6 the window's step is the COARSER of its two stamps: a whole-"
-          "second first start under a millisecond completion still allows a "
-          "second: %r" % (s,),
+                                     "2026-01-01T00:00:03.000Z", 2038))
+    check("tr6 the allowance is the COMPLETION's resolution alone: a whole-"
+          "second first start under a millisecond completion allows nothing, "
+          "so the stages 500 ms past the difference are a 500 ms overrun (a "
+          "floored start only lengthens the window): %r" % (s,),
+          s.get("windowResolutionMs") == 1 and s.get("overrunMs") == 500
+          and s.get("windowMs") == 3000 and s.get("windowBasis") == T.WINDOW_BASIS)
+    s = T.summarize(_resolution_task("2026-01-01T00:00:00.000Z",
+                                     "2026-01-01T00:00:03Z", 2059))
+    check("tr7 SECOND DIRECTION: a millisecond start under a whole-second "
+          "completion still allows the completion's second: %r" % (s,),
           s.get("windowResolutionMs") == 1000 and s.get("overrunMs") == 0
           and s.get("windowMs") == 3521)
 

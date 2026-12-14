@@ -1417,13 +1417,22 @@ def phase_timing(summaries, statuses):
     def total(key):
         return sum(s[key] for _tid, s in windowed) if windowed else None
 
+    at_resolution = [tid for tid, s in windowed
+                     if s.get("windowBasis") != _task_timing.WINDOW_BASIS]
+    window_basis = _task_timing.WINDOW_BASIS
+    if at_resolution:
+        window_basis = (
+            "%s; %d of %d summed tasks had their window read at their stamps' "
+            "resolution (each task's windowBasis says by how much)"
+            % (_task_timing.WINDOW_BASIS, len(at_resolution), len(windowed)))
+
     return {"tasks": len(windowed), "windowMs": total("windowMs"),
             "medianWindowMs": _median([s["windowMs"] for _tid, s in windowed])
             if windowed else None,
             "byKind": by_kind, "attributedMs": total("attributedMs"),
             "unattributedMs": total("unattributedMs"),
             "overrunMs": total("overrunMs"),
-            "windowBasis": _task_timing.WINDOW_BASIS,
+            "windowBasis": window_basis,
             "basis": PHASE_TIMING_BASIS,
             "withoutWindow": {tid: list(s["missing"]) for tid, s in summaries.items()
                               if s.get("windowMs") is None},
