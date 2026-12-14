@@ -96,8 +96,13 @@ useful -- "was it this command?" is answered by hashing your candidate -- and a
 salt this repository could ship would be published with it, while a salt kept per
 machine would be readable by the same user it hid things from. So a SHORT command
 drawn from the obvious vocabulary is recoverable by anyone willing to enumerate
-that vocabulary. What this does buy is that a command's ARGUMENTS -- paths, host
-names, tokens, the parts that identify a person -- are never written down at all.
+that vocabulary. What this does buy is that the `command` KEY carries only its digest, its
+byte count and its program name: a command's ARGUMENTS -- paths, host names,
+tokens, the parts that identify a person -- are never written down through it.
+The exception is the two keys that quote output verbatim, `lastMessage` and
+`failTail`: they are redacted for machine paths and bounded, and that redaction
+does not look for secrets, so a command's arguments can reappear there if the
+output repeated them (SECURITY.md says the same).
 That is friction and data minimisation, not anonymisation, and it must not be
 sold as the second.
 
@@ -150,8 +155,9 @@ only writer that knows says so explicitly and this module never guesses. A row
 from a writer that was no agent (the panel, the CLI) carries no `agent` at all,
 which is also what every row written before the field means; `actor.via` is what
 separates those two readings. A runner-started session's payload has no agent id
-either, so there the hook's `main` is replaced by the session's role, or dropped
-when the marker names none.
+either, so there the hook itself writes the session's role word (or none, when the
+marker names none) and this module keeps what it is handed: a runner-started
+session's row carries its role-session word from the hook.
 
 AND WHICH KIND OF WRITER, on every row. `actor.kind` is one word of
 `ACTOR_KINDS`, derived from the writing process's environment by
@@ -371,6 +377,10 @@ EVENT_ACTIONS = (SESSION_RAN_ACTION, FULL_RUN_ACTION, PHASE_CI_ACTION,
                  DRIVE_STOP_ACTION, DRIVE_ANSWER_ACTION, BASE_RUN_ACTION,
                  TRAIL_SINCE_ACTION)
 EVENT_VIA = "event"
+# The ids an event row's summary may be built from: the three `append_event`
+# documents, in the order the summary reads. Any other key a caller puts in `ids`
+# is not named in the sentence, so it cannot reach the row by that road.
+EVENT_ID_KEYS = ("phaseId", "taskId", "runId")
 CHANGE_KEYS = ("id", "field", "from", "to")
 # The one key a writer may hand over that is NOT kept: `normalise_details` turns
 # it into `command_facts()` and drops the text. Named so the handover lint in
@@ -1035,12 +1045,21 @@ def read_file(path):
     An unreadable file is `([], False)` and not an exception: this is the read
     every consumer makes of every file it finds, and a directory listing that
     raced a `git mv` must not take `verify` down."""
-    try:
-        with open(path, "r", encoding="utf-8") as fh:
-            text = fh.read()
-    except Exception:
+    text, _problem = _read_text(path)
+    if text is None:
         return [], False
     return rows_from_text(text)
+
+
+def _read_text(path):
+    """`(text, None)`, or `(None, sentence)` naming the file and why it was not
+    read - the one open both `read_file` and `read_all_reporting` make."""
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            return fh.read(), None
+    except Exception as exc:
+        return None, "%s could not be read: %s" % (os.path.basename(path),
+                                                   _why_of(exc))
 
 
 def journal_files(directory):
@@ -1055,18 +1074,36 @@ def journal_files(directory):
     digit, `archive/` with a letter). The chain seed stays the BASENAME either
     way (see genesis_prev), which is why a `git mv` into archive/ leaves every
     chain verifying unchanged: untouched bytes under the same name."""
-    try:
-        out = [os.path.join(directory, n) for n in os.listdir(directory)
-               if n.endswith(".jsonl")]
-        arch = os.path.join(directory, ARCHIVE_DIRNAME)
+    return _journal_listing(directory)[0]
+
+
+def _why_of(exc):
+    """The OS's own words for a refusal, without the path `str(exc)` carries -
+    the sentence names the file by its basename and a gate line is printed."""
+    return getattr(exc, "strerror", None) or exc.__class__.__name__
+
+
+def _journal_listing(directory):
+    """`(paths, problems)`: `journal_files`' answer, and one sentence for each
+    directory that exists and could not be listed.
+
+    A directory that is simply not there - no journal yet, no `archive/` yet - is
+    the normal state and no problem; any other refusal is one, because a listing
+    that failed reads as a journal with fewer files."""
+    problems = []
+
+    def names(where):
         try:
-            out.extend(os.path.join(arch, n) for n in os.listdir(arch)
-                       if n.endswith(".jsonl"))
-        except Exception:
-            pass                     # no archive/ yet is the normal state
-        return sorted(out)
-    except Exception:
-        return []
+            return [os.path.join(where, n) for n in os.listdir(where)
+                    if n.endswith(".jsonl")]
+        except (FileNotFoundError, NotADirectoryError):
+            return []
+        except Exception as exc:
+            problems.append("%s could not be listed: %s"
+                            % (os.path.basename(where) or where, _why_of(exc)))
+            return []
+    out = names(directory) + names(os.path.join(directory, ARCHIVE_DIRNAME))
+    return sorted(out), problems
 
 
 def row_moment(row):
@@ -1094,10 +1131,25 @@ def read_all(project, config=None):
     and then read order. The tie order across files is a fixed order to print
     in, not which row came first: a reader that asks what was said LAST reads
     through `last_words`."""
+    return read_all_reporting(project, config)[0]
+
+
+def read_all_reporting(project, config=None):
+    """`(rows, problems)`: `read_all`'s rows, and one sentence for each journal
+    file that could not be read and each directory that could not be listed.
+
+    FOR A READER WHOSE VERDICT DEPENDS ON THE ROWS BEING ALL OF THEM. `read_file`
+    answers an unreadable file with no rows, by design, so a gate over `read_all`
+    graded a journal missing a file as a journal that said nothing."""
     directory = journal_dir(project, config)
+    paths, problems = _journal_listing(directory)
     out = []
-    for path in journal_files(directory):
-        rows, _torn = read_file(path)
+    for path in paths:
+        text, problem = _read_text(path)
+        if problem:
+            problems.append(problem)
+            continue
+        rows, _torn = rows_from_text(text)
         for r in rows:
             if r.get("_unparseable"):
                 continue
@@ -1105,7 +1157,7 @@ def read_all(project, config=None):
             r["_file"] = os.path.basename(path)
             out.append(r)
     out.sort(key=lambda r: _moment_key(r) + (r.get("_file") or "",))
-    return out
+    return out, problems
 
 
 def last_words(rows, words_of):
@@ -1655,6 +1707,14 @@ def normalise_details(details, project=None):
         elif key in ("lastMessage", "failTail") and isinstance(val, str):
             # Redacted before it is cut, for `cwd`'s reason.
             out[key] = _clip_quoted(redacted_free_text(project, val, roots))
+        elif key == "basis":
+            # A phase.ci basis is a sentence quoting gh and the sign-off it was
+            # read at: the drive's unreported bases run past a value's bound, and
+            # a head-only cut at that bound drops the part naming why the run
+            # list was not read. It gets the bound a quoted output gets, after
+            # redaction like the rest.
+            out[key] = _clip(redacted_free_text(project, val, roots),
+                             _excerpt.MAX_CHARS)
         else:
             text = redacted_free_text(project, val, roots)
             out[key] = _clip(text, _EXCERPT_VALUE_CHARS
@@ -1786,12 +1846,6 @@ def _normalise(entry, project=None):
     # what every row written before this release means. `via` is what keeps those
     # two readings apart.
     agent = agent_token(actor.get("agent"))
-    # A RUNNER-STARTED SESSION'S payload has no `agent_id`, so the hook reads its
-    # calls as the orchestrator's and hands over `main`. The process says
-    # otherwise: name its role, or nothing when the marker names none.
-    if (agent == MAIN_ROLE
-            and str(os.environ.get(WRITER_SESSION_ENV) or "").strip()):
-        agent = process_actor()[1]
     if agent:
         row["actor"]["agent"] = agent
     details = normalise_details(entry.get("details"), project=project)
@@ -1939,7 +1993,7 @@ def append_event(project, action, ids, details, config=None, author=None):
         return False, "an event's ids and details are each a dict"
     merged = dict(details)
     merged.update(ids)
-    words = [action] + [str(ids[key]) for key in sorted(ids, key=str) if ids[key]]
+    words = [action] + [str(ids[key]) for key in EVENT_ID_KEYS if ids.get(key)]
     return append_from_cli_why(project, {
         "action": action,
         "actor": {"author": author, "sessionId": env_session_id(),

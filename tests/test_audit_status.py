@@ -5725,7 +5725,8 @@ def _trail_gap_cases(check):
 
     root = _harness.fixture_root("status-trail-gap-")
 
-    def gate(name, since, config=None, fail_on="trail-gap", row=False):
+    def gate(name, since, config=None, fail_on="trail-gap", row=False,
+             unreadable=None):
         proj = os.path.join(root, name)
         os.makedirs(os.path.join(proj, ".claude"))
         os.makedirs(os.path.join(proj, ".git"))
@@ -5745,6 +5746,10 @@ def _trail_gap_cases(check):
         if row:
             _journal_io.append_event(proj, _journal_io.SESSION_RAN_ACTION,
                                      {"taskId": "P1.1"}, {"session": "s-gap"})
+        if unreadable:
+            # A directory wearing a journal file's name: listed like any file and
+            # refused by `open` on every platform, with no permission bits to set.
+            os.makedirs(os.path.join(proj, "docs", "audit", "journal", unreadable))
         out, err = io.StringIO(), io.StringIO()
         argv = [path, "--gate"] + (["--fail-on", fail_on] if fail_on else [])
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -5764,6 +5769,18 @@ def _trail_gap_cases(check):
               and "1 event(s)" in said, repr((code, said)))
         code, said = gate("logged", after, row=True)
         check("tg3 the other direction: with its row the gate passes",
+              code == 0 and "GATE PASSED: trail-gap" in said, repr((code, said)))
+        code, said = gate("unread", after, row=True,
+                          unreadable="2026-12.unreadable.jsonl")
+        check("tg7 a plan with no gap and one journal file the read could not "
+              "open FAILS --fail-on trail-gap and names that file - an "
+              "unreadable file reads as no rows, so without a read that reports "
+              "it the gate passed over a journal it had not read",
+              code == 1 and "GATE FAILED: trail-gap" in said
+              and "2026-12.unreadable.jsonl" in said, repr((code, said)))
+        code, said = gate("readable", after, row=True)
+        check("tg7b the same plan without the unreadable file passes, so the "
+              "failure above is the file's and not the plan's",
               code == 0 and "GATE PASSED: trail-gap" in said, repr((code, said)))
         code, said = gate("off", after, config={"journal": {"enabled": False}})
         check("tg4 journal.enabled false passes and says the trail is switched "

@@ -2500,8 +2500,13 @@ def trail_gap_block(manifest, manifest_path, project):
         _root, config = _evidence_io.project_config_for(manifest_path, project)
         if not _journal_io.enabled(config):
             return {"gaps": [], "notes": [_trail_audit.TRAIL_OFF]}
-        found = _trail_audit.plan_trail(manifest,
-                                        _journal_io.read_all(project, config))
+        rows, unread = _journal_io.read_all_reporting(project, config)
+        if unread:
+            # A file the read could not open grades as a journal that never held
+            # its rows, so the gate fails on it rather than on the gaps it caused.
+            return {"error": "the trail could not be read: %s"
+                    % ("; ".join(unread),)}
+        found = _trail_audit.plan_trail(manifest, rows)
     except Exception as exc:                       # the gate fails on it, by name
         return {"error": "the trail could not be read: %s" % (exc,)}
     notes = [line for line in (_trail_audit.before_line(found), found["basis"])

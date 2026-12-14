@@ -4008,6 +4008,7 @@ def details_handovers(tree):
         if isinstance(node, ast.Call) and "append_event" in (
                 getattr(node.func, "id", None),
                 getattr(node.func, "attr", None)):
+            writes = True
             given = node.args[2:4] + [kw.value for kw in node.keywords
                                       if kw.arg in ("ids", "details")]
             for arg in given:
@@ -4051,6 +4052,17 @@ def accepted_details_keys():
     return set(M.DETAILS_KEYS) | {M._COMMAND_DETAILS_KEY}
 
 
+def live_details_sources():
+    """[(label, text)] for every `.py` under hooks/ and scripts/ the walk reads."""
+    sources = []
+    for base, label in ((_harness.HOOKS_DIR, "hooks"),
+                        (_harness.SCRIPTS_DIR, "scripts")):
+        for rel, path in _output.lint_py_files(base):
+            with open(path, encoding="utf-8") as fh:
+                sources.append(("%s/%s" % (label, rel), fh.read()))
+    return sources
+
+
 def unlisted_details_keys(sources=None):
     """["<file>:<line> <key>", ...] - a literal details key the allow-list drops.
 
@@ -4059,12 +4071,7 @@ def unlisted_details_keys(sources=None):
     its own right: a reader that skipped it would clear a writer nobody read.
     """
     if sources is None:
-        sources = []
-        for base, label in ((_harness.HOOKS_DIR, "hooks"),
-                            (_harness.SCRIPTS_DIR, "scripts")):
-            for rel, path in _output.lint_py_files(base):
-                with open(path, encoding="utf-8") as fh:
-                    sources.append(("%s/%s" % (label, rel), fh.read()))
+        sources = live_details_sources()
     accepted = accepted_details_keys()
     out = []
     for label, text in sources:
@@ -4218,14 +4225,16 @@ def _event_cases(check):
                        "agent": agent}}))["actor"]
 
     for _role in M.WRITER_ROLES:
+        _word = "%s-session" % _role
         _a = _agent({M.WRITER_SESSION_ENV: _role,
-                     "CLAUDE_CODE_SESSION_ID": "s"}, "main")
-        check("ev13 a hook-shaped entry in a runner-started %s session names "
-              "that role as its agent, never `main`: %r" % (_role, _a),
-              _a.get("agent") == _role and _a.get("role") == _role)
-    _a = _agent({M.WRITER_SESSION_ENV: "someone-else"}, "main")
-    check("ev14 ...and a marker naming no role leaves the agent out: %r" % (_a,),
-          "agent" not in _a)
+                     "CLAUDE_CODE_SESSION_ID": "s"}, _word)
+        check("ev13 a runner-started %s session's row carries the role-session "
+              "word the hook handed over, and the process's role beside it: %r"
+              % (_role, _a),
+              _a.get("agent") == _word and _a.get("role") == _role)
+    _a = _agent({M.WRITER_SESSION_ENV: "writer"}, "main")
+    check("ev14 this module no longer rewrites `main` in a writer session - it "
+          "keeps what the hook wrote: %r" % (_a,), _a.get("agent") == "main")
     _sub = _agent({M.WRITER_SESSION_ENV: "writer"}, "a6773d750dcfc821b")
     _own = _agent({"CLAUDE_CODE_SESSION_ID": "s"}, "main")
     check("ev15 SECOND DIRECTION: a real agent id inside a writer session is "
@@ -4241,6 +4250,7 @@ def _event_cases(check):
     check("ev16 the handover lint reads the builder's two dicts too: %r" % (_lint,),
           sorted(line.split()[-1] for line in _lint)
           == ["neverDetails", "neverIds"])
+    _summary_cases(check)
 
 
 def _model_tokens_cases(check):
@@ -4272,6 +4282,134 @@ def _model_tokens_cases(check):
           "%d %r" % (len(_cut), sorted(_cut)[-1:]),
           len(_cut) == M._MAX_TOKEN_MODELS
           and sorted(_cut) == sorted(_many)[:M._MAX_TOKEN_MODELS])
+
+
+def _summary_cases(check):
+    """The summary's words, the longer `basis`, and the redaction ordering."""
+    _tmp = tempfile.mkdtemp()
+    try:
+        _cfg = {"journal": {"dir": "j"}}
+        _undoc = "".join(("secret", "Key"))
+        _path, _why = _pinned_env({"CLAUDE_CODE_SESSION_ID": "ev-session"},
+                                  lambda: M.append_event(
+            _tmp, M.SESSION_RAN_ACTION,
+            {"runId": "r9", "taskId": "P1.1", _undoc: "zzz"}, {"costUsd": 1},
+            config=_cfg))
+        _row = (M.read_file(_path)[0] or [{}])[-1] if _path else {}
+        check("ev17 an id key `append_event` does not document reaches neither "
+              "the summary nor the row, and the documented ones read in the "
+              "order phase, task, run: %r %r" % (_why, _row.get("summary")),
+              _why is None and "zzz" not in M.canonical(_row)
+              and _row.get("summary") == "session.ran P1.1 r9")
+    finally:
+        _harness.remove_tree(_tmp)
+
+    # THE DRIVE'S OWN UNREPORTED BASIS, spelled as `drive-phase` spells it.
+    _basis = ("the run list of ci.yml on audit/p1-demo could not be read when "
+              "the sign-off commit read it (gh exited 1: HTTP 502 from the "
+              "server, try again later), so whether CI reported on %s is not "
+              "known" % ("a" * 40,))
+    _kept = (M.normalise_details({"basis": _basis}) or {}).get("basis")
+    check("ev18 a `phase.ci` basis as long as the drive's run-list sentence "
+          "survives whole - %d chars over a value's bound of %d: %r"
+          % (len(_basis), M.MAX_VALUE_CHARS, _kept),
+          len(_basis) > M.MAX_VALUE_CHARS and _kept == _basis)
+    _huge = (M.normalise_details({"basis": "b" * 5000}) or {}).get("basis")
+    _other = (M.normalise_details({"reason": "r" * 500}) or {}).get("reason")
+    # THE OTHER DIRECTION: the larger bound is one key's, and it is still a bound.
+    check("ev19 ALLOW: the larger bound is `basis`' alone - a basis past it is "
+          "cut and says so, and any other key is held to a value's: %d %d"
+          % (len(_huge), len(_other)),
+          len(_huge) == _excerpt.MAX_CHARS
+          and _huge.endswith(M.VALUE_TRUNCATED)
+          and len(_other) == M.MAX_VALUE_CHARS)
+    _reporting_read_cases(check)
+    _redact_across_clip_cases(check)
+
+
+def _reporting_read_cases(check):
+    """`read_all_reporting`: the rows `read_all` has, plus what it could not read."""
+    _tmp = tempfile.mkdtemp()
+    try:
+        _cfg = {"journal": {"dir": "j"}}
+        _none = M.read_all_reporting(_tmp, _cfg)
+        _path, _why = _pinned_env({"CLAUDE_CODE_SESSION_ID": "rr-session"},
+                                  lambda: M.append_event(
+            _tmp, M.SESSION_RAN_ACTION, {"taskId": "P1.1"}, {"costUsd": 1},
+            config=_cfg))
+        _clean = M.read_all_reporting(_tmp, _cfg)
+        _bad = "2026-12.unreadable.jsonl"
+        os.makedirs(os.path.join(_tmp, "j", _bad))
+        _rows, _problems = M.read_all_reporting(_tmp, _cfg)
+        check("rr1 a journal that is not there yet is empty and no problem; a "
+              "readable one reports none; a file `open` refuses is named, with "
+              "the rows of the others kept and `read_all` unchanged: %r %r %r"
+              % (_none, len(_clean[0]), _problems),
+              _none == ([], []) and _why is None and len(_clean[0]) == 1
+              and _clean[1] == [] and len(_rows) == 1
+              and len(_problems) == 1 and _bad in _problems[0]
+              and os.path.join(_tmp, "j") not in _problems[0]
+              and M.read_all(_tmp, _cfg) == _rows)
+    finally:
+        _harness.remove_tree(_tmp)
+
+
+def _redact_across_clip_cases(check):
+    """A home path split by a cut leaves no part of the user segment behind.
+
+    Built so the cut lands INSIDE the path: a quoted output's tail starts a few
+    characters into it, and a `failed` list's clip falls within it. Redacting
+    after the cut would see only the tail of the path, which no longer looks like
+    one, and the user segment would survive into the committed row."""
+    _user = "".join(("qxz", "jvk", "wmpl"))
+    _parts = [_user[i:i + 3] for i in range(len(_user) - 2)]
+    _home = "/Users/%s/work/shop/src/a.py" % (_user,)
+    _total = 900
+
+    def _across(off):
+        start = _total - _excerpt.TAIL_CHARS - off
+        text = "h" * start + " " + _home + " "
+        return text + "t" * (_total - len(text))
+
+    def _leaks(value):
+        return [part for part in _parts if part in str(value)]
+
+    _proj = tempfile.mkdtemp()
+    try:
+        _kept = M.normalise_details({"lastMessage": _across(8),
+                                     "failTail": _across(8)},
+                                    project=_proj) or {}
+        for _key in ("lastMessage", "failTail"):
+            _got = _kept.get(_key, "")
+            check("rc1 %s: a home path that straddles the start of the excerpt's "
+                  "tail leaves no part of the user segment, and the row still "
+                  "quotes the output (%d chars): %r"
+                  % (_key, len(_got), _leaks(_got)),
+                  _excerpt.is_excerpt(_got) and _leaks(_got) == []
+                  and _got.endswith("t" * 50))
+        _cut = M.MAX_VALUE_CHARS - len(M.VALUE_TRUNCATED)
+        for _where in (4, 7, 9, 12):
+            _pad = "p" * (_cut - 2 - _where)
+            _failed = M.normalise_details({"failed": [_pad, _home]},
+                                          project=_proj) or {}
+            _got = _failed.get("failed", "")
+            check("rc2 a failed list whose clip lands %d chars into a home path "
+                  "leaves no part of the user segment, and is itself clipped: "
+                  "%r" % (_where, _leaks(_got)),
+                  _leaks(_got) == [] and _got.startswith(_pad)
+                  and len(_got) <= M.MAX_VALUE_CHARS)
+        _cut = _excerpt.MAX_CHARS - len(M.VALUE_TRUNCATED)
+        for _where in (9, 12):
+            _pad = "p" * (_cut - 1 - _where)
+            _got = (M.normalise_details({"basis": "%s %s" % (_pad, _home)},
+                                        project=_proj) or {}).get("basis", "")
+            check("rc3 a basis whose clip lands %d chars into a home path leaves "
+                  "no part of the user segment, and is itself clipped: %r"
+                  % (_where, _leaks(_got)),
+                  _leaks(_got) == [] and _got.startswith(_pad)
+                  and len(_got) <= _excerpt.MAX_CHARS)
+    finally:
+        _harness.remove_tree(_proj)
 
 
 def _details_key_cases(check):
@@ -4336,6 +4474,34 @@ def _details_key_cases(check):
     check("dk5 ...and the allow-list is still an allow-list: a key it does not "
           "hold is dropped, so listing one key did not turn the filter off: %r"
           % (_invented,), _invented == {"phaseId": "P1"})
+    # A module whose ONLY trail writer is `append_event`, handing it a local
+    # `details`: the builder's arm did not mark the module as a writer, so the
+    # local-details pass never ran and the unlisted key went unread.
+    _only = [("fx/event_only.py",
+              "def f(p):\n"
+              "    details = {'costUsd': 1, '%s': 2}\n"
+              "    return J.append_event(p, 'x.y', {'taskId': 'T'}, details)\n"
+              % (_unlisted,))]
+    _got = unlisted_details_keys(_only)
+    check("dkw1 a module whose only trail writer is `append_event` has its local "
+          "`details` read too: %r" % (_got,),
+          _got == ["fx/event_only.py:2 %s" % (_unlisted,)])
+    _got = unlisted_details_keys([(label, text.replace(_unlisted, "commit"))
+                                  for label, text in _only])
+    check("dkw2 ALLOW: the same module with only listed keys is silent - the "
+          "mutation this is here for is a walk that reports every local dict: %r"
+          % (_got,), _got == [])
+    # THE LIVE WALK MUST HAVE READ SOMETHING, and says how much. A walk over no
+    # files returns the same empty list a clean tree does.
+    _srcs = live_details_sources()
+    _labels = dict((label, len(details_handovers(ast.parse(text))))
+                   for label, text in _srcs)
+    check("dkw3 the live details walk read %d file(s) and %d handover(s), "
+          "including a known writer module each of hooks/ and scripts/"
+          % (len(_srcs), sum(_labels.values())),
+          len(_srcs) > 0 and sum(_labels.values()) > 0
+          and _labels.get("hooks/journal-writes.py", 0) > 0
+          and _labels.get("scripts/governance/drive-phase.py", 0) > 0)
     _call_mark_round_trip(check)
 
 

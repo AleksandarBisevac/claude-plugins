@@ -207,8 +207,9 @@ meanings, rendered from the same tuple the gate evaluates:
   not establish ancestry, or the evidence ledger could not be read or located —
   and the gate line names each phase with the basis saying which — see below
 - `trail-gap` — an event the plan holds after `meta.trailSince` (a session, gate
-  run, CI run, drive stop or answer, writer's claim) has no journal row, or the
-  journal could not be read. Opt-in. Events before the boundary, a plan with no
+  run, CI run, drive stop or answer, writer's claim) has no journal row, or a
+  journal file could not be opened or its directory could not be listed (the
+  gate line names the file and the reason). Opt-in. Events before the boundary, a plan with no
   boundary, and `journal.enabled` false are printed as `trail-gap:` lines and do
   not fail it
 
