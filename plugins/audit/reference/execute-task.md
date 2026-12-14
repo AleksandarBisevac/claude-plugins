@@ -315,6 +315,22 @@ verb writes and refuses, and what the run commands leave behind, is
         goes back to the recorded session (`gate-red-writer`) while a resume round
         is left; with no recorded session, or past the last round, it is the plain
         `gate-red`.
+        **What a task gate deferred to the phase gate runs before the next task starts.**
+        A task gate narrowed to the suites its change reaches records the rest as deferred
+        (`_evidence_io.DEFERRED_KEY`), and a task that turns one of them red would otherwise
+        close green and leave the next task's gate to meet it as `gate-red-base`. So before
+        another task starts, the drive runs the suites the phase's done tasks deferred whose
+        record is not yet checked, at the phase head, in the background:
+        `dispatch-deferred` hands out the `run:` line, which is `drive-phase.py
+        deferred-run <phase>`, and `wait-deferred` waits for the result that run leaves beside
+        its launch on the phase's `drive` record. Green, the records that ran are marked
+        checked and no suite is run again until a task defers it anew. Red, the failing
+        suites are charged to the tasks whose deferred lists held them, a finding is filed on
+        the phase review for each, and the drive asks `deferred-red` as `decide-deferred-red`:
+        `fix` adds a fix task for each finding, started alone and ahead of every other
+        ready task; `block` blocks the ready tasks with the reason. The mechanism and its
+        cases are in `PLUGIN-BUILD-GUIDE.md` under *What a task gate deferred runs before the
+        next task starts*.
         **Under `auto` a reviewer due for the round runs beside this gate, not after it.**
         When `reviewer_due` makes a reviewer due over the held red-first - anything but
         `proved` under every `review.perTask` key, and a `proved` one too under `always`, or

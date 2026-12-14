@@ -3075,7 +3075,8 @@
       "P196.2",
       "P200.3",
       "P209.23-eiv",
-      "P211.12-nnq"
+      "P211.12-nnq",
+      "P212.24-wn7"
     ],
     "examples/acme-store/acme-store-audit.html": [
       "P13.3",
@@ -3357,7 +3358,8 @@
       "P211.4",
       "P211.15-nnq",
       "P212.20-wn7",
-      "P212.22-wn7"
+      "P212.22-wn7",
+      "P212.21-wn7"
     ],
     "plugins/audit/SECURITY.md": [
       "P72.1"
@@ -11192,7 +11194,8 @@
       "P175.4-i91",
       "P196.2",
       "P200.3",
-      "P211.12-nnq"
+      "P211.12-nnq",
+      "P212.24-wn7"
     ],
     "docs/screenshots/authors.png": [
       "P84.7-791",
@@ -11225,7 +11228,8 @@
       "P175.4-i91",
       "P196.2",
       "P200.3",
-      "P211.12-nnq"
+      "P211.12-nnq",
+      "P212.24-wn7"
     ],
     "docs/screenshots/dark.png": [
       "P84.7-791",
@@ -11258,7 +11262,8 @@
       "P175.4-i91",
       "P196.2",
       "P200.3",
-      "P211.12-nnq"
+      "P211.12-nnq",
+      "P212.24-wn7"
     ],
     "docs/screenshots/demo-gate.gif": [
       "P84.7-791",
@@ -11303,7 +11308,8 @@
       "P175.4-i91",
       "P196.2",
       "P200.3",
-      "P211.12-nnq"
+      "P211.12-nnq",
+      "P212.24-wn7"
     ],
     "docs/screenshots/filtered.png": [
       "P84.7-791",
@@ -11336,7 +11342,8 @@
       "P175.4-i91",
       "P196.2",
       "P200.3",
-      "P211.12-nnq"
+      "P211.12-nnq",
+      "P212.24-wn7"
     ],
     "docs/screenshots/filters.png": [
       "P84.7-791",
@@ -11369,7 +11376,8 @@
       "P175.4-i91",
       "P196.2",
       "P200.3",
-      "P211.12-nnq"
+      "P211.12-nnq",
+      "P212.24-wn7"
     ],
     "docs/screenshots/mobile.png": [
       "P84.7-791",
@@ -11430,7 +11438,8 @@
       "P175.4-i91",
       "P196.2",
       "P200.3",
-      "P211.12-nnq"
+      "P211.12-nnq",
+      "P212.24-wn7"
     ],
     "docs/screenshots/panel-appearance.png": [
       "P80.8",
