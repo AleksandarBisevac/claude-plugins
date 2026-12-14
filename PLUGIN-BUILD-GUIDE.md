@@ -6793,7 +6793,8 @@ under a new token, with no attempt spent, until `CANCELLED_BOUND` cancelled runs
 answered. The count is the launch file's (`cancelledBefore`), carried onto the one that replaces it; any verdict
 spends the mark and the count with it, and `rerun` drops the mark, so the gate is launched once more from zero;
 a `failed` row is the verdict acted on as the row holds it, with no gate asked again
-(`recorded_red`: its failed steps on a `GATE RED` line and its run on the `evidence: recorded`
+(`recorded_red`: its failed steps on a `GATE RED` line, each unmuted step's failing lines under it - read
+off the run a whole-verdict repeat repeated, which holds the steps - and its run on the `evidence: recorded`
 line, so it reaches the base measurement and the decision - or the phase gate's stop - as an
 inline red does, and no second ask can come back green over a red nobody was shown); a `passed`
 row is asked again through the same call, which on unchanged content repeats every step grading

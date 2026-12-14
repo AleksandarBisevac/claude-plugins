@@ -47,7 +47,7 @@ dispatch also prints the call to send after the review files, `next <phase>
 --answer sign-off --reason <the summary>`. That call is taken only once every
 task is terminal (`advance_admissible`); it is applied only where the triage
 it answers would offer nothing else - a `clean` review, no finding open, no
-answer waiting on a human, no fix task closed after the review's head
+answer waiting on a human, no unreviewed fix task (`fixes_after`)
 (`advance_applies`). Anywhere else that triage is printed as before and the
 did-line says the answer was not applied, so a finding or a human's answer
 still stops at the triage, and the main loop can still hold the landing by
@@ -546,8 +546,8 @@ MAX_REVIEWER_REDISPATCH = 1
 # phase brief it is handed still ends on one, and the drive files the return.
 REVIEWER_SESSION_RULE = (
     "This session files nothing: do not run a submit block the brief ends on. "
-    "In a task's brief the diff shows each changed function whole. Before you "
-    "judge, open at least one file it does not show: a caller, a dependant or "
+    "In a task's brief the diff shows each changed function whole, unless the "
+    "brief says it fell back to the plain diff. Before you judge, open at least one file it does not show: a caller, a dependant or "
     "a contract on the changed path that the task text or the diff names. You "
     "may open any other file you decide you need. A review that opens no file "
     "is recorded cannot-tell and run again. End your last message with the "
@@ -1921,19 +1921,29 @@ def recorded_runs(ctx):
                            manifest_path=ctx["manifest"])
 
 
-def ledger_row(ctx, run_id):
-    """`(row, None)` - the recorded run `run_id`, a ledger row or a record -
-    or `(None, why)` when the runs will not read or hold no such run, `why`
-    naming both places looked (`_evidence_io.run_not_found`)."""
+def ledger_read(ctx, run_id):
+    """`(row, rows, None)` - the recorded run `run_id`, a ledger row or a
+    record, with every row read beside it - or `(None, [], why)` when the runs
+    will not read or hold no such run, `why` naming both places looked
+    (`_evidence_io.run_not_found`)."""
     try:
         read = recorded_runs(ctx)
     except Exception as exc:                                   # noqa: BLE001
-        return None, ledger_unread(exc)
+        return None, [], ledger_unread(exc)
     row = _evio.row_by_run(read["rows"], run_id)
     if row is None:
-        return None, _evio.run_not_found(ctx["project"], read, ctx["manifest"],
-                                         run_id, ctx["config"])
-    return row, None
+        return None, [], _evio.run_not_found(ctx["project"], read,
+                                             ctx["manifest"], run_id,
+                                             ctx["config"])
+    return row, read["rows"], None
+
+
+def ledger_row(ctx, run_id):
+    """`(row, None)` - the recorded run `run_id`, a ledger row or a record -
+    or `(None, why)` when the runs will not read or hold no such run
+    (`ledger_read`)."""
+    row, _rows, why = ledger_read(ctx, run_id)
+    return row, why
 
 
 def row_stages(row, kind="gate"):
@@ -2139,11 +2149,11 @@ def ready_red_at_base(ctx, manifest, phase):
     this of the ready set, and when it picks fewer than two the serial step
     asks the same question of the same plan straight after, with nothing
     written between. Each reading is a pass over the ledger and every plan
-    record (`recorded_runs`), seconds on a plan of many phases, spent before
-    the writer is spawned. The reading is held against the manifest OBJECT,
-    which every `load_phase` makes anew - so a step after a verb wrote, which
-    reads the plan again, reads the runs again too, and only the second asker
-    of one reading takes the first's answer."""
+    record (`recorded_runs`), made before the writer is spawned. The reading
+    is held against the manifest OBJECT, which every `load_phase` makes anew -
+    so a step after a verb wrote, which reads the plan again, reads the runs
+    again too, and only the second asker of one reading takes the first's
+    answer."""
     held = ctx.get(READY_RED_HELD)
     if held is not None and held[0] is manifest:
         return held[1]
@@ -13617,18 +13627,25 @@ def unrepeatable_red(run_id, status):
 
 def recorded_red(ctx, run_id, label, said=True):
     """`(code, out, err)` for a row that recorded a red verdict: the red as that
-    row holds it - its failed steps on a `GATE RED` line, each step's failing
-    lines under it, and the run on the `evidence: recorded` line every reader
-    of a red keys on - with nothing asked again. A did-line clause says the
+    row holds it - its failed steps on a `GATE RED` line, each unmuted step's
+    failing lines under it, and the run on the `evidence: recorded` line every
+    reader of a red keys on - with nothing asked again. A row that repeated
+    another run's whole verdict holds no steps of its own, so its failing
+    lines are the run it repeated's (`_evidence_io.measured_row`). A did-line clause says the
     red was read back from the row, unless `said` is False: a stored red the
     drive computes its decision from again (`stored_red`) is no news."""
-    row, why = ledger_row(ctx, run_id)
+    row, rows, why = ledger_read(ctx, run_id)
     failed = list((row or {}).get("failed") or [])
     lines = ["GATE RED: %s" % (", ".join(failed) if failed else
                                "run %s recorded failed in the background%s"
                                % (run_id, "" if why is None else " (%s)" % (why,)))]
-    for step in (row or {}).get("steps") or []:
-        if isinstance(step, dict) and step.get("failing"):
+    source = _evio.measured_row(rows, row) if row is not None else None
+    if row is not None and source is None:
+        lines.append("  the run it repeated is not in the ledger: no failing "
+                     "line of it can be read")
+    for step in (source or {}).get("steps") or []:
+        if isinstance(step, dict) and step.get("failing") \
+                and not step.get("muted"):
             lines.append("  %s:" % (step.get("name"),))
             lines.extend("      %s" % (ln,) for ln in step["failing"])
     lines.append("  evidence: recorded %s" % (run_id,))
@@ -13715,7 +13732,8 @@ def repeat_reason(rows, run_id, row):
         return "the gate recorded no tree identity: %s" % (row.get("reuseBasis"),)
     then = (_evio.row_by_run(rows, run_id) or {}).get(_evio.REUSE_KEY)
     if then != now:
-        return ("the tree identity the gate recorded moved since run %s (%s -> %s)"
+        return ("the tree identity the gate recorded moved since run %s - the "
+                "tree or the plan's meta changed (%s -> %s)"
                 % (run_id, str(then)[-12:], str(now)[-12:]))
     return ("the gate recorded the tree identity run %s did, and printed no "
             "reason for measuring it again" % (run_id,))
@@ -18865,7 +18883,7 @@ def advance_applies(review, triage_fields):
     """Whether a triage holding `triage_fields` admits `sign-off` as its one
     answer, so a sign-off sent before it was printed can be applied: a filed
     review whose verdict is `clean`, no finding open, no reviewer answer
-    waiting on a human, and no fix task closed after the review's head. Each
+    waiting on a human, and no unreviewed fix task (`fixes_after`). Each
     of those is what `fix`, `accept`, `decline` or `re-review` would act on
     (`answer_refusal`, `triage_refusal`); with none of them, those four are
     refused and only `sign-off` is left."""
@@ -19771,7 +19789,7 @@ def blocked_tree_stop(ctx, starting):
     in the plan's spelling (`aside_plan_paths`); a blocked task whose declared
     files are clean holds nothing, and the task being started is never its
     own holder."""
-    _manifest, phase = load_phase(ctx)
+    manifest, phase = load_phase(ctx)
     blocked = [t for t in _tasks(phase) if t.get("status") == "blocked"
                and t.get("id") != starting.get("id") and t.get("files")]
     if not blocked:
@@ -19781,7 +19799,6 @@ def blocked_tree_stop(ctx, starting):
         return _stopped(ctx, "%s was not started: %s is blocked, and git would "
                         "not say whether its declared files hold uncommitted "
                         "work (%s)" % (starting["id"], blocked[0]["id"], why))
-    manifest, _phase = load_phase(ctx)
     hc = _loader.load_hooks_config(modname="audit__config")
     top = hc.checkout_top(ctx["gitRoot"]) or ctx["gitRoot"]
     for held in blocked:
@@ -23133,10 +23150,12 @@ def auto_run(ctx, commands, interrupted, halts=(), started=None):
     for each of `commands`, started together - a wave's members are - each a
     child in its own process group. On a stop signal every group still live is
     torn down, and `confirmed` is whether each teardown could be confirmed. So
-    is every group still live once one of `halts` exits non-zero: a red-first
-    proof launched beside the gate that did not hold (`launch_beside`) stops
-    the gate's run, which then ends with no verdict (`cancelled`, or no row
-    when it was stopped before its first step). `started(command, pid)` is
+    is every group still live once one of `halts` exits non-zero: either of the
+    two commands that halt - a red-first proof launched beside the gate that
+    did not hold (`launch_beside`), or the review launched beside it that sends
+    the task back (`review_beside`) - stops the gate's run, which then ends
+    with no verdict (`cancelled`, or no row when it was stopped before its
+    first step). `started(command, pid)` is
     called as each child starts."""
     path = auto_log_path(ctx)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -23170,7 +23189,10 @@ def auto_run(ctx, commands, interrupted, halts=(), started=None):
 
 def halted(children, halts):
     """Whether one of `children` whose command is among `halts` has exited
-    non-zero - or could not start, which is a proof that did not run."""
+    non-zero - or could not start, which is a command that did not run. A
+    halting command is the red-first proof beside the gate (`launch_beside`)
+    or the review beside it (`review_beside`); a review's non-zero exit is the
+    task sent back."""
     return any(command in halts and (proc is None or proc.poll() not in (None, 0))
                for command, proc, _why in children)
 

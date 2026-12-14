@@ -1637,6 +1637,15 @@ def _temp_under(length):
         tempfile.tempdir = held
 
 
+def _deep_within_bound(deep):
+    """Whether the directory `_temp_under` made is no longer than `_DEEP_TEMP`
+    - or, where the fixture root and its first segment already pass that, no
+    longer than those two, which is the shortest it could have been made."""
+    first = "deep seg 0"
+    shortest = deep.index(first) + len(first)
+    return len(deep) <= max(_DEEP_TEMP, shortest)
+
+
 def _longest_below(path):
     """How many characters the longest file or directory under `path` adds to
     it - what a fixture spends of a Windows runner's path limit beyond the
@@ -1694,11 +1703,12 @@ def _session_print_bound_cases(check):
             code, line = _signal_raw(M, root, mpath)
             _c, raw = _explain_raw(M, root, mpath, "P1.1")
             block = _expand_handles(root, raw)
-            return code, line, raw, block, _longest_below(deep)
+            return code, line, raw, block, _longest_below(deep), deep
 
     got = _fixture_case(check, "sp1", wave)
     if got is not None:
-        code, line, raw, block, longest = got
+        code, line, raw, block, longest, deep = got
+        deep_len, deep_ok = len(deep), _deep_within_bound(deep)
         tasks = [_flag(_run_argv(block, tid), "--task") for tid in TASKS[:2]]
         runs = [ln for ln in raw.splitlines() if ln.startswith("run: ")]
         whole = [ln for ln in block.splitlines() if ln.startswith("run: ")]
@@ -1712,13 +1722,14 @@ def _session_print_bound_cases(check):
               "past EXPLAIN_BYTES carrying the whole commands, prints every "
               "member's run: line within EXPLAIN_BYTES of next --explain, and "
               "each member's line read out of it names that member, and its "
-              "fixture adds no more to a path than _DEEP_PATH_LIMIT leaves: %r"
+              "fixture, in a directory no longer than it was asked to be, adds "
+              "no more to a path than _DEEP_PATH_LIMIT leaves: %r"
               % ((code, line, tasks, len(raw.encode("utf-8")),
                   len(block.encode("utf-8")),
-                  [len(w) for w in whole], [len(r) for r in runs], longest,
-                  raw[-600:]),),
+                  [len(w) for w in whole], [len(r) for r in runs], deep_len,
+                  longest, raw[-600:]),),
               code == 0 and " dispatch P1.1,P1.2 " in line
-              and longest <= _DEEP_PATH_LIMIT - _DEEP_TEMP
+              and deep_ok and longest <= _DEEP_PATH_LIMIT - _DEEP_TEMP
               and len(runs) == 2 and len(whole) == 2
               and tasks == list(TASKS[:2])
               and len(block.encode("utf-8")) > M.EXPLAIN_BYTES
@@ -1729,17 +1740,19 @@ def _session_print_bound_cases(check):
             root, mpath = _repo("deep-bound", task_ids=TASKS[:1],
                                 executor=WRITER_EXECUTOR)
             code, text = _next(M, root, mpath)
-            return code, text, _longest_below(deep)
+            return code, text, _longest_below(deep), deep
 
     got = _fixture_case(check, "sp2", single)
     if got is not None:
-        code, text, longest = got
+        code, text, longest, deep = got
+        deep_len, deep_ok = len(deep), _deep_within_bound(deep)
         check("sp2 a writer session's dispatch print, which is not a stop, "
               "stays inside INSTRUCTION_BYTES under a deep temp path, and its "
-              "fixture adds no more to a path than _DEEP_PATH_LIMIT leaves: %r"
-              % ((code, len(text.encode("utf-8")), longest, text),),
+              "fixture, in a directory no longer than it was asked to be, adds "
+              "no more to a path than _DEEP_PATH_LIMIT leaves: %r"
+              % ((code, len(text.encode("utf-8")), deep_len, longest, text),),
               code == 0 and "dispatch run-agent-session.py" in text
-              and longest <= _DEEP_PATH_LIMIT - _DEEP_TEMP
+              and deep_ok and longest <= _DEEP_PATH_LIMIT - _DEEP_TEMP
               and len(text.encode("utf-8")) <= M.INSTRUCTION_BYTES)
     _fixture_case(check, "sp4", lambda: _launch_from_tree_case(check, M))
     _fixture_case(check, "sp5", lambda: _wide_wave_case(check, M))
@@ -2098,8 +2111,7 @@ def _start_steps_once_cases(check):
     THE READING IS THE ONE A WIDTH ABOVE 1 USED TO TAKE TWICE: the wave's pick
     asked it of the ready set, picked fewer than two, and the serial step
     asked the same question of the same plan again - a pass over the ledger
-    and every plan record each time, which on a plan of many phases is
-    seconds. So the fixture names a wave width and holds one ready task,
+    and every plan record each time. So the fixture names a wave width and holds one ready task,
     which is the shape that took the second read; the count is of
     `recorded_runs`, the drive's one door to those rows, so a reading taken
     through any route is counted. Red before: 2."""
@@ -2122,6 +2134,16 @@ def _start_steps_once_cases(check):
         verbs[key] = verbs.get(key, 0) + 1
         return real_verb(ctx, script, args, stdin=stdin, record=record)
     M.recorded_runs, M.run_verb = counted_reads, counted_verb
+    # The base reading answers a list of its own, distinct from the empty one a
+    # plan with no base run gives, so a hold that returned nothing - or
+    # another reading's answer - cannot read as equal to it. It still takes
+    # the pass over the recorded runs the real reading takes, which is what
+    # `reads` counts.
+    base_red = ["tests/test_ob2_base_red.py"]
+
+    def reading_with_red(ctx, task_ids=(), names=None):
+        M.recorded_runs(ctx)
+        return list(base_red), "ob2-base-run"
     code, line = _signal_next(M, root, mpath)
     steps = [verbs.get(k, 0) for k in (("audit-task.py", "start"),
                                        ("audit-lookup.py", "brief"),
@@ -2143,6 +2165,7 @@ def _start_steps_once_cases(check):
     ctx = _step_ctx(project=project, gitRoot=root, manifest=mpath, phase=PHASE,
                     config=config)
     del reads[:]
+    M.red_at_base = reading_with_red
     with _Env(root):
         manifest, phase = M.load_phase(ctx)
         first = M.ready_red_at_base(ctx, manifest, phase)
@@ -2154,7 +2177,8 @@ def _start_steps_once_cases(check):
           "reading reads the recorded runs once and gives the same answer, and "
           "asked of the plan read again it reads them again: %r"
           % ((held, len(reads), first, again),),
-          held == 1 and len(reads) == 2 and first == again)
+          held == 1 and len(reads) == 2 and first == base_red
+          and again == base_red)
 
 
 def _writer_own_model_cases(check):
@@ -3326,6 +3350,78 @@ def _readback_signal_cases(check, M):
           and len([s for s in stages if s.get("runId") == first]) == 1
           and not [s for s in stages if s.get("runId") == again])
     _readback_joined_case(check, M)
+    _readback_row_cases(check, M)
+
+
+def _rr_ctx():
+    """A drive context over no plan: `recorded_red` and `repeat_said` read the
+    recorded runs through `recorded_runs`, which the case replaces."""
+    return {"project": "unused", "config": {}, "manifest": "unused.json",
+            "did": []}
+
+
+def _readback_row_cases(check, M):
+    """What the read-back says off a recorded row, with the ledger's read the
+    one seam replaced: a red repeated whole shows the run it repeats' failing
+    lines and no muted step's, and the runner's sentence for an entry it
+    cannot read the paths of is a measured step on every ask."""
+    source = {"runId": "rr-src", "status": "failed", "failed": ["unit", "lint"],
+              "steps": [
+                  {"name": "unit", "exit": 1, "failing": ["FAIL test_shown"]},
+                  {"name": "lint", "exit": 1, "muted": True,
+                   "failing": ["FAIL test_muted"]}]}
+    repeat = {"runId": "rr-rep", "status": "failed", "failed": ["unit", "lint"],
+              _evio.VERDICT_SOURCE: _evio.REUSED,
+              "reusedFrom": {"runId": "rr-src"}}
+    real = M.recorded_runs
+
+    def red_of(rows, run_id):
+        M.recorded_runs = lambda _ctx: {"rows": rows}
+        try:
+            return M.recorded_red(_rr_ctx(), run_id, "P1.1", said=False)[1]
+        finally:
+            M.recorded_runs = real
+    whole = red_of([source, repeat], "rr-rep")
+    own = red_of([source, repeat], "rr-src")
+    gone = red_of([repeat], "rr-rep")
+    check("rd12 a red read back from a whole-verdict repeat shows the failing "
+          "lines of the run it repeated and none of a muted step's, as the "
+          "run's own row does, and says when that run is not in the ledger "
+          "rather than listing nothing: %r" % ((whole, own, gone),),
+          whole.count("FAIL test_shown") == 1 and "FAIL test_muted" not in whole
+          and own.count("FAIL test_shown") == 1 and "FAIL test_muted" not in own
+          and "evidence: recorded rr-rep" in whole
+          and "FAIL test_shown" not in gone
+          and "the run it repeated is not in the ledger" in gone)
+
+    # THE UNREADABLE FORM, driven on every ask: the runner's second sentence
+    # for an entry it cannot read the paths of is a step it measured, so the
+    # clause says read back, never `did not repeat`. A mutation dropping that
+    # form from `GATE_LEFT_OUT` reads the step as one that should have
+    # repeated, and the first assertion goes red; the second, with the text
+    # carrying neither sentence, is the direction that goes red when every
+    # step reads as left out.
+    row = {"runId": "rr-two", "steps": [
+        {"name": "unit", "exit": 0, "durationMs": 1200}]}
+    sentence = ("[run-test-gate] unit cannot be read for the paths it names - "
+                "x - so it is MEASURED and not repeated")
+
+    def said_of(text):
+        M.recorded_runs = lambda _ctx: {"rows": [row]}
+        try:
+            return M.repeat_said(_rr_ctx(), "rr-one", text, "P1.1")
+        finally:
+            M.recorded_runs = real
+    left_out = said_of("evidence: recorded rr-two\n%s\n" % (sentence,))
+    silent = said_of("evidence: recorded rr-two\n")
+    check("rd13 gate output carrying the unreadable left-out sentence is read "
+          "back as measured on every ask - the clause says `read back`, never "
+          "`did not repeat` - and the same output without it is the one that "
+          "did not repeat on this tree: %r" % ((left_out, silent),),
+          left_out is not None and "read back from run rr-one" in left_out[0]
+          and "did not repeat" not in left_out[0] + left_out[1]
+          and M.grades_left_out(sentence, "unit")
+          and silent is not None and "did not repeat on this tree" in silent[0])
 
 
 # A joined step: the declared entry in the plan's recorded subset spelling,
@@ -3963,9 +4059,11 @@ def _gate_choice_follow_cases(check):
     # writer session the inline re-gate files the return under the widened
     # list (the follower added) and the task then holds the narrower one, so
     # the drive asks `scope-changed` - which a plain next walks past - right
-    # after the writer. That decision is pinned here as the drive prints it
-    # and reported as a defect, not read as the twin's expected shape: the
-    # slow drive, filing at the same widening, asks nothing.
+    # after the writer. That decision is pinned here as the drive's current
+    # behaviour - what it prints today, which no recorded bug names as a
+    # defect or as intended - and is no part of the twin's expected shape: the
+    # slow drive, filing at the same widening, asks nothing. A change to it
+    # moves this case, and that move is the thing to look at.
     check("gc7 THE TWIN: measured under the bound, the re-gate runs inside the "
           "next that ran the recipe - no gate dispatch at all, the same two "
           "measured runs - and the whole sequence is the slow twin's without "
@@ -6906,7 +7004,10 @@ def _review_high_cases(check):
           and _WF_SRC in said_n and _WF_SRC in said_b)
     # The blocked task declares a directory, and then a file with a line range:
     # the dirty file under it is named either way - read through the declared
-    # set, not matched against the raw entry.
+    # set, not matched against the raw entry. rh7 is the case the raw match
+    # fails: its entry `<path>:1-1` is spelled with a line range, so it equals
+    # no dirty path as written, where rh6's directory entry is still a prefix
+    # of the one it holds.
     for tag, entries in (("rh6", ["src/", _WF_TEST]),
                          ("rh7", ["%s:1-1" % _WF_SRC, _WF_TEST])):
         with open(mpath, encoding="utf-8") as fh:
@@ -11876,6 +11977,11 @@ def _follower_wave_cases(check):
         kind = instruction(text)
         # A red gate under a writer session is that session's decision,
         # `gate-red-writer`; `rerun` answers it as it answers `gate-red`.
+        # `gate-red-base-unknown` is reached here because the base the member's
+        # start measured was taken for the run before the follower widened its
+        # files, not for the red the re-gate then recorded, and that red's own
+        # reading names no base run (`red_decision_name`'s `unknown`): the
+        # stop says so, and `rerun` is one of the answers it offers.
         if kind[0] == "decide" and kind[1] in (
                 "gate-red", "gate-red-writer", "gate-red-base-unknown") \
                 and "P1.2" in text:
@@ -13994,8 +14100,8 @@ def _recut_lost_state_cases(check, M, kept_label, kept_task):
 
     A session writer's record is filed at the green gate, so a member red at
     its base holds none when the redo recuts its tree: there is nothing to
-    re-bind, the record is filed once, over the recut tree, and neither record
-    carries the drive's re-binding mark."""
+    re-bind, the record is filed once, over the recut tree, and carries the
+    drive's re-binding mark as the kept twin's record does."""
     class _Died(Exception):
         pass
     root, mpath, head, tree, base, _rows, _code, _text = _ar_at_decision(
@@ -14028,7 +14134,7 @@ def _recut_lost_state_cases(check, M, kept_label, kept_task):
     check("ar3l with the run dead between the recut and the re-binding, and the "
           "drive's state file deleted before the redo and every step after it, "
           "the next step still files the writer's record over the recut tree, "
-          "unmarked as re-bound, as the redo with the file kept does (%s), and "
+          "its re-binding mark the one the redo with the file kept (%s) has, and "
           "the member closes on both edits; no "
           "entry of the task is ever kept in the file: %r"
           % (kept_label, (died, said, keyed, _rebound_act(task),
@@ -14036,7 +14142,7 @@ def _recut_lost_state_cases(check, M, kept_label, kept_task):
           died == [True] and said[0][0] == "died"
           and task.get("status") == "done" and keyed == set()
           and _fr.writer_record(task) is not None
-          and _rebound_act(task) is None and _rebound_act(kept_task) is None
+          and _rebound_act(task) == _rebound_act(kept_task)
           and _read(os.path.join(root, "src", "f1.txt")) == _AR_MERGED
           and bool(tree) and head != base)
 
@@ -31857,11 +31963,13 @@ def _timing_unread_cases(check):
 
     def read_rows(*args, **kw):
         # Only the reads a stage is built from fail; the verdict's read stands.
-        # The drive reads through `recorded_runs`, so the reader asking is
-        # the frame above that one.
+        # The drive reads through `recorded_runs`, and `ledger_row` through
+        # `ledger_read` beside it, so the reader asking is the frame above
+        # those.
         frame = sys._getframe(1)
-        if frame.f_code.co_name == "recorded_runs":
-            frame = frame.f_back
+        for door in ("recorded_runs", "ledger_read"):
+            if frame.f_code.co_name == door:
+                frame = frame.f_back
         if frame.f_code.co_name in timing_reads:
             raise OSError(_TM_UNREAD)
         return real(*args, **kw)
@@ -33553,13 +33661,17 @@ def _lost_wave_cases(check):
           "the second member's gate under the token it was launched with, in "
           "the tree git lists for that member, and launches no gate again; the "
           "first member's gate, which ran, is read back - the member closed - "
-          "and never measured a second time: %r" % ((lost["lost"], lost["code"], lost["line"],
-                                lost["ran"], sorted(lost["after"]),
-                                _flag(wait, "--launch"),
-                                _flag(lost["before"].get("P1.2"), "--launch"),
-                                _flag(wait, "--tree"), lost["git"],
-                                lost["measured"], lost["status"]),),
-          lost["lost"] is not None and lost["ran"] in (0, _LW_IN_CALL) and lost["code"] == 0
+          "and never measured a second time: %r"
+          % ((lost["lost"], lost["code"], lost["line"], lost["ran"],
+              kept["ran"], sorted(lost["after"]), _flag(wait, "--launch"),
+              _flag(lost["before"].get("P1.2"), "--launch"),
+              _flag(wait, "--tree"), lost["git"], lost["measured"],
+              lost["status"]),),
+          lost["lost"] is not None
+          # The first member's gate ran the way the kept twin's did, whichever
+          # of the two forms that was, so a drive that lost it reads as red.
+          and lost["ran"] == kept["ran"]
+          and lost["ran"] in (0, _LW_IN_CALL) and lost["code"] == 0
           and _signal_head(lost["line"]) == ("dispatch", "P1.2")
           and "no gate row for P1.2 since" in lost["line"]
           and lost["status"] == {"P1.1": "done", "P1.2": "in_progress"}
@@ -35883,8 +35995,21 @@ def _base_red_drive_cases(check):
         names_of = getattr(M, "gate_step_names", None)
         step_names = (names_of({"meta": {}, "phases": [gated]}, gated, ["P1.1"])
                       if names_of else None)
+        # The same ledger asked through the pick's own reading, over the ready
+        # tasks of a plan whose gate is `unit`: the steps the ready tasks'
+        # gate runs are handed on, so the newer run of the lint gate answers
+        # for nothing here.
+        ready_gated = {"meta": {}, "phases": [gated]}
+        ready_read = M.ready_red_at_base({"project": "unused", "config": {},
+                                          "manifest": "unused.json"},
+                                         ready_gated, gated)
     finally:
         M._evio.read_rows, M.git_head = real, real_head
+    check("bb6 the pick's reading over the ready tasks returns only their gate's "
+          "suite when a newer clean run of another gate is red on a different "
+          "suite - dropping the step names it hands on returns that other "
+          "gate's suite instead: %r" % (ready_read,),
+          ready_read == [suite])
     check("bb5 the HEAD reading filters by the gate's step names as the "
           "gate-red reading does: a newer clean run of another gate is passed "
           "over for the gate's own, and the drive's callers name the gate's "
@@ -37283,7 +37408,8 @@ def _base_answer_cases(check):
             # Read again once the walk is done: the state it was staged over
             # must still be the measuring one, or the walk proved the
             # invariant over a state it did not name.
-            still_measuring = bool(M.base_running(_base_mark(r_root, M)))
+            running, cut = M.base_liveness(_base_mark(r_root, M))
+            still_measuring = bool(running)
         finally:
             _kill_base(proc, mark, M, r_root)
             if os.path.exists(hold):
@@ -37305,7 +37431,8 @@ def _base_answer_cases(check):
     wrong = [(s,) + w for s, walk in walks for w in _bx_wrong(walk)]
     if hasattr(os, "killpg") and not still_measuring:
         wrong.append(("measuring", "the state", "the base run was no longer "
-                      "measuring when its walk ended"))
+                      "measuring when its walk ended: %s" % (
+                          cut or "its pids read as gone",)))
     refused = sorted(set(r["answer"] for _s, r in rows if r["refused"]))
     check("bx1 THE INVARIANT, WALKED: each base state is first met as the drive "
           "meets it - wait-base, and no decision waiting - and then every "

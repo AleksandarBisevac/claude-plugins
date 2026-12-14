@@ -11698,7 +11698,7 @@ _BB_ORACLE_NAMES_RED = ("plugins/audit/scripts/status/audit-lookup.py",)
 _BB_BY_ID = ("looks up one run by the id the drive's state names "
              "(`row_by_run`), never a subject's newest")
 _BB_DRIVE_SITES = {
-    "ledger_row": _BB_BY_ID,
+    "ledger_read": _BB_BY_ID,
     "base_red_why": _BB_BY_ID,
     "gate_row_read": _BB_BY_ID + ", then the run it repeated (`measured_row`)",
     "red_status": _BB_BY_ID,
