@@ -1774,6 +1774,10 @@
           "at": "2026-12-15T11:10:01Z",
           "text": "reads the Unreleased heading, which the task keeps; it edits entries under it",
           "waives": "tools/release.py"
+        },
+        {
+          "at": "2026-12-15T13:12:44Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-15T13:12:31Z over scope 777e3367fd70"
         }
       ],
       "timing": {
@@ -1791,7 +1795,7 @@
     {
       "id": "P216.7",
       "title": "audit:status prints a phase's recorded CI conclusion on its head line, or nothing when no CI record exists",
-      "status": "pending",
+      "status": "in_progress",
       "description": "A phase's `ci` record (written by full-gate.py / the drive's `ci_before_signoff`; shape in plugins/audit/schema/audit-plan.schema.json: runId, sha, at, conclusion, red, history) is read by the drive's landing (`ci_red_stop`) and the release guard (.claude/hooks/guard-release.py) but by no read surface: `audit-status.py`'s phase head line (~1420-1450, beside the `tests` and `full` words) never shows it, so a run that ended red after sign-off is visible only in the JSON. Add a `ci <conclusion> (run <runId>)` word to the head line, clipped like its neighbours, computed in `_status_facts` if that is where the other phase facts live; a phase with no `ci` key prints nothing (a basis with no claim is noise); a record that is not a dict or lacks a conclusion prints 'ci unreadable - <why>'. Add the same field to `--json` output if the head-line facts are mirrored there. Dependants: rendered example status output and screenshots, if any capture `audit:status` text - run python3 tools/check-rendered-artifacts.py --before-commit and say in the return whether any artifact changed; tests/test_audit_status.py pins on the head line. Report, panel and doctor are out of scope (name them in the return as not reading it). Prove red-first: the new case fails before the change. Closes: BUG-35-icj.",
       "files": [
         "plugins/audit/scripts/status/audit-status.py",
@@ -1818,14 +1822,14 @@
       "risk": "med",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-15T13:12:49Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -1840,7 +1844,18 @@
           "reads": "plugins/audit/scripts/status/_status_facts.py",
           "text": "declared to answer a reading: tests/test__status_facts.py reads plugins/audit/scripts/status/_status_facts.py - its own suite"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-15T13:12:49Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-15T13:12:49Z",
+        "dirtyPaths": 2,
+        "record": "0a51f3e726858874295465469b599483"
+      }
     },
     {
       "id": "P216.8",
@@ -2355,7 +2370,8 @@
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
       "held": [
-        "P216.2"
+        "P216.2",
+        "P216.6"
       ],
       "records": [
         "docs/audit/audit-plan.json",
