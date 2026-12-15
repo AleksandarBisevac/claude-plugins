@@ -121,14 +121,29 @@ def _timing_of(task):
     return timing if isinstance(timing, dict) else None
 
 
+def _stage_identity(stage):
+    """What makes two stages the same stage: kind, start, run id and round. A
+    field a stage does not carry reads as None, so two stages both lacking a
+    round agree on it."""
+    return tuple(stage.get(k) for k in ("kind", "startedAt", "runId", "round")) \
+        if isinstance(stage, dict) else None
+
+
 def append_stage(task, stage):
     """The task's timing record with `stage` appended last, as a NEW dict: the
-    task handed in is not touched. A task with no record gets one holding that
-    stage alone, and no first start is invented for it - only a start writes
-    that."""
+    task handed in is not touched. A stage the record already holds - the same
+    kind, startedAt, runId and round - is not appended again, so a read-back
+    carried by a later write (across a close and a reopen, say) is counted
+    once; a stage differing in any one of the four is a separate stage and is
+    appended. A task with no record gets one holding that stage alone, and no
+    first start is invented for it - only a start writes that."""
     timing = dict(_timing_of(task) or {})
     stages = timing.get("stages")
-    timing["stages"] = (list(stages) if isinstance(stages, list) else []) + [stage]
+    kept = list(stages) if isinstance(stages, list) else []
+    identity = _stage_identity(stage)
+    if identity is None or identity not in [_stage_identity(s) for s in kept]:
+        kept.append(stage)
+    timing["stages"] = kept
     return timing
 
 

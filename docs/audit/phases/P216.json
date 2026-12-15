@@ -449,7 +449,7 @@
     {
       "id": "P216.4",
       "title": "run-test-gate's comments name every writer of the plan's meta and the two readings its reuse key does not cover",
-      "status": "in_progress",
+      "status": "done",
       "description": "Comment-only. (1) run-test-gate.py ~3798-3801, the block above `RECORDER_META`: 'Every other meta key's writer is a verb an operator runs' is false - a red full run (`full-gate.py`) runs `audit-task.py couple` / `bug-add` as subprocesses on its own, and `couple` writes `meta.coupling` (audit-task.py ~15511), which moves the reuse key. Say the other meta keys are written by verbs, some started by an operator and `couple` by a red full run, and each of those writes moves the key (a run measured that could have been repeated - the safe direction). (2) The 'reads LESS than a shell' list (~3860): add a left-out directory reached through a symlink of another name (the shards directory under a link) - `recorded_paths` excludes it under its target's name, so a step naming the link's name is not graded. (3) `meta_part` docstring (~4108): a plan whose meta holds a machine path has it scrubbed by the first recorded write, which moves the key once. Verify each statement against the code before writing it (read `_evidence_io.recorded_paths` for (2), the machine-path redaction in the evidence writer for (3)); if one does not hold, say so in the return rather than writing it. No register ids. Prove gate-only: python3 tools/sweep-selftests.py tests/test_run_test_gate.py (comment changes only; the AST and prose-number lints must stay green). Closes: BUG-35-icj.",
       "files": [
         "plugins/audit/scripts/governance/run-test-gate.py",
@@ -474,13 +474,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "bc5cbf829899",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches plugins/audit/scripts/governance/run-test-gate.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P216.4 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-15T11:12:25Z",
-      "completedAt": null,
+      "completedAt": "2026-12-15T11:52:26Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -580,17 +580,17 @@
             "ms": 24138,
             "round": 1,
             "startedAt": "2026-12-15T11:47:52Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit bc5cbf829899",
+            "kind": "commit",
+            "ms": 2952,
+            "startedAt": "2026-12-15T11:52:19Z"
           }
         ],
         "firstStartedAt": "2026-12-15T11:12:25Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-15T11:12:25Z",
-        "dirtyPaths": 2,
-        "record": "865a54904e80a3789177380b730d11e7"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -1000,6 +1000,18 @@
             "returnDigest": "sha256:86652342c9a8d72fa2de14512207802eff9624bc656a298887ef15bf47c78116"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "bc5cbf829899",
+        "at": "2026-12-15T11:52:26Z",
+        "return": "P216.4 `reviewerRecord` (start 2026-12-15T11:12:25Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-15T11:32:15Z",
+        "basis": "tests.mode gate-only: only a tdd task owes a red-first proof",
+        "head": "4f322ada2cde15c7bf5a4d259a433e960aa1bad7",
+        "status": "not-attempted"
       }
     },
     {
@@ -1065,6 +1077,14 @@
         {
           "at": "2026-12-15T11:47:49Z",
           "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-15T11:13:07Z over round {\"at\":\"2026-12-15T11:47:40Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-15T11:52:42Z",
+          "text": "reviewer session 1707d60e-e6fe-4ba2-9fa2-9455864ac54f round 0: total_cost_usd=0.23175820000000003 (from its own result; stream P216.5.reviewer.20261215T114752Z.23511.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-15T11:52:51Z",
+          "text": "drive mark: integrated for the start of 2026-12-15T11:13:07Z: {\"followers\":[],\"head\":\"bc5cbf829899901426404fdb94b374ad630a35b5\",\"over\":\"2026-12-15T11:47:23Z.73ee94\",\"paths\":[\"plugins/audit/scripts/manifest/_task_timing.py\",\"tests/test__task_timing.py\"],\"regate\":false}"
         }
       ],
       "timing": {
@@ -1101,6 +1121,19 @@
             "kind": "wait",
             "ms": 2000,
             "startedAt": "2026-12-15T11:32:29Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P216.5.20261215T111307Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-15T11:47:51Z"
+          },
+          {
+            "basis": "durationMs in session record P216.5.20261215T111307Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 28311,
+            "round": 1,
+            "startedAt": "2026-12-15T11:47:52Z"
           }
         ],
         "firstStartedAt": "2026-12-15T11:13:07Z"
@@ -1126,6 +1159,20 @@
           "head": "4f322ada2cde15c7bf5a4d259a433e960aa1bad7",
           "startedAt": "2026-12-15T11:13:41Z",
           "ms": 80860
+        },
+        {
+          "role": "reviewer",
+          "start": "20261215T111307Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "1707d60e-e6fe-4ba2-9fa2-9455864ac54f",
+          "record": ".claude/state/sessions/drive/P216.5.20261215T111307Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.23175820000000003,
+          "stream": ".claude/state/sessions/P216.5.reviewer.20261215T114752Z.23511.jsonl",
+          "head": "4f322ada2cde15c7bf5a4d259a433e960aa1bad7",
+          "startedAt": "2026-12-15T11:47:52Z",
+          "ms": 28311
         }
       ],
       "lastRun": {
@@ -1332,6 +1379,30 @@
           ],
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-15T11:13:07Z",
+        "at": "2026-12-15T11:52:44Z",
+        "return": {
+          "findings": [],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Task clause: 'append_stage returns the timing unchanged when the record already holds a stage with the same (kind, startedAt, runId, round) - an identical stage, never a legitimately separate one - and its docstring says so'. Diff: _stage_identity builds the four-field tuple (_task_timing.py:124-130) and append_stage skips the append when that tuple is already present, otherwise appends last; the docstring states both halves; the returned dict is new. A non-dict stage has identity None and is still appended, as before. Unchanged names: queue_stage (comment is task 2's), append_run_stages (its (kind, runId) dedupe stands, as the task says) and _append_stages (audit-task.py:9840, calls append_stage per stage and writes the result back, so a skipped duplicate is handled) are all untouched, as the task asks. The function name for task 2 is append_stage. Dependants: the test helpers in test__status_facts.py:2424 and test_audit_status.py:4934 append stages of distinct kinds, so the dedupe does not change them. PLUGIN-BUILD-GUIDE.md says only that append_stage returns a new value, which still holds. Claim under review: the filed outcome says only that the diff touches the two files and red-first was not attempted, which matches the diff. The writer's claim of a red tt31 against the old code is not backed by a recorded run.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "tests.mode regression: only a tdd task owes a red-first proof. The writer says tt31 failed on the old append_stage, but no recorded run shows it and tt33 was not re-run red.",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "Gate is `python3 tools/sweep-selftests.py tests/test__task_timing.py`, selecting only tests/test__task_timing.py. I ran its selftest (45/45 passed). I read tt11/tt12, the existing append_stage cases, which assert real stage placement, and found no case that would pass with the behaviour deleted."
+          },
+          "verdict": "clean",
+          "reviewedRecord": {
+            "start": "2026-12-15T11:13:07Z",
+            "round": 1,
+            "tag": "2026-12-15T11:13:07Z round 1 sha256:0f292f488c761ae9e39447433391d40dbe5cc424a25bff122bae70a0dedd6679",
+            "returnDigest": "sha256:abef18f41a9b9b242d4837c8682e04a6ea0b2e716d57bec156efdf1320688678"
+          }
         }
       }
     },
@@ -2151,6 +2222,9 @@
         "docs/audit/phases/P215.json",
         "docs/audit/journal",
         "docs/audit/evidence/returns"
+      ],
+      "retired": [
+        "P216.4"
       ]
     }
   },

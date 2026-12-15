@@ -194,6 +194,35 @@ def _cases(check):
     check("tt12 ...and on a task with no record it starts one holding that "
           "stage alone, with no first start invented: %r" % (fresh,),
           fresh == {"stages": [extra]})
+    # An identical stage is held once however many writes carry it; a stage
+    # differing in any ONE of the four identity fields is a separate stage.
+    base = _stage("wait", "2026-01-01T00:09:30Z", 500, round=2, run_id="r9")
+    held = {"id": "P0.4", "timing": {"stages": [base]}}
+    again = T.append_stage(held, dict(base))
+    check("tt31 append_stage with a stage whose kind, startedAt, runId and round "
+          "the record already holds returns the record unchanged, once: %r"
+          % (again,),
+          again == held["timing"] and len(again["stages"]) == 1
+          and again is not held["timing"])
+    differing = {"kind": _stage("gate", base["startedAt"], 500, round=2, run_id="r9"),
+                 "startedAt": _stage("wait", "2026-01-01T00:09:31Z", 500,
+                                     round=2, run_id="r9"),
+                 "runId": _stage("wait", base["startedAt"], 500, round=2,
+                                 run_id="r10"),
+                 "round": _stage("wait", base["startedAt"], 500, round=3,
+                                 run_id="r9")}
+    counts = dict((field, len(T.append_stage(held, s)["stages"]))
+                  for field, s in differing.items())
+    check("tt32 ...and a stage differing in any one of the four is appended, "
+          "never taken for a duplicate: %r" % (counts,),
+          all(n == 2 for n in counts.values()))
+    once = {"timing": T.append_stage({}, extra)}
+    twice = T.append_stage(once, dict(extra))
+    check("tt33 ...a stage with no round or run id is identified by what it "
+          "has: the same one is not added twice, one with a round is: %r"
+          % (twice,),
+          len(twice["stages"]) == 1
+          and len(T.append_stage(once, dict(extra, round=1))["stages"]) == 2)
     kept = T.first_start(task, "2026-02-02T00:00:00Z")
     born = T.first_start({"id": "P0.3"}, "2026-02-02T00:00:00Z")
     check("tt13 first_start sets firstStartedAt once and never moves it: a "
