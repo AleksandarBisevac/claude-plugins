@@ -93,25 +93,63 @@ def _media_rules(css, prefix):
     return out
 
 
+def _css_blocks(text):
+    """`(prelude, inner)` for each brace block at the top of `text`, in source
+    order, with `inner` the text between the block's own braces."""
+    blocks, i = [], 0
+    while True:
+        brace = text.find("{", i)
+        if brace < 0:
+            return blocks
+        depth, j = 1, brace + 1
+        while depth and j < len(text):
+            depth += {"{": 1, "}": -1}.get(text[j], 0)
+            j += 1
+        blocks.append((text[i:brace].strip(), text[brace + 1:j - 1]))
+        i = j
+
+
 def _sticky_fit_headers_outside(css, wide):
     """`(where, selector)` for every rule that sets `position:sticky` on a header
     cell selector (`th` or `thead`) naming `data-fits`, anywhere but inside the
-    `wide` query: at the top level, or under any other `@media`. A pinned header
-    is only right where the fit rule released the frame, so one found elsewhere
-    sticks to a box that scrolls sideways."""
+    `wide` query. It reads the top-level rules and the rules directly under a
+    top-level `@media`: a hit at the top level is `"top level"`, a hit under
+    another query is that query with its spaces removed. Any other at-rule block
+    (`@supports`, `@layer`, `@container`, a nested `@media`) is NOT read as a
+    rule list, so one holding such a rule is reported under
+    `"unread " + the at-rule's prelude, spaces removed` rather than passed; a
+    block with no such rule (`@keyframes`, `@page`) reports nothing. A pinned
+    header is only right where the fit rule released the frame, so one found
+    elsewhere sticks to a box that scrolls sideways."""
     sticky = re.compile(r"(?<![\w-])position\s*:\s*sticky")
     header = re.compile(r"(?<![\w-])(?:th|thead)(?![\w-])")
 
-    def named(sel):
-        return "data-fits" in sel and header.search(sel)
+    def hits(where, rules):
+        return [(where, sel.strip())
+                for prelude, body in rules if sticky.search(body)
+                for sel in prelude.split(",")
+                if "data-fits" in sel and header.search(sel)]
 
-    found = [("top level", sel.strip())
-             for prelude, body in _top_level_rules(css) if sticky.search(body)
-             for sel in prelude.split(",") if named(sel)]
-    found += [(q, sel.strip())
-              for q, prelude, body in _media_rules(css, "")
-              if q != wide and sticky.search(body)
-              for sel in prelude.split(",") if named(sel)]
+    def leaves(inner):
+        return re.findall(r"([^{}]+)\{([^{}]*)\}", inner)
+
+    def unread(prelude, inner):
+        return hits("unread " + re.sub(r"\s+", "", prelude), leaves(inner))
+
+    text = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    found = []
+    for prelude, inner in _css_blocks(text):
+        if not prelude.startswith("@"):
+            found += hits("top level", [(prelude, inner)])
+        elif not re.match(r"@media(?![\w-])", prelude):
+            found += unread(prelude, inner)
+        else:
+            query = re.sub(r"\s+", "", prelude[len("@media"):])
+            for p2, i2 in _css_blocks(inner):
+                if p2.startswith("@"):
+                    found += unread(prelude + p2, i2)
+                elif query != wide:
+                    found += hits(query, [(p2, i2)])
     return found
 
 
@@ -2207,7 +2245,27 @@ def _cases(check):
           and _planted == [("(max-width:52rem)", ".tablewrap[data-fits] thead th")]
           and _sticky_fit_headers_outside(
               M._CSS + ".tablewrap[data-fits] th{position:sticky}", _wide_q)
-          == [("top level", ".tablewrap[data-fits] th")])
+          == [("top level", ".tablewrap[data-fits] th")]
+          # A block this reader does not read as a rule list is reported, not
+          # passed: each at-rule below carries the same sticky fitting header.
+          and _sticky_fit_headers_outside(
+              "@supports (x:y){ table[data-fits] th{position:sticky} }", _wide_q)
+          == [("unread @supports(x:y)", "table[data-fits] th")]
+          and _sticky_fit_headers_outside(
+              "@layer a{.tablewrap[data-fits] th{position:sticky}}", _wide_q)
+          == [("unread @layera", ".tablewrap[data-fits] th")]
+          and _sticky_fit_headers_outside(
+              "@container (width>9rem){table[data-fits] thead{position:sticky}}",
+              _wide_q) == [("unread @container(width>9rem)", "table[data-fits] thead")]
+          and _sticky_fit_headers_outside(
+              "@media (width>52rem){@media (hover:hover){table[data-fits] th"
+              "{position:sticky}}}", _wide_q)
+          == [("unread @media(width>52rem)@media(hover:hover)",
+               "table[data-fits] th")]
+          and _sticky_fit_headers_outside(
+              "@keyframes k{from{opacity:0}}@page{margin:0}"
+              "@media (width>52rem){table[data-fits] th{position:sticky}}", _wide_q)
+          == [])
     # Interaction-state parity for .dtoggle, .shacopy and tr is a browser claim, and
     # tools/check-report-interactive.mjs is where it is measured: it hovers each
     # control for real and compares the control's OWN computed style with its rest
