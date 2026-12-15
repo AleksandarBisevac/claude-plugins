@@ -6903,10 +6903,12 @@ task `add_fix_tasks` adds is scoped over the cause, not only over the check a wr
 otherwise make green only by weakening it. A widening's own failure is charged to the label
 `DEFERRED_WIDEN_OWNER`, which is an owner and no path - `add --fixes` refuses a finding naming
 none - so that finding's `file` is the suites that were red instead (`finding_suites`), else the
-suites the sweep's `FAIL  <path>: <why>` lines in the bare run's own tail report failed
-(`tail_failed_suites`), else the suites the bare run held (`held` on the red record) - only a
-tail naming no suite falls back to the held list - and the label stays in its words; `dfr7`
-holds the held list and `dfr9` the tail's suite and the fallback past it. When only a widening was deferred, so neither exists and the failing tail names no
+suites the sweep's `FAIL  <path>: <why>` lines in the bare run's output report failed
+(`tail_failed_suites`), read off the whole output before it is clipped to a tail and kept on the
+red record as `failed` - a record written before that field is read off its clipped tail - else
+the suites the bare run held (`held` on the red record) - only an output naming no suite falls
+back to the held list - and the label stays in its words; `dfr7` holds the held list and `dfr9`
+the output's suites, one of them past the clip, and the fallback past them. When only a widening was deferred, so neither exists and the failing tail names no
 path, the finding's `file` takes the work files of the tasks that deferred it
 (`widening_files`); a task declaring nothing but record paths and changelog fragments leaves the
 finding pathless, and `add --fixes` refuses it by name - `dfr8` holds both arms. The drive asks `deferred-red` of the introducer, its

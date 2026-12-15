@@ -21415,8 +21415,12 @@ def fold_deferred(ctx, manifest, phase, launch, result):
     tails = dict((s, _clip(str((ran.get(s) or {}).get("tail")
                                or "no exit recorded: the run did not reach it"),
                            DEFERRED_TAIL_BYTES)) for s in failing)
+    failed = dict((s, list(ran[s]["failed"])) for s in failing
+                  if isinstance(ran.get(s), dict)
+                  and isinstance(ran[s].get("failed"), list))
     red = {"head": launch.get("head"), "records": launch.get("records") or {},
-           "failing": failing, "tails": tails, "at": _utc_stamp(),
+           "failing": failing, "tails": tails, "failed": failed,
+           "at": _utc_stamp(),
            "held": sorted(s for s in owners if s != DEFERRED_WIDEN_OWNER)}
     red["introducers"] = deferred_introducers(ctx, phase, red)
     red["findings"] = file_deferred_findings(ctx, phase, red)
@@ -21600,7 +21604,9 @@ def finding_suites(suite, red):
     it alone is refused by `--fixes`, which scopes a task onto paths. That
     label's finding names the suites of the run that were red (every one
     charged, when the run was red only together), else the suites the bare
-    run's own tail reports failed (`tail_failed_suites`), else the suites it
+    run reports failed - read off its whole output before the clip
+    (`red["failed"]`), or, for a record written before that field, off its
+    clipped tail (`tail_failed_suites`) - else the suites it
     held (`red["held"]`); the label stays in the finding's words. All empty
     - a widening with no listed suite - leaves the label, the one finding whose
     file then rests on the paths its failing lines name, else on the work files
@@ -21609,13 +21615,16 @@ def finding_suites(suite, red):
         return [suite]
     failed = [s for s in sorted(red.get("failing") or {})
               if s != DEFERRED_WIDEN_OWNER]
-    return (failed or tail_failed_suites((red.get("tails") or {}).get(suite))
-            or list(red.get("held") or []) or [suite])
+    kept = red.get("failed") if isinstance(red.get("failed"), dict) else {}
+    whole = kept.get(suite)
+    reported = (list(whole) if isinstance(whole, list) else
+                tail_failed_suites((red.get("tails") or {}).get(suite)))
+    return failed or reported or list(red.get("held") or []) or [suite]
 
 
 def tail_failed_suites(tail):
-    """The suite files the sweep reports failed in a bare run's `tail`, in
-    printed order: each `FAIL  <path>: <why>` line whose path is a file (no
+    """The suite files the sweep reports failed in `tail` - a run's whole
+    output, or a tail already clipped from it - in printed order: each `FAIL  <path>: <why>` line whose path is a file (no
     space, an extension) - `FAIL  coverage: ...` and a prose line name none.
     `[]` when the tail names none, which is the only case `finding_suites`
     falls back to the whole held list on: a run that failed one suite among
@@ -21795,7 +21804,18 @@ def deferred_run(ctx):
     at once first; red, each again alone, so a failure is charged to the
     suite that failed rather than to every suite of the run - unless none is
     red alone, when the run's own exit is charged to every suite, since a
-    failure that appears only in company is not green."""
+    failure that appears only in company is not green.
+
+    The widening owner's own run is the bare run, and the bare run runs the
+    listed suites too, so a listed suite that fails alone is charged to the
+    widening as well as to itself: a widening red includes the listed suites'
+    reds.
+
+    A red suite's `tail` is its output clipped to the last
+    `DEFERRED_TAIL_BYTES`; the suites its run reports failed are read off the
+    WHOLE output before the clip and kept beside it (`failed`), so a run whose
+    earlier FAIL lines the clip drops still scopes its finding over every
+    suite it failed."""
     manifest, phase = load_phase(ctx)
     launch = deferred_held(ctx).get("launch")
     if not isinstance(launch, dict) or not launch.get("owners"):
@@ -21815,25 +21835,32 @@ def deferred_run(ctx):
             texts.append(text + ("\n" + cut if cut else ""))
             code = code or got
         return code, "\n".join(texts)
+    def red_of(got, output):
+        return {"code": got, "tail": output[-DEFERRED_TAIL_BYTES:],
+                "failed": tail_failed_suites(output)}
     code, text = run(suites)
     ran = {}
     if code == 0:
         ran = dict((s, {"code": 0}) for s in suites)
     elif len(suites) == 1:
-        ran = {suites[0]: {"code": code, "tail": text[-DEFERRED_TAIL_BYTES:]}}
+        ran = {suites[0]: red_of(code, text)}
     else:
         for suite in suites:
             got, alone = run([suite])
-            ran[suite] = {"code": got} if got == 0 else {
-                "code": got, "tail": alone[-DEFERRED_TAIL_BYTES:]}
+            ran[suite] = {"code": got} if got == 0 else red_of(got, alone)
         if all(r["code"] == 0 for r in ran.values()):
             # The run of all of them was red and no suite is red alone: a
             # failure that needs the company (or a flake) is still a failure,
             # and an all-zero `ran` would fold as green and drop it. The
             # combined exit is charged to every suite, with the reason first.
+            # `text[-0:]` is the whole text, so the room is sliced from an
+            # explicit start and a reason that fills the budget keeps alone.
             why = TOGETHER_RED % (code,)
-            ran = dict((s, {"code": code, "tail": why + text[
-                -max(DEFERRED_TAIL_BYTES - len(why), 0):]}) for s in suites)
+            room = DEFERRED_TAIL_BYTES - len(why)
+            kept = text[len(text) - room:] if room > 0 else ""
+            failed = tail_failed_suites(text)
+            ran = dict((s, {"code": code, "tail": why + kept,
+                            "failed": list(failed)}) for s in suites)
     result = {"launch": launch.get("token"), "head": git_head(ctx),
               "suites": ran}
 

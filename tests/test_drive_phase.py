@@ -27148,6 +27148,21 @@ def _deferred_run_units(check):
                             _computed(M), "fix", "")
             added = [json.loads(i) for sc, a, i in calls
                      if sc == "audit-task.py" and a[:1] == ["add"]]
+            # The stub records that `add` was called, not that `add --fixes`
+            # takes the finding: a tail naming no path leaves the label's file
+            # to `finding_suites` alone, so the verb's own refusal is asked
+            # over a scratch project holding the suite it names.
+            refusal = None
+            if tail_name == "a tail naming no path":
+                scratch = tempfile.mkdtemp(prefix="dfr7-")
+                try:
+                    os.makedirs(os.path.join(scratch, "tests"))
+                    with open(os.path.join(scratch, *suite.split("/")),
+                              "w", encoding="utf-8") as fh:
+                        fh.write("")
+                    refusal = task_mod._pathless_refusal(filed, [], scratch)
+                finally:
+                    shutil.rmtree(scratch, ignore_errors=True)
             check("dfr7 a red bare run of a deferred widening (%s, %s): the finding "
                   "charged to the widening names %s as its file - never the "
                   "owner label, which names no path - every finding filed "
@@ -27156,8 +27171,9 @@ def _deferred_run_units(check):
                   "of stopping: %r"
                   % ("its listed suite red alone too" if alone_red else
                      "the listed suite green alone", tail_name, suite,
-                     (asked, filed, fixed, added),),
+                     (asked, filed, fixed, added, refusal),),
                   asked.startswith("decide deferred-red")
+                  and refusal is None
                   and len(of_label) == 1
                   and task_mod._finding_paths(of_label[0]["file"]) == [suite]
                   and M.DEFERRED_WIDEN_OWNER not in of_label[0]["file"]
@@ -27177,6 +27193,15 @@ def _deferred_run_units(check):
         tail_arms = (("a tail naming one failed suite",
                       "FAIL  %s: exit 1" % (suite,), [suite]),
                      ("a tail naming no suite", "FAIL  coverage: exit 1",
+                      sorted([suite, other])),
+                     # The earlier suite's FAIL line is pushed out of the
+                     # clipped tail: read off the tail, only the later one
+                     # is named and the fix is scoped over a strict subset.
+                     ("an output naming two failed suites, the first past "
+                      "the clipped tail",
+                      "FAIL  %s: exit 1\n%sFAIL  %s: exit 1" % (
+                          other, "  filler line of the run\n" * (
+                              M.DEFERRED_TAIL_BYTES // 10), suite),
                       sorted([suite, other])))
         for n, (arm, fail_line, wanted) in enumerate(tail_arms):
             M, _w = _unit_driver("drive_phase_deferred_widen_tail_%d" % (n,))
@@ -27204,7 +27229,8 @@ def _deferred_run_units(check):
                   % (arm, wanted, (asked, filed, named)),
                   asked.startswith("decide deferred-red")
                   and len(filed) == 1 and len(of_label) == 1
-                  and named == wanted
+                  and named is not None and sorted(named) == wanted
+                  and len(named) == len(wanted)
                   and M.DEFERRED_WIDEN_OWNER not in of_label[0]["file"])
 
         # WIDEN ONLY: the widening is the only thing deferred, so no suite was
@@ -27291,6 +27317,29 @@ def _deferred_run_units(check):
               and "start P1.3" not in asked
               and sorted(red.get("failing") or {}) == [other, suite]
               and _computed(M).get("suites") == [other, suite])
+
+        # TOGETHER CLIP: a reason longer than the tail budget leaves no room
+        # for the run's text, and the tail is the reason alone - a slice
+        # `text[-0:]` would hand back the whole run text instead.
+        M, _w = _unit_driver("drive_phase_deferred_together_clip")
+        M.DEFERRED_TAIL_BYTES = len(M.TOGETHER_RED % (3,)) - 5
+        phase = _step_phase([_deferring_task("P1.1", "R-A", [suite]),
+                             _deferring_task("P1.2", "R-B", [other]),
+                             _step_task("P1.3", status="pending")])
+        calls, ran = _deferred_rig(M, phase, state, lambda c: (
+            (3, "FAIL  only in company\n" + "the run's text\n" * 50)
+            if suite in c and other in c else (0, "")))
+        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+        _caught(M.deferred_run, _step_ctx(stateDir=state))
+        stored = ((M.deferred_held(_step_ctx(stateDir=state)).get("result")
+                   or {}).get("suites") or {})
+        check("dfr10 the run of all the suites red, each green alone, the "
+              "reason longer than the tail budget: each suite's tail is the "
+              "reason alone, never the whole run text: %r" % (stored,),
+              sorted(stored) == [other, suite]
+              and all(r.get("code") == 3
+                      and r.get("tail") == M.TOGETHER_RED % (3,)
+                      for r in stored.values()))
     finally:
         shutil.rmtree(state, ignore_errors=True)
 
