@@ -6708,12 +6708,18 @@
         "startedAt": "2026-12-15T16:51:58Z",
         "dirtyPaths": 2,
         "record": "ab6a5c50b93a25aab28f67f7b8bb7677"
-      }
+      },
+      "notes": [
+        {
+          "at": "2026-12-15T16:52:11Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-15T16:51:58Z over scope 316ac363dfca"
+        }
+      ]
     },
     {
       "id": "P216.17",
       "title": "v12e asserts the disagreement phrase is absent, so a random temp path cannot make it red, and the suite's other absence checks read phrases a path cannot hold",
-      "status": "pending",
+      "status": "in_progress",
       "description": "tests/test_audit_version.py ~305-309: v12e asserts `\"says\" not in text_a`, but the rendered text prints the case's `_harness.fixture_root(\"audit-version\")` paths, whose random suffix can hold 'says' (CI run 49434195344, linux floor: 'audit-version_63sayss'). Assert the absence of the disagreement phrase itself - `\"known_marketplaces.json says\" not in text_a` - beside `\"settings win\" not in text_a`. Audit the suite's other absence checks over rendered text (~175, 204, 207, 213, 265, 320): each must be a multi-word phrase a mkdtemp name cannot hold; change any that is not. Prove both directions: (a) render the agree case under a fixture dir renamed to contain 'says' (or patch the root) - the new assertion stays green where the old one goes red; (b) mutate audit-version.py's render to print the 'known_marketplaces.json says' note unconditionally - v12e goes red. Closes: BUG-157.",
       "files": [
         "tests/test_audit_version.py"
@@ -6737,16 +6743,27 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-15T16:52:15Z",
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-15T16:52:15Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-15T16:52:15Z",
+        "dirtyPaths": 2,
+        "record": "4b1f3242b21287564eb9bce7f0e9e571"
+      }
     },
     {
       "id": "P216.18",
@@ -7802,7 +7819,8 @@
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
       "held": [
-        "P216.15"
+        "P216.15",
+        "P216.16"
       ],
       "records": [
         "docs/audit/audit-plan.json",
