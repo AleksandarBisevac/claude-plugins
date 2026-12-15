@@ -39,7 +39,7 @@
     {
       "id": "P216.1",
       "title": "A deferred widening's red tail is clipped with an explicit start, its failed suites are read before the clip, its docstring says a widening red includes the listed suites' reds, and dfr7 asks the real path-less refusal",
-      "status": "in_progress",
+      "status": "done",
       "description": "Four items, all in the deferred-suite run (`deferred_run`, `tail_failed_suites`, `finding_suites`) and its dfr cases. (1) drive-phase.py `deferred_run`, the TOGETHER_RED arm (~line 21835): `text[-max(DEFERRED_TAIL_BYTES - len(why), 0):]` returns the WHOLE text when the max is 0, because `text[-0:]` is `text[0:]`. Correct: `room = DEFERRED_TAIL_BYTES - len(why)` and `text[len(text) - room:] if room > 0 else \"\"`. Prove: a unit case that sets the module's DEFERRED_TAIL_BYTES below len(TOGETHER_RED % code) and asserts each suite's tail is the reason alone; revert the slice and the case goes red. (2) `deferred_run`'s docstring: the widening owner's own run is the bare run, which also runs the listed suites, so a listed suite that fails alone is charged to the widening as well (dfr5 pins only the case where the listed suite is green alone). State that in the docstring; do not change the attribution. (3) `tail_failed_suites` (~21616) reads a tail already clipped to the last DEFERRED_TAIL_BYTES (`text[-DEFERRED_TAIL_BYTES:]` in `deferred_run`, `_clip` at the red record), so a bare run that failed several suites can lose its earlier FAIL lines and `finding_suites` scopes the fix over a strict subset, whereas `_runner_output.sweep_failures` refuses a partial list. Correct: in `deferred_run`, read the failed suites from the FULL output (the same `_ro._SWEEP_FAIL` reading) and keep them beside the tail on the suite's result; `finding_suites` prefers that list, falls back to the tail for a record written before the field, and the docstring says which. Follow where the result is folded into the red record (`fold_deferred` and the record's `tails`) so the new key reaches `finding_suites`; add the key to any schema/record readers the fold names. Prove: a dfr9 arm whose output names suite A then enough text to push A's FAIL line out of the clip, then suite B; assert the finding names both; with the old reading only B. (4) dfr7 (tests/test_drive_phase.py ~27116-27160) counts recorded stub `add` calls, so it cannot show `add --fixes` accepts the filed finding. For the path-less-tail rigs, call `task_mod._pathless_refusal` (plugins/audit/scripts/manifest/audit-task.py:3902, signature `(targets, files, project, records=())`) on the filed findings in a scratch project (`tempfile.mkdtemp`, removed in finally) that holds the suite file, and assert no refusal. Mutation: make `finding_suites` return `[suite]` for the widening owner again - the new assertion must go red. Dependants: tests/test_drive_phase.py dfr1-dfr9 read these functions; PLUGIN-BUILD-GUIDE.md's deferred-suites paragraph must still read true (do not edit it unless it states the clipped-tail reading, in which case add it to files first). drive-phase.py/test_drive_phase.py are shared with tasks 2 and 3: run in its own wave. Closes: BUG-148-wn7, BUG-155-8u5, BUG-153-f8y.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -69,14 +69,18 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "04d065d78138",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, plugins/audit/scripts/governance/drive-phase.py, tests/test_drive_phase.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P216.1 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-15T11:11:59Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-15T12:28:39Z",
+      "verifiedBy": [
+        "tests/test_drive_phase.py: a TOGETHER_RED tail whose reason is longer than DEFERRED_TAIL_BYTES holds the reason alone, never the whole run text",
+        "tests/test_drive_phase.py: a bare widening run whose output names two failed suites, the first one beyond the clipped tail, scopes its finding over both suites",
+        "tests/test_drive_phase.py: dfr7's path-less-tail rigs pass the filed findings through audit-task.py's _pathless_refusal in a scratch project holding the suite, and it refuses none"
+      ],
       "notes": [
         {
           "at": "2026-12-15T11:09:48Z",
@@ -296,17 +300,36 @@
             "ms": 277864,
             "basis": "durationMs in run 2026-12-15T12:28:16Z.bc0251's record (run-test-gate --record)",
             "runId": "2026-12-15T12:28:16Z.bc0251"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-15T12:23:00Z.6ed439",
+            "kind": "wait",
+            "ms": 10000,
+            "startedAt": "2026-12-15T12:17:54Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 04d065d78138",
+            "kind": "commit",
+            "ms": 3082,
+            "startedAt": "2026-12-15T12:28:33Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-15T12:08:12Z.d39a5c",
+            "kind": "wait",
+            "ms": 6000,
+            "startedAt": "2026-12-15T12:03:43Z"
+          },
+          {
+            "basis": "durationMs in run 2026-12-15T12:08:12Z.d39a5c",
+            "kind": "base",
+            "ms": 263089,
+            "runId": "2026-12-15T12:08:12Z.d39a5c",
+            "startedAt": "2026-12-15T12:03:49Z"
           }
         ],
         "firstStartedAt": "2026-12-15T11:11:59Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-15T11:11:59Z",
-        "dirtyPaths": 3,
-        "record": "c7a856f217ac6ba382d7481325de9db8"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -597,12 +620,24 @@
             "returnDigest": "sha256:acf1e7b8c28d29fdafa9ceaeb96b3ec6e724b7b6d0b6432d8fa8e4dc138d1b8e"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "04d065d78138",
+        "at": "2026-12-15T12:28:39Z",
+        "return": "P216.1 `reviewerRecord` (start 2026-12-15T11:11:59Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-15T12:09:48Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "4ad69bad2a1c1456bd1143c0f954d4d9327f9ede",
+        "status": "not-attempted"
       }
     },
     {
       "id": "P216.2",
       "title": "The gate's launch mark is never overwritten by two writers, and the drive's notes on the unsent answer, the integration limit and stage dedup describe the code as it is",
-      "status": "pending",
+      "status": "in_progress",
       "description": "(1) RACE, drive-phase.py `note_gate_run` (~9939) and `review_after_proof` (~10004): both read the launch mark (`read_launch`) and write it back whole (`write_launch(ctx, task, dict(launched, **fields))`). `review_after_proof` reads it BEFORE filing the return and dispatching the reviewer (minutes), then writes that stale copy with REVIEW_BESIDE_FIELD, so a `runPid`/`runEnded` that `auto` noted meanwhile is lost (and the reverse loses REVIEW_BESIDE_FIELD). Correct (structural): one writer per file - keep the run facts (GATE_RUN_PID, GATE_RUN_ENDED) in a sidecar beside the launch mark owned by `note_gate_run`, read by `gate_run_ended` and every reader of those two keys (grep GATE_RUN_PID/GATE_RUN_ENDED - there are a handful), and spent with the mark by `spend_launch`. If a sidecar proves wider than the readers allow, the minimum is a fresh read immediately before each write merging only the writer's own keys, with the remaining window stated in both docstrings. Prove: a case that reads the launch as review_after_proof does, notes a pid through note_gate_run, then lets review_after_proof write; assert the pid is still readable and the review field present; the old code loses the pid. ra9/ra9b and the rbs cases must stay green. (2) `_answer_turn` docstring (~12520) says the `unsent` arm is the one 'which the close stops on'; `close_task` (~12690) now notes REVIEW_ASKED and asks `unsent` as the review-answer decision after the close. Reword to that. (3) `integration_explains` docstring (~16758), section THE LIMIT THAT REMAINS: `_foreign_commits` (~16684) exempts a whole drive commit by its header and trailer and never checks the bytes it put in a claimed file, so a drive task commit of a sibling declaring the same file also sweeps in an uncommitted hand edit to that file, which then counts as the drive's own. State that limit there (no code change). (4) The timing comment above TIMING_KEY (~1440-1454) says a stage the task's timing already holds is not carried twice through `recorded_stage` - no such function exists. After task 5 lands the dedup in `_task_timing.append_stage`, name that function instead (if this task runs first, name the writer-side dedup task 5 adds; the comment must name a function that exists when the phase closes). gate-only items (2)-(4) are prose; (1) is the regression. Shared files with tasks 1 and 3: own wave. Closes: BUG-155-8u5, BUG-35-icj.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -630,14 +665,14 @@
         "P216.5"
       ],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-15T13:12:10Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -656,7 +691,18 @@
           "text": "the section headed by this file names its role and verbs; the task renames, adds or removes none of them",
           "waives": "PLUGIN-BUILD-GUIDE.md"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-15T13:12:10Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-15T13:12:10Z",
+        "dirtyPaths": 2,
+        "record": "ccc63495aaa6a2dfbb109eeb95794332"
+      }
     },
     {
       "id": "P216.3",
@@ -2258,251 +2304,7 @@
     }
   ],
   "drive": {
-    "waves": 1,
-    "wave": {
-      "id": "P216-w1",
-      "base": "4f322ada2cde15c7bf5a4d259a433e960aa1bad7",
-      "tasks": [
-        "P216.1",
-        "P216.4",
-        "P216.5"
-      ],
-      "width": 3,
-      "widthBasis": "executor.waveWidth 3",
-      "held": [
-        "P216.1",
-        "P216.4",
-        "P216.5"
-      ],
-      "records": [
-        "docs/audit/audit-plan.json",
-        "docs/audit/phases/P216.json",
-        "docs/audit/phases/P1.json",
-        "docs/audit/phases/P2.json",
-        "docs/audit/phases/P3.json",
-        "docs/audit/phases/P4.json",
-        "docs/audit/phases/P5.json",
-        "docs/audit/phases/P6.json",
-        "docs/audit/phases/P7.json",
-        "docs/audit/phases/P8.json",
-        "docs/audit/phases/P9.json",
-        "docs/audit/phases/P10.json",
-        "docs/audit/phases/P11.json",
-        "docs/audit/phases/P12.json",
-        "docs/audit/phases/P13.json",
-        "docs/audit/phases/P14.json",
-        "docs/audit/phases/BF1.json",
-        "docs/audit/phases/BF2.json",
-        "docs/audit/phases/P15.json",
-        "docs/audit/phases/P16.json",
-        "docs/audit/phases/P17.json",
-        "docs/audit/phases/P18.json",
-        "docs/audit/phases/P19.json",
-        "docs/audit/phases/P20.json",
-        "docs/audit/phases/P21.json",
-        "docs/audit/phases/P22.json",
-        "docs/audit/phases/P23.json",
-        "docs/audit/phases/P24.json",
-        "docs/audit/phases/P25.json",
-        "docs/audit/phases/P26.json",
-        "docs/audit/phases/P27.json",
-        "docs/audit/phases/P28.json",
-        "docs/audit/phases/P29.json",
-        "docs/audit/phases/P31.json",
-        "docs/audit/phases/P32.json",
-        "docs/audit/phases/P33.json",
-        "docs/audit/phases/P34.json",
-        "docs/audit/phases/P35.json",
-        "docs/audit/phases/P36.json",
-        "docs/audit/phases/P37.json",
-        "docs/audit/phases/P38.json",
-        "docs/audit/phases/P39.json",
-        "docs/audit/phases/P40.json",
-        "docs/audit/phases/P41.json",
-        "docs/audit/phases/P42.json",
-        "docs/audit/phases/P43.json",
-        "docs/audit/phases/P44.json",
-        "docs/audit/phases/P45.json",
-        "docs/audit/phases/P46.json",
-        "docs/audit/phases/P47.json",
-        "docs/audit/phases/P48.json",
-        "docs/audit/phases/P49.json",
-        "docs/audit/phases/P50.json",
-        "docs/audit/phases/P51.json",
-        "docs/audit/phases/P52.json",
-        "docs/audit/phases/P53.json",
-        "docs/audit/phases/P54.json",
-        "docs/audit/phases/P55.json",
-        "docs/audit/phases/P56.json",
-        "docs/audit/phases/P57.json",
-        "docs/audit/phases/P58.json",
-        "docs/audit/phases/P59.json",
-        "docs/audit/phases/P60.json",
-        "docs/audit/phases/P61.json",
-        "docs/audit/phases/P62.json",
-        "docs/audit/phases/P63.json",
-        "docs/audit/phases/P64.json",
-        "docs/audit/phases/P65.json",
-        "docs/audit/phases/P66.json",
-        "docs/audit/phases/P67.json",
-        "docs/audit/phases/P68.json",
-        "docs/audit/phases/P69.json",
-        "docs/audit/phases/P70.json",
-        "docs/audit/phases/P71.json",
-        "docs/audit/phases/P72.json",
-        "docs/audit/phases/P73.json",
-        "docs/audit/phases/P74.json",
-        "docs/audit/phases/P75.json",
-        "docs/audit/phases/P76.json",
-        "docs/audit/phases/P77.json",
-        "docs/audit/phases/P78.json",
-        "docs/audit/phases/P79.json",
-        "docs/audit/phases/P80.json",
-        "docs/audit/phases/P81.json",
-        "docs/audit/phases/P82.json",
-        "docs/audit/phases/P83.json",
-        "docs/audit/phases/P85.json",
-        "docs/audit/phases/P86.json",
-        "docs/audit/phases/P84.json",
-        "docs/audit/phases/P87.json",
-        "docs/audit/phases/P88.json",
-        "docs/audit/phases/P89.json",
-        "docs/audit/phases/P90.json",
-        "docs/audit/phases/P91.json",
-        "docs/audit/phases/P92.json",
-        "docs/audit/phases/P93.json",
-        "docs/audit/phases/P94.json",
-        "docs/audit/phases/P95.json",
-        "docs/audit/phases/P96.json",
-        "docs/audit/phases/P97.json",
-        "docs/audit/phases/P98.json",
-        "docs/audit/phases/P99.json",
-        "docs/audit/phases/P100.json",
-        "docs/audit/phases/P101.json",
-        "docs/audit/phases/P102.json",
-        "docs/audit/phases/P103.json",
-        "docs/audit/phases/P104.json",
-        "docs/audit/phases/P105.json",
-        "docs/audit/phases/P106.json",
-        "docs/audit/phases/P107.json",
-        "docs/audit/phases/P108.json",
-        "docs/audit/phases/P109.json",
-        "docs/audit/phases/P110.json",
-        "docs/audit/phases/P111.json",
-        "docs/audit/phases/P112.json",
-        "docs/audit/phases/P113.json",
-        "docs/audit/phases/P114.json",
-        "docs/audit/phases/P115.json",
-        "docs/audit/phases/P116.json",
-        "docs/audit/phases/P117.json",
-        "docs/audit/phases/P118.json",
-        "docs/audit/phases/P119.json",
-        "docs/audit/phases/P120.json",
-        "docs/audit/phases/P121.json",
-        "docs/audit/phases/P122.json",
-        "docs/audit/phases/P123.json",
-        "docs/audit/phases/P124.json",
-        "docs/audit/phases/P126.json",
-        "docs/audit/phases/P127.json",
-        "docs/audit/phases/P125.json",
-        "docs/audit/phases/P128.json",
-        "docs/audit/phases/P129.json",
-        "docs/audit/phases/P130.json",
-        "docs/audit/phases/BF3.json",
-        "docs/audit/phases/BF4.json",
-        "docs/audit/phases/P131.json",
-        "docs/audit/phases/P132.json",
-        "docs/audit/phases/P133.json",
-        "docs/audit/phases/P134.json",
-        "docs/audit/phases/P135.json",
-        "docs/audit/phases/P136.json",
-        "docs/audit/phases/P137.json",
-        "docs/audit/phases/P138.json",
-        "docs/audit/phases/P139.json",
-        "docs/audit/phases/P140.json",
-        "docs/audit/phases/P141.json",
-        "docs/audit/phases/P142.json",
-        "docs/audit/phases/P143.json",
-        "docs/audit/phases/P144.json",
-        "docs/audit/phases/P145.json",
-        "docs/audit/phases/P146.json",
-        "docs/audit/phases/P147.json",
-        "docs/audit/phases/P148.json",
-        "docs/audit/phases/P149.json",
-        "docs/audit/phases/P150.json",
-        "docs/audit/phases/P151.json",
-        "docs/audit/phases/P152.json",
-        "docs/audit/phases/P153.json",
-        "docs/audit/phases/P154.json",
-        "docs/audit/phases/P155.json",
-        "docs/audit/phases/P156.json",
-        "docs/audit/phases/P157.json",
-        "docs/audit/phases/P158.json",
-        "docs/audit/phases/P159.json",
-        "docs/audit/phases/P160.json",
-        "docs/audit/phases/P161.json",
-        "docs/audit/phases/P162.json",
-        "docs/audit/phases/P163.json",
-        "docs/audit/phases/P164.json",
-        "docs/audit/phases/P165.json",
-        "docs/audit/phases/P166.json",
-        "docs/audit/phases/P167.json",
-        "docs/audit/phases/P168.json",
-        "docs/audit/phases/P169.json",
-        "docs/audit/phases/P170.json",
-        "docs/audit/phases/P171.json",
-        "docs/audit/phases/P172.json",
-        "docs/audit/phases/P173.json",
-        "docs/audit/phases/P174.json",
-        "docs/audit/phases/P175.json",
-        "docs/audit/phases/P176.json",
-        "docs/audit/phases/P177.json",
-        "docs/audit/phases/P178.json",
-        "docs/audit/phases/P179.json",
-        "docs/audit/phases/P180.json",
-        "docs/audit/phases/P181.json",
-        "docs/audit/phases/P182.json",
-        "docs/audit/phases/P183.json",
-        "docs/audit/phases/P184.json",
-        "docs/audit/phases/P185.json",
-        "docs/audit/phases/P186.json",
-        "docs/audit/phases/P187.json",
-        "docs/audit/phases/P188.json",
-        "docs/audit/phases/P189.json",
-        "docs/audit/phases/P190.json",
-        "docs/audit/phases/P191.json",
-        "docs/audit/phases/P192.json",
-        "docs/audit/phases/P193.json",
-        "docs/audit/phases/P194.json",
-        "docs/audit/phases/P195.json",
-        "docs/audit/phases/P196.json",
-        "docs/audit/phases/P197.json",
-        "docs/audit/phases/P198.json",
-        "docs/audit/phases/P199.json",
-        "docs/audit/phases/P200.json",
-        "docs/audit/phases/P201.json",
-        "docs/audit/phases/P202.json",
-        "docs/audit/phases/P203.json",
-        "docs/audit/phases/P204.json",
-        "docs/audit/phases/P205.json",
-        "docs/audit/phases/P206.json",
-        "docs/audit/phases/P207.json",
-        "docs/audit/phases/P208.json",
-        "docs/audit/phases/P209.json",
-        "docs/audit/phases/P211.json",
-        "docs/audit/phases/P210.json",
-        "docs/audit/phases/P212.json",
-        "docs/audit/phases/P213.json",
-        "docs/audit/phases/P214.json",
-        "docs/audit/phases/P215.json",
-        "docs/audit/journal",
-        "docs/audit/evidence/returns"
-      ],
-      "retired": [
-        "P216.4",
-        "P216.5"
-      ]
-    },
+    "waves": 2,
     "stop": {
       "at": "2026-12-15T12:16:50Z",
       "decision": "undeclared-change",
@@ -2518,6 +2320,26 @@
       "word": "widen",
       "reason": "the guide's section on the deferred red's finding file states the behaviour this task changes",
       "at": "2026-12-15T12:17:27Z"
+    },
+    "deferredRun": {
+      "checked": {
+        "P216.1": "2026-12-15T12:28:16Z.bc0251",
+        "P216.5": "2026-12-15T11:47:23Z.73ee94"
+      }
+    },
+    "wave": {
+      "id": "P216-w2",
+      "base": "a36576a7d58d750c853a32d6c71260791abb017a",
+      "tasks": [
+        "P216.2",
+        "P216.6",
+        "P216.7",
+        "P216.8",
+        "P216.9"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
@@ -2526,5 +2348,19 @@
     "branch": "audit/p216-every-open-bug-closed-before-4",
     "at": "2026-12-15T11:11:59Z"
   },
-  "startedAt": "2026-12-15T11:11:59Z"
+  "startedAt": "2026-12-15T11:11:59Z",
+  "ci": {
+    "runId": "49533685225",
+    "sha": "bc5cbf829899901426404fdb94b374ad630a35b5",
+    "at": "2026-12-15T12:28:42Z",
+    "conclusion": "success",
+    "history": [
+      {
+        "runId": "49533685225",
+        "sha": "bc5cbf829899901426404fdb94b374ad630a35b5",
+        "conclusion": "success",
+        "at": "2026-12-15T12:28:42Z"
+      }
+    ]
+  }
 }
