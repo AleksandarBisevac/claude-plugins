@@ -1360,7 +1360,7 @@
     {
       "id": "P215",
       "title": "Every open low bug and carried low review finding is fixed or closed with a reason",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P215.json"
     }
   ],

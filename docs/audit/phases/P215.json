@@ -1,7 +1,7 @@
 {
   "id": "P215",
   "title": "Every open low bug and carried low review finding is fixed or closed with a reason",
-  "status": "in_progress",
+  "status": "done",
   "description": "The low batches carry review findings from many phases beside standalone low bugs. Those fixed since are closed from the notes; the rest are grouped by the files their fix touches into small tasks with disjoint file sets. Tasks touching drive-phase.py, its suite, the evidence suite or audit-task.py wait for the parallel phases that own those files.",
   "desiredOutcome": "No low-severity bug stays open: each finding a low batch carried is fixed at HEAD with a case that would have caught it, or closed with its evidence or reason, and the plan holds no open low bug",
   "testGate": [
@@ -20,7 +20,7 @@
   ],
   "baseRef": "5f0aa7c61835616e92abb54e34bff8b1bf13d86c",
   "branch": "audit/p215-every-open-low-bug-and-carried",
-  "mergedAt": null,
+  "mergedAt": "2026-12-15T00:59:16Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -19837,5 +19837,6 @@
     "runId": "2026-12-15T00:29:16Z.d6e683",
     "status": "passed",
     "at": "2026-12-15T00:29:16Z"
-  }
+  },
+  "mergedHead": "7adfae8b4cc6de814d9b6b6af602e4c74ebe2078"
 }
