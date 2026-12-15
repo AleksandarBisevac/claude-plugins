@@ -3798,7 +3798,11 @@ REUSE_LIMIT = ("the tree's content, the gate the manifest declares and the "
 # THE META KEYS A RECORDED RUN WRITES ITSELF, held beside their writers
 # (`_evidence_io.RECORDER_META_KEYS`): the evidence boundary, stamped once by the
 # first recorded run on a plan, and a full run's record and measured run. Every
-# other meta key's writer is a verb an operator runs.
+# other meta key is written by a verb: most are started by an operator, and
+# `couple` (which writes `meta.coupling`) is also started by a red full run
+# (`full-gate.py` runs it, and `bug-add`, as subprocesses). Each of those writes
+# moves the key, so the run after one is measured though it could have been
+# repeated - the safe direction.
 RECORDER_META = _ev.RECORDER_META_KEYS
 
 # WHICH VERDICTS SURVIVE BEING REPEATED, and it is a short list on purpose.
@@ -3862,7 +3866,11 @@ def subject_ids(phase_id, task_id, source):
 # and each kept because no literal reading can see it: a path reached only
 # through a variable (`"$PLAN"`), a glob (`docs/audit/*.json`), a word naming an
 # ancestor directory of a left-out path (`docs/audit`, `.`), a left-out
-# directory named by its bare last component after a `cd` (`ls journal`), and
+# directory named by its bare last component after a `cd` (`ls journal`), a
+# left-out directory reached through a symlink of another name (the shards'
+# directory under a link: `_evidence_io.recorded_paths` resolves each write and
+# excludes it under its target's name, and only the plan has its link spelled,
+# by `plan_spellings`, so a step naming the link's name is not graded), and
 # a last component a shell assembles by brace expansion (`audit-{plan,x}.json`)
 # or ANSI-C quoting (`audit-$'plan'.json`), a name a program assembles in its
 # own code (`'audit-' + 'plan.json'`, a directory joined from its components),
@@ -4108,6 +4116,12 @@ def _grading_steps(commands, build):
 def meta_part(manifest):
     """The plan's meta as the key holds it: every key but the ones a recorded
     run writes itself (`RECORDER_META`), under a label of its own.
+
+    A plan whose meta holds a machine path outside the positions a plan save
+    keeps as written (`_manifest_io.PLAN_EXECUTED_POSITIONS`) has it scrubbed
+    by the first recorded write, since every plan save scrubs; that moves the
+    key once, and the run after it is measured though it could have been
+    repeated - the safe direction.
 
     It is read from the manifest it is handed, which `main` loads from the
     PROJECT's plan (`--manifest`). Under `--tree` that is still the project's
