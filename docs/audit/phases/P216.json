@@ -1,0 +1,911 @@
+{
+  "id": "P216",
+  "title": "Every open bug closed before 4.0.0",
+  "status": "in_progress",
+  "description": "Closes every open bug before 4.0.0 is cut. Tasks touching drive-phase.py and its suite run one after another; the rest have disjoint files and run in one wave.",
+  "desiredOutcome": "No bug in the plan is open: every carried review finding is fixed by a task of this phase or closed with a reason recorded after re-checking it against main, and the version-render case can no longer be satisfied or broken by a random temp path.",
+  "testGate": [
+    "selftests",
+    "validate",
+    "plugin-validate",
+    "gate",
+    "report",
+    "lint",
+    "shots",
+    "interactive",
+    "vitest"
+  ],
+  "blockedBy": [],
+  "baseRef": "4f322ada2cde15c7bf5a4d259a433e960aa1bad7",
+  "branch": "audit/p216-every-open-bug-closed-before-4",
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": []
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P216.1",
+      "title": "A deferred widening's red tail is clipped with an explicit start, its failed suites are read before the clip, its docstring says a widening red includes the listed suites' reds, and dfr7 asks the real path-less refusal",
+      "status": "in_progress",
+      "description": "Four items, all in the deferred-suite run (`deferred_run`, `tail_failed_suites`, `finding_suites`) and its dfr cases. (1) drive-phase.py `deferred_run`, the TOGETHER_RED arm (~line 21835): `text[-max(DEFERRED_TAIL_BYTES - len(why), 0):]` returns the WHOLE text when the max is 0, because `text[-0:]` is `text[0:]`. Correct: `room = DEFERRED_TAIL_BYTES - len(why)` and `text[len(text) - room:] if room > 0 else \"\"`. Prove: a unit case that sets the module's DEFERRED_TAIL_BYTES below len(TOGETHER_RED % code) and asserts each suite's tail is the reason alone; revert the slice and the case goes red. (2) `deferred_run`'s docstring: the widening owner's own run is the bare run, which also runs the listed suites, so a listed suite that fails alone is charged to the widening as well (dfr5 pins only the case where the listed suite is green alone). State that in the docstring; do not change the attribution. (3) `tail_failed_suites` (~21616) reads a tail already clipped to the last DEFERRED_TAIL_BYTES (`text[-DEFERRED_TAIL_BYTES:]` in `deferred_run`, `_clip` at the red record), so a bare run that failed several suites can lose its earlier FAIL lines and `finding_suites` scopes the fix over a strict subset, whereas `_runner_output.sweep_failures` refuses a partial list. Correct: in `deferred_run`, read the failed suites from the FULL output (the same `_ro._SWEEP_FAIL` reading) and keep them beside the tail on the suite's result; `finding_suites` prefers that list, falls back to the tail for a record written before the field, and the docstring says which. Follow where the result is folded into the red record (`fold_deferred` and the record's `tails`) so the new key reaches `finding_suites`; add the key to any schema/record readers the fold names. Prove: a dfr9 arm whose output names suite A then enough text to push A's FAIL line out of the clip, then suite B; assert the finding names both; with the old reading only B. (4) dfr7 (tests/test_drive_phase.py ~27116-27160) counts recorded stub `add` calls, so it cannot show `add --fixes` accepts the filed finding. For the path-less-tail rigs, call `task_mod._pathless_refusal` (plugins/audit/scripts/manifest/audit-task.py:3902, signature `(targets, files, project, records=())`) on the filed findings in a scratch project (`tempfile.mkdtemp`, removed in finally) that holds the suite file, and assert no refusal. Mutation: make `finding_suites` return `[suite]` for the widening owner again - the new assertion must go red. Dependants: tests/test_drive_phase.py dfr1-dfr9 read these functions; PLUGIN-BUILD-GUIDE.md's deferred-suites paragraph must still read true (do not edit it unless it states the clipped-tail reading, in which case add it to files first). drive-phase.py/test_drive_phase.py are shared with tasks 2 and 3: run in its own wave. Closes: BUG-148-wn7, BUG-155-8u5, BUG-153-f8y.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_drive_phase.py: a TOGETHER_RED tail whose reason is longer than DEFERRED_TAIL_BYTES holds the reason alone, never the whole run text",
+          "tests/test_drive_phase.py: a bare widening run whose output names two failed suites, the first one beyond the clipped tail, scopes its finding over both suites",
+          "tests/test_drive_phase.py: dfr7's path-less-tail rigs pass the filed findings through audit-task.py's _pathless_refusal in a scratch project holding the suite, and it refuses none"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-15T11:11:59Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-15T11:09:48Z",
+          "text": "_bb_drive_sites parses the evidence-read call sites; the task adds or moves no such call",
+          "waives": "tests/test__evidence_io.py"
+        },
+        {
+          "at": "2026-12-15T11:09:48Z",
+          "text": "_cases parses the suites' case tables to map files to suites; the task adds no file and moves no case table",
+          "waives": "tools/affected.py"
+        },
+        {
+          "at": "2026-12-15T11:09:48Z",
+          "text": "the section headed by this file names its role and verbs; the task renames, adds or removes none of them",
+          "waives": "PLUGIN-BUILD-GUIDE.md"
+        }
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-15T11:11:59Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-15T11:11:59Z",
+        "dirtyPaths": 3,
+        "record": "c7a856f217ac6ba382d7481325de9db8"
+      }
+    },
+    {
+      "id": "P216.2",
+      "title": "The gate's launch mark is never overwritten by two writers, and the drive's notes on the unsent answer, the integration limit and stage dedup describe the code as it is",
+      "status": "pending",
+      "description": "(1) RACE, drive-phase.py `note_gate_run` (~9939) and `review_after_proof` (~10004): both read the launch mark (`read_launch`) and write it back whole (`write_launch(ctx, task, dict(launched, **fields))`). `review_after_proof` reads it BEFORE filing the return and dispatching the reviewer (minutes), then writes that stale copy with REVIEW_BESIDE_FIELD, so a `runPid`/`runEnded` that `auto` noted meanwhile is lost (and the reverse loses REVIEW_BESIDE_FIELD). Correct (structural): one writer per file - keep the run facts (GATE_RUN_PID, GATE_RUN_ENDED) in a sidecar beside the launch mark owned by `note_gate_run`, read by `gate_run_ended` and every reader of those two keys (grep GATE_RUN_PID/GATE_RUN_ENDED - there are a handful), and spent with the mark by `spend_launch`. If a sidecar proves wider than the readers allow, the minimum is a fresh read immediately before each write merging only the writer's own keys, with the remaining window stated in both docstrings. Prove: a case that reads the launch as review_after_proof does, notes a pid through note_gate_run, then lets review_after_proof write; assert the pid is still readable and the review field present; the old code loses the pid. ra9/ra9b and the rbs cases must stay green. (2) `_answer_turn` docstring (~12520) says the `unsent` arm is the one 'which the close stops on'; `close_task` (~12690) now notes REVIEW_ASKED and asks `unsent` as the review-answer decision after the close. Reword to that. (3) `integration_explains` docstring (~16758), section THE LIMIT THAT REMAINS: `_foreign_commits` (~16684) exempts a whole drive commit by its header and trailer and never checks the bytes it put in a claimed file, so a drive task commit of a sibling declaring the same file also sweeps in an uncommitted hand edit to that file, which then counts as the drive's own. State that limit there (no code change). (4) The timing comment above TIMING_KEY (~1440-1454) says a stage the task's timing already holds is not carried twice through `recorded_stage` - no such function exists. After task 5 lands the dedup in `_task_timing.append_stage`, name that function instead (if this task runs first, name the writer-side dedup task 5 adds; the comment must name a function that exists when the phase closes). gate-only items (2)-(4) are prose; (1) is the regression. Shared files with tasks 1 and 3: own wave. Closes: BUG-155-8u5, BUG-35-icj.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_drive_phase.py: a run fact noted by note_gate_run while review_after_proof holds a stale copy of the launch survives that writer's write, and the reviewer field survives a later run-fact note"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass"
+      ],
+      "risk": "med",
+      "blockedBy": [
+        "P216.1",
+        "P216.5"
+      ],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-15T11:09:51Z",
+          "text": "_bb_drive_sites parses the evidence-read call sites; the task adds or moves no such call",
+          "waives": "tests/test__evidence_io.py"
+        },
+        {
+          "at": "2026-12-15T11:09:51Z",
+          "text": "_cases parses the suites' case tables to map files to suites; the task adds no file and moves no case table",
+          "waives": "tools/affected.py"
+        },
+        {
+          "at": "2026-12-15T11:09:51Z",
+          "text": "the section headed by this file names its role and verbs; the task renames, adds or removes none of them",
+          "waives": "PLUGIN-BUILD-GUIDE.md"
+        }
+      ]
+    },
+    {
+      "id": "P216.3",
+      "title": "The drive suite's member-block, lost-state and finish cases test the real paths they name instead of stubs and either-or values",
+      "status": "pending",
+      "description": "Test-only, tests/test_drive_phase.py. (1) `_ra_member_block` (ra8/ra8b, ~23860) replaces `advance_member` with a stub returning a `tree-not-moved` decision, so it pins only `gate_step`'s ordering, not a wave member moved to the phase head by the real `advance_member` (drive-phase.py:14467, which calls `_worktrees.advance_task_tree`). Add an arm over a real member tree (reuse the `_repo` + member-tree fixtures the lsw/ra9 cases build) whose base is behind the phase head; answer `block` and assert it is met before the tree moves (tree's base unchanged); answer `retry`/`resume` and assert 'not applied' once the real move computes its decision. Keep ra8 and say in its docstring it is a stubbed ordering pin. Mutation: move the answer check after the `advance_member` call in `gate_step` - the new block arm must go red. (2) `_ra_machine_path` (ra6, ~23794): drop the `hasattr(M, \"computed\")` guard - `_unit_driver` always sets `M.computed` - so the text is `json.dumps([stop, M.computed])`. (3) lsw1 (~33715): `lost[\"ran\"] in (0, _LW_IN_CALL)` accepts either form on either fixture; bind it: `_LW_IN_CALL` only for the session fixture, `0` only for the plain one (the helper knows which it built), and wrap the line under 100 columns. Mutation: swap the two expected values - red. (4) ewr8 (~34670) stubs `write_drive_record` and `release_lock` and asserts only stub-call order. Add one end-to-end `finish` case over a real fixture project whose plan write the plan-file lock refuses (e.g. the lock held by another live owner, or the plan shard made unwritable), asserting the stop text says the lock is kept and the lock file still exists. Mutation: swap `spend_drive_record` and `release_lock` in `finish` (drive-phase.py:17822) - red. Shares tests/test_drive_phase.py with tasks 1-2: own wave. The pair is huge: run blocks with the staged sweep, not the whole file, while iterating. Closes: BUG-130-meb, BUG-155-8u5, BUG-59-m4f.",
+      "files": [
+        "tests/test_drive_phase.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_drive_phase.py: a wave member whose tree base is behind the phase head, its red gate decision answered block, meets the block before the real advance_member moves the tree; retry and resume are reported not applied",
+          "tests/test_drive_phase.py: finish over a real fixture plan the lock refuses to write stops with the lock file still present",
+          "tests/test_drive_phase.py: lsw1 asserts the in-call marker only on the session fixture and the played exit 0 only on the plain one"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass"
+      ],
+      "risk": "med",
+      "blockedBy": [
+        "P216.2"
+      ],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-15T11:09:55Z",
+          "text": "_cases parses the suites' case tables to map files to suites; the task adds no file and moves no case table",
+          "waives": "tools/affected.py"
+        }
+      ]
+    },
+    {
+      "id": "P216.4",
+      "title": "run-test-gate's comments name every writer of the plan's meta and the two readings its reuse key does not cover",
+      "status": "pending",
+      "description": "Comment-only. (1) run-test-gate.py ~3798-3801, the block above `RECORDER_META`: 'Every other meta key's writer is a verb an operator runs' is false - a red full run (`full-gate.py`) runs `audit-task.py couple` / `bug-add` as subprocesses on its own, and `couple` writes `meta.coupling` (audit-task.py ~15511), which moves the reuse key. Say the other meta keys are written by verbs, some started by an operator and `couple` by a red full run, and each of those writes moves the key (a run measured that could have been repeated - the safe direction). (2) The 'reads LESS than a shell' list (~3860): add a left-out directory reached through a symlink of another name (the shards directory under a link) - `recorded_paths` excludes it under its target's name, so a step naming the link's name is not graded. (3) `meta_part` docstring (~4108): a plan whose meta holds a machine path has it scrubbed by the first recorded write, which moves the key once. Verify each statement against the code before writing it (read `_evidence_io.recorded_paths` for (2), the machine-path redaction in the evidence writer for (3)); if one does not hold, say so in the return rather than writing it. No register ids. Prove gate-only: python3 tools/sweep-selftests.py tests/test_run_test_gate.py (comment changes only; the AST and prose-number lints must stay green). Closes: BUG-35-icj.",
+      "files": [
+        "plugins/audit/scripts/governance/run-test-gate.py",
+        "tests/test_run_test_gate.py"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py"
+        ],
+        "gateBasis": "files"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-15T11:09:45Z",
+          "text": "quotes a refusal sentence the task does not touch (comments only)",
+          "waives": "tools/check-example-ledgers.py"
+        },
+        {
+          "at": "2026-12-15T11:09:45Z",
+          "text": "the section headed by this file names its role and verbs; the task renames, adds or removes none of them",
+          "waives": "PLUGIN-BUILD-GUIDE.md"
+        },
+        {
+          "at": "2026-12-15T11:09:45Z",
+          "reader": "tests/test_run_test_gate.py",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "text": "declared to answer a reading: tests/test_run_test_gate.py reads plugins/audit/scripts/governance/run-test-gate.py - its own suite"
+        },
+        {
+          "at": "2026-12-15T11:11:16Z",
+          "text": "its own suite reads behaviour; the task edits comments only, so no case can change",
+          "waives": "tests/test_run_test_gate.py"
+        }
+      ]
+    },
+    {
+      "id": "P216.5",
+      "title": "A task's timing record never holds the same stage twice, however many writes carry it",
+      "status": "pending",
+      "description": "The drive queues a read-back stage once per call (`queue_stage`, drive-phase.py ~1475, keyed by source) and carries it on the next write through `audit-task.py ... --stage`, which appends via `_task_timing.append_stage` (_task_timing.py:124) with no check against what the record already holds - so a gate's wait stage read back again by a later call (the case reported: across a close and a reopen) is written twice and the summary double-counts it. `append_run_stages` (~204) already dedups by (kind, runId). Correct: `append_stage` returns the timing unchanged when the record already holds a stage with the same (kind, startedAt, runId, round) - an identical stage, never a legitimately separate one - and its docstring says so. Callers: audit-task.py `_append_stages` (~9840) - unchanged. Prove red-first: the new case fails on the current append_stage (it appends a duplicate). Task 2 renames the drive's comment to point at this function; tell the orchestrator the function name in the return. Closes: BUG-35-icj.",
+      "files": [
+        "plugins/audit/scripts/manifest/_task_timing.py",
+        "tests/test__task_timing.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test__task_timing.py: append_stage with a stage whose kind, startedAt, runId and round the record already holds returns the record unchanged, and a stage differing in any one of them is appended"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__task_timing.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-15T11:09:58Z",
+          "text": "the section headed by this file names its role and verbs; the task renames, adds or removes none of them",
+          "waives": "PLUGIN-BUILD-GUIDE.md"
+        }
+      ]
+    },
+    {
+      "id": "P216.6",
+      "title": "The unreleased changelog says what the reuse reading and the drive really do, and three landed changes have their fragments",
+      "status": "pending",
+      "description": "Docs only; every edit is inside `## [Unreleased]` (CHANGELOG.md line 7; the newest released section is `## [3.9.0]`, which is NOT touched). (1) CHANGELOG.md ~670: 'a directory counts only with a path separator beside its name, so `-k journal` is not the journal directory' holds only for a left-out directory that exists on disk (`reuse_identity` passes `directories=[p for p in excluded if os.path.isdir(...)]`); say 'a left-out directory that exists on disk', as PLUGIN-BUILD-GUIDE.md ~5783 does. (2) CHANGELOG.md ~677: 'is listed once, beside `UNREADABLE` in run-test-gate.py and in PLUGIN-BUILD-GUIDE.md's section' says once and names two places; say it is listed beside `UNREADABLE` and the guide's run-test-gate.py section carries the same list. (3) changelog.d/P206.4-j1a.fixed.md: 'reloaded a context the size of the cap and spent about one more `executor.writerBudgetUsd` nobody asked for' is an unmeasured quantity; say it reloaded that session's context and spent budget nobody asked for (the guide at PLUGIN-BUILD-GUIDE.md ~8325 already says exactly that). (4) New changelog.d/P216.6.fixed.md (rename to this task's real id if minting numbered it differently): a fix task read by its own reviewer is no longer listed as unreviewed at triage, counted toward the review round cap, or put to a re-review in the sign-off summary - verify each half against commit 92beca377 (P200.11-vww) before writing it, and write only what that commit does. (5) New changelog.d/P216.6.added.md: `/audit:usage --place-sessions` places sessions run by plugin 3.6-3.9 on their tasks once and says what it placed (commit de6dcdb0a, P211.4; read plugins/audit/commands/usage.md for the user-facing wording). Run python3 tools/release.py changelog-check and the prose-number lint (`python3 tools/lints/_deps.py` doc prose numbers) - no version numbers written as counts. No register ids. Closes: BUG-35-icj, BUG-59-m4f, BUG-139-nnq.",
+      "files": [
+        "CHANGELOG.md",
+        "changelog.d/P206.4-j1a.fixed.md",
+        "changelog.d/P216.6.fixed.md",
+        "changelog.d/P216.6.added.md"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/release.py changelog-check",
+          "python3 tools/release.py --selftest"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-15T11:10:01Z",
+          "text": "reads the Unreleased heading, which the task keeps; it edits entries under it",
+          "waives": "tools/release.py"
+        }
+      ]
+    },
+    {
+      "id": "P216.7",
+      "title": "audit:status prints a phase's recorded CI conclusion on its head line, or nothing when no CI record exists",
+      "status": "pending",
+      "description": "A phase's `ci` record (written by full-gate.py / the drive's `ci_before_signoff`; shape in plugins/audit/schema/audit-plan.schema.json: runId, sha, at, conclusion, red, history) is read by the drive's landing (`ci_red_stop`) and the release guard (.claude/hooks/guard-release.py) but by no read surface: `audit-status.py`'s phase head line (~1420-1450, beside the `tests` and `full` words) never shows it, so a run that ended red after sign-off is visible only in the JSON. Add a `ci <conclusion> (run <runId>)` word to the head line, clipped like its neighbours, computed in `_status_facts` if that is where the other phase facts live; a phase with no `ci` key prints nothing (a basis with no claim is noise); a record that is not a dict or lacks a conclusion prints 'ci unreadable - <why>'. Add the same field to `--json` output if the head-line facts are mirrored there. Dependants: rendered example status output and screenshots, if any capture `audit:status` text - run python3 tools/check-rendered-artifacts.py --before-commit and say in the return whether any artifact changed; tests/test_audit_status.py pins on the head line. Report, panel and doctor are out of scope (name them in the return as not reading it). Prove red-first: the new case fails before the change. Closes: BUG-35-icj.",
+      "files": [
+        "plugins/audit/scripts/status/audit-status.py",
+        "plugins/audit/scripts/status/_status_facts.py",
+        "tests/test_audit_status.py",
+        "tests/test__status_facts.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_audit_status.py: a phase whose ci record holds conclusion failure with a runId prints 'ci failure (run <id>)' on its head line; a phase with no ci record prints no ci word; an unreadable ci record prints its basis"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_status.py tests/test__status_facts.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-15T11:10:06Z",
+          "text": "the section headed by this file names its role and verbs; the task renames, adds or removes none of them",
+          "waives": "PLUGIN-BUILD-GUIDE.md"
+        },
+        {
+          "at": "2026-12-15T11:10:06Z",
+          "reader": "tests/test__status_facts.py",
+          "reads": "plugins/audit/scripts/status/_status_facts.py",
+          "text": "declared to answer a reading: tests/test__status_facts.py reads plugins/audit/scripts/status/_status_facts.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P216.8",
+      "title": "CLAUDE.md's Tests section states what CI jobs run and stops enumerating gate-parity's rules",
+      "status": "pending",
+      "description": "OWNER APPROVAL NEEDED before this lands: CLAUDE.md is the project's instruction file and is not changed on an agent's report alone. CLAUDE.md ~338-349: 'Now every CI job is setup plus one `tools/verify.sh --only <slices>` call' is inexact - the browser jobs carry an install step that a seed run may fail (`continue-on-error`) and a warning step (.github/workflows/ci.yml ~422-458). And the enumeration of what gate-parity.py checks omits its rule that a step or job running a slice may not carry a `continue-on-error` that is not false (tools/gate-parity.py docstring ~24). The paragraph already says gate-parity's docstring is the current statement; the repair is to replace the first sentence with 'every CI job runs its slices through one `tools/verify.sh --only <slices>` call' and DELETE the enumeration, keeping the pointer to the docstring and to `--list` (two copies of a list is one copy and one lie). Show the owner the diff first. Run the doc prose-number lint. Closes: BUG-35-icj.",
+      "files": [
+        "CLAUDE.md"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__output_lints.py tests/test__deps.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-15T11:10:10Z",
+          "text": "quotes the no annotations rule, which the task keeps verbatim",
+          "waives": "tests/test__output_lints.py"
+        },
+        {
+          "at": "2026-12-15T11:10:10Z",
+          "text": "links CLAUDE.md as a whole; the Tests section it does not quote",
+          "waives": "docs/research/pipeline-cost-levers.md"
+        }
+      ]
+    },
+    {
+      "id": "P216.9",
+      "title": "Three comments name the imports, followers and checks that exist, and the confirm-write and CI comments describe what they police",
+      "status": "pending",
+      "description": "Comment-only, five files. (1) tools/lints/_deps.py ~300-305, the LAYERS comment for `_filed_returns`: 'it reaches nothing but `_output`' is false - _filed_returns.py imports `_machine_paths` and `_decide` too (lines ~118-123). Name them or drop the claim. (2) plugins/audit/scripts/governance/_evidence_io.py ~1310: the follower-protocol comment's first example, 'the module map a new import moves', describes nothing - the module map is printed, not committed (PLUGIN-BUILD-GUIDE.md §1a), and no FOLLOWER_OWNERS script claims it (~1902). Keep only the live example (a committed page a fresh render no longer matches). (3) tools/ui-checks/confirm-write.mjs ~10-13: the header says the unit test fails a confirm click 'followed by a fixed wait before the next read'; it also fails a click whose next awaited statement is a read. Say: a confirm click whose next awaited statement is a fixed wait or a read, and not a wait on the answer. (4) tools/ui-tests/confirm-write.test.mjs ~14-26: rewrap the header paragraph to the file's usual width (one line runs past 110 columns). (5) .github/workflows/ci.yml ~45-48: the concurrency comment states that a seed run holds the group longer, while the same file (~412) says a seed on main from a real verified push has not yet been seen in a run; add '(not yet seen on main; see the comment above browser-panel)'. Gate: python3 tools/sweep-selftests.py tests/test__deps.py tests/test__evidence_io.py, npx vitest run tools/ui-tests/confirm-write.test.mjs, python3 tools/gate-parity.py. No register ids. Closes: BUG-35-icj, BUG-155-8u5.",
+      "files": [
+        "tools/lints/_deps.py",
+        "plugins/audit/scripts/governance/_evidence_io.py",
+        "tools/ui-checks/confirm-write.mjs",
+        "tools/ui-tests/confirm-write.test.mjs",
+        ".github/workflows/ci.yml",
+        "tests/test__deps.py",
+        "tests/test__evidence_io.py"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__deps.py tests/test__evidence_io.py",
+          "npx vitest run tools/ui-tests/confirm-write.test.mjs"
+        ],
+        "gateBasis": "files"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-15T11:10:16Z",
+          "text": "_cases parses the suites' case tables to map files to suites; the task adds no file and moves no case table",
+          "waives": "tools/affected.py"
+        },
+        {
+          "at": "2026-12-15T11:10:16Z",
+          "text": "the section headed by this file names its role and verbs; the task renames, adds or removes none of them",
+          "waives": "PLUGIN-BUILD-GUIDE.md"
+        },
+        {
+          "at": "2026-12-15T11:10:16Z",
+          "text": "quotes the shard list of ci.yml, which the task does not change",
+          "waives": "tools/prove-gates.py"
+        },
+        {
+          "at": "2026-12-15T11:10:16Z",
+          "reader": "tests/test__deps.py",
+          "reads": "tools/lints/_deps.py",
+          "text": "declared to answer a reading: tests/test__deps.py reads tools/lints/_deps.py - its own suite"
+        },
+        {
+          "at": "2026-12-15T11:10:16Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/_evidence_io.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/_evidence_io.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P216.10",
+      "title": "kt4d decides on every platform that a refusal names the shard through the helper, with no conjunct that is true by default",
+      "status": "pending",
+      "description": "tests/test__manifest_io.py ~2087-2102: kt4d's `not mixed` conjunct (`mixed = os.sep != \"/\" and ...`) is vacuously true on any posix run, so the mixed-separator property is decided only by the Windows leg. Replace it: wrap `M.shard_file` with a recorder for the load and the save that refuse, assert the refusal sentence holds a path the helper returned (so a site that joins `root + '/' + ref` itself is red on posix), and drop the vacuous conjunct. Restore the original attribute in finally. Mutation: in plugins/audit/scripts/manifest/_manifest_io.py make the refusal site build the path with a posix join instead of `shard_file` - the new assertion must go red on macOS/linux (purge __pycache__ between mutate and restore). Closes: BUG-35-icj.",
+      "files": [
+        "tests/test__manifest_io.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test__manifest_io.py: kt4d records the shard_file calls made while the refusal sentence is built and asserts the named path came from that helper, on posix as on Windows"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__manifest_io.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P216.11",
+      "title": "The narrow-width block in forced-colors.css carries one plain comment sentence about the header rules, with no aside about the file's name",
+      "status": "pending",
+      "description": "plugins/audit/scripts/ui/report-css/forced-colors.css ~56-61 (inside `@media (max-width:52rem)`): the sentence '(this is not a forced-colours query, whatever the file is called)' sits mid-clause and reads as a patch on a task text. Reword to plain sentences: this block is a narrow-width query, not a forced-colours one; it matches only up to 52rem, where `thead th{position:static}` holds, while the rules that pin a fitting header (tables.css) match only past 52rem, so the case needs no rule of its own. Comment-only - read the refactoring-the-assembled-ui skill first; run python3 tools/count-ui-pins.py before and after (CSS comments may be stripped or pinned) and python3 tools/sweep-selftests.py tests/test_render_report.py; regenerate committed artifacts only if check-rendered-artifacts says a page changed. Closes: BUG-139-nnq.",
+      "files": [
+        "plugins/audit/scripts/ui/report-css/forced-colors.css"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__ui_theme.py tests/test__ui_theme_lints.py tests/test_render_report.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "before-you-claim",
+        "writing-css"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P216.12",
+      "title": "A task row that left an entry to the phase gate binds through commit-task-work while the phase gate holds it and is refused, naming the entry, once it does not",
+      "status": "pending",
+      "description": "The phase gate is fed into the binding at two wiring sites no test reaches: plugins/audit/scripts/governance/commit-task-work.py ~906-910 (passes the phase `testGate` to the binding) and `task_binding`'s `phase_gate=` argument in _verdict_binding.py (~813, into `gate_mismatch` ~303 and `phase_gate_lost` ~288). tests/test__verdict_binding.py calls `gate_mismatch` directly, so dropping either argument leaves every case green while a real commit of such a row would be refused with the 'was not read' sentence. Add an end-to-end case using the suite's `_set_task(fx, gate=..., phase_gate=...)` fixture (~330) and the derived phase-gate setup ctw86 uses (~2120): record a green task run that leaves an entry to the phase gate, commit (must succeed); then drop that entry from the phase testGate and commit again (must refuse, naming the entry). Mutation: delete the `phase_gate=` argument at the commit-task-work.py call site - the first half goes red; make `phase_gate_lost` return [] - the second half goes red. Restore and purge __pycache__ each time. Closes: BUG-155-8u5.",
+      "files": [
+        "tests/test_commit_task_work.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_commit_task_work.py: a green task row whose leftToPhaseGate names an entry the phase testGate holds commits; the same row after the phase testGate drops that entry is refused naming it"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_commit_task_work.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P216.13",
+      "title": "The sticky-header reader in test_render_report says exactly which rules it reads and reports an at-rule block it cannot read",
+      "status": "pending",
+      "description": "tests/test_render_report.py:96-116 `_sticky_fit_headers_outside`: `_top_level_rules` skips every at-rule block whole and `_media_rules` cannot read a nested block, so a sticky `data-fits` header written under @supports, @layer, @container or a nested @media is never reported, while the docstring says 'anywhere but inside the wide query'. Correct: the helper returns an entry for any at-rule block other than a top-level @media it reads (so an unread block is a finding, not a silent pass), and the docstring says what it reads: top-level rules and rules directly under a top-level @media. Check the real report CSS stays clean (if it legitimately holds such a block, e.g. @layer, read one level into it instead and say so). Prove: a fixture string with `@supports (x:y){ table[data-fits] th{position:sticky} }` - red on the old helper, reported on the new one. Closes: BUG-155-8u5.",
+      "files": [
+        "tests/test_render_report.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_render_report.py: a stylesheet carrying a sticky data-fits header under @supports (or @layer, @container, nested @media) is reported by _sticky_fit_headers_outside rather than passed"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_render_report.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P216.14",
+      "title": "The generated-artifact row's foreign-address check has a case that fails when the check is removed",
+      "status": "pending",
+      "description": "tools/check-rendered-artifacts.py ~502-504: the GENERATED_ARTIFACTS branch calls `foreign_address_detail(committed, project)`, but no case reaches that branch with a foreign address - ra34-ra36 drive `foreign_pages()` only and ra5b runs `drifted(generated=(g0, g0))`, which is clean - so deleting the two lines leaves every case green. Extract the generated row's pre-render checks (stamp, fixture build, address) into a small function taking the committed page text and the fixture project dir, call it from the branch, and add a selftest case handing it a page that carries an address the fixture does not hold (reuse the ra34 fixture helpers at ~1234). Mutation: delete the address call from the extracted function - the case goes red. Run python3 tools/check-rendered-artifacts.py --selftest and --before-commit. Closes: BUG-155-8u5.",
+      "files": [
+        "tools/check-rendered-artifacts.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tools/check-rendered-artifacts.py --selftest: a generated-row page carrying an address not in its fixture is reported by the generated-row check"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/check-rendered-artifacts.py --before-commit"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-15T11:10:20Z",
+          "text": "_cases parses the suites' case tables to map files to suites; the task adds no file and moves no case table",
+          "waives": "tools/affected.py"
+        }
+      ]
+    },
+    {
+      "id": "P216.15",
+      "title": "c5c proves c5b's own predicate goes red on a grown count, and m9 refuses a second merge however its argument is quoted",
+      "status": "pending",
+      "description": "(1) tests/test__refs.py ~705-724: c5c computes `_probe_grown` and asserts arithmetic that follows from c5b's own equality, so weakening c5b (to `>=`) leaves c5c green. Extract `_agrees(spelled, fixtures)` = `spelled > 0 and spelled == fixtures` (plus the stale/missing conjuncts if they belong to it), use it in c5b, and in c5c assert `_agrees(real) is True and _agrees(grown) is False`. Mutation: change `_agrees` to `>=` - c5c goes red. (2) tests/test__merge_bytes.py ~104-110: m9 counts only the double-quoted literal `\"merge-file\"`, so a copy using `'merge-file'` or `'merge' + '-file'` passes. Match both quote styles (`re.search(r\"['\\\"]merge-file['\\\"]\", src)`) and also fail on any function in drive-phase.py or integrate-task.py other than the shared `_merge_bytes.merge_bytes` call that passes a merge-file argument to subprocess / `_git_run` (an AST walk over call args is sturdier than text). Mutation: add a throwaway `'merge-file'` single-quoted call to a scratch copy of the source string fed to the check - red. Closes: BUG-155-8u5.",
+      "files": [
+        "tests/test__refs.py",
+        "tests/test__merge_bytes.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test__refs.py: c5c calls c5b's extracted predicate on the real counts (true) and on the grown count (false)",
+          "tests/test__merge_bytes.py: m9 refuses a merge-file argument in single quotes or assembled from pieces in either entry point"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__refs.py tests/test__merge_bytes.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P216.16",
+      "title": "The process-tree teardown case retries only a slow start or a slow kill, never a grandchild still writing, and keeps the shell-only-kill mutation as a case",
+      "status": "pending",
+      "description": "tests/test_run_test_gate.py:1597-1637 `_tree_teardown_run(attempts=2)` reruns on ANY unclean result, so a runner that leaves a grandchild writing one run in two goes green. Correct: retry only the slow-start/slow-kill symptoms (teardown reported `unconfirmed`, or fewer than two pids recorded); a survivor (`wrote_later != wrote`) or `wrote == 0` returns at once with no retry. Then add the mutation the earlier task only claimed: a case that swaps the runner's `_tear_down` (restore in finally) for a kill of the shell process alone and asserts `_tree_teardown_run` returns differing sizes (the grandchild writes every 0.05s, so the settled pair cannot agree while it lives). Kill every recorded pid in finally. Gate: the block holding these cases under the staged sweep, plus the whole suite once. Closes: BUG-155-8u5.",
+      "files": [
+        "tests/test_run_test_gate.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_run_test_gate.py: with _tear_down swapped for a kill of the shell alone, _tree_teardown_run returns a growing beat file on its first attempt and the case reads it red"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass"
+      ],
+      "risk": "low",
+      "blockedBy": [
+        "P216.4"
+      ],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P216.17",
+      "title": "v12e asserts the disagreement phrase is absent, so a random temp path cannot make it red, and the suite's other absence checks read phrases a path cannot hold",
+      "status": "pending",
+      "description": "tests/test_audit_version.py ~305-309: v12e asserts `\"says\" not in text_a`, but the rendered text prints the case's `_harness.fixture_root(\"audit-version\")` paths, whose random suffix can hold 'says' (CI run 49434195344, linux floor: 'audit-version_63sayss'). Assert the absence of the disagreement phrase itself - `\"known_marketplaces.json says\" not in text_a` - beside `\"settings win\" not in text_a`. Audit the suite's other absence checks over rendered text (~175, 204, 207, 213, 265, 320): each must be a multi-word phrase a mkdtemp name cannot hold; change any that is not. Prove both directions: (a) render the agree case under a fixture dir renamed to contain 'says' (or patch the root) - the new assertion stays green where the old one goes red; (b) mutate audit-version.py's render to print the 'known_marketplaces.json says' note unconditionally - v12e goes red. Closes: BUG-157.",
+      "files": [
+        "tests/test_audit_version.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_audit_version.py: v12e rendered over a fixture root whose name contains 'says' stays green, and a render that claims a disagreement on agreement is still red"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_version.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P216.18",
+      "title": "The reviewer's agent file tells a task session to end on its return JSON and keeps the submit call for the briefs that print one, with fewer words than before",
+      "status": "pending",
+      "description": "plugins/audit/agents/audit-reviewer.md:85 ('ONE `submit`') and :130-139 ('**Your last act is one call:** the block your brief ends on ... Printing the return object as your reply files nothing.') describe only a brief that ends on a submit block. A reviewer SESSION's task brief has no `## Your return` section - the drive files its last message (audit-lookup.py ~1980-1990, and line 14 of the agent file itself says only the orchestrator-path brief ends on the block). Reword: under 'What you may run', ONE `submit` only when your brief prints one; the last-act paragraph: a task session ends its last message with the return object as JSON and the drive files it; a brief that prints a submit block (`mode: phase`, or one handed by path) is filed by that one call, and for THAT brief printing the object files nothing. KEEP the literal anchor `**Your last act is one call:**` (tests/test_audit_task.py ~16166 splits on it) and the sentence 'Printing the return object as your reply files nothing.' (tools/prove-gates.py ~1208 names it) - scope them, do not delete them. CEILING: `python3 tools/measure-context.py --gate` prints reviewer at a figure a handful under its ceiling; the edit must be net-negative - trim a sentence elsewhere in the same edit and paste the before/after figure in the return. Gate: measure-context --gate, python3 tools/sweep-selftests.py tests/test_audit_task.py tests/test__refs.py tests/test__filed_returns.py. Closes: BUG-59-m4f, BUG-132-z1w.",
+      "files": [
+        "plugins/audit/agents/audit-reviewer.md"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/measure-context.py --gate",
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py tests/test__refs.py tests/test__filed_returns.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-15T11:10:22Z",
+          "text": "quotes the reviewer's return shape, which the task keeps verbatim",
+          "waives": "tools/prove-gates.py"
+        }
+      ]
+    }
+  ],
+  "drive": {
+    "wave": {
+      "id": "P216-w1",
+      "base": "4f322ada2cde15c7bf5a4d259a433e960aa1bad7",
+      "tasks": [
+        "P216.1",
+        "P216.4",
+        "P216.5"
+      ],
+      "width": 3,
+      "widthBasis": "executor.waveWidth 3",
+      "held": []
+    },
+    "waves": 1
+  },
+  "reviewPerTask": "signals",
+  "claim": {
+    "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+    "branch": "audit/p216-every-open-bug-closed-before-4",
+    "at": "2026-12-15T11:11:59Z"
+  },
+  "startedAt": "2026-12-15T11:11:59Z"
+}
