@@ -265,6 +265,10 @@
           "at": "2026-12-15T11:11:16Z",
           "text": "its own suite reads behaviour; the task edits comments only, so no case can change",
           "waives": "tests/test_run_test_gate.py"
+        },
+        {
+          "at": "2026-12-15T11:13:04Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-15T11:12:25Z over scope 5e2f550aff18"
         }
       ],
       "timing": {
@@ -282,7 +286,7 @@
     {
       "id": "P216.5",
       "title": "A task's timing record never holds the same stage twice, however many writes carry it",
-      "status": "pending",
+      "status": "in_progress",
       "description": "The drive queues a read-back stage once per call (`queue_stage`, drive-phase.py ~1475, keyed by source) and carries it on the next write through `audit-task.py ... --stage`, which appends via `_task_timing.append_stage` (_task_timing.py:124) with no check against what the record already holds - so a gate's wait stage read back again by a later call (the case reported: across a close and a reopen) is written twice and the summary double-counts it. `append_run_stages` (~204) already dedups by (kind, runId). Correct: `append_stage` returns the timing unchanged when the record already holds a stage with the same (kind, startedAt, runId, round) - an identical stage, never a legitimately separate one - and its docstring says so. Callers: audit-task.py `_append_stages` (~9840) - unchanged. Prove red-first: the new case fails on the current append_stage (it appends a duplicate). Task 2 renames the drive's comment to point at this function; tell the orchestrator the function name in the return. Closes: BUG-35-icj.",
       "files": [
         "plugins/audit/scripts/manifest/_task_timing.py",
@@ -307,14 +311,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-15T11:13:07Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -323,7 +327,18 @@
           "text": "the section headed by this file names its role and verbs; the task renames, adds or removes none of them",
           "waives": "PLUGIN-BUILD-GUIDE.md"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-15T11:13:07Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-15T11:13:07Z",
+        "dirtyPaths": 2,
+        "record": "3f25dc38583b604612294f668645c78c"
+      }
     },
     {
       "id": "P216.6",
@@ -914,7 +929,8 @@
       "width": 3,
       "widthBasis": "executor.waveWidth 3",
       "held": [
-        "P216.1"
+        "P216.1",
+        "P216.4"
       ],
       "records": [
         "docs/audit/audit-plan.json",
