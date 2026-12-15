@@ -1905,6 +1905,10 @@
           "at": "2026-12-15T11:10:10Z",
           "text": "links CLAUDE.md as a whole; the Tests section it does not quote",
           "waives": "docs/research/pipeline-cost-levers.md"
+        },
+        {
+          "at": "2026-12-15T13:13:19Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-15T13:13:06Z over scope f3c11ceccc39"
         }
       ],
       "timing": {
@@ -1922,7 +1926,7 @@
     {
       "id": "P216.9",
       "title": "Three comments name the imports, followers and checks that exist, and the confirm-write and CI comments describe what they police",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Comment-only, five files. (1) tools/lints/_deps.py ~300-305, the LAYERS comment for `_filed_returns`: 'it reaches nothing but `_output`' is false - _filed_returns.py imports `_machine_paths` and `_decide` too (lines ~118-123). Name them or drop the claim. (2) plugins/audit/scripts/governance/_evidence_io.py ~1310: the follower-protocol comment's first example, 'the module map a new import moves', describes nothing - the module map is printed, not committed (PLUGIN-BUILD-GUIDE.md §1a), and no FOLLOWER_OWNERS script claims it (~1902). Keep only the live example (a committed page a fresh render no longer matches). (3) tools/ui-checks/confirm-write.mjs ~10-13: the header says the unit test fails a confirm click 'followed by a fixed wait before the next read'; it also fails a click whose next awaited statement is a read. Say: a confirm click whose next awaited statement is a fixed wait or a read, and not a wait on the answer. (4) tools/ui-tests/confirm-write.test.mjs ~14-26: rewrap the header paragraph to the file's usual width (one line runs past 110 columns). (5) .github/workflows/ci.yml ~45-48: the concurrency comment states that a seed run holds the group longer, while the same file (~412) says a seed on main from a real verified push has not yet been seen in a run; add '(not yet seen on main; see the comment above browser-panel)'. Gate: python3 tools/sweep-selftests.py tests/test__deps.py tests/test__evidence_io.py, npx vitest run tools/ui-tests/confirm-write.test.mjs, python3 tools/gate-parity.py. No register ids. Closes: BUG-35-icj, BUG-155-8u5.",
       "files": [
         "tools/lints/_deps.py",
@@ -1951,14 +1955,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-15T13:13:23Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -1989,7 +1993,18 @@
           "reads": "plugins/audit/scripts/governance/_evidence_io.py",
           "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/_evidence_io.py - its own suite"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-15T13:13:23Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-15T13:13:23Z",
+        "dirtyPaths": 2,
+        "record": "6d840f339f58d531c93d2a53eba4e93e"
+      }
     },
     {
       "id": "P216.10",
@@ -2387,7 +2402,8 @@
       "held": [
         "P216.2",
         "P216.6",
-        "P216.7"
+        "P216.7",
+        "P216.8"
       ],
       "records": [
         "docs/audit/audit-plan.json",
