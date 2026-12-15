@@ -335,18 +335,13 @@ adds it. Print the runner's constants rather than trusting this paragraph.
 **`tools/verify.sh` is the one description of the gate set, and `gate-parity.py` holds the
 workflow to it.** The gate set used to be described by hand in the runner,
 `.github/workflows/ci.yml`, `CONTRIBUTING.md` and this list, and the copies drifted in both
-directions at once (the sweep, `vitest`, `vermin`'s directory list). Now every CI job is setup
-plus one `tools/verify.sh --only <slices>` call and the documents point at `--list`, so there
-are no copies left to compare. What `gate-parity.py` checks is what the workflow says *about*
-the slices: every slice a job names is one `verify.sh --list` prints, every per-run slice has
-a job outside the release tier, and a sharded slice's matrix runs every part on every runner.
-It also holds rules that are not parity questions: every check `--affected` names is one the
-runner can dispatch, `SECURITY.md`'s fail-mode table is the one `hooks.json` registers, every
-CI job carries a time bound backed by a measured `longest` line, and every reason-carrying
-exemption table names who audits it. It no longer compares documents against the runner.
-Its docstring is the current statement of those rules; `python3 tools/gate-parity.py --list`
-prints only the slices and the jobs running them, so run it for that half and read the
-docstring for the rest, rather than trusting this paragraph.
+directions at once (the sweep, `vitest`, `vermin`'s directory list). Now every CI job runs its
+slices through one `tools/verify.sh --only <slices>` call and the documents point at `--list`,
+so there are no copies left to compare. What `gate-parity.py` holds is what the workflow says
+*about* those slices, and a few rules that are not parity questions; its docstring is the
+current statement of both, and `python3 tools/gate-parity.py --list` prints only the slices and
+the jobs running them, so run it for that half and read the docstring for the rest, rather
+than trusting this paragraph.
 
 **Every suite lives in `tests/`, and a shipped module answers no `--selftest` at all**
 (`73042a1` moved the cases, `c403486b` deleted the stubs that pointed at them — count the
