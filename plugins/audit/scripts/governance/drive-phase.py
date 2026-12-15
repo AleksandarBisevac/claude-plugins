@@ -1447,8 +1447,9 @@ def start_key(task):
 # AND NO COMMIT OF ITS OWN: a metric that adds work to the thing it measures
 # measures itself. THE QUEUE IS THE CALL'S, under `TIMING_KEY` of its `ctx`: a
 # stage is read again from its record by the step that next reads that record,
-# and a stage the task's timing already holds is not carried twice
-# (`recorded_stage`), so nothing outside the plan and the records says which
+# and a stage the task's timing already holds is not written twice - the
+# writer drops it (`_task_timing.append_stage`, matching kind, startedAt,
+# runId and round) - so nothing outside the plan and the records says which
 # stages reached the shard. A source that cannot be read queues nothing, and
 # the summary then carries that time as unattributed rather than as a zero -
 # and the step says so on its did-line (`stage_unread`), once per call, stage
@@ -9917,12 +9918,18 @@ def stop_gate_for_review(ctx, task, reviewer):
     return True
 
 
-# The launch mark's keys `auto` writes about the gate's own run, so a launch
-# no row answers for can be told ended from running (`gate_run_ended`): the
-# child's pid once started, and that the run's group was reaped or torn down
-# when `auto_run` returned.
+# The keys `auto` notes about the gate's own run, so a launch no row answers
+# for can be told ended from running (`gate_run_ended`): the child's pid once
+# started, and that the run's group was reaped or torn down when `auto_run`
+# returned. ONE WRITER PER FILE: they live in the launch's run sidecar
+# (`launch_run_path`), which `note_gate_run` alone writes, never in the mark
+# itself - every other writer of the mark (`review_after_proof` among them)
+# writes a copy it read minutes earlier, and a key two writers share in one
+# file is lost to whichever writes second. `read_launch` lays the sidecar over
+# the mark, so a reader sees one dict; `write_launch` drops these keys.
 GATE_RUN_PID = "runPid"
 GATE_RUN_ENDED = "runEnded"
+GATE_RUN_KEYS = (GATE_RUN_PID, GATE_RUN_ENDED)
 
 
 def gate_run_ended(launched):
@@ -9940,7 +9947,10 @@ def note_gate_run(ctx, said, command, **fields):
     """Add `fields` to the launch mark of the gate `command` carries the token
     of, when `command` is a gate run of the step `said` (a task's) and the mark
     still names that token. Nothing otherwise: a launch that moved on is not
-    this run's to write."""
+    this run's to write. The fields go to the launch's run sidecar
+    (`launch_run_path`), whose one writer this is, merged over what the
+    sidecar already holds for that token - never into the mark, which other
+    writers rewrite whole from a copy read earlier."""
     words = shlex.split(command)
     if not any(w.endswith("run-test-gate.py") for w in words) \
             or LAUNCH_FLAG not in words[:-1]:
@@ -9949,7 +9959,9 @@ def note_gate_run(ctx, said, command, **fields):
     task = _mio.tasks_by_id(load_phase(ctx)[0]).get(said["subject"])
     launched = read_launch(ctx, task) if task is not None else None
     if isinstance(launched, dict) and launched.get("launch") == token:
-        write_launch(ctx, task, dict(launched, **fields))
+        noted = dict(_read_launch_run(ctx, task, token), **fields)
+        noted["launch"] = token
+        write_json_atomic(launch_run_path(ctx, task), noted)
 
 
 def review_beside(ctx, task_id, token):
@@ -10011,6 +10023,10 @@ def review_after_proof(ctx, manifest, phase, task, token):
     `beside_gate`), the gate's launch marked with that reviewer
     (`REVIEW_BESIDE_FIELD`, so the next step may spend a run the review
     stopped), and the session run and judged (`judge_review_session`).
+    The mark it writes back is the copy it read before filing and handing
+    out, which is safe only because the run facts `auto` notes meanwhile
+    (`note_gate_run`) live in a sidecar of their own and `write_launch` drops
+    them: this copy cannot carry a stale one over a fresh one.
 
     Anything that does not go through - the launch gone or replaced, a
     filing or a hand-out that stops - is `(None, why)`: nothing is decided
@@ -12522,7 +12538,9 @@ def _answer_turn(facts):
     review-answer decision after the close - only once the start's one
     send-back was made (`sentBack`), or for a `cannot-tell` no writer round can
     answer (`unsuppliable`). An answer neither covers reached the close past
-    the send-back `advance` owes it: `unsent`, which the close stops on."""
+    the send-back `advance` owes it: `unsent`, asked as the review-answer
+    decision after the close too - `close_task` notes the ask
+    (`REVIEW_ASKED`) and closes, it does not stop on it."""
     items = _fact(facts, "items")
     if not items:
         return "go-on", None
@@ -13119,10 +13137,35 @@ def launch_path(ctx, task=None):
     return os.path.join(sessions_dir(ctx), "drive", name)
 
 
+def launch_run_path(ctx, task=None):
+    """The run sidecar beside `launch_path`'s mark: the facts `auto` notes
+    about the gate's run (`GATE_RUN_KEYS`), written by `note_gate_run` alone,
+    so no writer of the mark can overwrite them with a copy it read earlier.
+    Named apart from `LAUNCH_SUFFIX`, so a glob for marks never reads it."""
+    path = launch_path(ctx, task)
+    return path[:-len(LAUNCH_SUFFIX)] + ".gate-run.json"
+
+
+def _read_launch_run(ctx, task, token):
+    """The run facts the sidecar holds for the launch under `token`, as a dict
+    of `GATE_RUN_KEYS` only - empty when there is no sidecar, it does not
+    read, or it names another launch: facts about another run are not this
+    one's, and a missing fact reads as unknown (`gate_run_ended`)."""
+    try:
+        with open(launch_run_path(ctx, task), "r", encoding="utf-8") as fh:
+            body = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(body, dict) or body.get("launch") != token:
+        return {}
+    return {k: body[k] for k in GATE_RUN_KEYS if k in body}
+
+
 def read_launch(ctx, task=None):
     """The launch `launch_path` names as a dict, or None when none was handed
     out - or its file does not read as one, which is said as a warning: the
-    gate is then launched again under a token of its own."""
+    gate is then launched again under a token of its own. The run facts its
+    sidecar holds for the same token are laid over it (`_read_launch_run`)."""
     path = launch_path(ctx, task)
     try:
         with open(path, "r", encoding="utf-8") as fh:
@@ -13133,22 +13176,29 @@ def read_launch(ctx, task=None):
         warn(ctx, "the gate launch %s does not read (%s); launched again"
                   % (path, exc))
         return None
-    return body if isinstance(body, dict) else None
+    if not isinstance(body, dict):
+        return None
+    return dict(body, **_read_launch_run(ctx, task, body.get("launch")))
 
 
 def write_launch(ctx, task, body):
-    """Write the launch `body` whole as `launch_path`'s hand-out - before its
-    dispatch is printed, so it stands while the run does."""
-    write_json_atomic(launch_path(ctx, task), body)
+    """Write the launch `body` as `launch_path`'s hand-out - before its
+    dispatch is printed, so it stands while the run does - without the run
+    facts (`GATE_RUN_KEYS`): those are the sidecar's, and a body read earlier
+    and written back must not carry them."""
+    write_json_atomic(launch_path(ctx, task),
+                      {k: v for k, v in body.items() if k not in GATE_RUN_KEYS})
 
 
 def spend_launch(ctx, task=None):
     """Remove the hand-out once its run's verdict is read back, or an answer
-    asks for the gate once more. A file already gone is nothing to spend."""
-    try:
-        os.remove(launch_path(ctx, task))
-    except FileNotFoundError:
-        pass
+    asks for the gate once more, with its run sidecar (`launch_run_path`).
+    A file already gone is nothing to spend."""
+    for path in (launch_path(ctx, task), launch_run_path(ctx, task)):
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
 GATE_REPEATABLE = _evio.MEASURED_STATUSES
 GATE_PASSED = _evio.RUN_PASSED
 GATE_EMPTY = "empty-gate"
@@ -16773,7 +16823,13 @@ def integration_explains(ctx, task, own, scope):
     THE LIMIT THAT REMAINS: an integration the verb found already in place when
     the drive ran it records no HEAD (the HEAD it reports is the rerun's, not
     the one the first merge stood on), so a claim of such a member is never
-    re-filed over the phase tree and the commit's own check answers it.
+    re-filed over the phase tree and the commit's own check answers it. And
+    `_foreign_commits` exempts a drive commit whole, by its header and its
+    trailer, and never compares the bytes that commit put in a claimed file
+    with what the drive wrote there: a drive task commit of a sibling that
+    declares the same file also sweeps in an uncommitted hand edit to it, and
+    that edit then reads as the drive's own - merged against HEAD now as the
+    integration's bytes, so the claim may be re-filed over it.
 
     ASKED OF THE HEAD THE INTEGRATION MERGED ON. The merge is taken again
     against HEAD now, which answers for the integration only while HEAD is the

@@ -23462,6 +23462,7 @@ def _review_applied_units(check):
     _ra_handout_mark(check)
     _ra_gate_run_ended(check)
     _ra_gate_run_marks(check)
+    _ra_launch_two_writers(check)
     _ra_auto_end_to_end(check)
     _ra_beside_lines(check)
     _ra_fix_labels(check)
@@ -23578,7 +23579,11 @@ def _ra_gate_run_ended(check):
                  ("P1.1", "reviewer"): dict(_RBS_SENDBACK)})
             M.new_gate_row = lambda ctx_, launched, key: (None, None)
             launched = M.read_launch(ctx, task_u) or {}
-            M.write_launch(ctx, task_u, dict(launched, **extra))
+            # Run facts reach the launch through their one writer; the mark's
+            # own writer drops them (`write_launch`).
+            if extra:
+                M.note_gate_run(ctx, {"subject": task_u["id"]}, " ".join(
+                    shlex.quote(w) for w in launched.get("argv") or []), **extra)
             reviewer = dict(_RBS_SENDBACK)
             stopped = _caught(M.stop_gate_for_review, ctx, task_u, reviewer)
             left = M.read_launch(ctx, task_u)
@@ -23632,6 +23637,65 @@ def _ra_gate_run_marks(check):
               and now.get("runEnded") is True
               and seen == [("python3 -c pass", int)] and results[0][1] == 0)
         M.spend_launch(ctx, task_u)
+    finally:
+        _harness.remove_tree(ctx["project"])
+
+
+def _ra_launch_two_writers(check):
+    """`ra3e`/`ra3f`: the launch mark has two writers - `review_after_proof`,
+    which writes back a copy it read before filing and handing out, and
+    `note_gate_run`, which notes the gate's run facts meanwhile - and neither
+    loses the other's key. `ra3e` notes a pid between the review's read and
+    its write (the order a slow filing makes); `ra3f` notes the run's end
+    after the review field is written. A mark both write whole loses the pid
+    in `ra3e`."""
+    ctx = dict(_scratch_step_ctx(), auto=True)
+    try:
+        task_u = _step_task()
+        phase = _step_phase([task_u], key="phase")
+        M = _rbs_driver("drive_phase_ra3e")
+        _step_rig(M, phase)
+        token = "tok-ra3e"
+        gate = " ".join(shlex.quote(w) for w in
+                        ["python3", "run-test-gate.py", M.LAUNCH_FLAG, token])
+        M.write_launch(ctx, task_u, {"launch": token, "argv": shlex.split(gate)})
+        said = {"subject": task_u["id"]}
+        noted = []
+
+        def file_meanwhile(ctx_, manifest, phase_, task_, reviewer, gate=True):
+            # The pid lands while the review's copy of the mark is in hand.
+            M.note_gate_run(ctx_, said, gate_cmd, **{M.GATE_RUN_PID: 4242})
+            noted.append((M.read_launch(ctx_, task_) or {}).get(M.GATE_RUN_PID))
+            return None
+
+        gate_cmd = gate
+        M.review_owed_by_proof = lambda ctx_, phase_, task_: True
+        M.file_writer_return = file_meanwhile
+        M.dispatch = lambda ctx_, phase_, task_, role, beside_gate=False: {
+            "kind": "dispatch"}
+        M.review_argv = lambda ctx_, task_, token_: ["review", token_]
+        M.judge_review_session = lambda ctx_, task_: (M.E_OK, "judged")
+        ctx.setdefault("did", [])
+        code, _text = M.review_after_proof(ctx, None, phase, task_u, token)
+        after = M.read_launch(ctx, task_u) or {}
+        check("ra3e a pid noted while the review holds its read of the launch "
+              "survives the review's write, beside the review field: %r"
+              % ((code, noted, after.get(M.GATE_RUN_PID),
+                  after.get(M.REVIEW_BESIDE_FIELD)),),
+              code == M.E_OK and noted == [4242]
+              and after.get(M.GATE_RUN_PID) == 4242
+              and after.get(M.REVIEW_BESIDE_FIELD) == ["review", token])
+        M.note_gate_run(ctx, said, gate, **{M.GATE_RUN_ENDED: True})
+        last = M.read_launch(ctx, task_u) or {}
+        M.spend_launch(ctx, task_u)
+        left = sorted(os.listdir(os.path.dirname(M.launch_path(ctx, task_u))))
+        check("ra3f ...and a run's end noted after the review field is written "
+              "keeps that field and the pid, and spending the launch removes "
+              "both of its files: %r" % ((last, left),),
+              last.get(M.REVIEW_BESIDE_FIELD) == ["review", token]
+              and last.get(M.GATE_RUN_PID) == 4242
+              and last.get(M.GATE_RUN_ENDED) is True
+              and not [n for n in left if n.startswith(task_u["id"])])
     finally:
         _harness.remove_tree(ctx["project"])
 
@@ -23707,8 +23771,11 @@ def _ra_auto_end_to_end(check):
     live = subprocess.Popen([sys.executable, "-c", _RA_SLEEPER])
     try:
         ctx, task = _ra_auto_launch(M, root, mpath, "TOKB", gate, review)
-        M.write_launch(ctx, task, dict(M.read_launch(ctx, task),
-                                       **{M.GATE_RUN_PID: live.pid}))
+        # The pid reaches the launch through its one writer, as `auto` notes
+        # it; the mark's own writer drops run facts (`write_launch`).
+        M.note_gate_run(ctx, {"subject": task["id"]},
+                        gate.replace("TOKA", "TOKB"),
+                        **{M.GATE_RUN_PID: live.pid})
         going = _caught(M.stop_gate_for_review, ctx, task, dict(_RBS_SENDBACK))
         kept = (M.read_launch(ctx, task) is not None, len(_ra_stopped_rows(root)))
     finally:
