@@ -4247,12 +4247,18 @@
         "startedAt": "2026-12-15T14:57:52Z",
         "dirtyPaths": 2,
         "record": "a4d687d9bd723f045062ef8306eab2d9"
-      }
+      },
+      "notes": [
+        {
+          "at": "2026-12-15T14:58:05Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-15T14:57:52Z over scope 85973537630c"
+        }
+      ]
     },
     {
       "id": "P216.12",
       "title": "A task row that left an entry to the phase gate binds through commit-task-work while the phase gate holds it and is refused, naming the entry, once it does not",
-      "status": "pending",
+      "status": "in_progress",
       "description": "The phase gate is fed into the binding at two wiring sites no test reaches: plugins/audit/scripts/governance/commit-task-work.py ~906-910 (passes the phase `testGate` to the binding) and `task_binding`'s `phase_gate=` argument in _verdict_binding.py (~813, into `gate_mismatch` ~303 and `phase_gate_lost` ~288). tests/test__verdict_binding.py calls `gate_mismatch` directly, so dropping either argument leaves every case green while a real commit of such a row would be refused with the 'was not read' sentence. Add an end-to-end case using the suite's `_set_task(fx, gate=..., phase_gate=...)` fixture (~330) and the derived phase-gate setup ctw86 uses (~2120): record a green task run that leaves an entry to the phase gate, commit (must succeed); then drop that entry from the phase testGate and commit again (must refuse, naming the entry). Mutation: delete the `phase_gate=` argument at the commit-task-work.py call site - the first half goes red; make `phase_gate_lost` return [] - the second half goes red. Restore and purge __pycache__ each time. Closes: BUG-155-8u5.",
       "files": [
         "tests/test_commit_task_work.py"
@@ -4276,16 +4282,27 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-15T14:58:08Z",
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-15T14:58:08Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-15T14:58:08Z",
+        "dirtyPaths": 2,
+        "record": "fcb295e4d9573babc3d8a8c82ebb4330"
+      }
     },
     {
       "id": "P216.13",
@@ -5170,7 +5187,8 @@
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
       "held": [
-        "P216.10"
+        "P216.10",
+        "P216.11"
       ],
       "records": [
         "docs/audit/audit-plan.json",
