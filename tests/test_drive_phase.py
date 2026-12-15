@@ -23469,6 +23469,7 @@ def _review_applied_units(check):
     _ra_machine_path(check)
     _ra_deferred_answers(check)
     _ra_member_block(check)
+    _ra_member_block_tree(check)
 
 
 def _ra_close_asks(check):
@@ -23882,8 +23883,7 @@ def _ra_machine_path(check):
                                      _step_plan(phase), task_u)
         finally:
             _harness.remove_tree(project)
-        text = json.dumps([stop, M.computed if hasattr(M, "computed") else None],
-                          default=str)
+        text = json.dumps([stop, M.computed], default=str)
         if path_in:
             check("ra6 a return with a machine path and a shape problem stops "
                   "on the machine path and no decision text holds it: %r"
@@ -23895,6 +23895,78 @@ def _ra_machine_path(check):
             check("ra6b ...the same shape problem with no path is the refused "
                   "decision, as before: %r" % (stop,),
                   reviewer is None and "reviewer-return-refused" in text)
+
+
+def _ra_member_tree_state(M, ctx, task, tree, word):
+    """`(met, stop, did, base)` of `gate_step` over the real member `tree` with
+    `word` given to the task's red gate decision: `met` says whether the
+    answer was met (`AnswerMet`), `base` is the tree's marker base after."""
+    ctx[M.ANSWER_GIVEN] = {"word": word, "spent": False, "asked": {
+        "decision": "gate-red", "task": task["id"], "start": M.start_key(task)}}
+    manifest = M._mio.load_manifest(ctx["manifest"])
+    phase = [p for p in manifest["phases"] if str(p.get("id")) == PHASE][0]
+    try:
+        stop = M.gate_step(ctx, manifest, phase, task, tree)
+        met = False
+    except M.AnswerMet:
+        stop, met = None, True
+    return met, stop, " ".join(ctx["did"]), M.member_base(ctx, task)
+
+
+def _ra_member_block_tree(check):
+    """`ra8r`: the real `advance_member` over a wave member whose tree was cut
+    before the phase head moved. A `block` given to its red gate decision is
+    met while the move would still succeed - the phase moved a file the
+    member never touched - so a `gate_step` that moved the tree first would
+    leave a new base and the phase's file in the tree. `ra8rb`, the other
+    direction: once the phase edits the member's own line the real move
+    refuses with its own decision, and a `retry` or a `resume` given to the
+    red gate decision is said not applied, the tree left at its base."""
+    M, why = _load("drive_phase_ra8r")
+    if M is None:
+        check("ra8r the driver loads", False, why)
+        return
+    root, mpath = _wave_repo("ra8r", 2)
+    _write_lf(os.path.join(root, "src", "f1.txt"), _AR_BASE)
+    _harness.git(root, "add", "src/f1.txt")
+    _harness.git(root, "commit", "-qm", "the base the member's work edits")
+    _next_wave(M, root, mpath)
+    tree = _tree_of(root, "P1.1")
+    task = dict(tasks_of(mpath).get("P1.1") or {}, id="P1.1")
+    cut = M.member_base(_drive_ctx(root, mpath), task) if tree else None
+    if tree:
+        _write_lf(os.path.join(tree, "src", "f1.txt"), _AR_WORK)
+    # The phase moves a file the member never touched: a move made now
+    # succeeds, so only the answer's order keeps the tree where it is.
+    _write_lf(os.path.join(root, "src", "ra8r-phase.txt"), "the phase's own\n")
+    _harness.git(root, "add", "src/ra8r-phase.txt")
+    _harness.git(root, "commit", "-qm", "the phase moves past the member")
+    head = _harness.git(root, "rev-parse", "HEAD").strip()
+    blocked = _ra_member_tree_state(M, _drive_ctx(root, mpath), task, tree,
+                                    "block") if tree else None
+    check("ra8r a block given to a real member's red gate decision is met "
+          "before advance_member moves the tree: the tree's base stays the "
+          "one it was cut at, behind the phase head, and the phase's file "
+          "never reaches it: %r" % ((tree, cut, head, blocked),),
+          bool(tree) and bool(cut) and cut != head and blocked is not None
+          and blocked[0] is True and blocked[3] == cut
+          and not os.path.exists(os.path.join(tree, "src", "ra8r-phase.txt")))
+    rel, text = _TAH_PHASE
+    _write_lf(os.path.join(root, *rel.split("/")), text)
+    _harness.git(root, "add", rel)
+    _harness.git(root, "commit", "-qm", "the phase edits the member's line")
+    got = dict((w, _ra_member_tree_state(M, _drive_ctx(root, mpath), task, tree,
+                                         w) if tree else None)
+               for w in ("retry", "resume"))
+    check("ra8rb ...and once the phase edits the member's own line, a retry or "
+          "a resume given to the red gate decision meets the decision the real "
+          "move computes, and is said not applied, the tree left at its "
+          "base: %r" % (got,),
+          all(got[w] is not None and got[w][0] is False
+              and (got[w][1] or {}).get("kind") == "decide"
+              and "decide tree-behind P1.1" in " ".join(got[w][1]["lines"])
+              and "--answer %s not applied" % (w,) in got[w][2]
+              and got[w][3] == cut for w in ("retry", "resume")))
 
 
 def _ra_deferred_answers(check):
@@ -23927,7 +23999,10 @@ def _ra_deferred_answers(check):
 def _ra_member_block(check):
     """`ra8`: a `block` given to a member's red gate decision is met before
     `advance_member` moves the tree; a `retry` or `resume` given to it meets
-    the decision that move computes instead, and is said not applied."""
+    the decision that move computes instead, and is said not applied. A
+    STUBBED ORDERING PIN: `advance_member` is replaced by a stub returning
+    `tree-not-moved`, so this pins only `gate_step`'s order;
+    `_ra_member_block_tree` is the same question over a real member tree."""
     got = {}
     for word in ("block", "retry", "resume"):
         M, _w = _unit_driver("drive_phase_ra8_%s" % (word,))
@@ -33350,7 +33425,10 @@ def _lw_drive(M, label, lose, drop_wave=False, drop_carry=False, plain=False):
     record and with `drop_carry` each member's carry ref deleted too - and one
     more `next`, a plain one when `plain`, whose print keeps every did-line.
     What the case compares, as a dict, `wave` the wave the record held just
-    before that `next`."""
+    before that `next`, and `form` which fixture was built: `session` when its
+    config names a writer key, so the members file printed sessions and the
+    first gate is measured inside the filing call (`ran` `_LW_IN_CALL`), else
+    `plain`, the drive's own filing, whose first gate is played (`ran` 0)."""
     root, mpath = _wave_repo("lw-" + label, 2)
     _signal_raw(M, root, mpath)
     for task_id in TASKS[:2]:
@@ -33397,7 +33475,8 @@ def _lw_drive(M, label, lose, drop_wave=False, drop_carry=False, plain=False):
             "git": _lw_git_trees(root), "held": held,
             "status": dict((t, (tasks_of(mpath).get(t) or {}).get("status"))
                            for t in TASKS[:2]),
-            "measured": len(_measured_rows(root, mpath, "P1.1"))}
+            "measured": len(_measured_rows(root, mpath, "P1.1")),
+            "form": "session" if _names_writer(root) else "plain"}
 
 
 def _lw_outcome(seen):
@@ -33820,15 +33899,17 @@ def _lost_wave_cases(check):
           "first member's gate, which ran, is read back - the member closed - "
           "and never measured a second time: %r"
           % ((lost["lost"], lost["code"], lost["line"], lost["ran"],
-              kept["ran"], sorted(lost["after"]), _flag(wait, "--launch"),
+              kept["ran"], lost["form"], sorted(lost["after"]), _flag(wait, "--launch"),
               _flag(lost["before"].get("P1.2"), "--launch"),
               _flag(wait, "--tree"), lost["git"], lost["measured"],
               lost["status"]),),
           lost["lost"] is not None
-          # The first member's gate ran the way the kept twin's did, whichever
-          # of the two forms that was, so a drive that lost it reads as red.
+          # The first member's gate ran the way the kept twin's did, in the
+          # one form the fixture built, so a drive that lost it reads as red.
           and lost["ran"] == kept["ran"]
-          and lost["ran"] in (0, _LW_IN_CALL) and lost["code"] == 0
+          and lost["form"] == kept["form"]
+          and lost["ran"] == {"plain": 0, "session": _LW_IN_CALL}[lost["form"]]
+          and lost["code"] == 0
           and _signal_head(lost["line"]) == ("dispatch", "P1.2")
           and "no gate row for P1.2 since" in lost["line"]
           and lost["status"] == {"P1.1": "done", "P1.2": "in_progress"}
@@ -34808,6 +34889,45 @@ def _ewr_record_cases(check):
           and isinstance(stopped, tuple) and stopped[0] == F.E_STOPPED
           and "the lock is kept" in stopped[1] and "was not written" in stopped[1]
           and order == ["refused"])
+    _ewr_finish_real(check)
+
+
+def _ewr_finish_real(check):
+    """`ewr8r`: `finish` over a real fixture project whose phase lock this
+    drive holds and whose plan-file lock a run that died still claims - a
+    stale claim the plan write refuses without waiting. The spend is refused,
+    the stop says the lock is kept, and the phase lock's claim file is still
+    there; a `finish` that gave the lock back before the spend leaves none."""
+    M, why = _load("drive_phase_ewr_finish_real")
+    if M is None:
+        check("ewr8r the driver loads", False, why)
+        return
+    root, mpath = _repo("ewr8r", task_ids=TASKS[:1])
+    said = []
+    name = "phase-%s" % (PHASE,)
+    took = M._locks.acquire(root, name, note=M.DRIVE_LOCK_NOTE % (PHASE,),
+                            out=said.append)
+    claim = M._locks.claim_path(M._locks.lock_dir(root), name)
+    ctx = _drive_ctx(root, mpath)
+    ours = M.lock_held(ctx)
+    stale = M._locks.acquire(root, M._evio.SHARD_LOCK, note="a run that died",
+                             session="ewr8r-another-session", pid=_dead_pid(),
+                             out=said.append)
+    # `acquire` hands this process the claim's token, which makes the claim
+    # ours; the dead run's claim carries a token this process never held.
+    plan_claim = M._locks.claim_path(M._locks.lock_dir(root), M._evio.SHARD_LOCK)
+    dead = dict(M._locks.read_lock(plan_claim) or {}, token="0" * 24)
+    with open(plan_claim, "w", encoding="utf-8") as fh:
+        json.dump(dead, fh)
+    stop = _caught(M.finish, ctx, "signed off (passed)")
+    check("ewr8r finish over a real plan whose plan-file lock a dead run "
+          "claims stops on the refused spend, says the lock is kept, and the "
+          "phase lock's claim file is still there: %r"
+          % ((took, stale, ours, stop, os.path.exists(claim), said),),
+          M._locks.held(took) and M._locks.held(stale) and ours is True
+          and isinstance(stop, tuple) and stop[0] == M.E_STOPPED
+          and "the lock is kept" in stop[1] and "looks abandoned" in stop[1]
+          and os.path.exists(claim))
 
 
 def _ewr_said_cases(check):
