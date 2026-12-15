@@ -1,7 +1,7 @@
 {
   "id": "P216",
   "title": "Every open bug closed before 4.0.0",
-  "status": "in_progress",
+  "status": "done",
   "description": "Closes every open bug before 4.0.0 is cut. Tasks touching drive-phase.py and its suite run one after another; the rest have disjoint files and run in one wave.",
   "desiredOutcome": "No bug in the plan is open: every carried review finding is fixed by a task of this phase or closed with a reason recorded after re-checking it against main, and the version-render case can no longer be satisfied or broken by a random temp path.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "4f322ada2cde15c7bf5a4d259a433e960aa1bad7",
   "branch": "audit/p216-every-open-bug-closed-before-4",
-  "mergedAt": null,
+  "mergedAt": "2026-12-15T20:42:03Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -12012,5 +12012,6 @@
     "runId": "2026-12-15T20:20:33Z.f7e8ae",
     "status": "passed",
     "at": "2026-12-15T20:20:33Z"
-  }
+  },
+  "mergedHead": "4d8b5b9b51e7c0c91bc5b4864789d18cd01edf23"
 }

@@ -1366,7 +1366,7 @@
     {
       "id": "P216",
       "title": "Every open bug closed before 4.0.0",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P216.json"
     }
   ],
