@@ -284,9 +284,16 @@
         "file": "tests/test__merge_bytes.py:45-59",
         "issue": "_merge_file_spellings joins string constants in breadth-first ast.walk order, so a three-or-more-piece concatenation such as 'merge' + '-' + 'file' joins as 'filemerge-' and is missed. A list whose elements split the verb among other pieces, such as ['git', 'merge', '-file'], is also missed. m9's 'assembled from pieces' coverage is therefore narrower than its title says. The task text names only 'merge' + '-file', which works, so the clause is met.",
         "resolution": "Collect the pieces in source order (sort the Constant nodes by (lineno, col_offset)), or compare a contiguous run of adjacent pieces instead of the whole argument. Add a three-piece scratch source to the `scratch` list so the case is shown red."
+      },
+      {
+        "id": "P216-R31",
+        "severity": "low",
+        "file": "tests/test_audit_version.py:313-322",
+        "issue": "The 'render claims a disagreement on agreement is still red' half of the task's tests.add entry has no case in the suite. v12i and the tightened v12e assertion cover only the green side. The executor proved the red side once, by hand, by mutating `_claude_home.resolve_auto_update`. No filed case id is bound to the entry (the drive already lists it as a gap).",
+        "resolution": "No code change is needed, because v12e's second assertion goes red under the mutation the executor ran. When the drive binds case ids, bind v12e and v12i to this entry."
       }
     ],
-    "outcome": "[findings: 30 - 18 high, 1 med, 11 low; 17 with a recorded fix commit]"
+    "outcome": "[findings: 31 - 18 high, 1 med, 12 low; 17 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -6626,7 +6633,7 @@
     {
       "id": "P216.15",
       "title": "c5c proves c5b's own predicate goes red on a grown count, and m9 refuses a second merge however its argument is quoted",
-      "status": "in_progress",
+      "status": "done",
       "description": "(1) tests/test__refs.py ~705-724: c5c computes `_probe_grown` and asserts arithmetic that follows from c5b's own equality, so weakening c5b (to `>=`) leaves c5c green. Extract `_agrees(spelled, fixtures)` = `spelled > 0 and spelled == fixtures` (plus the stale/missing conjuncts if they belong to it), use it in c5b, and in c5c assert `_agrees(real) is True and _agrees(grown) is False`. Mutation: change `_agrees` to `>=` - c5c goes red. (2) tests/test__merge_bytes.py ~104-110: m9 counts only the double-quoted literal `\"merge-file\"`, so a copy using `'merge-file'` or `'merge' + '-file'` passes. Match both quote styles (`re.search(r\"['\\\"]merge-file['\\\"]\", src)`) and also fail on any function in drive-phase.py or integrate-task.py other than the shared `_merge_bytes.merge_bytes` call that passes a merge-file argument to subprocess / `_git_run` (an AST walk over call args is sturdier than text). Mutation: add a throwaway `'merge-file'` single-quoted call to a scratch copy of the source string fed to the check - red. Closes: BUG-155-8u5.",
       "files": [
         "tests/test__refs.py",
@@ -6654,14 +6661,17 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "491bc362e5d7",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches tests/test__merge_bytes.py, tests/test__refs.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P216.15 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-15T16:51:40Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-15T17:06:55Z",
+      "verifiedBy": [
+        "tests/test__refs.py: c5c calls c5b's extracted predicate on the real counts (true) and on the grown count (false)",
+        "tests/test__merge_bytes.py: m9 refuses a merge-file argument in single quotes or assembled from pieces in either entry point"
+      ],
       "timing": {
         "stages": [
           {
@@ -6709,17 +6719,17 @@
             "ms": 35063,
             "round": 1,
             "startedAt": "2026-12-15T17:05:50Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 491bc362e5d7",
+            "kind": "commit",
+            "ms": 2932,
+            "startedAt": "2026-12-15T17:06:48Z"
           }
         ],
         "firstStartedAt": "2026-12-15T16:51:40Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-15T16:51:40Z",
-        "dirtyPaths": 2,
-        "record": "d4a2387cd3e917a112853b79c40f775f"
-      },
       "notes": [
         {
           "at": "2026-12-15T16:51:54Z",
@@ -6999,6 +7009,18 @@
             "returnDigest": "sha256:370a490b9f7b39e9c48e9a4c702def1d92da936637c27d1b7e78d57ec76bbc25"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "491bc362e5d7",
+        "at": "2026-12-15T17:06:55Z",
+        "return": "P216.15 `reviewerRecord` (start 2026-12-15T16:51:40Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-15T16:57:54Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "ed5392e8613b45d365b70f6680039fd8b8e12d16",
+        "status": "not-attempted"
       }
     },
     {
@@ -7422,6 +7444,19 @@
             "kind": "wait",
             "ms": 12000,
             "startedAt": "2026-12-15T17:00:09Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P216.17.20261215T165215Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 102000,
+            "startedAt": "2026-12-15T17:04:08Z"
+          },
+          {
+            "basis": "durationMs in session record P216.17.20261215T165215Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 25399,
+            "round": 1,
+            "startedAt": "2026-12-15T17:05:50Z"
           }
         ],
         "firstStartedAt": "2026-12-15T16:52:15Z"
@@ -7453,6 +7488,14 @@
         {
           "at": "2026-12-15T17:04:06Z",
           "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-15T16:52:15Z over round {\"at\":\"2026-12-15T17:03:57Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-15T17:07:08Z",
+          "text": "reviewer session 8e0ecfa8-c3d6-4317-9580-1c0428286d7d round 0: total_cost_usd=0.2000967 (from its own result; stream P216.17.reviewer.20261215T170550Z.74990.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-15T17:07:18Z",
+          "text": "drive mark: integrated for the start of 2026-12-15T16:52:15Z: {\"followers\":[],\"head\":\"491bc362e5d791cd932cd25cb22377b00d7ab724\",\"over\":\"2026-12-15T17:03:40Z.c50cbc\",\"paths\":[\"tests/test_audit_version.py\"],\"regate\":false}"
         }
       ],
       "sessions": [
@@ -7469,6 +7512,20 @@
           "head": "ed5392e8613b45d365b70f6680039fd8b8e12d16",
           "startedAt": "2026-12-15T16:52:47Z",
           "ms": 73045
+        },
+        {
+          "role": "reviewer",
+          "start": "20261215T165215Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "8e0ecfa8-c3d6-4317-9580-1c0428286d7d",
+          "record": ".claude/state/sessions/drive/P216.17.20261215T165215Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.2000967,
+          "stream": ".claude/state/sessions/P216.17.reviewer.20261215T170550Z.74990.jsonl",
+          "head": "41bd1906e756e8e43240d8215ff22e0ad0fe38f3",
+          "startedAt": "2026-12-15T17:05:50Z",
+          "ms": 25399
         }
       ],
       "lastRun": {
@@ -7609,6 +7666,39 @@
           ],
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-15T16:52:15Z",
+        "at": "2026-12-15T17:07:11Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "tests/test_audit_version.py:313-322",
+              "issue": "The 'render claims a disagreement on agreement is still red' half of the task's tests.add entry has no case in the suite. v12i and the tightened v12e assertion cover only the green side. The executor proved the red side once, by hand, by mutating `_claude_home.resolve_auto_update`. No filed case id is bound to the entry (the drive already lists it as a gap).",
+              "resolution": "No code change is needed, because v12e's second assertion goes red under the mutation the executor ran. When the drive binds case ids, bind v12e and v12i to this entry."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Task clause: 'Assert the absence of the disagreement phrase itself - \"known_marketplaces.json says\" not in text_a - beside \"settings win\" not in text_a'. The diff does this at lines 309-310, replacing the bare `\"says\" not in text_a`. The phrase matches the literal in `_claude_home.py:176` (`known_marketplaces.json says %s, ...; settings win`), so it is the exact disagreement note. Clause: 'Audit the suite's other absence checks (~175, 204, 207, 213, 265, 320)'. I read each. 204 `\"(older\"` has a paren. 207 `\"claude plugin update\"`, 213 `\"auto-update is off\"` and 265 `\"not recorded\"` are multi-word. 175 asserts on the verdict string, not on rendered paths. 320 now holds the new v12i. A mkdtemp suffix cannot hold a space or a paren, so no further change was owed, and the executor's account matches. Clause (a): v12i renders the agree case under a root named `audit-version_63sayss`, asserts `\"says\" in text_y` (so the root name does reach the render), and asserts that no disagreement is claimed. Under that root the old assertion would be red and the new one is green. I ran `python3 tests/test_audit_version.py --selftest` and got 41/41 cases passed. Clause (b): the mutation proof is the executor's claim and I did not repeat it. The return shows no `plugins/` change, and I confirmed `git status` shows only the test file modified. Unchanged name `_harness.fixture_root(\"audit-version\")`: the task text spells it only as the source of the random path, and the diff keeps the call as it was (it appears as an unchanged context line at the top of `_cases`). The task's own wording is to keep it, because the random root is the thing being tested against. Dependants: `.github/sweep-costs.json` carries a per-file cost and one extra case does not change it. `PLUGIN-BUILD-GUIDE.md` points at the file by path and the file did not move. Both are still correct. The claim 'direction b: v12e and v12i both went red' is plausible and unverified by me. The outcome text is the drive's generic filing and says nothing false.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "The executor's redFirst is `not-attempted`: \"tests.mode regression: only a tdd task owes a red-first proof\". It holds, because the task is not tdd. No red is shown by the recording itself, only by the executor's unrecorded manual mutation.",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "tests.gate is `python3 tools/sweep-selftests.py tests/test_audit_version.py`, which selects only that file. I read its absence checks at lines 175, 204, 207, 213, 265, 309-310 and 320-333. Each reaches the behaviour it names: the update commands, the 'auto-update is off' advice, the not-recorded line, and the 'settings win' note, which has a green counterpart in v12d and v12h. I found no swallowing try, narrowing filter or unreachable assertion."
+          },
+          "verdict": "clean",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-15T16:52:15Z",
+            "round": 1,
+            "tag": "2026-12-15T16:52:15Z round 1 sha256:ecccefbc82fb1facaa79c62abb93ac77a3943e90930088a41b0f69c15650b0e0",
+            "returnDigest": "sha256:a2652738d193c4d30a7a8410b4191d47971318c680024a8be4a446927f4dcb9e"
+          }
         }
       }
     },
@@ -9136,7 +9226,8 @@
         "docs/audit/evidence/returns"
       ],
       "retired": [
-        "P216.16"
+        "P216.16",
+        "P216.15"
       ]
     }
   },

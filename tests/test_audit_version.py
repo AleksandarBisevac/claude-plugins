@@ -306,7 +306,20 @@ def _cases(check):
               "its file is the source and nothing claims a disagreement:\n%s" % (text_a,),
               mk_a.get("autoUpdate") is True
               and "known_marketplaces.json" in mk_a.get("autoUpdateSource", "")
-              and "settings win" not in text_a and "says" not in text_a)
+              and "settings win" not in text_a
+              and "known_marketplaces.json says" not in text_a)
+        # The fixture root is a random name that can itself hold the bare word
+        # 'says'; the absence check reads the disagreement phrase, so rendering
+        # the agree case under such a root stays green, and v12e itself goes
+        # red when the render claims a disagreement on agreement.
+        says_root = os.path.join(root, "audit-version_63sayss")
+        home_y, plug_y = _home(os.path.join(says_root, "agree"), auto=True)
+        text_y = M.render(M.collect(offline=True, home=home_y, plugin_root=plug_y,
+                                    project=os.path.join(says_root, "agree")))
+        check("v12i the agree case rendered under a root whose name holds 'says' "
+              "claims no disagreement:\n%s" % (text_y,),
+              "says" in text_y and "settings win" not in text_y
+              and "known_marketplaces.json says" not in text_y)
         # ...and a settings file that AGREES with the record is no disagreement
         # either: the case that goes red if the disagreement note becomes
         # unconditional.
