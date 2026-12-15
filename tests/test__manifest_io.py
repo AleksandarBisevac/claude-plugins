@@ -2079,26 +2079,49 @@ def _twice_save_cases(check):
         root_d = os.path.join(tmp, "plat")
         index_d, shard_d = _kt_sharded(root_d, doc,
                                        shard_text=_kt_shard_twice())
-        raised_d, said_d = _kt_refusal(lambda: M.load_manifest(index_d))
-        raised_e, said_e = _kt_refusal(
-            lambda: M.save_sharded(index_d, dict(doc, bugs=[])))
+        # The refusing load and the refusing save run behind a recorder of
+        # `shard_file`. What it hands back is the platform's join with a `.`
+        # segment in it, a spelling no site that joins `root + "/" + ref`
+        # itself can produce - on posix that join is byte-identical to the
+        # helper's plain answer, so the sentence alone could not tell the two
+        # apart. The sentence must hold a path the helper returned.
+        real_shard_file = M.shard_file
+        returned_d, returned_e = [], []
+
+        def recorder(into):
+            def marked(base, ref, pathmod=os.path):
+                into.append(real_shard_file(
+                    base, os.curdir + "/" + ref, pathmod))
+                return into[-1]
+            return marked
+        try:
+            M.shard_file = recorder(returned_d)
+            raised_d, said_d = _kt_refusal(lambda: M.load_manifest(index_d))
+            M.shard_file = recorder(returned_e)
+            raised_e, said_e = _kt_refusal(
+                lambda: M.save_sharded(index_d, dict(doc, bugs=[])))
+        finally:
+            M.shard_file = real_shard_file
+        named_d = [r for r in returned_d
+                   if r.endswith("P1.json") and r in said_d]
+        named_e = [r for r in returned_e
+                   if r.endswith("P1.json") and r in said_e]
         wrote = M.save_sharded(os.path.join(tmp, "plat-clean", "audit-plan.json"),
                                doc)
-        mixed = os.sep != "/" and ("phases" + "/") in said_d + said_e
         check("kt4d RED-FIRST: ...the shard a refusal names is the platform's "
               "own spelling of its path - ntpath, posixpath and this "
               "platform's join each give the join of the ref's parts, a "
-              "posix ref reaching a read or a save leaves no mixed separator "
-              "in the sentence, and the files a save reports are the joined "
+              "posix ref reaching a read or a save is named by a path "
+              "`shard_file` returned, on every platform, and the files a save reports are the joined "
               "paths: %r"
-              % ((nt, px, here, said_d[:120], said_e[:120], wrote),),
+              % ((nt, px, here, said_d[:120], said_e[:120], wrote,
+                  returned_d, returned_e),),
               nt == "C:\\plan\\phases\\P1.json"
               and px == "/plan/phases/P1.json"
               and here == os.path.join(tmp, "phases", "P1.json")
               and M.shard_file("/plan", "/abs/P1.json", posixpath)
               == "/abs/P1.json"
-              and raised_d and raised_e and shard_d in said_d
-              and shard_d in said_e and not mixed
+              and raised_d and raised_e and named_d and named_e
               and os.path.join(tmp, "plat-clean", "phases", "P1.json")
               in wrote)
     finally:
