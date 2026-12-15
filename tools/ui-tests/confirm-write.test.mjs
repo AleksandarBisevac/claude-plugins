@@ -15,9 +15,10 @@
 // unless a row of CONFIRM_WAIT_ALLOWED in tools/ui-checks/confirm-write.mjs excuses
 // it with a reason. A click whose next awaited statement is a read - anything that
 // is neither a fixed wait nor a wait on the answer (ANSWER_WAITS) - races the write
-// the same way and is a finding too, named as a read. A confirm that sends no request (a Discard) has no answer to
-// wait for, and those are the rows. A row that excuses no site, or a different
-// number of sites than it says, is a finding too.
+// the same way and is a finding too, named as a read. A confirm that sends no
+// request (a Discard) has no answer to wait for, and those are the rows. A row
+// that excuses no site, or a different number of sites than it says, is a finding
+// too.
 //
 // WHAT THIS CANNOT SEE: a confirm button reached through an alias
 // (`const go = page.locator(...)` clicked later); a click inside a callback passed

@@ -1308,12 +1308,12 @@ def _miss_row(project, miss):
 
 
 # --- a follower a gate step owes ---------------------------------------------
-# A file a change cannot avoid editing although no task names it: the module map
-# a new import moves, a committed page a fresh render no longer matches. The step
-# whose check finds it stale prints ONE line - the mark, then a JSON object - and
-# the gate runner reads that line, never the check's prose, into `followersOwed`.
-# Both halves live here, so the line a producer prints and the reader that parses
-# it cannot drift apart: a producer prints `follower_line`.
+# A file a change cannot avoid editing although no task names it: a committed page
+# a fresh render no longer matches. The step whose check finds it stale prints ONE
+# line - the mark, then a JSON object - and the gate runner reads that line, never
+# the check's prose, into `followersOwed`. Both halves live here, so the line a
+# producer prints and the reader that parses it cannot drift apart: a producer
+# prints `follower_line`.
 #
 # A `recipe` of None is a follower only a hand can repair (a published pin);
 # `needsBrowser` marks a recipe the drive prints as an instruction rather than

@@ -9,8 +9,8 @@
  *
  * tools/ui-tests/confirm-write.test.mjs reads every file the gate runs - derived
  * from the tool's imports, not listed - and fails, naming file and line, a confirm
- * click followed by a fixed wait before the next read that is not excused by a row
- * of CONFIRM_WAIT_ALLOWED below.
+ * click whose next awaited statement is a fixed wait or a read, and not a wait on
+ * the answer, unless a row of CONFIRM_WAIT_ALLOWED below excuses it.
  */
 
 /**

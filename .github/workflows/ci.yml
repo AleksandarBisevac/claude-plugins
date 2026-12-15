@@ -44,8 +44,9 @@ permissions:
 # `ci-refs/heads/main` holds one running and one pending run, so a run still queued when
 # a newer push to main queues behind it is replaced and never runs. A seed run on main
 # (a verified push, whose browser jobs install and save the caches - the comment above
-# browser-panel) holds the group while it installs, which is longer than a run that only
-# restores, so a run queued behind a seed is more likely to be replaced before it starts.
+# browser-panel) would hold the group while it installs, which is longer than a run that
+# only restores, so a run queued behind a seed is more likely to be replaced before it
+# starts (not yet seen on main; see the comment above browser-panel).
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}

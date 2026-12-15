@@ -2982,7 +2982,7 @@
     {
       "id": "P216.8",
       "title": "CLAUDE.md's Tests section states what CI jobs run and stops enumerating gate-parity's rules",
-      "status": "in_progress",
+      "status": "done",
       "description": "OWNER APPROVAL NEEDED before this lands: CLAUDE.md is the project's instruction file and is not changed on an agent's report alone. CLAUDE.md ~338-349: 'Now every CI job is setup plus one `tools/verify.sh --only <slices>` call' is inexact - the browser jobs carry an install step that a seed run may fail (`continue-on-error`) and a warning step (.github/workflows/ci.yml ~422-458). And the enumeration of what gate-parity.py checks omits its rule that a step or job running a slice may not carry a `continue-on-error` that is not false (tools/gate-parity.py docstring ~24). The paragraph already says gate-parity's docstring is the current statement; the repair is to replace the first sentence with 'every CI job runs its slices through one `tools/verify.sh --only <slices>` call' and DELETE the enumeration, keeping the pointer to the docstring and to `--list` (two copies of a list is one copy and one lie). Show the owner the diff first. Run the doc prose-number lint. Closes: BUG-35-icj.",
       "files": [
         "CLAUDE.md"
@@ -3005,13 +3005,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "07f93fd10057",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches CLAUDE.md; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P216.8 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-15T13:13:06Z",
-      "completedAt": null,
+      "completedAt": "2026-12-15T13:50:01Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -3100,17 +3100,17 @@
             "ms": 19417,
             "round": 1,
             "startedAt": "2026-12-15T13:42:46Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 07f93fd10057",
+            "kind": "commit",
+            "ms": 3059,
+            "startedAt": "2026-12-15T13:49:55Z"
           }
         ],
         "firstStartedAt": "2026-12-15T13:13:06Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-15T13:13:06Z",
-        "dirtyPaths": 2,
-        "record": "5084cb9f299e62b2297e6211bb9a8a90"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -3340,6 +3340,18 @@
             "returnDigest": "sha256:e3672c3c913b0898a20ae01e3b3627404684d64e530ae4c509e4205866a2f6cc"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "07f93fd10057",
+        "at": "2026-12-15T13:50:01Z",
+        "return": "P216.8 `reviewerRecord` (start 2026-12-15T13:13:06Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-15T13:19:19Z",
+        "basis": "tests.mode gate-only: only a tdd task owes a red-first proof",
+        "head": "a36576a7d58d750c853a32d6c71260791abb017a",
+        "status": "not-attempted"
       }
     },
     {
@@ -3431,6 +3443,14 @@
         {
           "at": "2026-12-15T13:42:42Z",
           "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-15T13:13:23Z over round {\"at\":\"2026-12-15T13:42:32Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-15T13:50:15Z",
+          "text": "reviewer session 6bad88d2-dcc9-491f-b37a-1882ff84bf4e round 0: total_cost_usd=0.2952655 (from its own result; stream P216.9.reviewer.20261215T134246Z.93247.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-15T13:50:24Z",
+          "text": "drive mark: integrated for the start of 2026-12-15T13:13:23Z: {\"followers\":[],\"head\":\"07f93fd100573b15314689e2580afd621e2d889d\",\"over\":\"2026-12-15T13:42:14Z.1dc343\",\"paths\":[\".github/workflows/ci.yml\",\"plugins/audit/scripts/governance/_evidence_io.py\",\"tools/lints/_deps.py\",\"tools/ui-checks/confirm-write.mjs\",\"tools/ui-tests/confirm-write.test.mjs\"],\"regate\":false}"
         }
       ],
       "timing": {
@@ -3467,6 +3487,19 @@
             "kind": "wait",
             "ms": 1000,
             "startedAt": "2026-12-15T13:19:32Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P216.9.20261215T131323Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 3000,
+            "startedAt": "2026-12-15T13:42:43Z"
+          },
+          {
+            "basis": "durationMs in session record P216.9.20261215T131323Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 29642,
+            "round": 1,
+            "startedAt": "2026-12-15T13:42:46Z"
           }
         ],
         "firstStartedAt": "2026-12-15T13:13:23Z"
@@ -3492,6 +3525,20 @@
           "head": "a36576a7d58d750c853a32d6c71260791abb017a",
           "startedAt": "2026-12-15T13:13:58Z",
           "ms": 66739
+        },
+        {
+          "role": "reviewer",
+          "start": "20261215T131323Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "6bad88d2-dcc9-491f-b37a-1882ff84bf4e",
+          "record": ".claude/state/sessions/drive/P216.9.20261215T131323Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.2952655,
+          "stream": ".claude/state/sessions/P216.9.reviewer.20261215T134246Z.93247.jsonl",
+          "head": "a36576a7d58d750c853a32d6c71260791abb017a",
+          "startedAt": "2026-12-15T13:42:46Z",
+          "ms": 29642
         }
       ],
       "lastRun": {
@@ -3868,6 +3915,30 @@
           "testsAddGaps": [],
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-15T13:13:23Z",
+        "at": "2026-12-15T13:50:17Z",
+        "return": {
+          "findings": [],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Each of the five comment-only clauses is implemented as written. (1) _deps.py: the `_filed_returns` LAYERS comment now says it 'reaches `_output`, `_machine_paths` and `_decide`, and all three sit in layers beneath it'; _filed_returns.py:118-123 imports exactly those three, and the tuple contents are unchanged. (2) _evidence_io.py: the module-map example is removed and only the committed-page example stays; PLUGIN-BUILD-GUIDE.md §1a says the module map is 'printed, not committed' and FOLLOWER_OWNERS lists only check-rendered-artifacts.py and capture-screenshots.mjs. (3) confirm-write.mjs: the header now says 'a confirm click whose next awaited statement is a fixed wait or a read, and not a wait on the answer', matching the test file's own header. (4) confirm-write.test.mjs: the header paragraph is rewrapped with the same words and its longest line is 84 columns; the six remaining lines over 110 columns are below the header and outside the clause. (5) ci.yml: the sentence now reads 'would hold ... (not yet seen on main; see the comment above browser-panel)', consistent with ci.yml ~413 'Not yet seen in a run: a seed on main from a real verified push'. The executor's claim (comment-only; dependants still correct; no name, layer assignment, key, job or step moved) describes the diff accurately. The unchanged name `_filed_returns` is kept: the task edits only the comment about it and the module is untouched. The `_decide`, `_machine_paths` and `_output` mentions are comment text only. No default, flag or pinned string on the changed path moved, and the recorded gate passed.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "tests.mode gate-only: only a tdd task owes a red-first proof (executor's filed basis); the task adds no tests.",
+            "inheritedTests": "not-asked",
+            "inheritedTestsBasis": "The task is comment-only and names no behaviour. tests.gate selects tests/test__deps.py, tests/test__evidence_io.py and tools/ui-tests/confirm-write.test.mjs, but there is no deleted behaviour to judge them against."
+          },
+          "verdict": "clean",
+          "reviewedRecord": {
+            "start": "2026-12-15T13:13:23Z",
+            "round": 1,
+            "tag": "2026-12-15T13:13:23Z round 1 sha256:f81b62b522996ce8e5c5b07bfcd8e9b257f4d3f3ebde5ffca41a7f1ead5baf53",
+            "returnDigest": "sha256:92d703dd4cc5f1661d7e66bc33b460888e29781b1561dac8400e1e11a14dc787"
+          }
         }
       }
     },
@@ -4496,7 +4567,8 @@
         "docs/audit/evidence/returns"
       ],
       "retired": [
-        "P216.6"
+        "P216.6",
+        "P216.8"
       ]
     }
   },
