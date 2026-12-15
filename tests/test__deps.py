@@ -4064,6 +4064,19 @@ def _plan_writer_cases(check):
           "writes is a plan writer with its case, a state writer, or a writer "
           "of something else saying what: %r" % (real[:4],),
           real == [])
+    # The gate-run sidecar (`note_gate_run`) is the drive's own file, a writer
+    # of something else: one OTHER_WRITERS row, no plan row. Taking the row out
+    # must name that function - the half that fails when the table forgets it.
+    gate_rows = [r for r in M.OTHER_WRITERS if r[1] == "note_gate_run"]
+    without = M.plan_writer_violations(
+        other_table=tuple(r for r in M.OTHER_WRITERS if r[1] != "note_gate_run"))
+    check("pw1b THE GATE-RUN SIDECAR IS CLASSIFIED: `note_gate_run` has exactly "
+          "one OTHER_WRITERS row, and the table without it is red by that "
+          "function's name: %r %r" % (len(gate_rows), without[:2]),
+          len(gate_rows) == 1
+          and any(f == "scripts/governance/drive-phase.py"
+                  and w.startswith("note_gate_run() decides a path it writes")
+                  for f, w in without))
     sites = M.plan_writer_sites()
     named = set((f, fn) for f, fn, _s, _h in sites)
     check("pw2 ...and that answer is about a scan that FOUND the writers: the "

@@ -3145,6 +3145,10 @@ OTHER_WRITERS = (
      "tracked, no plan reader opens it, and the task's close removes it"),
     ("scripts/governance/drive-phase.py", "keep_writer",
      "drive-phase.write_json_atomic", _PW_DRIVE_FILE),
+    ("scripts/governance/drive-phase.py", "note_gate_run",
+     "drive-phase.write_json_atomic",
+     "the run sidecar beside a background gate's launch hand-out, under the "
+     "drive's `<state-dir>/sessions/drive/` - never a plan file"),
     ("scripts/governance/drive-phase.py", "open_dispatch",
      "_manifest_io.atomic_write_text",
      "a dispatch's hand-out, beside its session record under the drive's "
