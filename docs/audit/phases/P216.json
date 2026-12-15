@@ -96,9 +96,128 @@
         "file": "tools/check-rendered-artifacts.py:514-518",
         "issue": "ra37 drives `generated_precheck()` directly with an injected `build`. The wiring inside `drifted()` is still untested with a foreign address. `out.extend((rel, detail) for detail in details)` could be dropped, or the `generated_precheck` call replaced, and every case would stay green. ra5b hands `drifted()` a clean row, so it reports no detail either way. The task's own mutation (delete the address call inside the extracted function) is covered. The original gap, the branch no longer reporting what the check finds, is covered only for the extracted function.",
         "resolution": "Add one case that runs `drifted(artifacts=[], generated=...)` against a row whose page carries a foreign address, or have `drifted` take an injectable `build`. Assert that the address finding appears in `out`. Alternatively, record that the wiring is accepted as covered by ra5b and by reading."
+      },
+      {
+        "id": "P216-R11",
+        "severity": "high",
+        "file": "tests/test__affected_tests.py",
+        "issue": "tests/test__affected_tests.py is red at 043733b; the task gate of P216.10, P216.12, P216.13 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__affected_tests.py names a path at a line",
+        "resolution": "make tests/test__affected_tests.py pass at the phase head; the cause is in what P216.10, P216.12, P216.13 changed"
+      },
+      {
+        "id": "P216-R12",
+        "severity": "high",
+        "file": "tests/test__deps.py",
+        "issue": "tests/test__deps.py is red at 043733b; the task gate of P216.10, P216.12, P216.13 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__deps.py names a path at a line",
+        "resolution": "make tests/test__deps.py pass at the phase head; the cause is in what P216.10, P216.12, P216.13 changed"
+      },
+      {
+        "id": "P216-R13",
+        "severity": "high",
+        "file": "tests/test__filed_returns.py",
+        "issue": "tests/test__filed_returns.py is red at 043733b; the task gate of P216.10, P216.12, P216.13 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__filed_returns.py names a path at a line",
+        "resolution": "make tests/test__filed_returns.py pass at the phase head; the cause is in what P216.10, P216.12, P216.13 changed"
+      },
+      {
+        "id": "P216-R14",
+        "severity": "high",
+        "file": "tests/test__help_lints.py",
+        "issue": "tests/test__help_lints.py is red at 043733b; the task gate of P216.10, P216.12, P216.13 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__help_lints.py names a path at a line",
+        "resolution": "make tests/test__help_lints.py pass at the phase head; the cause is in what P216.10, P216.12, P216.13 changed"
+      },
+      {
+        "id": "P216-R15",
+        "severity": "high",
+        "file": "tests/test__output.py",
+        "issue": "tests/test__output.py is red at 043733b; the task gate of P216.10, P216.12, P216.13 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__output.py names a path at a line",
+        "resolution": "make tests/test__output.py pass at the phase head; the cause is in what P216.10, P216.12, P216.13 changed"
+      },
+      {
+        "id": "P216-R16",
+        "severity": "high",
+        "file": "tests/test__output_lints.py",
+        "issue": "tests/test__output_lints.py is red at 043733b; the task gate of P216.10, P216.12, P216.13 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__output_lints.py names a path at a line",
+        "resolution": "make tests/test__output_lints.py pass at the phase head; the cause is in what P216.10, P216.12, P216.13 changed"
+      },
+      {
+        "id": "P216-R17",
+        "severity": "high",
+        "file": "tests/test__panel_settings.py",
+        "issue": "tests/test__panel_settings.py is red at 043733b; the task gate of P216.10, P216.12, P216.13 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__panel_settings.py names a path at a line",
+        "resolution": "make tests/test__panel_settings.py pass at the phase head; the cause is in what P216.10, P216.12, P216.13 changed"
+      },
+      {
+        "id": "P216-R18",
+        "severity": "high",
+        "file": "tests/test__refs.py",
+        "issue": "tests/test__refs.py is red at 043733b; the task gate of P216.10, P216.12, P216.13 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__refs.py names a path at a line",
+        "resolution": "make tests/test__refs.py pass at the phase head; the cause is in what P216.10, P216.12, P216.13 changed"
+      },
+      {
+        "id": "P216-R19",
+        "severity": "high",
+        "file": "tests/test_derive_phase_gate.py",
+        "issue": "tests/test_derive_phase_gate.py is red at 043733b; the task gate of P216.10, P216.12, P216.13 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test_derive_phase_gate.py names a path at a line",
+        "resolution": "make tests/test_derive_phase_gate.py pass at the phase head; the cause is in what P216.10, P216.12, P216.13 changed"
+      },
+      {
+        "id": "P216-R20",
+        "severity": "high",
+        "file": "tests/test_drive_phase.py",
+        "issue": "tests/test_drive_phase.py is red at 043733b; the task gate of P216.10, P216.12, P216.13 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test_drive_phase.py names a path at a line",
+        "resolution": "make tests/test_drive_phase.py pass at the phase head; the cause is in what P216.10, P216.12, P216.13 changed"
+      },
+      {
+        "id": "P216-R21",
+        "severity": "high",
+        "file": "tests/test_run_test_gate.py",
+        "issue": "tests/test_run_test_gate.py is red at 043733b; the task gate of P216.10, P216.12, P216.13 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test_run_test_gate.py names a path at a line",
+        "resolution": "make tests/test_run_test_gate.py pass at the phase head; the cause is in what P216.10, P216.12, P216.13 changed"
+      },
+      {
+        "id": "P216-R22",
+        "severity": "high",
+        "file": "tests/test_stamp_verification.py",
+        "issue": "tests/test_stamp_verification.py is red at 043733b; the task gate of P216.10, P216.12, P216.13 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test_stamp_verification.py names a path at a line",
+        "resolution": "make tests/test_stamp_verification.py pass at the phase head; the cause is in what P216.10, P216.12, P216.13 changed"
+      },
+      {
+        "id": "P216-R23",
+        "severity": "high",
+        "file": "tools/_suite.py",
+        "issue": "tools/_suite.py is red at 043733b; the task gate of P216.10, P216.12, P216.13 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tools/_suite.py names a path at a line",
+        "resolution": "make tools/_suite.py pass at the phase head; the cause is in what P216.10, P216.12, P216.13 changed"
+      },
+      {
+        "id": "P216-R24",
+        "severity": "high",
+        "file": "tools/affected.py",
+        "issue": "tools/affected.py is red at 043733b; the task gate of P216.10, P216.12, P216.13 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tools/affected.py names a path at a line",
+        "resolution": "make tools/affected.py pass at the phase head; the cause is in what P216.10, P216.12, P216.13 changed"
+      },
+      {
+        "id": "P216-R25",
+        "severity": "high",
+        "file": "tools/count-ui-pins.py",
+        "issue": "tools/count-ui-pins.py is red at 043733b; the task gate of P216.10, P216.12, P216.13 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tools/count-ui-pins.py names a path at a line",
+        "resolution": "make tools/count-ui-pins.py pass at the phase head; the cause is in what P216.10, P216.12, P216.13 changed"
+      },
+      {
+        "id": "P216-R26",
+        "severity": "high",
+        "file": "tools/sweep-selftests.py",
+        "issue": "tools/sweep-selftests.py is red at 043733b; the task gate of P216.10, P216.12, P216.13 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tools/sweep-selftests.py names a path at a line",
+        "resolution": "make tools/sweep-selftests.py pass at the phase head; the cause is in what P216.10, P216.12, P216.13 changed"
+      },
+      {
+        "id": "P216-R27",
+        "severity": "low",
+        "file": "plugins/audit/scripts/manifest/_task_timing.py:148",
+        "issue": "The `append_stage` docstring has one 104-character line, made by joining the old sentence 'A task with no record gets one holding that stage alone...' onto the end of the edited paragraph. The line was left unwrapped after the edit.",
+        "resolution": "Reflow the docstring paragraph so the line stays within the file's usual width. This is cosmetic only."
       }
     ],
-    "outcome": "[findings: 10 - 2 high, 1 med, 7 low; 1 with a recorded fix commit]"
+    "outcome": "[findings: 27 - 18 high, 1 med, 8 low; 1 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -4551,7 +4670,7 @@
     {
       "id": "P216.11",
       "title": "The narrow-width block in forced-colors.css carries one plain comment sentence about the header rules, with no aside about the file's name",
-      "status": "in_progress",
+      "status": "done",
       "description": "plugins/audit/scripts/ui/report-css/forced-colors.css ~56-61 (inside `@media (max-width:52rem)`): the sentence '(this is not a forced-colours query, whatever the file is called)' sits mid-clause and reads as a patch on a task text. Reword to plain sentences: this block is a narrow-width query, not a forced-colours one; it matches only up to 52rem, where `thead th{position:static}` holds, while the rules that pin a fitting header (tables.css) match only past 52rem, so the case needs no rule of its own. Comment-only - read the refactoring-the-assembled-ui skill first; run python3 tools/count-ui-pins.py before and after (CSS comments may be stripped or pinned) and python3 tools/sweep-selftests.py tests/test_render_report.py; regenerate committed artifacts only if check-rendered-artifacts says a page changed. Closes: BUG-139-nnq.",
       "files": [
         "plugins/audit/scripts/ui/report-css/forced-colors.css",
@@ -4588,13 +4707,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "043733b0790a",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches docs/demo-large.html, docs/index.html, docs/screenshots/areas.png, docs/screenshots/authors.png, docs/screenshots/captured-at.json, docs/screenshots/dark.png, docs/screenshots/expanded.png, docs/screenshots/filtered.png, docs/screenshots/filters.png, docs/screenshots/mobile.png, docs/screenshots/overview.png, examples/acme-store/acme-store-audit.html, examples/acme-store/acme-store-audit.md, plugins/audit/scripts/ui/report-css/forced-colors.css; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P216.11 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-15T14:57:52Z",
-      "completedAt": null,
+      "completedAt": "2026-12-15T16:12:09Z",
       "verifiedBy": [],
       "timing": {
         "stages": [
@@ -4740,17 +4859,36 @@
             "ms": 40791,
             "basis": "durationMs in run 2026-12-15T16:11:48Z.62c905's record (run-test-gate --record)",
             "runId": "2026-12-15T16:11:48Z.62c905"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-15T16:10:52Z.8f6edf",
+            "kind": "wait",
+            "ms": 11000,
+            "startedAt": "2026-12-15T16:09:58Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 043733b0790a",
+            "kind": "commit",
+            "ms": 3060,
+            "startedAt": "2026-12-15T16:12:02Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-15T15:55:39Z.892cb9",
+            "kind": "wait",
+            "ms": 5000,
+            "startedAt": "2026-12-15T15:55:14Z"
+          },
+          {
+            "basis": "durationMs in run 2026-12-15T15:55:39Z.892cb9",
+            "kind": "base",
+            "ms": 19336,
+            "runId": "2026-12-15T15:55:39Z.892cb9",
+            "startedAt": "2026-12-15T15:55:19Z"
           }
         ],
         "firstStartedAt": "2026-12-15T14:57:52Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-15T14:57:52Z",
-        "dirtyPaths": 2,
-        "record": "a4d687d9bd723f045062ef8306eab2d9"
-      },
       "notes": [
         {
           "at": "2026-12-15T14:58:05Z",
@@ -5152,6 +5290,18 @@
             "returnDigest": "sha256:c85e9f9fedbf913c1765690be9faf2baac262671093b44a1d9f7667eea1571a6"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "043733b0790a",
+        "at": "2026-12-15T16:12:09Z",
+        "return": "P216.11 `reviewerRecord` (start 2026-12-15T14:57:52Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-15T16:06:44Z",
+        "basis": "tests.mode gate-only: only a tdd task owes a red-first proof",
+        "head": "8e26599f0a1c178fb728dc9e27bcbf22324cab14",
+        "status": "not-attempted"
       }
     },
     {
@@ -6568,7 +6718,7 @@
     {
       "id": "P216.19-5hk",
       "title": "A gate run read back twice stays one gate stage and one selection stage after the duplicate-stage check",
-      "status": "pending",
+      "status": "in_progress",
       "description": "The change that keeps a task's timing record from holding the same stage twice (4ad69bad2) turned tests/test_drive_phase.py tm6 red at the phase head (1552/1553): a gate run in the background must be one gate stage and one selection stage of the run that measured it, however many reads name it, and the wait from its hand-out ends where that run began. Find what the duplicate check now drops or keeps wrongly for the second read (the repeat naming the run), fix _task_timing.py so both tm6 and the duplicate-stage cases hold, add the regression case above, and run tests/test_drive_phase.py whole. Do not edit tests/test_drive_phase.py: another task holds it.",
       "files": [
         "plugins/audit/scripts/manifest/_task_timing.py",
@@ -6593,14 +6743,14 @@
       "risk": "med",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-15T16:32:00Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -6608,8 +6758,363 @@
           "at": "2026-12-15T14:39:19Z",
           "text": "the section headed by this file names its role and verbs; the task renames, adds or removes none of them",
           "waives": "PLUGIN-BUILD-GUIDE.md"
+        },
+        {
+          "at": "2026-12-15T16:32:06Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-15T16:32:00Z over scope 344977b367c4"
+        },
+        {
+          "at": "2026-12-15T16:34:55Z",
+          "text": "writer session 3c7fa601-e22f-4428-9599-3dbf1d4d971a round 0: total_cost_usd=1.1161704000000001 (from its own result; stream P216.19-5hk.writer.20261215T163212Z.81551.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-15T16:39:29Z",
+          "text": "drive mark: measured for the start of 2026-12-15T16:32:00Z: \"2026-12-15T16:39:19Z.361367:sha256-32d79db4721d80921f6fa42f5b16482a\""
+        },
+        {
+          "at": "2026-12-15T16:39:36Z",
+          "text": "drive mark: measured for the start of 2026-12-15T16:32:00Z: \"2026-12-15T16:39:32Z.5da616:sha256-45cd98fe6ef1d5c82033ee31b3cd000a\""
+        },
+        {
+          "at": "2026-12-15T16:39:56Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-15T16:32:00Z over round {\"at\":\"2026-12-15T16:39:48Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-15T16:40:35Z",
+          "text": "reviewer session bc4faa71-73df-472b-80c2-70b6e7eef36d round 0: total_cost_usd=0.23553500000000002 (from its own result; stream P216.19-5hk.reviewer.20261215T163958Z.65851.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P216.19-5hk.20261215T163200Z.0.jsonl",
+            "kind": "wait",
+            "ms": 4000,
+            "startedAt": "2026-12-15T16:32:08Z"
+          },
+          {
+            "basis": "durationMs in session record P216.19-5hk.20261215T163200Z.0.jsonl",
+            "kind": "writer",
+            "ms": 156572,
+            "round": 1,
+            "startedAt": "2026-12-15T16:32:12Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-15T16:35:01Z",
+            "ms": 30150,
+            "basis": "selectionMs in run 2026-12-15T16:39:19Z.361367's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-15T16:39:19Z.361367"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-15T16:35:32Z",
+            "ms": 227735,
+            "basis": "durationMs in run 2026-12-15T16:39:19Z.361367's record (run-test-gate --record)",
+            "runId": "2026-12-15T16:39:19Z.361367"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-15T16:39:19Z.361367",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-15T16:35:00Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P216.19-5hk.20261215T163200Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-15T16:39:57Z"
+          },
+          {
+            "basis": "durationMs in session record P216.19-5hk.20261215T163200Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 28804,
+            "round": 1,
+            "startedAt": "2026-12-15T16:39:58Z"
+          }
+        ],
+        "firstStartedAt": "2026-12-15T16:32:00Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-15T16:32:00Z",
+        "dirtyPaths": 2,
+        "record": "17f67f3dbedb94d0a995323009be1343"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261215T163200Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "3c7fa601-e22f-4428-9599-3dbf1d4d971a",
+          "record": ".claude/state/sessions/drive/P216.19-5hk.20261215T163200Z.0.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 1.1161704000000001,
+          "stream": ".claude/state/sessions/P216.19-5hk.writer.20261215T163212Z.81551.jsonl",
+          "head": "043733b0790aa60ec8eafb6acdb10ca9686f23bf",
+          "startedAt": "2026-12-15T16:32:12Z",
+          "ms": 156572
+        },
+        {
+          "role": "reviewer",
+          "start": "20261215T163200Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "bc4faa71-73df-472b-80c2-70b6e7eef36d",
+          "record": ".claude/state/sessions/drive/P216.19-5hk.20261215T163200Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.23553500000000002,
+          "stream": ".claude/state/sessions/P216.19-5hk.reviewer.20261215T163958Z.65851.jsonl",
+          "head": "043733b0790aa60ec8eafb6acdb10ca9686f23bf",
+          "startedAt": "2026-12-15T16:39:58Z",
+          "ms": 28804
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-15T16:39:32Z.5da616",
+        "status": "passed",
+        "durationMs": 1046,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:959f060e42e587713bbdc0e522021abe06a2233f097c1fb6195632ed8b427d0a",
+        "deferredDropped": 155,
+        "reuseKey": "1:sha256:d0679ae4d4d91d973c10cb540ed2f0f8058fc52c9a769715050658206ade12be",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-15T16:39:19Z.361367",
+          "ts": "2026-12-15T16:39:19Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 121,
+        "at": "2026-12-15T16:39:32Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-15T16:39:19Z.361367",
+          "startedAt": "2026-12-15T16:35:32Z",
+          "durationMs": 227735,
+          "selectionMs": 30150,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:d0679ae4d4d91d973c10cb540ed2f0f8058fc52c9a769715050658206ade12be",
+          "gateDigest": "sha256:959f060e42e587713bbdc0e522021abe06a2233f097c1fb6195632ed8b427d0a",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__clause_coverage.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__commit_trail.py",
+            "tests/test__config.py",
+            "tests/test__config_rules.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__deps.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__doctor_trail.py",
+            "tests/test__evidence_io.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__filed_returns.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py",
+            "tests/test__id_refs.py",
+            "tests/test__id_shape.py"
+          ],
+          "deferredDropped": 155,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-15T16:35:00Z-69d3a4fe",
+          "gateReach": {
+            "gaps": []
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test__task_timing.py tests/test_drive_phase.py), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__task_timing.py"
+            ],
+            "coverageBasis": "the runner named 10 path(s); the work under test declares 2 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 6 more; declared but not named by the run: plugins/audit/scripts/manifest/_task_timing.py; breadth: the run named 4 suite path(s) and this task declares 2 file(s), and 3 of them are suites the task neither declares nor is named after (test_drive_phase.py, tests/_harness.py, tests/test_drive_phase.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-12-15T16:39:19Z",
+          "testedState": {
+            "head": "043733b07",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:b15dad90d4a8fda1bdc9c93e282458a7d5ecc00a76c43d5bbd75864cdfe9265e",
+            "scopeBasis": "2 declared file(s); 2 read, 0 missing",
+            "scopeListDigest": "sha256:d52c6d9fcebd116dd9320cbc4e6c69438728b7391753ebba7edb6faecbeb9497",
+            "dirtyDigest": "sha256:678256eddcb0974bf7202d1892060ccfaee350b71b760906070968c11fdc8e61",
+            "dirtyBasis": "git described the tree before the run; 4 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 17989,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test__task_timing.py tests/test_drive_phase.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 209697,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 1599,
+                "files": [
+                  {
+                    "path": "tests/test__task_timing.py",
+                    "cases": 46,
+                    "seconds": 0.4
+                  },
+                  {
+                    "path": "tests/test_drive_phase.py",
+                    "cases": 1553,
+                    "seconds": 2013.5
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (2 timed); tests/test_drive_phase.py 2013.5s; tests/test__task_timing.py 0.4s",
+              "command": "python3 tools/sweep-selftests.py tests/test__task_timing.py tests/test_drive_phase.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-15T16:39:19Z.361367",
+            "launch": "2026-12-15T16:35:00Z-69d3a4fe",
+            "status": "passed",
+            "at": "2026-12-15T16:39:19Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-15T16:39:32Z.5da616",
+        "status": "passed",
+        "at": "2026-12-15T16:39:32Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-15T16:32:00Z",
+        "round": 1,
+        "at": "2026-12-15T16:39:48Z",
+        "scopeDigest": "sha256:b15dad90d4a8fda1bdc9c93e282458a7d5ecc00a76c43d5bbd75864cdfe9265e",
+        "scope": [
+          "plugins/audit/scripts/manifest/_task_timing.py",
+          "tests/test__task_timing.py"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches plugins/audit/scripts/manifest/_task_timing.py, tests/test__task_timing.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P216.19-5hk written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test__task_timing.py: a background gate read back off its launch and again off the repeat that names its run records one gate stage and one selection stage, with the wait from the hand-out ending where the run began"
+          ],
+          "redFirst": {
+            "at": "2026-12-15T16:34:57Z",
+            "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+            "head": "043733b0790aa60ec8eafb6acdb10ca9686f23bf",
+            "status": "not-attempted"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:fdfc7b982beef82683c8b5403824d6667c65ceb3411ea490112e77a3c4b96756\",\"dirtyDigest\":\"sha256:30bbdb22419f25f3f21c1d8a5b4e50b7817e19e76c53aefb48090b8c16e0b951\",\"dirtyPaths\":{\"plugins/audit/scripts/manifest/_task_timing.py\":\"b505810a45033bcb\",\"tests/test__task_timing.py\":\"3d5886944b824706\"},\"head\":\"043733b07\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"plugins/audit/scripts/manifest/_task_timing.py\",\"tests/test__task_timing.py\"],\"scopeDigest\":\"sha256:b15dad90d4a8fda1bdc9c93e282458a7d5ecc00a76c43d5bbd75864cdfe9265e\",\"v\":2}",
+          "writerClaim": "tm6 passes again. The cause was that the duplicate check treated two different wait stages as one, so the gate's wait was never written.\n\n**What went wrong.** The drive hands out the writer and its background gate in the same whole second. That gives two \"wait\" stages with the same kind and the same start, and a wait carries no run id or round. Since 4ad69bad2, a stage counts as already recorded when its kind, start, run id and round match, so the gate's wait looked like the writer's and was dropped on the first read. The repeat read was dropped the same way. When I ran tm6 at the phase head, the selection and gate stages were there once each, but no wait named the run.\n\n**The fix** (`plugins/audit/scripts/manifest/_task_timing.py:124`). The stage's length (`ms`) is now part of what makes two stages the same, as the drive's own duplicate check in `drive-phase.py` already does. A stage read back by a later write keeps its length, so it is still recorded once. The docstrings of `_stage_identity` and `append_stage` say why the length is included. One gap remains and the docstring says so: two waits starting in the same second with the same length are still treated as one. I left the basis text out of the check on purpose, because the drive's check leaves it out too.\n\n**Tests** (`tests/test__task_timing.py`):\n- New case `tt34` (line 240) follows the drive's order of writes: writer wait, the recorder's run stages, then the read off the launch and the read off the repeat that names the run. It checks one gate stage, one selection stage, and exactly one wait naming the run that ends where the run began, kept beside the writer's wait from the same second.\n- `tt32` now also changes `ms` alone and checks that all five fields were tried; the labels on `tt31` and `tt32` no longer say \"the four\".\n\n**Checks run:**\n- `python3 tools/sweep-selftests.py tests/test__task_timing.py`: all ok, exit 0. Ruff and vermin are clean on both files, and the pre-gate printed 0 register citations and 0 prose number claims.\n- With the old four-field check put back, `tt32` and `tt34` fail. With the duplicate check removed entirely, `tt31`, `tt33` and `tt34` fail. The file was restored in the same command each time, and the bytecode cache cleared.\n- I ran tm6 and tm7 alone (`_timing_background_cases` in a scratch directory with the session variables removed): both pass; tm6 failed before the fix. I did not run `tests/test_drive_phase.py` whole, because the brief leaves that to the phase gate. That full run is the one that still has to confirm it.\n\n```\nclaims:\n  - \"the gate's wait was dropped because it shares kind and start with the writer's wait\": seen in tm6's failing output — writer wait and gate hand-out both at 16:32:49, no wait naming the run\n  - \"tt34 can fail\": red with the four-field check, and red with no check at all\n  - \"a stage read back is still recorded once\": tt31 and tt33, both red when the check is removed\n  - residual gap stated in the _stage_identity docstring, not closed\n```\n\n**Dependants:**\n- `governance/_evidence_io.py`: still correct. It appends a run's stages through `append_run_stages`, keyed on kind and run id, which I did not change.\n- `governance/drive-phase.py`: still correct. It defines its own `_stage_identity` (kind, start, ms, run id) to drop stages already recorded, and that now agrees with this module except for round. It also uses `whole_ms` and `stamp_less`, which are unchanged, and tm6 passes.\n- `manifest/_manifest_phases.py`: still correct. It only reads timing records, and their shape is unchanged.\n- `manifest/audit-task.py`: changed in behaviour only. Its `_append_stages` calls `append_stage`, which now also keeps a stage that differs only in length. Identical stages are still recorded once.\n- `status/_status_facts.py`: still correct. It reads summaries and does not call `append_stage`.\n- `status/audit-status.py`: still correct, for the same reason.\n- `tests/test__status_facts.py`: still correct. It does not depend on the duplicate check.\n- `tests/test__task_timing.py`: changed. `tt34` is added and `tt31`/`tt32` are updated as described above.\n- `PLUGIN-BUILD-GUIDE.md`: still correct. It points to the test file by path, and no text there describes the fields the check compares.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test__task_timing.py\", \"line\": 240}}",
+          "diffPaths": [
+            "plugins/audit/scripts/manifest/_task_timing.py",
+            "tests/test__task_timing.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n  - \"the gate's wait was dropped because it shares kind and start with the writer's wait\": seen in tm6's failing output — writer wait and gate hand-out both at 16:32:49, no wait naming the run\n  - \"tt34 can fail\": red with the four-field check, and red with no check at all\n  - \"a stage read back is still recorded once\": tt31 and tt33, both red when the check is removed\n  - residual gap stated in the _stage_identity docstring, not closed",
+          "testsAddGaps": [
+            "tests/test__task_timing.py: a background gate read back off its launch and again off the repeat that names its run records one gate stage and one selection stage, with the wait from the hand-out ending where the run began - no case id bound (`casesAdded[0]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-15T16:32:00Z",
+        "at": "2026-12-15T16:40:38Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "plugins/audit/scripts/manifest/_task_timing.py:148",
+              "issue": "The `append_stage` docstring has one 104-character line, made by joining the old sentence 'A task with no record gets one holding that stage alone...' onto the end of the edited paragraph. The line was left unwrapped after the edit.",
+              "resolution": "Reflow the docstring paragraph so the line stays within the file's usual width. This is cosmetic only."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "The task asked for a fix to `_task_timing.py` so `tm6` and the duplicate-stage cases hold, plus a regression case, with `tests/test_drive_phase.py` left unedited. The diff adds `ms` to `_stage_identity`: `(kind, startedAt, ms, runId, round)`. The writer's wait and the gate's wait share a whole-second hand-out and carry no run id, so with the old four-field identity the gate's wait was read as the writer's and never written. A read-back of the same stage keeps the same `ms`, so it is still held once. This agrees with the drive's own `_stage_identity` in `drive-phase.py:1718`, except that this module also compares `round`. The new `tt34` replays the drive's order: writer wait, the recorder's run stages, then two reads. It asserts one gate, one selection and two waits, with the gate's wait ending where the run began. `tt32` now also varies `ms` alone and checks that all five fields were tried. The executor's claim matches the diff. It says it did not run `test_drive_phase.py` whole, which is accurate. Its dependant answers hold: `append_run_stages` is keyed on kind and run id and is untouched, and `audit-task.py` `_append_stages` only gains the keep-when-length-differs behaviour. The residual gap is that two waits starting in the same second with the same length are still taken for one. The `_stage_identity` docstring states it.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "The task's tests.mode is regression, and the filed basis reads 'tests.mode regression: only a tdd task owes a red-first proof'. The executor reports that it mutated the code and saw `tt32` and `tt34` fail with the four-field check, and `tt31`, `tt33` and `tt34` fail with no check. I did not re-run that.",
+            "inheritedTests": "not-asked",
+            "inheritedTestsBasis": "The gate command `python3 tools/sweep-selftests.py tests/test__task_timing.py tests/test_drive_phase.py` selects two whole suites. I did not read them for tests that would pass with the behaviour deleted. I read only the `tm6` assertion in `test_drive_phase.py:31585` and the `tt31` to `tt34` cases."
+          },
+          "verdict": "findings",
+          "reviewedRecord": {
+            "start": "2026-12-15T16:32:00Z",
+            "round": 1,
+            "tag": "2026-12-15T16:32:00Z round 1 sha256:0dfaa0975db3f574de72007fafeb6aaace10e8eb47c674f55ba14e956a2e6209",
+            "returnDigest": "sha256:f3bdfc3043ab61ce66bf6f8106a86ec400a281e9013f93e390620fb12f1116b0"
+          }
+        }
+      }
     },
     {
       "id": "P216.20-5hk",
@@ -7168,20 +7673,20 @@
   "drive": {
     "waves": 3,
     "stop": {
-      "at": "2026-12-15T16:09:04Z",
-      "decision": "undeclared-change",
-      "subject": "P216.11",
-      "basis": "docs/demo-large.html, docs/index.html, docs/screenshots/areas.png, docs/screenshots/authors.png, docs/screenshots/cap...",
+      "at": "2026-12-15T16:31:29Z",
+      "decision": "deferred-red",
+      "subject": "P216.10",
+      "basis": "tests/test__affected_tests.py deferred by P216.10, P216.12, P216.13; the introducer could not be read: no failing line of tests/test__affected_tests.py names a path at a line; tests/test__deps.py deferred by P216.10, P216.12, P216.13; th...",
       "options": [
-        "widen",
-        "discard",
+        "fix",
+        "queued",
         "block"
       ]
     },
     "answer": {
-      "word": "widen",
-      "reason": "the CSS is inlined into the rendered report, so the rendered artifacts and the screenshot record (uiDigest of the surface) are derived followers the drift checks require in the same commit",
-      "at": "2026-12-15T16:09:34Z"
+      "word": "queued",
+      "reason": "every one of the red suites fails only through tests/test_drive_phase.py tm6 (1552/1553), the duplicate-stage case P216.19-5hk already fixes in _task_timing.py",
+      "at": "2026-12-15T16:31:52Z"
     },
     "deferredRun": {
       "checked": {
@@ -7189,257 +7694,333 @@
         "P216.5": "2026-12-15T11:47:23Z.73ee94",
         "P216.21-5hk": "2026-12-15T14:46:06Z.27a77f",
         "P216.7": "2026-12-15T14:13:53Z.024162"
+      },
+      "red": {
+        "head": "043733b0790aa60ec8eafb6acdb10ca9686f23bf",
+        "records": {
+          "P216.10": "2026-12-15T15:33:20Z.903d78",
+          "P216.12": "2026-12-15T15:49:17Z.4a11ee",
+          "P216.13": "2026-12-15T15:24:04Z.8f8a27"
+        },
+        "failing": {
+          "tests/test__affected_tests.py": [
+            "P216.10",
+            "P216.12",
+            "P216.13"
+          ],
+          "tests/test__deps.py": [
+            "P216.10",
+            "P216.12",
+            "P216.13"
+          ],
+          "tests/test__filed_returns.py": [
+            "P216.10",
+            "P216.12",
+            "P216.13"
+          ],
+          "tests/test__help_lints.py": [
+            "P216.10",
+            "P216.12",
+            "P216.13"
+          ],
+          "tests/test__output.py": [
+            "P216.10",
+            "P216.12",
+            "P216.13"
+          ],
+          "tests/test__output_lints.py": [
+            "P216.10",
+            "P216.12",
+            "P216.13"
+          ],
+          "tests/test__panel_settings.py": [
+            "P216.10",
+            "P216.12",
+            "P216.13"
+          ],
+          "tests/test__refs.py": [
+            "P216.10",
+            "P216.12",
+            "P216.13"
+          ],
+          "tests/test_derive_phase_gate.py": [
+            "P216.10",
+            "P216.12",
+            "P216.13"
+          ],
+          "tests/test_drive_phase.py": [
+            "P216.10",
+            "P216.12",
+            "P216.13"
+          ],
+          "tests/test_run_test_gate.py": [
+            "P216.10",
+            "P216.12",
+            "P216.13"
+          ],
+          "tests/test_stamp_verification.py": [
+            "P216.10",
+            "P216.12",
+            "P216.13"
+          ],
+          "tools/_suite.py": [
+            "P216.10",
+            "P216.12",
+            "P216.13"
+          ],
+          "tools/affected.py": [
+            "P216.10",
+            "P216.12",
+            "P216.13"
+          ],
+          "tools/count-ui-pins.py": [
+            "P216.10",
+            "P216.12",
+            "P216.13"
+          ],
+          "tools/sweep-selftests.py": [
+            "P216.10",
+            "P216.12",
+            "P216.13"
+          ]
+        },
+        "tails": {
+          "tests/test__affected_tests.py": "red only in the run of all the suites together (exit 1), green alone: fected suites as step `sweep`, printing no count of its own for the proof's files\", \"under the plan's bare recorded spelling `python3 tools/sweep-selftests.py`, printing no count of its own for the proof's files\", \"whole as step `sweep`, a gate entry the proof ran cut to the task's own suites, printing no count of its own for the proof's files\"]\n\nSELFTEST FAILED: 1552/1553 cases passed\n\nFAIL  tests/test_drive_phase.py: exited 1\nskipped: 4 cases in 2 files, each counted as passed in the total below\n15/16 files ok, 2972 cases\n",
+          "tests/test__deps.py": "red only in the run of all the suites together (exit 1), green alone: fected suites as step `sweep`, printing no count of its own for the proof's files\", \"under the plan's bare recorded spelling `python3 tools/sweep-selftests.py`, printing no count of its own for the proof's files\", \"whole as step `sweep`, a gate entry the proof ran cut to the task's own suites, printing no count of its own for the proof's files\"]\n\nSELFTEST FAILED: 1552/1553 cases passed\n\nFAIL  tests/test_drive_phase.py: exited 1\nskipped: 4 cases in 2 files, each counted as passed in the total below\n15/16 files ok, 2972 cases\n",
+          "tests/test__filed_returns.py": "red only in the run of all the suites together (exit 1), green alone: fected suites as step `sweep`, printing no count of its own for the proof's files\", \"under the plan's bare recorded spelling `python3 tools/sweep-selftests.py`, printing no count of its own for the proof's files\", \"whole as step `sweep`, a gate entry the proof ran cut to the task's own suites, printing no count of its own for the proof's files\"]\n\nSELFTEST FAILED: 1552/1553 cases passed\n\nFAIL  tests/test_drive_phase.py: exited 1\nskipped: 4 cases in 2 files, each counted as passed in the total below\n15/16 files ok, 2972 cases\n",
+          "tests/test__help_lints.py": "red only in the run of all the suites together (exit 1), green alone: fected suites as step `sweep`, printing no count of its own for the proof's files\", \"under the plan's bare recorded spelling `python3 tools/sweep-selftests.py`, printing no count of its own for the proof's files\", \"whole as step `sweep`, a gate entry the proof ran cut to the task's own suites, printing no count of its own for the proof's files\"]\n\nSELFTEST FAILED: 1552/1553 cases passed\n\nFAIL  tests/test_drive_phase.py: exited 1\nskipped: 4 cases in 2 files, each counted as passed in the total below\n15/16 files ok, 2972 cases\n",
+          "tests/test__output.py": "red only in the run of all the suites together (exit 1), green alone: fected suites as step `sweep`, printing no count of its own for the proof's files\", \"under the plan's bare recorded spelling `python3 tools/sweep-selftests.py`, printing no count of its own for the proof's files\", \"whole as step `sweep`, a gate entry the proof ran cut to the task's own suites, printing no count of its own for the proof's files\"]\n\nSELFTEST FAILED: 1552/1553 cases passed\n\nFAIL  tests/test_drive_phase.py: exited 1\nskipped: 4 cases in 2 files, each counted as passed in the total below\n15/16 files ok, 2972 cases\n",
+          "tests/test__output_lints.py": "red only in the run of all the suites together (exit 1), green alone: fected suites as step `sweep`, printing no count of its own for the proof's files\", \"under the plan's bare recorded spelling `python3 tools/sweep-selftests.py`, printing no count of its own for the proof's files\", \"whole as step `sweep`, a gate entry the proof ran cut to the task's own suites, printing no count of its own for the proof's files\"]\n\nSELFTEST FAILED: 1552/1553 cases passed\n\nFAIL  tests/test_drive_phase.py: exited 1\nskipped: 4 cases in 2 files, each counted as passed in the total below\n15/16 files ok, 2972 cases\n",
+          "tests/test__panel_settings.py": "red only in the run of all the suites together (exit 1), green alone: fected suites as step `sweep`, printing no count of its own for the proof's files\", \"under the plan's bare recorded spelling `python3 tools/sweep-selftests.py`, printing no count of its own for the proof's files\", \"whole as step `sweep`, a gate entry the proof ran cut to the task's own suites, printing no count of its own for the proof's files\"]\n\nSELFTEST FAILED: 1552/1553 cases passed\n\nFAIL  tests/test_drive_phase.py: exited 1\nskipped: 4 cases in 2 files, each counted as passed in the total below\n15/16 files ok, 2972 cases\n",
+          "tests/test__refs.py": "red only in the run of all the suites together (exit 1), green alone: fected suites as step `sweep`, printing no count of its own for the proof's files\", \"under the plan's bare recorded spelling `python3 tools/sweep-selftests.py`, printing no count of its own for the proof's files\", \"whole as step `sweep`, a gate entry the proof ran cut to the task's own suites, printing no count of its own for the proof's files\"]\n\nSELFTEST FAILED: 1552/1553 cases passed\n\nFAIL  tests/test_drive_phase.py: exited 1\nskipped: 4 cases in 2 files, each counted as passed in the total below\n15/16 files ok, 2972 cases\n",
+          "tests/test_derive_phase_gate.py": "red only in the run of all the suites together (exit 1), green alone: fected suites as step `sweep`, printing no count of its own for the proof's files\", \"under the plan's bare recorded spelling `python3 tools/sweep-selftests.py`, printing no count of its own for the proof's files\", \"whole as step `sweep`, a gate entry the proof ran cut to the task's own suites, printing no count of its own for the proof's files\"]\n\nSELFTEST FAILED: 1552/1553 cases passed\n\nFAIL  tests/test_drive_phase.py: exited 1\nskipped: 4 cases in 2 files, each counted as passed in the total below\n15/16 files ok, 2972 cases\n",
+          "tests/test_drive_phase.py": "red only in the run of all the suites together (exit 1), green alone: fected suites as step `sweep`, printing no count of its own for the proof's files\", \"under the plan's bare recorded spelling `python3 tools/sweep-selftests.py`, printing no count of its own for the proof's files\", \"whole as step `sweep`, a gate entry the proof ran cut to the task's own suites, printing no count of its own for the proof's files\"]\n\nSELFTEST FAILED: 1552/1553 cases passed\n\nFAIL  tests/test_drive_phase.py: exited 1\nskipped: 4 cases in 2 files, each counted as passed in the total below\n15/16 files ok, 2972 cases\n",
+          "tests/test_run_test_gate.py": "red only in the run of all the suites together (exit 1), green alone: fected suites as step `sweep`, printing no count of its own for the proof's files\", \"under the plan's bare recorded spelling `python3 tools/sweep-selftests.py`, printing no count of its own for the proof's files\", \"whole as step `sweep`, a gate entry the proof ran cut to the task's own suites, printing no count of its own for the proof's files\"]\n\nSELFTEST FAILED: 1552/1553 cases passed\n\nFAIL  tests/test_drive_phase.py: exited 1\nskipped: 4 cases in 2 files, each counted as passed in the total below\n15/16 files ok, 2972 cases\n",
+          "tests/test_stamp_verification.py": "red only in the run of all the suites together (exit 1), green alone: fected suites as step `sweep`, printing no count of its own for the proof's files\", \"under the plan's bare recorded spelling `python3 tools/sweep-selftests.py`, printing no count of its own for the proof's files\", \"whole as step `sweep`, a gate entry the proof ran cut to the task's own suites, printing no count of its own for the proof's files\"]\n\nSELFTEST FAILED: 1552/1553 cases passed\n\nFAIL  tests/test_drive_phase.py: exited 1\nskipped: 4 cases in 2 files, each counted as passed in the total below\n15/16 files ok, 2972 cases\n",
+          "tools/_suite.py": "red only in the run of all the suites together (exit 1), green alone: fected suites as step `sweep`, printing no count of its own for the proof's files\", \"under the plan's bare recorded spelling `python3 tools/sweep-selftests.py`, printing no count of its own for the proof's files\", \"whole as step `sweep`, a gate entry the proof ran cut to the task's own suites, printing no count of its own for the proof's files\"]\n\nSELFTEST FAILED: 1552/1553 cases passed\n\nFAIL  tests/test_drive_phase.py: exited 1\nskipped: 4 cases in 2 files, each counted as passed in the total below\n15/16 files ok, 2972 cases\n",
+          "tools/affected.py": "red only in the run of all the suites together (exit 1), green alone: fected suites as step `sweep`, printing no count of its own for the proof's files\", \"under the plan's bare recorded spelling `python3 tools/sweep-selftests.py`, printing no count of its own for the proof's files\", \"whole as step `sweep`, a gate entry the proof ran cut to the task's own suites, printing no count of its own for the proof's files\"]\n\nSELFTEST FAILED: 1552/1553 cases passed\n\nFAIL  tests/test_drive_phase.py: exited 1\nskipped: 4 cases in 2 files, each counted as passed in the total below\n15/16 files ok, 2972 cases\n",
+          "tools/count-ui-pins.py": "red only in the run of all the suites together (exit 1), green alone: fected suites as step `sweep`, printing no count of its own for the proof's files\", \"under the plan's bare recorded spelling `python3 tools/sweep-selftests.py`, printing no count of its own for the proof's files\", \"whole as step `sweep`, a gate entry the proof ran cut to the task's own suites, printing no count of its own for the proof's files\"]\n\nSELFTEST FAILED: 1552/1553 cases passed\n\nFAIL  tests/test_drive_phase.py: exited 1\nskipped: 4 cases in 2 files, each counted as passed in the total below\n15/16 files ok, 2972 cases\n",
+          "tools/sweep-selftests.py": "red only in the run of all the suites together (exit 1), green alone: fected suites as step `sweep`, printing no count of its own for the proof's files\", \"under the plan's bare recorded spelling `python3 tools/sweep-selftests.py`, printing no count of its own for the proof's files\", \"whole as step `sweep`, a gate entry the proof ran cut to the task's own suites, printing no count of its own for the proof's files\"]\n\nSELFTEST FAILED: 1552/1553 cases passed\n\nFAIL  tests/test_drive_phase.py: exited 1\nskipped: 4 cases in 2 files, each counted as passed in the total below\n15/16 files ok, 2972 cases\n"
+        },
+        "failed": {
+          "tests/test__affected_tests.py": [
+            "tests/test_drive_phase.py"
+          ],
+          "tests/test__deps.py": [
+            "tests/test_drive_phase.py"
+          ],
+          "tests/test__filed_returns.py": [
+            "tests/test_drive_phase.py"
+          ],
+          "tests/test__help_lints.py": [
+            "tests/test_drive_phase.py"
+          ],
+          "tests/test__output.py": [
+            "tests/test_drive_phase.py"
+          ],
+          "tests/test__output_lints.py": [
+            "tests/test_drive_phase.py"
+          ],
+          "tests/test__panel_settings.py": [
+            "tests/test_drive_phase.py"
+          ],
+          "tests/test__refs.py": [
+            "tests/test_drive_phase.py"
+          ],
+          "tests/test_derive_phase_gate.py": [
+            "tests/test_drive_phase.py"
+          ],
+          "tests/test_drive_phase.py": [
+            "tests/test_drive_phase.py"
+          ],
+          "tests/test_run_test_gate.py": [
+            "tests/test_drive_phase.py"
+          ],
+          "tests/test_stamp_verification.py": [
+            "tests/test_drive_phase.py"
+          ],
+          "tools/_suite.py": [
+            "tests/test_drive_phase.py"
+          ],
+          "tools/affected.py": [
+            "tests/test_drive_phase.py"
+          ],
+          "tools/count-ui-pins.py": [
+            "tests/test_drive_phase.py"
+          ],
+          "tools/sweep-selftests.py": [
+            "tests/test_drive_phase.py"
+          ]
+        },
+        "at": "2026-12-15T16:31:25Z",
+        "held": [
+          "tests/test__affected_tests.py",
+          "tests/test__deps.py",
+          "tests/test__filed_returns.py",
+          "tests/test__help_lints.py",
+          "tests/test__output.py",
+          "tests/test__output_lints.py",
+          "tests/test__panel_settings.py",
+          "tests/test__refs.py",
+          "tests/test_derive_phase_gate.py",
+          "tests/test_drive_phase.py",
+          "tests/test_run_test_gate.py",
+          "tests/test_stamp_verification.py",
+          "tools/_suite.py",
+          "tools/affected.py",
+          "tools/count-ui-pins.py",
+          "tools/sweep-selftests.py"
+        ],
+        "introducers": {
+          "tests/test__affected_tests.py": {
+            "tasks": [],
+            "basis": {},
+            "named": [],
+            "files": [],
+            "why": "no failing line of tests/test__affected_tests.py names a path at a line",
+            "fallback": []
+          },
+          "tests/test__deps.py": {
+            "tasks": [],
+            "basis": {},
+            "named": [],
+            "files": [],
+            "why": "no failing line of tests/test__deps.py names a path at a line",
+            "fallback": []
+          },
+          "tests/test__filed_returns.py": {
+            "tasks": [],
+            "basis": {},
+            "named": [],
+            "files": [],
+            "why": "no failing line of tests/test__filed_returns.py names a path at a line",
+            "fallback": []
+          },
+          "tests/test__help_lints.py": {
+            "tasks": [],
+            "basis": {},
+            "named": [],
+            "files": [],
+            "why": "no failing line of tests/test__help_lints.py names a path at a line",
+            "fallback": []
+          },
+          "tests/test__output.py": {
+            "tasks": [],
+            "basis": {},
+            "named": [],
+            "files": [],
+            "why": "no failing line of tests/test__output.py names a path at a line",
+            "fallback": []
+          },
+          "tests/test__output_lints.py": {
+            "tasks": [],
+            "basis": {},
+            "named": [],
+            "files": [],
+            "why": "no failing line of tests/test__output_lints.py names a path at a line",
+            "fallback": []
+          },
+          "tests/test__panel_settings.py": {
+            "tasks": [],
+            "basis": {},
+            "named": [],
+            "files": [],
+            "why": "no failing line of tests/test__panel_settings.py names a path at a line",
+            "fallback": []
+          },
+          "tests/test__refs.py": {
+            "tasks": [],
+            "basis": {},
+            "named": [],
+            "files": [],
+            "why": "no failing line of tests/test__refs.py names a path at a line",
+            "fallback": []
+          },
+          "tests/test_derive_phase_gate.py": {
+            "tasks": [],
+            "basis": {},
+            "named": [],
+            "files": [],
+            "why": "no failing line of tests/test_derive_phase_gate.py names a path at a line",
+            "fallback": []
+          },
+          "tests/test_drive_phase.py": {
+            "tasks": [],
+            "basis": {},
+            "named": [],
+            "files": [],
+            "why": "no failing line of tests/test_drive_phase.py names a path at a line",
+            "fallback": []
+          },
+          "tests/test_run_test_gate.py": {
+            "tasks": [],
+            "basis": {},
+            "named": [],
+            "files": [],
+            "why": "no failing line of tests/test_run_test_gate.py names a path at a line",
+            "fallback": []
+          },
+          "tests/test_stamp_verification.py": {
+            "tasks": [],
+            "basis": {},
+            "named": [],
+            "files": [],
+            "why": "no failing line of tests/test_stamp_verification.py names a path at a line",
+            "fallback": []
+          },
+          "tools/_suite.py": {
+            "tasks": [],
+            "basis": {},
+            "named": [],
+            "files": [],
+            "why": "no failing line of tools/_suite.py names a path at a line",
+            "fallback": []
+          },
+          "tools/affected.py": {
+            "tasks": [],
+            "basis": {},
+            "named": [],
+            "files": [],
+            "why": "no failing line of tools/affected.py names a path at a line",
+            "fallback": []
+          },
+          "tools/count-ui-pins.py": {
+            "tasks": [],
+            "basis": {},
+            "named": [],
+            "files": [],
+            "why": "no failing line of tools/count-ui-pins.py names a path at a line",
+            "fallback": []
+          },
+          "tools/sweep-selftests.py": {
+            "tasks": [],
+            "basis": {},
+            "named": [],
+            "files": [],
+            "why": "no failing line of tools/sweep-selftests.py names a path at a line",
+            "fallback": []
+          }
+        },
+        "findings": [
+          "P216-R11",
+          "P216-R12",
+          "P216-R13",
+          "P216-R14",
+          "P216-R15",
+          "P216-R16",
+          "P216-R17",
+          "P216-R18",
+          "P216-R19",
+          "P216-R20",
+          "P216-R21",
+          "P216-R22",
+          "P216-R23",
+          "P216-R24",
+          "P216-R25",
+          "P216-R26"
+        ],
+        "queued": "P216.19-5hk"
       }
-    },
-    "wave": {
-      "id": "P216-w3",
-      "base": "f51898c4ec974776a1e12d9c3d828805faef2ff2",
-      "tasks": [
-        "P216.10",
-        "P216.11",
-        "P216.12",
-        "P216.13",
-        "P216.14"
-      ],
-      "width": 5,
-      "widthBasis": "executor.waveWidth 5",
-      "held": [
-        "P216.10",
-        "P216.11",
-        "P216.12",
-        "P216.13",
-        "P216.14"
-      ],
-      "records": [
-        "docs/audit/audit-plan.json",
-        "docs/audit/phases/P216.json",
-        "docs/audit/phases/P1.json",
-        "docs/audit/phases/P2.json",
-        "docs/audit/phases/P3.json",
-        "docs/audit/phases/P4.json",
-        "docs/audit/phases/P5.json",
-        "docs/audit/phases/P6.json",
-        "docs/audit/phases/P7.json",
-        "docs/audit/phases/P8.json",
-        "docs/audit/phases/P9.json",
-        "docs/audit/phases/P10.json",
-        "docs/audit/phases/P11.json",
-        "docs/audit/phases/P12.json",
-        "docs/audit/phases/P13.json",
-        "docs/audit/phases/P14.json",
-        "docs/audit/phases/BF1.json",
-        "docs/audit/phases/BF2.json",
-        "docs/audit/phases/P15.json",
-        "docs/audit/phases/P16.json",
-        "docs/audit/phases/P17.json",
-        "docs/audit/phases/P18.json",
-        "docs/audit/phases/P19.json",
-        "docs/audit/phases/P20.json",
-        "docs/audit/phases/P21.json",
-        "docs/audit/phases/P22.json",
-        "docs/audit/phases/P23.json",
-        "docs/audit/phases/P24.json",
-        "docs/audit/phases/P25.json",
-        "docs/audit/phases/P26.json",
-        "docs/audit/phases/P27.json",
-        "docs/audit/phases/P28.json",
-        "docs/audit/phases/P29.json",
-        "docs/audit/phases/P31.json",
-        "docs/audit/phases/P32.json",
-        "docs/audit/phases/P33.json",
-        "docs/audit/phases/P34.json",
-        "docs/audit/phases/P35.json",
-        "docs/audit/phases/P36.json",
-        "docs/audit/phases/P37.json",
-        "docs/audit/phases/P38.json",
-        "docs/audit/phases/P39.json",
-        "docs/audit/phases/P40.json",
-        "docs/audit/phases/P41.json",
-        "docs/audit/phases/P42.json",
-        "docs/audit/phases/P43.json",
-        "docs/audit/phases/P44.json",
-        "docs/audit/phases/P45.json",
-        "docs/audit/phases/P46.json",
-        "docs/audit/phases/P47.json",
-        "docs/audit/phases/P48.json",
-        "docs/audit/phases/P49.json",
-        "docs/audit/phases/P50.json",
-        "docs/audit/phases/P51.json",
-        "docs/audit/phases/P52.json",
-        "docs/audit/phases/P53.json",
-        "docs/audit/phases/P54.json",
-        "docs/audit/phases/P55.json",
-        "docs/audit/phases/P56.json",
-        "docs/audit/phases/P57.json",
-        "docs/audit/phases/P58.json",
-        "docs/audit/phases/P59.json",
-        "docs/audit/phases/P60.json",
-        "docs/audit/phases/P61.json",
-        "docs/audit/phases/P62.json",
-        "docs/audit/phases/P63.json",
-        "docs/audit/phases/P64.json",
-        "docs/audit/phases/P65.json",
-        "docs/audit/phases/P66.json",
-        "docs/audit/phases/P67.json",
-        "docs/audit/phases/P68.json",
-        "docs/audit/phases/P69.json",
-        "docs/audit/phases/P70.json",
-        "docs/audit/phases/P71.json",
-        "docs/audit/phases/P72.json",
-        "docs/audit/phases/P73.json",
-        "docs/audit/phases/P74.json",
-        "docs/audit/phases/P75.json",
-        "docs/audit/phases/P76.json",
-        "docs/audit/phases/P77.json",
-        "docs/audit/phases/P78.json",
-        "docs/audit/phases/P79.json",
-        "docs/audit/phases/P80.json",
-        "docs/audit/phases/P81.json",
-        "docs/audit/phases/P82.json",
-        "docs/audit/phases/P83.json",
-        "docs/audit/phases/P85.json",
-        "docs/audit/phases/P86.json",
-        "docs/audit/phases/P84.json",
-        "docs/audit/phases/P87.json",
-        "docs/audit/phases/P88.json",
-        "docs/audit/phases/P89.json",
-        "docs/audit/phases/P90.json",
-        "docs/audit/phases/P91.json",
-        "docs/audit/phases/P92.json",
-        "docs/audit/phases/P93.json",
-        "docs/audit/phases/P94.json",
-        "docs/audit/phases/P95.json",
-        "docs/audit/phases/P96.json",
-        "docs/audit/phases/P97.json",
-        "docs/audit/phases/P98.json",
-        "docs/audit/phases/P99.json",
-        "docs/audit/phases/P100.json",
-        "docs/audit/phases/P101.json",
-        "docs/audit/phases/P102.json",
-        "docs/audit/phases/P103.json",
-        "docs/audit/phases/P104.json",
-        "docs/audit/phases/P105.json",
-        "docs/audit/phases/P106.json",
-        "docs/audit/phases/P107.json",
-        "docs/audit/phases/P108.json",
-        "docs/audit/phases/P109.json",
-        "docs/audit/phases/P110.json",
-        "docs/audit/phases/P111.json",
-        "docs/audit/phases/P112.json",
-        "docs/audit/phases/P113.json",
-        "docs/audit/phases/P114.json",
-        "docs/audit/phases/P115.json",
-        "docs/audit/phases/P116.json",
-        "docs/audit/phases/P117.json",
-        "docs/audit/phases/P118.json",
-        "docs/audit/phases/P119.json",
-        "docs/audit/phases/P120.json",
-        "docs/audit/phases/P121.json",
-        "docs/audit/phases/P122.json",
-        "docs/audit/phases/P123.json",
-        "docs/audit/phases/P124.json",
-        "docs/audit/phases/P126.json",
-        "docs/audit/phases/P127.json",
-        "docs/audit/phases/P125.json",
-        "docs/audit/phases/P128.json",
-        "docs/audit/phases/P129.json",
-        "docs/audit/phases/P130.json",
-        "docs/audit/phases/BF3.json",
-        "docs/audit/phases/BF4.json",
-        "docs/audit/phases/P131.json",
-        "docs/audit/phases/P132.json",
-        "docs/audit/phases/P133.json",
-        "docs/audit/phases/P134.json",
-        "docs/audit/phases/P135.json",
-        "docs/audit/phases/P136.json",
-        "docs/audit/phases/P137.json",
-        "docs/audit/phases/P138.json",
-        "docs/audit/phases/P139.json",
-        "docs/audit/phases/P140.json",
-        "docs/audit/phases/P141.json",
-        "docs/audit/phases/P142.json",
-        "docs/audit/phases/P143.json",
-        "docs/audit/phases/P144.json",
-        "docs/audit/phases/P145.json",
-        "docs/audit/phases/P146.json",
-        "docs/audit/phases/P147.json",
-        "docs/audit/phases/P148.json",
-        "docs/audit/phases/P149.json",
-        "docs/audit/phases/P150.json",
-        "docs/audit/phases/P151.json",
-        "docs/audit/phases/P152.json",
-        "docs/audit/phases/P153.json",
-        "docs/audit/phases/P154.json",
-        "docs/audit/phases/P155.json",
-        "docs/audit/phases/P156.json",
-        "docs/audit/phases/P157.json",
-        "docs/audit/phases/P158.json",
-        "docs/audit/phases/P159.json",
-        "docs/audit/phases/P160.json",
-        "docs/audit/phases/P161.json",
-        "docs/audit/phases/P162.json",
-        "docs/audit/phases/P163.json",
-        "docs/audit/phases/P164.json",
-        "docs/audit/phases/P165.json",
-        "docs/audit/phases/P166.json",
-        "docs/audit/phases/P167.json",
-        "docs/audit/phases/P168.json",
-        "docs/audit/phases/P169.json",
-        "docs/audit/phases/P170.json",
-        "docs/audit/phases/P171.json",
-        "docs/audit/phases/P172.json",
-        "docs/audit/phases/P173.json",
-        "docs/audit/phases/P174.json",
-        "docs/audit/phases/P175.json",
-        "docs/audit/phases/P176.json",
-        "docs/audit/phases/P177.json",
-        "docs/audit/phases/P178.json",
-        "docs/audit/phases/P179.json",
-        "docs/audit/phases/P180.json",
-        "docs/audit/phases/P181.json",
-        "docs/audit/phases/P182.json",
-        "docs/audit/phases/P183.json",
-        "docs/audit/phases/P184.json",
-        "docs/audit/phases/P185.json",
-        "docs/audit/phases/P186.json",
-        "docs/audit/phases/P187.json",
-        "docs/audit/phases/P188.json",
-        "docs/audit/phases/P189.json",
-        "docs/audit/phases/P190.json",
-        "docs/audit/phases/P191.json",
-        "docs/audit/phases/P192.json",
-        "docs/audit/phases/P193.json",
-        "docs/audit/phases/P194.json",
-        "docs/audit/phases/P195.json",
-        "docs/audit/phases/P196.json",
-        "docs/audit/phases/P197.json",
-        "docs/audit/phases/P198.json",
-        "docs/audit/phases/P199.json",
-        "docs/audit/phases/P200.json",
-        "docs/audit/phases/P201.json",
-        "docs/audit/phases/P202.json",
-        "docs/audit/phases/P203.json",
-        "docs/audit/phases/P204.json",
-        "docs/audit/phases/P205.json",
-        "docs/audit/phases/P206.json",
-        "docs/audit/phases/P207.json",
-        "docs/audit/phases/P208.json",
-        "docs/audit/phases/P209.json",
-        "docs/audit/phases/P211.json",
-        "docs/audit/phases/P210.json",
-        "docs/audit/phases/P212.json",
-        "docs/audit/phases/P213.json",
-        "docs/audit/phases/P214.json",
-        "docs/audit/phases/P215.json",
-        "docs/audit/journal",
-        "docs/audit/evidence/returns"
-      ],
-      "retired": [
-        "P216.13",
-        "P216.10",
-        "P216.14",
-        "P216.12"
-      ]
     }
   },
   "reviewPerTask": "signals",
@@ -7450,9 +8031,9 @@
   },
   "startedAt": "2026-12-15T11:11:59Z",
   "ci": {
-    "runId": "49577868455",
-    "sha": "6cd8992d0b1fc1a2d1e8183a3c52a32a8ee1ecd2",
-    "at": "2026-12-15T15:50:05Z",
+    "runId": "49581152069",
+    "sha": "b67ae238377afca526d99b9e7cf200e26fda6bdb",
+    "at": "2026-12-15T16:12:11Z",
     "conclusion": "failure",
     "failing": [
       {
@@ -7466,27 +8047,9 @@
         "steps": [
           "verify slice"
         ]
-      },
-      {
-        "job": "selftests (linux, floor 2)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, stress 2)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, floor 1)",
-        "steps": [
-          "verify slice"
-        ]
       }
     ],
-    "supersedes": "49567333514",
+    "supersedes": "49577868455",
     "history": [
       {
         "runId": "49533685225",
@@ -7647,13 +8210,33 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "49581152069",
+        "sha": "b67ae238377afca526d99b9e7cf200e26fda6bdb",
+        "conclusion": "failure",
+        "at": "2026-12-15T16:12:11Z",
+        "failing": [
+          {
+            "job": "lint + manifests + e2e (linux)",
+            "steps": [
+              "verify slices"
+            ]
+          },
+          {
+            "job": "selftests (linux, plain 2)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "49577868455",
-      "sha": "6cd8992d0b1fc1a2d1e8183a3c52a32a8ee1ecd2",
+      "runId": "49581152069",
+      "sha": "b67ae238377afca526d99b9e7cf200e26fda6bdb",
       "conclusion": "failure",
-      "at": "2026-12-15T15:50:05Z",
+      "at": "2026-12-15T16:12:11Z",
       "failing": [
         {
           "job": "lint + manifests + e2e (linux)",
@@ -7663,24 +8246,6 @@
         },
         {
           "job": "selftests (linux, plain 2)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (linux, floor 2)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (linux, stress 2)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (linux, floor 1)",
           "steps": [
             "verify slice"
           ]

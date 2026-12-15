@@ -195,12 +195,12 @@ def _cases(check):
           "stage alone, with no first start invented: %r" % (fresh,),
           fresh == {"stages": [extra]})
     # An identical stage is held once however many writes carry it; a stage
-    # differing in any ONE of the four identity fields is a separate stage.
+    # differing in any ONE of the identity fields is a separate stage.
     base = _stage("wait", "2026-01-01T00:09:30Z", 500, round=2, run_id="r9")
     held = {"id": "P0.4", "timing": {"stages": [base]}}
     again = T.append_stage(held, dict(base))
-    check("tt31 append_stage with a stage whose kind, startedAt, runId and round "
-          "the record already holds returns the record unchanged, once: %r"
+    check("tt31 append_stage with a stage whose kind, startedAt, ms, runId and "
+          "round the record already holds returns the record unchanged, once: %r"
           % (again,),
           again == held["timing"] and len(again["stages"]) == 1
           and again is not held["timing"])
@@ -210,12 +210,16 @@ def _cases(check):
                  "runId": _stage("wait", base["startedAt"], 500, round=2,
                                  run_id="r10"),
                  "round": _stage("wait", base["startedAt"], 500, round=3,
-                                 run_id="r9")}
+                                 run_id="r9"),
+                 "ms": _stage("wait", base["startedAt"], 501, round=2,
+                              run_id="r9")}
     counts = dict((field, len(T.append_stage(held, s)["stages"]))
                   for field, s in differing.items())
-    check("tt32 ...and a stage differing in any one of the four is appended, "
-          "never taken for a duplicate: %r" % (counts,),
-          all(n == 2 for n in counts.values()))
+    check("tt32 ...and a stage differing in any one of those fields is "
+          "appended, never taken for a duplicate: %r" % (counts,),
+          sorted(counts) == ["kind", "ms", "round", "runId", "startedAt"]
+          and all(n == 2 for n in counts.values()))
+    _background_gate_case(check)
     once = {"timing": T.append_stage({}, extra)}
     twice = T.append_stage(once, dict(extra))
     check("tt33 ...a stage with no round or run id is identified by what it "
@@ -231,6 +235,46 @@ def _cases(check):
           kept.get("firstStartedAt") == "2026-01-01T00:00:00Z"
           and kept.get("stages") == task["timing"]["stages"]
           and born == {"firstStartedAt": "2026-02-02T00:00:00Z", "stages": []})
+
+
+def _background_gate_case(check):
+    """A gate left to the background, as the drive times it: the writer and
+    the gate are handed out in one whole second, so their two waits share a
+    kind and a start and carry no run id; the recorder appends the run's
+    selection and gate stages; then the drive reads the run back twice - off
+    its launch, and off the repeat that names the run - and each read carries
+    the gate's wait again."""
+    hand_out, run_id, began = "2026-11-18T05:00:00Z", "2026-11-18T05:00:03Z.r1", \
+        "2026-11-18T05:00:03Z"
+    gate_wait = _stage("wait", hand_out, 3000, "hand-out stamped by the drive -> "
+                       "start of run %s" % (run_id,))
+    task = {"id": "P0.5", "timing": {"firstStartedAt": hand_out, "stages": [
+        _stage("wait", hand_out, 0, "hand-out stamped by the drive -> startedAt "
+               "in session record P0.5.0.jsonl")]}}
+    run, _gaps = T.run_stages(run_id, began, 12, 66, "run %s's record" % (run_id,))
+    task["timing"] = T.append_run_stages(task, run)
+    for _read in ("launch", "repeat naming the run"):
+        task["timing"] = T.append_run_stages(task, run)
+        task["timing"] = T.append_stage(task, dict(gate_wait))
+    kinds = [s["kind"] for s in task["timing"]["stages"]]
+    waits = [s for s in task["timing"]["stages"] if s["kind"] == "wait"
+             and "start of run %s" % (run_id,) in s["basis"]]
+    gate = [s for s in task["timing"]["stages"] if s["kind"] == "gate"]
+    # Where the wait ends, read with the module's own stamp arithmetic: the
+    # whole second `ms` before the run's start must be the hand-out.
+    ends_at_run = len(waits) == 1 and len(gate) == 1 \
+        and T.stamp_less(gate[0]["startedAt"], waits[0]["ms"]) == hand_out \
+        and gate[0]["runId"] == run_id
+    # Red against the four-field identity (no length): the gate's wait shares
+    # the writer's kind and start, was taken for it, and `waits` came back
+    # empty. The second read is the other direction - one wait, never two.
+    check("tt34 a background gate read back off its launch and again off the "
+          "repeat that names its run records one gate stage and one selection "
+          "stage, and one wait from the hand-out ending where the run began - "
+          "beside the writer's wait of the same second, never taken for it: %r"
+          % (task["timing"]["stages"],),
+          kinds.count("gate") == 1 and kinds.count("selection") == 1
+          and kinds.count("wait") == 2 and ends_at_run)
 
 
 def _unreadable_cases(check):
