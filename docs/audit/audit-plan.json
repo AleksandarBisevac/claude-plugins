@@ -21641,6 +21641,22 @@
       "taskId": "P215.45-8u5",
       "fixedIn": "0fd46b783f1f",
       "notes": null
+    },
+    {
+      "id": "BUG-157",
+      "title": "A version-render case asserts a bare word is absent from text that carries a random temp path",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-15T01:27:45Z",
+      "reportedBy": null,
+      "description": "tests/test_audit_version.py v12e checks that the word says is absent from the rendered version text, but that text prints the case's mkdtemp paths; in CI run 49434195344 (linux floor) the random directory was audit-version_63sayss and the case went red with the code correct. Expected: the case asserts the absence of the disagreement phrase itself (known_marketplaces.json says on/off), or renders over a fixed path, so a random name cannot satisfy or break it; audit the suite's other bare-word absence checks over rendered paths.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {
