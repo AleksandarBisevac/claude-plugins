@@ -4357,12 +4357,18 @@
         "startedAt": "2026-12-15T14:58:24Z",
         "dirtyPaths": 2,
         "record": "e2f5f9b7f3f3d20fca217a9e85153f69"
-      }
+      },
+      "notes": [
+        {
+          "at": "2026-12-15T14:58:37Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-15T14:58:24Z over scope 7b3df974bf8d"
+        }
+      ]
     },
     {
       "id": "P216.14",
       "title": "The generated-artifact row's foreign-address check has a case that fails when the check is removed",
-      "status": "pending",
+      "status": "in_progress",
       "description": "tools/check-rendered-artifacts.py ~502-504: the GENERATED_ARTIFACTS branch calls `foreign_address_detail(committed, project)`, but no case reaches that branch with a foreign address - ra34-ra36 drive `foreign_pages()` only and ra5b runs `drifted(generated=(g0, g0))`, which is clean - so deleting the two lines leaves every case green. Extract the generated row's pre-render checks (stamp, fixture build, address) into a small function taking the committed page text and the fixture project dir, call it from the branch, and add a selftest case handing it a page that carries an address the fixture does not hold (reuse the ra34 fixture helpers at ~1234). Mutation: delete the address call from the extracted function - the case goes red. Run python3 tools/check-rendered-artifacts.py --selftest and --before-commit. Closes: BUG-155-8u5.",
       "files": [
         "tools/check-rendered-artifacts.py"
@@ -4386,14 +4392,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-15T14:58:41Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -4402,7 +4408,18 @@
           "text": "_cases parses the suites' case tables to map files to suites; the task adds no file and moves no case table",
           "waives": "tools/affected.py"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-15T14:58:41Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-15T14:58:41Z",
+        "dirtyPaths": 2,
+        "record": "170e798d809fcdee57e21bbfe87d467f"
+      }
     },
     {
       "id": "P216.15",
@@ -5206,7 +5223,8 @@
       "held": [
         "P216.10",
         "P216.11",
-        "P216.12"
+        "P216.12",
+        "P216.13"
       ],
       "records": [
         "docs/audit/audit-plan.json",
