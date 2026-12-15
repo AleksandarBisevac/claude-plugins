@@ -2150,6 +2150,120 @@ def _affected_gate_cases(check, repos):
           and OWNED in _carried(fx, _head(fx)))
 
 
+def _left_to_phase_gate_fixture(repos, started=False):
+    """`(fx, gate_code, row)`: ctw86's derived phase gate, with the task gate
+    and the phase gate both `test` and `wide`, and `wide` named by
+    `executor.phaseGateOnly` - so the task's recorded green run measures
+    `test` alone and lists `wide` as left to the phase gate. The config edit is
+    committed with the plan, so the task commit carries the work and nothing
+    the committer refuses for another reason.
+
+    `started` puts the task back to `pending` and starts it with the real
+    verb, so the task is `in_progress` and `done --commit` can close it: the
+    fixture's task is otherwise already `done`, which the close refuses before
+    it reads any verdict. The start comes before the plan is widened, because
+    `tests/test_a.py` reads the declared file and a start refuses a reader the
+    task neither declares nor waives."""
+    fx = repos.make()
+    if started:
+        _restartable(fx)
+        scode, said = _start(fx)
+        if scode != 0:
+            raise RuntimeError("the fixture's start was refused: %s" % (said,))
+    index = _mio.read_json(fx["manifest"])
+    index["meta"]["buildCommands"]["wide"] = "true wide-check"
+    index["meta"]["phaseGate"] = {"derived": {"spelling": "true -- {paths}"}}
+    TI._write_json(fx["manifest"], index)
+    config_path = os.path.join(fx["root"], ".claude", "audit.config.json")
+    config = _mio.read_json(config_path)
+    config["executor"] = {"phaseGateOnly": ["wide-check"]}
+    _write(config_path, json.dumps(config, indent=2) + "\n")
+    os.makedirs(os.path.join(fx["root"], "tests"))
+    _write(os.path.join(fx["root"], "tests", "test_a.py"), "import a\n")
+    _set_task(fx, gate=["test", "wide"], phase_gate=["test", "wide"])
+    paths = [INDEX_REL, SHARD_REL, "tests/test_a.py",
+             ".claude/audit.config.json"]
+    TI._git(fx["root"], "add", "--", *paths)
+    TI._git(fx["root"], "commit", "-q", "-m",
+            "fixture: a phase gate holding the entry the task leaves to it",
+            "--", *paths)
+    if started:
+        # An attempt refuses a commit leaving out a path it changed and no
+        # running task declares, so a started task's work is its own file.
+        _write(os.path.join(fx["root"], OWNED), "a = 2  # the task's own work\n")
+    else:
+        _dirty_work(fx)
+    gate_code, _text = _gate(fx)
+    return fx, gate_code, _newest_row(fx)
+
+
+@_own_repos
+def _left_to_phase_gate_cases(check, repos):
+    # THE PHASE GATE REACHES THE BINDING THROUGH THE COMMIT. A row that left
+    # an entry to the phase gate binds only while the phase gate holds it, and
+    # the committer is what hands the phase's `testGate` to the binding: a
+    # call site that stops passing it leaves the binding unable to say what
+    # the phase gate holds, so the first half is refused with the "was not
+    # read" sentence; a binding that stops asking leaves the second half
+    # committed over an entry nothing measures any more.
+    fx, gate_code, row = _left_to_phase_gate_fixture(repos)
+    left = _evidence_io.left_to_phase_gate_names(row)
+    before = _head(fx)
+    code, text = _run(fx)
+    check("ctw-lpg1 a green task run that left `wide` to a phase gate still "
+          "holding it commits without --override-verdict: gate %r, row %r "
+          "left %r, commit %r / %r"
+          % (gate_code, row.get("status"), left, code, text),
+          gate_code == 0 and row.get("status") == "passed"
+          and left == ["wide"]
+          and code == 0 and "committed" in text and _head(fx) != before
+          and OWNED in _carried(fx, _head(fx)))
+
+    fx, gate_code, row = _left_to_phase_gate_fixture(repos)
+    left = _evidence_io.left_to_phase_gate_names(row)
+    _set_task(fx, phase_gate=["test"])
+    before = _head(fx)
+    code, text = _run(fx)
+    check("ctw-lpg2 the same row once the phase gate dropped `wide` is "
+          "REFUSED, naming the entry nothing measures now: gate %r, left %r, "
+          "commit %r / %r" % (gate_code, left, code, text),
+          gate_code == 0 and left == ["wide"]
+          and code != 0 and _head(fx) == before
+          and "left [wide] to the phase gate" in text
+          and "no longer holds wide" in text)
+
+    # THE CLOSE IS THE OTHER WIRING SITE. `done --commit` asks the binding
+    # through `_verdict_binding.task_binding`, which hands the phase's
+    # `testGate` over on its own - the committer's call site does not reach
+    # it - so the same pair of directions is asked of the close.
+    fx, gate_code, row = _left_to_phase_gate_fixture(repos, started=True)
+    left = _evidence_io.left_to_phase_gate_names(row)
+    code, text = _run(fx)
+    sha = _head(fx)
+    dcode, dtext = _done_commit(fx, sha)
+    status = _phase_and_task(fx)[2].get("status")
+    check("ctw-lpg3 the close of that committed row, the phase gate still "
+          "holding `wide`, goes through: gate %r, commit %r / %r, close %r / "
+          "%r, status %r" % (gate_code, code, text, dcode, dtext, status),
+          gate_code == 0 and left == ["wide"] and code == 0 and dcode == 0
+          and "was not read" not in dtext and status == "done")
+
+    fx, gate_code, row = _left_to_phase_gate_fixture(repos, started=True)
+    left = _evidence_io.left_to_phase_gate_names(row)
+    code, text = _run(fx)
+    sha = _head(fx)
+    _set_task(fx, phase_gate=["test"])
+    dcode, dtext = _done_commit(fx, sha)
+    commit_after = _phase_and_task(fx)[2].get("commit")
+    check("ctw-lpg4 the close of that committed row once the phase gate "
+          "dropped `wide` is REFUSED, naming the entry, and records no commit: "
+          "gate %r, commit %r / %r, close %r / %r, recorded commit %r"
+          % (gate_code, code, text, dcode, dtext, commit_after),
+          gate_code == 0 and left == ["wide"] and code == 0 and dcode != 0
+          and "left [wide] to the phase gate" in dtext
+          and "no longer holds wide" in dtext and commit_after is None)
+
+
 # --- helpers for editing a recorded ledger -------------------------------------
 def _ledger_file_with(fx, needle):
     """The ledger file holding `needle`, and its lines."""
@@ -5908,6 +6022,7 @@ STAGES = (("nm-block", "_no_maintenance_cases"),
           ("rr-block", "_retired_red_cases"),
           ("gi-block", "_gate_identity_cases"),
           ("ag-block", "_affected_gate_cases"),
+          ("lpg-block", "_left_to_phase_gate_cases"),
           ("kd-block", "_kept_deletion_hook_cases"),
           ("cl-block", "_claims_cases"), ("sl-block", "_success_line_cases"),
           ("wcc-block", "_record_claims_cases"),
