@@ -1843,6 +1843,10 @@
           "reader": "tests/test__status_facts.py",
           "reads": "plugins/audit/scripts/status/_status_facts.py",
           "text": "declared to answer a reading: tests/test__status_facts.py reads plugins/audit/scripts/status/_status_facts.py - its own suite"
+        },
+        {
+          "at": "2026-12-15T13:13:03Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-15T13:12:49Z over scope e9183b351a42"
         }
       ],
       "timing": {
@@ -1860,7 +1864,7 @@
     {
       "id": "P216.8",
       "title": "CLAUDE.md's Tests section states what CI jobs run and stops enumerating gate-parity's rules",
-      "status": "pending",
+      "status": "in_progress",
       "description": "OWNER APPROVAL NEEDED before this lands: CLAUDE.md is the project's instruction file and is not changed on an agent's report alone. CLAUDE.md ~338-349: 'Now every CI job is setup plus one `tools/verify.sh --only <slices>` call' is inexact - the browser jobs carry an install step that a seed run may fail (`continue-on-error`) and a warning step (.github/workflows/ci.yml ~422-458). And the enumeration of what gate-parity.py checks omits its rule that a step or job running a slice may not carry a `continue-on-error` that is not false (tools/gate-parity.py docstring ~24). The paragraph already says gate-parity's docstring is the current statement; the repair is to replace the first sentence with 'every CI job runs its slices through one `tools/verify.sh --only <slices>` call' and DELETE the enumeration, keeping the pointer to the docstring and to `--list` (two copies of a list is one copy and one lie). Show the owner the diff first. Run the doc prose-number lint. Closes: BUG-35-icj.",
       "files": [
         "CLAUDE.md"
@@ -1881,14 +1885,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-15T13:13:06Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -1902,7 +1906,18 @@
           "text": "links CLAUDE.md as a whole; the Tests section it does not quote",
           "waives": "docs/research/pipeline-cost-levers.md"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-15T13:13:06Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-15T13:13:06Z",
+        "dirtyPaths": 2,
+        "record": "5084cb9f299e62b2297e6211bb9a8a90"
+      }
     },
     {
       "id": "P216.9",
@@ -2371,7 +2386,8 @@
       "widthBasis": "executor.waveWidth 5",
       "held": [
         "P216.2",
-        "P216.6"
+        "P216.6",
+        "P216.7"
       ],
       "records": [
         "docs/audit/audit-plan.json",
