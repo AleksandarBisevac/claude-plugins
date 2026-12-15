@@ -7699,7 +7699,8 @@
       "P199.11",
       "P210.28-meb",
       "P215.8",
-      "P216.7"
+      "P216.7",
+      "P216.21-5hk"
     ],
     "plugins/audit/scripts/status/audit-doctor.py": [
       "P10.3",
@@ -13267,7 +13268,8 @@
       "P215.43-8u5",
       "P215.44-8u5",
       "P216.1",
-      "P216.2"
+      "P216.2",
+      "P216.22-5hk"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -14904,7 +14906,9 @@
       "P215.29",
       "P215.35",
       "P215.41-8u5",
-      "P216.9"
+      "P216.9",
+      "P216.20-5hk",
+      "P216.21-5hk"
     ],
     "tests/test__doctor_ado.py": [
       "P131.1",
@@ -15636,7 +15640,8 @@
       "P195.16-fj9",
       "P210.28-meb",
       "P215.8",
-      "P216.7"
+      "P216.7",
+      "P216.21-5hk"
     ],
     "tests/test__surface_digest.py": [
       "P131.1",
@@ -16473,7 +16478,8 @@
       "P215.44-8u5",
       "P216.1",
       "P216.2",
-      "P216.3"
+      "P216.3",
+      "P216.22-5hk"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -21706,6 +21712,22 @@
       "actual": null,
       "files": [],
       "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-158-5hk",
+      "title": "A deferred red whose introducer cannot be read scopes its fix task over the red suite alone, never the deferring task's work files",
+      "status": "in_progress",
+      "severity": "med",
+      "reportedAt": "2026-12-15T14:38:48Z",
+      "reportedBy": null,
+      "description": "P216: after P216.7 (which edited _status_facts.py) deferred tests/test__deps.py, the suite went red on ck2/ck16, whose failing lines name no path at a line, so the introducer could not be read. The fix answer added P216.21 with files [tests/test__deps.py] only; the cause is in plugins/audit/scripts/status/_status_facts.py, the deferring task's own work file, so the writer could not reach it without a manual rescope. Expected: when the introducer cannot be read, the fix task declares the work files of the tasks that deferred the red suite (they are the candidates the record already names) beside the suite.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": "P216.22-5hk",
       "fixedIn": null,
       "notes": null
     }

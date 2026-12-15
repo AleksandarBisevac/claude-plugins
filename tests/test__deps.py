@@ -3285,6 +3285,32 @@ def _config_key_cases(check):
           and all(isinstance(w, str) and len(w) >= M._MIN_MIRROR_REASON
                   for _k, _r, w in M.KNOWN_CONFIG_MIRRORS))
 
+    # THE CI WORD READS THE RECORD AS THE OTHERS DO. The status line's word for a
+    # phase's recorded CI run (`_status_facts.ci_word`) reads `ci.runId` and
+    # `ci.basis` beside the drive, the task verbs and the trail audit, and each of
+    # those serves them as typed - so the word trimming either one is a second
+    # answer to a question the schema already settled. It was written trimming
+    # both, and the table above then named two keys no row describes. This asks the
+    # tree itself, so no row can make it quiet: the word's module is credited with
+    # both reads, and neither key diverges.
+    _ck_ci_reads = M.config_key_reads()[0]
+    _ck_ci_status = dict(
+        (k, sorted(set(n for r, _l, ns in _ck_ci_reads.get(k, ())
+                       if r == "status/_status_facts.py" for n in ns)))
+        for k in ("ci.basis", "ci.runId"))
+    _ck_ci_credited = all(
+        any(r == "status/_status_facts.py" for r, _l, _n in _ck_ci_reads.get(k, ()))
+        for k in ("ci.basis", "ci.runId"))
+    check("ck16b the status word for a phase's recorded CI run reads `ci.runId` "
+          "and `ci.basis` as typed, like every other reader of them, and neither "
+          "key is a divergence the tree carries: credited=%r normalisers=%r "
+          "divergent=%r"
+          % (_ck_ci_credited, _ck_ci_status,
+             sorted(k for k in _ck_real_div if k.startswith("ci."))),
+          _ck_ci_credited
+          and all(v == [] for v in _ck_ci_status.values())
+          and not [k for k in _ck_real_div if k.startswith("ci.")])
+
     # --- the merged-block accessor --------------------------------------------
     # THE READER THIS RULE COULD NOT SEE. The panel's Usage payload takes its
     # `usage` block from `usage_cfg(config)`, which leaves no key on the line for

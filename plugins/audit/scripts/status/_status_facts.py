@@ -830,12 +830,12 @@ def ci_word(phase):
     if not isinstance(conclusion, str) or not conclusion.strip():
         basis = ci.get("basis")
         return "ci unreadable - %s" % (
-            " ".join(basis.split()) if isinstance(basis, str) and basis.strip()
-            else "no conclusion recorded",)
+            (" ".join(basis.split()) if isinstance(basis, str) else "")
+            or "no conclusion recorded",)
     run = ci.get("runId")
     return "ci %s (%s)" % (
         conclusion.strip(),
-        "run %s" % (run,) if isinstance(run, str) and run.strip()
+        "run %s" % (run,) if isinstance(run, str) and run
         else "no run id recorded")
 
 
