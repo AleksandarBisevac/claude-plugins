@@ -666,16 +666,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are t
   measured again on every unchanged tree. Now a step names a left-out path when its command's
   text holds the path's last component as a whole name - anywhere in the text, in any letter
   case, whatever quotes or backslashes surround it. A letter or digit running on into it through
-  `.`, `_`, `-`, `+`, `@` or `~` makes it part of a longer name, and a directory counts only with
-  a path separator beside its name, so `-k journal` is not the journal directory. The same
+  `.`, `_`, `-`, `+`, `@` or `~` makes it part of a longer name, and a left-out directory that exists
+  on disk counts only with a path separator beside its name, so `-k journal` is not the journal
+  directory. The same
   search measures a step naming the directory that holds the plan's shards, either spelling of a
   plan that is a symlink, or any script this plugin ships, because the plugin's own readers find
   the plan through the project's config with no path given (`audit-status.py --gate`). Each step
   is read under the command its entry declares and under the command that runs, so a step the
   change widened onto the phase gate is read by the command it runs, not by its name. A gate
   command that is not a string is measured, with that reason printed. What the reading cannot
-  see is listed once, beside `UNREADABLE` in `run-test-gate.py` and in `PLUGIN-BUILD-GUIDE.md`'s
-  `run-test-gate.py` section; a step relying on one of those can still repeat a green.
+  see is listed beside `UNREADABLE` in `run-test-gate.py`, and `PLUGIN-BUILD-GUIDE.md`'s
+  `run-test-gate.py` section carries the same list; a step relying on one of those can still
+  repeat a green.
 - **A step that reads the plan's meta without naming the plan is measured again once that meta
   changes.** The identity a repeat must match now holds the plan's `meta` as it stands when the
   gate is asked, so an edit to any meta block measures every step, whether the gate would have
