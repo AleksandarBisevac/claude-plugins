@@ -21629,7 +21629,7 @@
     {
       "id": "BUG-156-8u5",
       "title": "The process-tree teardown case flakes on the Windows CI runner",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "med",
       "reportedAt": "2026-12-14T23:36:51Z",
       "reportedBy": null,
@@ -21639,7 +21639,7 @@
       "actual": null,
       "files": [],
       "taskId": "P215.45-8u5",
-      "fixedIn": null,
+      "fixedIn": "0fd46b783f1f",
       "notes": null
     }
   ],
