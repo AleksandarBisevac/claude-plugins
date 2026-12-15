@@ -1594,18 +1594,40 @@ def _settled_size(path, window=1.0, bound=30.0):
         before = after
 
 
-def _tree_teardown_run(M, treeroot, helper, attempts=2):
+def _survivor_or_silent(wrote, wrote_later):
+    """True when the sample says the tree was NOT stopped, or never wrote.
+
+    A grandchild still growing the file after the wait for it to settle
+    (`wrote_later != wrote`) is a runner leaving a process behind, and an
+    empty file (`wrote == 0`) is a grandchild that started and wrote nothing.
+    Neither is a slow machine, so neither earns a second run: a second run is
+    how a teardown that leaves a survivor one run in two reads green.
+    """
+    return wrote_later != wrote or wrote == 0
+
+
+def _slow_symptom(facts, tree_pids):
+    """True for the two symptoms of a slow machine: the teardown reported
+    `unconfirmed` (a `taskkill` that returned before the tree was gone), or
+    fewer than two pids were recorded (the step timed out before the helper
+    started its grandchild). Only these are facts about one run."""
+    return facts.get("teardown") == "unconfirmed" or len(tree_pids) < 2
+
+
+def _tree_teardown_run(M, treeroot, helper, attempts=2, settle_bound=30.0):
     """`(facts, tree_pids, wrote, wrote_later)` for the real runner's teardown
     of a process tree, taken from the last of at most `attempts` runs.
 
     The step gets `TREE_SPAWN_TIMEOUT`, so two interpreters can start on a
-    loaded runner before the timeout is what ends it. A run that is clean (the
-    step timed out, the teardown is confirmed, both processes were recorded and
-    the file stopped growing) ends the loop; anything else is run once more
-    after the previous run's survivors are removed, because a slow `taskkill`
-    that reports `unconfirmed` is a fact about that one run. A teardown that
-    really leaves a grandchild writing is not clean on any attempt, so the
-    last attempt is the one the caller's assertions read and they go red.
+    loaded runner before the timeout is what ends it. A clean run (the step
+    timed out, the teardown is confirmed, both processes were recorded and the
+    file stopped growing) ends the loop. A run is repeated, after the previous
+    run's survivors are removed, only for a slow-start or slow-kill symptom
+    (`_slow_symptom`) with no survivor and no empty file
+    (`_survivor_or_silent`): those are facts about that one run. A teardown
+    that leaves a grandchild writing returns at once, whatever else the run
+    reported, so the caller's assertions read it and go red. `settle_bound`
+    is how long `_settled_size` waits for the file to stop growing.
     """
     beat = os.path.join(treeroot, "beat.txt")
     pidpath = os.path.join(treeroot, "pids.txt")
@@ -1613,28 +1635,79 @@ def _tree_teardown_run(M, treeroot, helper, attempts=2):
     for _attempt in range(attempts):
         for stale in (beat, pidpath):
             _harness.attempt(os.remove, stale)
-        _code, _text, facts = M._shell(
-            treeroot, _step(sys.executable, helper, "spawn", beat, pidpath),
-            timeout=TREE_SPAWN_TIMEOUT)
-        # Sampled after the teardown, and until the file stops growing. One
-        # sample can only say the grandchild ran; the settled pair says whether
-        # it is still running, which is the question. The size also has to be
-        # positive: a grandchild that never started writes nothing, and
-        # "nothing was written" would otherwise read exactly like "the
-        # teardown worked".
-        tree_pids = _pids_in(pidpath)
-        wrote, wrote_later = _settled_size(beat)
-        result = (facts, tree_pids, wrote, wrote_later)
-        clean = (facts.get("outcome") == M.TIMED_OUT
-                 and facts.get("teardown") is None
-                 and len(tree_pids) == 2 and wrote > 0
-                 and wrote_later == wrote)
-        if not clean:
-            for _pid in tree_pids:
-                _force_kill(_pid)
-        if clean:
+        tree_pids = []
+        clean = False
+        try:
+            _code, _text, facts = M._shell(
+                treeroot, _step(sys.executable, helper, "spawn", beat, pidpath),
+                timeout=TREE_SPAWN_TIMEOUT)
+            # Sampled after the teardown, and until the file stops growing. One
+            # sample can only say the grandchild ran; the settled pair says
+            # whether it is still running, which is the question. The size also
+            # has to be positive: a grandchild that never started writes
+            # nothing, and "nothing was written" would otherwise read exactly
+            # like "the teardown worked".
+            tree_pids = _pids_in(pidpath)
+            wrote, wrote_later = _settled_size(beat, bound=settle_bound)
+            result = (facts, tree_pids, wrote, wrote_later)
+            clean = (facts.get("outcome") == M.TIMED_OUT
+                     and facts.get("teardown") is None
+                     and len(tree_pids) == 2 and wrote > 0
+                     and wrote_later == wrote)
+        finally:
+            if not clean:
+                for _pid in tree_pids:
+                    _force_kill(_pid)
+        if clean or _survivor_or_silent(wrote, wrote_later) \
+                or not _slow_symptom(facts, tree_pids):
             break
     return result
+
+
+def _kill_shell_only(proc):
+    """The teardown `_tear_down` replaced: kill the shell process alone and
+    leave its descendants running. False, because that is what it can confirm."""
+    proc.kill()
+    return False
+
+
+def _scripted_tree_runs(runs):
+    """`(calls, result)` - `_tree_teardown_run` over scripted runs, no process.
+
+    Each run is `(facts, pid_count, wrote, wrote_later)`; the stand-in for the
+    runner writes that many pids and `_settled_size` answers the sizes, so the
+    retry rule is read on its own, without a real tree or the seconds one takes.
+    `calls` is how many times the runner was started.
+    """
+    global _settled_size
+    root = _harness.fixture_root("run-test-gate-retry-")
+    state = {"calls": 0}
+
+    def scripted_shell(_project, _command, timeout=None):
+        facts = runs[min(state["calls"], len(runs) - 1)][0]
+        count = runs[min(state["calls"], len(runs) - 1)][1]
+        state["calls"] += 1
+        with open(os.path.join(root, "pids.txt"), "w") as fh:
+            fh.write(" ".join(["0"] * count))
+        return 0, "", dict(facts)
+
+    def scripted_size(_path, window=1.0, bound=30.0):
+        run = runs[min(state["calls"], len(runs)) - 1]
+        return run[2], run[3]
+
+    class _Runner(object):
+        TIMED_OUT = "timed-out"
+        _shell = staticmethod(scripted_shell)
+
+    real_size, real_kill_pid = _settled_size, _force_kill
+    _settled_size = scripted_size
+    globals()["_force_kill"] = lambda _pid: None
+    try:
+        result = _tree_teardown_run(_Runner, root, "helper.py", attempts=3)
+    finally:
+        _settled_size = real_size
+        globals()["_force_kill"] = real_kill_pid
+    return state["calls"], result
 
 
 def _pids_in(path):
@@ -3898,6 +3971,62 @@ def _cases(check):
           "as an unconditional pass: read=%r running=%r"
           % (live_read, still_running),
           live_read is False and still_running is True)
+
+    # THE MUTATION `_tear_down` EXISTS TO PREVENT, kept as a case: the runner's
+    # teardown swapped for a kill of the shell process alone. The grandchild
+    # writes every 0.05 seconds, so while it lives the settled pair cannot
+    # agree - and one attempt is allowed, so a retry cannot hide the survivor.
+    # A runner that kills the whole tree reads equal sizes here (lc10), which is
+    # what makes this the second-direction case for it.
+    real_tear = M._tear_down
+    M._tear_down = _kill_shell_only
+    mut_pids = []
+    try:
+        (mut_facts, mut_pids, mut_wrote,
+         mut_later) = _tree_teardown_run(M, treeroot, helper, attempts=1,
+                                         settle_bound=3.0)
+    finally:
+        M._tear_down = real_tear
+        for _pid in mut_pids:
+            _force_kill(_pid)
+    check("lc10g with `_tear_down` swapped for a kill of the shell alone, "
+          "`_tree_teardown_run` returns a file still growing on its first "
+          "attempt - the grandchild survived and the settled pair differs: "
+          "pids=%r outcome=%r wrote=%r then=%r"
+          % (mut_pids, mut_facts.get("outcome"), mut_wrote, mut_later),
+          mut_facts.get("outcome") == M.TIMED_OUT and len(mut_pids) == 2
+          and mut_wrote > 0 and mut_later > mut_wrote)
+
+    # The retry rule on its own: scripted runs, no process. `unconfirmed` and a
+    # missing pid are the slow-machine symptoms; a survivor and an empty file
+    # are not. Each survivor shape is run with `unconfirmed` too, because the
+    # rule that reads the symptom first would retry exactly that one.
+    slow_facts = {"outcome": "timed-out", "timeoutSeconds": 10,
+                  "teardown": "unconfirmed"}
+    clean_facts = {"outcome": "timed-out", "timeoutSeconds": 10}
+    calls_slow, res_slow = _scripted_tree_runs(
+        [(slow_facts, 2, 5, 5), (clean_facts, 2, 5, 5)])
+    calls_few, res_few = _scripted_tree_runs(
+        [(clean_facts, 1, -1, -1), (clean_facts, 2, 5, 5)])
+    calls_grow, _res = _scripted_tree_runs(
+        [(slow_facts, 2, 5, 9), (clean_facts, 2, 5, 5)])
+    calls_empty, _res = _scripted_tree_runs(
+        [(slow_facts, 2, 0, 0), (clean_facts, 2, 5, 5)])
+    calls_plain, _res = _scripted_tree_runs(
+        [(clean_facts, 2, 5, 9), (clean_facts, 2, 5, 5)])
+    check("lc10h a run that reports `unconfirmed`, or recorded fewer than two "
+          "pids, is run again and the clean second run is the one returned: "
+          "calls=%r result=%r"
+          % ((calls_slow, calls_few), (res_slow, res_few)),
+          calls_slow == 2 and calls_few == 2
+          and res_slow[0] == clean_facts and res_few[0] == clean_facts
+          and len(res_few[1]) == 2)
+    check("lc10i ...while a survivor (the file still growing) and an empty file "
+          "return at once, `unconfirmed` or not: a second run is how a runner "
+          "leaving a grandchild writing one run in two reads green: "
+          "growing=%r empty=%r plain=%r"
+          % (calls_grow, calls_empty, calls_plain),
+          (calls_grow, calls_empty, calls_plain) == (1, 1, 1))
 
     # A kill that reports success is half the confirmation: on Windows
     # `taskkill` returning only asked for the kill, and a drain that ran out of

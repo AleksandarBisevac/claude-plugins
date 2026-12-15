@@ -263,9 +263,23 @@
         "file": "plugins/audit/scripts/manifest/_task_timing.py:148",
         "issue": "The `append_stage` docstring has one 104-character line, made by joining the old sentence 'A task with no record gets one holding that stage alone...' onto the end of the edited paragraph. The line was left unwrapped after the edit.",
         "resolution": "Reflow the docstring paragraph so the line stays within the file's usual width. This is cosmetic only."
+      },
+      {
+        "id": "P216-R28",
+        "severity": "low",
+        "file": "tests/test_run_test_gate.py:1675-1710",
+        "issue": "`_scripted_tree_runs` swaps `_settled_size` through a `global` statement and `_force_kill` through `globals()[...]`. These are two spellings of one operation. The scripted runner also indexes `runs[min(state[\"calls\"], len(runs)) - 1]` in `scripted_size` and `runs[min(state[\"calls\"], len(runs) - 1)]` in `scripted_shell`. Both are correct, but they differ in an easy-to-misread way.",
+        "resolution": "Swap both names the same way, for example two `globals()` assignments in one try/finally. Index both stand-ins from one shared `current = runs[...]` helper."
+      },
+      {
+        "id": "P216-R29",
+        "severity": "low",
+        "file": "tests/test_run_test_gate.py:4010-4030",
+        "issue": "The scripted retry cases (`lc10h`, `lc10i`) never script the third kind of unclean run, which is neither a slow symptom nor a survivor. One example is outcome not timed-out with two pids and equal sizes. The new rule returns that run at once, and no case pins it. `lc10i`'s `plain` run is `clean_facts` with a growing file, so it is another survivor shape. The docstring's \"only for a slow-start or slow-kill symptom\" half is therefore tested only in the positive direction.",
+        "resolution": "Add a scripted run such as `({\"outcome\": \"finished\"}, 2, 5, 5)` followed by a clean run, and assert one call."
       }
     ],
-    "outcome": "[findings: 27 - 18 high, 1 med, 8 low; 17 with a recorded fix commit]"
+    "outcome": "[findings: 29 - 18 high, 1 med, 10 low; 17 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -6642,7 +6656,41 @@
       "completedAt": null,
       "verifiedBy": [],
       "timing": {
-        "stages": [],
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P216.15.20261215T165140Z.0.jsonl",
+            "kind": "wait",
+            "ms": 51000,
+            "startedAt": "2026-12-15T16:51:56Z"
+          },
+          {
+            "basis": "durationMs in session record P216.15.20261215T165140Z.0.jsonl",
+            "kind": "writer",
+            "ms": 137669,
+            "round": 1,
+            "startedAt": "2026-12-15T16:52:47Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-15T17:00:20Z",
+            "ms": 17263,
+            "basis": "selectionMs in run 2026-12-15T17:01:31Z.f372c9's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-15T17:01:31Z.f372c9"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-15T17:00:38Z",
+            "ms": 52531,
+            "basis": "durationMs in run 2026-12-15T17:01:31Z.f372c9's record (run-test-gate --record)",
+            "runId": "2026-12-15T17:01:31Z.f372c9"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-15T17:01:31Z.f372c9",
+            "kind": "wait",
+            "ms": 142000,
+            "startedAt": "2026-12-15T16:57:58Z"
+          }
+        ],
         "firstStartedAt": "2026-12-15T16:51:40Z"
       },
       "reviewPerTask": "signals",
@@ -6656,8 +6704,227 @@
         {
           "at": "2026-12-15T16:51:54Z",
           "text": "drive stop: handed out the executor (session) for the start of 2026-12-15T16:51:40Z over scope 5a4e1024f1a9"
+        },
+        {
+          "at": "2026-12-15T16:57:52Z",
+          "text": "writer session b61aa687-f1aa-4f71-8137-032c80eb82e3 round 0: total_cost_usd=0.2825993 (from its own result; stream P216.15.writer.20261215T165247Z.28492.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-15T17:01:43Z",
+          "text": "drive mark: measured for the start of 2026-12-15T16:51:40Z: \"2026-12-15T17:01:31Z.f372c9:sha256-22d1521bfb97da9e2a8f48b18b4142ae\""
+        },
+        {
+          "at": "2026-12-15T17:01:50Z",
+          "text": "drive mark: measured for the start of 2026-12-15T16:51:40Z: \"2026-12-15T17:01:46Z.0e75b3:sha256-42409998444716c474f376e8ca9fed29\""
+        },
+        {
+          "at": "2026-12-15T17:02:12Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-15T16:51:40Z over round {\"at\":\"2026-12-15T17:02:03Z\",\"round\":1}"
         }
-      ]
+      ],
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261215T165140Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "b61aa687-f1aa-4f71-8137-032c80eb82e3",
+          "record": ".claude/state/sessions/drive/P216.15.20261215T165140Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.2825993,
+          "stream": ".claude/state/sessions/P216.15.writer.20261215T165247Z.28492.jsonl",
+          "head": "ed5392e8613b45d365b70f6680039fd8b8e12d16",
+          "startedAt": "2026-12-15T16:52:47Z",
+          "ms": 137669
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-15T17:01:46Z.0e75b3",
+        "status": "passed",
+        "durationMs": 1046,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:4696ccbfc686c817641a71b4b8fb42dcdcbdfb6438a7e0bfa8d0f75297d5f7e3",
+        "reuseKey": "1:sha256:df04b29ba811c5f691bf81e775f37d53bb354362718e095e98187ef06921c387",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-15T17:01:31Z.f372c9",
+          "ts": "2026-12-15T17:01:31Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 156,
+        "at": "2026-12-15T17:01:46Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-15T17:01:31Z.f372c9",
+          "startedAt": "2026-12-15T17:00:38Z",
+          "durationMs": 52531,
+          "selectionMs": 17263,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:df04b29ba811c5f691bf81e775f37d53bb354362718e095e98187ef06921c387",
+          "gateDigest": "sha256:4696ccbfc686c817641a71b4b8fb42dcdcbdfb6438a7e0bfa8d0f75297d5f7e3",
+          "gateSource": "task",
+          "deferred": [
+            "tests/test__deps.py",
+            "tests/test__filed_returns.py",
+            "tests/test__output.py",
+            "tests/test__output_lints.py",
+            "tools/_suite.py",
+            "tests/test__affected_tests.py",
+            "tests/test__help_lints.py",
+            "tests/test__panel_settings.py",
+            "tests/test_derive_phase_gate.py",
+            "tests/test_drive_phase.py",
+            "tests/test_run_test_gate.py",
+            "tests/test_stamp_verification.py",
+            "tools/affected.py",
+            "tools/count-ui-pins.py",
+            "tools/sweep-selftests.py"
+          ],
+          "banners": [],
+          "machine": "1 other gate run(s) shared this window (2026-12-15T17:01:07Z.8e1305). A full suite takes the cores, the ports and the scratch directories, so a red here may be the crowd rather than the work",
+          "launch": "2026-12-15T16:57:58Z-b7db5cea",
+          "gateReach": {
+            "gaps": []
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test__refs.py tests/test__merge_bytes.py), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__merge_bytes.py",
+              "tests/test__refs.py"
+            ],
+            "coverageBasis": "the runner named 9 path(s); the work under test declares 2 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 5 more; every declared file was named by the run; breadth: the run named 3 suite path(s) and this task declares 2 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-12-15T17:01:31Z",
+          "testedState": {
+            "head": "ed5392e86",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:f4bd140f522fbe3e07e63cd7c94cb4a62a14926c84db9f37db6daca48c9659d6",
+            "scopeBasis": "2 declared file(s); 2 read, 0 missing",
+            "scopeListDigest": "sha256:bec8e3b648ce070db8822a33ab2f37ee6a1e831d8ef9d1a59107f64fafa63223",
+            "dirtyDigest": "sha256:79f6c7c7600abf599756f935da070e87690f0860265e5729448cb7c76d79b428",
+            "dirtyBasis": "git described the tree before the run; 4 dirty path(s)",
+            "treeKey": "1a2536d97aac"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 25316,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test__refs.py tests/test__merge_bytes.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 27159,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 305,
+                "files": [
+                  {
+                    "path": "tests/test__merge_bytes.py",
+                    "cases": 9,
+                    "seconds": 1.0
+                  },
+                  {
+                    "path": "tests/test__refs.py",
+                    "cases": 296,
+                    "seconds": 23.9
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (2 timed); tests/test__refs.py 23.9s; tests/test__merge_bytes.py 1.0s",
+              "command": "python3 tools/sweep-selftests.py tests/test__refs.py tests/test__merge_bytes.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-15T17:01:31Z.f372c9",
+            "launch": "2026-12-15T16:57:58Z-b7db5cea",
+            "status": "passed",
+            "at": "2026-12-15T17:01:31Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-15T17:01:46Z.0e75b3",
+        "status": "passed",
+        "at": "2026-12-15T17:01:46Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-15T16:51:40Z",
+        "round": 1,
+        "at": "2026-12-15T17:02:03Z",
+        "scopeDigest": "sha256:f4bd140f522fbe3e07e63cd7c94cb4a62a14926c84db9f37db6daca48c9659d6",
+        "scope": [
+          "tests/test__refs.py",
+          "tests/test__merge_bytes.py"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches tests/test__merge_bytes.py, tests/test__refs.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P216.15 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test__refs.py: c5c calls c5b's extracted predicate on the real counts (true) and on the grown count (false)",
+            "tests/test__merge_bytes.py: m9 refuses a merge-file argument in single quotes or assembled from pieces in either entry point"
+          ],
+          "redFirst": {
+            "at": "2026-12-15T16:57:54Z",
+            "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+            "head": "ed5392e8613b45d365b70f6680039fd8b8e12d16",
+            "status": "not-attempted"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:e893e07376c7e7603505dc9d9ab3cc0016eed1eceedb326e6367f63136848dcc\",\"dirtyDigest\":\"sha256:5ccaf3ad8933a2b08c7725e017a431fc16961feb696d93b6e087b3eed807c5be\",\"dirtyPaths\":{\"tests/test__merge_bytes.py\":\"72a6f85ccb2f070d\",\"tests/test__refs.py\":\"1915a08c238062d7\"},\"head\":\"ed5392e86\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"tests/test__merge_bytes.py\",\"tests/test__refs.py\"],\"scopeDigest\":\"sha256:f4bd140f522fbe3e07e63cd7c94cb4a62a14926c84db9f37db6daca48c9659d6\",\"v\":2}",
+          "writerClaim": "Both changes are in and both suites pass. `test__merge_bytes.py` passes 9/9, `test__refs.py` 296/296, and the two pre-gate lints report 0. I didn't run the sweep command, as instructed. I proved c5c red on a weakened c5b, but I did not run a mutation for m9 beyond its scratch sources.\n\n**c5c in `tests/test__refs.py`**\n- c5b's condition is now a local `_agrees(spelled, fixtures, stale, missing)`. It still requires a non-zero spelled count, equality with the fixtures, no stale entries and no missing ones.\n- c5c asserts `_agrees(real) is True` and `_agrees(grown) is False`.\n- Red-first: I changed `==` to `>=` inside `_agrees`. c5c went red, and I restored the file, so it is back to green.\n- c5b still passes for the real counts.\n\n**m9 in `tests/test__merge_bytes.py`**\n- A new helper, `_merge_file_spellings(src)`, finds `merge-file` by two routes. A regex matches either quote style. An AST walk over every call's arguments also catches it assembled from pieces, such as `'merge' + '-file'`.\n- m9 requires zero spellings in `drive-phase.py` and `integrate-task.py`.\n- It requires at least one spelling in `_merge_bytes.py`, which shows the walk can see the verb.\n- It feeds three scratch sources (single-quoted, double-quoted, concatenated) and requires each to be flagged once. This is the scratch-source mutation the task asked for.\n\n**Dependants**\n- `.github/sweep-costs.json`: still correct. It holds per-file costs by path, and the paths are unchanged.\n- `plugins/audit/scripts/manifest/audit-task.py`: still correct. It names `tests/test__refs.py` by path only, and nothing it uses changed.\n- `tests/test__affected_tests.py`, `tests/test__manifest_phases.py`, `tests/test__runner_output.py`: still correct. They use `_selftest` and `_cases` from `test__refs.py`, and both are untouched. `_agrees` is local to `_cases`.\n- `tests/test_run_test_gate.py` and `tools/gate-parity.py`: still correct. They use `_write`, which I didn't touch.\n- `tools/lints/_refs.py`: still correct. It is path-only, and I changed no behaviour in it.\n- `plugins/audit/scripts/git/_merge_bytes.py`: still correct. I only read it, and m9 now also requires that it spells `merge-file`.\n- `PLUGIN-BUILD-GUIDE.md`: still correct. It names `test__merge_bytes.py` by path, and the suite's role and its `--selftest` contract are unchanged.\n\n```json\n{\"1\": {\"delivered\": true, \"file\": \"tests/test__refs.py\", \"line\": 724}, \"2\": {\"delivered\": true, \"file\": \"tests/test__merge_bytes.py\", \"line\": 130}}\n```",
+          "diffPaths": [
+            "tests/test__merge_bytes.py",
+            "tests/test__refs.py"
+          ],
+          "reproofs": [],
+          "testsAddGaps": [
+            "tests/test__refs.py: c5c calls c5b's extracted predicate on the real counts (true) and on the grown count (false) - no case id bound (`casesAdded[0]` is absent or not an id)",
+            "tests/test__merge_bytes.py: m9 refuses a merge-file argument in single quotes or assembled from pieces in either entry point - no case id bound (`casesAdded[1]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      }
     },
     {
       "id": "P216.16",
@@ -6699,7 +6966,48 @@
       "completedAt": null,
       "verifiedBy": [],
       "timing": {
-        "stages": [],
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P216.16.20261215T165158Z.0.jsonl",
+            "kind": "wait",
+            "ms": 34000,
+            "startedAt": "2026-12-15T16:52:13Z"
+          },
+          {
+            "basis": "durationMs in session record P216.16.20261215T165158Z.0.jsonl",
+            "kind": "writer",
+            "ms": 297654,
+            "round": 1,
+            "startedAt": "2026-12-15T16:52:47Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-15T16:58:08Z",
+            "ms": 19177,
+            "basis": "selectionMs in run 2026-12-15T16:59:32Z.fc23d8's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-15T16:59:32Z.fc23d8"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-15T16:58:28Z",
+            "ms": 63425,
+            "basis": "durationMs in run 2026-12-15T16:59:32Z.fc23d8's record (run-test-gate --record)",
+            "runId": "2026-12-15T16:59:32Z.fc23d8"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P216.16.20261215T165158Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 23000,
+            "startedAt": "2026-12-15T16:59:58Z"
+          },
+          {
+            "basis": "durationMs in session record P216.16.20261215T165158Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 45437,
+            "round": 1,
+            "startedAt": "2026-12-15T17:00:21Z"
+          }
+        ],
         "firstStartedAt": "2026-12-15T16:51:58Z"
       },
       "reviewPerTask": "signals",
@@ -6713,8 +7021,232 @@
         {
           "at": "2026-12-15T16:52:11Z",
           "text": "drive stop: handed out the executor (session) for the start of 2026-12-15T16:51:58Z over scope 316ac363dfca"
+        },
+        {
+          "at": "2026-12-15T16:58:02Z",
+          "text": "writer session 9126c5d8-e8f2-4087-8868-31bf952d64bd round 0: total_cost_usd=0.5772335000000001 (from its own result; stream P216.16.writer.20261215T165247Z.28493.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python"
+        },
+        {
+          "at": "2026-12-15T16:59:35Z",
+          "text": "drive mark: measured for the start of 2026-12-15T16:51:58Z: \"2026-12-15T16:59:32Z.fc23d8:sha256-2228442a9d473a8d9d77c5f99773623c\""
+        },
+        {
+          "at": "2026-12-15T16:59:57Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-15T16:51:58Z over round {\"at\":\"2026-12-15T16:59:48Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-15T17:02:20Z",
+          "text": "reviewer session 5d35a8ec-ccd0-46fb-9d09-dc4674b794ca round 0: total_cost_usd=0.2380007 (from its own result; stream P216.16.reviewer.20261215T170021Z.55650.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-15T17:02:30Z",
+          "text": "drive mark: integrated for the start of 2026-12-15T16:51:58Z: {\"followers\":[],\"head\":\"427865fc12c4611e40b239aae52867d4379960f4\",\"over\":\"2026-12-15T16:59:32Z.fc23d8\",\"paths\":[\"tests/test_run_test_gate.py\"],\"regate\":false}"
         }
-      ]
+      ],
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261215T165158Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "9126c5d8-e8f2-4087-8868-31bf952d64bd",
+          "record": ".claude/state/sessions/drive/P216.16.20261215T165158Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.5772335000000001,
+          "stream": ".claude/state/sessions/P216.16.writer.20261215T165247Z.28493.jsonl",
+          "head": "ed5392e8613b45d365b70f6680039fd8b8e12d16",
+          "startedAt": "2026-12-15T16:52:47Z",
+          "ms": 297654
+        },
+        {
+          "role": "reviewer",
+          "start": "20261215T165158Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "5d35a8ec-ccd0-46fb-9d09-dc4674b794ca",
+          "record": ".claude/state/sessions/drive/P216.16.20261215T165158Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.2380007,
+          "stream": ".claude/state/sessions/P216.16.reviewer.20261215T170021Z.55650.jsonl",
+          "head": "ed5392e8613b45d365b70f6680039fd8b8e12d16",
+          "startedAt": "2026-12-15T17:00:21Z",
+          "ms": 45437
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-15T16:59:32Z.fc23d8",
+        "status": "passed",
+        "durationMs": 63425,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test_run_test_gate.py), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test_run_test_gate.py"
+          ],
+          "coverageBasis": "the runner named 9 path(s); the work under test declares 1 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 5 more; every declared file was named by the run; breadth: the run named 3 suite path(s) and this task declares 1 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": true,
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:ddd075e2e68def43012d9d63e6a711e4b708eb3b66d36713300f486563c10afe",
+        "deferred": [
+          "tests/test__deps.py",
+          "tests/test__filed_returns.py",
+          "tests/test__output.py",
+          "tests/test__output_lints.py",
+          "tests/test__refs.py",
+          "tests/test_commit_task_work.py",
+          "tests/test_drive_phase.py",
+          "tests/test_drive_without_model.py",
+          "tools/_suite.py",
+          "tests/test__affected_tests.py",
+          "tests/test__help_lints.py",
+          "tests/test__panel_settings.py",
+          "tests/test_derive_phase_gate.py",
+          "tests/test_stamp_verification.py",
+          "tools/affected.py",
+          "tools/count-ui-pins.py",
+          "tools/sweep-selftests.py"
+        ],
+        "reuseKey": "1:sha256:cd46ce070140bc7c515f1ba20beaac654193bed0f9998be5a071e3630fe2de7c",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-15T16:58:28Z",
+        "selectionMs": 19177,
+        "at": "2026-12-15T16:59:32Z",
+        "testedState": {
+          "head": "ed5392e86",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:15e601c1a00ddaf7c03f77bec70c7a6f2d50fd505d205d6caaa36c2925733ccf",
+          "scopeBasis": "1 declared file(s); 1 read, 0 missing",
+          "scopeListDigest": "sha256:48bd897282657dbb9fbc5ba1ba735ac00ad442889311ad928491a7e3c79973a7",
+          "dirtyDigest": "sha256:3f8d6ce89a7cc4459ad38eef1c71b21d8e5d3f6192d98750b691417bb69766f9",
+          "dirtyBasis": "git described the tree before the run; 3 dirty path(s)",
+          "treeKey": "ff76568ae152"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 17957,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test_run_test_gate.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 45411,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 905,
+              "files": [
+                {
+                  "path": "tests/test_run_test_gate.py",
+                  "cases": 905,
+                  "seconds": 173.8
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test_run_test_gate.py 173.8s",
+            "command": "python3 tools/sweep-selftests.py tests/test_run_test_gate.py"
+          }
+        ],
+        "machine": "this run had the machine to itself"
+      },
+      "testEvidence": {
+        "runId": "2026-12-15T16:59:32Z.fc23d8",
+        "status": "passed",
+        "at": "2026-12-15T16:59:32Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-15T16:51:58Z",
+        "round": 1,
+        "at": "2026-12-15T16:59:48Z",
+        "scopeDigest": "sha256:15e601c1a00ddaf7c03f77bec70c7a6f2d50fd505d205d6caaa36c2925733ccf",
+        "scope": [
+          "tests/test_run_test_gate.py"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches tests/test_run_test_gate.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P216.16 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_run_test_gate.py: with _tear_down swapped for a kill of the shell alone, _tree_teardown_run returns a growing beat file on its first attempt and the case reads it red"
+          ],
+          "redFirst": {
+            "at": "2026-12-15T16:58:04Z",
+            "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+            "head": "ed5392e8613b45d365b70f6680039fd8b8e12d16",
+            "status": "not-attempted"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:30bde21b2ef20d10b6ecfa5426a4b3f026244b70672ca7c71672b18df977e5ec\",\"dirtyDigest\":\"sha256:3aea9daa0dfab914e829d783bd4651af97502ccbb4558986e7a1a54e8d6ef632\",\"dirtyPaths\":{\"tests/test_run_test_gate.py\":\"c63ac9c7a5c80781\"},\"head\":\"ed5392e86\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"tests/test_run_test_gate.py\"],\"scopeDigest\":\"sha256:15e601c1a00ddaf7c03f77bec70c7a6f2d50fd505d205d6caaa36c2925733ccf\",\"v\":2}",
+          "writerClaim": "The teardown case now retries only for a slow start or a slow kill, and the shell-only-kill mutation is a case of its own. The task's gate command, `python3 tools/sweep-selftests.py tests/test_run_test_gate.py`, exits 0 with 905 cases passed across 1 file. The pre-gate lints and `ruff` are clean. I did not run the whole suite beyond that file, so the rest of the sweep is untested.\n\n**What changed in `tests/test_run_test_gate.py`**\n- **Retry rule:** `_tree_teardown_run` no longer reruns on any unclean result. A run returns at once when the file is still growing (`wrote_later != wrote`) or empty (`wrote == 0`). It reruns only when the teardown reported `unconfirmed` or fewer than two pids were recorded.\n- **Survivor with `unconfirmed`:** the survivor check comes first, so a growing file returns at once even if the teardown also said `unconfirmed`. Your wording left that order open, and I chose survivor-first.\n- **Pid cleanup:** every recorded pid of an unclean attempt is killed in a `finally`.\n- **New parameter:** `settle_bound` (default 30.0) is passed through to `_settled_size`. It lets the mutation case wait 3 seconds instead of 30.\n- **`lc10g`:** swaps `M._tear_down` for a kill of the shell process alone (`_kill_shell_only`) and runs `_tree_teardown_run` once with `attempts=1`. It asserts two pids and `wrote > 0`, with the file still growing: in the run it read `wrote=298 then=316`.\n- **`lc10h` and `lc10i`:** these test the retry rule with scripted runs and no real process.\n\n**Mutations, each shown red then restored**\n- Dropping the `_tear_down` swap made `lc10g` fail.\n- Restoring \"retry on any unclean result\" made `lc10i` fail.\n\n**Dependants**\n- **`tests/test_commit_task_work.py`, `tests/test_drive_phase.py`, `tests/test_drive_without_model.py` (imports):** still correct. They import names that this change does not touch: `_derived_base_repo`, `_follower_cases` and the other names they already used. Beyond the retry helpers I rewrote, I added four underscore-prefixed helpers (`_survivor_or_silent`, `_slow_symptom`, `_kill_shell_only`, `_scripted_tree_runs`) and one optional keyword.\n- **`tests/test_audit_task.py`, `tools/affected.py`, `tools/sweep-selftests.py` (path):** still correct. They address the file by path, and the path and the staged block names are unchanged.\n- **`.github/sweep-costs.json` (path):** still correct. It keys per-block costs by block name, and no block name changed. The file's total cost shifted by the new `lc10g` wait, a few seconds.\n- **`plugins/audit/scripts/governance/run-test-gate.py` (path):** still correct. It is not edited, and the test only swaps `M._tear_down` during `lc10g`, restoring it in a `finally`.\n- **`tests/test_full_gate.py` (`_full_repo`), `tests/test__tree_stamp.py` (`_excluded_cases`):** still correct. I did not touch either name, and a grep found `_tree_teardown_run` and `_settled_size` nowhere else in the tree.\n\nclaims:\n1 `tests/test_run_test_gate.py`: `_survivor_or_silent` and `_slow_symptom` hold the retry rule the docstring describes; `lc10g` is the shell-only-kill case.\n2 `lc10g`: the `_tear_down` swap removed → red, restored. `lc10i`: retry-on-any-unclean restored → red, restored; file byte-identical to the backup afterwards.\n3 Grep for `_tree_teardown_run` and `_settled_size`: one call site (the lc10 block); the other hits are the manifests that name them.\n4 n/a — no rule addressed to an agent.\n5 `lc10g` read `wrote=298 then=316` in one run; I did not repeat it with a gap, so that figure is one reading.\n6 n/a — no guard.\n7 n/a — no number written in prose.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_run_test_gate.py\", \"line\": 3972}}",
+          "diffPaths": [
+            "tests/test_run_test_gate.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n1 `tests/test_run_test_gate.py`: `_survivor_or_silent` and `_slow_symptom` hold the retry rule the docstring describes; `lc10g` is the shell-only-kill case.\n2 `lc10g`: the `_tear_down` swap removed → red, restored. `lc10i`: retry-on-any-unclean restored → red, restored; file byte-identical to the backup afterwards.\n3 Grep for `_tree_teardown_run` and `_settled_size`: one call site (the lc10 block); the other hits are the manifests that name them.\n4 n/a — no rule addressed to an agent.\n5 `lc10g` read `wrote=298 then=316` in one run; I did not repeat it with a gap, so that figure is one reading.\n6 n/a — no guard.\n7 n/a — no number written in prose.",
+          "testsAddGaps": [
+            "tests/test_run_test_gate.py: with _tear_down swapped for a kill of the shell alone, _tree_teardown_run returns a growing beat file on its first attempt and the case reads it red - no case id bound (`casesAdded[0]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-15T16:51:58Z",
+        "at": "2026-12-15T17:02:22Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "tests/test_run_test_gate.py:1675-1710",
+              "issue": "`_scripted_tree_runs` swaps `_settled_size` through a `global` statement and `_force_kill` through `globals()[...]`. These are two spellings of one operation. The scripted runner also indexes `runs[min(state[\"calls\"], len(runs)) - 1]` in `scripted_size` and `runs[min(state[\"calls\"], len(runs) - 1)]` in `scripted_shell`. Both are correct, but they differ in an easy-to-misread way.",
+              "resolution": "Swap both names the same way, for example two `globals()` assignments in one try/finally. Index both stand-ins from one shared `current = runs[...]` helper."
+            },
+            {
+              "id": 2,
+              "severity": "low",
+              "file": "tests/test_run_test_gate.py:4010-4030",
+              "issue": "The scripted retry cases (`lc10h`, `lc10i`) never script the third kind of unclean run, which is neither a slow symptom nor a survivor. One example is outcome not timed-out with two pids and equal sizes. The new rule returns that run at once, and no case pins it. `lc10i`'s `plain` run is `clean_facts` with a growing file, so it is another survivor shape. The docstring's \"only for a slow-start or slow-kill symptom\" half is therefore tested only in the positive direction.",
+              "resolution": "Add a scripted run such as `({\"outcome\": \"finished\"}, 2, 5, 5)` followed by a clean run, and assert one call."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Task clause 1: \"retry only the slow-start/slow-kill symptoms (teardown reported `unconfirmed`, or fewer than two pids recorded); a survivor (`wrote_later != wrote`) or `wrote == 0` returns at once with no retry.\" The diff adds `_slow_symptom` (`teardown == \"unconfirmed\"` or `len(tree_pids) < 2`) and `_survivor_or_silent` (`wrote_later != wrote or wrote == 0`). The loop breaks when the run is clean, is a survivor or silent, or shows no slow symptom. A survivor is checked first, so a run that is both `unconfirmed` and growing returns at once. I read that as the intended order, and `lc10i` pins it. Task clause 2: \"swaps the runner's `_tear_down` (restore in finally) for a kill of the shell process alone and asserts `_tree_teardown_run` returns differing sizes\". `lc10g` does this with `_kill_shell_only` (`proc.kill(); return False`), runs `attempts=1`, restores `M._tear_down` in `finally`, and asserts `mut_later > mut_wrote` with `wrote > 0` and two pids. Task clause 3: \"Kill every recorded pid in finally.\" Inside `_tree_teardown_run`, a `finally` kills the pids of every unclean attempt. `lc10g` also has its own `finally` that kills `mut_pids`. One gap: if `_shell` raises before `_pids_in` runs, `tree_pids` is still `[]`, so a pid file the helper already wrote would go unkilled. I judge this negligible. The clause also names a whole-suite run. The brief's gate is the single-file sweep, and the writer says it ran only that. Unchanged name `_tree_teardown_run(attempts=2)`: the signature still reads `attempts=2`, now followed by `settle_bound=30.0` (`def _tree_teardown_run(M, treeroot, helper, attempts=2, settle_bound=30.0)`). The task asks to change the retry condition, not the attempt count, so keeping it is consistent. The one other caller (line 3770) uses the default and is behaviourally unchanged for clean runs. Claim vs diff: the writerClaim matches the diff (new helpers, `settle_bound`, `lc10g`/`h`/`i`, survivor-first order). Its dependants answer holds: only the test file changed, no block name changed, and `M._tear_down` is restored in `finally`. I opened `plugins/audit/scripts/governance/run-test-gate.py`. `_tear_down = _proc_group.tear_down` at line 5093 is the name `_shell` passes to `stop_and_drain` (lines 5271/5279), so the swap reaches the real path. A failed teardown there sets `facts[\"teardown\"] = \"unconfirmed\"`. The claim's own caveat is honest: `wrote=298 then=316` is one reading. The `lc10g` assertion (`later > wrote`) does not depend on that figure, because the grandchild writes every 0.05s over a settle bound of 3s.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "The filed redFirst reads `not-attempted`, basis \"tests.mode regression: only a tdd task owes a red-first proof\". The task owes none. The executor's claim 2 says `lc10g` and `lc10i` were each seen red under their mutation and then restored. That is the writer's own claim and I did not re-run it. The tests.add entry has no bound case id (a testsAddGap), a drive-side gap and not a code defect.",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "The gate is `python3 tools/sweep-selftests.py tests/test_run_test_gate.py`, which selects the whole file. I read only the teardown block and its helpers: `_settled_size`, `_written`, `_pids_in`, `CHILD_SOURCE`, the lc10 caller at line 3770, and `lc10c`/`lc10d`. In that region the original `lc10` still reads equal settled sizes with `wrote > 0` and two pids, so it fails if the tree survives. I did not read the rest of the roughly 900 cases, so \"none-found\" covers that region only."
+          },
+          "verdict": "findings",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-15T16:51:58Z",
+            "round": 1,
+            "tag": "2026-12-15T16:51:58Z round 1 sha256:4733e18a9b461f757ef2d4870642118748fa328966685313486d9517d6d3ab0b",
+            "returnDigest": "sha256:2587a2e0496041c54fb0b38a6526654f3a676af6593ef9753124b8f9d22563df"
+          }
+        }
+      }
     },
     {
       "id": "P216.17",
@@ -6754,7 +7286,35 @@
       "completedAt": null,
       "verifiedBy": [],
       "timing": {
-        "stages": [],
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P216.17.20261215T165215Z.0.jsonl",
+            "kind": "wait",
+            "ms": 18000,
+            "startedAt": "2026-12-15T16:52:29Z"
+          },
+          {
+            "basis": "durationMs in session record P216.17.20261215T165215Z.0.jsonl",
+            "kind": "writer",
+            "ms": 73045,
+            "round": 1,
+            "startedAt": "2026-12-15T16:52:47Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-15T17:00:21Z",
+            "ms": 16998,
+            "basis": "selectionMs in run 2026-12-15T17:01:07Z.8e1305's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-15T17:01:07Z.8e1305"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-15T17:00:38Z",
+            "ms": 28834,
+            "basis": "durationMs in run 2026-12-15T17:01:07Z.8e1305's record (run-test-gate --record)",
+            "runId": "2026-12-15T17:01:07Z.8e1305"
+          }
+        ],
         "firstStartedAt": "2026-12-15T16:52:15Z"
       },
       "reviewPerTask": "signals",
@@ -6768,8 +7328,124 @@
         {
           "at": "2026-12-15T16:52:27Z",
           "text": "drive stop: handed out the executor (session) for the start of 2026-12-15T16:52:15Z over scope 08c6a9547fb0"
+        },
+        {
+          "at": "2026-12-15T17:00:02Z",
+          "text": "writer session 9d06b1d7-d866-4a78-82b1-3ef04574d4e1 round 0: total_cost_usd=0.3020747 (from its own result; stream P216.17.writer.20261215T165247Z.28495.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
         }
-      ]
+      ],
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261215T165215Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "9d06b1d7-d866-4a78-82b1-3ef04574d4e1",
+          "record": ".claude/state/sessions/drive/P216.17.20261215T165215Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.3020747,
+          "stream": ".claude/state/sessions/P216.17.writer.20261215T165247Z.28495.jsonl",
+          "head": "ed5392e8613b45d365b70f6680039fd8b8e12d16",
+          "startedAt": "2026-12-15T16:52:47Z",
+          "ms": 73045
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-15T17:01:07Z.8e1305",
+        "status": "passed",
+        "durationMs": 28834,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test_audit_version.py), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test_audit_version.py"
+          ],
+          "coverageBasis": "the runner named 8 path(s); the work under test declares 1 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 4 more; every declared file was named by the run; breadth: the run named 2 suite path(s) and this task declares 1 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": true,
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:3f231b7f916734cd96c880bfb3abff1bb51738718874496bc724b72cff32511f",
+        "deferred": [
+          "tests/test__deps.py",
+          "tests/test__filed_returns.py",
+          "tests/test__output.py",
+          "tests/test__output_lints.py",
+          "tests/test__refs.py",
+          "tools/_suite.py",
+          "tests/test__affected_tests.py",
+          "tests/test__help_lints.py",
+          "tests/test__panel_settings.py",
+          "tests/test_derive_phase_gate.py",
+          "tests/test_drive_phase.py",
+          "tests/test_run_test_gate.py",
+          "tests/test_stamp_verification.py",
+          "tools/affected.py",
+          "tools/count-ui-pins.py",
+          "tools/sweep-selftests.py"
+        ],
+        "reuseKey": "1:sha256:068f78805777e06450e667670ab4055a3151f2e70e2f52a48dd01b86d3fefa19",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-15T17:00:38Z",
+        "launch": "2026-12-15T17:00:09Z-e6e9f32f",
+        "selectionMs": 16998,
+        "at": "2026-12-15T17:01:07Z",
+        "testedState": {
+          "head": "ed5392e86",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:3d5abddaf15cbd6e4c926f43b508be5cd22d8066edb633fa886bb26e864c2843",
+          "scopeBasis": "1 declared file(s); 1 read, 0 missing",
+          "scopeListDigest": "sha256:f6ad8d2dc45d6462280c6be2fcfad582314327a3becd0935c94df8c134fabcf3",
+          "dirtyDigest": "sha256:3e5506e7df900722668730f29560b79ee116734aed55fa32940c2b95aa873bf7",
+          "dirtyBasis": "git described the tree before the run; 3 dirty path(s)",
+          "treeKey": "6ba62aa3cd52"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 25090,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test_audit_version.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 3648,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 41,
+              "files": [
+                {
+                  "path": "tests/test_audit_version.py",
+                  "cases": 41,
+                  "seconds": 0.4
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test_audit_version.py 0.4s",
+            "command": "python3 tools/sweep-selftests.py tests/test_audit_version.py"
+          }
+        ],
+        "machine": "this run had the machine to itself"
+      },
+      "testEvidence": {
+        "runId": "2026-12-15T17:01:07Z.8e1305",
+        "status": "passed",
+        "at": "2026-12-15T17:01:07Z"
+      }
     },
     {
       "id": "P216.18",
@@ -6811,10 +7487,46 @@
           "at": "2026-12-15T11:10:22Z",
           "text": "quotes the reviewer's return shape, which the task keeps verbatim",
           "waives": "tools/prove-gates.py"
+        },
+        {
+          "at": "2026-12-15T16:52:44Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-15T16:52:31Z over scope 494b93cdd001"
+        },
+        {
+          "at": "2026-12-15T17:00:13Z",
+          "text": "writer session 2f10a716-609d-49f4-96b2-5c259c75c406 round 0: total_cost_usd=0.5260252 (from its own result; stream P216.18.writer.20261215T165247Z.28498.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, no-silent-pass"
         }
       ],
       "timing": {
-        "stages": [],
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P216.18.20261215T165231Z.0.jsonl",
+            "kind": "wait",
+            "ms": 2000,
+            "startedAt": "2026-12-15T16:52:45Z"
+          },
+          {
+            "basis": "durationMs in session record P216.18.20261215T165231Z.0.jsonl",
+            "kind": "writer",
+            "ms": 144463,
+            "round": 1,
+            "startedAt": "2026-12-15T16:52:47Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-15T17:00:21Z",
+            "ms": 2914,
+            "basis": "selectionMs in run 2026-12-15T17:01:33Z.87f843's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-15T17:01:33Z.87f843"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-15T17:00:24Z",
+            "ms": 69032,
+            "basis": "durationMs in run 2026-12-15T17:01:33Z.87f843's record (run-test-gate --record)",
+            "runId": "2026-12-15T17:01:33Z.87f843"
+          }
+        ],
         "firstStartedAt": "2026-12-15T16:52:31Z"
       },
       "reviewPerTask": "signals",
@@ -6823,6 +7535,126 @@
         "startedAt": "2026-12-15T16:52:31Z",
         "dirtyPaths": 2,
         "record": "24dbe447b286c7fe33fdf9012e9c29a1"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261215T165231Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "2f10a716-609d-49f4-96b2-5c259c75c406",
+          "record": ".claude/state/sessions/drive/P216.18.20261215T165231Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.5260252,
+          "stream": ".claude/state/sessions/P216.18.writer.20261215T165247Z.28498.jsonl",
+          "head": "ed5392e8613b45d365b70f6680039fd8b8e12d16",
+          "startedAt": "2026-12-15T16:52:47Z",
+          "ms": 144463
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-15T17:01:33Z.87f843",
+        "status": "passed",
+        "durationMs": 69032,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/measure-context.py --gate and 1 more), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [],
+          "coverageBasis": "the runner named 15 path(s); the work under test declares 1 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, <outside-repo> and 10 more; declared but not named by the run: plugins/audit/agents/audit-reviewer.md; breadth: the run named 7 suite path(s) and this task declares 1 file(s), and 7 of them are suites the task neither declares nor is named after (test__deps.py, test_audit_task.py, tests/_harness.py, tests/test__deps.py, tests/test__filed_returns.py, tests/test__refs.py, tests/test_audit_task.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [
+          "NO OVERLAP WITH THIS WORK"
+        ],
+        "recorderHeld": true,
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:cf7854380022b278c9c8b914d3b98196dc3065928bfaeea8e89d692e0a6f69a7",
+        "reuseKey": "1:sha256:9b5bfebe0f77f8a0c290eb982659f7214da0623bf6eaca6c03512a6dba7bd67e",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-15T17:00:24Z",
+        "launch": "2026-12-15T17:00:19Z-40bf33ba",
+        "selectionMs": 2914,
+        "at": "2026-12-15T17:01:33Z",
+        "testedState": {
+          "head": "ed5392e86",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:f522db7f542b5650dd8488409400f000d295a41026ffef829ef9615d3a500d29",
+          "scopeBasis": "1 declared file(s); 1 read, 0 missing",
+          "scopeListDigest": "sha256:84b2e45f0f960b2ee3e865785d3975dde060b4a7a2cd7e40b1df5eef6b46d0c4",
+          "dirtyDigest": "sha256:c368535ea66045193b80142954c86d85b0c4ec4797d99e9a3bdb24a1a67eef6b",
+          "dirtyBasis": "git described the tree before the run; 3 dirty path(s)",
+          "treeKey": "e473d0afe6fb"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 19920,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/measure-context.py --gate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 77,
+            "suiteReader": "none",
+            "command": "python3 tools/measure-context.py --gate"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test_audit_task.py tests/test__refs.py tests/test__filed_returns.py + affected/related: tests/test__deps.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 48983,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 2183,
+              "files": [
+                {
+                  "path": "tests/test__deps.py",
+                  "cases": 327,
+                  "seconds": 157.8
+                },
+                {
+                  "path": "tests/test__filed_returns.py",
+                  "cases": 167,
+                  "seconds": 4.9
+                },
+                {
+                  "path": "tests/test__refs.py",
+                  "cases": 296,
+                  "seconds": 26.2
+                },
+                {
+                  "path": "tests/test_audit_task.py",
+                  "cases": 1393,
+                  "seconds": 231.6
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (4 timed); tests/test_audit_task.py 231.6s; tests/test__deps.py 157.8s; tests/test__refs.py 26.2s",
+            "commandSha256": "ba9f505816f63e4c3e3ee528b84f23e1d79ed9a918d8824d4bc6baaaf6853bb3",
+            "commandBytes": 126,
+            "program": "python3"
+          }
+        ],
+        "machine": "2 other gate run(s) shared this window (2026-12-15T17:01:31Z.f372c9, 2026-12-15T17:01:07Z.8e1305). A full suite takes the cores, the ports and the scratch directories, so a red here may be the crowd rather than the work"
+      },
+      "testEvidence": {
+        "runId": "2026-12-15T17:01:33Z.87f843",
+        "status": "passed",
+        "at": "2026-12-15T17:01:33Z"
       }
     },
     {
@@ -7838,7 +8670,8 @@
       "held": [
         "P216.15",
         "P216.16",
-        "P216.17"
+        "P216.17",
+        "P216.18"
       ],
       "records": [
         "docs/audit/audit-plan.json",
