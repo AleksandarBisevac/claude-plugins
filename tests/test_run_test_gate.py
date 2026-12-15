@@ -168,6 +168,11 @@ else:
 # the case is not the reason the suite takes as long as it does.
 TREE_TIMEOUT = 5
 
+# The process-tree teardown case's own bound: long enough for two interpreters
+# to start on a loaded runner, since the timeout is what the case is about and
+# a step that has not yet spawned its grandchild when it fires proves nothing.
+TREE_SPAWN_TIMEOUT = 10
+
 # --- what a runner leaves behind, per reporter --------------------------------
 # These fixtures are TAKEN FROM THE REPORTERS rather than written to suit the
 # reader. The discriminator below is keyed on shapes this file recognises, so a
@@ -1564,6 +1569,72 @@ def _written(path):
         return os.path.getsize(path)
     except OSError:
         return -1
+
+
+def _settled_size(path, window=1.0, bound=30.0):
+    """`(before, after)` - the survivor's file sampled until it stops growing.
+
+    A teardown that is slow rather than absent (`taskkill` on a loaded runner
+    returns before the tree is gone) leaves a grandchild that writes for a
+    moment after the step returned, and a fixed half-second window reads that
+    as a survivor. So this waits on the file instead: it samples one `window`
+    apart and answers the first pair that agrees, which is the grandchild
+    having stopped. A grandchild that is really still alive never agrees, so
+    the wait ends at `bound` with the last two samples, which differ - the
+    same answer the fixed window gave, reached after waiting for the teardown
+    to finish rather than before.
+    """
+    deadline = time.time() + bound
+    before = _written(path)
+    while True:
+        time.sleep(window)
+        after = _written(path)
+        if after == before or time.time() >= deadline:
+            return before, after
+        before = after
+
+
+def _tree_teardown_run(M, treeroot, helper, attempts=2):
+    """`(facts, tree_pids, wrote, wrote_later)` for the real runner's teardown
+    of a process tree, taken from the last of at most `attempts` runs.
+
+    The step gets `TREE_SPAWN_TIMEOUT`, so two interpreters can start on a
+    loaded runner before the timeout is what ends it. A run that is clean (the
+    step timed out, the teardown is confirmed, both processes were recorded and
+    the file stopped growing) ends the loop; anything else is run once more
+    after the previous run's survivors are removed, because a slow `taskkill`
+    that reports `unconfirmed` is a fact about that one run. A teardown that
+    really leaves a grandchild writing is not clean on any attempt, so the
+    last attempt is the one the caller's assertions read and they go red.
+    """
+    beat = os.path.join(treeroot, "beat.txt")
+    pidpath = os.path.join(treeroot, "pids.txt")
+    result = None
+    for _attempt in range(attempts):
+        for stale in (beat, pidpath):
+            _harness.attempt(os.remove, stale)
+        _code, _text, facts = M._shell(
+            treeroot, _step(sys.executable, helper, "spawn", beat, pidpath),
+            timeout=TREE_SPAWN_TIMEOUT)
+        # Sampled after the teardown, and until the file stops growing. One
+        # sample can only say the grandchild ran; the settled pair says whether
+        # it is still running, which is the question. The size also has to be
+        # positive: a grandchild that never started writes nothing, and
+        # "nothing was written" would otherwise read exactly like "the
+        # teardown worked".
+        tree_pids = _pids_in(pidpath)
+        wrote, wrote_later = _settled_size(beat)
+        result = (facts, tree_pids, wrote, wrote_later)
+        clean = (facts.get("outcome") == M.TIMED_OUT
+                 and facts.get("teardown") is None
+                 and len(tree_pids) == 2 and wrote > 0
+                 and wrote_later == wrote)
+        if not clean:
+            for _pid in tree_pids:
+                _force_kill(_pid)
+        if clean:
+            break
+    return result
 
 
 def _pids_in(path):
@@ -3623,20 +3694,8 @@ def _cases(check):
     with open(helper, "w") as fh:
         fh.write(CHILD_SOURCE)
     beat = os.path.join(treeroot, "beat.txt")
-    pidpath = os.path.join(treeroot, "pids.txt")
-    code, text, facts = M._shell(
-        treeroot, _step(sys.executable, helper, "spawn", beat, pidpath),
-        timeout=TREE_TIMEOUT)
-    # Sampled TWICE, after the teardown and half a second apart. One sample can
-    # only say the grandchild ran; two say whether it is still running, which is
-    # the question. The first also has to be positive: a grandchild that never
-    # started writes nothing, and "nothing was written" would otherwise read
-    # exactly like "the teardown worked".
-    tree_pids = _pids_in(pidpath)
-    time.sleep(0.5)
-    wrote = _written(beat)
-    time.sleep(0.5)
-    wrote_later = _written(beat)
+    facts, tree_pids, wrote, wrote_later = _tree_teardown_run(
+        M, treeroot, helper)
     if wrote_later != wrote:
         for _pid in tree_pids:
             _force_kill(_pid)

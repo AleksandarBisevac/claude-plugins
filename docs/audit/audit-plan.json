@@ -13248,7 +13248,8 @@
       "P214.4-f8y",
       "P214.8-f8y",
       "P214.11-f8y",
-      "P215.43-8u5"
+      "P215.43-8u5",
+      "P215.44-8u5"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -16441,7 +16442,8 @@
       "P214.8-f8y",
       "P214.10-f8y",
       "P214.11-f8y",
-      "P215.43-8u5"
+      "P215.43-8u5",
+      "P215.44-8u5"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -16809,7 +16811,8 @@
       "P212.4",
       "P212.8",
       "P215.1",
-      "P215.34"
+      "P215.34",
+      "P215.45-8u5"
     ],
     "tests/test_set_priority.py": [
       "P131.1"
@@ -21594,7 +21597,7 @@
     {
       "id": "BUG-154-8u5",
       "title": "A widening red whose tail names the failing suite still scopes the fix task over every suite the bare run held",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "med",
       "reportedAt": "2026-12-14T17:58:37Z",
       "reportedBy": null,
@@ -21604,6 +21607,38 @@
       "actual": null,
       "files": [],
       "taskId": "P215.43-8u5",
+      "fixedIn": "01675015015d",
+      "notes": null
+    },
+    {
+      "id": "BUG-155-8u5",
+      "title": "Low review findings of the 4.0.0 low-bug phase, carried to 4.1",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-14T22:36:27Z",
+      "reportedBy": null,
+      "description": "Fifteen low findings the per-task reviews of the phase that fixed every open low bug filed: stale or uneven comments in the confirm-write check and its unit test, cases that cannot fail (the rendered-artifacts address check, the spelled-count probe), a sticky-header helper that misses nested rules, drive-phase.py and its suite's member-block fixtures, the merge-bytes suite, a ci.yml comment, and one undeclared edit to commit-task-work.py. None changes a verdict; all are listed with file and line on the phase's findings.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-156-8u5",
+      "title": "The process-tree teardown case flakes on the Windows CI runner",
+      "status": "in_progress",
+      "severity": "med",
+      "reportedAt": "2026-12-14T23:36:51Z",
+      "reportedBy": null,
+      "description": "tests/test_run_test_gate.py lc10 and lc10b failed on selftests (windows, plain 1) in CI run 49416191846 attempt 1 at 9791fe8 (pids=[9372, 5380], wrote=129 then=137, teardown unconfirmed) and passed on attempt 2 of the same job at the same SHA; no other of the last forty failed runs shows them. The case gives taskkill a fixed window under a loaded runner. A flaky gate holds a phase sign-off on a red that is not a defect, which stalls the process. Expected: the case waits on the teardown's own confirmation (or a bound calibrated like the sweep's job timeouts) rather than a fixed window, and stays red when the grandchild genuinely survives.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": "P215.45-8u5",
       "fixedIn": null,
       "notes": null
     }
