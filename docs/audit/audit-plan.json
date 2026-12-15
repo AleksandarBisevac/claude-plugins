@@ -20717,7 +20717,7 @@
     {
       "id": "BUG-132-eiv",
       "title": "A runner-started session is still called an agent in a refusal and in the journal's docstring",
-      "status": "open",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-12T06:25:44Z",
       "reportedBy": "reviewer",
@@ -20727,8 +20727,8 @@
       "actual": "'agent writer-session'; the docstring describes a rewrite that never fires",
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "26d4561d5",
+      "notes": "P215.14 words a runner-started session as one in refusals; P215.9 (316381c91) removed the role rewrite from _normalise"
     },
     {
       "id": "BUG-118-z1w",
@@ -20845,7 +20845,7 @@
     {
       "id": "BUG-125-z1w",
       "title": "A writer's new case id collides with an existing one, and the collision is found only by the full gate",
-      "status": "open",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-11T14:35:16Z",
       "reportedBy": "owner",
@@ -20855,8 +20855,8 @@
       "actual": "only the full task gate reports it",
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "f125ae07e",
+      "notes": "P215.5: a run narrowed with --stage still runs the cross-block case-id check"
     },
     {
       "id": "BUG-126-z1w",
@@ -21373,7 +21373,7 @@
     {
       "id": "BUG-141-wn7",
       "title": "The drive refuses unanswered readers one task at a time, so a phase whose pending tasks share a declared file stops once per task",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "med",
       "reportedAt": "2026-12-13T14:01:31Z",
       "reportedBy": null,
@@ -21383,8 +21383,8 @@
       "actual": null,
       "files": [],
       "taskId": "P212.13-wn7",
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "e35d27b4b",
+      "notes": "P213.1: start's reader refusal names every pending task of the phase with unanswered readers, so one round answers them all"
     },
     {
       "id": "BUG-142-wn7",
@@ -21469,7 +21469,7 @@
     {
       "id": "BUG-147-wn7",
       "title": "A deferred-red fix task declares only the red suite, is charged to every task that deferred it, and cannot point at a fix task already queued",
-      "status": "open",
+      "status": "fixed",
       "severity": "med",
       "reportedAt": "2026-12-13T22:40:09Z",
       "reportedBy": null,
@@ -21479,8 +21479,8 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "c55f00a11",
+      "notes": "P214.1: a deferred red is charged to the task that introduced it, and its fix task declares the files the failing cases name"
     },
     {
       "id": "BUG-148-wn7",
