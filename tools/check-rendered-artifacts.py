@@ -432,6 +432,27 @@ def foreign_pages(root, artifacts=None, copies=None):
     return out
 
 
+def generated_precheck(committed, fixture_dir, build=None):
+    """(epoch, project, [detail, ...]) -- what a generated row owes before its
+    render: the page's stamp, the fixture built into `fixture_dir`, and the
+    addresses the page carries that this fixture does not.
+
+    `epoch` or `project` is None when the row cannot be rendered, and its detail
+    says why; an address finding does not stop the render, so it rides beside a
+    real project. `build` is a parameter so a case can hand over a fixture it
+    wrote itself instead of running the generator.
+    """
+    epoch = stamp_epoch(committed)
+    if epoch is None:
+        return None, None, ["carries no generation stamp"]
+    project = (_build_demo_fixture if build is None else build)(fixture_dir)
+    if project is None:
+        return epoch, None, ["the fixture generator exited non-zero, so this "
+                             "artifact could not be compared at all"]
+    address = foreign_address_detail(committed, project)
+    return epoch, project, [address] if address else []
+
+
 def drifted(artifacts=None, generated=None):
     """[(path, detail), ...] -- committed artifacts a fresh render disagrees with.
 
@@ -489,19 +510,12 @@ def drifted(artifacts=None, generated=None):
             except (OSError, UnicodeDecodeError):
                 out.append((rel, "cannot be read, so nothing here can compare it"))
                 continue
-            epoch = stamp_epoch(committed)
-            if epoch is None:
-                out.append((rel, "carries no generation stamp"))
-                continue
             fixture_dir, sub = gen_workdirs(work, index)
-            project = _build_demo_fixture(fixture_dir)
-            if project is None:
-                out.append((rel, "the fixture generator exited non-zero, so this "
-                                 "artifact could not be compared at all"))
+            epoch, project, details = generated_precheck(
+                committed, fixture_dir)
+            out.extend((rel, detail) for detail in details)
+            if epoch is None or project is None:
                 continue
-            _address = foreign_address_detail(committed, project)
-            if _address:
-                out.append((rel, _address))
             os.makedirs(sub)
             _fx_manifest, _fx_project = render_args(project)
             if _render(_fx_manifest, _fx_project, sub, epoch) != 0:
@@ -1291,6 +1305,39 @@ def _cases(check):
           "judged against some other directory: %r" % (_ra_orphan,),
           [rel for rel, _why in _ra_orphan] == ["copy-two.html"]
           and "no source artifact" in _ra_orphan[0][1])
+
+    # THE GENERATED ROW'S ADDRESS CHECK, reached with a foreign address. ra34-ra36
+    # drive `foreign_pages()` and ra5b a clean row, so none of them failed when the
+    # generated branch stopped asking. The fixture is the ra32 one: it holds
+    # `own@fixture.example`, the page adds `a@real.test`.
+    _gp_fx = tempfile.mkdtemp(prefix="audit-genrow-")
+    try:
+        with io.open(os.path.join(_gp_fx, "audit-plan.json"), "w",
+                     encoding="utf-8") as fh:
+            fh.write('{"owner": "own@fixture.example"}')
+        _gp_stamp = "generated 2023-11-14 22:13 UTC <p>own@fixture.example</p>"
+        _gp_page = _gp_stamp + "<p>a@real.test</p>"
+        _gp_build = lambda _dir: _gp_fx   # noqa: E731
+        _gp_dirty = generated_precheck(_gp_page, "unused", build=_gp_build)
+        _gp_clean = generated_precheck(_gp_stamp, "unused", build=_gp_build)
+        _gp_nobuild = generated_precheck(_gp_page, "unused",
+                                         build=lambda _dir: None)
+        _gp_nostamp = generated_precheck("<p>a@real.test</p>", "unused",
+                                         build=_gp_build)
+    finally:
+        from _suite import remove_tree   # tools/_suite.py says why the import is here
+        remove_tree(_gp_fx)
+    check("ra37 the generated row's pre-render check reports a page address its "
+          "fixture does not hold, and nothing for one it does; a fixture that "
+          "did not build is reported with no project: %r / %r / %r"
+          % (_gp_dirty, _gp_clean, _gp_nobuild),
+          _gp_dirty[2] != [] and _gp_dirty[2][0].startswith("1 address(es)")
+          and _gp_dirty[1] == _gp_fx
+          and _gp_clean[2] == []
+          and _gp_nobuild[1] is None and len(_gp_nobuild[2]) == 1
+          and "exited non-zero" in _gp_nobuild[2][0]
+          and _gp_nostamp[0] is None and _gp_nostamp[1] is None
+          and _gp_nostamp[2] == ["carries no generation stamp"])
 
     # THE SECOND ROW, DRIVEN FOR REAL. The generated half of the walk built its
     # fixture and its output under two FIXED names, so the row after the first

@@ -89,9 +89,16 @@
         "file": "tests/test__manifest_io.py:2111-2118",
         "issue": "The red proof is not on file. The executor's `redFirst` is `not-attempted` because the task is `tests.mode: regression`, so the filed return holds no red evidence. The mutation runs (posix join at the load sites, then at the save site) exist only as prose in `writerClaim`. There is also no case id bound to the `tests.add` entry.",
         "resolution": "Nothing to change in the code. If the phase wants the proof on record, run the mutation once on the drive side and attach the command and its non-zero exit."
+      },
+      {
+        "id": "P216-R10",
+        "severity": "low",
+        "file": "tools/check-rendered-artifacts.py:514-518",
+        "issue": "ra37 drives `generated_precheck()` directly with an injected `build`. The wiring inside `drifted()` is still untested with a foreign address. `out.extend((rel, detail) for detail in details)` could be dropped, or the `generated_precheck` call replaced, and every case would stay green. ra5b hands `drifted()` a clean row, so it reports no detail either way. The task's own mutation (delete the address call inside the extracted function) is covered. The original gap, the branch no longer reporting what the check finds, is covered only for the extracted function.",
+        "resolution": "Add one case that runs `drifted(artifacts=[], generated=...)` against a row whose page carries a foreign address, or have `drifted` take an injectable `build`. Assert that the address finding appears in `out`. Alternatively, record that the wiring is accepted as covered by ra5b and by reading."
       }
     ],
-    "outcome": "[findings: 9 - 2 high, 1 med, 6 low; 1 with a recorded fix commit]"
+    "outcome": "[findings: 10 - 2 high, 1 med, 7 low; 1 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -4164,7 +4171,7 @@
     {
       "id": "P216.10",
       "title": "kt4d decides on every platform that a refusal names the shard through the helper, with no conjunct that is true by default",
-      "status": "in_progress",
+      "status": "done",
       "description": "tests/test__manifest_io.py ~2087-2102: kt4d's `not mixed` conjunct (`mixed = os.sep != \"/\" and ...`) is vacuously true on any posix run, so the mixed-separator property is decided only by the Windows leg. Replace it: wrap `M.shard_file` with a recorder for the load and the save that refuse, assert the refusal sentence holds a path the helper returned (so a site that joins `root + '/' + ref` itself is red on posix), and drop the vacuous conjunct. Restore the original attribute in finally. Mutation: in plugins/audit/scripts/manifest/_manifest_io.py make the refusal site build the path with a posix join instead of `shard_file` - the new assertion must go red on macOS/linux (purge __pycache__ between mutate and restore). Closes: BUG-35-icj.",
       "files": [
         "tests/test__manifest_io.py"
@@ -4190,14 +4197,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "7c12bc557ec9",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches tests/test__manifest_io.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P216.10 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-15T14:57:35Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-15T15:47:42Z",
+      "verifiedBy": [
+        "tests/test__manifest_io.py: kt4d records the shard_file calls made while the refusal sentence is built and asserts the named path came from that helper, on posix as on Windows"
+      ],
       "timing": {
         "stages": [
           {
@@ -4245,17 +4254,17 @@
             "ms": 53084,
             "round": 1,
             "startedAt": "2026-12-15T15:44:19Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 7c12bc557ec9",
+            "kind": "commit",
+            "ms": 2908,
+            "startedAt": "2026-12-15T15:47:36Z"
           }
         ],
         "firstStartedAt": "2026-12-15T14:57:35Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-15T14:57:35Z",
-        "dirtyPaths": 2,
-        "record": "81af3a61b59466debaca3a4d2640dd63"
-      },
       "notes": [
         {
           "at": "2026-12-15T14:57:49Z",
@@ -4525,6 +4534,18 @@
             "returnDigest": "sha256:b7873d14006d6a0893cf984e40142fa8d597bc439ded9b1a1af5ceed68a5ed84"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "7c12bc557ec9",
+        "at": "2026-12-15T15:47:42Z",
+        "return": "P216.10 `reviewerRecord` (start 2026-12-15T14:57:35Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-15T15:21:29Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "f51898c4ec974776a1e12d9c3d828805faef2ff2",
+        "status": "not-attempted"
       }
     },
     {
@@ -4883,6 +4904,33 @@
             "ms": 38179,
             "round": 1,
             "startedAt": "2026-12-15T15:24:42Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P216.12.20261215T145808Z.1.jsonl",
+            "kind": "wait",
+            "ms": 577000,
+            "startedAt": "2026-12-15T15:34:42Z"
+          },
+          {
+            "basis": "durationMs in session record P216.12.20261215T145808Z.1.jsonl",
+            "kind": "writer",
+            "ms": 173322,
+            "round": 1,
+            "startedAt": "2026-12-15T15:44:19Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-15T15:48:16Z",
+            "ms": 19038,
+            "basis": "selectionMs in run 2026-12-15T15:49:17Z.4a11ee's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-15T15:49:17Z.4a11ee"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-15T15:48:36Z",
+            "ms": 40783,
+            "basis": "durationMs in run 2026-12-15T15:49:17Z.4a11ee's record (run-test-gate --record)",
+            "runId": "2026-12-15T15:49:17Z.4a11ee"
           }
         ],
         "firstStartedAt": "2026-12-15T14:58:08Z"
@@ -4918,6 +4966,22 @@
         {
           "at": "2026-12-15T15:34:43Z",
           "text": "drive mark: reviewSentBack for the start of 2026-12-15T14:58:08Z: {\"findings\":1,\"intent\":\"\",\"resumed\":\"1eff283b-12d8-45a2-88ce-197b3a7d759c\",\"said\":\"P216.12's task review (med tests/test_commit_task_work.py:2196-2230) go to a resume of session 1eff283b-12d8-45a2-88ce-197b3a7d759c (session 1eff283b was last active 32 min ago; the cache lives 60 min)\"}"
+        },
+        {
+          "at": "2026-12-15T15:47:58Z",
+          "text": "writer session 1eff283b-12d8-45a2-88ce-197b3a7d759c round 0: total_cost_usd=1.5142406 (from its own result; stream P216.12.writer.20261215T154419Z.56510.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-15T15:48:13Z",
+          "text": "drive mark: spent for the start of 2026-12-15T14:58:08Z: \"2026-12-15T15:22:53Z.c1217e\""
+        },
+        {
+          "at": "2026-12-15T15:49:20Z",
+          "text": "drive mark: measured for the start of 2026-12-15T14:58:08Z: \"2026-12-15T15:49:17Z.4a11ee:sha256-4a53dcd11e339ff15015836a9f57ab79\""
+        },
+        {
+          "at": "2026-12-15T15:49:35Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-15T14:58:08Z over round {\"at\":\"2026-12-15T15:49:26Z\",\"round\":2}"
         }
       ],
       "sessions": [
@@ -4948,12 +5012,26 @@
           "head": "f51898c4ec974776a1e12d9c3d828805faef2ff2",
           "startedAt": "2026-12-15T15:24:42Z",
           "ms": 38179
+        },
+        {
+          "role": "writer",
+          "start": "20261215T145808Z",
+          "seq": 1,
+          "round": 0,
+          "sessionId": "1eff283b-12d8-45a2-88ce-197b3a7d759c",
+          "record": ".claude/state/sessions/drive/P216.12.20261215T145808Z.1.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 1.5142406,
+          "stream": ".claude/state/sessions/P216.12.writer.20261215T154419Z.56510.jsonl",
+          "head": "f51898c4ec974776a1e12d9c3d828805faef2ff2",
+          "startedAt": "2026-12-15T15:44:19Z",
+          "ms": 173322
         }
       ],
       "lastRun": {
-        "runId": "2026-12-15T15:22:53Z.c1217e",
+        "runId": "2026-12-15T15:49:17Z.4a11ee",
         "status": "passed",
-        "durationMs": 40752,
+        "durationMs": 40783,
         "failed": [],
         "observations": {
           "ranTotal": null,
@@ -4966,7 +5044,7 @@
           "coverageBasis": "the runner named 9 path(s); the work under test declares 1 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 5 more; every declared file was named by the run; breadth: the run named 3 suite path(s) and this task declares 1 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
         },
         "banners": [],
-        "recorderHeld": true,
+        "recorderHeld": false,
         "gateReach": {
           "gaps": []
         },
@@ -4990,21 +5068,21 @@
           "tools/count-ui-pins.py",
           "tools/sweep-selftests.py"
         ],
-        "reuseKey": "1:sha256:dace55f0f33168fdebe914efa4ed5e3ed0b3d60816bd0ea37ad19e1008478ac5",
+        "reuseKey": "1:sha256:fa33d8cf8fde92ba58633c746d51b8c5447037ceb073ffcc38245a921e6d018d",
         "attempt": 1,
         "via": "cli",
         "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
-        "startedAt": "2026-12-15T15:22:12Z",
-        "selectionMs": 19034,
-        "at": "2026-12-15T15:22:53Z",
+        "startedAt": "2026-12-15T15:48:36Z",
+        "selectionMs": 19038,
+        "at": "2026-12-15T15:49:17Z",
         "testedState": {
-          "head": "f51898c4e",
+          "head": "7c12bc557",
           "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
-          "scopeDigest": "sha256:b4f14a774ece83aa68fa89c3daf82d0f63e0f6b290a1365b7b18f48799def749",
+          "scopeDigest": "sha256:c81aad05fb521097dd86901dce31640dc8110bc1814b67ad1e19d7183c60e832",
           "scopeBasis": "1 declared file(s); 1 read, 0 missing",
           "scopeListDigest": "sha256:b9177902a48a0ae9d1477b73a3e85ab54c28e0917b026ca30566dc3a57766b11",
-          "dirtyDigest": "sha256:c25682f34de64a607fef1f67dada2dbff27046c100e8c1f62064e943b1518d1f",
-          "dirtyBasis": "git described the tree before the run; 3 dirty path(s)",
+          "dirtyDigest": "sha256:941f474b025444aea9227fb97edf13f6f2c169ba3a33855222119e7a7461a420",
+          "dirtyBasis": "git described the tree before the run; 1 dirty path(s)",
           "treeKey": "fbf729d0298d"
         },
         "steps": [
@@ -5013,7 +5091,7 @@
             "exit": 0,
             "ran": null,
             "measured": "not-knowable",
-            "durationMs": 17966,
+            "durationMs": 17961,
             "suiteReader": "none",
             "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
           },
@@ -5022,34 +5100,34 @@
             "exit": 0,
             "ran": null,
             "measured": "not-knowable",
-            "durationMs": 22737,
+            "durationMs": 22776,
             "suiteReader": "none",
             "sweepCases": {
-              "total": 308,
+              "total": 310,
               "files": [
                 {
                   "path": "tests/test_commit_task_work.py",
-                  "cases": 308,
-                  "seconds": 208.4
+                  "cases": 310,
+                  "seconds": 210.9
                 }
               ]
             },
-            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test_commit_task_work.py 208.4s",
+            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test_commit_task_work.py 210.9s",
             "command": "python3 tools/sweep-selftests.py tests/test_commit_task_work.py"
           }
         ],
         "machine": "this run had the machine to itself"
       },
       "testEvidence": {
-        "runId": "2026-12-15T15:22:53Z.c1217e",
+        "runId": "2026-12-15T15:49:17Z.4a11ee",
         "status": "passed",
-        "at": "2026-12-15T15:22:53Z"
+        "at": "2026-12-15T15:49:17Z"
       },
       "writerClaim": {
         "start": "2026-12-15T14:58:08Z",
-        "round": 1,
-        "at": "2026-12-15T15:23:09Z",
-        "scopeDigest": "sha256:b4f14a774ece83aa68fa89c3daf82d0f63e0f6b290a1365b7b18f48799def749",
+        "round": 2,
+        "at": "2026-12-15T15:49:26Z",
+        "scopeDigest": "sha256:c81aad05fb521097dd86901dce31640dc8110bc1814b67ad1e19d7183c60e832",
         "scope": [
           "tests/test_commit_task_work.py"
         ],
@@ -5069,13 +5147,13 @@
             "head": "f51898c4ec974776a1e12d9c3d828805faef2ff2",
             "status": "not-attempted"
           },
-          "stamp": "audit-stamp: {\"content\":\"sha256:ccea9dd7fbf99701770aa23542dfa5c9b3154902953b4c9553ace32d9db6e2fb\",\"dirtyDigest\":\"sha256:941f474b025444aea9227fb97edf13f6f2c169ba3a33855222119e7a7461a420\",\"dirtyPaths\":{\"tests/test_commit_task_work.py\":\"c80758a8fa3126bf\"},\"head\":\"f51898c4e\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"tests/test_commit_task_work.py\"],\"scopeDigest\":\"sha256:b4f14a774ece83aa68fa89c3daf82d0f63e0f6b290a1365b7b18f48799def749\",\"v\":2}",
-          "writerClaim": "I added the end-to-end test. It passes, and each of the two mutations turns its half red. The changes are uncommitted for the drive to commit.\n\n**What was added** (`tests/test_commit_task_work.py`, a new staged block `lpg-block`, registered in `STAGES`):\n- `_left_to_phase_gate_fixture` builds on ctw86's derived phase-gate setup. It adds a build entry `wide` (`true wide-check`) and sets `executor.phaseGateOnly: [\"wide-check\"]`. The task gate and the phase gate are both `test` + `wide`, set through `_set_task(fx, gate=..., phase_gate=...)`. The plan and config edits go in a fixture commit, so the green recorded row measures `test` alone and lists `wide` as left to the phase gate.\n- **ctw-lpg1** (line 2196): that row commits without `--override-verdict`. The test also checks that the row really lists `[\"wide\"]` as left to the phase gate, so it can't pass on a row that left nothing.\n- **ctw-lpg2** (line 2210): on a fresh fixture with the same row, `wide` is dropped from the phase `testGate`, and the commit is refused with HEAD unmoved. The refusal text must say `left [wide] to the phase gate` and `no longer holds wide`.\n\n**Mutation results.** Both were applied by script with an anchor check, `__pycache__` was purged before and after each, and both files were restored; `git diff` on `plugins/` is empty afterwards.\n- Deleting the `phase_gate=` argument at the `commit-task-work.py` call site makes lpg1 fail: the commit is refused with the \"was not read\" sentence. lpg2 also goes red, because the refusal then gives the wrong reason.\n- Making `phase_gate_lost` return `[]` makes lpg2 fail: the commit goes through. lpg1 stays green.\n\n**Checks:**\n- Pre-gate: `--register-citations` and `--prose-numbers` both report 0 found, exit 0.\n- `python3 tools/sweep-selftests.py tests/test_commit_task_work.py` exits 0: \"1/1 files ok, 308 cases\".\n- The two already-modified files (the journal `.jsonl` and `P216.json`) were changed before this session, and I left them alone.\n\n**Dependants:**\n- `.github/sweep-costs.json`: still correct. It has no figure for the new `lpg-block`, so the sweep weighs it by the suite's figure over its blocks, as documented. Re-recording costs is not part of this task.\n- `plugins/audit/scripts/governance/commit-task-work.py`: still correct and unchanged. The test now covers its `phase_gate=` call site.\n- `tests/test__filed_returns.py`: still correct. It uses `_history_row`, which is untouched.\n- `tests/test__manifest_phases.py`: still correct. No shared name changed.\n- `tools/affected.py`: still correct. The file is still `tests/test_commit_task_work.py`, and only a block was added.\n- `tools/gate-parity.py`: still correct. The block is one more `STAGES` row in a suite that is already sharded block by block, and the sweep stayed green.\n- `COMPATIBILITY.md`: still correct. This is a test-only change, with no change to any config key or `meta.version`.\n- `PLUGIN-BUILD-GUIDE.md`: still correct. No module was added or moved.\n- The names other files use (`_attempt_cases`, `_close_evidence_cases`, `_head`, `_history_row`) are unchanged. I only added `_left_to_phase_gate_fixture` and `_left_to_phase_gate_cases`.\n\nclaims:\n- \"ctw-lpg1 goes red when the call site drops `phase_gate=`\": seen red in the mutation run above (0/2), then restored.\n- \"ctw-lpg2 goes red when `phase_gate_lost` returns []\": seen red in the mutation run above (1/2), then restored.\n- The test names no register id, and the prose-number lint reports 0.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_commit_task_work.py\", \"line\": 2196}}",
+          "stamp": "audit-stamp: {\"content\":\"sha256:519a48bff80c045557ad10e1379b3c6d1a5c478b5330a58ede33e54400fe8da2\",\"dirtyDigest\":\"sha256:941f474b025444aea9227fb97edf13f6f2c169ba3a33855222119e7a7461a420\",\"dirtyPaths\":{\"tests/test_commit_task_work.py\":\"b8ce9db0f53d1495\"},\"head\":\"7c12bc557\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"tests/test_commit_task_work.py\"],\"scopeDigest\":\"sha256:c81aad05fb521097dd86901dce31640dc8110bc1814b67ad1e19d7183c60e832\",\"v\":2}",
+          "writerClaim": "I've fixed the reviewer's finding: the close path, through `task_binding`, now has its own two cases. Deleting `phase_gate=` in `task_binding` (`_verdict_binding.py`, around line 814) turns them red. The changes are still uncommitted.\n\n**What changed in `tests/test_commit_task_work.py`:**\n- **The fixture takes a `started` option.** With it, the task goes back to `pending` and is started with the real `start` command. That is needed because `done --commit` refuses a task that is already `done` before it reads any verdict. The start happens before `tests/test_a.py` is committed, because `start` refuses when another file reads the declared one. In this mode the only work is the task's own file, since a started attempt refuses a commit that leaves other changed files out.\n- **ctw-lpg3** (line 2245): the task is committed and then closed with `done --commit` while the phase gate still holds `wide`. The close goes through and the status becomes `done`.\n- **ctw-lpg4** (line 2258): the task is committed, then `wide` is dropped from the phase `testGate`, then it is closed. The close is refused with \"left [wide] to the phase gate … no longer holds wide\", and no commit is recorded on the task.\n- Both new cases also check that the row really lists `[\"wide\"]` as left to the phase gate. lpg1 and lpg2 are unchanged.\n\n**Mutations** (each applied with an anchor check, `__pycache__` purged before and after, then restored):\n\n| Mutation | Result |\n|---|---|\n| Delete `phase_gate=` at the `commit-task-work.py` call site | all four fail (lpg3 and lpg4 because their commit is refused first) |\n| Delete `phase_gate=` in `task_binding` | lpg3 and lpg4 fail; lpg1 and lpg2 still pass |\n| Make `phase_gate_lost` return `[]` | lpg2 and lpg4 fail |\n| None | 4/4 pass |\n\n**Checks:**\n- Pre-gate: `--register-citations` and `--prose-numbers` both report 0 found, exit 0.\n- `python3 tools/sweep-selftests.py tests/test_commit_task_work.py` exits 0: \"1/1 files ok, 310 cases\".\n\n**Dependants:**\n- `.github/sweep-costs.json`: still correct. The new `lpg-block` has no figure, so the sweep weighs it by the suite's figure over its blocks.\n- `plugins/audit/scripts/governance/commit-task-work.py`: still correct and unchanged. Its call site is covered by lpg1 and lpg2.\n- `tests/test__filed_returns.py`: still correct. `_history_row` is untouched.\n- `tests/test__manifest_phases.py`: still correct. No shared name changed.\n- `tools/affected.py`: still correct. Same suite file; only a block was added.\n- `tools/gate-parity.py`: still correct. It is one more `STAGES` row in an already-sharded suite, and the sweep is green.\n- `COMPATIBILITY.md`: still correct. Test-only change, with no change to any config key or `meta.version`.\n- `PLUGIN-BUILD-GUIDE.md`: still correct. No module was added or moved.\n- The names other files use (`_attempt_cases`, `_close_evidence_cases`, `_head`, `_history_row`) are unchanged. The new cases only call `_restartable`, `_start` and `_done_commit`.\n\nclaims:\n- \"lpg3 and lpg4 go red when `task_binding` drops `phase_gate=`\": seen in the mutation run above, then restored.\n- \"lpg1 goes red when the `commit-task-work.py` call site drops `phase_gate=`, and lpg2 and lpg4 go red when `phase_gate_lost` returns []\": seen in the same run.\n- The test names no register id, and the prose-number lint reports 0.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_commit_task_work.py\", \"line\": 2213}}",
           "diffPaths": [
             "tests/test_commit_task_work.py"
           ],
           "reproofs": [],
-          "claims": "claims:\n- \"ctw-lpg1 goes red when the call site drops `phase_gate=`\": seen red in the mutation run above (0/2), then restored.\n- \"ctw-lpg2 goes red when `phase_gate_lost` returns []\": seen red in the mutation run above (1/2), then restored.\n- The test names no register id, and the prose-number lint reports 0.",
+          "claims": "claims:\n- \"lpg3 and lpg4 go red when `task_binding` drops `phase_gate=`\": seen in the mutation run above, then restored.\n- \"lpg1 goes red when the `commit-task-work.py` call site drops `phase_gate=`, and lpg2 and lpg4 go red when `phase_gate_lost` returns []\": seen in the same run.\n- The test names no register id, and the prose-number lint reports 0.",
           "testsAddGaps": [
             "tests/test_commit_task_work.py: a green task row whose leftToPhaseGate names an entry the phase testGate holds commits; the same row after the phase testGate drops that entry is refused naming it - no case id bound (`casesAdded[0]` is absent or not an id)"
           ],
@@ -5503,6 +5581,14 @@
         {
           "at": "2026-12-15T15:44:16Z",
           "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-15T14:58:41Z over round {\"at\":\"2026-12-15T15:44:07Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-15T15:49:43Z",
+          "text": "reviewer session 0b03daac-500e-4287-b06d-f1286eaf218c round 0: total_cost_usd=0.19724859999999997 (from its own result; stream P216.14.reviewer.20261215T154419Z.56512.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-15T15:49:52Z",
+          "text": "drive mark: integrated for the start of 2026-12-15T14:58:41Z: {\"followers\":[],\"head\":\"7c12bc557ec9044ab77dad214d122e5583f44e1c\",\"over\":\"2026-12-15T15:43:50Z.46b730\",\"paths\":[\"tools/check-rendered-artifacts.py\"],\"regate\":false}"
         }
       ],
       "timing": {
@@ -5553,6 +5639,19 @@
             "kind": "wait",
             "ms": 2000,
             "startedAt": "2026-12-15T15:24:40Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P216.14.20261215T145841Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 2000,
+            "startedAt": "2026-12-15T15:44:17Z"
+          },
+          {
+            "basis": "durationMs in session record P216.14.20261215T145841Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 36310,
+            "round": 1,
+            "startedAt": "2026-12-15T15:44:19Z"
           }
         ],
         "firstStartedAt": "2026-12-15T14:58:41Z"
@@ -5578,6 +5677,20 @@
           "head": "f51898c4ec974776a1e12d9c3d828805faef2ff2",
           "startedAt": "2026-12-15T14:59:08Z",
           "ms": 1331870
+        },
+        {
+          "role": "reviewer",
+          "start": "20261215T145841Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "0b03daac-500e-4287-b06d-f1286eaf218c",
+          "record": ".claude/state/sessions/drive/P216.14.20261215T145841Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.19724859999999997,
+          "stream": ".claude/state/sessions/P216.14.reviewer.20261215T154419Z.56512.jsonl",
+          "head": "6cd8992d0b1fc1a2d1e8183a3c52a32a8ee1ecd2",
+          "startedAt": "2026-12-15T15:44:19Z",
+          "ms": 36310
         }
       ],
       "lastRun": {
@@ -5874,6 +5987,38 @@
           ],
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-15T14:58:41Z",
+        "at": "2026-12-15T15:49:45Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "tools/check-rendered-artifacts.py:514-518",
+              "issue": "ra37 drives `generated_precheck()` directly with an injected `build`. The wiring inside `drifted()` is still untested with a foreign address. `out.extend((rel, detail) for detail in details)` could be dropped, or the `generated_precheck` call replaced, and every case would stay green. ra5b hands `drifted()` a clean row, so it reports no detail either way. The task's own mutation (delete the address call inside the extracted function) is covered. The original gap, the branch no longer reporting what the check finds, is covered only for the extracted function.",
+              "resolution": "Add one case that runs `drifted(artifacts=[], generated=...)` against a row whose page carries a foreign address, or have `drifted` take an injectable `build`. Assert that the address finding appears in `out`. Alternatively, record that the wiring is accepted as covered by ra5b and by reading."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Task clause: \"Extract the generated row's pre-render checks (stamp, fixture build, address) into a small function taking the committed page text and the fixture project dir, call it from the branch, and add a selftest case handing it a page that carries an address the fixture does not hold\". The diff adds `generated_precheck(committed, fixture_dir, build=None)`, which does the stamp, the build and the `foreign_address_detail` call in the same order as the old inline code. `drifted()` calls it, extends `out` with the details, and skips the render when `epoch` or `project` is None. Behaviour and finding order are preserved: the no-stamp finding comes first, then the build failure, then the address finding. The address finding rides beside a real project and does not stop the render, as before. ra37 covers a foreign address (the `1 address(es)` finding), a clean page, a build failure and a missing stamp. I ran `--selftest` once: ALL PASS, 49/49. The executor's claim matches the diff: the extraction, the call site and ra37. `casesAdded` is unbound, which is a drive-level gap, not a diff problem. The executor says `--before-commit` was not run. The recorded gate run passed. Dependants: only the file's own symbols changed (`generated_precheck` is new). `arm_verdict`, `demo_refresh_command` and `copy_check_missing` are untouched. The sweep-costs path entry and the prose mention in `check-committed-pii.py` stay correct.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "The executor's basis is \"tests.mode regression: only a tdd task owes a red-first proof\". The task is not tdd, so none was owed. The writer reports a manual mutation (ra37 went 48/49 with the address call deleted), but this is unverified and was not run here.",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "The gate is `python3 tools/check-rendered-artifacts.py --before-commit`, a single command that renders and compares artifacts. I read the generated-row walk in `drifted()` and ra5b and ra34-ra36. The address check inside the gate stayed unreachable by the selftest before this change; that was the task's own target, and ra37 now covers it. I found no other inherited test shape (swallowed `try`, empty filter) in the code the gate selects."
+          },
+          "verdict": "findings",
+          "reviewedRecord": {
+            "start": "2026-12-15T14:58:41Z",
+            "round": 1,
+            "tag": "2026-12-15T14:58:41Z round 1 sha256:ed8331739546ddb7bc059b44bcb056904babf6826b573682de5e702cca222265",
+            "returnDigest": "sha256:255b2bbce3737ca1d174e09267ff49feea3ba1f14eb96c5bbcbb58403fafde5d"
+          }
         }
       }
     },
@@ -6908,7 +7053,8 @@
         "docs/audit/evidence/returns"
       ],
       "retired": [
-        "P216.13"
+        "P216.13",
+        "P216.10"
       ]
     }
   },
