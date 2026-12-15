@@ -27161,6 +27161,46 @@ def _deferred_run_units(check):
               and [t.get("fixes") for t in added[0]["tasks"]] == [["P1-R1"]]
               and first_fix == "start P1.3")
 
+        # FIX SCOPE: the same pathless tail, so no introducer is read, and the
+        # deferring task declares src/x.py beside a changelog fragment. The
+        # finding `add --fixes` scopes the fix task from names the red suite
+        # AND src/x.py - with the suite alone the writer could edit nothing
+        # but the check - and never the fragment, which a fix does not edit.
+        # Counted, not found: exactly those two paths, in that order.
+        task_mod = _loader.load_script("audit-task.py", "audit_task_dfr3s",
+                                       cache=False)
+        M, _w = _unit_driver("drive_phase_deferred_fix_scope")
+        owner = _deferring_task("P1.1", "R-A", [suite])
+        owner["files"] = ["src/x.py", "changelog.d/P1.1.fixed.md"]
+        phase = _step_phase([owner, _step_task("P1.2", status="pending")])
+        phase["review"] = {"findings": []}
+        calls, ran = _deferred_rig(M, phase, state, lambda c: (1, "FAIL"))
+        _file_findings_onto(M, phase)
+        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+        _caught(M.deferred_run, _step_ctx(stateDir=state))
+        asked = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
+                                    phase))
+        filed = phase["review"]["findings"]
+        del calls[:]
+        fixed = _caught(M.deferred_red_answer, _step_ctx(stateDir=state),
+                        _step_plan(phase, _DEFERRED_META), phase,
+                        _computed(M), "fix", "")
+        added = [json.loads(i) for sc, a, i in calls
+                 if sc == "audit-task.py" and a[:1] == ["add"]]
+        scoped = (task_mod._finding_paths(filed[0]["file"])
+                  if len(filed) == 1 else None)
+        check("dfr3s deferred-red answered fix, no failing line naming a path "
+              "and the suite deferred by a task whose files include src/x.py: "
+              "the fix task added is scoped over the red suite and src/x.py, "
+              "the deferring task's work file, and not its changelog "
+              "fragment: %r" % ((asked, filed, fixed, added),),
+              asked.startswith("decide deferred-red P1.1: %s deferred by P1.1"
+                               % (suite,))
+              and scoped == [suite, "src/x.py"]
+              and fixed is None and len(added) == 1
+              and [t.get("fixes") for t in added[0]["tasks"]]
+              == [[filed[0]["id"]]])
+
         # GREEN, and the allow case: what ran green is not run again, and only
         # a suite a task deferred since is.
         M, _w = _unit_driver("drive_phase_deferred_green")

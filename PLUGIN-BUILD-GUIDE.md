@@ -6908,10 +6908,13 @@ suites the sweep's `FAIL  <path>: <why>` lines in the bare run's output report f
 red record as `failed` - a record written before that field is read off its clipped tail - else
 the suites the bare run held (`held` on the red record) - only an output naming no suite falls
 back to the held list - and the label stays in its words; `dfr7` holds the held list and `dfr9`
-the output's suites, one of them past the clip, and the fallback past them. When only a widening was deferred, so neither exists and the failing tail names no
-path, the finding's `file` takes the work files of the tasks that deferred it
-(`widening_files`); a task declaring nothing but record paths and changelog fragments leaves the
-finding pathless, and `add --fixes` refuses it by name - `dfr8` holds both arms. The drive asks `deferred-red` of the introducer, its
+the output's suites, one of them past the clip, and the fallback past them. When no failing
+line names a path and no introducer was read, the finding's `file` takes the work files of the
+tasks that deferred the suite beside it (`deferring_files`), since they are the candidate
+cause - `dfr3s` holds that for an ordinary suite. The widening's label takes them only when
+only a widening was deferred, so it has no suite to name either; a task declaring nothing but
+record paths and changelog fragments then leaves the finding pathless, and `add --fixes`
+refuses it by name - `dfr8` holds both arms. The drive asks `deferred-red` of the introducer, its
 words naming it with the basis (the failing line and the path its commit touched) and the
 deferring tasks apart, else of the first deferring task: `fix` adds a fix task for each finding,
 which the drive starts alone and ahead of every other ready task (`deferred_fix_ready`), at a

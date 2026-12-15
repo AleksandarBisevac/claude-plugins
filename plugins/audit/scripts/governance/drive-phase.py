@@ -21586,7 +21586,8 @@ def deferred_introducers(ctx, phase, red):
     commit touched a path a failing line names (`commit_touch`), in id order;
     each one's basis (the line and the path); every path the failing lines
     name; the introducers' work files (`work_files`); the deferring tasks' work
-    files for a widening left with no other path (`widening_files`); and, when
+    files when neither a failing line nor an introducer gave a path
+    (`deferring_files`); and, when
     no task was read, why - never a guess, so the red then stays charged to the
     tasks that deferred the suite."""
     records = red.get("records") or {}
@@ -21616,23 +21617,25 @@ def deferred_introducers(ctx, phase, red):
             why = introducer_unread(suite, closed, named, unread)
         out[suite] = {"tasks": tasks, "basis": basis, "named": named,
                       "files": files, "why": why,
-                      "fallback": [] if named or files else widening_files(
+                      "fallback": [] if named or files else deferring_files(
                           ctx, phase, suite, red)}
     return out
 
 
-def widening_files(ctx, phase, suite, red):
-    """The work files (`work_files`) of the tasks that deferred a widening, for
-    the one finding left with no path: `suite` is `DEFERRED_WIDEN_OWNER`, no
-    suite was red beside it, the bare run's tail names none and it held
-    none (`finding_suites` then
-    answers the label), and neither a failing line nor an introducer gave it a
-    path (`deferred_introducers` asks only then). Those tasks are the owners
-    the red is charged to when no introducer was read, so what they declared
-    is the scope a fix is given. `[]` for any other suite, or when they
-    declared nothing but record paths and changelog fragments - the finding is
-    then refused by `add --fixes` with its own reason."""
-    if suite != DEFERRED_WIDEN_OWNER or finding_suites(suite, red) != [suite]:
+def deferring_files(ctx, phase, suite, red):
+    """The work files (`work_files`) of the tasks that deferred `suite`, for a
+    finding no failing line and no introducer gave a path to
+    (`deferred_introducers` asks only then): those tasks are the owners the
+    red is charged to when no introducer was read, so what they declared is
+    the candidate cause and the scope a fix is given beside the suite - with
+    the suite alone a writer could edit nothing but the check. The widening's
+    owner label (`DEFERRED_WIDEN_OWNER`) takes them only when its finding has
+    no suite to name instead (`finding_suites` answers the label): no suite
+    was red beside it, the bare run's tail names none and it held none. `[]`
+    for that label otherwise, or when the deferring tasks declared nothing but
+    record paths and changelog fragments - the label's finding, then left with
+    no path at all, is refused by `add --fixes` with its own reason."""
+    if suite == DEFERRED_WIDEN_OWNER and finding_suites(suite, red) != [suite]:
         return []
     owners = set((red.get("failing") or {}).get(suite) or [])
     out = []
@@ -21666,7 +21669,7 @@ def finding_suites(suite, red):
     held (`red["held"]`); the label stays in the finding's words. All empty
     - a widening with no listed suite - leaves the label, the one finding whose
     file then rests on the paths its failing lines name, else on the work files
-    of the tasks that deferred it (`widening_files`)."""
+    of the tasks that deferred it (`deferring_files`)."""
     if suite != DEFERRED_WIDEN_OWNER:
         return [suite]
     failed = [s for s in sorted(red.get("failing") or {})
@@ -21697,8 +21700,8 @@ def deferred_findings(red):
     file the suite (`finding_suites`), every path its failing lines name and
     its introducers' work files (`deferred_introducers`) - the scope a fix
     task is given, so the cause is in it and the check is not the only thing a
-    writer can edit (a widening's finding with nothing else to name takes the
-    deferring tasks' work files, `widening_files`) - and its words the
+    writer can edit (a finding with nothing else to name takes the deferring
+    tasks' work files, `deferring_files`) - and its words the
     introducer with the basis, or the tasks that deferred it and why no
     introducer was read."""
     head = str(red.get("head") or "?")[:7]
