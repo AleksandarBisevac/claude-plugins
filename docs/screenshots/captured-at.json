@@ -2,76 +2,76 @@
   "note": "Written by tools/capture-screenshots.mjs. Each entry is the plugin version that was in the picture when that file was written, the hash of the bytes it was written as, the surface it is a picture of, and the digest of the page that surface sends at the moment of the shutter (_surface_digest.py). _refs.screenshot_capture_drift() compares all of them; an entry missing the digest is a finding, not silence.",
   "images": {
     "areas.png": {
-      "sha256": "b98f4638e3f146efd1adc5993f17b8e64ab013fefad8d8e18863bf3986ffd691",
+      "sha256": "c904010b6771f4b532b66bc1c6a3ab2e66f62268e0fd9be782aa06a7f96d0f44",
       "version": "3.9.0",
       "surface": "report",
       "nativeDateInput": {
         "regionalFormat": "en_US"
       },
-      "uiDigest": "9922ccd5e17724e451d5a5fd0c745015eb75bcca009d93852ea9df39ddb626e2"
+      "uiDigest": "561ac1dbcda7b6e1d37582e32c9885d85313891da71fff11e5438636206a986a"
     },
     "authors.png": {
-      "sha256": "f2e12ab3274eac316046eb24a5c07aabad3aee16485ef3ee678eb3834c3898df",
+      "sha256": "c06213d495c306a1d47b6f759f40572c94425d6065c5db997cc7af67461a2046",
       "version": "3.9.0",
       "surface": "report",
       "nativeDateInput": {
         "regionalFormat": "en_US"
       },
-      "uiDigest": "9922ccd5e17724e451d5a5fd0c745015eb75bcca009d93852ea9df39ddb626e2"
+      "uiDigest": "561ac1dbcda7b6e1d37582e32c9885d85313891da71fff11e5438636206a986a"
     },
     "dark.png": {
-      "sha256": "473b199ad378af65af60903d0d4ea91cf4a4b407ad75dcac0a323c04b81716a5",
+      "sha256": "f75cf7023a4ed1a7a6db0d357d1bc8148561fee953de985fc840ea4fed508ab7",
       "version": "3.9.0",
       "surface": "report",
       "nativeDateInput": {
         "regionalFormat": "en_US"
       },
-      "uiDigest": "9922ccd5e17724e451d5a5fd0c745015eb75bcca009d93852ea9df39ddb626e2"
+      "uiDigest": "561ac1dbcda7b6e1d37582e32c9885d85313891da71fff11e5438636206a986a"
     },
     "expanded.png": {
-      "sha256": "44fd553a725065c7daf8f4fd9cff615d8e8aadc51d69e0b4e655ebf0579641f9",
+      "sha256": "c399bb91fee13633e886838d0b5851a064f5ec23d5edd643a27c7d99fcd18584",
       "version": "3.9.0",
       "surface": "report",
       "nativeDateInput": {
         "regionalFormat": "en_US"
       },
-      "uiDigest": "9922ccd5e17724e451d5a5fd0c745015eb75bcca009d93852ea9df39ddb626e2"
+      "uiDigest": "561ac1dbcda7b6e1d37582e32c9885d85313891da71fff11e5438636206a986a"
     },
     "filtered.png": {
-      "sha256": "a45e937a9a4949dd2eeeae3669e5edf0dc731798e956bcef036d06b9197630b6",
+      "sha256": "4b01daec68c43f0b3cf54fe6ee0700666ceda9c67f41207cc0ab987277ba81b5",
       "version": "3.9.0",
       "surface": "report",
       "nativeDateInput": {
         "regionalFormat": "en_US"
       },
-      "uiDigest": "9922ccd5e17724e451d5a5fd0c745015eb75bcca009d93852ea9df39ddb626e2"
+      "uiDigest": "561ac1dbcda7b6e1d37582e32c9885d85313891da71fff11e5438636206a986a"
     },
     "filters.png": {
-      "sha256": "738b367b6b6b4f8bca72b45f0c5788706e4c0224af4b5af73769766ea6c43a8e",
+      "sha256": "e6235ba24b20f5be66c2d51b4c54dcff453f33b20c41f60c3d8df9130b276cac",
       "version": "3.9.0",
       "surface": "report",
       "nativeDateInput": {
         "regionalFormat": "en_US"
       },
-      "uiDigest": "9922ccd5e17724e451d5a5fd0c745015eb75bcca009d93852ea9df39ddb626e2"
+      "uiDigest": "561ac1dbcda7b6e1d37582e32c9885d85313891da71fff11e5438636206a986a"
     },
     "mobile.png": {
-      "sha256": "e05c748d62d9e5e56265c3cffe67ebf318950fa19bd63bda61b7f94c5f719b72",
+      "sha256": "6a074b321c3f826b0defc3a7c8b1a3c7e0787d298d266446c124515e310a2f9e",
       "version": "3.9.0",
       "surface": "report",
       "nativeDateInput": {
         "regionalFormat": "en_US"
       },
-      "uiDigest": "9922ccd5e17724e451d5a5fd0c745015eb75bcca009d93852ea9df39ddb626e2"
+      "uiDigest": "561ac1dbcda7b6e1d37582e32c9885d85313891da71fff11e5438636206a986a"
     },
     "overview.png": {
-      "sha256": "18df99c27ba050759c1c1a3e8f3e9b95600c44afbfccd8642156aba1e8f9e26f",
+      "sha256": "07ab3eb40af3e5c86c9a147c8218c24dad5d932373b0edd71227e3e2936b52ea",
       "version": "3.9.0",
       "surface": "report",
       "nativeDateInput": {
         "regionalFormat": "en_US"
       },
-      "uiDigest": "9922ccd5e17724e451d5a5fd0c745015eb75bcca009d93852ea9df39ddb626e2"
+      "uiDigest": "561ac1dbcda7b6e1d37582e32c9885d85313891da71fff11e5438636206a986a"
     },
     "panel-appearance.png": {
       "sha256": "29db4e7e1560262832d501d22ce8084192d0398b9bcadd396c1939d9d523fb5d",
