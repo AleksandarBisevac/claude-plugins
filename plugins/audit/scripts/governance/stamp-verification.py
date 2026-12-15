@@ -620,7 +620,8 @@ DEFAULT_TIMEOUT = 480
 # `REMOVE_GIT_TIMEOUT`.
 # Copying files and deleting the temp directories are local and are not budgeted.
 REMOVE_GIT_TIMEOUT = 10
-TEARDOWN_MARGIN = 3 * _proc_group.GRACE_SECONDS + 4 * REMOVE_GIT_TIMEOUT
+TEARDOWN_SECONDS = 3 * _proc_group.GRACE_SECONDS
+TEARDOWN_MARGIN = TEARDOWN_SECONDS + 4 * REMOVE_GIT_TIMEOUT
 # A killed process's handles are released asynchronously on Windows, so the
 # `rmtree` right after tearing down a timed-out run's process group can still
 # find the holder busy on the very first try. Retried through
@@ -628,6 +629,12 @@ TEARDOWN_MARGIN = 3 * _proc_group.GRACE_SECONDS + 4 * REMOVE_GIT_TIMEOUT
 # trusted once - bounded so a holder that is genuinely stuck (not merely slow
 # to let go) is still reported left behind rather than retried forever. Still
 # "local and not budgeted" above: the worst case adds that bound, not a deadline.
+# A throwaway a run was made in is first waited on for that run's process
+# tree to be gone, and its sharing retry runs to the same moment: the teardown
+# window, `TEARDOWN_SECONDS` past the deadline or past the removal's start when
+# that comes first (`_release_throwaway`). That wait is the teardown the margin
+# already pays for, so it adds nothing to the budget; a killed tree on Windows
+# can hold the throwaway past the shared bound alone.
 MAX_TIMEOUT = HOST_BASH_LIMIT - TEARDOWN_MARGIN
 
 # Every throwaway's temp directory starts with this, which is how a leftover from
@@ -3301,6 +3308,70 @@ def _remove_throwaway(root, holder, path, wait=None, clock=time.monotonic):
     return not os.path.exists(holder) and not listed
 
 
+def _tree_gone(proc):
+    """Whether a run's process tree is gone: the root reaped and, on POSIX,
+    its session group empty. A group that cannot be asked, or that holds
+    zombies not yet reaped, is not gone. Windows has no group to ask, so the
+    root is all this sees there - which is why `_release_throwaway` keeps the
+    sharing retry open to the end of the teardown window as well."""
+    if proc.poll() is None:
+        return False
+    if not hasattr(os, "killpg"):
+        return True
+    try:
+        if proc.pid == os.getpgid(0):
+            return True
+        os.killpg(proc.pid, 0)
+    except ProcessLookupError:
+        return True
+    except Exception:
+        return False
+    return False
+
+
+def _reap_runs(procs, until, gone=None, clock=time.time):
+    """The processes of `procs` whose tree is still not gone at `until` - an
+    empty list when every one was reaped first. Polled, never signalled: the
+    kill has already been sent by the run's own teardown, and this only waits
+    for it to take effect. `gone` defaults to `_tree_gone`."""
+    gone = _tree_gone if gone is None else gone
+    left = list(procs)
+    while True:
+        left = [proc for proc in left if not gone(proc)]
+        if not left or clock() >= until:
+            return left
+        time.sleep(REAP_PAUSE_SECONDS)
+
+
+# How long `_reap_runs` sleeps between two looks at a killed tree.
+REAP_PAUSE_SECONDS = 0.05
+
+
+def _release_throwaway(root, where, deadline, gone=None, clock=time.time):
+    """`_remove_throwaway` for one of `red`'s throwaways, judged only after
+    the process trees of the runs made in it are gone, or the teardown window
+    has closed.
+
+    A run killed on its deadline returns once its teardown was asked for and
+    its output drained, but on Windows the killed processes can hold handles
+    in the throwaway after that - past `_output.SHARING_WAIT_SECONDS`, which
+    left a removable tree reported left behind. So the trees are reaped first
+    (`_reap_runs`), and the removal's sharing retry runs to the same moment,
+    for the holders a reap cannot see (a descendant `taskkill /T` did not
+    name, a handle released after its process ended). That moment is
+    `TEARDOWN_SECONDS` past the deadline, or past now when the deadline is
+    still ahead: never later than the teardown `TEARDOWN_MARGIN` pays for,
+    and never earlier than the shared bound. A throwaway no run was made in
+    is removed exactly as before."""
+    procs = where["procs"]
+    if not procs:
+        return _remove_throwaway(root, where["holder"], where["path"])
+    until = min(clock(), deadline) + TEARDOWN_SECONDS
+    _reap_runs(procs, until, gone, clock)
+    wait = max(_output.SHARING_WAIT_SECONDS, until - clock())
+    return _remove_throwaway(root, where["holder"], where["path"], wait=wait)
+
+
 def still_listed(listing, path, resolve=None):
     """Whether `git worktree list --porcelain` output still names `path`.
 
@@ -4729,10 +4800,12 @@ def run_red(args, cmd, out):
     # Every run made, by leg, for the payload's `legs`.
     made = {}
     # A throwaway is built when the first leg that is not replayed needs it.
+    # `procs`: every process a run in the throwaway started, which its
+    # removal waits on (`_release_throwaway`).
     tree = {"tried": False, "problem": None, "path": path, "holder": holder,
-            "head": None}
+            "head": None, "procs": []}
     side = {"tried": False, "problem": None, "path": side_path,
-            "holder": side_holder, "head": None}
+            "holder": side_holder, "head": None, "procs": []}
 
     # Two `git worktree add` calls at once on one repository race over its
     # administrative directory - one read the other's half-written entry and
@@ -4765,10 +4838,14 @@ def run_red(args, cmd, out):
         def make():
             if ensure_tree(where) is not None:
                 return None, []
-            extra = {} if started is None else {"started": started}
+
+            def record(proc):
+                where["procs"].append(proc)
+                return None if started is None else started(proc)
             return _isolated_run(root, where["path"], rels, cmd, limit,
                                  args.timeout, env, where["holder"], tag,
-                                 stubs=stubs, deps=deps, texts=texts, **extra)
+                                 stubs=stubs, deps=deps, texts=texts,
+                                 started=record)
 
         # Keyed on the commit the leg runs on: `head` until the throwaway
         # exists, its own HEAD after - so a leg made after HEAD moved reads
@@ -4939,8 +5016,8 @@ def run_red(args, cmd, out):
         left_behind = []
         for where in (tree, side):
             problem = unlink_junctions(where["path"], deps)
-            if problem is not None or not _remove_throwaway(
-                    root, where["holder"], where["path"]):
+            if problem is not None or not _release_throwaway(
+                    root, where, deadline):
                 left_behind.append((where["path"], problem))
         removed = not left_behind
         unremoved = left_behind[0][1] if left_behind else None

@@ -6328,7 +6328,8 @@
       "P202.4-4cu",
       "P208.5-z1w",
       "P215.5",
-      "P215.39-8u5"
+      "P215.39-8u5",
+      "P216.25-5hk"
     ],
     "plugins/audit/scripts/governance/verify-invariants.py": [
       "P55.4",
@@ -16957,7 +16958,8 @@
       "P202.4-4cu",
       "P208.5-z1w",
       "P215.5",
-      "P215.39-8u5"
+      "P215.39-8u5",
+      "P216.25-5hk"
     ],
     "tests/test_usage_ledger.py": [
       "P131.1",
@@ -19113,7 +19115,7 @@
     {
       "id": "BUG-35-icj",
       "title": "Low findings from the reviews of the phase that made a task's gate measured once",
-      "status": "open",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-11-18T16:34:43Z",
       "reportedBy": null,
@@ -19130,8 +19132,8 @@
         "tools/ui-tests/confirm-write.test.mjs"
       ],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "7c12bc557ec9",
+      "notes": "Closed by the 4.0.0 low-bug phase P216. Fixed by: P216.2 (136c5ee7a), P216.4 (bc5cbf829), P216.5 (4ad69bad2), P216.6 (ff8f80ee4), P216.7 (72afcdf04), P216.8 (07f93fd10), P216.9 (2fe22a5ff), P216.10 (7c12bc557). Fixed before P216, verified against main 3c6090c5 with no residue: P168-R13, P168-R14, P168-R15, P168-R17, P168-R7, P169-R1, P169-R10, P169-R101, P169-R114, P169-R121, P169-R2, P169-R23, P169-R3, P169-R69, P169-R89, P169-R9, P169-R91, P170-R4, P195-R1, P195-R12, P195-R13, P195-R14, P195-R19, P195-R2, P195-R3, P195-R9, P205-R1, P205-R2, P205-R3, P205-R4, P205-R6, P205-R7, P205-R8, P206-R1, P206-R2, P206-R3. Process-only, no code defect: P169-R118, P169-R4. P169-R115 - Fixed in de5cc1b0c (P215.6): a command running two suites is graded by both suites' tallies. The bb-* 'not printed' observation belongs to one past filing's run and has no reproduction on the current tree. P169-R99 - Fixed in 977a89e2b (P169.35-6l3): the report and Overview show an unreadable run record as `unreadable`, with the read's sentence (TEV_UNREADABLE, plugins/audit/scripts/report/_report_html.py ~433). P170-R2 - Not a defect fix: the untracked remainder (derive a module's public names, an entry's usage line, the tree section's file list) is feature work, named in PLUGIN-BUILD-GUIDE.md §1b 'Not derived'; the orchestrator parks it as a proposal for 4.1 (/audit:propose) Parked as proposal PROP-13-5hk for 4.1."
     },
     {
       "id": "BUG-36",
@@ -19510,7 +19512,7 @@
     {
       "id": "BUG-59-m4f",
       "title": "Low findings from the reviews of the phase that retired the executor Agent path",
-      "status": "open",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-02T11:33:06Z",
       "reportedBy": null,
@@ -19520,8 +19522,8 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "2b29350c4de8",
+      "notes": "Closed by the 4.0.0 low-bug phase P216. Fixed by: P216.3 (fca5d7ce8), P216.6 (ff8f80ee4), P216.18 (2b29350c4). Moot, the code it named is gone or the reading holds: P197-R11, P197-R22, P197-R30, P197-R32, P197-R37, P197-R39, P197-R43, P197-R46, P197-R51, P197-R55, P197-R58, P197-R62, P197-R64, P197-R8. Fixed before P216, verified against main 3c6090c5 with no residue: P197-R12, P197-R13, P197-R15, P197-R17, P197-R23, P197-R28, P197-R29, P197-R35, P197-R36, P197-R40, P197-R41, P197-R42, P197-R45, P197-R47, P197-R49, P197-R50, P197-R52, P197-R63, P197-R68, P197-R69, P197-R7, P197-R70, P197-R72, P197-R73, P197-R9, P198-R1, P198-R2, P199-R10, P199-R12, P199-R13, P199-R14, P199-R15, P199-R2, P199-R21, P199-R23, P199-R24, P199-R26, P199-R27, P199-R28, P199-R29, P199-R3, P199-R30, P199-R36, P199-R37, P199-R38, P199-R39, P199-R4, P199-R40, P199-R6, P199-R7, P199-R8, P199-R9, P200-R10, P200-R11, P200-R14, P200-R20, P200-R26, P200-R27, P200-R28, P200-R29, P200-R3, P200-R4, P200-R5, P200-R8, P200-R9, P201-R1, P201-R11, P201-R12, P201-R13, P201-R14, P201-R15, P201-R17, P201-R18, P201-R19, P201-R2, P201-R21, P201-R23, P201-R24, P201-R25, P201-R26, P201-R27, P201-R4, P201-R8, P202-R4, P202-R5. Process-only, no code defect: P201-R16, P201-R20, P201-R22. P201-R10 - Same as P201-R9: suite_plan is derived per call by one pure function and cannot diverge within a filing; no measured cost justifies threading it. P201-R9 - Closed, no change: every derivation goes through one pure function (`_suites.suite_plan`) over the same manifest, phase and task within one filing, so the answers cannot diverge; threading one computed answer through writer_prove/gate_binding/file_writer_retur"
     },
     {
       "id": "BUG-60-m4f",
@@ -20776,7 +20778,7 @@
     {
       "id": "BUG-131-eiv",
       "title": "Low findings of the merge-driver and plan-gate fixes phase",
-      "status": "open",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-12T06:19:54Z",
       "reportedBy": "reviewer",
@@ -20787,7 +20789,7 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "Closed by the 4.0.0 low-bug phase P216. Fixed before P216, verified against main 3c6090c5 with no residue: P209-R1, P209-R2, P209-R3, P209-R5, P209-R6. Moot, the code it named is gone or the reading holds: P209-R4."
     },
     {
       "id": "BUG-132-eiv",
@@ -21032,7 +21034,7 @@
     {
       "id": "BUG-132-z1w",
       "title": "Low findings of the phase that runs the task reviewer and red-first beside the gate",
-      "status": "open",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-12T03:13:00Z",
       "reportedBy": "reviewer",
@@ -21042,8 +21044,8 @@
       "actual": "open",
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "2b29350c4de8",
+      "notes": "Closed by the 4.0.0 low-bug phase P216. Fixed by: P216.18 (2b29350c4). Fixed before P216, verified against main 3c6090c5 with no residue: P208-R10, P208-R12, P208-R13, P208-R14, P208-R15, P208-R16, P208-R21, P208-R3, P208-R4, P208-R6, P208-R7. Process-only, no code defect: P208-R18. P208-R8 - Fixed in 75cb9565c (P215.31): ra9 in tests/test_drive_phase.py drives the real auto send-back end to end - review child exits non-zero, the gate's run is torn down, its pid and end noted, the next step writes exactly one gate.stopped row with no verdict - and"
     },
     {
       "id": "BUG-133-z1w",
@@ -21208,7 +21210,7 @@
     {
       "id": "BUG-139-nnq",
       "title": "Low findings from the reviews of the per-person usage phase",
-      "status": "open",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-12T14:25:24Z",
       "reportedBy": "phase review",
@@ -21218,8 +21220,8 @@
       "actual": "open",
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "043733b0790a",
+      "notes": "Closed by the 4.0.0 low-bug phase P216. Fixed by: P216.6 (ff8f80ee4), P216.11 (043733b07). Fixed before P216, verified against main 3c6090c5 with no residue: P211-R10, P211-R11, P211-R13, P211-R14, P211-R17, P211-R19, P211-R2, P211-R21, P211-R22, P211-R5, P211-R6, P211-R7, P211-R9. Process-only, no code defect: P211-R20. P211-R15 - Code half fixed in e8f0639eb (P215.20): the .unote branch of tools/capture-screenshots.mjs now also requires the '/audit:usage --attr unattributed' pointer. The undeclared-file half is process-only. The red proof of that browser branch is a one-off verificatio Red proof run at P216 sign-off on a git archive export of b2ff3a4: with no .uncat and no matching .unote, capture-screenshots --check exits 1 with the usage fail. P211-R18 - Verification-only, no code defect: the .filt hover probe exists in tools/ui-checks/stage-tabs.mjs (~1624-1664) and runs in capture-screenshots --check; its red proof is browser work the orchestrator runs once at P216 sign-off (mutate .filt:hover to another tok Red proof run at P216 sign-off on a git archive export of b2ff3a4: .filt:hover set to --field-border, capture-screenshots --check exits 1 with the filt hover fail. P211-R8 - Fixed in e8f0639eb (P215.20): tools/ui-tests/usage-authors.test.mjs drives renderUsage and asserts the heatmap is handed the ledger facts alone, and pins uHourNote with rolled=true returning null."
     },
     {
       "id": "BUG-140-nnq",
@@ -21432,7 +21434,7 @@
     {
       "id": "BUG-130-meb",
       "title": "Low findings of the P210 phase review",
-      "status": "open",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-13T08:02:11Z",
       "reportedBy": null,
@@ -21442,8 +21444,8 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "fca5d7ce888c",
+      "notes": "Closed by the 4.0.0 low-bug phase P216. Fixed by: P216.3 (fca5d7ce8). Fixed before P216, verified against main 3c6090c5 with no residue: P210-R1, P210-R10, P210-R13, P210-R14, P210-R15, P210-R16, P210-R2, P210-R21, P210-R3, P210-R5. Process-only, no code defect: P210-R20, P210-R22, P210-R4, P210-R6."
     },
     {
       "id": "BUG-141-wn7",
@@ -21560,7 +21562,7 @@
     {
       "id": "BUG-148-wn7",
       "title": "P212 low review findings, batched for the next low round",
-      "status": "open",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-13T23:54:31Z",
       "reportedBy": null,
@@ -21570,8 +21572,8 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "04d065d78138",
+      "notes": "Closed by the 4.0.0 low-bug phase P216. Fixed by: P216.1 (04d065d78). Fixed before P216, verified against main 3c6090c5 with no residue: P212-R1, P212-R15, P212-R17, P212-R18, P212-R2, P212-R5, P212-R7. P212-R8 - Chosen reading, not a defect: findings live only on the phase review (phases[].review.findings is the plan schema's only findings field); the finding's issue text names the deferring tasks and deferred_findings scopes its file over the suites and the introduce"
     },
     {
       "id": "BUG-149-8u5",
@@ -21656,7 +21658,7 @@
     {
       "id": "BUG-153-f8y",
       "title": "P214 low review findings, batched for the low phase",
-      "status": "open",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-14T11:34:47Z",
       "reportedBy": null,
@@ -21666,8 +21668,8 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "04d065d78138",
+      "notes": "Closed by the 4.0.0 low-bug phase P216. Fixed by: P216.1 (04d065d78)."
     },
     {
       "id": "BUG-154-8u5",
@@ -21688,7 +21690,7 @@
     {
       "id": "BUG-155-8u5",
       "title": "Low review findings of the 4.0.0 low-bug phase, carried to 4.1",
-      "status": "open",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-14T22:36:27Z",
       "reportedBy": null,
@@ -21698,8 +21700,8 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "41bd1906e756",
+      "notes": "Closed by the 4.0.0 low-bug phase P216. Fixed by: P216.1 (04d065d78), P216.2 (136c5ee7a), P216.3 (fca5d7ce8), P216.9 (2fe22a5ff), P216.12 (8e26599f0), P216.13 (6cd8992d0), P216.14 (b67ae2383), P216.15 (491bc362e), P216.16 (41bd1906e). P215-R17 - Closed, no change: the re-filing row's `by` is a constant ('drive-phase.py', the drive is the only writer of that row), so a key on it selects every row; the act's halves are on the row as `mode` (act_modes) and the full act is on the filed return's rebound bl"
     },
     {
       "id": "BUG-156-8u5",
@@ -21720,7 +21722,7 @@
     {
       "id": "BUG-157",
       "title": "A version-render case asserts a bare word is absent from text that carries a random temp path",
-      "status": "open",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-15T01:27:45Z",
       "reportedBy": null,
@@ -21730,13 +21732,13 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "b1f0d4e4626c",
+      "notes": "Closed by the 4.0.0 low-bug phase P216. Fixed by: P216.17 (b1f0d4e46)."
     },
     {
       "id": "BUG-158-5hk",
       "title": "A deferred red whose introducer cannot be read scopes its fix task over the red suite alone, never the deferring task's work files",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "med",
       "reportedAt": "2026-12-15T14:38:48Z",
       "reportedBy": null,
@@ -21746,6 +21748,22 @@
       "actual": null,
       "files": [],
       "taskId": "P216.22-5hk",
+      "fixedIn": "b2ff3a47a4f0",
+      "notes": null
+    },
+    {
+      "id": "BUG-159-5hk",
+      "title": "On Windows a red-first run cut off on its deadline can leave its throwaway tree behind, exiting 4 instead of could-not-prove",
+      "status": "in_progress",
+      "severity": "med",
+      "reportedAt": "2026-12-15T19:14:11Z",
+      "reportedBy": null,
+      "description": "CI run 49618421605, job selftests (windows, cp1252 2), at b2ff3a4: tests/test_stamp_verification.py sr42 failed once - its one rung exited 4 (E_LEFT_BEHIND) with timed_out False and an empty basis, where a timed-out could-not-prove (exit 3) was expected. The rerun of the same job passed. The run is a child that beats until killed; after the kill, _remove_throwaway gets _output.SHARING_WAIT_SECONDS of retries for rmtree, and on Windows a killed process tree can hold handles in the throwaway past that. No P216 change touched stamp-verification.py or its suite. Expected: a run the helper killed on its deadline releases the throwaway before removal is judged (wait for the killed tree to be reaped, or bound the removal by that), so a timed-out proof is could-not-prove on every platform; and sr42 stays a real red for a helper that grants a fresh timeout.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": "P216.25-5hk",
       "fixedIn": null,
       "notes": null
     }

@@ -4593,6 +4593,148 @@ def _leftover_cases(check):
           deep_path not in found)
 
 
+def _killed_release_cases(check):
+    """A run killed on its deadline whose tree still holds the throwaway after
+    the kill: the removal waits for the tree to be reaped and is judged after
+    it, so the run stays a timed-out could-not-prove and nothing is reported
+    left behind. POSIX releases a name a dead process held at once, so the
+    holder that clears only after the reap is staged through `shutil.rmtree`:
+    it answers the sharing denial Windows gives until the killed tree has been
+    seen gone, and the tree lingers for two looks after the kill first."""
+    import errno
+    real_git = M._git
+    real_rmtree = M.shutil.rmtree
+    events = []
+
+    def git_ok(where, args, timeout=120, strip=True):
+        events.append("git:%s" % (args[0],))
+        return 0, ""
+
+    def held_until_reaped(target, *a, **k):
+        events.append("rmtree")
+        if "gone" not in events:
+            raise OSError(errno.EACCES, "held open by a killed process")
+        real_rmtree(target)
+
+    def gone(proc):
+        # The killed tree lingers for two looks after the kill, then is gone.
+        if events.count("look") < 2:
+            events.append("look")
+            return False
+        events.append("gone")
+        return M._tree_gone(proc)
+
+    holder = _harness.fixture_root("stamp-killed-")
+    path = os.path.join(holder, "tree")
+    os.makedirs(path)
+    where = {"holder": holder, "path": path, "procs": []}
+
+    def record(proc):
+        where["procs"].append(proc)
+    code, _text, problem = M._run_in(
+        path, [sys.executable, "-c", "import time; time.sleep(60)"], 1,
+        dict(os.environ), started=record)
+    M._git = git_ok
+    M.shutil.rmtree = held_until_reaped
+    try:
+        removed = M._release_throwaway(holder, where, time.time(), gone=gone)
+    finally:
+        M._git = real_git
+        M.shutil.rmtree = real_rmtree
+        real_rmtree(holder, ignore_errors=True)
+    first_rm = events.index("rmtree") if "rmtree" in events else len(events)
+    check("sr227 a run killed on its deadline whose tree holds the throwaway "
+          "after the kill is still a timed-out could-not-prove with the "
+          "throwaway removed, not left behind, and the removal is not judged "
+          "before the killed tree was reaped - two looks finding it alive, "
+          "then one finding it gone, then exactly one rmtree: %r %r %r %r"
+          % (code, problem, removed, events),
+          code is None and str(problem).startswith("the run timed out")
+          and removed is True and not os.path.exists(holder)
+          and len(where["procs"]) == 1
+          and events[:first_rm] == ["look", "look", "gone", "git:worktree"]
+          and events.count("rmtree") == 1)
+
+    # The other direction: a holder that never clears is still reported left
+    # behind, and the wait for it ends - the reap is bounded by the teardown
+    # window, read here on a fake clock so the case does not sit through it.
+    ticks = [0.0]
+
+    def clock():
+        ticks[0] += 1.0
+        return ticks[0]
+
+    class Lingering(object):
+        pid = -1
+
+    stuck_holder = _harness.fixture_root("stamp-killed-stuck-")
+    looks = []
+
+    def stuck(target, *a, **k):
+        raise OSError(errno.EACCES, "held open for good")
+    M._git = lambda where, args, timeout=120, strip=True: (0, "")
+    M.shutil.rmtree = stuck
+    try:
+        kept = M._release_throwaway(
+            stuck_holder, {"holder": stuck_holder,
+                           "path": os.path.join(stuck_holder, "tree"),
+                           "procs": [Lingering()]},
+            0.0, gone=lambda proc: looks.append(proc) and False, clock=clock)
+    finally:
+        M._git = real_git
+        M.shutil.rmtree = real_rmtree
+        real_rmtree(stuck_holder, ignore_errors=True)
+    check("sr228 a killed tree that never clears is reported left behind once "
+          "the teardown window closes, the reap looking more than once and "
+          "giving up at its bound: %r %d" % (kept, len(looks)),
+          kept is False and 1 < len(looks) <= M.TEARDOWN_SECONDS + 1)
+
+
+def _release_wiring_cases(check):
+    """`red` itself, not a hand-built throwaway: every process a run in a
+    throwaway starts is recorded on that throwaway, and the removal at the
+    end goes through `_release_throwaway`, which is what waits on them. A
+    case calling `_release_throwaway` directly fills `procs` itself, so it
+    stays green with either half of this wiring gone."""
+    py = sys.executable
+    root, man = _red_repo("stamp-reap-wire-",
+                          _red_test("import mine", "mine.v == 2"))
+    spawned = []
+    released = []
+    real_run = M._isolated_run
+    real_release = M._release_throwaway
+
+    def spying_run(top, path, rels, run_cmd, deadline, timeout, env, scratch,
+                   tag, stubs=(), deps=None, texts=None, started=None):
+        def seen(proc):
+            spawned.append(proc)
+            return None if started is None else started(proc)
+        return real_run(top, path, rels, run_cmd, deadline, timeout, env,
+                        scratch, tag, stubs=stubs, deps=deps, texts=texts,
+                        started=seen)
+
+    def spying_release(top, where, deadline, *a, **k):
+        released.append((where["path"], list(where["procs"])))
+        return real_release(top, where, deadline, *a, **k)
+    M._isolated_run = spying_run
+    M._release_throwaway = spying_release
+    try:
+        code, got = _red(root, man, [py, "tests/test_mine.py"])
+    finally:
+        M._isolated_run = real_run
+        M._release_throwaway = real_release
+    recorded = [proc for _path, procs in released for proc in procs]
+    check("sr229 `red` records on each throwaway every process its runs "
+          "started and removes both throwaways through `_release_throwaway`, "
+          "so the reap is reached from a real proof: exit=%r released %d "
+          "throwaway(s) holding %d of %d spawned process(es), removed %r"
+          % (code, len(released), len(recorded), len(spawned),
+             (got.get("throwaway") or {}).get("removed")),
+          len(released) == 2 and len(spawned) >= 2
+          and sorted(map(id, recorded)) == sorted(map(id, spawned))
+          and (got.get("throwaway") or {}).get("removed") is True)
+
+
 def _remove_retry_cases(check):
     """`_remove_throwaway` removes the holder through `_output.while_shared`,
     the one retry for a name another process still holds open: a sharing
@@ -8478,6 +8620,8 @@ def _su_env_cases(check):
     _harness.stage(check, "sr-leftover", lambda c: _leftover_cases(c))
     _harness.stage(check, "sr-listing", lambda c: _listing_cases(c))
     _harness.stage(check, "sr-remove-retry", lambda c: _remove_retry_cases(c))
+    _harness.stage(check, "sr-killed-release", lambda c: _killed_release_cases(c))
+    _harness.stage(check, "sr-release-wiring", lambda c: _release_wiring_cases(c))
     _harness.stage(check, "sr-crlf", lambda c: _crlf_cases(c))
     _harness.stage(check, "sr-env", lambda c: _env_cases(c))
     _harness.stage(check, "sr-seed", lambda c: _seeded_repo_cases(c))

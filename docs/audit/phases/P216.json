@@ -57,7 +57,10 @@
         "severity": "high",
         "file": "tests/test__deps.py",
         "issue": "every suite (a deferred widening) is red at 72afcdf; the task gate of P216.7 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of every suite (a deferred widening) names a path at a line",
-        "resolution": "make every suite (a deferred widening) pass at the phase head; the cause is in what P216.7 changed"
+        "resolution": "fixed in P216.21-5hk (f51898c4ec97): make every suite (a deferred widening) pass at the phase head; the cause is in what P216.7 changed",
+        "fixTask": "P216.21-5hk",
+        "commit": "f51898c4ec97",
+        "status": "fixed"
       },
       {
         "id": "P216-R6",
@@ -321,7 +324,10 @@
         "severity": "high",
         "file": "tests/test__deps.py",
         "issue": "tests/test__deps.py is red at 136c5ee; the task gate of P216.2 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__deps.py names a path at a line",
-        "resolution": "make tests/test__deps.py pass at the phase head; the cause is in what P216.2 changed"
+        "resolution": "fixed in P216.23-5hk (5fbeba758ea0): make tests/test__deps.py pass at the phase head; the cause is in what P216.2 changed",
+        "fixTask": "P216.23-5hk",
+        "commit": "5fbeba758ea0",
+        "status": "fixed"
       },
       {
         "id": "P216-R36",
@@ -336,9 +342,23 @@
         "file": "tests/test_drive_phase.py:33881-33910",
         "issue": "lsw1 now binds `ran` to the fixture form through `{\"plain\": 0, \"session\": _LW_IN_CALL}[lost[\"form\"]]`. By the executor's own measurement `_wave_repo` always builds the session form, so the `plain: 0` arm is never taken. Task clause (3) says '`0` only for the plain one', and no lsw1 drive builds a plain fixture to exercise that.",
         "resolution": "Acceptable as filed: the mutation 'swap the two expected values' still goes red. Optionally add a drive built with no writer key so the plain arm can be read, or drop the unreachable key."
+      },
+      {
+        "id": "P216-R38",
+        "severity": "low",
+        "file": "plugins/audit/scripts/governance/stamp-verification.py:3359-3373",
+        "issue": "`_release_throwaway` waits on every throwaway whose runs spawned a process, including runs that ended normally before the deadline. On POSIX, a surviving member of a finished run's session group makes `_tree_gone` false until the window closes. Each of the two throwaways can then wait up to `TEARDOWN_SECONDS` past now, so up to twice that in total, when the deadline is still ahead. The margin pays for one teardown, so a run ending near the deadline could overshoot it. Before this diff such a straggler was ignored.",
+        "resolution": "Either wait only for throwaways whose run was torn down (a problem naming the timeout), or share one `until` across both throwaways. The first is cleaner. This is an edge case, so it can go to the low batch."
+      },
+      {
+        "id": "P216-R39",
+        "severity": "low",
+        "file": "tests/test_stamp_verification.py:4596-4668",
+        "issue": "sr227 stages the late-clearing holder with a stubbed `shutil.rmtree` and `_git`, and a fake `gone`. It proves the ordering (reap, then remove). It does not show that a real killed tree frees a real directory, and the Windows behaviour is unmeasured, which the claim admits.",
+        "resolution": "Accept for now. Have the owner run the sr227 and sr42 blocks on Windows and record the result."
       }
     ],
-    "outcome": "[findings: 37 - 20 high, 1 med, 16 low; 18 with a recorded fix commit]"
+    "outcome": "[findings: 39 - 20 high, 1 med, 18 low; 20 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -9530,7 +9550,7 @@
     {
       "id": "P216.22-5hk",
       "title": "A deferred red with no readable introducer gives its fix task the deferring tasks' work files",
-      "status": "in_progress",
+      "status": "done",
       "description": "When a deferred suite is red and no failing line names a path at a line, the drive cannot read the introducer and the fix task declares only the red suite. The tasks that deferred that suite are recorded; their work files (not record paths or changelog fragments) are the candidate cause. Add them to the fix task's files beside the suite; keep the introducer's files when it can be read. Red-first with the fixture above.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -9561,14 +9581,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "b2ff3a47a4f0",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, plugins/audit/scripts/governance/drive-phase.py, tests/test_drive_phase.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P216.22-5hk written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-15T18:28:47Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-15T18:43:31Z",
+      "verifiedBy": [
+        "tests/test_drive_phase.py: a deferred red whose failing lines name no path, deferred by a task whose files include src/x.py, answered fix, adds a fix task declaring the red suite and src/x.py"
+      ],
       "bugId": "BUG-158-5hk",
       "notes": [
         {
@@ -9696,17 +9718,23 @@
             "ms": 230564,
             "basis": "durationMs in run 2026-12-15T18:43:01Z.fa0630's record (run-test-gate --record)",
             "runId": "2026-12-15T18:43:01Z.fa0630"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-15T18:43:01Z.fa0630",
+            "kind": "wait",
+            "ms": 7000,
+            "startedAt": "2026-12-15T18:38:40Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit b2ff3a47a4f0",
+            "kind": "commit",
+            "ms": 3174,
+            "startedAt": "2026-12-15T18:43:24Z"
           }
         ],
         "firstStartedAt": "2026-12-15T18:28:47Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-15T18:28:47Z",
-        "dirtyPaths": 2,
-        "record": "1b8fb86d6ba5480b1b2810b8c60a4dee"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -9991,6 +10019,18 @@
             "returnDigest": "sha256:e7577ef1f34b88dd0f590a99adbe799034ba190cb85923cadec6eae36cde65d2"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "b2ff3a47a4f0",
+        "at": "2026-12-15T18:43:31Z",
+        "return": "P216.22-5hk `reviewerRecord` (start 2026-12-15T18:28:47Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-15T18:31:48Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "fca5d7ce888cb0791d3fb38c6f82ef25e421adcf",
+        "status": "not-attempted"
       }
     },
     {
@@ -10403,25 +10443,469 @@
       "fixes": [
         "P216-R35"
       ]
+    },
+    {
+      "id": "P216.25-5hk",
+      "title": "A red-first run killed on its deadline releases its throwaway before the removal is judged, on Windows too",
+      "status": "in_progress",
+      "description": "On Windows sr42 failed once in CI (run 49618421605) with exit 4: the throwaway could not be removed after the deadline kill, because the killed tree still held handles past the sharing-retry window. Find where the deadline kill hands over to _remove_throwaway and make removal wait for the killed process tree to be gone (reap it, bounded by the teardown margin the budget already pays for, see sr41) before judging the tree left behind. Do not widen SHARING_WAIT_SECONDS globally and do not loosen sr42's assertion. Red-first with a fixture whose holder clears only after the kill.",
+      "files": [
+        "plugins/audit/scripts/governance/stamp-verification.py",
+        "tests/test_stamp_verification.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_stamp_verification.py: a run killed on its deadline whose child holds a handle in the throwaway for a while after the kill is still reported as a timed-out could-not-prove with the throwaway removed, not E_LEFT_BEHIND; the removal is not judged before the killed process tree has been reaped"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_stamp_verification.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-15T19:24:31Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "bugId": "BUG-159-5hk",
+      "notes": [
+        {
+          "at": "2026-12-15T19:14:27Z",
+          "text": "the section headed by this file names its role and verbs; the task renames, adds or removes none of them",
+          "waives": "PLUGIN-BUILD-GUIDE.md"
+        },
+        {
+          "at": "2026-12-15T19:24:38Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-15T19:24:31Z over scope 52803e81450a"
+        },
+        {
+          "at": "2026-12-15T19:33:57Z",
+          "text": "writer session f3a332f7-1ec0-46c0-a0cc-42f6ad899f58 round 0: total_cost_usd=1.6614618000000003 (from its own result; stream P216.25-5hk.writer.20261215T192440Z.35621.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-15T19:37:07Z",
+          "text": "drive mark: measured for the start of 2026-12-15T19:24:31Z: \"2026-12-15T19:37:04Z.60b3ff:sha256-f94cb14fb2def8e2710facada55cd8dc\""
+        },
+        {
+          "at": "2026-12-15T19:37:28Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-15T19:24:31Z over round {\"at\":\"2026-12-15T19:37:20Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-15T19:38:22Z",
+          "text": "reviewer session 10074e7c-b92c-4322-9f4d-7a97b077b0f0 round 0: total_cost_usd=0.2954356 (from its own result; stream P216.25-5hk.reviewer.20261215T193730Z.51406.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-15T19:38:32Z",
+          "text": "drive mark: reviewSentBack for the start of 2026-12-15T19:24:31Z: {\"findings\":1,\"intent\":\"\",\"resumed\":\"f3a332f7-1ec0-46c0-a0cc-42f6ad899f58\",\"said\":\"P216.25-5hk's task review (med tests/test_stamp_verification.py:4596-4660; plugins/audit/scripts/governance/stamp-verification.py:4786-4800,4980-4986) go to a resume of session f3a332f7-1ec0-46c0-a0cc-42f6ad899f58 (session f3a332f7 was last active 4 min ago; the cache lives 60 min)\"}"
+        },
+        {
+          "at": "2026-12-15T19:41:50Z",
+          "text": "writer session f3a332f7-1ec0-46c0-a0cc-42f6ad899f58 round 0: total_cost_usd=1.9419700000000006 (from its own result; stream P216.25-5hk.writer.20261215T193834Z.51860.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-15T19:42:05Z",
+          "text": "drive mark: spent for the start of 2026-12-15T19:24:31Z: \"2026-12-15T19:37:04Z.60b3ff\""
+        },
+        {
+          "at": "2026-12-15T19:45:07Z",
+          "text": "drive mark: measured for the start of 2026-12-15T19:24:31Z: \"2026-12-15T19:45:04Z.69abc4:sha256-9f23584938d6c649d99172b143339b8f\""
+        },
+        {
+          "at": "2026-12-15T19:45:21Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-15T19:24:31Z over round {\"at\":\"2026-12-15T19:45:13Z\",\"round\":2}"
+        },
+        {
+          "at": "2026-12-15T19:46:31Z",
+          "text": "reviewer session cbf3bbf3-d46f-41c8-b29d-2b2ead5b90e7 round 0: total_cost_usd=0.3268564 (from its own result; stream P216.25-5hk.reviewer.20261215T194523Z.62382.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        }
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P216.25-5hk.20261215T192431Z.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-15T19:24:39Z"
+          },
+          {
+            "basis": "durationMs in session record P216.25-5hk.20261215T192431Z.0.jsonl",
+            "kind": "writer",
+            "ms": 549800,
+            "round": 1,
+            "startedAt": "2026-12-15T19:24:40Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-15T19:34:02Z",
+            "ms": 30246,
+            "basis": "selectionMs in run 2026-12-15T19:37:04Z.60b3ff's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-15T19:37:04Z.60b3ff"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-15T19:34:33Z",
+            "ms": 150505,
+            "basis": "durationMs in run 2026-12-15T19:37:04Z.60b3ff's record (run-test-gate --record)",
+            "runId": "2026-12-15T19:37:04Z.60b3ff"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P216.25-5hk.20261215T192431Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-15T19:37:29Z"
+          },
+          {
+            "basis": "durationMs in session record P216.25-5hk.20261215T192431Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 43638,
+            "round": 1,
+            "startedAt": "2026-12-15T19:37:30Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P216.25-5hk.20261215T192431Z.1.jsonl",
+            "kind": "wait",
+            "ms": 3000,
+            "startedAt": "2026-12-15T19:38:31Z"
+          },
+          {
+            "basis": "durationMs in session record P216.25-5hk.20261215T192431Z.1.jsonl",
+            "kind": "writer",
+            "ms": 189703,
+            "round": 1,
+            "startedAt": "2026-12-15T19:38:34Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-15T19:42:08Z",
+            "ms": 24923,
+            "basis": "selectionMs in run 2026-12-15T19:45:04Z.69abc4's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-15T19:45:04Z.69abc4"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-15T19:42:33Z",
+            "ms": 150625,
+            "basis": "durationMs in run 2026-12-15T19:45:04Z.69abc4's record (run-test-gate --record)",
+            "runId": "2026-12-15T19:45:04Z.69abc4"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P216.25-5hk.20261215T192431Z.reviewer.1.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-15T19:45:22Z"
+          },
+          {
+            "basis": "durationMs in session record P216.25-5hk.20261215T192431Z.reviewer.1.jsonl",
+            "kind": "reviewer",
+            "ms": 59331,
+            "round": 2,
+            "startedAt": "2026-12-15T19:45:23Z"
+          }
+        ],
+        "firstStartedAt": "2026-12-15T19:24:31Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-15T19:24:31Z",
+        "dirtyPaths": 3,
+        "record": "22d0a2f0fca0e5b140f6a070d045f26e"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261215T192431Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "f3a332f7-1ec0-46c0-a0cc-42f6ad899f58",
+          "record": ".claude/state/sessions/drive/P216.25-5hk.20261215T192431Z.0.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 1.6614618000000003,
+          "stream": ".claude/state/sessions/P216.25-5hk.writer.20261215T192440Z.35621.jsonl",
+          "head": "b2ff3a47a4f02f958bd10e0a91f160afdbc9f38b",
+          "startedAt": "2026-12-15T19:24:40Z",
+          "ms": 549800
+        },
+        {
+          "role": "reviewer",
+          "start": "20261215T192431Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "10074e7c-b92c-4322-9f4d-7a97b077b0f0",
+          "record": ".claude/state/sessions/drive/P216.25-5hk.20261215T192431Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.2954356,
+          "stream": ".claude/state/sessions/P216.25-5hk.reviewer.20261215T193730Z.51406.jsonl",
+          "head": "b2ff3a47a4f02f958bd10e0a91f160afdbc9f38b",
+          "startedAt": "2026-12-15T19:37:30Z",
+          "ms": 43638
+        },
+        {
+          "role": "writer",
+          "start": "20261215T192431Z",
+          "seq": 1,
+          "round": 0,
+          "sessionId": "f3a332f7-1ec0-46c0-a0cc-42f6ad899f58",
+          "record": ".claude/state/sessions/drive/P216.25-5hk.20261215T192431Z.1.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 1.9419700000000006,
+          "stream": ".claude/state/sessions/P216.25-5hk.writer.20261215T193834Z.51860.jsonl",
+          "head": "b2ff3a47a4f02f958bd10e0a91f160afdbc9f38b",
+          "startedAt": "2026-12-15T19:38:34Z",
+          "ms": 189703
+        },
+        {
+          "role": "reviewer",
+          "start": "20261215T192431Z",
+          "seq": 1,
+          "round": 0,
+          "sessionId": "cbf3bbf3-d46f-41c8-b29d-2b2ead5b90e7",
+          "record": ".claude/state/sessions/drive/P216.25-5hk.20261215T192431Z.reviewer.1.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.3268564,
+          "stream": ".claude/state/sessions/P216.25-5hk.reviewer.20261215T194523Z.62382.jsonl",
+          "head": "b2ff3a47a4f02f958bd10e0a91f160afdbc9f38b",
+          "startedAt": "2026-12-15T19:45:23Z",
+          "ms": 59331
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-15T19:45:04Z.69abc4",
+        "status": "passed",
+        "durationMs": 150625,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test_stamp_verification.py), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test_stamp_verification.py"
+          ],
+          "coverageBasis": "the runner named 9 path(s); the work under test declares 2 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 5 more; declared but not named by the run: plugins/audit/scripts/governance/stamp-verification.py; breadth: the run named 3 suite path(s) and this task declares 2 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": true,
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:7f784e527b0739ea7672878369863d0bdc6a139aa2e33984a03bdbd761629c93",
+        "deferred": [
+          ".claude/hooks/arm-release-bypass.py",
+          ".claude/hooks/guard-release.py",
+          "tests/test__affected_tests.py",
+          "tests/test__claude_home.py",
+          "tests/test__config.py",
+          "tests/test__deps.py",
+          "tests/test__evidence_io.py",
+          "tests/test__filed_returns.py",
+          "tests/test__gate_derive.py",
+          "tests/test__help.py",
+          "tests/test__help_lints.py",
+          "tests/test__impact.py",
+          "tests/test__invariants.py",
+          "tests/test__journal_io.py",
+          "tests/test__loader.py",
+          "tests/test__manifest_io.py",
+          "tests/test__manifest_phases.py",
+          "tests/test__manifest_vocab.py",
+          "tests/test__merge_bytes.py",
+          "tests/test__output.py",
+          "tests/test__output_lints.py",
+          "tests/test__panel_composition.py",
+          "tests/test__proc_group.py",
+          "tests/test__refs.py",
+          "tests/test__report_usage.py",
+          "tests/test__scoped_commit.py",
+          "tests/test__suite_command.py",
+          "tests/test__worktrees.py",
+          "tests/test_audit_lookup.py",
+          "tests/test_audit_status.py",
+          "tests/test_audit_task.py",
+          "tests/test_close_phase.py",
+          "tests/test_commit_task_work.py",
+          "tests/test_derive_phase_gate.py",
+          "tests/test_detect_plan_skip.py",
+          "tests/test_drive_phase.py",
+          "tests/test_drive_without_model.py",
+          "tests/test_full_gate.py",
+          "tests/test_gen_demo_manifest.py",
+          "tests/test_gen_demo_usage.py"
+        ],
+        "deferredDropped": 18,
+        "reuseKey": "1:sha256:2a8f51f2f8d623b2b72f316aa73f1842330ceee4d7b448c7d3027fa171a910a0",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-15T19:42:33Z",
+        "selectionMs": 24923,
+        "at": "2026-12-15T19:45:04Z",
+        "testedState": {
+          "head": "b2ff3a47a",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:e452fc28ee2b76fbf5747a669f13bb2c47b017e5ab4720155a419760c30953bd",
+          "scopeBasis": "2 declared file(s); 2 read, 0 missing",
+          "scopeListDigest": "sha256:f910148a658cd80dc16e8559b5e505d6da65f840fc5070ab5088c34b30565a42",
+          "dirtyDigest": "sha256:5ee9e8e4517abb3f862e0121a3b3c9aa21168a8864926dd104be28fb806bf4aa",
+          "dirtyBasis": "git described the tree before the run; 5 dirty path(s)"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 17986,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test_stamp_verification.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 132594,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 445,
+              "files": [
+                {
+                  "path": "tests/test_stamp_verification.py",
+                  "cases": 445,
+                  "seconds": 256.4
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test_stamp_verification.py 256.4s",
+            "command": "python3 tools/sweep-selftests.py tests/test_stamp_verification.py"
+          }
+        ],
+        "machine": "this run had the machine to itself"
+      },
+      "testEvidence": {
+        "runId": "2026-12-15T19:45:04Z.69abc4",
+        "status": "passed",
+        "at": "2026-12-15T19:45:04Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-15T19:24:31Z",
+        "round": 2,
+        "at": "2026-12-15T19:45:13Z",
+        "scopeDigest": "sha256:e452fc28ee2b76fbf5747a669f13bb2c47b017e5ab4720155a419760c30953bd",
+        "scope": [
+          "plugins/audit/scripts/governance/stamp-verification.py",
+          "tests/test_stamp_verification.py"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches plugins/audit/scripts/governance/stamp-verification.py, tests/test_stamp_verification.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P216.25-5hk written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_stamp_verification.py: a run killed on its deadline whose child holds a handle in the throwaway for a while after the kill is still reported as a timed-out could-not-prove with the throwaway removed, not E_LEFT_BEHIND; the removal is not judged before the killed process tree has been reaped"
+          ],
+          "redFirst": {
+            "at": "2026-12-15T19:33:59Z",
+            "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+            "head": "b2ff3a47a4f02f958bd10e0a91f160afdbc9f38b",
+            "status": "not-attempted"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:629190a4d35cef590f648d829188bc68bb96261858c9394d7d87088db144c135\",\"dirtyDigest\":\"sha256:1ce382448f815ade9a50a6d9db675b359162c9ded8aef6af2fc213e0ddc5a2c9\",\"dirtyPaths\":{\"plugins/audit/scripts/governance/stamp-verification.py\":\"870e8e8065e764ed\",\"tests/test_stamp_verification.py\":\"de9977a1741d2895\"},\"head\":\"b2ff3a47a\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"plugins/audit/scripts/governance/stamp-verification.py\",\"tests/test_stamp_verification.py\"],\"scopeDigest\":\"sha256:e452fc28ee2b76fbf5747a669f13bb2c47b017e5ab4720155a419760c30953bd\",\"v\":2}",
+          "writerClaim": "I added the case the reviewer asked for: sr229 runs a real `red` proof and checks the wiring directly. All 445 cases pass, and the sweep still exits 1 for the same reason as last round. The changes are uncommitted.\n\n**What sr229 does** (`_release_wiring_cases`, `tests/test_stamp_verification.py:4727`):\n- It runs a real proof through `_red`. The test wraps the real `_isolated_run` and passes on a `started` hook that logs every process spawned and then calls the production `record` hook.\n- It also wraps `_release_throwaway`, logging each throwaway it is handed and the `procs` list on it at that moment.\n- It requires that both throwaways go through `_release_throwaway`, that those lists together hold exactly the processes spawned (3 of 3 in this run), and that the payload reports the throwaway removed.\n- Unlike sr227, it never fills `procs` itself, so it checks `made_leg.make()` and the `finally` block rather than its own callback.\n\n**Shown red both ways** (each change undone in the same command, the file compared byte for byte with its backup, bytecode caches cleared):\n- With `where[\"procs\"].append(proc)` deleted, it fails with \"released 2 throwaway(s) holding 0 of 3 spawned process(es)\".\n- With the `finally` block switched back to `_remove_throwaway`, it fails with \"released 0 throwaway(s)\".\n\n**Gate:**\n- The pre-gate found no register citations and no prose number claims, and ruff is clean.\n- The sweep prints `ALL PASS: 445/445` but exits 1. The only finding is the same as last round: `.claude/state/sessions/P216.25-5hk.writer.….jsonl` was rewritten while it ran. That file is this live session's own log, so the suite did not write it; I expect the drive's own run of the gate to pass once this session has ended.\n\n**Dependants:** unchanged from last round. This round only touched `tests/test_stamp_verification.py`, adding one function and one stage row. No name another file uses from it changed, and nothing in `stamp-verification.py` changed this round.\n\nclaims:\n- `run_red` records spawned processes and removes throwaways through `_release_throwaway`: shown by sr229, which fails when either the append or the switch is undone.\n- Measured on macOS only. The Windows handle-release behaviour has not been re-run on Windows.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_stamp_verification.py\", \"line\": 4646}}",
+          "diffPaths": [
+            "plugins/audit/scripts/governance/stamp-verification.py",
+            "tests/test_stamp_verification.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n- `run_red` records spawned processes and removes throwaways through `_release_throwaway`: shown by sr229, which fails when either the append or the switch is undone.\n- Measured on macOS only. The Windows handle-release behaviour has not been re-run on Windows.",
+          "testsAddGaps": [
+            "tests/test_stamp_verification.py: a run killed on its deadline whose child holds a handle in the throwaway for a while after the kill is still reported as a timed-out could-not-prove with the throwaway removed, not E_LEFT_BEHIND; the removal is not judged before the killed process tree has been reaped - no case id bound (`casesAdded[0]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-15T19:24:31Z",
+        "at": "2026-12-15T19:46:33Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "plugins/audit/scripts/governance/stamp-verification.py:3359-3373",
+              "issue": "`_release_throwaway` waits on every throwaway whose runs spawned a process, including runs that ended normally before the deadline. On POSIX, a surviving member of a finished run's session group makes `_tree_gone` false until the window closes. Each of the two throwaways can then wait up to `TEARDOWN_SECONDS` past now, so up to twice that in total, when the deadline is still ahead. The margin pays for one teardown, so a run ending near the deadline could overshoot it. Before this diff such a straggler was ignored.",
+              "resolution": "Either wait only for throwaways whose run was torn down (a problem naming the timeout), or share one `until` across both throwaways. The first is cleaner. This is an edge case, so it can go to the low batch."
+            },
+            {
+              "id": 2,
+              "severity": "low",
+              "file": "tests/test_stamp_verification.py:4596-4668",
+              "issue": "sr227 stages the late-clearing holder with a stubbed `shutil.rmtree` and `_git`, and a fake `gone`. It proves the ordering (reap, then remove). It does not show that a real killed tree frees a real directory, and the Windows behaviour is unmeasured, which the claim admits.",
+              "resolution": "Accept for now. Have the owner run the sr227 and sr42 blocks on Windows and record the result."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Task: 'make removal wait for the killed process tree to be gone (reap it, bounded by the teardown margin ...) before judging the tree left behind', without widening SHARING_WAIT_SECONDS or touching sr42. The diff adds `_tree_gone`, `_reap_runs` and `_release_throwaway`; `run_red`'s `finally` block now calls `_release_throwaway`, and `made_leg` records spawned processes per throwaway. The wait is bounded by the new `TEARDOWN_SECONDS`, which `TEARDOWN_MARGIN` now includes, and the shared constant is untouched. The filed claim (sr229 fails if the append or the switch is undone; macOS-only measurement) matches the diff. The filed outcome says only 'red-first not-attempted', which matches the regression-mode basis.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "Filed basis: 'tests.mode regression: only a tdd task owes a red-first proof'. The task text asks for red-first, but the filed basis is the task mode, so I echo not-attempted.",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "The gate is `python3 tools/sweep-selftests.py tests/test_stamp_verification.py`, one suite. The tests that reach the new behaviour are sr227 to sr229 (read: they assert the reap ordering, the bounded give-up, and the `red` wiring) and sr41's margin formula, which still holds. sr42 at tests/test_stamp_verification.py:2614 would pass on POSIX with or without the fix, because POSIX releases a dead process's names at once. That is a platform limit of the test, not a swallowed assertion."
+          },
+          "verdict": "findings",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-15T19:24:31Z",
+            "round": 2,
+            "tag": "2026-12-15T19:24:31Z round 2 sha256:9b0dd582653512fab0528c4295ac2dd01fafcad459ef396ba098cc28d6657c67",
+            "returnDigest": "sha256:5a7ccd9b97cf747460192018f1fffb94670fad0b9529cec3772e6a986a1baa38"
+          }
+        }
+      }
     }
   ],
   "drive": {
     "waves": 5,
     "stop": {
-      "at": "2026-12-15T18:37:40Z",
-      "decision": "undeclared-change",
-      "subject": "P216.22-5hk",
-      "basis": "PLUGIN-BUILD-GUIDE.md (changed during the attempt in the tree its green gate measured; the commit would carry its declared files alone)",
+      "at": "2026-12-15T18:46:00Z",
+      "decision": "triage",
+      "subject": "P216",
+      "basis": "no phase review is due; no finding open",
       "options": [
-        "widen",
-        "discard",
-        "block"
+        "sign-off",
+        "fix",
+        "carry",
+        "leave",
+        "accept",
+        "decline",
+        "re-review"
       ]
     },
     "answer": {
-      "word": "widen",
-      "reason": "the guide's drive section states which files a pathless deferred-red finding takes; the task changes exactly that rule, so its paragraph changes with it",
-      "at": "2026-12-15T18:38:13Z"
+      "word": "leave",
+      "reason": "the writer's return did not state the check-rendered-artifacts result; the check itself was run on a git archive export of the phase head b2ff3a4: tools/check-rendered-artifacts.py --before-commit exit 0, and report, panel and doctor do not read ciWord (P216.1 adds it to status only). Nothing in the tree is wrong; the gap is in the return's words",
+      "at": "2026-12-15T18:45:51Z"
     },
     "deferredRun": {
       "checked": {
@@ -10438,7 +10922,29 @@
         "P216.17": "2026-12-15T17:03:40Z.c50cbc",
         "P216.2": "2026-12-15T17:22:50Z.eab306",
         "P216.23-5hk": "2026-12-15T18:00:25Z.e62aeb",
-        "P216.3": "2026-12-15T18:23:45Z.daf3e0"
+        "P216.3": "2026-12-15T18:23:45Z.daf3e0",
+        "P216.22-5hk": "2026-12-15T18:43:13Z.dbb4c5"
+      }
+    },
+    "signOff": {
+      "leftOpen": {
+        "P216-R1": "low review findings: no high, no regression, no user-facing falsehood; per the owner's stopping rule they go to the 4.1 low batch, listed one per line in the release notes for 4.1",
+        "P216-R2": "low review findings: no high, no regression, no user-facing falsehood; per the owner's stopping rule they go to the 4.1 low batch, listed one per line in the release notes for 4.1",
+        "P216-R4": "low review findings: no high, no regression, no user-facing falsehood; per the owner's stopping rule they go to the 4.1 low batch, listed one per line in the release notes for 4.1",
+        "P216-R7": "low review findings: no high, no regression, no user-facing falsehood; per the owner's stopping rule they go to the 4.1 low batch, listed one per line in the release notes for 4.1",
+        "P216-R8": "low review findings: no high, no regression, no user-facing falsehood; per the owner's stopping rule they go to the 4.1 low batch, listed one per line in the release notes for 4.1",
+        "P216-R9": "low review findings: no high, no regression, no user-facing falsehood; per the owner's stopping rule they go to the 4.1 low batch, listed one per line in the release notes for 4.1",
+        "P216-R10": "low review findings: no high, no regression, no user-facing falsehood; per the owner's stopping rule they go to the 4.1 low batch, listed one per line in the release notes for 4.1",
+        "P216-R27": "low review findings: no high, no regression, no user-facing falsehood; per the owner's stopping rule they go to the 4.1 low batch, listed one per line in the release notes for 4.1",
+        "P216-R28": "low review findings: no high, no regression, no user-facing falsehood; per the owner's stopping rule they go to the 4.1 low batch, listed one per line in the release notes for 4.1",
+        "P216-R29": "low review findings: no high, no regression, no user-facing falsehood; per the owner's stopping rule they go to the 4.1 low batch, listed one per line in the release notes for 4.1",
+        "P216-R30": "low review findings: no high, no regression, no user-facing falsehood; per the owner's stopping rule they go to the 4.1 low batch, listed one per line in the release notes for 4.1",
+        "P216-R31": "low review findings: no high, no regression, no user-facing falsehood; per the owner's stopping rule they go to the 4.1 low batch, listed one per line in the release notes for 4.1",
+        "P216-R32": "low review findings: no high, no regression, no user-facing falsehood; per the owner's stopping rule they go to the 4.1 low batch, listed one per line in the release notes for 4.1",
+        "P216-R33": "low review findings: no high, no regression, no user-facing falsehood; per the owner's stopping rule they go to the 4.1 low batch, listed one per line in the release notes for 4.1",
+        "P216-R36": "low review findings: no high, no regression, no user-facing falsehood; per the owner's stopping rule they go to the 4.1 low batch, listed one per line in the release notes for 4.1",
+        "P216-R37": "low review findings: no high, no regression, no user-facing falsehood; per the owner's stopping rule they go to the 4.1 low batch, listed one per line in the release notes for 4.1",
+        "P216-R3": "the writer's return did not state the check-rendered-artifacts result; the check itself was run on a git archive export of the phase head b2ff3a4: tools/check-rendered-artifacts.py --before-commit exit 0, and report, panel and doctor do not read ciWord (P216.1 adds it to status only). Nothing in the tree is wrong; the gap is in the return's words"
       }
     }
   },
@@ -10450,11 +10956,19 @@
   },
   "startedAt": "2026-12-15T11:11:59Z",
   "ci": {
-    "runId": "49609888202",
-    "sha": "5fbeba758ea08e85c07bee408c832ab8a515e98d",
-    "at": "2026-12-15T18:25:12Z",
-    "conclusion": "success",
-    "supersedes": "49601982798",
+    "runId": "49618421605",
+    "sha": "b2ff3a47a4f02f958bd10e0a91f160afdbc9f38b",
+    "at": "2026-12-15T18:58:23Z",
+    "conclusion": "failure",
+    "failing": [
+      {
+        "job": "selftests (windows, cp1252 2)",
+        "steps": [
+          "verify slice"
+        ]
+      }
+    ],
+    "supersedes": "49614632587",
     "history": [
       {
         "runId": "49533685225",
@@ -10733,43 +11247,42 @@
         "sha": "5fbeba758ea08e85c07bee408c832ab8a515e98d",
         "conclusion": "success",
         "at": "2026-12-15T18:25:12Z"
+      },
+      {
+        "runId": "49614632587",
+        "sha": "fca5d7ce888cb0791d3fb38c6f82ef25e421adcf",
+        "conclusion": "success",
+        "at": "2026-12-15T18:43:34Z"
+      },
+      {
+        "runId": "49618421605",
+        "sha": "b2ff3a47a4f02f958bd10e0a91f160afdbc9f38b",
+        "conclusion": "failure",
+        "at": "2026-12-15T18:58:23Z",
+        "failing": [
+          {
+            "job": "selftests (windows, cp1252 2)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "49601982798",
-      "sha": "136c5ee7a1e9a5435c3856f71d1a7e0706a8a287",
+      "runId": "49618421605",
+      "sha": "b2ff3a47a4f02f958bd10e0a91f160afdbc9f38b",
       "conclusion": "failure",
-      "at": "2026-12-15T18:02:13Z",
+      "at": "2026-12-15T18:58:23Z",
       "failing": [
         {
-          "job": "selftests (linux, floor 1)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (linux, plain 1)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (linux, stress 1)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (windows, plain 2)",
+          "job": "selftests (windows, cp1252 2)",
           "steps": [
             "verify slice"
           ]
         }
       ],
-      "openedBy": "49540072637",
-      "closedBy": "49609888202",
-      "closedSha": "5fbeba758ea08e85c07bee408c832ab8a515e98d",
-      "closedAt": "2026-12-15T18:25:12Z"
+      "openedBy": "49618421605"
     }
   }
 }
