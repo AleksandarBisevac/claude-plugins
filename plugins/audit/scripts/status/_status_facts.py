@@ -809,6 +809,36 @@ def findings_left_open(phase):
     return lines
 
 
+def ci_word(phase):
+    """What `phase`'s recorded CI run says on a status line, or None when the
+    phase carries no `ci` key.
+
+    ABSENCE PRINTS NOTHING, and an unreadable record prints that it is
+    unreadable: a record that is not an object, or holds no conclusion, is
+    named with its own `basis` when it carries one (the schema's reason a run
+    has no conclusion), so it never reads as no record and never as a
+    conclusion it did not record. The conclusion is shown as written - the
+    reader that holds a release (`ci.red`) is the drive's and the guard's, and
+    this word is only what CI's last word was."""
+    if not isinstance(phase, dict) or "ci" not in phase:
+        return None
+    ci = phase["ci"]
+    if not isinstance(ci, dict):
+        return "ci unreadable - the record is %s, not an object" % (
+            type(ci).__name__,)
+    conclusion = ci.get("conclusion")
+    if not isinstance(conclusion, str) or not conclusion.strip():
+        basis = ci.get("basis")
+        return "ci unreadable - %s" % (
+            " ".join(basis.split()) if isinstance(basis, str) and basis.strip()
+            else "no conclusion recorded",)
+    run = ci.get("runId")
+    return "ci %s (%s)" % (
+        conclusion.strip(),
+        "run %s" % (run,) if isinstance(run, str) and run.strip()
+        else "no run id recorded")
+
+
 def _intent_word(task):
     """The answer `task`'s `intentCheck` records, or None for none."""
     block = task.get("intentCheck")
@@ -1580,6 +1610,13 @@ def rollup(manifest, findings, warnings, usage=None, boundary=None,
     for entry in phase_entries:
         if str(entry.get("id")) in (copies or {}):
             entry["copy"] = dict(copies[str(entry["id"])])
+    # Beside the phase, only where a `ci` record exists: the head line's word,
+    # so the two surfaces read one function. Report, panel and doctor do not
+    # read it.
+    for entry, p in zip(phase_entries, phases):
+        word = ci_word(p)
+        if word is not None:
+            entry["ciWord"] = word
     # group phases by each of their `area` tags (a phase with several tags counts
     # under each; untagged phases are simply not grouped)
     areas = {}

@@ -312,6 +312,44 @@ def _cases(_record):
                        "left open: P2-R2 carried to BUG-3"])
     check("fo2 SECOND DIRECTION: a phase with no such finding prints no such "
           "line: %r" % (_fo_rows,), not [r for r in _fo_rows if "P1" in r])
+    # ci: the phase's recorded CI conclusion, on its head line. A run that ended
+    # red after sign-off was visible only in the JSON before; absence is the
+    # ordinary case and prints nothing, and an unreadable record says so with
+    # its basis instead of reading as no record.
+    def _ci_head(ci_value, present=True):
+        plan = copy.deepcopy(_sd)
+        if present:
+            plan["phases"][1]["ci"] = ci_value
+        txt = M.render_status(plan, M.rollup(plan, [], []))
+        return [ln.strip() for ln in txt.splitlines()
+                if ln.strip().startswith("P2 ")], plan
+
+    _ci_rows, _ci_plan = _ci_head({"runId": "9001", "sha": "abcdef1234",
+                                   "at": "2026-12-15T10:00:00Z",
+                                   "conclusion": "failure"})
+    check("ci1 a phase whose ci record holds conclusion failure prints "
+          "`ci failure (run 9001)` on its head line: %r" % (_ci_rows,),
+          len(_ci_rows) == 1 and "  ci failure (run 9001)" in _ci_rows[0])
+    _ci_none, _ = _ci_head(None, present=False)
+    check("ci2 SECOND DIRECTION: a phase with no ci record prints no ci word - a "
+          "basis with no claim is noise: %r" % (_ci_none,),
+          len(_ci_none) == 1 and "ci " not in _ci_none[0])
+    _ci_bad = [_ci_head("not a record")[0], _ci_head({"runId": "7",
+               "sha": "abcdef1234", "at": "x"})[0],
+               _ci_head({"sha": "abcdef1234", "at": "x",
+                         "basis": "gh could not be asked"})[0],
+               _ci_head(None)[0]]
+    check("ci3 a ci record that is not an object, or holds no conclusion, prints "
+          "`ci unreadable - <why>`, the record's own basis when it carries one, "
+          "and never a conclusion it did not record: %r" % (_ci_bad,),
+          all(len(r) == 1 and "ci unreadable - " in r[0] for r in _ci_bad)
+          and not any("ci failure" in r[0] or "ci None" in r[0] for r in _ci_bad)
+          and "ci unreadable - gh could not be asked" in _ci_bad[2][0])
+    _ci_json = M.rollup(_ci_plan, [], [])["phases"]
+    check("ci4 --json mirrors the word beside the phase, and only on the phase "
+          "that has a record: %r" % ([p.get("ciWord") for p in _ci_json],),
+          _ci_json[1].get("ciWord") == "ci failure (run 9001)"
+          and "ciWord" not in _ci_json[0])
     _txt_ca = M.render_status(m_ca, M.rollup(m_ca, [], []))
     _ca_row = [ln for ln in _txt_ca.splitlines()
                if ln.strip().startswith(_ca_phase["id"] + " ")]

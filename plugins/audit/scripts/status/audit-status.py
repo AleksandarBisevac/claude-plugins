@@ -1445,6 +1445,11 @@ def _phase_table_lines(manifest, summary, only_phase=None, view=None,
                 word = None
             if word:
                 head += "  full %s" % _clip(word, 88)
+        # CI's recorded word for the phase. Off the rollup entry, so the
+        # --json `ciWord` and this clause are one string; a phase with no `ci`
+        # key has no such entry and prints nothing.
+        if pe.get("ciWord"):
+            head += "  %s" % _clip(pe["ciWord"], 88)
         head += _time_clause(
             (timing.get("phases") or {}).get(str(pe.get("id"))))
         out.append(head)

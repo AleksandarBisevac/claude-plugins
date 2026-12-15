@@ -2063,6 +2063,31 @@ def _left_open_cases(check):
           and M.findings_left_open({"id": "P2"}) == [])
 
 
+def _ci_word_cases(check):
+    """The one word a phase's recorded CI run gets on a status line: absent for no
+    record, the conclusion with its run id for a readable one, and a stated reason
+    for one that cannot be read - never a conclusion the record did not hold."""
+    ok = {"runId": "42", "sha": "abcdef1", "at": "t", "conclusion": "success"}
+    check("cw1 a readable record reads `ci <conclusion> (run <id>)`: %r"
+          % (M.ci_word({"id": "P1", "ci": ok}),),
+          M.ci_word({"id": "P1", "ci": ok}) == "ci success (run 42)")
+    check("cw2 no `ci` key, or a phase that is not an object, is None - the word "
+          "is printed or absent, never an empty string a caller must test",
+          M.ci_word({"id": "P1"}) is None and M.ci_word(None) is None)
+    odd = [M.ci_word({"ci": v}) for v in (
+        None, [], "x", {"sha": "abcdef1", "at": "t", "basis": "gh unreachable"},
+        {"runId": "42", "conclusion": "  "}, {"runId": "42", "conclusion": 3})]
+    check("cw3 a record that is not an object or holds no usable conclusion says "
+          "`ci unreadable - <why>`, its own basis when it has one: %r" % (odd,),
+          all(w.startswith("ci unreadable - ") for w in odd)
+          and odd[3] == "ci unreadable - gh unreachable"
+          and odd[4] == odd[5] == "ci unreadable - no conclusion recorded")
+    check("cw4 a conclusion with no run id says so rather than printing a blank "
+          "run: %r" % (M.ci_word({"ci": {"conclusion": "failure"}}),),
+          M.ci_word({"ci": {"conclusion": "failure"}})
+          == "ci failure (no run id recorded)")
+
+
 def _exempt_plan(sibling_status="pending"):
     """One running phase whose task P1.1 fixes BUG-1 (linked from the bug's side)
     while its sibling P1.2 fixes BUG-3 (linked only from the task's side, so a
@@ -2908,6 +2933,7 @@ def _selftest():
         _harness.stage(check, "ho", _held_cases)
         _harness.stage(check, "iu", _intent_unanswered_cases)
         _harness.stage(check, "lf", _left_open_cases)
+        _harness.stage(check, "cw", _ci_word_cases)
         _cases(check)
         _derived_status_cases(check)
         _graded_by_cases(check)
