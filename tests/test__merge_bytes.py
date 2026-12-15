@@ -20,6 +20,7 @@ WHAT IS PINNED, and why each one is here rather than trusted:
 
 Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 """
+import ast
 import os
 import re
 import subprocess
@@ -39,6 +40,23 @@ BOTH = b"ONE\ntwo\nthree\nfour\nfive\nsix\nSEVEN\n"
 def _source(rel):
     with open(os.path.join(_output.SCRIPTS_DIR, *rel.split("/")), encoding="utf-8") as fh:
         return fh.read()
+
+
+def _merge_file_spellings(src):
+    """Line numbers where `src` spells the `merge-file` verb: a string literal in
+    either quote style, or a call argument assembled from pieces that joins to it."""
+    lines = set(src.count("\n", 0, m.start()) + 1
+                for m in re.finditer(r"['\"]merge-file['\"]", src))
+    for node in ast.walk(ast.parse(src)):
+        if not isinstance(node, ast.Call):
+            continue
+        for arg in list(node.args) + [k.value for k in node.keywords]:
+            for part in ast.walk(arg):
+                pieces = [n.value for n in ast.walk(part)
+                          if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+                if "".join(pieces) == "merge-file":
+                    lines.add(node.lineno)
+    return sorted(lines)
 
 
 def _without_path(call):
@@ -101,13 +119,22 @@ def _cases(check):
           isinstance(raised, (OSError, subprocess.SubprocessError)))
     verb = _source("git/integrate-task.py")
     drive = _source("governance/drive-phase.py")
+    held = [len(_merge_file_spellings(t)) for t in (verb, drive)]
+    scratch = ["x = _git_run('merge-file', a)\n",
+               "x = subprocess.run(['git', 'merge' + '-file'])\n",
+               'x = _git_run("merge-file")\n']
+    seen = [_merge_file_spellings(t) for t in scratch]
     check("m9 EACH ENTRY POINT CALLS THE ONE MERGE AND HOLDS NONE: both name "
-          "`_merge_bytes.merge_bytes`, and neither defines a function that runs "
-          "`merge-file` itself",
+          "`_merge_bytes.merge_bytes`, neither defines `merge_bytes`, and neither "
+          "spells `merge-file` in a call or a quote of either kind - the shared "
+          "module does, which proves the walk can see it; a scratch source with the "
+          "verb single-quoted, double-quoted or assembled from pieces is refused",
           "_merge_bytes.merge_bytes(" in verb and "_merge_bytes.merge_bytes(" in drive
           and not re.search(r"^def merge_bytes\b", verb, re.M)
-          and verb.count('"merge-file"') == 0 and drive.count('"merge-file"') == 0,
-          repr((verb.count('"merge-file"'), drive.count('"merge-file"'))))
+          and held == [0, 0]
+          and len(_merge_file_spellings(_source("git/_merge_bytes.py"))) > 0
+          and all(len(x) == 1 for x in seen),
+          repr((held, seen)))
 
 
 def _selftest():

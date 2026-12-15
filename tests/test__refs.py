@@ -702,25 +702,36 @@ def _cases(check):
     _probe_fixtures = [h for h in _res["fixtures"]
                        if h[0] in _probe_suites
                        and ("_mvd_probe.py" in h[3] or "_rrp_" in h[3])]
+    def _agrees(spelled, fixtures, stale, missing):
+        """c5b's predicate: the spelled count and the declared fixtures are equal
+        and non-zero, none stale and none missing. c5c calls this same function,
+        so weakening the equality here moves both cases."""
+        return bool(spelled > 0 and spelled == fixtures and stale == []
+                    and not missing)
+
+    _probe_missing = [h for h in _res["missing"] if "_mvd_probe" in h[3]
+                      or "_rrp_" in h[3]]
     check("c5b the moved-file probe paths of test_audit_task.py and "
           "test_drive_phase.py are declared fixtures, none missing "
           "and none stale: %r (%d spelled in the two suites), stale %r"
           % ([h[:2] for h in _probe_fixtures], _probe_spelled,
              _res["staleFixtures"]),
-          _probe_spelled > 0 and len(_probe_fixtures) == _probe_spelled
-          and _res["staleFixtures"] == []
-          and not [h for h in _res["missing"] if "_mvd_probe" in h[3]
-                   or "_rrp_" in h[3]])
+          _agrees(_probe_spelled, len(_probe_fixtures), _res["staleFixtures"],
+                  _probe_missing))
     # The mutation c5b is there for: one more probe path in a source suite, with
     # the fixture list untouched, makes the two sides disagree - which is the red.
     _a_probe_line = [ln for ln in _probe_sources[_probe_suites[0]].split("\n")
                      if _probe_paths_in(ln)][0]
     _probe_grown = _probe_spelled + _probe_paths_in(_a_probe_line)
     check("c5c adding a probe path to a source suite without a fixture for it turns "
-          "c5b's count red: spelled %d -> %d against %d fixtures"
+          "c5b's predicate red: spelled %d -> %d against %d fixtures - the real "
+          "counts answer True and the grown one False, through c5b's own function"
           % (_probe_spelled, _probe_grown, len(_probe_fixtures)),
           _probe_grown == _probe_spelled + 1
-          and _probe_grown != len(_probe_fixtures))
+          and _agrees(_probe_spelled, len(_probe_fixtures), _res["staleFixtures"],
+                      _probe_missing) is True
+          and _agrees(_probe_grown, len(_probe_fixtures), _res["staleFixtures"],
+                      _probe_missing) is False)
     # The two prose uses of `scripts/*.py` in the guide have to survive as CLASSIFIED
     # placeholders. Counted, not merely found: one of the two disappearing would leave
     # a `>= 1` assertion green.
