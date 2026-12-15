@@ -4302,12 +4302,18 @@
         "startedAt": "2026-12-15T14:58:08Z",
         "dirtyPaths": 2,
         "record": "fcb295e4d9573babc3d8a8c82ebb4330"
-      }
+      },
+      "notes": [
+        {
+          "at": "2026-12-15T14:58:21Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-15T14:58:08Z over scope 04f9f263f690"
+        }
+      ]
     },
     {
       "id": "P216.13",
       "title": "The sticky-header reader in test_render_report says exactly which rules it reads and reports an at-rule block it cannot read",
-      "status": "pending",
+      "status": "in_progress",
       "description": "tests/test_render_report.py:96-116 `_sticky_fit_headers_outside`: `_top_level_rules` skips every at-rule block whole and `_media_rules` cannot read a nested block, so a sticky `data-fits` header written under @supports, @layer, @container or a nested @media is never reported, while the docstring says 'anywhere but inside the wide query'. Correct: the helper returns an entry for any at-rule block other than a top-level @media it reads (so an unread block is a finding, not a silent pass), and the docstring says what it reads: top-level rules and rules directly under a top-level @media. Check the real report CSS stays clean (if it legitimately holds such a block, e.g. @layer, read one level into it instead and say so). Prove: a fixture string with `@supports (x:y){ table[data-fits] th{position:sticky} }` - red on the old helper, reported on the new one. Closes: BUG-155-8u5.",
       "files": [
         "tests/test_render_report.py"
@@ -4331,16 +4337,27 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-15T14:58:24Z",
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-15T14:58:24Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-15T14:58:24Z",
+        "dirtyPaths": 2,
+        "record": "e2f5f9b7f3f3d20fca217a9e85153f69"
+      }
     },
     {
       "id": "P216.14",
@@ -5188,7 +5205,8 @@
       "widthBasis": "executor.waveWidth 5",
       "held": [
         "P216.10",
-        "P216.11"
+        "P216.11",
+        "P216.12"
       ],
       "records": [
         "docs/audit/audit-plan.json",
