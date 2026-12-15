@@ -291,9 +291,16 @@
         "file": "tests/test_audit_version.py:313-322",
         "issue": "The 'render claims a disagreement on agreement is still red' half of the task's tests.add entry has no case in the suite. v12i and the tightened v12e assertion cover only the green side. The executor proved the red side once, by hand, by mutating `_claude_home.resolve_auto_update`. No filed case id is bound to the entry (the drive already lists it as a gap).",
         "resolution": "No code change is needed, because v12e's second assertion goes red under the mutation the executor ran. When the drive binds case ids, bind v12e and v12i to this entry."
+      },
+      {
+        "id": "P216-R32",
+        "severity": "low",
+        "file": "plugins/audit/agents/audit-reviewer.md:95",
+        "issue": "The edit trims the Hard rule 'Each finding: file:line, the issue, a concrete resolution.' to make the card net-negative. The task did not ask for that rule to go. The return format still shows the keys `file`, `issue` and `resolution`, but it no longer says `file` must carry a line or that the resolution must be concrete. The task allowed 'trim a sentence elsewhere', and the executor's trade-off was paid with a reviewer instruction instead of filler.",
+        "resolution": "Put the rule back as 'Each finding names file:line and a concrete resolution.' and trim the same number of bytes from the remaining 'In the tree' or `not-asked` phrasing. The reviewer is 76 bytes under its 7000 ceiling, so a one-line restore should fit. If it does not, record the choice."
       }
     ],
-    "outcome": "[findings: 31 - 18 high, 1 med, 12 low; 17 with a recorded fix commit]"
+    "outcome": "[findings: 32 - 18 high, 1 med, 13 low; 17 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -7362,7 +7369,7 @@
     {
       "id": "P216.17",
       "title": "v12e asserts the disagreement phrase is absent, so a random temp path cannot make it red, and the suite's other absence checks read phrases a path cannot hold",
-      "status": "in_progress",
+      "status": "done",
       "description": "tests/test_audit_version.py ~305-309: v12e asserts `\"says\" not in text_a`, but the rendered text prints the case's `_harness.fixture_root(\"audit-version\")` paths, whose random suffix can hold 'says' (CI run 49434195344, linux floor: 'audit-version_63sayss'). Assert the absence of the disagreement phrase itself - `\"known_marketplaces.json says\" not in text_a` - beside `\"settings win\" not in text_a`. Audit the suite's other absence checks over rendered text (~175, 204, 207, 213, 265, 320): each must be a multi-word phrase a mkdtemp name cannot hold; change any that is not. Prove both directions: (a) render the agree case under a fixture dir renamed to contain 'says' (or patch the root) - the new assertion stays green where the old one goes red; (b) mutate audit-version.py's render to print the 'known_marketplaces.json says' note unconditionally - v12e goes red. Closes: BUG-157.",
       "files": [
         "tests/test_audit_version.py"
@@ -7388,14 +7395,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "b1f0d4e4626c",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches tests/test_audit_version.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P216.17 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-15T16:52:15Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-15T17:07:29Z",
+      "verifiedBy": [
+        "tests/test_audit_version.py: v12e rendered over a fixture root whose name contains 'says' stays green, and a render that claims a disagreement on agreement is still red"
+      ],
       "timing": {
         "stages": [
           {
@@ -7457,17 +7466,17 @@
             "ms": 25399,
             "round": 1,
             "startedAt": "2026-12-15T17:05:50Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit b1f0d4e4626c",
+            "kind": "commit",
+            "ms": 2937,
+            "startedAt": "2026-12-15T17:07:22Z"
           }
         ],
         "firstStartedAt": "2026-12-15T16:52:15Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-15T16:52:15Z",
-        "dirtyPaths": 2,
-        "record": "4b1f3242b21287564eb9bce7f0e9e571"
-      },
       "notes": [
         {
           "at": "2026-12-15T16:52:27Z",
@@ -7700,6 +7709,18 @@
             "returnDigest": "sha256:a2652738d193c4d30a7a8410b4191d47971318c680024a8be4a446927f4dcb9e"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "b1f0d4e4626c",
+        "at": "2026-12-15T17:07:29Z",
+        "return": "P216.17 `reviewerRecord` (start 2026-12-15T16:52:15Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-15T17:03:47Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "41bd1906e756e8e43240d8215ff22e0ad0fe38f3",
+        "status": "not-attempted"
       }
     },
     {
@@ -7762,6 +7783,14 @@
         {
           "at": "2026-12-15T17:05:47Z",
           "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-15T16:52:31Z over round {\"at\":\"2026-12-15T17:05:38Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-15T17:07:42Z",
+          "text": "reviewer session 5ebdd3ab-ead6-42e6-8d42-f3af0ba5717c round 0: total_cost_usd=0.18929 (from its own result; stream P216.18.reviewer.20261215T170550Z.74992.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-15T17:07:52Z",
+          "text": "drive mark: integrated for the start of 2026-12-15T16:52:31Z: {\"followers\":[],\"head\":\"b1f0d4e4626cfcdb39e601f9170e4f8f416533d2\",\"over\":\"2026-12-15T17:05:20Z.f9caac\",\"paths\":[\"plugins/audit/agents/audit-reviewer.md\"],\"regate\":false}"
         }
       ],
       "timing": {
@@ -7812,6 +7841,19 @@
             "kind": "wait",
             "ms": 2000,
             "startedAt": "2026-12-15T17:00:19Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P216.18.20261215T165231Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 2000,
+            "startedAt": "2026-12-15T17:05:48Z"
+          },
+          {
+            "basis": "durationMs in session record P216.18.20261215T165231Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 20099,
+            "round": 1,
+            "startedAt": "2026-12-15T17:05:50Z"
           }
         ],
         "firstStartedAt": "2026-12-15T16:52:31Z"
@@ -7837,6 +7879,20 @@
           "head": "ed5392e8613b45d365b70f6680039fd8b8e12d16",
           "startedAt": "2026-12-15T16:52:47Z",
           "ms": 144463
+        },
+        {
+          "role": "reviewer",
+          "start": "20261215T165231Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "5ebdd3ab-ead6-42e6-8d42-f3af0ba5717c",
+          "record": ".claude/state/sessions/drive/P216.18.20261215T165231Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.18929,
+          "stream": ".claude/state/sessions/P216.18.reviewer.20261215T170550Z.74992.jsonl",
+          "head": "41bd1906e756e8e43240d8215ff22e0ad0fe38f3",
+          "startedAt": "2026-12-15T17:05:50Z",
+          "ms": 20099
         }
       ],
       "lastRun": {
@@ -7982,6 +8038,38 @@
           "testsAddGaps": [],
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-15T16:52:31Z",
+        "at": "2026-12-15T17:07:44Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "plugins/audit/agents/audit-reviewer.md:95",
+              "issue": "The edit trims the Hard rule 'Each finding: file:line, the issue, a concrete resolution.' to make the card net-negative. The task did not ask for that rule to go. The return format still shows the keys `file`, `issue` and `resolution`, but it no longer says `file` must carry a line or that the resolution must be concrete. The task allowed 'trim a sentence elsewhere', and the executor's trade-off was paid with a reviewer instruction instead of filler.",
+              "resolution": "Put the rule back as 'Each finding names file:line and a concrete resolution.' and trim the same number of bytes from the remaining 'In the tree' or `not-asked` phrasing. The reviewer is 76 bytes under its 7000 ceiling, so a one-line restore should fit. If it does not, record the choice."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Clause 1, 'ONE `submit` only when your brief prints one': the card now reads 'ONE `submit`, only when your brief prints one.' Clause 2, 'a task session ends its last message with the return object as JSON and the drive files it; a brief that prints a submit block (`mode: phase`, or one handed by path) is filed by that one call, and for THAT brief printing the object files nothing': the last-act paragraph says exactly this, and the closing line is now 'For that brief only: Printing the return object as your reply files nothing.' Clause 3, keep the anchors: `**Your last act is one call:**` is intact and still splits correctly for the pin at tests/test_audit_task.py:16166. That test also needs `--shown` and `as printed` in the paragraph after the anchor, and both are there. The literal sentence that tools/prove-gates.py:1208 names is present once, and it is still the last text after the final fenced block that carries `drive-phase.py submit`. I ran `_deps.submit_ending_drift()` in the tree and it returned `[]`. Clause 4, net-negative: `measure-context --gate` in the tree prints 'reviewer 6924 / 7000' and 'GATE OK', which matches the executor's 6926 to 6924 claim. The executor's outcome and claims match the diff: the touched path is only audit-reviewer.md, and its dependants (prove-gates `ae1`, `submit_ending_drift`, the schema, the return shape) are unchanged. The drive recorded `redFirst` as not-attempted because the task is gate-only. The writerClaim says the drive's own gates were not run. The recorded gate run is `passed`, and my own `measure-context --gate` run was OK, but I did not run the sweep.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "tests.mode is gate-only, so no tdd red-first is owed. The filed redFirst reads 'tests.mode gate-only: only a tdd task owes a red-first proof'. The task adds no tests.",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "I read the two gate commands. `measure-context.py --gate` is a ceiling check on bytes and I ran it (GATE OK). `sweep-selftests.py tests/test_audit_task.py tests/test__refs.py tests/test__filed_returns.py` selects the card-text pin at tests/test_audit_task.py:16166, which asserts `--shown` and `as printed` in the filing paragraph, and the `ih` pins in test__refs.py. I read the pin at 16166 and found no assertion that passes with the behaviour deleted. I did not read the other two suites in full, so they are covered only by the executor's claim."
+          },
+          "verdict": "findings",
+          "reviewedRecord": {
+            "start": "2026-12-15T16:52:31Z",
+            "round": 1,
+            "tag": "2026-12-15T16:52:31Z round 1 sha256:66c888eab1596a5bd7ae69f747af53417c0ac3e4f6f4ed8926fd54f35b8c902e",
+            "returnDigest": "sha256:c0c3b35ebdae36d8c42f24d3c603eac91bec1a2b7227dae1fcd11403aa80bbef"
+          }
         }
       }
     },
@@ -9227,7 +9315,8 @@
       ],
       "retired": [
         "P216.16",
-        "P216.15"
+        "P216.15",
+        "P216.17"
       ]
     }
   },

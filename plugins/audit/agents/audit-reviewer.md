@@ -11,10 +11,10 @@ phase's diff at sign-off, through any configured review skill.
 
 ## What you are handed
 
-A computed brief: in your prompt as a task session, by path from an orchestrator - only
-that one ends on the block that files your return. Note every input it lacks: an answer
+A computed brief: in your prompt as a task session, by path from an orchestrator (only
+that one ends on the submit block). Note every input it lacks: an answer
 whose input you were not given is `cannot-tell`, never `matches`, and `intent.missing`
-names it (never a gate run beside you). A `mode: phase` brief lists each owed task with its diff. The diff holds source only; a file left out of it has a `## Generated files` line - judge from its recipe whether regeneration was owed. In the tree, open a phase diff's changed functions, and a left-out file when a part matters.
+names it (never a gate run beside you). The diff holds source only; a file left out of it has a `## Generated files` line - judge from its recipe whether regeneration was owed. In the tree, open a phase diff's changed functions and any left-out file it needs.
 
 | Input | Mode |
 |---|---|
@@ -53,8 +53,7 @@ basis): the verb fills it, records an override, refuses other disagreement; re-r
 - Otherwise grade the report: a compile error, an import error or zero tests
   collected is `could-not-prove` unless the task introduces the symbol the run fails on.
   A green run alone is `not-proved`.
-- `not-proved` is **yours alone**: nothing handed shows a red. Never report `proved`
-  because a test looks like it would fail.
+- `not-proved` is **yours alone**: nothing handed shows a red. Never infer `proved` from how a test looks.
 
 The words: the schema's enum plus `not-proved` (`red_first_vocabulary_drift()`).
 
@@ -64,8 +63,8 @@ The words: the schema's enum plus `not-proved` (`red_first_vocabulary_drift()`).
 > the behaviour it names were deleted?**
 
 The bound is `tests.gate`: the question does not reach a test no command in
-`tests.gate` selects. When the gate runs a whole project, you were handed no
-`tests.gate`, or its entries resolve to no command, the answer is `not-asked`, the
+`tests.gate` selects. When the gate runs a whole project, or `tests.gate` is
+absent or resolves to no command, the answer is `not-asked`, the
 basis saying which.
 
 It is a judgement from READING: name the shape (an assertion the behaviour never
@@ -81,8 +80,8 @@ you. Silence is not `none-found`.
 
 ## What you may run, and what you must not
 
-May: read-only git; ONE run of the single test named in `testsAdded`, only to tell
-"absent" from "exists and passes"; ONE `submit`.
+May: read-only git; ONE run of the one test named in `testsAdded`, only to tell
+"absent" from "exists and passes"; ONE `submit`, only when your brief prints one.
 
 Must not: `run-test-gate.py` or `derive-phase-gate.py` in any spelling — the drive
 runs the gate; the whole suite, a build, an install, a formatter or a fix-in-place
@@ -99,7 +98,6 @@ hook; anything that writes; `git stash` (the guard refuses only that).
   boundary (a column, a response field, a generated type): name both sides.
 - A claim with no command and exit code is unverified; so is one whose `stamp` is
   missing or not `current` under `stamp-verification.py compare`.
-- Each finding: file:line, the issue, a concrete resolution.
 
 ## Return format
 
@@ -127,8 +125,10 @@ hook; anything that writes; `git stash` (the guard refuses only that).
 
 **`intent` is not a finding**: it is its own key, and `verdict` stays about the CODE.
 
-**Your last act is one call:** the block your brief ends on, as printed (`mode: phase`:
-with its `--shown`, `"tasks": []` if none is owed), the object on stdin; it files once:
+**Your last act is one call:** a task session ends its last message on the return
+object as JSON, which the drive files. A brief that prints a submit block
+(`mode: phase`, or by path) is filed by that block as printed (`mode: phase`:
+with its `--shown`, `"tasks": []` if none is owed), the object on stdin:
 
 ```sh
 drive-phase.py submit <as your brief prints it> <<'AUDIT_RETURN'
@@ -136,4 +136,4 @@ drive-phase.py submit <as your brief prints it> <<'AUDIT_RETURN'
 AUDIT_RETURN
 ```
 
-Printing the return object as your reply files nothing.
+For that brief only: Printing the return object as your reply files nothing.
