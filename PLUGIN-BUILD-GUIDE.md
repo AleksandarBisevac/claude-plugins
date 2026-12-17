@@ -8385,6 +8385,16 @@ from the one a reader sees. `DIRTY_LIMIT` is inherited from `dirty_digest()` uns
 records **which** paths were dirty, never their contents, so a rewrite of an already-dirty file
 outside the declared scope moves nothing here. `tsl2` exercises that rather than describing it.
 
+**A commit has the identity a clean checkout of it has.** `commit_digest(project, commit, excluded)` is
+`content_digest`'s other input: the tree at a commit read with `ls-tree -r -z`, each entry reshaped
+(`_commit_listing_entry`) from `<mode> <type> <sha>` to the `<mode> <sha> 0` the index prints, and
+hashed by the same `_digest_of` with no paths read off a worktree and the same left-out list inside
+the digest. A gitlink arrives as `160000 commit <sha>` and leaves as the entry a checkout's index
+spells for it, so the two sides treat it alike; the clean checkout to compare with is a clone, because
+a gitlink with no directory behind it reads as a deleted path. A commit git will not resolve, or a
+name starting with `-`, gives `(None, sentence)`. `tests/test__tree_stamp.py`'s `tsm` stage holds the
+equality, the exclusion cases and the mutation that drops the reshape.
+
 ### `plugins/audit/scripts/governance/_proc_group.py`
 One child process tree run so that it can be stopped whole, and a stop signal turned into an
 exception so a caller's `finally` runs. `run-test-gate.py` solved both first - a timed-out
