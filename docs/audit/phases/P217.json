@@ -1,0 +1,358 @@
+{
+  "id": "P217",
+  "title": "A phase close and a task start stop costing rounds the code does not need",
+  "status": "pending",
+  "description": "Real use of 4.0.0 reported that a phase close re-ran the full check (about 1.5 h) over unchanged code, and that scope readers had to be answered in two rounds for every task. Both were traced to a match by commit rather than by content, and to an answer recorded only when spelled with +.",
+  "desiredOutcome": "A phase close reuses a green gate or full run of a byte-identical tree, saying so, and a task start refuses missing readers once, answerable for a whole phase in one command.",
+  "testGate": [
+    "selftests",
+    "validate",
+    "plugin-validate",
+    "gate",
+    "report",
+    "lint",
+    "shots",
+    "interactive",
+    "vitest"
+  ],
+  "blockedBy": [],
+  "baseRef": null,
+  "branch": null,
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": []
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P217.1",
+      "title": "A phase sign-off reuses its held green gate when the tree is unchanged, even after HEAD moved",
+      "status": "pending",
+      "description": "In real use a phase close measured the whole phase gate again after each commit that changed only plan state; four sign-off commits in a row each forced a full run. The drive holds a green gate run by the HEAD SHA (held_gate_binds, held_names) and drops a launch made at another head. The runner already matches a repeat by content (reuse_identity: tree content digest, gate, scope, meta), but it repeats only runs the caller names, and the drive names only runs held at the same HEAD. Change: held_names keeps the held RUNID:DIGEST names across heads for the same phase. Inline and background runs (launch_phase_gate) both pass them as --reuse-only, so the runner decides by content identity. The held_gate_binds fast path stays head-exact. The anti-forgery rule is unchanged: only runs this drive saw recorded are named.\nAcceptance:\n1. A sign-off at a new SHA whose measured tree is byte-identical repeats the held run on both the inline and the background path, and prints the run it reused.\n2. One changed byte, a changed gate or a changed meta measures.\n3. A run the drive did not record, or a name whose digest does not match the record, is refused and measured.\n4. A muted or timed-out held run is not repeated.\n5. The PLUGIN-BUILD-GUIDE paragraph on held_names states the new rule.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "PLUGIN-BUILD-GUIDE.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: same tree reached by a new SHA (plan-only commit) -> runner repeats the named run, inline path; red today",
+          "tests/test_drive_phase.py: background launch argv carries --reuse-only for each held name; red today",
+          "tests/test_drive_phase.py: one byte changed in a declared file -> measured",
+          "tests/test_drive_phase.py: gate retargeted -> measured; meta changed -> measured",
+          "tests/test_drive_phase.py: dirty tree -> measured",
+          "tests/test_drive_phase.py: unnamed run or digest-mismatched name -> refused, measured",
+          "tests/test_drive_phase.py: held run muted or timed out -> not named",
+          "tests/test_drive_phase.py: mutation: held_names forced to [] -> case 1 red; head check removed from held_gate_binds -> changed-byte case red"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P217.2",
+      "title": "A commit's tree has a content digest equal to a clean checkout's",
+      "status": "pending",
+      "description": "Before a recorded full run can settle a merged phase by content, the tree at mergedHead needs the same identity content_digest gives a clean worktree. Add a commit digest to _tree_stamp: read with ls-tree -r, reshaped to the ls-files -s index entries content_digest hashes, with the same exclusions travelling inside the digest.\nAcceptance:\n1. For a real git fixture, the commit digest of HEAD equals content_digest of that clean checkout, including a symlink and an executable bit.\n2. Excluded paths are left out identically, and the digest still changes when the exclusion list changes.\n3. An unknown commit returns None and a sentence, never a digest.\n4. A gitlink entry is treated the same on both sides.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/governance/_tree_stamp.py",
+        "tests/test__tree_stamp.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__tree_stamp.py: commit digest == content_digest of the clean checkout of that commit; red today",
+          "tests/test__tree_stamp.py: one byte changed in the commit -> digests differ",
+          "tests/test__tree_stamp.py: exclusion list differs -> digests differ",
+          "tests/test__tree_stamp.py: commit absent -> (None, basis)",
+          "tests/test__tree_stamp.py: plan-only change under an excluded path -> equal",
+          "tests/test__tree_stamp.py: mutation: drop the reshape so entries keep the ls-tree spelling -> case 1 red"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__tree_stamp.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P217.3",
+      "title": "A recorded full run carries the content identity it was measured on",
+      "status": "pending",
+      "description": "_run_full sets REUSE_KEY to None, so nothing a full run measured can later be matched by content. Record an identity: the content digest with the recorder's excluded paths, the full-gate commands, and the plan's meta part. Also record the parts a reader needs to recompute it at another commit. A dirty full run records no identity. Put the identity arithmetic where _evidence_io can call it, so the reader and the writer use one spelling. This does not make full runs repeat; --full still measures.\nAcceptance:\n1. A clean full run's row carries the identity and its parts.\n2. A dirty-tree run carries none and says why.\n3. The same tree, gate and meta give equal keys, and any one changed gives a different key.\n4. tools/check-example-ledgers.py still accepts committed rows.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/governance/run-test-gate.py",
+        "plugins/audit/scripts/governance/_evidence_io.py",
+        "tests/test_run_test_gate.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_run_test_gate.py: clean --full --record row has the identity; red today",
+          "tests/test_run_test_gate.py: dirty tree -> no identity, basis printed",
+          "tests/test_run_test_gate.py: gate command changed -> key differs; meta changed -> key differs; byte changed -> key differs",
+          "tests/test_run_test_gate.py: mutation: identity recorded on a dirty run -> case 2 red"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P217.2"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P217.4",
+      "title": "A merged phase whose tree is byte-identical to a green full run's is settled, with the basis and the reuse limit printed",
+      "status": "pending",
+      "description": "After a --no-ff merge with an unchanged tree, a phase read PROVISIONAL and /audit:review --full ran the full check again (about 1.5 h in real use), because _full_answer settles only by ancestry (merged_into). Add a third settling route: a whole-bearing full run whose recorded identity equals the identity of the tree at mergedHead (the commit digest, the declared full gate, the meta) reads WHOLE. Its basis names the run and states the identity match plus the reuse limit (environment, clock, network and flaky checks are outside it). Keep full_status's positional signature, so the release guard, status, doctor, report and panel get the route unchanged.\nAcceptance:\n1. An identical tree at a new merge commit reads WHOLE, with an identity basis.\n2. A different tree still reads PROVISIONAL.\n3. A row with no identity (older runs) is judged by ancestry only.\n4. A muted, red, dirty or timed-out run never settles.\n5. Ancestry still wins when both hold.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/_evidence_io.py",
+        "tests/test__evidence_io.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__evidence_io.py: --no-ff merge, same tree, run head not an ancestor -> WHOLE, basis names identity and limit; red today",
+          "tests/test__evidence_io.py: --no-ff merge with a different tree -> PROVISIONAL",
+          "tests/test__evidence_io.py: row with no identity -> ancestry rule unchanged",
+          "tests/test__evidence_io.py: muted, dirty or timed-out row with a matching identity -> not WHOLE",
+          "tests/test__evidence_io.py: mutation: comparison forced always-true -> different-tree case red; forced always-false -> same-tree case red"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__evidence_io.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P217.2",
+        "P217.3"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P217.5",
+      "title": "The documents say a phase is settled by a full run that contains its merge or measured the same tree",
+      "status": "pending",
+      "description": "Six documents state the ancestry-only rule, which is false once the identity route lands. Restate each as both routes, with the reuse limit and no counts in prose.\nWrite the changelog fragment changelog.d/<this task id>.documentation.md.",
+      "files": [
+        "CLAUDE.md",
+        "SECURITY.md",
+        "PLUGIN-BUILD-GUIDE.md",
+        "plugins/audit/README.md",
+        "plugins/audit/commands/status.md",
+        "plugins/audit/reference/phase-signoff.md"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [
+          "doc lints green: register citations and doc prose numbers over the touched files"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/lints/_deps.py --register-citations CLAUDE.md SECURITY.md PLUGIN-BUILD-GUIDE.md plugins/audit/README.md plugins/audit/commands/status.md plugins/audit/reference/phase-signoff.md",
+          "python3 tools/sweep-selftests.py tests/test__deps.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P217.4"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P217.6",
+      "title": "A reader a task owes counts as answered however it was declared",
+      "status": "pending",
+      "description": "In real use readers had to be added in two rounds across every task of a phase. The refusal already names the closed set. The cause is that only a `scope --files +reader` value is recorded as an answer. A reader declared by restating the list, or already present at `add --files`, is stored as an edit, and an edit has readers of its own, which become the next refusal. Make the answer spelling-independent: plain scope and add record the same reader notes as `+` for every new entry in the task's owed set, through one shared helper.\nAcceptance:\n1. A plain restated reader then starts.\n2. An add-time reader counts as an answer.\n3. An undeclared reader is still refused, and the plan is byte-identical afterwards.\n4. Answering the phase refusal's remedies once is enough for a chain three deep.\n5. A running or terminal task's widening is still recorded as none.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test_audit_task.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_task.py: plain scope --files a,b,reader then start succeeds; red today",
+          "tests/test_audit_task.py: add --files including the reader then start succeeds; red today",
+          "tests/test_audit_task.py: undeclared reader -> refused, plan bytes unchanged",
+          "tests/test_audit_task.py: three-deep chain answered in one round",
+          "tests/test_audit_task.py: mutation: restore the additive condition -> cases 1-2 red; remove the fixpoint loop -> chain case red"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P217.7",
+      "title": "One command declares every pending task's owed readers for a whole phase",
+      "status": "pending",
+      "description": "scope takes one task id, so a phase of many tasks needed one call per task. Add `scope --phase <P> --files +... | --waive ... --tasks all|ids`. Under one lock and in one write, it applies to each selected pending task only the part of the paths that lies in that task's own closed owed set. A path outside every selected task's owed set is refused, and nothing is written or widened silently. Each task gets one journal row of the existing scope kind and one dated note per waiver. Running or terminal tasks are skipped and named. The phase refusal prints this command as its one-line remedy. Document the verb in commands/task.md.\nAcceptance:\n1. One call answers a phase where several tasks owe different readers, and each task then starts.\n2. An outside path is refused, with the plan byte-identical.\n3. --waive writes one dated row per task.\n4. Running or terminal tasks are skipped and named.\n5. The refusal's remedy is the exact command.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test_audit_task.py",
+        "plugins/audit/commands/task.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_task.py: --phase answers each task's own set in one write; every task then starts; red today",
+          "tests/test_audit_task.py: path outside every owed set -> refused, plan bytes unchanged",
+          "tests/test_audit_task.py: --waive -> one dated row per task",
+          "tests/test_audit_task.py: in_progress/done tasks skipped and named",
+          "tests/test_audit_task.py: refusal prints the --phase command verbatim",
+          "tests/test_audit_task.py: mutation: drop the owed-set filter -> outside-path case red"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P217.6"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    }
+  ],
+  "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
+  "openChoices": []
+}

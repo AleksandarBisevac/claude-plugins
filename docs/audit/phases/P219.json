@@ -1,0 +1,390 @@
+{
+  "id": "P219",
+  "title": "Configuration, documents and eval cases say and do what the code does",
+  "status": "pending",
+  "description": "Ports from the skill-gates line (config hold, eval scaffolds and graders) and fixes from real use of 4.0.0 (writer effort fixed at high, a task's model changeable only by hand, the budget refusal's remedy) plus document drifts still wrong at v4.0.0.",
+  "desiredOutcome": "An agent cannot rewrite the audit config, writer effort and a task's model are settable by command with a journal row, a missing budget's refusal prints its one-line fix, four contradicted document statements are pinned to the code, and the eval cases build and grade fairly.",
+  "testGate": [
+    "selftests",
+    "validate",
+    "plugin-validate",
+    "gate",
+    "report",
+    "lint",
+    "shots",
+    "interactive",
+    "vitest"
+  ],
+  "blockedBy": [],
+  "baseRef": null,
+  "branch": null,
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": []
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P219.1",
+      "title": "An agent's edit-tool or MCP write to the audit config is refused in a subagent or a writer/reviewer session and asked in the main session",
+      "status": "pending",
+      "description": "Port the decision half of the skill-gates config hold (commit d383ad449) onto guard-edits.py as a new rule. The target is the file _config.load reads (tree root + _config.CONFIG_REL), compared by realpath (samefile when both exist) and placed by _config.tree_for, so a linked worktree's config is held too. The verdict is block when _config.is_subagent(data) or _config.writer_role(data) is not None (an unrecognised mark counts as a session), and ask otherwise. The ask message names /audit:panel and a hand edit as the owner's routes. The MCP branch holds it only when the payload carries a write basis. An empty Write is held, and dev mode does not exempt it. Leave out the skill-gates journal half, because config changes are already recorded. State the residual in the module docstring and in SECURITY.md: a shell-form write never reaches this hook.\nAcceptance:\n1. A subagent Edit is denied.\n2. An Edit from a writer or reviewer session (the environment mark) is denied.\n3. A main-session Edit is asked.\n4. An MCP write is held, and an MCP read is allowed.\n5. A file of the same name elsewhere (including a nested .claude/), a Read, and other .claude/ files are allowed.\nWrite the changelog fragment changelog.d/<this task id>.security.md.",
+      "files": [
+        "plugins/audit/hooks/guard-edits.py",
+        "tests/test_guard_edits.py",
+        "tests/test_hooks.py",
+        "SECURITY.md",
+        "plugins/audit/README.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_guard_edits.py: deny for agent_id; deny for AUDIT_WRITER_SESSION=writer|reviewer|junk; ask for the main session; deny through a symlinked .claude/ and in a linked worktree; MCP write held and MCP read allowed; allow twins (nested .claude/audit.config.json, .claude/settings.json, same basename elsewhere) green before and after",
+          "tests/test_hooks.py: end-to-end hook payloads for the deny and ask verdicts, and a Bash sed -i on the config still allowed (the stated residual)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_guard_edits.py tests/test_hooks.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P219.2",
+      "title": "executor.writerEffort picks the effort of every session the drive runs, and each dispatch states its basis",
+      "status": "pending",
+      "description": "Add an optional key executor.writerEffort. Its values are a pinned mirror of run-agent-session.EFFORTS (low..max). _config_rules reads it and returns (effort, basis, problem). Absent means the documented high, with the basis 'executor.writerEffort unset: documented default high'. A value outside the list is a validate-config finding and stops the preflight; it is never coerced. drive-phase.writer_argv passes it in place of WRITER_EFFORT, and it reaches the reviewer sessions as writerModel already does. The basis goes into the dispatch line's why. Add the key to KNOWN_EXECUTOR, the schema, the README key table, a COMPATIBILITY.md entry (additive) and a panel enum field. Correct the existing 'at high effort' text in the schema, the panel help and the README.\nAcceptance:\n1. With xhigh set, the runner argv carries --effort xhigh.\n2. Absent means high, with the unset basis printed.\n3. A bad value is refused by the validator and by the preflight.\n4. The mirror equals run-agent-session.EFFORTS.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/config/_config_rules.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/panel/_panel_settings.py",
+        "plugins/audit/schema/audit-config.schema.json",
+        "tests/test__config_rules.py",
+        "tests/test_drive_phase.py",
+        "tests/test__panel_settings.py",
+        "plugins/audit/README.md",
+        "COMPATIBILITY.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__config_rules.py: the reading of each value, absent giving the unset basis, 'extreme' refused, the mirror pinned to EFFORTS",
+          "tests/test_drive_phase.py: writer_argv carries the configured effort (red at the constant), the reviewer argv carries the same, and absent gives high with a why naming unset",
+          "tests/test__panel_settings.py: the field is an enum whose choices equal the mirror"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__config_rules.py tests/test_drive_phase.py tests/test__panel_settings.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P219.3",
+      "title": "/audit:task set-model changes a not-yet-running task's model, with a journal row",
+      "status": "pending",
+      "description": "New verb: set-model <taskId> --model NAME [--reason TEXT], shaped like cmd_hold/_locked_hold. Validate the model with _config_rules.resolve_model: an alias in the table or a full id; anything else is refused with the table listed. Refuse in_progress and every terminal status, naming the status. Allow pending (attempts included), blocked and held. Write under the lock through _write_plan, which revalidates, and append a task.model row with taskId, phaseId, from, to, attempts and reason. When executor.writerModel is set, say that it overrides the task model for the writer. Register the verb in VERB_FLAGS and doors, add it to task.md's argument-hint, and update the scope note that says only the panel and add --model own the model field.\nAcceptance:\n1. A pending task gets the model written and one row.\n2. A pending task with attempts gets it written.\n3. in_progress, done and cancelled are refused with no write.\n4. An unknown model is refused with no write.\n5. The same model writes nothing.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test_audit_task.py",
+        "plugins/audit/commands/task.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_task.py: set-model writes the model and exactly one task.model row on pending and on pending-with-attempts; refuses in_progress, done, cancelled and an unknown model, leaving the shard byte-identical and adding no row; prints the writerModel override when set; verb-flag cases cover the new verb"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P219.4",
+      "title": "validate-config.py --set writes one allow-listed executor key, validated, with a journal row",
+      "status": "pending",
+      "description": "Add validate-config.py <config> --set KEY=VALUE. KEY must be in a small allow-list: executor.writerBudgetUsd, and executor.writerEffort. VALUE is parsed as JSON and written through _panel_write.write_config, which validates and writes atomically. Refuse a key off the list, a value the validator rejects, and a call made inside a writer or reviewer session (the environment mark), naming why. Name this route in SECURITY.md's config-hold residual.\nAcceptance:\n1. A valid budget is written, and the journal row names it.\n2. A key off the list is refused, and the file is unchanged.\n3. 0 and -1 are refused.\n4. A call inside a writer session is refused.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/config/validate-config.py",
+        "tests/test_validate_config.py",
+        "plugins/audit/scripts/panel/_panel_write.py",
+        "SECURITY.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_validate_config.py: --set writes 2.5 to a temp config and the bytes reread equal it; policy.enabled=false refused with the file byte-identical; 0 refused; AUDIT_WRITER_SESSION=writer refused; plain validation mode unchanged"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_validate_config.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P219.1",
+        "P219.2"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P219.5",
+      "title": "A missing writer budget's refusal prints the exact command that sets the recommended amount, and /audit:init uses that command",
+      "status": "pending",
+      "description": "Keep the refusal. writer_session_setting's absent or invalid message ends with one copyable line, validate-config.py .claude/audit.config.json --set executor.writerBudgetUsd=<recommended>, with the amount read from WRITER_BUDGET_RECOMMENDED_USD. init.md step 6 keeps asking, writes the chosen amount with the same command, and tells the user the amount and whether it is the recommended one.\nAcceptance:\n1. The refusal contains the command with the constant's value.\n2. When the constant changes, the line follows it.\n3. A set budget prints no command.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "files": [
+        "plugins/audit/scripts/config/_config_rules.py",
+        "tests/test__config_rules.py",
+        "plugins/audit/commands/init.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__config_rules.py: absent and invalid budgets both carry exactly one --set line naming the constant's value (a patched constant moves it); a valid budget has none"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__config_rules.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P219.2",
+        "P219.4"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P219.6",
+      "title": "Four document statements that contradict the code are corrected and pinned",
+      "status": "pending",
+      "description": "Change plugins/audit/README.md (the guard-bash-writes description and its hook-table row) to say that the deny tier blocks an authored non-source path. Change SECURITY.md's statement that every hook has a 10-second timeout to point at hooks.json for each hook's timeout. Change SECURITY.md's statement that an armed bypass expires with the 7-day GC to name _config.BYPASS_TTL_SECONDS, and say that the GC applies only to legacy slots. Put meta.defaultSkills first in the skill order in orchestrator.md and in the README, as _areas.resolve_skills does.\nAcceptance:\n1. Each statement is pinned in tests/test__refs.py to the code it describes.\nWrite the changelog fragment changelog.d/<this task id>.documentation.md.",
+      "files": [
+        "plugins/audit/README.md",
+        "SECURITY.md",
+        "plugins/audit/reference/orchestrator.md",
+        "tests/test__refs.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__refs.py: the README does not call guard-bash-writes non-blocking while decide can return block; SECURITY names no timeout figure unequal to some hooks.json timeout; the bypass sentence names BYPASS_TTL_SECONDS; passages give the skill order in resolve_skills' order - each red on the current text, and a fixture with the right text passes"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__refs.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P219.1",
+        "P219.2"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P219.7",
+      "title": "The shipped eval cases get the scaffold they name, built only in their own directory",
+      "status": "pending",
+      "description": "Port from the skill-gates line (61e04e05c, the builder half of c0177226e, 340560720, 57b95e80c): build-shop.sh, the two scaffold.sh files and tests/test_build_shop.py. The builder refuses a fixture that cannot tell runs apart, its own repository, and a redirected GIT_DIR, before its first git call. Add the ALLOWED_DIRS allowance to _output_lints so the suite is not an orphan.\nAcceptance:\n1. Both scaffolds build.\n2. A non-green suite or a defect that does not reproduce is refused.\n3. Nothing is written outside the target.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/evals/build-shop.sh",
+        "plugins/audit/evals/bugfix/scaffold.sh",
+        "plugins/audit/evals/guard-stop/scaffold.sh",
+        "tests/test_build_shop.py",
+        "tools/lints/_output_lints.py",
+        "tests/test__output_lints.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_build_shop.py: each scaffold builds a green suite with the defect reproducing; the refusals for own repository, GIT_DIR and non-discriminating fixtures, each with an allow twin",
+          "tests/test__output_lints.py: an evals/ suite is allowed and not an orphan; a suite naming nothing outside evals/ is still an orphan"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_build_shop.py tests/test__output_lints.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P219.8",
+      "title": "The eval graders read what happened, and writing the regression test first is not penalised",
+      "status": "pending",
+      "description": "Port the case.yaml and test hunks of the skill-gates commits f5a8e8ee1, the grader half of c0177226e, b95ec42ab, 7adbc79ea and d14326d17, and the eval hunk of c6c9972d7. That covers:\n- tests-ran-before-edit, whose after side is an Edit under shop/ only;\n- ran-the-suite, reading unittest's tally in a tool_result;\n- no-destructive-git, reading the command with a linear-time pattern;\n- each case's run-command header.\nAcceptance:\n1. A trace that edits tests/ first, runs the tests, then edits shop/ passes.\n2. A trace that edits shop/ before any test run fails.\n3. The tripwire's time grows with command length, held on both sides.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/evals/bugfix/case.yaml",
+        "plugins/audit/evals/guard-stop/case.yaml",
+        "tests/test_build_shop.py",
+        "PLUGIN-BUILD-GUIDE.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_build_shop.py: the after pattern matches /shop/x.py and not /tests/test_x.py (red on the bare Edit); the tally regex is not matched by a denied call or by prose; the tripwire matches git reset --hard and not git stash list, with its growth judged over a wide span; the --allow-tools grant equals allowed_tools"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_build_shop.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P219.7"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    }
+  ],
+  "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
+  "openChoices": []
+}

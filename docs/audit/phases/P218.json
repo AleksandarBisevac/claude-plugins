@@ -1,0 +1,311 @@
+{
+  "id": "P218",
+  "title": "The reviewer judges the diff against what the task asked",
+  "status": "pending",
+  "description": "The v4.0.0 quality baseline (plugin vs bare Claude Code) found no quality added: the judges' top loss class for the plugin was a call site or requirement the change should have reached and did not, and the pipeline's own quality steps never acted on the judged diff (reviewer skipped when red-first is proved; clauses only from tests.add).",
+  "desiredOutcome": "Every stated requirement - title, description sentence or Acceptance item - is a numbered clause, the task reviewer judges intent and every other caller of a changed reading even when red-first is proved, and a med+ finding sends the task back before close.",
+  "testGate": [
+    "selftests",
+    "validate",
+    "plugin-validate",
+    "gate",
+    "report",
+    "lint",
+    "shots",
+    "interactive",
+    "vitest"
+  ],
+  "blockedBy": [],
+  "baseRef": null,
+  "branch": null,
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": []
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P218.1",
+      "title": "The Acceptance reader reads a numbered, line-numbered or prose list after the marker, and says how it read it",
+      "status": "pending",
+      "description": "Port the wider Acceptance reading from the integration/skill-gates line (acceptance_reading, reading_line and their helpers in _clause_coverage.py; commits 0ffec8d74 827005e85 7249aa4e2 ef60e43f9 f53a554d1 efb3b0e6d) onto main. Keep main's two later changes: the last item ends at the next report label (REPORT_LABEL), and no_json_reason. Print the reading line at add, at scope --description and at batch add, as the line did. Port its test cases and adapt the identity pins in test_audit_lookup.py.\nAcceptance:\n1. A Markdown '1.' list after Acceptance: reads as that many clauses, not zero.\n2. Prose after the marker reads as one clause, and the reading line says it was not numbered.\n3. The REPORT_LABEL cut and the no_json_reason cases from main stay green.\n4. task_clauses is still the one numbering that audit-lookup and drive-phase read.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/_clause_coverage.py",
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test__clause_coverage.py",
+        "tests/test_audit_task.py",
+        "plugins/audit/reference/manifest-conventions.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__clause_coverage.py: a '1.' list and a prose body after Acceptance: give more than the tests.add clauses; red at main",
+          "tests/test__clause_coverage.py: an item followed by a Repro: label ends at the label; red under a mutant that drops the cut",
+          "tests/test__clause_coverage.py: add prints the reading line for an unnumbered list; red with the call removed"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__clause_coverage.py tests/test_audit_task.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P218.2",
+      "title": "With no Acceptance block, the title and the description's imperative sentences are clauses too",
+      "status": "pending",
+      "description": "When the description has no Acceptance marker, task_clauses numbers the tests.add entries first, then the title as a clause of kind title, then each imperative sentence of the description as a clause of kind stated. An imperative sentence opens with a verb or a negated verb (Do not / Never), or carries must or must not. Cap the derived clauses with a named constant. A cut says the rest are in the description and never drops them silently. A task with an Acceptance block keeps its block reading unchanged.\nAcceptance:\n1. A title such as 'task start refuses a scope gap before an executor is spent' is a numbered clause.\n2. A description sentence asking for a post-merge message and recovery step is a numbered clause.\n3. A writer answer that leaves a derived clause unanswered is a gap at check, the same as an Acceptance clause.\n4. A task with an Acceptance block gets no title or stated clauses.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/governance/_clause_coverage.py",
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "tests/test__clause_coverage.py",
+        "tests/test_audit_lookup.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__clause_coverage.py: two real task texts give a title clause and a stated clause; red at main; red under a mutant that skips the title",
+          "tests/test__clause_coverage.py: a description with Acceptance: and imperative prose gives only the block's items; red under a mutant that always derives",
+          "tests/test__clause_coverage.py: check reports an unanswered stated clause as a gap",
+          "tests/test__clause_coverage.py: the writer's closing line numbers the derived clauses"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__clause_coverage.py tests/test_audit_lookup.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P218.1"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P218.3",
+      "title": "The task reviewer judges intent against the title and description even when red-first is proved, and a med+ finding sends the task back before close",
+      "status": "pending",
+      "description": "reviewer_due no longer lets a proved red-first waive the per-task reviewer under review.perTask phase: red-first proves the writer's own reading of the task, not the task. signals keeps its current behaviour and is documented as the cheaper choice. Fix the review-key test that pins phase as never due. claim_section prints the title above the description under ## Task. The intent question in the agent brief, CLAUSE_QUOTING_LINES and PER_TASK_QUESTIONS names the title and the description. Update the schema description of review.perTask. The existing send-back (sendback_owed) already returns non-low findings and a diverging intent before close; this task makes it reachable for proved tasks.\nAcceptance:\n1. Under phase, reviewer_due is True for an executor whose red-first is proved.\n2. The task brief shows the task's title under ## Task.\n3. A proved task under phase whose reviewer files a med finding reaches the send-back dispatch, and no close or commit happens before the writer's next round.\n4. Under signals, a proved quiet task is still not reviewed.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/manifest/_filed_returns.py",
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "plugins/audit/agents/audit-reviewer.md",
+        "plugins/audit/schema/audit-config.schema.json",
+        "tests/test_drive_phase.py",
+        "tests/test__filed_returns.py",
+        "tests/test_audit_lookup.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: reviewer_due('phase', proved) is True and reviewer_due('signals', proved quiet) is False; red at main",
+          "tests/test_drive_phase.py: a proved task under phase with a med finding steps to the send-back, and the close is not reached; red at main",
+          "tests/test_drive_phase.py: claim_section holds the title line before the description; red at main"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__filed_returns.py tests/test_audit_lookup.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P218.4",
+      "title": "The reviewer is handed every other caller of a function or constant the diff changes, and asked about each",
+      "status": "pending",
+      "description": "Add a reading in _impact.py: take the task's diff, find the top-level Python defs, classes and module constants whose lines a hunk changes (parsed with ast on both sides), and list each call site outside the changed lines as file:line (git grep on whole words over tracked files). Bound it with named caps, and end a cut with the command that lists the rest. compose_reviewer_brief adds a section for it. audit-reviewer.md asks, for each caller, whether it still reads the change correctly. A caller the change should have reached and did not is a med finding against the diff.\nAcceptance:\n1. A diff changing f() in a.py lists the call to f in b.py, and does not list the changed lines themselves.\n2. A changed module constant lists its readers.\n3. When no caller is found, the section says what was searched; an empty section never reads as all-clear.\n4. The brief's question names the med floor for a missed caller.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/status/_impact.py",
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "plugins/audit/agents/audit-reviewer.md",
+        "tests/test__impact.py",
+        "tests/test_audit_lookup.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__impact.py: in a fixture repo, changing f lists b.py:N and not a.py; red at main; red under a mutant that lists all top-level names",
+          "tests/test__impact.py: a constant edit lists its reader; past the cap the cut line names the command",
+          "tests/test__impact.py: the task brief carries the section with the caller listed"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__impact.py tests/test_audit_lookup.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P218.3"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P218.5",
+      "title": "A task description that only points at a private register is refused when it is written",
+      "status": "pending",
+      "description": "Add a reader in _clause_coverage.py. A description is pointer-only when it carries an id-shaped token (an uppercase prefix with digits and optional dotted or dashed parts) and, once those tokens and pointer words are removed, gives no stated clause (the derived-clause reading) and no Acceptance item. audit-task add, batch add and scope --description refuse it. The refusal names the token and asks for the requirement itself. Tasks already in a plan are not read again.\nAcceptance:\n1. 'See F599 design B4.' is refused at add.\n2. A description that names an id and also states an imperative requirement is accepted.\n3. The validator does not refuse an existing pointer-only task.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/governance/_clause_coverage.py",
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test__clause_coverage.py",
+        "tests/test_audit_task.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__clause_coverage.py: pointer_only is True for a pointer text and False for an id plus a requirement; red under a mutant that keys on the token alone",
+          "tests/test__clause_coverage.py: add with a pointer-only description exits refused and writes nothing; red at main"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__clause_coverage.py tests/test_audit_task.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P218.2"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P218.6",
+      "title": "The per-task reviewer session runs under a budget of its own",
+      "status": "pending",
+      "description": "Add review.budgetUsd to the config: the per-task reviewer session's --budget-usd. When absent, the writer's budget is used, as today, and the basis says so. Refuse a value that is not a positive number. Read it in reviewer_session_setting.\nAcceptance:\n1. With review.budgetUsd set, the reviewer's argv carries that budget and the writer's argv keeps its own.\n2. A value of zero or a string is refused, not read as the default.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/config/_config_rules.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/schema/audit-config.schema.json",
+        "tests/test__config_rules.py",
+        "tests/test_drive_phase.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__config_rules.py: the reviewer argv carries review.budgetUsd; red at main",
+          "tests/test__config_rules.py: a budget of zero is refused; red under a mutant that defaults it"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__config_rules.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P218.3"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    }
+  ],
+  "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
+  "openChoices": []
+}
