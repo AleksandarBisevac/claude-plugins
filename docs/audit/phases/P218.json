@@ -760,7 +760,7 @@
     {
       "id": "P218.2",
       "title": "With no Acceptance block, the title and the description's imperative sentences are clauses too",
-      "status": "blocked",
+      "status": "pending",
       "description": "When the description has no Acceptance marker, task_clauses numbers the tests.add entries first, then the title as a clause of kind title, then each imperative sentence of the description as a clause of kind stated. An imperative sentence opens with a verb or a negated verb (Do not / Never), or carries must or must not. Cap the derived clauses with a named constant. A cut says the rest are in the description and never drops them silently. A task with an Acceptance block keeps its block reading unchanged.\nAcceptance:\n1. A title such as 'task start refuses a scope gap before an executor is spent' is a numbered clause.\n2. A description sentence asking for a post-merge message and recovery step is a numbered clause.\n3. A writer answer that leaves a derived clause unanswered is a gap at check, the same as an Acceptance clause.\n4. A task with an Acceptance block gets no title or stated clauses.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "plugins/audit/scripts/governance/_clause_coverage.py",
@@ -835,6 +835,10 @@
         {
           "at": "2026-12-17T23:36:28Z",
           "text": "drive mark: commitRefusal for the start of 2026-12-17T22:44:19Z: {\"code\":1,\"digest\":\"d149611567408b7a\",\"run\":\"2026-12-17T23:35:20Z.efa3a4\",\"verdict\":false}"
+        },
+        {
+          "at": "2026-12-17T23:38:15Z",
+          "text": "The first attempt's work is complete: from the project root apply it with git apply ../drive-scripts/P218.2-work.patch and copy ../drive-scripts/P218.2.added.md to changelog.d/P218.2.added.md, then check it against the task and run the task gate. Its commit was refused only because the earlier start was dated against a tree holding another task's uncommitted change."
         }
       ],
       "timing": {
@@ -1139,13 +1143,12 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
         }
-      },
-      "blockedReason": "The start snapshot holds tests/test__clause_coverage.py dirty with the cw8 work, which was set aside after the start; the writer's diff is its own but cannot be dated. Re-starting from a clean tree with the writer's work as a patch"
+      }
     },
     {
       "id": "P218.3",
       "title": "The task reviewer judges intent against the title and description even when red-first is proved, and a med+ finding sends the task back before close",
-      "status": "pending",
+      "status": "in_progress",
       "description": "reviewer_due no longer lets a proved red-first waive the per-task reviewer under review.perTask phase: red-first proves the writer's own reading of the task, not the task. signals keeps its current behaviour and is documented as the cheaper choice. Fix the review-key test that pins phase as never due. claim_section prints the title above the description under ## Task. The intent question in the agent brief, CLAUSE_QUOTING_LINES and PER_TASK_QUESTIONS names the title and the description. Update the schema description of review.perTask. The existing send-back (sendback_owed) already returns non-low findings and a diverging intent before close; this task makes it reachable for proved tasks.\nAcceptance:\n1. Under phase, reviewer_due is True for an executor whose red-first is proved.\n2. The task brief shows the task's title under ## Task.\n3. A proved task under phase whose reviewer files a med finding reaches the send-back dispatch, and no close or commit happens before the writer's next round.\n4. Under signals, a proved quiet task is still not reviewed.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -1185,14 +1188,14 @@
       "risk": "high",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-17T23:38:22Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -1226,7 +1229,18 @@
           "reads": "plugins/audit/agents/audit-reviewer.md",
           "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/agents/audit-reviewer.md - quotes its text beside its path: '\"redFirst\": \"proved|not-proved|could-not-prove|not-attemp...'"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-17T23:38:22Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-17T23:38:22Z",
+        "dirtyPaths": 2,
+        "record": "05908023aeaad23f527e3cda862bfd26"
+      }
     },
     {
       "id": "P218.4",
@@ -2067,7 +2081,19 @@
         "P218.1": "2026-12-17T07:43:55Z.0faa3d",
         "P218.9-jf5": "2026-12-17T09:09:57Z.d6ee34"
       }
-    }
+    },
+    "wave": {
+      "id": "P218-w1",
+      "base": "a08afb363a51686b75ecf88e6d5a31d98e580f63",
+      "tasks": [
+        "P218.3",
+        "P218.11-jf5"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
+    },
+    "waves": 1
   },
   "ci": {
     "runId": "50003394831",
