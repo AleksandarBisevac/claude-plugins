@@ -157,6 +157,10 @@
           "reader": "PLUGIN-BUILD-GUIDE.md",
           "reads": "plugins/audit/scripts/governance/_tree_stamp.py",
           "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/_tree_stamp.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-17T03:00:54Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-17T03:00:41Z over scope eac472b6a28a"
         }
       ],
       "timing": {
@@ -432,7 +436,7 @@
     {
       "id": "P217.6",
       "title": "A reader a task owes counts as answered however it was declared",
-      "status": "pending",
+      "status": "in_progress",
       "description": "In real use readers had to be added in two rounds across every task of a phase. The refusal already names the closed set. The cause is that only a `scope --files +reader` value is recorded as an answer. A reader declared by restating the list, or already present at `add --files`, is stored as an edit, and an edit has readers of its own, which become the next refusal. Make the answer spelling-independent: plain scope and add record the same reader notes as `+` for every new entry in the task's owed set, through one shared helper.\nAcceptance:\n1. A plain restated reader then starts.\n2. An add-time reader counts as an answer.\n3. An undeclared reader is still refused, and the plan is byte-identical afterwards.\n4. Answering the phase refusal's remedies once is enough for a chain three deep.\n5. A running or terminal task's widening is still recorded as none.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/manifest/audit-task.py",
@@ -463,14 +467,14 @@
       "risk": "med",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-17T03:00:59Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -480,7 +484,18 @@
           "reads": "plugins/audit/scripts/manifest/audit-task.py",
           "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/manifest/audit-task.py - a section headed by its path"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-17T03:00:59Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-17T03:00:59Z",
+        "dirtyPaths": 2,
+        "record": "95ad98a90e24c58eb2d609c7439948ef"
+      }
     },
     {
       "id": "P217.7",
@@ -562,7 +577,8 @@
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
       "held": [
-        "P217.1"
+        "P217.1",
+        "P217.2"
       ],
       "records": [
         "docs/audit/audit-plan.json",
