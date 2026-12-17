@@ -4800,7 +4800,13 @@ same on both sides. A newer unnamed row is never passed over for an older named 
 still decides. `drive-phase.py` names only runs it started — read off its own subprocess's output,
 or for a background run off the `--receipt` file that run writes (`launched_name()`) — kept as a
 `measured` start mark, and at sign-off as the held green's `named` list (`held_names()`); a
-start's first gate run names nothing and measures. `--full` and `--base-of` runs do not repeat
+start's first gate run names nothing and measures. The sign-off's `named` list is kept **across
+heads** for the phase it was measured for: a commit that changes only plan state moves HEAD and
+leaves the measured tree as it was, so the inline run and the background launch
+(`launch_phase_gate()`) both pass the list as `--reuse-only` and the runner decides by content
+identity — a changed byte, gate or meta measures, as does a dirty tree, a muted or timed-out row,
+an unnamed run or a digest that differs. Only the reuse with no runner call, `held_gate_binds()`,
+stays bound to the exact head. `--full` and `--base-of` runs do not repeat
 through this path at all.
 
 **The plan-movement row is the second of C4's two events.** `task.testEvidence` /

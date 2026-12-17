@@ -20273,9 +20273,11 @@ def _signoff_unit_cases(check):
 
 def _held_names_units(check):
     """(hn) Sign-off's phase mark: a held green whose binding no longer holds
-    hands the runs it named at this tip to the gate run after it (`named`),
-    and one held at another tip hands none - a run there measured another
-    tree. The green that run prints is kept with the names it recorded. A
+    hands the runs it named for its phase to the gate run after it (`named`)
+    AT ANY HEAD - a commit that changed only plan state moves HEAD over the
+    same tree, and the runner decides a repeat by content identity. A held
+    green of another phase, or one carrying no phase, hands none. The green
+    that run prints is kept with the names it recorded and its phase. A
     driver of its own, since the units before it stub `green_phase_gate`."""
     M, why = _unit_driver("drive_phase_held_names")
     if M is None:
@@ -20288,28 +20290,150 @@ def _held_names_units(check):
         "signoff_held", "held_gate_binds", "drop_held_gate",
         "chosen_phase_gate", "hold_signoff"))
     try:
-        for tip, want in (("h1", [pair]), ("h0", [])):
+        # hn1-h0 is the plan-only commit: held at h1, signed off at h0. With
+        # `held_names` forced to [] it is red; the other-phase and no-phase
+        # rows are the second direction, red if the phase check is dropped.
+        for tip, phase_of, want in (("h1", "P1", [pair]), ("h0", "P1", [pair]),
+                                    ("h0", "P9", []), ("h0", None, [])):
             seen, held = [], []
-            M.signoff_held = lambda ctx, _t=tip: {M.GATE_HELD: {
-                "head": "h1", "runId": "r", "banners": [],
-                M.HELD_NAMES: [pair]}}
+            M.signoff_held = lambda ctx, _p=phase_of: {M.GATE_HELD: dict(
+                {"head": "h1", "runId": "r", "banners": [],
+                 M.HELD_NAMES: [pair, 7]},
+                **({M.HELD_PHASE: _p} if _p else {}))}
             M.held_gate_binds = lambda *a: False
             M.drop_held_gate = lambda ctx: None
             M.chosen_phase_gate = lambda ctx, phase, head, named=(): (
                 seen.append(list(named)) or (None, (0, printed, "")))
             M.hold_signoff = lambda ctx, what, **f: held.append(f)
             M.green_phase_gate({"did": []}, {"id": "P1"}, tip)
-            kept = (held[-1].get(M.GATE_HELD) or {}).get(M.HELD_NAMES) \
-                if held else None
-            check("hn1-%s the gate after a held green at tip h1 is handed %r "
-                  "and the new green keeps what it recorded beside it: %r"
-                  % (tip, want, (seen, kept)),
+            got = held[-1].get(M.GATE_HELD) or {} if held else {}
+            kept = got.get(M.HELD_NAMES)
+            check("hn1-%s-%s the gate after a green held for %s at tip h1 is "
+                  "handed %r and the new green keeps what it recorded beside "
+                  "it, under its phase: %r" % (tip, phase_of, phase_of, want,
+                                               (seen, kept)),
                   seen == [want] and kept is not None
+                  and got.get(M.HELD_PHASE) == "P1"
                   and "2026-01-02T00:00:00Z.bbbbbb:sha256-%s" % ("1" * 32,)
                   in kept and (pair in kept) == bool(want))
     finally:
         for k, v in saved.items():
             setattr(M, k, v)
+    _held_names_paths(check, M, pair)
+    _held_names_runner(check, M, pair)
+
+
+def _held_names_paths(check, M, pair):
+    """(hp) Both launch paths carry the phase mark as `--reuse-only`, once per
+    name: the inline run (`run_phase_gate`) and the background launch
+    (`launch_phase_gate`), whose stored argv a relaunch reuses. A repeat the
+    runner made is named on the did-line. The head-exact fast path stays
+    head-exact: `held_gate_binds` over a green held at another head is False
+    without reading the plan - remove its head check and hp4 goes red."""
+    other = "2026-01-03T00:00:00Z.cccccc:sha256-" + "2" * 32
+    names = [pair, other]
+    keys = ("read_launch", "spend_launch", "phase_setup_stop",
+            "derive_phase_gate", "load_phase", "runnable_entries",
+            "gate_in_background", "run_verb", "write_launch", "gate_said",
+            "launch_token", "with_launch", "receipt_path", "signoff_held",
+            "held_gate_binds", "drop_held_gate", "hold_signoff")
+    saved = dict((k, getattr(M, k)) for k in keys)
+    ctx = {"manifest": "plan.json", "project": ".", "did": []}
+    try:
+        verbs, launched = [], []
+        M.read_launch = lambda ctx: None
+        M.spend_launch = lambda ctx: None
+        M.phase_setup_stop = lambda ctx: None
+        M.derive_phase_gate = lambda ctx, phase: None
+        M.load_phase = lambda ctx: ({}, {"id": "P1"})
+        M.runnable_entries = lambda manifest, entries: entries
+        M.run_verb = lambda ctx, verb, args: (
+            verbs.append(list(args)) or (0, "", ""))
+        M.write_launch = lambda ctx, task, row: launched.append(row)
+        M.gate_said = lambda *a, **k: "launched"
+        M.launch_token = lambda: "tok"
+        M.with_launch = lambda argv, token, path: list(argv)
+        M.receipt_path = lambda ctx, token: "receipt"
+        for background in (False, True):
+            del verbs[:], launched[:]
+            M.gate_in_background = lambda ctx, entries, _b=background: (
+                (_b, "slow") if _b else (False, None))
+            M.chosen_phase_gate(ctx, {"id": "P1"}, "h2", named=names)
+            argv = (launched[-1]["argv"] if background and launched
+                    else (verbs[-1] if verbs else []))
+            counts = [sum(1 for i in range(len(argv) - 1)
+                          if argv[i] == "--reuse-only" and argv[i + 1] == n)
+                      for n in names]
+            check("hp%d the %s gate run carries --reuse-only once for each "
+                  "held name: %r" % (2 if background else 1,
+                                     "background" if background else "inline",
+                                     counts),
+                  counts == [1, 1] and argv.count("--reuse-only") == 2)
+        # The did-line names the run a green repeated.
+        M.signoff_held = lambda ctx: {M.GATE_HELD: {
+            "head": "h1", "runId": "r", M.HELD_PHASE: "P1",
+            M.HELD_NAMES: [pair]}}
+        M.held_gate_binds = lambda *a: False
+        M.drop_held_gate = lambda ctx: None
+        M.hold_signoff = lambda ctx, what, **f: None
+        M.gate_in_background = lambda ctx, entries: (False, None)
+        M.run_verb = lambda ctx, verb, args: (0, (
+            "GATE GREEN: verdict reused from run "
+            "2026-01-01T00:00:00Z.aaaaaa; no check ran here.\n"), "")
+        ctx["did"] = []
+        M.green_phase_gate(ctx, {"id": "P1"}, "h2")
+        check("hp3 a green the runner repeated names the run it reused: %r"
+              % (ctx["did"],),
+              ctx["did"] == ["phase gate green (repeated "
+                             "2026-01-01T00:00:00Z.aaaaaa)"])
+    finally:
+        for k, v in saved.items():
+            setattr(M, k, v)
+    try:
+        bound = M.held_gate_binds({"project": ".", "manifest": os.devnull},
+                                  {"id": "P1"}, {"head": "h1", "runId": "r"},
+                                  "h2")
+    except Exception as exc:  # the plan was read: the head check is gone
+        bound = "read the plan: %r" % (exc,)
+    check("hp4 a green held at another head (a changed byte moved it) is not "
+          "reused by the fast path, and the plan is not read: %r" % (bound,),
+          bound is False)
+
+
+def _held_names_runner(check, M, pair):
+    """(hq) The runner's half of the decision, asked through its own
+    `_evidence_io`: the held run is repeated only when the content identity
+    (`reuseKey` - tree digest, gate, scope, meta; a dirty tree measures its
+    own bytes) is the one asked for, it is named, its digest matches, and it
+    is no muted or timed-out verdict. The fixture values make each arm
+    disagree with the repeat case, so each row is red if its guard is lost."""
+    E = M._evio
+    run_id, digest = pair.rsplit(":", 1)
+    row = {"runId": run_id, "ts": "2026-01-01T00:00:00Z", "phaseId": "P1",
+           "scope": "phase", "status": "passed", E.REUSE_KEY: "K",
+           E.RECORD_DIGEST_KEY: digest}
+    named = E.parse_reuse_only([pair])[0]
+
+    def decide(rows, key, names):
+        found = E.reuse_candidate(rows, "phase", {"phaseId": "P1"}, key,
+                                  ("passed",))
+        return E.reuse_refusal(found, names)
+
+    cases = (
+        ("same tree, new SHA", [row], "K", named, None),
+        ("one changed byte, a retargeted gate, a changed meta or a dirty "
+         "tree (another key)", [row], "K2", named, "none"),
+        ("a run the drive did not record", [row], "K", {}, "unnamed"),
+        ("a digest that does not match the record", [row], "K",
+         {run_id: "sha256-" + "f" * 32}, "digest"),
+        ("a muted held run", [dict(row, muted=[{"bug": "B"}])], "K", named,
+         "none"),
+        ("a timed-out held run", [dict(row, status="timed_out")], "K", named,
+         "none"))
+    for i, (what, rows, key, names, want) in enumerate(cases, 1):
+        got = decide(rows, key, names)
+        check("hq%d %s -> %s: %r" % (i, what, want or "repeated", got),
+              got == want)
 
 
 def _gate_went_red_unread_units(check, M):

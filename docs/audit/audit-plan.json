@@ -18539,6 +18539,21 @@
     "tests/test_build_shop.py": [
       "P219.7",
       "P219.8"
+    ],
+    "changelog.d/P217.3.added.md": [
+      "P217.3"
+    ],
+    "changelog.d/P217.4.changed.md": [
+      "P217.4"
+    ],
+    "changelog.d/P217.5.documentation.md": [
+      "P217.5"
+    ],
+    "changelog.d/P217.7.added.md": [
+      "P217.7"
+    ],
+    "changelog.d/P217.1.fixed.md": [
+      "P217.1"
     ]
   },
   "bugs": [

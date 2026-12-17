@@ -20034,14 +20034,17 @@ def phase_gate(ctx, phase, verbose=False, also=()):
 
 
 def launch_phase_gate(ctx, phase, head, argv=None, why=None,
-                      cancelled=0, replaced=0):
+                      cancelled=0, replaced=0, named=()):
     """Mark the launch of the phase's gate at `head` - the moment, the command
     and the launch token it carries (`LAUNCH_FLAG`) - and print its dispatch.
     `cancelled` and `replaced` are `launch_gate`'s: the cancelled and the
-    replaced runs in a row carried."""
+    replaced runs in a row carried. `named` is the sign-off's phase mark
+    (`held_names`), carried as `--reuse-only` exactly as the inline run carries
+    it; a relaunch reuses the stored `argv`, names and all."""
     if argv is None:
         argv = ["python3", _loader.script_path("run-test-gate.py")] + \
-            phase_gate_args(ctx, phase, absolute=True)
+            phase_gate_args(ctx, phase, absolute=True) + \
+            [arg for name in named for arg in ("--reuse-only", name)]
     token = launch_token()
     argv = with_launch(argv, token, receipt_path(ctx, token))
     write_launch(ctx, None, {"head": head, "at": _utc_stamp(),
@@ -20060,7 +20063,8 @@ def chosen_phase_gate(ctx, phase, head, named=()):
     forgotten: its run measured a tree the phase no longer is - and so is a
     launch marked with no launch token, whose run cannot be named. `named` is
     the sign-off's phase mark (`held_names`): the runs this drive saw the
-    phase gate record at `head`, the only ones a run here may repeat, beside
+    phase gate record, at any head, the only ones a run here - inline or
+    launched - may repeat, the runner deciding by content identity, beside
     a background run's own receipt. The phase checkout's setup is made before
     a gate is run or launched there (`phase_setup_stop`)."""
     launched = read_launch(ctx)
@@ -20078,7 +20082,8 @@ def chosen_phase_gate(ctx, phase, head, named=()):
             manifest, _mio.gate_entries(current)[0]))
         if not due:
             return None, run_phase_gate(ctx, phase, also=named)
-        return launch_phase_gate(ctx, phase, head, why=why), None
+        return launch_phase_gate(ctx, phase, head, why=why,
+                                 named=named), None
     found, why = new_gate_row(ctx, launched, ("phase", phase["id"]))
     if found is not None and found[1] == UNREAD:
         return unread_launch(ctx, phase, None, launched, why), None
@@ -20468,18 +20473,31 @@ def held_gate_binds(ctx, phase, held, head):
 
 
 # THE SIGN-OFF'S PHASE MARK: the `RUNID:DIGEST` of each phase gate run this
-# drive saw recorded at the held head, kept on the held green so a later pass
-# over an unchanged phase tip names them (`--reuse-only`) instead of measuring.
+# drive saw recorded for the phase, kept on the held green so a later pass names
+# them (`--reuse-only`) instead of measuring. They are kept ACROSS HEADS: a
+# commit that changed only plan state moves HEAD and leaves the measured tree
+# as it was, and whether a run may be repeated is the runner's question, asked
+# by content (tree digest, gate, scope, meta) - a changed byte, gate or meta is
+# measured there. Naming is not reuse; the head-exact fast path is
+# `held_gate_binds`.
 HELD_NAMES = "named"
+# The phase a held green was measured for, so its names are handed to that
+# phase's gate run and to no other.
+HELD_PHASE = "phase"
+# The run a green verdict repeated, as the runner's banner names it, so the
+# sign-off says which run it reused rather than that it measured.
+_REPEATED_RUN = re.compile(r"verdict reused from run ([^\s;]+)")
 
 
-def held_names(held, head):
-    """The `HELD_NAMES` of the held green `held` when it was held at `head`,
-    else `[]` - a run at another tip measured another tree."""
-    if not isinstance(held, dict) or not head or held.get("head") != head:
+def held_names(held, phase_id):
+    """The `HELD_NAMES` of the held green `held` when it was held for the phase
+    `phase_id`, at any head, else `[]`. Only `RUNID:DIGEST` strings are handed
+    on; the runner refuses a name whose digest does not match its row."""
+    if not isinstance(held, dict) or not phase_id \
+            or held.get(HELD_PHASE) != phase_id:
         return []
     return [name for name in held.get(HELD_NAMES) or []
-            if isinstance(name, str)]
+            if isinstance(name, str) and ":" in name]
 
 
 def drop_held_gate(ctx):
@@ -20499,7 +20517,7 @@ def green_phase_gate(ctx, phase, head):
     if held_gate_binds(ctx, phase, held, head):
         ctx["did"].append("phase gate green (reused %s)" % (held["runId"],))
         return list(held.get("banners") or []), None
-    named = held_names(held, head)
+    named = held_names(held, phase["id"])
     drop_held_gate(ctx)
     said, measured = chosen_phase_gate(ctx, phase, head, named=named)
     if said is not None:
@@ -20514,8 +20532,11 @@ def green_phase_gate(ctx, phase, head):
     if run_id and head:
         hold_signoff(ctx, "the green phase gate", **{GATE_HELD: {
             "head": head, "runId": run_id.group(1), "banners": banners,
+            HELD_PHASE: phase["id"],
             HELD_NAMES: sorted(set(named) | set(recorded_pairs(out + err)))}})
-    ctx["did"].append("phase gate green")
+    repeated = _REPEATED_RUN.search(out + err)
+    ctx["did"].append("phase gate green (repeated %s)" % (repeated.group(1),)
+                      if repeated else "phase gate green")
     return banners, None
 
 
