@@ -6967,7 +6967,8 @@ def _reconciled(body, scope, ids, sharded, target, record):
 # names the commit the parent's first-parent chain brought the phase in with, or,
 # with `phase.mergedHeadAt` set, the parent's head recorded after the fact. A
 # WHOLE answer needs a green, measured, clean, verbatim full run whose recorded
-# head CONTAINS that commit, and that
+# head CONTAINS that commit - or, failing that, one whose recorded content
+# identity holds at that commit (`_same_content_basis`) - and that
 # containment is asked of git through `_worktrees.merged_into` -- never a string
 # comparison, because a head that merely EQUALS `mergedHead` is a special case of
 # containment and a head that is further ahead of it is the ordinary one.
@@ -7306,7 +7307,15 @@ def full_status(rows, phase, git_root, full_commands, run=None):
     the question -- git could not say about one run is not the same as git
     saying no about all of them.
 
-    If nothing was CONTAINED: any remembered UNKNOWN wins, because a could-not-
+    If nothing was CONTAINED, THE NEWEST WHOLE-BEARING RUN WHOSE RECORDED
+    IDENTITY HOLDS AT `mergedHead` (`_same_content_basis`) answers WHOLE: a
+    `--no-ff` merge made after a green full run carries that run's tree under a
+    commit its head is not an ancestor of. Its basis names the run, the identity
+    match and the reuse limit (`FULL_IDENTITY_REUSE_LIMIT`). A row recorded
+    before identities existed carries none and is judged by ancestry alone, and
+    ancestry wins wherever both hold, since it is asked first of every run.
+
+    If nothing settled: any remembered UNKNOWN wins, because a could-not-
     ask is never folded into a definite answer. Otherwise PROVISIONAL, whose
     basis names the newest whole-bearing run and that its head does not
     contain `mergedHead` -- or, when the only whole-bearing runs carry no
@@ -7360,7 +7369,7 @@ def _full_answer(full_rows, phase, git_root, declared, run):
                          "be asked at all" % (phase.get("id"),),
                 "runId": None}
     newest_whole_bearing, nearest_disqualified, newest_unknown = None, None, None
-    undated_whole_bearing = None
+    undated_whole_bearing, same_content = None, None
     for row in full_rows:
         reason = _full_disqualification(row, declared)
         if reason is not None:
@@ -7380,11 +7389,29 @@ def _full_answer(full_rows, phase, git_root, declared, run):
                              % (merged_head, row.get("runId"), head,
                                 answer["basis"]),
                     "runId": row.get("runId")}
+        # NOT CONTAINED, OR NOT ASKABLE: the run may still have measured the
+        # very tree `mergedHead` holds. Asked only while nothing has matched, and
+        # answered only after the walk, so a run whose head CONTAINS the merge
+        # settles first wherever it sits - ancestry needs no reuse limit.
+        if same_content is None:
+            match = _same_content_basis(row, merged_head, git_root, declared,
+                                        run)
+            if match is not None:
+                same_content = (row, match)
         if answer["answer"] == _worktrees.UNKNOWN:
             if newest_unknown is None:
                 newest_unknown = (row, answer)
             continue
         # NOT_CONTAINED - an older whole-bearing run may still contain it.
+    # A definite content match outranks a could-not-ask about ancestry: the
+    # identity was read off git for this run, so nothing about it is unknown.
+    if same_content is not None:
+        row, match = same_content
+        return {"answer": _manifest_vocab.FULL_STATUS_WHOLE,
+                "basis": "run %s measured the tree %s holds: %s. %s"
+                         % (row.get("runId"), merged_head, match,
+                            FULL_IDENTITY_REUSE_LIMIT),
+                "runId": row.get("runId")}
     if newest_unknown is not None:
         row, answer = newest_unknown
         return {"answer": _manifest_vocab.FULL_STATUS_UNKNOWN,
@@ -7422,6 +7449,92 @@ def _full_answer(full_rows, phase, git_root, declared, run):
                       "can be asked whether it contains %s"
                       % (phase.get("id"), merged_head)),
             "runId": None}
+
+
+# WHAT A CONTENT MATCH DOES NOT CARRY OVER. Equal content means the same files
+# went in; the checks' answer also depends on things no tree holds, so a basis
+# that settles by content says which, every time it settles.
+FULL_IDENTITY_REUSE_LIMIT = (
+    "Reuse limit: the match covers the tracked content outside the recorded "
+    "paths and the declared full gate; the environment, the clock, the network "
+    "and any flaky check are outside it and were not measured again")
+
+
+def _excused_or_cut_short(row):
+    """Does `row` carry a mute, or a step that timed out, was killed or exited
+    non-zero? Such a run passed with a failure excused or a check cut short, so
+    its tree carries nothing to a commit it was never run on - even where the
+    whole-bearing rules, which count failures `_step_failed`'s way, let it by."""
+    steps = row.get("steps") if isinstance(row.get("steps"), list) else []
+    if row.get("muted"):
+        return True
+    for step in steps:
+        if not isinstance(step, dict):
+            return True
+        if step.get("muted") or step.get("outcome"):
+            return True
+        if step.get("exit") is not None and step.get("exit") != 0:
+            return True
+    return False
+
+
+def _same_content_basis(row, merged_head, git_root, declared, run=None):
+    """The sentence saying `row` measured the tree `merged_head` holds, or None.
+
+    THE THIRD SETTLING ROUTE, for a merge commit the run's head is not an
+    ancestor of - a `--no-ff` merge made after the run, whose tree is the one
+    the run measured. `row` is already whole-bearing (`_full_disqualification`:
+    green, measured, clean, verbatim, a head named); this asks only whether its
+    recorded identity holds at `merged_head`:
+
+    - the row carries an identity at all (`REUSE_KEY` and the `parts` beside
+      it, written only for a clean start - `full_run_identity`). A row with
+      none, which every run recorded before the identity existed is, gets None
+      here and is judged by ancestry alone;
+    - the gate the identity was taken over is `declared`, command for command;
+    - git names no path differing between the row's head and `merged_head`
+      outside the row's own recorded excluded paths. That is
+      `_tree_stamp.commit_digest`'s equality asked of git directly: the digest
+      hashes the tracked entries (mode, object, path) left after those paths,
+      and `git diff --name-only` lists exactly the paths whose mode, object or
+      presence differ - so an empty list outside the paths is equal digests.
+      `_tree_stamp` is this module's layer-mate and may not be imported.
+
+    The plan's meta is not compared: it lives under the recorded paths the
+    identity leaves out, and the part of it a full run depends on - the gate's
+    commands - is compared above. Any git answer but a clean listing is None,
+    so a could-not-ask never reads as a match.
+    """
+    if _excused_or_cut_short(row):
+        return None
+    parts = row.get(REUSE_PARTS_KEY)
+    if not row.get(REUSE_KEY) or not isinstance(parts, dict) \
+            or parts.get("label") != FULL_SCOPE:
+        return None
+    gate = parts.get("gate")
+    if not isinstance(gate, list) or [g.get("command") if isinstance(g, dict)
+                                      else None for g in gate] != list(declared):
+        return None
+    excluded = parts.get("excluded")
+    if not isinstance(excluded, list):
+        return None
+    head = (row.get("testedState") or {}).get("head")
+    if not head or str(head).startswith("-") or str(merged_head).startswith("-"):
+        return None
+    code, out, _err = _worktrees._runner(run)(
+        git_root, ["diff", "--name-only", "-z", "--no-renames", "--no-ext-diff",
+                   str(head), str(merged_head), "--"])
+    if code != 0:
+        return None
+    prefixes = [str(p).strip("/") for p in excluded if str(p).strip("/")]
+    differing = [p for p in (out or "").split("\0") if p and not any(
+        p == pre or p.startswith(pre + "/") for pre in prefixes)]
+    if differing:
+        return None
+    return ("its recorded identity (%s) holds at %s - git names no path "
+            "differing from the run's head %s outside the %d recorded path(s) "
+            "the identity leaves out, and the run's gate is the declared full "
+            "gate" % (row.get(REUSE_KEY), merged_head, head, len(prefixes)))
 
 
 # --- the full runs a phase holds: the third place's answer, in the plan --------

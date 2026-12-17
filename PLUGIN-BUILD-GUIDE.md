@@ -4861,8 +4861,16 @@ unsupported.
 **`full_status()` answers the third place's own question from recorded full runs alone**, never
 from a cached verdict: WHOLE only when a scope-`full` row that is green, measured, clean and running
 the runnable `meta.fullGate` verbatim has a head `_worktrees.merged_into` (git ancestry, never
-string equality) finds containing the phase's `mergedHead`, PROVISIONAL when every such row falls
-short of that, UNKNOWN when the phase carries no `mergedHead` or git itself could not say, and
+string equality) finds containing the phase's `mergedHead` - or, when none does, one whose recorded
+identity (`reuseKey` and `reuseParts`) holds at `mergedHead`: `_same_content_basis()` asks git for
+the paths differing between the run's head and that commit and finds none outside the identity's
+recorded excluded paths, with the identity's gate equal to the declared one. That is the route a
+`--no-ff` merge made after a green full run settles by; its basis names the run, the match and
+`FULL_IDENTITY_REUSE_LIMIT` (environment, clock, network and flaky checks are outside it), a row
+with no identity is judged by ancestry alone, ancestry wins wherever both hold, and a run carrying
+a mute or a step that timed out or exited non-zero never settles this way. Only a row carrying the
+identity can take the route, and a held run (`held_run_record()`) keeps none. PROVISIONAL when
+every such row falls short of that, UNKNOWN when the phase carries no `mergedHead` or git itself could not say, and
 NOT_DECLARED when the plan names no runnable third place at all.
 
 **The plan holds the full runs each phase's answer is read from** (`phase.fullGateRuns`), so the

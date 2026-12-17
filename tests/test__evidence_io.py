@@ -3578,6 +3578,7 @@ def _merge_ledger_cases(check):
         _harness.remove_tree(tmp)
 
     _full_status_cases(check)
+    _full_identity_route_cases(check)
 
 
 # --- full_status: whole, provisional, unknown, or not declared -----------------
@@ -3623,6 +3624,142 @@ def _real_two_commits(root):
     sh("commit", "-qm", "two")
     second = rev()
     return {"root": root, "first": first, "second": second}
+
+
+def _no_ff_repo(root):
+    """A REAL repository holding a `--no-ff` merge whose tree the run measured.
+
+    `base` on `main`; `phase` branches off it with one source change; `run` is
+    a commit on top of `phase` touching only `docs/audit/` (the recorded path
+    an identity leaves out), standing for the head a full run was taken on.
+    `same` is `main` merged `--no-ff` with `phase`: its tree equals `run`'s
+    outside `docs/audit/`, and `run` is NOT its ancestor. `other` is the same
+    merge over a `main` that gained a source file first, so its tree differs.
+    """
+    os.makedirs(root, exist_ok=True)
+    git = ["git", "-c", "user.email=t@t.t", "-c", "user.name=t",
+           "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"]
+
+    def sh(*args):
+        return _harness.git(root, *args, prefix=git, timeout=30).strip()
+
+    def put(rel, text):
+        path = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(path) or root, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+    sh("init", "-q")
+    put("a.txt", "1\n")
+    put("docs/audit/plan.json", "{}\n")
+    sh("add", "-A")
+    sh("commit", "-qm", "base")
+    sh("checkout", "-qb", "phase")
+    put("a.txt", "2\n")
+    sh("commit", "-qam", "phase work")
+    sh("checkout", "-qb", "ran")
+    put("docs/audit/plan.json", "{\"ran\": 1}\n")
+    sh("commit", "-qam", "record the run")
+    run = sh("rev-parse", "HEAD")
+    sh("checkout", "-q", "main")
+    sh("merge", "-q", "--no-ff", "-m", "merge phase", "phase")
+    same = sh("rev-parse", "HEAD")
+    sh("checkout", "-qb", "main2", same + "~1")
+    put("b.txt", "new\n")
+    sh("add", "-A")
+    sh("commit", "-qm", "main moved")
+    sh("merge", "-q", "--no-ff", "-m", "merge phase", "phase")
+    other = sh("rev-parse", "HEAD")
+    return {"root": root, "run": run, "same": same, "other": other}
+
+
+def _identity_extra(commands, excluded=("docs/audit",)):
+    """The identity a clean full run's row carries (`full_run_identity`)."""
+    return {M.REUSE_KEY: "1:sha256:" + "ab" * 32,
+            M.REUSE_PARTS_KEY: {
+                "basis": "fixture", "label": M.FULL_SCOPE, "content": "c",
+                "excluded": list(excluded),
+                "gate": [{"name": "gate", "command": c} for c in commands]}}
+
+
+def _full_identity_route_cases(check):
+    tmp = _harness.fixture_root("audit-evidence-fullid-")
+    try:
+        repo = _no_ff_repo(os.path.join(tmp, "repo"))
+        cmds = ["echo x"]
+        ts = "2026-01-02T00:00:00Z"
+        same_phase = {"id": "P1", "mergedHead": repo["same"]}
+        other_phase = {"id": "P1", "mergedHead": repo["other"]}
+        row = _fs_row("run-id", ts, repo["run"], cmds,
+                      extra=_identity_extra(cmds))
+        res = M.full_status([row], same_phase, repo["root"], cmds)
+        check("fi1 RED-FIRST: a --no-ff merge whose tree the run measured, "
+              "with the run's head NOT its ancestor, reads WHOLE naming the "
+              "run, the identity match and the reuse limit: %r" % (res,),
+              res["answer"] == _manifest_vocab.FULL_STATUS_WHOLE
+              and res["runId"] == "run-id"
+              and "recorded identity" in res["basis"]
+              and res["basis"].count(M.FULL_IDENTITY_REUSE_LIMIT) == 1
+              and "flaky" in res["basis"])
+
+        res_other = M.full_status([row], other_phase, repo["root"], cmds)
+        check("fi2 the same run against a merge whose tree differs outside "
+              "the recorded paths stays PROVISIONAL: %r" % (res_other,),
+              res_other["answer"] == _manifest_vocab.FULL_STATUS_PROVISIONAL
+              and "recorded identity" not in res_other["basis"])
+
+        narrow = _fs_row("run-narrow", ts, repo["run"], cmds,
+                         extra=_identity_extra(cmds, excluded=()))
+        res_narrow = M.full_status([narrow], same_phase, repo["root"], cmds)
+        check("fi2b an identity that left nothing out counts the plan's own "
+              "difference, so the same merge is PROVISIONAL for it: %r"
+              % (res_narrow,),
+              res_narrow["answer"] == _manifest_vocab.FULL_STATUS_PROVISIONAL)
+
+        bare = _fs_row("run-bare", ts, repo["run"], cmds)
+        res_bare = M.full_status([bare], same_phase, repo["root"], cmds)
+        check("fi3 a row recorded before identities existed is judged by "
+              "ancestry alone: PROVISIONAL here: %r" % (res_bare,),
+              res_bare["answer"] == _manifest_vocab.FULL_STATUS_PROVISIONAL
+              and res_bare["basis"].startswith(
+                  "the newest whole-bearing full run (run-bare, "))
+
+        other_gate = _fs_row("run-gate", ts, repo["run"], cmds,
+                             extra=_identity_extra(["echo y"]))
+        check("fi3b an identity taken over another gate settles nothing",
+              M.full_status([other_gate], same_phase, repo["root"], cmds)
+              ["answer"] == _manifest_vocab.FULL_STATUS_PROVISIONAL)
+
+        unsettling = {
+            "red": _fs_row("run-red", ts, repo["run"], cmds, status="failed",
+                           extra=_identity_extra(cmds)),
+            "dirty": _fs_row("run-dirty", ts, repo["run"], cmds,
+                             dirty_outside=["src/x.py"],
+                             extra=_identity_extra(cmds)),
+            "muted": _fs_row("run-muted", ts, repo["run"], cmds,
+                             extra=dict(_identity_extra(cmds), muted=[
+                                 {"suite": "tests/x.py", "bug": "B"}])),
+            "timed-out": _fs_row("run-timeout", ts, repo["run"], cmds,
+                                 extra=_identity_extra(cmds)),
+        }
+        unsettling["timed-out"]["steps"][0].update(exit=124, outcome="timeout")
+        for label, bad in sorted(unsettling.items()):
+            got = M.full_status([bad], same_phase, repo["root"], cmds)
+            check("fi4 a %s run with a matching identity never settles: %r"
+                  % (label, got),
+                  got["answer"] != _manifest_vocab.FULL_STATUS_WHOLE)
+
+        contained = _fs_row("run-anc", "2026-01-01T00:00:00Z", repo["same"],
+                            cmds)
+        res_both = M.full_status([row, contained], same_phase, repo["root"],
+                                 cmds)
+        check("fi5 ancestry wins where both hold, even over a newer identity "
+              "match: %r" % (res_both,),
+              res_both["answer"] == _manifest_vocab.FULL_STATUS_WHOLE
+              and res_both["runId"] == "run-anc"
+              and "is contained in" in res_both["basis"])
+    finally:
+        _harness.remove_tree(tmp)
 
 
 def _fs_row(run_id, ts, head, commands, ran_total=3, dirty_outside=(),
