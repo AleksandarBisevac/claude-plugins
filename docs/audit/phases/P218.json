@@ -760,7 +760,7 @@
     {
       "id": "P218.2",
       "title": "With no Acceptance block, the title and the description's imperative sentences are clauses too",
-      "status": "pending",
+      "status": "blocked",
       "description": "When the description has no Acceptance marker, task_clauses numbers the tests.add entries first, then the title as a clause of kind title, then each imperative sentence of the description as a clause of kind stated. An imperative sentence opens with a verb or a negated verb (Do not / Never), or carries must or must not. Cap the derived clauses with a named constant. A cut says the rest are in the description and never drops them silently. A task with an Acceptance block keeps its block reading unchanged.\nAcceptance:\n1. A title such as 'task start refuses a scope gap before an executor is spent' is a numbered clause.\n2. A description sentence asking for a post-merge message and recovery step is a numbered clause.\n3. A writer answer that leaves a derived clause unanswered is a gap at check, the same as an Acceptance clause.\n4. A task with an Acceptance block gets no title or stated clauses.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "plugins/audit/scripts/governance/_clause_coverage.py",
@@ -795,14 +795,14 @@
       "dependsOn": [
         "P218.1"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-17T22:44:19Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -811,8 +811,336 @@
           "reader": "PLUGIN-BUILD-GUIDE.md",
           "reads": "plugins/audit/scripts/governance/_clause_coverage.py",
           "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/_clause_coverage.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-17T22:44:29Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-17T22:44:19Z over scope 13a4df152eef"
+        },
+        {
+          "at": "2026-12-17T23:12:13Z",
+          "text": "writer session ac9fe388-70ab-4d94-b9be-8b72ec7d6ab6 round 0: total_cost_usd=1.9137984000000003 (from its own result; stream P218.2.writer.20261217T224443Z.35434.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-17T23:35:17Z",
+          "text": "drive mark: measured for the start of 2026-12-17T22:44:19Z: \"2026-12-17T23:14:22Z.fcf46a:sha256-0dd863d57a0826bf92e0e840c2d45f1a\""
+        },
+        {
+          "at": "2026-12-17T23:35:24Z",
+          "text": "drive mark: measured for the start of 2026-12-17T22:44:19Z: \"2026-12-17T23:35:20Z.efa3a4:sha256-28a9e9ba40d5ccdcb9f01530aba2cbff\""
+        },
+        {
+          "at": "2026-12-17T23:36:17Z",
+          "text": "drive mark: confirmed for the start of 2026-12-17T22:44:19Z"
+        },
+        {
+          "at": "2026-12-17T23:36:28Z",
+          "text": "drive mark: commitRefusal for the start of 2026-12-17T22:44:19Z: {\"code\":1,\"digest\":\"d149611567408b7a\",\"run\":\"2026-12-17T23:35:20Z.efa3a4\",\"verdict\":false}"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P218.2.20261217T224419Z.0.jsonl",
+            "kind": "wait",
+            "ms": 13000,
+            "startedAt": "2026-12-17T22:44:30Z"
+          },
+          {
+            "basis": "durationMs in session record P218.2.20261217T224419Z.0.jsonl",
+            "kind": "writer",
+            "ms": 336394,
+            "round": 1,
+            "startedAt": "2026-12-17T22:44:43Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-17T23:12:50Z",
+            "ms": 48018,
+            "basis": "selectionMs in run 2026-12-17T23:14:22Z.fcf46a's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-17T23:14:22Z.fcf46a"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-17T23:13:39Z",
+            "ms": 43318,
+            "basis": "durationMs in run 2026-12-17T23:14:22Z.fcf46a's record (run-test-gate --record)",
+            "runId": "2026-12-17T23:14:22Z.fcf46a"
+          }
+        ],
+        "firstStartedAt": "2026-12-17T22:44:19Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-17T22:44:19Z",
+        "dirtyPaths": 5,
+        "record": "a2ffebace57a80e457651b722615dd33"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261217T224419Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "ac9fe388-70ab-4d94-b9be-8b72ec7d6ab6",
+          "record": ".claude/state/sessions/drive/P218.2.20261217T224419Z.0.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 1.9137984000000003,
+          "stream": ".claude/state/sessions/P218.2.writer.20261217T224443Z.35434.jsonl",
+          "head": "863e8e7e221640d9c67994fcaed2ed748adab072",
+          "startedAt": "2026-12-17T22:44:43Z",
+          "ms": 336394
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-17T23:35:20Z.efa3a4",
+        "status": "passed",
+        "durationMs": 1182,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateSource": "task",
+        "gateDigest": "sha256:b38583722d636fa935bc16b000270baf668dfef30e0fea41b311e425f1cc43c9",
+        "deferredDropped": 157,
+        "reuseKey": "1:sha256:93fb7a276bfc13456140aca8fb4db5f884f5444dc2e4078eb2e32140e8b276d0",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-17T23:14:22Z.fcf46a",
+          "ts": "2026-12-17T23:14:22Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 140,
+        "at": "2026-12-17T23:35:20Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-17T23:14:22Z.fcf46a",
+          "startedAt": "2026-12-17T23:13:39Z",
+          "durationMs": 43318,
+          "selectionMs": 48018,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:93fb7a276bfc13456140aca8fb4db5f884f5444dc2e4078eb2e32140e8b276d0",
+          "gateDigest": "sha256:b38583722d636fa935bc16b000270baf668dfef30e0fea41b311e425f1cc43c9",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            ".claude/hooks/guard-uncommitted.py",
+            ".claude/hooks/require-claim-block.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__commit_trail.py",
+            "tests/test__config.py",
+            "tests/test__config_rules.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__deps.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__doctor_trail.py",
+            "tests/test__evidence_io.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__filed_returns.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py",
+            "tests/test__id_refs.py"
+          ],
+          "deferredDropped": 157,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-17T23:12:43Z-d80a1f8e",
+          "gateReach": {
+            "gaps": [
+              {
+                "path": "PLUGIN-BUILD-GUIDE.md",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__refs.py"
+                ]
+              }
+            ]
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test__clause_coverage.py tests/test_audit_lookup.py), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__clause_coverage.py",
+              "tests/test_audit_lookup.py"
+            ],
+            "coverageBasis": "the runner named 9 path(s); the work under test declares 6 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 5 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, changelog.d/P218.2.added.md, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/status/audit-lookup.py; breadth: the run named 3 suite path(s) and this task declares 6 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "at": "2026-12-17T23:14:22Z",
+          "testedState": {
+            "head": "863e8e7e2",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:f6320b4a90415ed9eda63435481706eb144203cc9a6e138bd8d4cbd8ed02e487",
+            "scopeBasis": "6 declared file(s); 6 read, 0 missing",
+            "scopeListDigest": "sha256:a5f657b827830d9ce8be81e59e74bd7afbe406160a5dae0908718c9d88734e05",
+            "dirtyDigest": "sha256:0dd92ecee27e2d607bcf9f4f22af968ca597042742009b2ae97a26a4276aa803",
+            "dirtyBasis": "git described the tree before the run; 10 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 24616,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test__clause_coverage.py tests/test_audit_lookup.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 18632,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 329,
+                "files": [
+                  {
+                    "path": "tests/test__clause_coverage.py",
+                    "cases": 104,
+                    "seconds": 6.7
+                  },
+                  {
+                    "path": "tests/test_audit_lookup.py",
+                    "cases": 225,
+                    "seconds": 18.2
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (2 timed); tests/test_audit_lookup.py 18.2s; tests/test__clause_coverage.py 6.7s",
+              "command": "python3 tools/sweep-selftests.py tests/test__clause_coverage.py tests/test_audit_lookup.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "gateReach",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-17T23:14:22Z.fcf46a",
+            "launch": "2026-12-17T23:12:43Z-d80a1f8e",
+            "status": "passed",
+            "at": "2026-12-17T23:14:22Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-17T23:35:20Z.efa3a4",
+        "status": "passed",
+        "at": "2026-12-17T23:35:20Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-17T22:44:19Z",
+        "round": 1,
+        "at": "2026-12-17T23:35:47Z",
+        "scopeDigest": "sha256:f6320b4a90415ed9eda63435481706eb144203cc9a6e138bd8d4cbd8ed02e487",
+        "scope": [
+          "plugins/audit/scripts/governance/_clause_coverage.py",
+          "plugins/audit/scripts/status/audit-lookup.py",
+          "tests/test__clause_coverage.py",
+          "tests/test_audit_lookup.py",
+          "PLUGIN-BUILD-GUIDE.md",
+          "changelog.d/P218.2.added.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P218.2.added.md, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/status/audit-lookup.py, tests/test__clause_coverage.py, tests/test_audit_lookup.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P218.2 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test__clause_coverage.py: two real task texts give a title clause and a stated clause; red at main; red under a mutant that skips the title",
+            "tests/test__clause_coverage.py: a description with Acceptance: and imperative prose gives only the block's items; red under a mutant that always derives",
+            "tests/test__clause_coverage.py: check reports an unanswered stated clause as a gap",
+            "tests/test__clause_coverage.py: the writer's closing line numbers the derived clauses"
+          ],
+          "redFirst": {
+            "at": "2026-12-17T23:12:38Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test__clause_coverage.py` in a throwaway tree at HEAD exited 1 with 1 of 100 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - cd1 (house FAIL): SELFTEST FAILED: 98/100 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__clause_coverage.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:43b23deb26b6f9b13bf5d37aea37c3c262cc87294cf99cda7b6aa38b7fd660f1; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-17T23:14:22Z.fcf46a, held for this start as run 2026-12-17T23:35:20Z.efa3a4, which repeated its verdict, ran the proof's command `python3 tools/sweep-selftests.py tests/test__clause_coverage.py tests/test_audit_lookup.py` whole as step `python3 tools/sweep-selftests.py tests/test__clause_coverage.py tests/test_audit_lookup.py`, a gate entry the proof ran cut to the task's own suites, printing tests/test__clause_coverage.py: 104 case(s), tests/test_audit_lookup.py: 225 case(s), exit 0 over 329 check(s) - no fewer than the task leg's 100 collected - and named tests/test__clause_coverage.py, tests/test_audit_lookup.py, its recorded digest of the declared files matching them as filed",
+            "fixLeg": "task-gate",
+            "head": "863e8e7e221640d9c67994fcaed2ed748adab072",
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__clause_coverage.py",
+                  "sha256": "sha256:c0a64f1222817371043527795b89fe0b20909923d950ca0d1c62c2b545b309ed"
+                },
+                {
+                  "path": "tests/test_audit_lookup.py",
+                  "sha256": "sha256:cfa4139f1b92ab0a52dfdd50e17cb3c6b451576ca29c9130c8fb91092dd4490e"
+                }
+              ],
+              "sha256": "sha256:b7a1ae31933408c5fd1ad41a3a82caaaf7980a897c4fca1c46918d1368253162"
+            },
+            "fixLegRunId": "2026-12-17T23:14:22Z.fcf46a"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:dfa1f0a86cf175976477f2cc384b7d75855a82bfc0a613294c45d743b6b70833\",\"dirtyDigest\":\"sha256:f3586ed7dc2f1b53742e20c23640a227b14330b2de1721a9c237c5b4fd5393ec\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"999953af6fa2abe7\",\"changelog.d/P218.2.added.md\":\"d0e5fa3ccf2bca04\",\"plugins/audit/scripts/governance/_clause_coverage.py\":\"d24f98daada5a551\",\"plugins/audit/scripts/status/audit-lookup.py\":\"243feebe14e9780b\",\"tests/test__clause_coverage.py\":\"c0a64f1222817371\",\"tests/test_audit_lookup.py\":\"cfa4139f1b92ab0a\"},\"head\":\"863e8e7e2\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P218.2.added.md\",\"plugins/audit/scripts/governance/_clause_coverage.py\",\"plugins/audit/scripts/status/audit-lookup.py\",\"tests/test__clause_coverage.py\",\"tests/test_audit_lookup.py\"],\"scopeDigest\":\"sha256:f6320b4a90415ed9eda63435481706eb144203cc9a6e138bd8d4cbd8ed02e487\",\"v\":2}",
+          "writerClaim": "When a task's description has no Acceptance marker, `task_clauses` now numbers the title and the description's imperative sentences as clauses after the `tests.add` entries. One problem is outside this task's files: `tests/test_drive_phase.py` will very likely go red, and fixing it needs a scope change.\n\n**That likely red.** Its `_step_task` fixture (line 21591) gives every task a title (`\"task P1.1\"`) and no description. Those tasks now owe a title clause, so canned answers like `_WAN_ANSWER` (`{\"1\": …}`) leave clause 2 as a gap. I worked this out by calling `task_clauses` on that fixture, which now returns a `title` clause as clause 2. I did not get a result from the suite itself: it sat waiting for a free slot on the machine and I stopped it. The smallest fix is one line in `_step_task`, `\"description\": \"Acceptance:\"`. A marker with an empty body counts as a block, so nothing would be derived and every clause list stays as it was. Should `tests/test_drive_phase.py` be added to this task's scope, or handled as its own task?\n\n**What changed**\n- **`_clause_coverage.py`:**\n  - The title becomes a clause of kind `title`.\n  - A sentence becomes a clause of kind `stated` when it opens with a verb, `Do not` or `Never`, or contains `must`. A list mark and a short `Label:` (like `Regression:`) in front are skipped first.\n  - Deciding what counts as a verb needs a word list, `IMPERATIVE_VERBS`, because the standard library has no English parser. A sentence starting with a verb not on that list is missed unless it contains `must`.\n  - At most `MAX_DERIVED_CLAUSES` (8) clauses are derived. When there are more, the last one is a `rest` clause that says how many sentences remain in the description and quotes the first of them.\n  - A description with an Acceptance marker is read exactly as before, even when the block is empty.\n- **`audit-lookup.py`:** the writer's closing line now names the title clause and quotes each derived sentence beside its number, since the writer sees those numbers nowhere else.\n- **Tests:** new cases cd1–cd4 (plus cd1b on what counts as imperative and cd2b on the cap). `wp10` in `test_audit_lookup.py` now uses `Do the thing with no list. Acceptance:`, because its title and its \"Do …\" sentence would otherwise be clauses.\n- **Docs:** `PLUGIN-BUILD-GUIDE.md` tree line and section, and `changelog.d/P218.2.added.md`.\n\n**Checks**\n- The pre-gate (`--register-citations`, `--prose-numbers`), `release.py changelog-check` and ruff all pass.\n- The suite run directly: `ALL PASS: 104/104`.\n- I broke the code on purpose twice, then restored it. Skipping the title turns cd1, cd2b and cd4 red; always deriving turns cd2 red, along with many of the older Acceptance cases.\n- `sweep-selftests.py tests/test__clause_coverage.py` failed with \"wrote outside the fixtures… REWROTE `.claude/state/sessions/P218.2.writer….jsonl`\". That file is this session's own log, which keeps growing while the gate runs; the suite did not write it. The drive's run after this session won't have that file changing under it.\n- I did not run `test_audit_lookup.py`. The drive runs it next.\n\n**Dependants**\n- `_clause_coverage.py`:\n  - `drive-phase.py`: code unchanged. `naming_clause` and `check` now see derived clauses, which is what this task asks for.\n  - `audit-task.py`: still correct; it uses the reading functions, which are unchanged.\n  - `audit-lookup.py`: changed, as above.\n  - The two test files: changed.\n  - `PLUGIN-BUILD-GUIDE.md`: changed.\n  - `manifest-conventions.md`: it names the module, and what it says about the module was not changed.\n  - The internal names other files use (`_left_part`, `_mentions`, `_shape`, `_unaccounted`) are unchanged.\n- `audit-lookup.py`: only `writer_closing_line` changed. Its other dependants use names I did not touch. The `executor.*` and `review.perTask` mentions in prose are unaffected.\n- `tests/test__clause_coverage.py` and `tests/test_audit_lookup.py`: still correct. Both test files keep their names and paths, and `.github/sweep-costs.json` and the files that only mention them need no change.\n- `PLUGIN-BUILD-GUIDE.md`: only the `_clause_coverage` tree line and section changed, so the files that name it stay correct.\n- `changelog.d/P218.2.added.md`: new; nothing references it.\n\nclaims:\n- The new docs and comments describe what the code does: `is_imperative`, `_derived_rows` and `task_clauses` match the guide paragraph and the changelog fragment.\n- The new checks can fail: two deliberate code breaks each turned them red.\n- The whole kind of problem is handled, not one instance: an empty Acceptance block derives nothing, the cap ends in a counted `rest` clause, and the closing line quotes every derived clause.\n- Numbers: no count is written into prose. The cap is `MAX_DERIVED_CLAUSES`, which the tests read.\n- Not measured: `test_drive_phase.py` and `test_audit_lookup.py` were not run to completion. The drive-phase break comes from calling `task_clauses` on its fixture, not from a run of that suite.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test__clause_coverage.py\", \"line\": 1693}, \"2\": {\"delivered\": true, \"file\": \"tests/test__clause_coverage.py\", \"line\": 1719}, \"3\": {\"delivered\": true, \"file\": \"tests/test__clause_coverage.py\", \"line\": 1742}, \"4\": {\"delivered\": true, \"file\": \"tests/test__clause_coverage.py\", \"line\": 1750}, \"5\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/governance/_clause_coverage.py\", \"line\": 1021}, \"6\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/governance/_clause_coverage.py\", \"line\": 1023}, \"7\": {\"delivered\": true, \"file\": \"tests/test__clause_coverage.py\", \"line\": 1742}, \"8\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/governance/_clause_coverage.py\", \"line\": 1045}}",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "changelog.d/P218.2.added.md",
+            "plugins/audit/scripts/governance/_clause_coverage.py",
+            "plugins/audit/scripts/status/audit-lookup.py",
+            "tests/test__clause_coverage.py",
+            "tests/test_audit_lookup.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n- The new docs and comments describe what the code does: `is_imperative`, `_derived_rows` and `task_clauses` match the guide paragraph and the changelog fragment.\n- The new checks can fail: two deliberate code breaks each turned them red.\n- The whole kind of problem is handled, not one instance: an empty Acceptance block derives nothing, the cap ends in a counted `rest` clause, and the closing line quotes every derived clause.\n- Numbers: no count is written into prose. The cap is `MAX_DERIVED_CLAUSES`, which the tests read.\n- Not measured: `test_drive_phase.py` and `test_audit_lookup.py` were not run to completion. The drive-phase break comes from calling `task_clauses` on its fixture, not from a run of that suite.",
+          "testsAddGaps": [
+            "tests/test__clause_coverage.py: two real task texts give a title clause and a stated clause; red at main; red under a mutant that skips the title - no case id bound (`casesAdded[0]` is absent or not an id)",
+            "tests/test__clause_coverage.py: a description with Acceptance: and imperative prose gives only the block's items; red under a mutant that always derives - no case id bound (`casesAdded[1]` is absent or not an id)",
+            "tests/test__clause_coverage.py: check reports an unanswered stated clause as a gap - no case id bound (`casesAdded[2]` is absent or not an id)",
+            "tests/test__clause_coverage.py: the writer's closing line numbers the derived clauses - no case id bound (`casesAdded[3]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "blockedReason": "The start snapshot holds tests/test__clause_coverage.py dirty with the cw8 work, which was set aside after the start; the writer's diff is its own but cannot be dated. Re-starting from a clean tree with the writer's work as a patch"
     },
     {
       "id": "P218.3",
@@ -1583,7 +1911,7 @@
     {
       "id": "P218.10-jf5",
       "title": "The reading's timing case cw8 judges growth only above the process clock's resolution, so a Windows tick no longer reads as a fifteenfold growth",
-      "status": "blocked",
+      "status": "cancelled",
       "description": "CI on Windows failed cw8 with 'list numbers on one line grew 0.00x, 15.62x, 2.00x per doubling'. time.process_time on Windows advances in 15.625 ms ticks, and the case divides each later time by max(earlier, WIDE_FLOOR) with WIDE_FLOOR = 1e-3, so a step from zero ticks to one reads as 15.62x. Pull the growth judgement out of _wide_timing_cases into a function that takes the seconds list and the clock resolution, and floor each divisor at a multiple of time.get_clock_info('process_time').resolution read in the child, never below WIDE_FLOOR. State the floor's basis in the failure text. Keep the ceiling and the memory bound unchanged.\nAcceptance:\n1. The Windows tick shape passes.\n2. A quadratic growth above the resolution still fails.\n3. The failure text names the resolution used.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "tests/test__clause_coverage.py",
@@ -1617,10 +1945,10 @@
       "commit": null,
       "outcome": {
         "technical": null,
-        "descriptive": null
+        "descriptive": "Cancelled: test-only fix cannot satisfy tdd red-first (the change is in the suite itself); re-added as gate-only with the same work, kept in the tree and in drive-scripts/P218.10-cw8.patch"
       },
       "startedAt": "2026-12-17T10:15:30Z",
-      "completedAt": null,
+      "completedAt": "2026-12-17T10:21:31Z",
       "verifiedBy": [],
       "timing": {
         "stages": [
@@ -1641,12 +1969,6 @@
         "firstStartedAt": "2026-12-17T10:15:30Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-17T10:15:30Z",
-        "dirtyPaths": 2,
-        "record": "575a3a8925d713259bdb8398fd538392"
-      },
       "notes": [
         {
           "at": "2026-12-17T10:15:39Z",
@@ -1674,6 +1996,45 @@
         }
       ],
       "blockedReason": "test-only fix: the change is in the suite itself, so the red-first helper cannot see it red at HEAD; retargeting to gate-only"
+    },
+    {
+      "id": "P218.11-jf5",
+      "title": "The reading's timing case cw8 judges growth only above the process clock's resolution, so a Windows tick no longer reads as a fifteenfold growth",
+      "status": "pending",
+      "description": "CI on Windows failed cw8 with 'list numbers on one line grew 0.00x, 15.62x, 2.00x per doubling'. time.process_time on Windows advances in 15.625 ms ticks, and the case divides each later time by max(earlier, WIDE_FLOOR) with WIDE_FLOOR = 1e-3, so a step from zero ticks to one reads as 15.62x. Pull the growth judgement out of _wide_timing_cases into a function that takes the seconds list and the clock resolution, and floor each divisor at a multiple of time.get_clock_info('process_time').resolution read in the child, never below WIDE_FLOOR. State the floor's basis in the failure text. Keep the ceiling and the memory bound unchanged.\nAcceptance:\n1. The Windows tick shape passes.\n2. A quadratic growth above the resolution still fails.\n3. The failure text names the resolution used.\nThe change is already in the working tree from a cancelled tdd attempt (the suite is its own subject, so red-first at HEAD cannot hold): check it against the acceptance, keep or correct it, and move the fragment changelog.d/P218.10-jf5.fixed.md to this task's id.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "tests/test__clause_coverage.py",
+        "changelog.d/P218.11-jf5.fixed.md",
+        "changelog.d/P218.10-jf5.fixed.md"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__clause_coverage.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
@@ -1687,1072 +2048,24 @@
   "startedAt": "2026-12-17T03:04:57Z",
   "drive": {
     "stop": {
-      "at": "2026-12-17T10:19:52Z",
-      "decision": "red-refused-writer",
-      "subject": "P218.10-jf5",
-      "basis": "the helper gave no block (exit 1): `python3 tools/sweep-selftests.py tests/test__clause_coverage.py` in a throwaway tree at HEAD exited 0 (1/1 files ok, 100 ...",
+      "at": "2026-12-17T23:36:30Z",
+      "decision": "commit-refused",
+      "subject": "P218.2",
+      "basis": "exit 1: the task's commit was refused",
       "options": [
-        "resume",
+        "rerun",
         "block"
       ]
     },
     "answer": {
       "word": "block",
-      "reason": "test-only fix: the change is in the suite itself, so the red-first helper cannot see it red at HEAD; retargeting to gate-only",
-      "at": "2026-12-17T10:20:40Z"
+      "reason": "The start snapshot holds tests/test__clause_coverage.py dirty with the cw8 work, which was set aside after the start; the writer's diff is its own but cannot be dated. Re-starting from a clean tree with the writer's work as a patch",
+      "at": "2026-12-17T23:37:45Z"
     },
     "deferredRun": {
-      "red": {
-        "head": "67414a2e398faa8e46f85c075c54faa78b82feb1",
-        "records": {
-          "P218.1": "2026-12-17T07:43:55Z.0faa3d",
-          "P218.9-jf5": "2026-12-17T09:09:57Z.d6ee34"
-        },
-        "failing": {
-          ".claude/hooks/arm-release-bypass.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          ".claude/hooks/guard-release.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          ".claude/hooks/guard-uncommitted.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          ".claude/hooks/require-claim-block.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "every suite (a deferred widening)": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__ado_connect.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__ado_conventions.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__ado_drift.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__ado_fetch.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__ado_fields.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__ado_parent.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__ado_tracked.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__affected_tests.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__areas.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__branch.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__claude_home.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__clause_coverage.py": [
-            "P218.9-jf5"
-          ],
-          "tests/test__cli_fmt.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__commit_trail.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__config.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__config_rules.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__config_rules_lints.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__decide.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__demo_cast.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__deps.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__doctor_ado.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__doctor_completions.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__doctor_hygiene.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__doctor_policy.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__doctor_report.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__doctor_setup.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__doctor_trail.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__evidence_io.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__evidence_view.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__excerpt.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__filed_returns.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__fmt.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__gate_derive.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__gate_feed.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__help.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__help_lints.py": [
-            "P218.1",
-            "P218.9-jf5"
-          ],
-          "tests/test__id_refs.py": [
-            "P218.1"
-          ]
-        },
-        "tails": {
-          ".claude/hooks/arm-release-bypass.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          ".claude/hooks/guard-release.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          ".claude/hooks/guard-uncommitted.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          ".claude/hooks/require-claim-block.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "every suite (a deferred widening)": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__ado_connect.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__ado_conventions.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__ado_drift.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__ado_fetch.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__ado_fields.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__ado_parent.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__ado_tracked.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__affected_tests.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__areas.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__branch.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__claude_home.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__clause_coverage.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__cli_fmt.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__commit_trail.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__config.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__config_rules.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__config_rules_lints.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__decide.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__demo_cast.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__deps.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__doctor_ado.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__doctor_completions.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__doctor_hygiene.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__doctor_policy.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__doctor_report.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__doctor_setup.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__doctor_trail.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__evidence_io.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__evidence_view.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__excerpt.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__filed_returns.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__fmt.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__gate_derive.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__gate_feed.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__help.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__help_lints.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n",
-          "tests/test__id_refs.py": "red only in the run of all the suites together (exit -15), green alone: ase.py, test_stamp_verification.py), 0 with no figure for their suite (none); 10 staged suites run block by block, a slot a block, 482 blocks (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, check-committed-pii.py)\nmachine budget: waiting for a slot - this sweep holds 4, other sweeps hold 4 of the 8; 2 sweeps share them, so this one may hold 4 (/tmp/quality-gates-sweep-slots-501)\n"
-        },
-        "failed": {
-          ".claude/hooks/arm-release-bypass.py": [],
-          ".claude/hooks/guard-release.py": [],
-          ".claude/hooks/guard-uncommitted.py": [],
-          ".claude/hooks/require-claim-block.py": [],
-          "every suite (a deferred widening)": [],
-          "tests/test__ado_connect.py": [],
-          "tests/test__ado_conventions.py": [],
-          "tests/test__ado_drift.py": [],
-          "tests/test__ado_fetch.py": [],
-          "tests/test__ado_fields.py": [],
-          "tests/test__ado_parent.py": [],
-          "tests/test__ado_tracked.py": [],
-          "tests/test__affected_tests.py": [],
-          "tests/test__areas.py": [],
-          "tests/test__branch.py": [],
-          "tests/test__claude_home.py": [],
-          "tests/test__clause_coverage.py": [],
-          "tests/test__cli_fmt.py": [],
-          "tests/test__commit_trail.py": [],
-          "tests/test__config.py": [],
-          "tests/test__config_rules.py": [],
-          "tests/test__config_rules_lints.py": [],
-          "tests/test__decide.py": [],
-          "tests/test__demo_cast.py": [],
-          "tests/test__deps.py": [],
-          "tests/test__doctor_ado.py": [],
-          "tests/test__doctor_completions.py": [],
-          "tests/test__doctor_hygiene.py": [],
-          "tests/test__doctor_policy.py": [],
-          "tests/test__doctor_report.py": [],
-          "tests/test__doctor_setup.py": [],
-          "tests/test__doctor_trail.py": [],
-          "tests/test__evidence_io.py": [],
-          "tests/test__evidence_view.py": [],
-          "tests/test__excerpt.py": [],
-          "tests/test__filed_returns.py": [],
-          "tests/test__fmt.py": [],
-          "tests/test__gate_derive.py": [],
-          "tests/test__gate_feed.py": [],
-          "tests/test__help.py": [],
-          "tests/test__help_lints.py": [],
-          "tests/test__id_refs.py": []
-        },
-        "at": "2026-12-17T10:14:28Z",
-        "held": [
-          ".claude/hooks/arm-release-bypass.py",
-          ".claude/hooks/guard-release.py",
-          ".claude/hooks/guard-uncommitted.py",
-          ".claude/hooks/require-claim-block.py",
-          "tests/test__ado_connect.py",
-          "tests/test__ado_conventions.py",
-          "tests/test__ado_drift.py",
-          "tests/test__ado_fetch.py",
-          "tests/test__ado_fields.py",
-          "tests/test__ado_parent.py",
-          "tests/test__ado_tracked.py",
-          "tests/test__affected_tests.py",
-          "tests/test__areas.py",
-          "tests/test__branch.py",
-          "tests/test__claude_home.py",
-          "tests/test__clause_coverage.py",
-          "tests/test__cli_fmt.py",
-          "tests/test__commit_trail.py",
-          "tests/test__config.py",
-          "tests/test__config_rules.py",
-          "tests/test__config_rules_lints.py",
-          "tests/test__decide.py",
-          "tests/test__demo_cast.py",
-          "tests/test__deps.py",
-          "tests/test__doctor_ado.py",
-          "tests/test__doctor_completions.py",
-          "tests/test__doctor_hygiene.py",
-          "tests/test__doctor_policy.py",
-          "tests/test__doctor_report.py",
-          "tests/test__doctor_setup.py",
-          "tests/test__doctor_trail.py",
-          "tests/test__evidence_io.py",
-          "tests/test__evidence_view.py",
-          "tests/test__excerpt.py",
-          "tests/test__filed_returns.py",
-          "tests/test__fmt.py",
-          "tests/test__gate_derive.py",
-          "tests/test__gate_feed.py",
-          "tests/test__help.py",
-          "tests/test__help_lints.py",
-          "tests/test__id_refs.py"
-        ],
-        "introducers": {
-          ".claude/hooks/arm-release-bypass.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of .claude/hooks/arm-release-bypass.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          ".claude/hooks/guard-release.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of .claude/hooks/guard-release.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          ".claude/hooks/guard-uncommitted.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of .claude/hooks/guard-uncommitted.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          ".claude/hooks/require-claim-block.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of .claude/hooks/require-claim-block.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "every suite (a deferred widening)": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of every suite (a deferred widening) names a path at a line",
-            "fallback": []
-          },
-          "tests/test__ado_connect.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__ado_connect.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__ado_conventions.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__ado_conventions.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__ado_drift.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__ado_drift.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__ado_fetch.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__ado_fetch.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__ado_fields.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__ado_fields.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__ado_parent.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__ado_parent.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__ado_tracked.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__ado_tracked.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__affected_tests.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__affected_tests.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__areas.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__areas.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__branch.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__branch.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__claude_home.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__claude_home.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__clause_coverage.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__clause_coverage.py names a path at a line",
-            "fallback": [
-              "tests/test__refs.py",
-              "plugins/audit/reference/manifest-conventions.md"
-            ]
-          },
-          "tests/test__cli_fmt.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__cli_fmt.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__commit_trail.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__commit_trail.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__config.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__config.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__config_rules.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__config_rules.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__config_rules_lints.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__config_rules_lints.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__decide.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__decide.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__demo_cast.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__demo_cast.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__deps.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__deps.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__doctor_ado.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__doctor_ado.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__doctor_completions.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__doctor_completions.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__doctor_hygiene.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__doctor_hygiene.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__doctor_policy.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__doctor_policy.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__doctor_report.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__doctor_report.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__doctor_setup.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__doctor_setup.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__doctor_trail.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__doctor_trail.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__evidence_io.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__evidence_io.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__evidence_view.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__evidence_view.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__excerpt.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__excerpt.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__filed_returns.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__filed_returns.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__fmt.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__fmt.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__gate_derive.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__gate_derive.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__gate_feed.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__gate_feed.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__help.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__help.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__help_lints.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__help_lints.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              "tests/test__refs.py"
-            ]
-          },
-          "tests/test__id_refs.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__id_refs.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_clause_coverage.py",
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test__clause_coverage.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/reference/manifest-conventions.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py"
-            ]
-          }
-        },
-        "findings": [
-          "P218-R3",
-          "P218-R4",
-          "P218-R5",
-          "P218-R6",
-          "P218-R7",
-          "P218-R8",
-          "P218-R9",
-          "P218-R10",
-          "P218-R11",
-          "P218-R12",
-          "P218-R13",
-          "P218-R14",
-          "P218-R15",
-          "P218-R16",
-          "P218-R17",
-          "P218-R18",
-          "P218-R19",
-          "P218-R20",
-          "P218-R21",
-          "P218-R22",
-          "P218-R23",
-          "P218-R24",
-          "P218-R25",
-          "P218-R26",
-          "P218-R27",
-          "P218-R28",
-          "P218-R29",
-          "P218-R30",
-          "P218-R31",
-          "P218-R32",
-          "P218-R33",
-          "P218-R34",
-          "P218-R35",
-          "P218-R36",
-          "P218-R37",
-          "P218-R38",
-          "P218-R39",
-          "P218-R40",
-          "P218-R41",
-          "P218-R42",
-          "P218-R43",
-          "P218-R44"
-        ],
-        "queued": "P218.10-jf5"
+      "checked": {
+        "P218.1": "2026-12-17T07:43:55Z.0faa3d",
+        "P218.9-jf5": "2026-12-17T09:09:57Z.d6ee34"
       }
     }
   },

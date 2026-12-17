@@ -17254,7 +17254,8 @@
       "P218.2",
       "P218.5",
       "P218.7-jf5",
-      "P218.10-jf5"
+      "P218.10-jf5",
+      "P218.11-jf5"
     ],
     "tests/test__config_rules_lints.py": [
       "P131.2",
@@ -18568,7 +18569,11 @@
       "P218.8-jf5"
     ],
     "changelog.d/P218.10-jf5.fixed.md": [
-      "P218.10-jf5"
+      "P218.10-jf5",
+      "P218.11-jf5"
+    ],
+    "changelog.d/P218.11-jf5.fixed.md": [
+      "P218.11-jf5"
     ]
   },
   "bugs": [
