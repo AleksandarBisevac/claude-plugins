@@ -198,7 +198,7 @@ claude-plugins/                           # this repo (personal, public)
           _runner_collects.py             # does the test runner collect this path: collected, not collected, or could not tell - from the runner's own file listing, else a literal include in its config text
           _proc_group.py                  # one child tree stopped whole on timeout or interrupt; SIGINT/SIGTERM as an exception so a finally runs; the one POSIX sh (and its PATH) every plan command runs under, or a refusal - never cmd.exe
           _tree_stamp.py                  # which tree was this: HEAD + declared-work digest + dirty-path digest, and is it still that one
-          _clause_coverage.py             # the ONE numbering of a task's clauses (tests.add entries, then the description's Acceptance items) and whether a writer's last JSON object answers every one, citing a file the diff touches - a missing or unreadable object is a gap of every clause
+          _clause_coverage.py             # the ONE numbering of a task's clauses (tests.add entries, then the description's Acceptance items, read parenthesised, line-numbered or as one prose item and said how) and whether a writer's last JSON object answers every one, citing a file the diff touches - a missing or unreadable object is a gap of every clause
           _wave.py                        # which ready tasks may run together (declared files and outputs provably disjoint; an empty declaration runs alone) and what an overlap between two is - mergeable, or a lockfile that is not
           _verdict_binding.py             # the ONE rule for whether a recorded gate verdict binds the declared work now - a task commit's, a sign-off's, and whether `done` or close-phase may close over the newest verdict (one that no longer holds refuses)
           _trail_audit.py                 # whether the trail is complete, computed: every session, gate run, CI run, drive stop and answer, and writer's claim the plan holds, read against the journal for its row - gaps older than meta.trailSince returned apart, and a plan holding no event says it looked at nothing
@@ -8293,10 +8293,18 @@ words a withheld answer is refused with. Its cases are `tests/test__decide.py` (
 ### `plugins/audit/scripts/governance/_clause_coverage.py`
 Whether a writer answered every clause its task owes.
 
-`task_clauses(task)` is the one numbering: the `tests.add` entries in order, then the numbered items
-of the description after its last `Acceptance:` marker, the last item ending at the next report label
-at a line's start (`Repro:`, `Expected:`, `Actual:`, `Issue:`, `Resolution:`) rather than at the end of a bug's
-joined report. `audit-lookup.py` builds the writer's closing
+`task_clauses(task)` is the one numbering: the `tests.add` entries in order, then the items
+`acceptance_items` reads off the description - the strict reading of `acceptance_reading`, which
+takes a parenthesised list, a list numbered at line starts (`1.`, `1)`), or the unnumbered text
+after the marker as ONE item, and says which. The body a marker heads ends at the first heading
+line or report label at a line's start (`REPORT_LABEL`: `Repro:`, `Expected:`, `Actual:`,
+`Issue:`, `Resolution:`), so a bug's joined report is never the last item's words; what is cut is
+a part left out, named on the reading line. `reading_line(description, subject)` is that reading
+in one sentence - empty for the plain parenthesised form - and `audit-task.py` prints it at `add`,
+`add --from-file` and `scope --description`, dry runs included, with `acceptanceReading`
+(`reading_summary`) as the `--json` form. A wide reading of the same text, every choice in
+`READING_CHOICES` at its widest, is compared against the strict one, and the line is silent only
+when the two find the same items. `audit-lookup.py` builds the writer's closing
 line from it and `drive-phase.py` reads the writer's answer against it, which is why it lives below
 both rather than in either - two entry points may not load each other. `check(clauses, message,
 changed, root)` reads the JSON object the message ends with and returns `covered`, or a `gaps` list

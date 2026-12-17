@@ -1378,7 +1378,7 @@
     {
       "id": "P218",
       "title": "The reviewer judges the diff against what the task asked",
-      "status": "pending",
+      "status": "in_progress",
       "shard": "phases/P218.json"
     },
     {
@@ -2824,7 +2824,13 @@
       "P216.22-5hk",
       "P217.1",
       "P217.5",
-      "P219.8"
+      "P219.8",
+      "P218.1",
+      "P218.2",
+      "P218.3",
+      "P218.4",
+      "P218.5",
+      "P218.6"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -10777,7 +10783,10 @@
       "P215.9",
       "P215.18",
       "P215.28",
-      "P215.29"
+      "P215.29",
+      "P218.1",
+      "P218.3",
+      "P218.4"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -10877,7 +10886,8 @@
       "P210.13-meb",
       "P210.25-meb",
       "P210.31-meb",
-      "P215.5"
+      "P215.5",
+      "P218.3"
     ],
     "tools/ui-tests/evidence-badge.test.mjs": [
       "P32.7",
@@ -12379,7 +12389,9 @@
       "P214.7-f8y",
       "P214.8-f8y",
       "P214.11-f8y",
-      "P215.43-8u5"
+      "P215.43-8u5",
+      "P218.3",
+      "P218.6"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -15181,7 +15193,9 @@
       "P215.42-8u5",
       "P215.43-8u5",
       "P216.9",
-      "P217.4"
+      "P217.4",
+      "P218.3",
+      "P218.6"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -18517,6 +18531,24 @@
     "tests/test_build_shop.py": [
       "P219.7",
       "P219.8"
+    ],
+    "changelog.d/P218.2.added.md": [
+      "P218.2"
+    ],
+    "changelog.d/P218.3.changed.md": [
+      "P218.3"
+    ],
+    "changelog.d/P218.4.added.md": [
+      "P218.4"
+    ],
+    "changelog.d/P218.5.added.md": [
+      "P218.5"
+    ],
+    "changelog.d/P218.6.added.md": [
+      "P218.6"
+    ],
+    "changelog.d/P218.1.changed.md": [
+      "P218.1"
     ]
   },
   "bugs": [

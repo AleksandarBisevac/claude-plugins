@@ -503,6 +503,8 @@ import _worktrees             # noqa: E402  (which worktree the caller is standi
 import _tree_stamp            # noqa: E402  (parse_stamp, take: the per-path digests a
 #                                            filed stamp recorded and the same list
 #                                            taken now, for a held change's bytes)
+import _clause_coverage       # noqa: E402  (reading_line: how a description's Acceptance
+#                                            list was read, said at the write that set it)
 import _proc_group            # noqa: E402  (shell_invocation: `record-listing` runs
 #                                            its version command under the shell a
 #                                            plan command runs under)
@@ -4796,6 +4798,7 @@ def _locked_add(args, project, config, mpath, title, out):
         result.update(project_basis_key(args))
         result.update(_index_dirty_key(index_note))
         result.update(_phase_branch_key(branch_note))
+        result.update(_acceptance_key(task.get("description")))
         out(json.dumps(result, indent=2, sort_keys=True))
         return 0
     out("[audit-task] %s added to %s -- %s" % (task_id, phase_id, title))
@@ -4817,6 +4820,7 @@ def _locked_add(args, project, config, mpath, title, out):
     for line in _gate_directory_notes(project, task["tests"]["gate"],
                                       assembled.get("meta")):
         out(line)
+    _say_acceptance_reading(task.get("description"), out)
     if not task["tests"]["gate"]:
         # `scope`'s and `retarget`'s rule at the third write site: an empty gate is
         # a designed state and silence over it reads as breakage. It is printed off
@@ -4886,6 +4890,7 @@ def _dry_run_report(args, out, vm, assembled, task, phase_id, gate_basis, missin
                   "testsAddNamingNoFile": list(unnamed_add),
                   "warnings": _wg.collapse_machine(warnings, assembled)}
         result.update(project_basis_key(args))
+        result.update(_acceptance_key(task.get("description")))
         out(json.dumps(result, indent=2, sort_keys=True))
         return 0
     if findings:
@@ -4897,6 +4902,7 @@ def _dry_run_report(args, out, vm, assembled, task, phase_id, gate_basis, missin
     out("[audit-task] DRY RUN: would add %s to %s -- %s; nothing written, and the "
         "plan validates with it" % (task["id"], phase_id, task["title"]))
     out("  gate: %s (%s)" % (", ".join(task["tests"]["gate"]) or "none", gate_basis))
+    _say_acceptance_reading(task.get("description"), out)
     if task["files"]:
         out("  files: %s" % ", ".join(task["files"]))
     for note in (_unnamed_add_note(unnamed_add), _not_on_disk_note(project, missing)):
@@ -11094,6 +11100,7 @@ def _locked_batch_add(args, project, config, mpath, doc, out, seed=None):
                   "journaled": not unjournaled}
         result.update(project_basis_key(args))
         result.update(_index_dirty_key(index_note))
+        result.update(_batch_acceptance_key(phase["tasks"][first:]))
         out(json.dumps(result, indent=2, sort_keys=True))
         return 0
     if appends:
@@ -11110,6 +11117,8 @@ def _locked_batch_add(args, project, config, mpath, doc, out, seed=None):
         out("  gate: %s (%s)" % (", ".join(gate) if gate else "none", gate_basis))
         out("  request: saved verbatim as phase.request; open choices: %s"
             % ("; ".join(phase["openChoices"]) or "none, as the file says",))
+    for task in phase["tasks"][first:]:
+        _say_acceptance_reading(task.get("description"), out, task["id"])
     for line in _wg.collapse(warnings, written_manifest):
         out("WARNING: " + line)
     if unjournaled:
@@ -11140,18 +11149,22 @@ def _batch_dry_run_report(args, out, vm, assembled, phase, pid, ids, appends,
         for line in findings:
             out("FINDING: " + line)
         return E_INVALID
+    added = [t for t in phase["tasks"] if t.get("id") in ids]
     if args.as_json:
         result = {"ok": True, "dryRun": True, "id": pid, "phase": phase,
                   "tasks": ids, "written": [], "testGateBasis": gate_basis,
                   "appended": appends,
                   "warnings": _wg.collapse_machine(warnings, assembled)}
         result.update(project_basis_key(args))
+        result.update(_batch_acceptance_key(added))
         out(json.dumps(result, indent=2, sort_keys=True))
         return 0
     out("[audit-task] DRY RUN: would %s %s%s -- nothing written, and the plan "
         "validates with it" % (
             "add %s to" % (", ".join(ids),) if appends else "add phase",
             pid, "" if appends else " with %s" % (", ".join(ids),)))
+    for task in added:
+        _say_acceptance_reading(task.get("description"), out, task["id"])
     for line in _wg.collapse(warnings, assembled):
         out("WARNING: " + line)
     return 0
@@ -12335,6 +12348,8 @@ def _locked_scope(args, project, config, mpath, tid, out):
         result.update(_phase_branch_key(branch_note))
         if held_now is not None:
             result["gateNowHolds"] = held_now
+        if args.description:
+            result.update(_acceptance_key(node.get("description")))
         out(json.dumps(result, indent=2, sort_keys=True))
         return 0
     out("[audit-task] %s scoped in %s%s"
@@ -12343,6 +12358,8 @@ def _locked_scope(args, project, config, mpath, tid, out):
     for row in changes:
         out("  %s: %s -> %s" % (row["field"], json.dumps(row["from"]),
                                 json.dumps(row["to"])))
+    if args.description:
+        _say_acceptance_reading(node.get("description"), out)
     if mode_note:
         out("  tests.mode: %s" % (mode_note,))
     for item in companions:
@@ -18380,18 +18397,47 @@ def _written_ids(headline):
     return set(_HEADLINE_ID.findall(subject))
 
 
+def _say_acceptance_reading(description, out, subject=None):
+    """Print how a description just written had its Acceptance list read, when
+    that was not the plain parenthesised form - a statement, never a refusal,
+    so the author sees the clauses the executor will be held to. The plain
+    form and a description with no item print nothing (`reading_line`)."""
+    line = _clause_coverage.reading_line(description, subject)
+    if line:
+        out("  " + line)
+
+
+def _acceptance_key(description):
+    """`{"acceptanceReading": {"shape", "items", "line"}}` for a `--json`
+    result - the human form's reading line as data, its `line` empty where the
+    human form prints none - or `{}` when the description holds no item, so a
+    reader of the key never meets a reading of nothing."""
+    summary = _clause_coverage.reading_summary(description)
+    return {"acceptanceReading": summary} if summary else {}
+
+
+def _batch_acceptance_key(tasks):
+    """The batch form of `_acceptance_key`: one reading per task that holds an
+    item, keyed by the id the task takes, or `{}` when none does."""
+    readings = dict((t["id"], _clause_coverage.reading_summary(t.get("description")))
+                    for t in tasks)
+    kept = dict((tid, r) for tid, r in readings.items() if r)
+    return {"acceptanceReading": kept} if kept else {}
+
+
 def _decided_lines(body, ids):
-    """The lines a write decided and the short form keeps: its gate basis, the
-    command that runs what it wrote, every warning about the gate and files of
-    the task it wrote (`TASK_WARNING_LEADS`), and every warning naming an id it
-    wrote. Any other warning - the validator's, about another item or the plan
-    as a whole, re-printed by every write, and a verb's warning about the
-    phase rather than the task - is what the short form drops and `--verbose`
-    prints."""
+    """The lines a write decided and the short form keeps: its gate basis, how
+    the Acceptance list it wrote was read, the command that runs what it wrote,
+    every warning about the gate and files of the task it wrote
+    (`TASK_WARNING_LEADS`), and every warning naming an id it wrote. Any other
+    warning - the validator's, about another item or the plan as a whole,
+    re-printed by every write, and a verb's warning about the phase rather
+    than the task - is what the short form drops and `--verbose` prints."""
     kept = []
     for line in body:
         text = line.strip()
-        if text.startswith("gate:") or text.startswith("ready now -- "):
+        if text.startswith(("gate:", "acceptance:", "acceptance (",
+                            "ready now -- ")):
             kept.append(text)
         elif text.startswith(TASK_WARNING_LEADS):
             kept.append(text)

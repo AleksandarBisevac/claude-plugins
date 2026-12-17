@@ -146,7 +146,10 @@ Every newly created task MUST be initialized with ALL of:
 `outcome: {technical: null, descriptive: null}`, `startedAt: null`,
 `completedAt: null`, `verifiedBy: []`, plus explicit `blockedBy: []` /
 `dependsOn: []` (empty when none) and a `tests` object with `mode`, `add`,
-`expectRedFirst`, `gate`.
+`expectRedFirst`, `gate` - plus `expectGreenFirst: true` only for a behaviour-preserving
+refactor whose added tests must pass on the base (`add --expect-green-first`, which writes
+`expectRedFirst` false beside it; the validator refuses both true, and the field beside an
+empty `add`). Absent means no green-first proof is owed.
 
 **`tests.gate` is the task's own scope, not a copy of the phase's.** The phase gate is
 wide because its question is wide, and a task gate is narrowed to the task's own files —
@@ -164,6 +167,67 @@ file outside the scope commit-scope grades the task against. On a `tdd` task tha
 not yet `done` or `cancelled` the validator **refuses** an entry naming no file
 (`COMPATIBILITY.md` → *Validation stays additive*). For `regression` and `gate-only`
 the shape is recommended, not required.
+
+**A task's Acceptance list is the text after an `Acceptance:` that opens a line in its
+`description` - or, for the first marker only, opens a sentence - and on the headless-writer
+route (`executor.writerModel` set) each item is a clause the writer answers** after the
+`tests.add` entries, read by the drive when it files the writer's work
+(`scripts/governance/_clause_coverage.py`'s `acceptance_reading` and `check`); the executor
+subagent filing through `submit` is asked for no clause and checked against none. The marker is
+spelled exactly so. A marker inside a sentence, behind a backtick or a quotation mark, or in a
+code fence (CommonMark's: three or more backticks or tildes, closed only by a run of the same
+character at least as long; a backtick run with a backtick after it on its line is an inline
+span, not a fence) is no marker, and inside a list a marker ends the list before it only when it
+opens a line. With more than one, the one holding a numbered list is read when exactly one does,
+and otherwise the last; the list ends at the next heading line, or at the next report label
+opening a line (`Repro:`, `Expected:`, `Actual:`, `Issue:`, `Resolution:` - a bug's joined
+report), whichever comes first, and the reading line names what it left out. Write it `Acceptance: (1) ...
+(2) ...` — the recommended form; a `(n)` opens an item unless a letter, a digit, an underscore or
+a closing bracket stands right before it, so `sys.exit(1)` and `rows[0](2)` inside an item stay
+there while `a;(2) b` opens item two. A Markdown list (`1.` or `1)` starting a line) is read too,
+at the indent of its first `1.` (a nested sub-step opens nothing) and by the rule that a number
+opens an item only after the one before it, a restarted `1.` aside; when both shapes number
+items, the one opening first is read. A skipped or repeated number is not re-read as an item -
+renumber the list. Prose with no number is read whole as ONE item; a marker with nothing after it
+is no item.
+
+**Nothing is dropped or departed from without a word at the write.** From the first marker to
+the end, every character is in an item or in a part the reading names as left out - the text
+before the first item, the body of a marker not read, the text from a heading that ended the
+list. `/audit:task add` (dry run included) and `scope --description` print one `acceptance:` line
+unless the reading is one parenthesised list covering the whole text, nothing in the
+description could be read another way, AND a wider reading of the same text finds the same
+items. The wider reading is the same reader with each of its choices widened (the table is
+`READING_CHOICES` in `_clause_coverage.py`): the text folded to Unicode's compatibility form with
+its format characters dropped, so full-width brackets and digits, a no-break space and a
+character without width read as their plain twins; a marker wherever the word `acceptance`, in
+any case, stands with its colon, and - without its colon - where it is a line's first word once
+Markdown's marks and backticks are set aside AND a list numbered one opens under it, on the rest
+of that line or at the start of the next line holding text (`## Acceptance` or
+`Acceptance criteria` over `1. ...`). Words of a label may stand before the list's first number
+in either place, one rule for both (`Acceptance criteria (1) ... (2) ...` on one line reads as
+it does over two). On the word's own line, where a reference in prose looks like a list, they may
+only when the list goes on: a second number, written the same way, follows the first - later on
+that line or at the start of the next line holding text; a list numbered one directly after the
+word needs no second item. A line that merely begins with the word - an item wrapping there, a
+closing paragraph, a list under it opening at another number, a sentence citing a single `(1)`
+or a version number - is prose to both readings. Two limits are stated rather than built round:
+a label without its colon is read only over a list numbered from one, so one over a list
+starting at another number, or with its numbers quoted (`> 1.`) or emphasised (`**1.**`), is
+not read and nothing is said; and a reference numbered one directly after the word in prose
+(`Acceptance (1) of the handbook`) is read as a list. An item is opened by a number written `(n)`, `n.`, `n)` or `[n]` at a line start
+after an indent and a bullet, the forms mixed, or by a `(n)` after a blank. What a task is held
+to is the strict reading alone. The line carries the item count, the shape, how many items the
+wider reading finds - or, when it finds as many with different text, that it finds the same
+number placed differently - and the first line holding text where the two part, numbered as
+written (its text quoted), each part left out (its start quoted), a second marker, the other
+shape's count, a restarted numbering, and - each with its count and first instance quoted - a
+list number inside an item that is not its opener, a mention of the marker word that was not
+counted (any case, a space before the colon, in backticks, in a fence) and a code fence never
+closed. A description whose marker word
+occurs and yields no item says no clause was read, and why; one where the word never occurs
+prints nothing. `--json` carries the same as
+`acceptanceReading` for a description holding an item.
 
 **A CSS file named in `--files` that gives a selector a `:focus` or `:hover` rule gets an
 entry of its own, appended after the author's own `tests.add`.** `/audit:task add` reads
