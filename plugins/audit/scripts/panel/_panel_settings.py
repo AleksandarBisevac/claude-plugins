@@ -349,12 +349,18 @@ FIELD_HELP = {
         "refused, because a tree there would be judged as the project itself.",
     "executor.writerModel":
         "Every task's writer runs as a headless session through "
-        "run-agent-session.py, at high effort, and a red task gate resumes that "
-        "session. Set, every writer runs on this model, whatever its task names. "
+        "run-agent-session.py, at the effort executor.writerEffort sets, and a "
+        "red task gate resumes that session. Set, every writer runs on this model, whatever its task names. "
         "A full model id (claude-<family>-<version>): an alias such as opus names "
         "whatever is newest on the day and is refused. Unset, each writer runs on "
         "its task's own model, resolved through the plugin's dated model table, "
         "which every dispatch names.",
+    "executor.writerEffort":
+        "The effort every session the drive runs is started at - each writer, each "
+        "reviewer and the validation session - one of low, medium, high, xhigh or "
+        "max. Unset runs them at high, and every dispatch says which of the two it "
+        "read. A value outside the list is refused and stops the run before a task "
+        "starts; it is never read as high.",
     "executor.writerBudgetUsd":
         "The most one writer session may spend, in USD, passed to the session as "
         "its budget and enforced by the CLI. A positive number, required for any "
@@ -736,6 +742,8 @@ SETTINGS_GROUPS = (
              "kind": "text", "placeholder": "beside the git root"},
             {"path": "executor.writerModel", "label": "Writer session model (full id)",
              "kind": "text", "placeholder": "unset: each task's own model"},
+            {"path": "executor.writerEffort", "label": "Session effort",
+             "kind": "enum", "enum": "writerEffort"},
             {"path": "executor.writerBudgetUsd", "label": "Writer session budget (USD)",
              "kind": "number", "min": 0},
             {"path": "executor.driveWithoutModel",
@@ -819,6 +827,7 @@ def _cfg_enums():
             "planGate": list(vc.PLAN_GATE_MODES),
             "portability": list(vc.PORTABILITY_MODES),
             "runsGate": list(vc.RUNS_GATE_MODES),
+            "writerEffort": list(vc.WRITER_EFFORTS),
             "perTask": list(vc.REVIEW_PER_TASK_MODES)}
 
 

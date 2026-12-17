@@ -541,6 +541,39 @@ def _cases(check):
           all(M.is_full_model_id(i) == runner.is_full_model_id(i) for i in ids)
           and M.is_full_model_id("claude-opus-5-5")
           and not M.is_full_model_id("opus"))
+    # --- executor.writerEffort --------------------------------------------------
+    # The effort every session the drive runs starts at. Absent is the documented
+    # `high` with a basis that says so; a value outside the list is refused and
+    # never coerced; the list is the session runner's own.
+    for _eff in M.WRITER_EFFORTS:
+        got = M.writer_effort({"executor": {"writerEffort": _eff}})
+        check("we1 executor.writerEffort %s reads as itself, its basis naming the "
+              "key and the value: %r" % (_eff, got),
+              got == (_eff, "executor.writerEffort %s" % (_eff,), None))
+    got = M.writer_effort({"executor": {}})
+    check("we2 absent reads as the documented high with the unset basis: %r"
+          % (got,), got == ("high", "executor.writerEffort unset: documented "
+                            "default high", None)
+          and M.writer_effort(None) == got)
+    for _bad in ("extreme", "", "HIGH", 5, None, True, ["high"]):
+        got = M.writer_effort({"executor": {"writerEffort": _bad}})
+        check("we3 %r is refused with no effort and a problem naming the key, "
+              "never read as high: %r" % (_bad, got),
+              got[0] is None and got[1] is None
+              and "executor.writerEffort" in got[2]
+              and "xhigh" in got[2])
+    f, w = M.validate_config({"executor": {"writerEffort": "extreme"}})
+    check("we4 validate-config refuses a value outside the list: %r" % (f,),
+          len(f) == 1 and "executor.writerEffort" in f[0] and "extreme" in f[0])
+    f, w = M.validate_config({"executor": {"writerEffort": "xhigh"}})
+    check("we5 ...and accepts one in it, the key being a known executor key: "
+          "%r %r" % (f, w), not f and not w
+          and "writerEffort" in M.KNOWN_EXECUTOR)
+    _runner = _loader.load_script("run-agent-session.py", modname="ras_for_we6")
+    check("we6 the mirror equals the session runner's EFFORTS, in order: %r vs %r"
+          % (M.WRITER_EFFORTS, _runner.EFFORTS),
+          tuple(M.WRITER_EFFORTS) == tuple(_runner.EFFORTS)
+          and M.WRITER_EFFORT_DEFAULT in _runner.EFFORTS)
     # --- executor.phaseGateOnly -------------------------------------------------
     # The gate commands a writer session is told to leave to the phase gate. The
     # empty default is the point: a project that names none is told nothing, so a

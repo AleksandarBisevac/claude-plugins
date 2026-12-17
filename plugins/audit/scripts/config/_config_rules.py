@@ -90,7 +90,14 @@ PORTABILITY_MODES = ("strict", "warn", "off")
 # the same shape PLAN_GATE_MODES above mirrors PLAN_GATE_TIERS.
 KNOWN_EXECUTOR = {"runsGate", "maxHours", "waveWidth", "worktreeSetup",
                   "worktreeRoot", "writerModel", "writerBudgetUsd",
-                  "phaseGateOnly", "driveWithoutModel", "sessionMcp"}
+                  "writerEffort", "phaseGateOnly", "driveWithoutModel", "sessionMcp"}
+# Mirror of `run-agent-session.EFFORTS`, the values its `--effort` takes: this
+# layer imports no entry point, so `executor.writerEffort` carries its own copy
+# and `we6` in `tests/test__config_rules.py` holds the two equal. The effort a
+# writer runs at when the key is unset is the documented `high`, a member of it.
+WRITER_EFFORTS = ("low", "medium", "high", "xhigh", "max")
+WRITER_EFFORT_DEFAULT = "high"
+WRITER_EFFORT_KEY = "executor.writerEffort"
 # A full model id is `claude-<family...>` with a version digit in it; an alias
 # (`opus`, `sonnet`) names whatever is newest on the day, so two writers under
 # one config could run two models. `run-agent-session.py` refuses the same
@@ -350,6 +357,28 @@ def writer_session_setting(config):
                                 WRITER_BUDGET_RECOMMENDED_USD,
                                 WRITER_BUDGET_MEASURED))
     return {"model": model, "budget": "%s" % (budget,)}, None
+
+
+def writer_effort(config):
+    """`(effort, basis, problem)` - the effort every session the drive runs is
+    started at: `executor.writerEffort` when set, else the documented `high`,
+    the basis saying which of the two it was. `(None, None, problem)` for a
+    value outside `WRITER_EFFORTS`, which is refused and never coerced to the
+    default - the value a person typed is not the effort the sessions would run
+    at, and the dispatch would say otherwise."""
+    block = (config or {}).get("executor")
+    block = block if isinstance(block, dict) else {}
+    if "writerEffort" not in block:
+        return (WRITER_EFFORT_DEFAULT,
+                "%s unset: documented default %s" % (
+                    WRITER_EFFORT_KEY, WRITER_EFFORT_DEFAULT), None)
+    value = block["writerEffort"]
+    if not isinstance(value, str) or value not in WRITER_EFFORTS:
+        return None, None, ("%s is %r, which is not one of %s - a value outside "
+                            "this list is refused rather than read as %s" % (
+                                WRITER_EFFORT_KEY, value,
+                                ", ".join(WRITER_EFFORTS), WRITER_EFFORT_DEFAULT))
+    return value, "%s %s" % (WRITER_EFFORT_KEY, value), None
 
 
 def writer_model(setting, task_model):
@@ -884,6 +913,10 @@ def _check_executor(executor, findings, warnings):
                         "nothing, successfully" % (WAVE_WIDTH_AUTO,))
     if "writerModel" in executor or "writerBudgetUsd" in executor:
         _setting, problem = writer_session_setting({"executor": executor})
+        if problem:
+            findings.append(problem)
+    if "writerEffort" in executor:
+        problem = writer_effort({"executor": executor})[2]
         if problem:
             findings.append(problem)
     if ("driveWithoutModel" in executor

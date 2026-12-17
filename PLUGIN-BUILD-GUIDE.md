@@ -6493,7 +6493,7 @@ on `executor.writerModel` when it is set, else on its task's own `model` resolve
 model; a reviewer runs on the phase's `review.model` - a full id, or an alias through the same
 table - else on the writer's model: the task's resolved model for a per-task reviewer,
 `executor.writerModel` at phase scope, so with neither the phase reviewer has no model and that is
-a refusal (`reviewer_session_setting`). `start_task` asks `writer_preflight` first, which resolves
+a refusal (`reviewer_session_setting`). Every session the drive starts runs at `executor.writerEffort` (`_config_rules.writer_effort`, `high` when unset), and the dispatch line's why names that basis beside the model's; a value outside `run-agent-session.EFFORTS` is a `validate-config` finding and a preflight stop. `start_task` asks `writer_preflight` first, which resolves
 the writer and both reviewer settings (`preflight_problem`), so a config naming no
 `executor.writerBudgetUsd`, a task model or a `review.model` the table lacks, or no model for the
 phase reviewer, stops before the task starts and spends no attempt; a wave asks it of every

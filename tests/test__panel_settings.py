@@ -249,6 +249,17 @@ def _cases(check):
           and not _vc.validate_config({"ci": {"pushCarry": False}})[0]
           and all(_vc.validate_config({"ci": {"pushCarry": bad}})[0]
                   for bad in ("yes", 1, 0, None)))
+    _effort_fields = [f for g in M.SETTINGS_GROUPS for f in g["fields"]
+                      if f["path"] == "executor.writerEffort"]
+    check("executor.writerEffort is one enum field in the panel, whose choices "
+          "ARE the validator's mirror of the session runner's efforts: %r"
+          % (_effort_fields,),
+          len(_effort_fields) == 1 and _effort_fields[0]["kind"] == "enum"
+          and M._cfg_enums()[_effort_fields[0]["enum"]]
+          == list(_vc.WRITER_EFFORTS)
+          and M._cfg_enums()["writerEffort"] == ["low", "medium", "high",
+                                                 "xhigh", "max"]
+          and "executor.writerEffort" in M.FIELD_HELP)
     check("_cfg_enums() is JSON-serializable (panel-server bakes it into UI_HTML "
           "with json.dumps)", json.dumps(M._cfg_enums(), sort_keys=True))
 
