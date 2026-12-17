@@ -1,7 +1,7 @@
 {
   "id": "P217",
   "title": "A phase close and a task start stop costing rounds the code does not need",
-  "status": "pending",
+  "status": "in_progress",
   "description": "Real use of 4.0.0 reported that a phase close re-ran the full check (about 1.5 h) over unchanged code, and that scope readers had to be answered in two rounds for every task. Both were traced to a match by commit rather than by content, and to an answer recorded only when spelled with +.",
   "desiredOutcome": "A phase close reuses a green gate or full run of a byte-identical tree, saying so, and a task start refuses missing readers once, answerable for a whole phase in one command.",
   "testGate": [
@@ -16,8 +16,8 @@
     "vitest"
   ],
   "blockedBy": [],
-  "baseRef": null,
-  "branch": null,
+  "baseRef": "de495a702c6727a8895716b0963e128d3d53ea20",
+  "branch": "audit/p217-a-phase-close-and-a-task-start",
   "mergedAt": null,
   "review": {
     "tool": null,
@@ -30,12 +30,14 @@
     {
       "id": "P217.1",
       "title": "A phase sign-off reuses its held green gate when the tree is unchanged, even after HEAD moved",
-      "status": "pending",
+      "status": "in_progress",
       "description": "In real use a phase close measured the whole phase gate again after each commit that changed only plan state; four sign-off commits in a row each forced a full run. The drive holds a green gate run by the HEAD SHA (held_gate_binds, held_names) and drops a launch made at another head. The runner already matches a repeat by content (reuse_identity: tree content digest, gate, scope, meta), but it repeats only runs the caller names, and the drive names only runs held at the same HEAD. Change: held_names keeps the held RUNID:DIGEST names across heads for the same phase. Inline and background runs (launch_phase_gate) both pass them as --reuse-only, so the runner decides by content identity. The held_gate_binds fast path stays head-exact. The anti-forgery rule is unchanged: only runs this drive saw recorded are named.\nAcceptance:\n1. A sign-off at a new SHA whose measured tree is byte-identical repeats the held run on both the inline and the background path, and prints the run it reused.\n2. One changed byte, a changed gate or a changed meta measures.\n3. A run the drive did not record, or a name whose digest does not match the record, is refused and measured.\n4. A muted or timed-out held run is not repeated.\n5. The PLUGIN-BUILD-GUIDE paragraph on held_names states the new rule.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
         "tests/test_drive_phase.py",
-        "PLUGIN-BUILD-GUIDE.md"
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__evidence_io.py",
+        "tools/affected.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -51,7 +53,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -64,16 +66,41 @@
       "risk": "high",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-17T03:00:16Z",
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-17T02:59:11Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-17T02:59:11Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        }
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-17T03:00:16Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-17T03:00:16Z",
+        "dirtyPaths": 3,
+        "record": "8ba6a772a593a9bf262d26a15c6cdbe4"
+      }
     },
     {
       "id": "P217.2",
@@ -82,7 +109,8 @@
       "description": "Before a recorded full run can settle a merged phase by content, the tree at mergedHead needs the same identity content_digest gives a clean worktree. Add a commit digest to _tree_stamp: read with ls-tree -r, reshaped to the ls-files -s index entries content_digest hashes, with the same exclusions travelling inside the digest.\nAcceptance:\n1. For a real git fixture, the commit digest of HEAD equals content_digest of that clean checkout, including a symlink and an executable bit.\n2. Excluded paths are left out identically, and the digest still changes when the exclusion list changes.\n3. An unknown commit returns None and a sentence, never a digest.\n4. A gitlink entry is treated the same on both sides.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "plugins/audit/scripts/governance/_tree_stamp.py",
-        "tests/test__tree_stamp.py"
+        "tests/test__tree_stamp.py",
+        "PLUGIN-BUILD-GUIDE.md"
       ],
       "tests": {
         "mode": "tdd",
@@ -118,7 +146,15 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-17T02:59:15Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/governance/_tree_stamp.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/_tree_stamp.py - a section headed by its path"
+        }
+      ]
     },
     {
       "id": "P217.3",
@@ -128,7 +164,10 @@
       "files": [
         "plugins/audit/scripts/governance/run-test-gate.py",
         "plugins/audit/scripts/governance/_evidence_io.py",
-        "tests/test_run_test_gate.py"
+        "tests/test_run_test_gate.py",
+        "tools/check-example-ledgers.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__evidence_io.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -140,7 +179,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py"
+          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__evidence_io.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -164,7 +203,27 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-17T02:59:19Z",
+          "reader": "tools/check-example-ledgers.py",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "text": "declared to answer a reading: tools/check-example-ledgers.py reads plugins/audit/scripts/governance/run-test-gate.py - quotes its text beside its path: 'the work under test declares no files'"
+        },
+        {
+          "at": "2026-12-17T02:59:19Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/run-test-gate.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-17T02:59:19Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/_evidence_io.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/_evidence_io.py - its own suite"
+        }
+      ]
     },
     {
       "id": "P217.4",
@@ -173,7 +232,8 @@
       "description": "After a --no-ff merge with an unchanged tree, a phase read PROVISIONAL and /audit:review --full ran the full check again (about 1.5 h in real use), because _full_answer settles only by ancestry (merged_into). Add a third settling route: a whole-bearing full run whose recorded identity equals the identity of the tree at mergedHead (the commit digest, the declared full gate, the meta) reads WHOLE. Its basis names the run and states the identity match plus the reuse limit (environment, clock, network and flaky checks are outside it). Keep full_status's positional signature, so the release guard, status, doctor, report and panel get the route unchanged.\nAcceptance:\n1. An identical tree at a new merge commit reads WHOLE, with an identity basis.\n2. A different tree still reads PROVISIONAL.\n3. A row with no identity (older runs) is judged by ancestry only.\n4. A muted, red, dirty or timed-out run never settles.\n5. Ancestry still wins when both hold.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
       "files": [
         "plugins/audit/scripts/governance/_evidence_io.py",
-        "tests/test__evidence_io.py"
+        "tests/test__evidence_io.py",
+        "PLUGIN-BUILD-GUIDE.md"
       ],
       "tests": {
         "mode": "tdd",
@@ -211,7 +271,15 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-17T02:59:24Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/governance/_evidence_io.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/_evidence_io.py - a section headed by its path"
+        }
+      ]
     },
     {
       "id": "P217.5",
@@ -224,7 +292,19 @@
         "PLUGIN-BUILD-GUIDE.md",
         "plugins/audit/README.md",
         "plugins/audit/commands/status.md",
-        "plugins/audit/reference/phase-signoff.md"
+        "plugins/audit/reference/phase-signoff.md",
+        "tests/test__output_lints.py",
+        "docs/research/pipeline-cost-levers.md",
+        ".github/ISSUE_TEMPLATE/config.yml",
+        "plugins/audit/hooks/_config.py",
+        "tests/test__panel_page.py",
+        "tests/test_guard_secrets_read.py",
+        "tests/test_hooks.py",
+        "tools/check-committed-pii.py",
+        "tools/check-git-pipeline.py",
+        "tools/gate-parity.py",
+        "tools/prove-gates.py",
+        "docs/research/guard-ownership-design.md"
       ],
       "tests": {
         "mode": "gate-only",
@@ -258,7 +338,81 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-17T02:59:28Z",
+          "reader": "tests/test__output_lints.py",
+          "reads": "CLAUDE.md",
+          "text": "declared to answer a reading: tests/test__output_lints.py reads CLAUDE.md - quotes its text beside its path: 'no annotations'"
+        },
+        {
+          "at": "2026-12-17T02:59:28Z",
+          "reader": "docs/research/pipeline-cost-levers.md",
+          "reads": "CLAUDE.md",
+          "text": "declared to answer a reading: docs/research/pipeline-cost-levers.md reads CLAUDE.md - a section headed by its path"
+        },
+        {
+          "at": "2026-12-17T02:59:28Z",
+          "reader": ".github/ISSUE_TEMPLATE/config.yml",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: .github/ISSUE_TEMPLATE/config.yml reads SECURITY.md - quotes its text beside its path: '[quality-gates security]'"
+        },
+        {
+          "at": "2026-12-17T02:59:28Z",
+          "reader": "plugins/audit/hooks/_config.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: plugins/audit/hooks/_config.py reads SECURITY.md - quotes its text beside its path: 'Test-file exemption'"
+        },
+        {
+          "at": "2026-12-17T02:59:28Z",
+          "reader": "tests/test__panel_page.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: tests/test__panel_page.py reads SECURITY.md - quotes its text beside its path: 'It denies the tool, not the knowledge.'"
+        },
+        {
+          "at": "2026-12-17T02:59:28Z",
+          "reader": "tests/test_guard_secrets_read.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: tests/test_guard_secrets_read.py reads SECURITY.md - quotes its text beside its path: 'Secret-read guard is name-based'"
+        },
+        {
+          "at": "2026-12-17T02:59:28Z",
+          "reader": "tests/test_hooks.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: tests/test_hooks.py reads SECURITY.md - quotes its text beside its path: 'write, after the fact'"
+        },
+        {
+          "at": "2026-12-17T02:59:28Z",
+          "reader": "tools/check-committed-pii.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: tools/check-committed-pii.py reads SECURITY.md - quotes its text beside its path: 'everywhere else'"
+        },
+        {
+          "at": "2026-12-17T02:59:28Z",
+          "reader": "tools/check-git-pipeline.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: tools/check-git-pipeline.py reads SECURITY.md - quotes its text beside its path: 'deliberately loud rather than silent'"
+        },
+        {
+          "at": "2026-12-17T02:59:28Z",
+          "reader": "tools/gate-parity.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: tools/gate-parity.py reads SECURITY.md - quotes its text beside its path: 'Fail modes (by design)'"
+        },
+        {
+          "at": "2026-12-17T02:59:28Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: tools/prove-gates.py reads SECURITY.md - quotes its text beside its path: '| `guard-edits` | PreToolUse edits | **ask** | allow if c...'"
+        },
+        {
+          "at": "2026-12-17T02:59:28Z",
+          "reader": "docs/research/guard-ownership-design.md",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: docs/research/guard-ownership-design.md reads SECURITY.md - a section headed by its path"
+        }
+      ]
     },
     {
       "id": "P217.6",
@@ -267,7 +421,8 @@
       "description": "In real use readers had to be added in two rounds across every task of a phase. The refusal already names the closed set. The cause is that only a `scope --files +reader` value is recorded as an answer. A reader declared by restating the list, or already present at `add --files`, is stored as an edit, and an edit has readers of its own, which become the next refusal. Make the answer spelling-independent: plain scope and add record the same reader notes as `+` for every new entry in the task's owed set, through one shared helper.\nAcceptance:\n1. A plain restated reader then starts.\n2. An add-time reader counts as an answer.\n3. An undeclared reader is still refused, and the plan is byte-identical afterwards.\n4. Answering the phase refusal's remedies once is enough for a chain three deep.\n5. A running or terminal task's widening is still recorded as none.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/manifest/audit-task.py",
-        "tests/test_audit_task.py"
+        "tests/test_audit_task.py",
+        "PLUGIN-BUILD-GUIDE.md"
       ],
       "tests": {
         "mode": "tdd",
@@ -302,7 +457,15 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-17T02:59:32Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/manifest/audit-task.py - a section headed by its path"
+        }
+      ]
     },
     {
       "id": "P217.7",
@@ -312,7 +475,9 @@
       "files": [
         "plugins/audit/scripts/manifest/audit-task.py",
         "tests/test_audit_task.py",
-        "plugins/audit/commands/task.md"
+        "plugins/audit/commands/task.md",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tools/prove-gates.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -350,9 +515,45 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-17T02:59:37Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/manifest/audit-task.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-17T02:59:37Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "plugins/audit/commands/task.md",
+          "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/commands/task.md - quotes its text beside its path: \"**The operator's words go in VERBATIM**\""
+        }
+      ]
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
-  "openChoices": []
+  "openChoices": [],
+  "drive": {
+    "wave": {
+      "id": "P217-w1",
+      "base": "de495a702c6727a8895716b0963e128d3d53ea20",
+      "tasks": [
+        "P217.1",
+        "P217.2",
+        "P217.6"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
+    },
+    "waves": 1
+  },
+  "reviewPerTask": "signals",
+  "claim": {
+    "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+    "branch": "audit/p217-a-phase-close-and-a-task-start",
+    "at": "2026-12-17T03:00:16Z"
+  },
+  "startedAt": "2026-12-17T03:00:16Z"
 }

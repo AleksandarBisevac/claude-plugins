@@ -1372,7 +1372,7 @@
     {
       "id": "P217",
       "title": "A phase close and a task start stop costing rounds the code does not need",
-      "status": "pending",
+      "status": "in_progress",
       "shard": "phases/P217.json"
     },
     {
@@ -2824,7 +2824,12 @@
       "P216.22-5hk",
       "P217.1",
       "P217.5",
-      "P219.8"
+      "P219.8",
+      "P217.2",
+      "P217.3",
+      "P217.4",
+      "P217.6",
+      "P217.7"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -4168,7 +4173,8 @@
       "P209.10-9dw",
       "P209.22-eiv",
       "P211.7",
-      "P215.14"
+      "P215.14",
+      "P217.5"
     ],
     "plugins/audit/hooks/detect-plan-skip.py": [
       "P1.1",
@@ -10379,7 +10385,8 @@
       "P142.8",
       "P142.25-6yq",
       "P152.8",
-      "P209.18-9dw"
+      "P209.18-9dw",
+      "P217.5"
     ],
     "tools/check-example-ledgers.py": [
       "P32.10",
@@ -10404,7 +10411,8 @@
       "P169.44-6l3",
       "P175.3",
       "P215.1",
-      "P215.34"
+      "P215.34",
+      "P217.3"
     ],
     "tools/check-example-ledgers.py: a committed row whose status is not a schema enum member is a finding, and so is a passed verdict carrying a mutated tree": [
       "P32.10"
@@ -10446,7 +10454,8 @@
       "P199.17",
       "P199.28-qq3",
       "P209.18-9dw",
-      "P215.29"
+      "P215.29",
+      "P217.5"
     ],
     "tools/check-prohibitions.py": [
       "P32.8",
@@ -10608,7 +10617,8 @@
       "P195.18-fj9",
       "P210.5-meb",
       "P211.11-nnq",
-      "P214.7-f8y"
+      "P214.7-f8y",
+      "P217.5"
     ],
     "tools/harvest-worktree.py": [
       "P43.3"
@@ -10777,7 +10787,9 @@
       "P215.9",
       "P215.18",
       "P215.28",
-      "P215.29"
+      "P215.29",
+      "P217.5",
+      "P217.7"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -12379,7 +12391,8 @@
       "P214.7-f8y",
       "P214.8-f8y",
       "P214.11-f8y",
-      "P215.43-8u5"
+      "P215.43-8u5",
+      "P217.1"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -12465,7 +12478,8 @@
       "P110.4-exo",
       "P110.5-exo",
       "P215.19",
-      "P215.26"
+      "P215.26",
+      "P217.5"
     ],
     "plugins/audit/templates/permissions-deny.example.json": [
       "P110.3",
@@ -12610,7 +12624,8 @@
       "P103.11"
     ],
     ".github/ISSUE_TEMPLATE/config.yml": [
-      "P103.11"
+      "P103.11",
+      "P217.5"
     ],
     ".github/pull_request_template.md": [
       "P103.11",
@@ -13677,7 +13692,8 @@
     ],
     "docs/research/pipeline-cost-levers.md": [
       "P119.1",
-      "P155.17-gfj"
+      "P155.17-gfj",
+      "P217.5"
     ],
     "plugins/audit/scripts/ui/report-css": [
       "P120.1",
@@ -15181,7 +15197,9 @@
       "P215.42-8u5",
       "P215.43-8u5",
       "P216.9",
-      "P217.4"
+      "P217.4",
+      "P217.1",
+      "P217.3"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -15465,7 +15483,8 @@
       "P169.16-6l3",
       "P169.35-6l3",
       "P175.4-i91",
-      "P215.20"
+      "P215.20",
+      "P217.5"
     ],
     "tests/test__panel_paths.py": [
       "P131.1"
@@ -16681,7 +16700,8 @@
       "P153.18-34e",
       "P153.19-34e",
       "P153.20-34e",
-      "P176.1"
+      "P176.1",
+      "P217.5"
     ],
     "tests/test_hooks.py": [
       "P131.1",
@@ -16695,7 +16715,8 @@
       "P199.21-qq3",
       "P200.2",
       "P210.5-meb",
-      "P219.1"
+      "P219.1",
+      "P217.5"
     ],
     "tests/test_import_evidence.py": [
       "P131.1",
@@ -17264,7 +17285,8 @@
       "P209.2-9dw",
       "P212.15-wn7",
       "P215.25",
-      "P219.7"
+      "P219.7",
+      "P217.5"
     ],
     "tests/test__ui_theme_lints.py": [
       "P131.2",
