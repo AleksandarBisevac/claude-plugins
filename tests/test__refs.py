@@ -1776,6 +1776,25 @@ def _cases(check):
                if v.get("uiDigest")
                != _sc_live_ui["digests"].get(v.get("surface"))] == [])
 
+    # The page the panel pictures must be OF is the one that carries the
+    # `executor.writerEffort` setting: a source that adds a settings row moves the
+    # panel's digest, and every panel picture has to be re-shot after it. The digest
+    # is recomputed here from the page text itself (not read from the one function sc2
+    # uses), so a recorded digest that went stale is red whichever way it was derived.
+    _sc_page = _surface_digest.surface_texts()["panel"]
+    _sc_page_digest = _surface_digest.digest_of(
+        _surface_digest.without_version(_sc_page, _pv))
+    _sc_panel_stale = sorted(n for n, v in _sc_rec.items()
+                             if v.get("surface") == "panel"
+                             and v.get("uiDigest") != _sc_page_digest)
+    _sc_panel_n = len([1 for v in _sc_rec.values() if v.get("surface") == "panel"])
+    check("sc2b every picture of the panel was shot from a page that carries the "
+          "executor.writerEffort setting - the panel entries recorded a digest of "
+          "the page as it stands, none is stale (%r), and the set checked is the "
+          "panel's own pictures rather than nothing (%r)"
+          % (_sc_panel_stale, _sc_panel_n),
+          '"writerEffort"' in _sc_page and _sc_panel_n > 5 and _sc_panel_stale == [])
+
     tmp = tempfile.mkdtemp()
     _sc_a = M.SHOT_DIR_REL + "/one.png"
     _sc_b = M.SHOT_DIR_REL + "/two.png"
