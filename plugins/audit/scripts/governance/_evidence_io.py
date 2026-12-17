@@ -573,6 +573,17 @@ SELECTION_KEY = "selectionMs"
 # tree AT THAT MOMENT and the moment is gone.
 REUSE_KEY = "reuseKey"
 
+# The parts of the identity a FULL run was measured on, as the row keeps them
+# (`full_run_identity`): what a reader needs to recompute the key at another
+# commit, or to say why the run has none. Written on a full run's row alone.
+REUSE_PARTS_KEY = "reuseParts"
+
+# The version `reuse_key` writes in front of its digest. It is the number
+# `_tree_stamp.IDENTITY_VERSION` carries, spelled here because `_tree_stamp` is
+# this module's peer and may not be imported; `test_run_test_gate.py` pins that
+# the two spellings give one key for one input.
+REUSE_IDENTITY_VERSION = 1
+
 # The row key for `gate_digest`'s answer.
 GATE_DIGEST_KEY = "gateDigest"
 
@@ -2153,6 +2164,13 @@ def row_for(project, result, scope, ids, identity, published=None):
     # the next null and read as agreement.
     if result.get(REUSE_KEY) is not None:
         row[REUSE_KEY] = str(result[REUSE_KEY])
+    # THE PARTS THAT KEY WAS TAKEN OVER, or the sentence for why the run has no
+    # key (`full_run_identity`). Kept as the writer built them and not cut to
+    # fit: they are bounded by construction (a digest, the gate's commands and
+    # the recorder's own paths), and a reader recomputing the key needs all of
+    # them.
+    if isinstance(result.get(REUSE_PARTS_KEY), dict):
+        row[REUSE_PARTS_KEY] = result[REUSE_PARTS_KEY]
     # ...AND WHETHER THIS ROW IS A MEASUREMENT AT ALL. A row that repeats an
     # earlier verdict says so and names the run it repeats, so no reader meets a
     # verdict without meeting the run that took it. `status` and `failed` are
@@ -4740,6 +4758,15 @@ _SWEEP_CASES = _object((
                                 ("seconds", _NUMBER), ("slots", _POSITIVE)),
                                ("path", "cases")), 0)),
     ("filesDropped", _POSITIVE)), ("total", "files"))
+# The parts `full_run_identity` writes: `basis` is always there (the sentence
+# that says what the key stands on, or why there is none); the rest only when
+# there is a key.
+_REUSE_PARTS = _object((
+    ("basis", _TEXT), ("label", _NAMED), ("content", _NAMED),
+    ("excluded", _TEXTS),
+    ("gate", ("list", _object((("name", _NAMED), ("command", _TEXT)),
+                              ("name", "command")), 0)),
+    ("metaDigest", _NAMED)), ("basis",))
 STEP_GRAMMAR = _object((
     ("name", _NAMED), ("exit", _or_null(("leaf", "an integer", lambda v:
                                          isinstance(v, int)
@@ -4795,7 +4822,8 @@ RECORD_GRAMMAR = _object((
     ("reusedFrom", _object((("runId", _NAMED), ("ts", _MOMENT),
                             ("status", _words(RUN_STATUS_WORDS))),
                            ("runId",))),
-    (REUSE_KEY, _NAMED), (GATE_DIGEST_KEY, _NAMED),
+    (REUSE_KEY, _NAMED), (REUSE_PARTS_KEY, _REUSE_PARTS),
+    (GATE_DIGEST_KEY, _NAMED),
     ("gateSource", _words(GATE_SOURCE_WORDS)),
     (LEFT_TO_PHASE_GATE_KEY, ("list", _object(
         (k, _TEXT) for k in LEFT_TO_PHASE_GATE_FIELDS), 0)),
@@ -6482,6 +6510,108 @@ def record_digest(record):
             _journal_io.canonical(record).encode("utf-8")).hexdigest()[:32]
     except Exception:
         return None
+
+
+def meta_part(manifest):
+    """The plan's meta as an identity holds it: every key but the ones a recorded
+    run writes itself (`RECORDER_META_KEYS`), under a label of its own.
+
+    A plan whose meta holds a machine path outside the positions a plan save
+    keeps as written (`_manifest_io.PLAN_EXECUTED_POSITIONS`) has it scrubbed
+    by the first recorded write, since every plan save scrubs; that moves the
+    key once, and the run after it is measured though it could have been
+    repeated - the safe direction.
+
+    It is read from the manifest it is handed, which a runner loads from the
+    PROJECT's plan. Under `--tree` that is still the project's copy, not the
+    member tree's: the gate commands a key declares are the project's as well,
+    so both halves of the key speak for one plan."""
+    meta = manifest.get("meta") if isinstance(manifest, dict) else None
+    if not isinstance(meta, dict):
+        meta = {}
+    return ["meta", dict((k, v) for k, v in meta.items()
+                         if k not in RECORDER_META_KEYS)]
+
+
+def reuse_parts(content, gate, scope, meta, group=None, label=None):
+    """The list a reuse key hashes: the tree's `content` digest, the declared
+    `gate` as `[name, command]` pairs, the declared `scope`, the plan's `meta`
+    (`meta_part`), the `group` a group run owned when there is one, and a
+    `label` in front when the answer is not a task's or a phase's.
+
+    ONE LIST FOR EVERY WRITER AND READER OF A KEY, so a part added here moves
+    all of them together. Nothing is added when `group` and `label` are empty,
+    which keeps the key a phase or task run took before the label existed."""
+    parts = [content, gate, scope, meta]
+    if group:
+        parts.append(["group", sorted(str(g) for g in group)])
+    if label:
+        parts.insert(0, label)
+    return parts
+
+
+def reuse_key(parts):
+    """`<version>:sha256:<hex>` over `parts` (`reuse_parts`), or None when they
+    will not spell.
+
+    `_tree_stamp.identity_of`'s arithmetic - `_journal_io.canonical`, then
+    sha256, the version in front of the digest - spelled here because
+    `_tree_stamp` is this module's peer. A key this module cannot hash is None
+    and never an empty string: `reuse_candidate` refuses an empty key outright,
+    and a None never matches another None."""
+    try:
+        packed = hashlib.sha256(
+            _journal_io.canonical(parts).encode("utf-8")).hexdigest()
+    except Exception:                                          # noqa: BLE001
+        return None
+    return "%d:sha256:%s" % (REUSE_IDENTITY_VERSION, packed)
+
+
+def full_run_identity(content, content_basis, commands, manifest, excluded,
+                      dirty_paths=None, dirty_basis=None):
+    """`{key, basis, parts}` - the identity a full run was measured on, or why it
+    has none.
+
+    A DIRTY TREE HAS NO IDENTITY. `content` hashes the tree as it stands, so a
+    run started over paths the recorder does not own would be filed under a key
+    a clean checkout of the same commit could never produce - and the next
+    reader would match it by content to a tree the run did not measure. The
+    answer is key None with `dirty_basis` as the reason, and `parts` holding that
+    sentence alone. `dirty_paths` None means the run could not tell what the
+    tree carried, which is the same refusal for the same reason.
+
+    `content` None (the tree could not be read) is the same shape with
+    `content_basis` as the sentence. Otherwise `parts` carries what a reader
+    needs to recompute the key at another commit: the recorder's excluded
+    paths (`content` is taken with them left out), the commands the full gate
+    ran, and a digest of the plan's meta part - the key itself hashes the meta
+    and not the digest, so a reader recomputing it takes the meta from the plan
+    at the commit it asks about and compares that digest to learn whether the
+    meta moved."""
+    if dirty_paths is None or dirty_paths:
+        why = dirty_basis or "the tree's state before the run is not known"
+        return {"key": None, "parts": {"basis": "no identity: " + why},
+                "basis": "no identity: " + why}
+    if content is None:
+        return {"key": None, "parts": {"basis": "no identity: %s"
+                                       % (content_basis,)},
+                "basis": "no identity: %s" % (content_basis,)}
+    gate = [[str(name), str(command)] for name, command in commands or []]
+    meta = meta_part(manifest)
+    key = reuse_key(reuse_parts(content, gate, [], meta, label=FULL_SCOPE))
+    if key is None:
+        return {"key": None, "parts": {"basis": "no identity: the parts would "
+                                                "not spell"},
+                "basis": "no identity: the parts would not spell"}
+    basis = ("%s; over that, the %d full-gate command(s) and the plan's meta"
+             % (content_basis, len(gate)))
+    return {"key": key, "basis": basis,
+            "parts": {"basis": basis, "label": FULL_SCOPE, "content": content,
+                      "excluded": sorted(str(p) for p in excluded or []),
+                      "gate": [{"name": n, "command": c} for n, c in gate],
+                      "metaDigest": "sha256:" + hashlib.sha256(
+                          _journal_io.canonical(meta).encode("utf-8"))
+                      .hexdigest()}}
 
 
 def parse_reuse_only(values):

@@ -5820,6 +5820,19 @@ before the meta joined the key keys differently once: one measurement, never a s
 Under `--tree` the meta is still the project's plan's, not the member tree's copy: the declared
 gate half of the key is read from the same plan, so the two halves speak for one document.
 
+**A recorded full run carries the identity it was measured on, and still measures.** `_run_full` reads
+the tree's content before the first command (`_tree_stamp.content_digest`, the recorder's own paths
+left out) and hands it to `_evidence_io.full_run_identity`, which hashes it with the full gate's
+commands and the plan's `meta_part` under a `full` label, through the same `reuse_parts` /
+`reuse_key` a phase or task run's key goes through - so a writer and a reader of a key cannot
+spell it two ways, and `fid8` / `fid2b` pin that the spelling is `_tree_stamp.identity_of`'s. The
+row's `reuseKey` is that key and `reuseParts` is what a reader needs to recompute it at another
+commit (`_tree_stamp.commit_digest` over the recorded `excluded` paths): the content digest, the
+excluded paths, the gate's commands and a digest of the meta part. A run that started on a dirty
+tree outside the recorder's own paths, or on a tree git would not describe, records no `reuseKey`
+and `reuseParts` holds only the sentence saying why; the same sentence is printed as `full run
+identity:`. Nothing reads the key to repeat a full run, so `--full` still measures every time.
+
 **It is the entry that is measured, not the whole gate.** `repeat_plan` splits the gate: the
 entries `grades_left_out` names run, and every other entry is repeated from the newest row that
 measured it — `_evidence_io.reuse_candidate(..., steps=...)`, the whole-run rule asked one step at a

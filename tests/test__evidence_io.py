@@ -7603,6 +7603,12 @@ def _rs_full_result():
         M.LEFT_TO_PHASE_GATE_KEY: [{"name": "e2e", "arm": "declared",
                                     "basis": "phaseGateOnly", "matched": "e2e"}],
         "groupWith": ["P2"],
+        # The identity a full run was measured on, as `full_run_identity` writes it.
+        M.REUSE_PARTS_KEY: {"basis": "git listed 1 tracked path(s)",
+                            "label": "full", "content": "sha256:cfull",
+                            "excluded": ["docs/audit/audit-plan.json"],
+                            "gate": [{"name": "unit", "command": "true"}],
+                            "metaDigest": "sha256:mfull"},
         # What a task's run deferred to the phase gate, off its affected answer.
         "affected": {M.DEFERRED_KEY: ["tests/test_d.py"],
                      M.DEFERRED_WIDEN_KEY: "unrecognised: no arm reads x.svg"},
@@ -13488,6 +13494,99 @@ def _record_digest_cases(check):
 # block's timeout is read off its own recorded figure instead. The rows keep the
 # order the cases ran in before the table existed, one per top-level case
 # function; each block starts in a process of its own.
+def _full_identity_cases(check):
+    """(fid) The identity a full run is recorded on: one key for one tree, gate
+    and meta, a different one when any of the three moves, and none when the
+    tree was not clean - with the sentence that says why."""
+    gate = [("unit", "python3 -m unit"), ("lint", "ruff check .")]
+    manifest = {"meta": {"version": 3, "fullGate": ["unit", "lint"],
+                         "buildCommands": {"unit": "python3 -m unit"}}}
+    content = "sha256:" + "a" * 64
+
+    def identity(**moved):
+        args = dict(content=content, basis="git listed 3 tracked path(s)",
+                    commands=gate, manifest=manifest, excluded=["docs/audit"],
+                    dirty=[], dirty_basis="clean")
+        args.update(moved)
+        return M.full_run_identity(
+            args["content"], args["basis"], args["commands"], args["manifest"],
+            args["excluded"], args["dirty"], args["dirty_basis"])
+
+    base = identity()
+    parts = base["parts"]
+    check("fid1 a clean run has a key and the parts a reader recomputes it from: "
+          "%r" % (base,),
+          isinstance(base["key"], str) and base["key"].startswith("1:sha256:")
+          and parts["content"] == content
+          and parts["excluded"] == ["docs/audit"]
+          and parts["gate"] == [{"name": "unit", "command": "python3 -m unit"},
+                                {"name": "lint", "command": "ruff check ."}]
+          and parts["metaDigest"].startswith("sha256:")
+          and parts["label"] == "full")
+    check("fid2 the same tree, gate and meta give an equal key, whatever order "
+          "the recorder's paths came in",
+          identity()["key"] == base["key"]
+          and identity(excluded=["docs/audit", ".claude"])["parts"]["excluded"]
+          == identity(excluded=[".claude", "docs/audit"])["parts"]["excluded"])
+    moved_meta = {"meta": dict(manifest["meta"], fullGate=["unit"])}
+    keys = [identity(content="sha256:" + "b" * 64)["key"],
+            identity(commands=[("unit", "python3 -m unit"),
+                               ("lint", "ruff check src")])["key"],
+            identity(commands=gate[:1])["key"],
+            identity(manifest=moved_meta)["key"]]
+    check("fid3 a changed tree, a changed command, a dropped command and a "
+          "changed meta each give a key of their own: %r" % (keys,),
+          all(isinstance(k, str) and k != base["key"] for k in keys)
+          and len(set(keys)) == len(keys))
+    stamped = {"meta": dict(manifest["meta"], lastFullRun={"runId": "x"})}
+    check("fid3b ...but a key the recorder itself writes into meta is not a "
+          "change of meta, or the run after a recorded one could never match",
+          identity(manifest=stamped)["key"] == base["key"])
+    for name, args in (("a dirty tree", {"dirty": ["scratch.txt"]}),
+                       ("a tree whose dirt could not be told", {"dirty": None})):
+        got = identity(dirty_basis="1 of 1 path(s) dirty at run start", **args)
+        check("fid4 %s carries no key, and its parts say why and nothing "
+              "else: %r" % (name, got),
+              got["key"] is None and list(got["parts"]) == ["basis"]
+              and got["parts"]["basis"].startswith("no identity: ")
+              and got["basis"] == got["parts"]["basis"])
+    unread = identity(content=None, basis="git would not describe the tree")
+    check("fid5 a tree that could not be read has no key and names the "
+          "reason, not an empty digest: %r" % (unread,),
+          unread["key"] is None
+          and "git would not describe the tree" in unread["parts"]["basis"])
+    row = M.row_for("/p", {"status": "passed", M.REUSE_KEY: base["key"],
+                           M.REUSE_PARTS_KEY: parts, "steps": []},
+                    M.FULL_SCOPE, {}, {"runId": "r1"})
+    check("fid6 row_for carries the key and its parts, and the parts are "
+          "accepted by the record grammar: %r"
+          % ((row.get(M.REUSE_KEY), row.get(M.REUSE_PARTS_KEY)),),
+          row.get(M.REUSE_KEY) == base["key"]
+          and row.get(M.REUSE_PARTS_KEY) == parts
+          and M.REUSE_PARTS_KEY in M.RECORD_FIELDS)
+    row = M.row_for("/p", {"status": "passed", M.REUSE_KEY: None,
+                           M.REUSE_PARTS_KEY: got["parts"], "steps": []},
+                    M.FULL_SCOPE, {}, {"runId": "r2"})
+    check("fid7 a run with no key writes no key - never a null that would "
+          "compare equal to the next - and still writes why: %r" % (row,),
+          M.REUSE_KEY not in row
+          and row[M.REUSE_PARTS_KEY]["basis"].startswith("no identity: "))
+    unlabelled = M.reuse_key(M.reuse_parts(
+        content, [list(g) for g in gate], [], M.meta_part(manifest)))
+    check("fid9 a full run's key is not the key a phase or task run would take "
+          "over the same tree, gate and meta - the label is part of it - and a "
+          "group's members are part of one that has them: %r" % (unlabelled,),
+          unlabelled != base["key"]
+          and M.reuse_key(M.reuse_parts(content, [], [], [], group=["P2"]))
+          != M.reuse_key(M.reuse_parts(content, [], [], [])))
+    check("fid8 the key is `_tree_stamp.identity_of`'s for the same parts, so "
+          "a phase's key, which that function spelled before this one did, "
+          "does not move",
+          M.reuse_key(["x", [1], {"a": 2}])
+          == _tree_stamp.identity_of(["x", [1], {"a": 2}])
+          and M.REUSE_IDENTITY_VERSION == _tree_stamp.IDENTITY_VERSION)
+
+
 STAGES = (("rd-block", "_record_digest_cases"),
           ("wh-block", "_withheld_cases"), ("rf-block", "_read_field_cases"),
           ("ho-block", "_holder_cases"), ("hs-block", "_held_by_subject_cases"),
@@ -13519,7 +13618,8 @@ STAGES = (("rd-block", "_record_digest_cases"),
           ("bsu-block", "_per_suite_base_cases"),
           ("swr-block", "_sweep_row_cases"),
           ("swk-block", "_sweep_keep_cases"),
-          ("swt-block", "_sweep_time_cases"))
+          ("swt-block", "_sweep_time_cases"),
+          ("fid-block", "_full_identity_cases"))
 # The prefix of the directory a full run's blocks report into.
 _STAGE_PREFIX = "evidence-io-stages-"
 

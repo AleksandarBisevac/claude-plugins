@@ -20089,6 +20089,113 @@ def _landed_cases(check):
         _harness.remove_tree(root)
 
 
+def _fid_run(name, buildcommands=None, note=None, tracked=None, dirty=False):
+    """`(root, mpath, code, lines, row)` of one recorded full run over a fresh
+    `_full_repo`, after `note` is written into the plan's meta and `tracked`
+    into a file under the tree and both are COMMITTED - so a change of either is
+    a change the run was measured on, not a dirty start."""
+    root, mpath, _head = _full_repo(name, buildcommands=buildcommands)
+    commit = ["-c", "user.email=fixture@example.com", "-c", "user.name=Fixture",
+              "-c", "commit.gpgsign=false", "commit", "-qm", "more"]
+    if note is not None:
+        with open(mpath) as fh:
+            plan = json.load(fh)
+        plan["meta"]["note"] = note
+        with open(mpath, "w") as fh:
+            json.dump(plan, fh)
+    if tracked is not None:
+        with open(os.path.join(root, "app.txt"), "w") as fh:
+            fh.write(tracked)
+    if note is not None or tracked is not None:
+        _harness.git(root, "add", "-A", prefix=_PLAIN_GIT)
+        _harness.git(root, *commit, prefix=_PLAIN_GIT)
+    if dirty:
+        with open(os.path.join(root, "untracked.txt"), "w") as fh:
+            fh.write("uncommitted\n")
+    lines = []
+    code = M.main([mpath, "--full", "--project-dir", root, "--record"],
+                  out=lines.append)
+    said = re.findall(r"evidence: recorded (\S+)", "\n".join(lines))
+    row, _source = _fr_read(root, mpath, said[0] if said else None)
+    return root, mpath, code, lines, row
+
+
+def _full_identity_cases(check):
+    """(fid) A recorded full run carries the content identity it was measured
+    on, and the parts to recompute it at another commit; a run that started on
+    a dirty tree carries none and says why. `--full` still measures every time."""
+    roots = []
+    try:
+        root, mpath, code, lines, row = _fid_run("fid-a")
+        roots.append(root)
+        parts = (row or {}).get("reuseParts") or {}
+        key = (row or {}).get("reuseKey")
+        check("fid1 RED-FIRST: a clean `--full --record` row carries a reuseKey "
+              "and the parts it was taken over, and prints the key: %r"
+              % ((code, key, parts),),
+              code == M.E_OK and isinstance(key, str)
+              and key.startswith("1:sha256:")
+              and parts.get("label") == "full"
+              and parts.get("gate") == [{"name": "ok", "command": "true"}]
+              and parts.get("excluded")
+              and parts.get("metaDigest", "").startswith("sha256:")
+              and any("full run identity: " + key in ln for ln in lines))
+        # THE PARTS ARE ENOUGH: the content a clean checkout of this commit
+        # has, read without checking anything out, is the content the run
+        # recorded, and the key follows from it by the one arithmetic.
+        with open(mpath) as fh:
+            plan = json.load(fh)
+        again, _why = _tree_stamp.commit_digest(
+            root, "HEAD", excluded=parts.get("excluded"))
+        rebuilt = _ev_io.reuse_key(_ev_io.reuse_parts(
+            again, [["ok", "true"]], [], M.meta_part(plan), label="full"))
+        check("fid2 the recorded parts recompute the recorded key at the commit "
+              "the run was taken on: %r" % ((again, parts.get("content"), rebuilt,
+                                              key),),
+              again == parts.get("content") and rebuilt == key)
+        check("fid2b `_evidence_io.reuse_key` is `_tree_stamp.identity_of`'s "
+              "spelling, so a phase's key does not move for sharing it",
+              _ev_io.reuse_key([1, ["a"]]) == _tree_stamp.identity_of([1, ["a"]]))
+
+        # --- the same tree, gate and meta: an equal key -------------------
+        _r, _m, _c, _l, twin = _fid_run("fid-b")
+        roots.append(_r)
+        check("fid3 the same tree, gate and meta give an equal key from a "
+              "second, separate checkout: %r"
+              % ((key, (twin or {}).get("reuseKey")),),
+              key is not None and (twin or {}).get("reuseKey") == key)
+        # --- any one changed: a different key -----------------------------
+        moved = {}
+        for label, kwargs in (
+                ("gate", {"buildcommands": {"ok": "true # changed"}}),
+                ("meta", {"note": "a changed plan meta"}),
+                ("byte", {"tracked": "one changed byte\n"})):
+            _r, _m, _c, _l, other = _fid_run("fid-" + label, **kwargs)
+            roots.append(_r)
+            moved[label] = (other or {}).get("reuseKey")
+        check("fid4 a changed gate command, a changed meta and a changed tracked "
+              "file each give a key unlike the base and unlike each other: %r"
+              % (moved,),
+              all(isinstance(v, str) and v != key for v in moved.values())
+              and len(set(moved.values())) == len(moved))
+
+        # --- a dirty tree: no identity, and the reason --------------------
+        _r, _m, dcode, dlines, drow = _fid_run("fid-dirty", dirty=True)
+        roots.append(_r)
+        why = ((drow or {}).get("reuseParts") or {}).get("basis", "")
+        check("fid5 RED-FIRST: a run that started on a dirty tree records NO "
+              "reuseKey, still runs and passes, and the row and the screen say "
+              "why: %r" % ((dcode, (drow or {}).get("reuseKey"), why),),
+              dcode == M.E_OK and drow is not None
+              and "reuseKey" not in drow
+              and why.startswith("no identity: ") and "untracked.txt" in why
+              and any("full run identity: no identity" in ln for ln in dlines)
+              and any("FULL RUN ON A DIRTY TREE" in ln for ln in dlines))
+    finally:
+        for r in roots:
+            _harness.remove_tree(r)
+
+
 STAGES = (("swc-block", "_sweep_cases_cases"),
           ("stt-block", "_step_time_cases"),
           ("pgt-block", "_pre_gate_cases"),
@@ -20171,7 +20278,8 @@ STAGES = (("swc-block", "_sweep_cases_cases"),
           ("sc-block", "_selection_code_cases"),
           ("um-block", "_unattended_mark_cases"),
           ("bsb-block", "_beside_budget_cases"),
-          ("ldd-block", "_landed_cases"))
+          ("ldd-block", "_landed_cases"),
+          ("fid-block", "_full_identity_cases"))
 
 
 if __name__ == "__main__":

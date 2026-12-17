@@ -4114,24 +4114,9 @@ def _grading_steps(commands, build):
 
 
 def meta_part(manifest):
-    """The plan's meta as the key holds it: every key but the ones a recorded
-    run writes itself (`RECORDER_META`), under a label of its own.
-
-    A plan whose meta holds a machine path outside the positions a plan save
-    keeps as written (`_manifest_io.PLAN_EXECUTED_POSITIONS`) has it scrubbed
-    by the first recorded write, since every plan save scrubs; that moves the
-    key once, and the run after it is measured though it could have been
-    repeated - the safe direction.
-
-    It is read from the manifest it is handed, which `main` loads from the
-    PROJECT's plan (`--manifest`). Under `--tree` that is still the project's
-    copy, not the member tree's: the gate commands the key declares are the
-    project's as well, so both halves of the key speak for one plan."""
-    meta = manifest.get("meta") if isinstance(manifest, dict) else None
-    if not isinstance(meta, dict):
-        meta = {}
-    return ["meta", dict((k, v) for k, v in meta.items()
-                         if k not in RECORDER_META)]
+    """`_evidence_io.meta_part`: the plan's meta as the reuse key holds it, spelled
+    once in the module a reader of a recorded run shares with this writer."""
+    return _ev.meta_part(manifest)
 
 
 def plan_spellings(project, manifest_path):
@@ -4220,10 +4205,9 @@ def reuse_identity(project, manifest_path, manifest, commands, owns, group=None,
     if content is None:
         return {"key": None, "basis": cbasis, "limit": REUSE_LIMIT,
                 "grading": grading, "unexcluded": unexcluded}
-    parts = [content, gate, scope, meta_part(manifest)]
-    if group:
-        parts.append(["group", sorted(str(g) for g in group)])
-    return {"key": _tree_stamp.identity_of(parts),
+    parts = _ev.reuse_parts(content, gate, scope, meta_part(manifest),
+                            group=group)
+    return {"key": _ev.reuse_key(parts),
             "basis": "%s; over that, the %d gate command(s) this manifest "
                      "declares, the plan's meta and the %d file(s) the work "
                      "under test declares"
@@ -8188,6 +8172,16 @@ def _run_full(project, args, manifest, out=print):
     # than against `owns` (which is empty for a full run).
     before = _tree_stamp.porcelain(project)
     dirty_paths, dirty_basis = dirty_outside(before, recorded_excl)
+    # THE TREE'S CONTENT IS READ HERE TOO, before a command can rewrite it: the
+    # identity a run is recorded under is a statement about the tree it started
+    # on. A dirty start reads nothing, because it records no identity.
+    content, content_basis = ((None, "the tree was dirty when the run started")
+                              if dirty_paths is None or dirty_paths else
+                              _tree_stamp.content_digest(
+                                  project, excluded=recorded_excl))
+    identity = _ev.full_run_identity(content, content_basis, commands,
+                                     manifest, recorded_excl, dirty_paths,
+                                     dirty_basis)
     previous = _arm_interrupt()
     try:
         res = run_gate(project, commands, owns=[], timeout=args.timeout,
@@ -8203,20 +8197,25 @@ def _run_full(project, args, manifest, out=print):
     # NAMED ABSENT, NOT LEFT UNSET. Every one of these is a claim only a
     # phase- or task-scope row can make - which gate provenance graded it
     # (`gateSource`), which other phases one group run owned (`groupWith`),
-    # what the resolved gate digests to (`_ev.GATE_DIGEST_KEY`), an identity a
-    # later run could repeat against (`_ev.REUSE_KEY`), whether this row
-    # repeats an earlier verdict (`_ev.VERDICT_SOURCE`, `reusedFrom`), or a
+    # what the resolved gate digests to (`_ev.GATE_DIGEST_KEY`), whether this
+    # row repeats an earlier verdict (`_ev.VERDICT_SOURCE`, `reusedFrom`), or a
     # derived gate's own coverage (`narrowed`, `shadow`). A full run is none
     # of those, so this SAYS so rather than leaving `row_for` to read an
     # absent key off a result nothing here ever populates.
     res["gateSource"] = None
     res["groupWith"] = None
     res[_ev.GATE_DIGEST_KEY] = None
-    res[_ev.REUSE_KEY] = None
     res[_ev.VERDICT_SOURCE] = None
     res["reusedFrom"] = None
     res["narrowed"] = None
     res["shadow"] = None
+    # THE ONE KEY A FULL RUN CARRIES, and only a CLEAN run's. It is recorded so
+    # a later reader can match a tree by content; this run still measures, and
+    # nothing here makes a full run repeat. A run with none says why on the
+    # row (`reuseParts`) as well as on the screen.
+    res[_ev.REUSE_KEY] = identity["key"]
+    res["reuseBasis"] = identity["basis"]
+    res[_ev.REUSE_PARTS_KEY] = identity["parts"]
     head = (res.get("testedState") or {}).get("head")
     if dirty_paths:
         out("FULL RUN ON A DIRTY TREE: certifies nothing about %s" % (head,))
@@ -8255,6 +8254,10 @@ def _run_full(project, args, manifest, out=print):
             return E_FAIL
         return E_UNRECORDED if record_failed(res) else E_OK
     out("[run-test-gate] full gate: %d command(s)" % (len(commands),))
+    # SAID EITHER WAY: a run with no identity is told why on the screen, so the
+    # absence is never mistaken for a row that forgot to write one.
+    out("[run-test-gate] full run identity: %s" % (
+        identity["key"] if identity["key"] is not None else identity["basis"],))
     code = (render_quiet if args.quiet else render)(res, out=out)
     recorded = (res.get("recorded") or {}).get("recorded")
     for line in selection_lines(selection, run_id if recorded else None, head,
