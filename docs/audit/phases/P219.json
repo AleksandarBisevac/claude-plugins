@@ -1,7 +1,7 @@
 {
   "id": "P219",
   "title": "Configuration, documents and eval cases say and do what the code does",
-  "status": "pending",
+  "status": "in_progress",
   "description": "Ports from the skill-gates line (config hold, eval scaffolds and graders) and fixes from real use of 4.0.0 (writer effort fixed at high, a task's model changeable only by hand, the budget refusal's remedy) plus document drifts still wrong at v4.0.0.",
   "desiredOutcome": "An agent cannot rewrite the audit config, writer effort and a task's model are settable by command with a journal row, a missing budget's refusal prints its one-line fix, four contradicted document statements are pinned to the code, and the eval cases build and grade fairly.",
   "testGate": [
@@ -16,8 +16,8 @@
     "vitest"
   ],
   "blockedBy": [],
-  "baseRef": null,
-  "branch": null,
+  "baseRef": "de495a702c6727a8895716b0963e128d3d53ea20",
+  "branch": "audit/p219-configuration-documents-and-ev",
   "mergedAt": null,
   "review": {
     "tool": null,
@@ -30,14 +30,26 @@
     {
       "id": "P219.1",
       "title": "An agent's edit-tool or MCP write to the audit config is refused in a subagent or a writer/reviewer session and asked in the main session",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Port the decision half of the skill-gates config hold (commit d383ad449) onto guard-edits.py as a new rule. The target is the file _config.load reads (tree root + _config.CONFIG_REL), compared by realpath (samefile when both exist) and placed by _config.tree_for, so a linked worktree's config is held too. The verdict is block when _config.is_subagent(data) or _config.writer_role(data) is not None (an unrecognised mark counts as a session), and ask otherwise. The ask message names /audit:panel and a hand edit as the owner's routes. The MCP branch holds it only when the payload carries a write basis. An empty Write is held, and dev mode does not exempt it. Leave out the skill-gates journal half, because config changes are already recorded. State the residual in the module docstring and in SECURITY.md: a shell-form write never reaches this hook.\nAcceptance:\n1. A subagent Edit is denied.\n2. An Edit from a writer or reviewer session (the environment mark) is denied.\n3. A main-session Edit is asked.\n4. An MCP write is held, and an MCP read is allowed.\n5. A file of the same name elsewhere (including a nested .claude/), a Read, and other .claude/ files are allowed.\nWrite the changelog fragment changelog.d/<this task id>.security.md.",
       "files": [
         "plugins/audit/hooks/guard-edits.py",
         "tests/test_guard_edits.py",
         "tests/test_hooks.py",
         "SECURITY.md",
-        "plugins/audit/README.md"
+        "plugins/audit/README.md",
+        "tests/test__doctor_setup.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        ".github/ISSUE_TEMPLATE/config.yml",
+        "plugins/audit/hooks/_config.py",
+        "tests/test__panel_page.py",
+        "tests/test_guard_secrets_read.py",
+        "tools/check-committed-pii.py",
+        "tools/check-git-pipeline.py",
+        "tools/gate-parity.py",
+        "tools/prove-gates.py",
+        "docs/research/guard-ownership-design.md",
+        "changelog.d/P219.1.security.md"
       ],
       "tests": {
         "mode": "tdd",
@@ -47,7 +59,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_guard_edits.py tests/test_hooks.py"
+          "python3 tools/sweep-selftests.py tests/test_guard_edits.py tests/test_hooks.py tests/test__doctor_setup.py tests/test__panel_page.py tests/test_guard_secrets_read.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -60,16 +72,626 @@
       "risk": "high",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-17T03:05:32Z",
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-17T03:04:07Z",
+          "reader": "tests/test__doctor_setup.py",
+          "reads": "plugins/audit/hooks/guard-edits.py",
+          "text": "declared to answer a reading: tests/test__doctor_setup.py reads plugins/audit/hooks/guard-edits.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-17T03:04:07Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/hooks/guard-edits.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/hooks/guard-edits.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-17T03:04:07Z",
+          "reader": ".github/ISSUE_TEMPLATE/config.yml",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: .github/ISSUE_TEMPLATE/config.yml reads SECURITY.md - quotes its text beside its path: '[quality-gates security]'"
+        },
+        {
+          "at": "2026-12-17T03:04:07Z",
+          "reader": "plugins/audit/hooks/_config.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: plugins/audit/hooks/_config.py reads SECURITY.md - quotes its text beside its path: 'Test-file exemption'"
+        },
+        {
+          "at": "2026-12-17T03:04:07Z",
+          "reader": "tests/test__panel_page.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: tests/test__panel_page.py reads SECURITY.md - quotes its text beside its path: 'It denies the tool, not the knowledge.'"
+        },
+        {
+          "at": "2026-12-17T03:04:07Z",
+          "reader": "tests/test_guard_secrets_read.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: tests/test_guard_secrets_read.py reads SECURITY.md - quotes its text beside its path: 'Secret-read guard is name-based'"
+        },
+        {
+          "at": "2026-12-17T03:04:07Z",
+          "reader": "tools/check-committed-pii.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: tools/check-committed-pii.py reads SECURITY.md - quotes its text beside its path: 'everywhere else'"
+        },
+        {
+          "at": "2026-12-17T03:04:07Z",
+          "reader": "tools/check-git-pipeline.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: tools/check-git-pipeline.py reads SECURITY.md - quotes its text beside its path: 'deliberately loud rather than silent'"
+        },
+        {
+          "at": "2026-12-17T03:04:07Z",
+          "reader": "tools/gate-parity.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: tools/gate-parity.py reads SECURITY.md - quotes its text beside its path: 'Fail modes (by design)'"
+        },
+        {
+          "at": "2026-12-17T03:04:07Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: tools/prove-gates.py reads SECURITY.md - quotes its text beside its path: '| `guard-edits` | PreToolUse edits | **ask** | allow if c...'"
+        },
+        {
+          "at": "2026-12-17T03:04:07Z",
+          "reader": "docs/research/guard-ownership-design.md",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: docs/research/guard-ownership-design.md reads SECURITY.md - a section headed by its path"
+        },
+        {
+          "at": "2026-12-17T03:05:43Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-17T03:05:32Z over scope 66a6adca21d5"
+        },
+        {
+          "at": "2026-12-17T07:28:06Z",
+          "text": "writer session b9f4b6f6-f2e7-40e4-8796-52b3cd4ce7fa round 0: total_cost_usd=1.3835381999999996 (from its own result; stream P219.1.writer.20261217T030554Z.97444.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-17T07:31:16Z",
+          "text": "drive mark: measured for the start of 2026-12-17T03:05:32Z: \"2026-12-17T07:30:40Z.3dd60f:sha256-7503988bde0e163ab2702c240f03533a\""
+        },
+        {
+          "at": "2026-12-17T07:31:29Z",
+          "text": "drive mark: measured for the start of 2026-12-17T03:05:32Z: \"2026-12-17T07:31:21Z.2ceff9:sha256-f8032a78a5f4f7a784267ce3ef5a37c7\""
+        },
+        {
+          "at": "2026-12-17T07:33:21Z",
+          "text": "drive mark: confirmed for the start of 2026-12-17T03:05:32Z"
+        },
+        {
+          "at": "2026-12-17T07:34:26Z",
+          "text": "drive mark: undeclared for the start of 2026-12-17T03:05:32Z: {\"answer\":\"widen\",\"asked\":\"commit\",\"paths\":[\"changelog.d/P219.1.security.md\"]}"
+        },
+        {
+          "at": "2026-12-17T07:34:53Z",
+          "text": "drive mark: undeclared for the start of 2026-12-17T03:05:32Z: false"
+        },
+        {
+          "at": "2026-12-17T07:35:00Z",
+          "text": "files widened by changelog.d/P219.1.security.md: changed during the attempt and measured by its gate, widened by the answer"
+        },
+        {
+          "at": "2026-12-17T07:35:04Z",
+          "text": "drive mark: scopeAccepted for the start of 2026-12-17T03:05:32Z: {\"scope\":[\".github/ISSUE_TEMPLATE/config.yml\",\"PLUGIN-BUILD-GUIDE.md\",\"SECURITY.md\",\"changelog.d/P219.1.security.md\",\"docs/research/guard-ownership-design.md\",\"plugins/audit/README.md\",\"plugins/audit/hooks/_config.py\",\"plugins/audit/hooks/guard-edits.py\",\"tests/test__doctor_setup.py\",\"tests/test__panel_page.py\",\"tests/test_guard_edits.py\",\"tests/test_guard_secrets_read.py\",\"tests/test_hooks.py\",\"tools/check-committed-pii.py\",\"tools/check-git-pipeline.py\",\"tools/gate-parity.py\",\"tools/prove-gates.py\"],\"why\":\"changed during the attempt and measured by its gate, widened by the answer\"}"
+        },
+        {
+          "at": "2026-12-17T07:36:26Z",
+          "text": "drive mark: measured for the start of 2026-12-17T03:05:32Z: \"2026-12-17T07:36:22Z.7c5cdc:sha256-87820a414fd7c34e889965f8155eabe7\""
+        }
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P219.1.20261217T030532Z.0.jsonl",
+            "kind": "wait",
+            "ms": 9000,
+            "startedAt": "2026-12-17T03:05:45Z"
+          },
+          {
+            "basis": "durationMs in session record P219.1.20261217T030532Z.0.jsonl",
+            "kind": "writer",
+            "ms": 229976,
+            "round": 1,
+            "startedAt": "2026-12-17T03:05:54Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-17T07:29:21Z",
+            "ms": 37725,
+            "basis": "selectionMs in run 2026-12-17T07:30:40Z.3dd60f's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-17T07:30:40Z.3dd60f"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-17T07:29:59Z",
+            "ms": 40528,
+            "basis": "durationMs in run 2026-12-17T07:30:40Z.3dd60f's record (run-test-gate --record)",
+            "runId": "2026-12-17T07:30:40Z.3dd60f"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-17T07:35:10Z",
+            "ms": 37565,
+            "basis": "selectionMs in run 2026-12-17T07:36:22Z.7c5cdc's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-17T07:36:22Z.7c5cdc"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-17T07:35:48Z",
+            "ms": 34287,
+            "basis": "durationMs in run 2026-12-17T07:36:22Z.7c5cdc's record (run-test-gate --record)",
+            "runId": "2026-12-17T07:36:22Z.7c5cdc"
+          }
+        ],
+        "firstStartedAt": "2026-12-17T03:05:32Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-17T03:05:32Z",
+        "dirtyPaths": 3,
+        "record": "7b9f49e7672d9d7e0a2bb872388e94f8"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261217T030532Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "b9f4b6f6-f2e7-40e4-8796-52b3cd4ce7fa",
+          "record": ".claude/state/sessions/drive/P219.1.20261217T030532Z.0.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 1.3835381999999996,
+          "stream": ".claude/state/sessions/P219.1.writer.20261217T030554Z.97444.jsonl",
+          "head": "de495a702c6727a8895716b0963e128d3d53ea20",
+          "startedAt": "2026-12-17T03:05:54Z",
+          "ms": 229976
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-17T07:36:22Z.7c5cdc",
+        "status": "passed",
+        "durationMs": 34287,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate and 1 more), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test__doctor_setup.py",
+            "tests/test__panel_page.py",
+            "tests/test_guard_edits.py",
+            "tests/test_guard_secrets_read.py",
+            "tests/test_hooks.py"
+          ],
+          "coverageBasis": "the runner named 12 path(s); the work under test declares 17 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 8 more; declared but not named by the run: .github/ISSUE_TEMPLATE/config.yml, PLUGIN-BUILD-GUIDE.md, SECURITY.md, changelog.d/P219.1.security.md, docs/research/guard-ownership-design.md and 7 more; breadth: the run named 6 suite path(s) and this task declares 17 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": true,
+        "gateReach": {
+          "gaps": [
+            {
+              "path": "SECURITY.md",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__deps.py",
+                "tests/test__refs.py"
+              ]
+            },
+            {
+              "path": "plugins/audit/README.md",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__deps.py",
+                "tests/test__refs.py"
+              ]
+            },
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__deps.py",
+                "tests/test__refs.py"
+              ]
+            },
+            {
+              "path": "tools/check-committed-pii.py",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                ".claude/hooks/arm-release-bypass.py",
+                ".claude/hooks/guard-release.py",
+                "tests/test__affected_tests.py",
+                "tests/test__config.py",
+                "tests/test__deps.py",
+                "tests/test__evidence_io.py",
+                "tests/test__filed_returns.py",
+                "tests/test__gate_derive.py",
+                "tests/test__help.py",
+                "tests/test__impact.py",
+                "tests/test__journal_io.py",
+                "tests/test__manifest_io.py",
+                "tests/test__manifest_phases.py",
+                "tests/test__output.py",
+                "tests/test__output_lints.py",
+                "tests/test__refs.py",
+                "tests/test_audit_task.py",
+                "tests/test_commit_task_work.py",
+                "tests/test_derive_phase_gate.py",
+                "tests/test_drive_phase.py",
+                "tests/test_drive_without_model.py",
+                "tests/test_gen_demo_manifest.py",
+                "tests/test_gen_demo_usage.py",
+                "tests/test_render_report.py",
+                "tests/test_run_test_gate.py",
+                "tests/test_stamp_verification.py",
+                "tools/_suite.py",
+                "tools/affected.py",
+                "tools/check-committed-pii.py",
+                "tools/gate-parity.py",
+                "tools/measure-affected-miss.py",
+                "tools/measure-context.py",
+                "tools/release.py"
+              ]
+            },
+            {
+              "path": "tools/check-git-pipeline.py",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                ".claude/hooks/arm-release-bypass.py",
+                ".claude/hooks/guard-release.py",
+                "tests/test__affected_tests.py",
+                "tests/test__config.py",
+                "tests/test__deps.py",
+                "tests/test__evidence_io.py",
+                "tests/test__filed_returns.py",
+                "tests/test__gate_derive.py",
+                "tests/test__help.py",
+                "tests/test__impact.py",
+                "tests/test__journal_io.py",
+                "tests/test__manifest_io.py",
+                "tests/test__manifest_phases.py",
+                "tests/test__output.py",
+                "tests/test__output_lints.py",
+                "tests/test__refs.py",
+                "tests/test_audit_task.py",
+                "tests/test_commit_task_work.py",
+                "tests/test_derive_phase_gate.py",
+                "tests/test_drive_phase.py",
+                "tests/test_drive_without_model.py",
+                "tests/test_gen_demo_manifest.py",
+                "tests/test_gen_demo_usage.py",
+                "tests/test_render_report.py",
+                "tests/test_run_test_gate.py",
+                "tests/test_stamp_verification.py",
+                "tools/_suite.py",
+                "tools/affected.py",
+                "tools/check-committed-pii.py",
+                "tools/check-git-pipeline.py",
+                "tools/gate-parity.py",
+                "tools/measure-affected-miss.py",
+                "tools/measure-context.py",
+                "tools/release.py"
+              ]
+            },
+            {
+              "path": "tools/gate-parity.py",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                ".claude/hooks/arm-release-bypass.py",
+                ".claude/hooks/guard-release.py",
+                "tests/test__affected_tests.py",
+                "tests/test__config.py",
+                "tests/test__deps.py",
+                "tests/test__evidence_io.py",
+                "tests/test__filed_returns.py",
+                "tests/test__gate_derive.py",
+                "tests/test__help.py",
+                "tests/test__impact.py",
+                "tests/test__journal_io.py",
+                "tests/test__manifest_io.py",
+                "tests/test__manifest_phases.py",
+                "tests/test__output.py",
+                "tests/test__output_lints.py",
+                "tests/test__refs.py",
+                "tests/test_audit_task.py",
+                "tests/test_commit_task_work.py",
+                "tests/test_derive_phase_gate.py",
+                "tests/test_drive_phase.py",
+                "tests/test_drive_without_model.py",
+                "tests/test_gen_demo_manifest.py",
+                "tests/test_gen_demo_usage.py",
+                "tests/test_render_report.py",
+                "tests/test_run_test_gate.py",
+                "tests/test_stamp_verification.py",
+                "tools/_suite.py",
+                "tools/affected.py",
+                "tools/check-committed-pii.py",
+                "tools/gate-parity.py",
+                "tools/measure-affected-miss.py",
+                "tools/measure-context.py",
+                "tools/release.py"
+              ]
+            },
+            {
+              "path": "tools/prove-gates.py",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                ".claude/hooks/arm-release-bypass.py",
+                ".claude/hooks/guard-release.py",
+                "tests/test__affected_tests.py",
+                "tests/test__config.py",
+                "tests/test__deps.py",
+                "tests/test__evidence_io.py",
+                "tests/test__filed_returns.py",
+                "tests/test__gate_derive.py",
+                "tests/test__gate_feed.py",
+                "tests/test__help.py",
+                "tests/test__impact.py",
+                "tests/test__journal_io.py",
+                "tests/test__manifest_io.py",
+                "tests/test__manifest_phases.py",
+                "tests/test__output.py",
+                "tests/test__output_lints.py",
+                "tests/test__refs.py",
+                "tests/test_audit_task.py",
+                "tests/test_commit_task_work.py",
+                "tests/test_derive_phase_gate.py",
+                "tests/test_drive_phase.py",
+                "tests/test_drive_without_model.py",
+                "tests/test_gen_demo_manifest.py",
+                "tests/test_gen_demo_usage.py",
+                "tests/test_guard_bash_writes.py",
+                "tests/test_render_report.py",
+                "tests/test_run_test_gate.py",
+                "tests/test_stamp_verification.py",
+                "tools/_suite.py",
+                "tools/affected.py",
+                "tools/check-committed-pii.py",
+                "tools/gate-parity.py",
+                "tools/measure-affected-miss.py",
+                "tools/measure-context.py",
+                "tools/prove-gates.py",
+                "tools/release.py"
+              ]
+            },
+            {
+              "path": "docs/research/guard-ownership-design.md",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__deps.py",
+                "tests/test__refs.py"
+              ]
+            }
+          ]
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:20e785982616e472bd03c5f509da5c21b38fb61f28aa2ab9cf18e04527867801",
+        "deferred": [
+          ".claude/hooks/arm-release-bypass.py",
+          ".claude/hooks/guard-release.py",
+          ".claude/hooks/guard-uncommitted.py",
+          ".claude/hooks/require-claim-block.py",
+          "tests/test__ado_connect.py",
+          "tests/test__ado_conventions.py",
+          "tests/test__ado_drift.py",
+          "tests/test__ado_fetch.py",
+          "tests/test__ado_fields.py",
+          "tests/test__ado_parent.py",
+          "tests/test__ado_tracked.py",
+          "tests/test__affected_tests.py",
+          "tests/test__areas.py",
+          "tests/test__branch.py",
+          "tests/test__claude_home.py",
+          "tests/test__clause_coverage.py",
+          "tests/test__cli_fmt.py",
+          "tests/test__commit_trail.py",
+          "tests/test__config.py",
+          "tests/test__config_rules.py",
+          "tests/test__config_rules_lints.py",
+          "tests/test__decide.py",
+          "tests/test__demo_cast.py",
+          "tests/test__deps.py",
+          "tests/test__doctor_ado.py",
+          "tests/test__doctor_completions.py",
+          "tests/test__doctor_hygiene.py",
+          "tests/test__doctor_policy.py",
+          "tests/test__doctor_report.py",
+          "tests/test__doctor_trail.py",
+          "tests/test__evidence_io.py",
+          "tests/test__evidence_view.py",
+          "tests/test__excerpt.py",
+          "tests/test__filed_returns.py",
+          "tests/test__fmt.py",
+          "tests/test__gate_derive.py",
+          "tests/test__gate_feed.py",
+          "tests/test__help.py",
+          "tests/test__help_lints.py",
+          "tests/test__id_refs.py"
+        ],
+        "deferredDropped": 154,
+        "reuseKey": "1:sha256:9d705d02142e2516fb769d35a5de2500a989185d0850216ce0c010f7bb7d8fcc",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-17T07:35:48Z",
+        "selectionMs": 37565,
+        "at": "2026-12-17T07:36:22Z",
+        "testedState": {
+          "head": "de495a702",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:a8cde945dfc6f39bd82afdbca2a59d65eb439ec9ce2e8cfba0abae6c8377f056",
+          "scopeBasis": "17 declared file(s); 17 read, 0 missing",
+          "scopeListDigest": "sha256:ca68cb52514e8c97ef79df0c748ea51dcc88ba5e51484196181a90238e1b05cb",
+          "dirtyDigest": "sha256:2c2cf5d1596608b28ea5753f8b43c59b0a60c2e6e0e0064620b742a39ad47e85",
+          "dirtyBasis": "git described the tree before the run; 11 dirty path(s)"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 20183,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test_guard_edits.py tests/test_hooks.py tests/test__doctor_setup.py tests/test__panel_page.py tests/test_guard_secrets_read.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 14053,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 1690,
+              "files": [
+                {
+                  "path": "tests/test_guard_edits.py",
+                  "cases": 115,
+                  "seconds": 0.5
+                },
+                {
+                  "path": "tests/test_hooks.py",
+                  "cases": 249,
+                  "seconds": 13.9
+                },
+                {
+                  "path": "tests/test__doctor_setup.py",
+                  "cases": 124,
+                  "seconds": 2.8
+                },
+                {
+                  "path": "tests/test__panel_page.py",
+                  "cases": 493,
+                  "seconds": 1.4
+                },
+                {
+                  "path": "tests/test_guard_secrets_read.py",
+                  "cases": 709,
+                  "seconds": 4.5
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (5 timed); tests/test_hooks.py 13.9s; tests/test_guard_secrets_read.py 4.5s; tests/test__doctor_setup.py 2.8s",
+            "command": "python3 tools/sweep-selftests.py tests/test_guard_edits.py tests/test_hooks.py tests/test__doctor_setup.py tests/test__panel_page.py tests/test_guard_secrets_read.py"
+          }
+        ],
+        "machine": "this run had the machine to itself",
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-17T07:30:40Z.3dd60f",
+            "launch": "2026-12-17T07:29:13Z-e392ad6f",
+            "status": "passed",
+            "at": "2026-12-17T07:30:40Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-17T07:36:22Z.7c5cdc",
+        "status": "passed",
+        "at": "2026-12-17T07:36:22Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-17T03:05:32Z",
+        "round": 1,
+        "at": "2026-12-17T07:32:12Z",
+        "scopeDigest": "sha256:e949cb92d4aea30a90b389ba87545a5b884de8737c559ab88dd371c31c949628",
+        "scope": [
+          "plugins/audit/hooks/guard-edits.py",
+          "tests/test_guard_edits.py",
+          "tests/test_hooks.py",
+          "SECURITY.md",
+          "plugins/audit/README.md",
+          "tests/test__doctor_setup.py",
+          "PLUGIN-BUILD-GUIDE.md",
+          ".github/ISSUE_TEMPLATE/config.yml",
+          "plugins/audit/hooks/_config.py",
+          "tests/test__panel_page.py",
+          "tests/test_guard_secrets_read.py",
+          "tools/check-committed-pii.py",
+          "tools/check-git-pipeline.py",
+          "tools/gate-parity.py",
+          "tools/prove-gates.py",
+          "docs/research/guard-ownership-design.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, SECURITY.md, changelog.d/P219.1.security.md, plugins/audit/README.md, plugins/audit/hooks/guard-edits.py, tests/test_guard_edits.py, tests/test_hooks.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P219.1 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_guard_edits.py: deny for agent_id; deny for AUDIT_WRITER_SESSION=writer|reviewer|junk; ask for the main session; deny through a symlinked .claude/ and in a linked worktree; MCP write held and MCP read allowed; allow twins (nested .claude/audit.config.json, .claude/settings.json, same basename elsewhere) green before and after",
+            "tests/test_hooks.py: end-to-end hook payloads for the deny and ask verdicts, and a Bash sed -i on the config still allowed (the stated residual)"
+          ],
+          "redFirst": {
+            "at": "2026-12-17T07:29:08Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test_guard_edits.py tests/test_hooks.py` in a throwaway tree at HEAD exited 1 with 24 of 364 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - cf1 (house FAIL), cf2 (house FAIL), cf1w (house FAIL), cf1r (house FAIL), cf1j (house FAIL), cf1b (house FAIL), cf2b (house FAIL), cf2c (house FAIL) and 16 more: SELFTEST FAILED: 241/249 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test_guard_edits.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:b50f5c2fcd611c943b1187a22bfd46fd9ccc743db9124b1927b1ebd5fba4b0eb; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-17T07:30:40Z.3dd60f, held for this start as run 2026-12-17T07:31:21Z.2ceff9, which repeated its verdict, ran the proof's command `python3 tools/sweep-selftests.py tests/test_guard_edits.py tests/test_hooks.py tests/test__doctor_setup.py tests/test__panel_page.py tests/test_guard_secrets_read.py` whole as step `python3 tools/sweep-selftests.py tests/test_guard_edits.py tests/test_hooks.py tests/test__doctor_setup.py tests/test__panel_page.py tests/test_guard_secrets_read.py`, a gate entry the proof ran cut to the task's own suites, printing tests/test__doctor_setup.py: 124 case(s), tests/test__panel_page.py: 493 case(s), tests/test_guard_edits.py: 115 case(s), tests/test_guard_secrets_read.py: 709 case(s), tests/test_hooks.py: 249 case(s), exit 0 over 1690 check(s) - no fewer than the task leg's 364 collected - and named tests/test__doctor_setup.py, tests/test__panel_page.py, tests/test_guard_edits.py, tests/test_guard_secrets_read.py, tests/test_hooks.py, its recorded digest of the declared files matching them as filed",
+            "fixLeg": "task-gate",
+            "head": "de495a702c6727a8895716b0963e128d3d53ea20",
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__doctor_setup.py",
+                  "sha256": "sha256:67c60e82f8050c0a206e8dafa4021a37b7d32e8ee294f82c81356b03e879b60f"
+                },
+                {
+                  "path": "tests/test__panel_page.py",
+                  "sha256": "sha256:b14a11540dfa6b61f32be2999493e9eb3f5fd368223cce02b38a07a2db6fb928"
+                },
+                {
+                  "path": "tests/test_guard_edits.py",
+                  "sha256": "sha256:edecc6c21bfe14b245026f7d033bf4f769db6c1e09dd062b44f9c331350e8906"
+                },
+                {
+                  "path": "tests/test_guard_secrets_read.py",
+                  "sha256": "sha256:74ca4d0f309ee51cb637d63800b8b9c0e3043893f08b70d91c08b870054f9449"
+                },
+                {
+                  "path": "tests/test_hooks.py",
+                  "sha256": "sha256:ebec0f447fca54bbebd548ef4921eb5ff3c4e1d5ee1003d0ecaa5c79081d7939"
+                }
+              ],
+              "sha256": "sha256:1c34d623e9f0d96520139848fdd232c012152716763240ea03ecbfea25699230"
+            },
+            "fixLegRunId": "2026-12-17T07:30:40Z.3dd60f"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:38f555b1510260ddb17531ae63996e4a319cb21af0333013ee1925debbb48741\",\"dirtyDigest\":\"sha256:5e278d954f27f9339adb23619190765b882cd8f06d36e335280d108d02726d40\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"d5a08e58a259637c\",\"SECURITY.md\":\"cd64dcaf21096348\",\"changelog.d/P219.1.security.md\":\"533077bf782eb37c\",\"plugins/audit/README.md\":\"9ca743c78c61bd3e\",\"plugins/audit/hooks/guard-edits.py\":\"029b6f376bbcc519\",\"tests/test_guard_edits.py\":\"edecc6c21bfe14b2\",\"tests/test_hooks.py\":\"ebec0f447fca54bb\"},\"head\":\"de495a702\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\".github/ISSUE_TEMPLATE/config.yml\",\"PLUGIN-BUILD-GUIDE.md\",\"SECURITY.md\",\"docs/research/guard-ownership-design.md\",\"plugins/audit/README.md\",\"plugins/audit/hooks/_config.py\",\"plugins/audit/hooks/guard-edits.py\",\"tests/test__doctor_setup.py\",\"tests/test__panel_page.py\",\"tests/test_guard_edits.py\",\"tests/test_guard_secrets_read.py\",\"tests/test_hooks.py\",\"tools/check-committed-pii.py\",\"tools/check-git-pipeline.py\",\"tools/gate-parity.py\",\"tools/prove-gates.py\"],\"scopeDigest\":\"sha256:e949cb92d4aea30a90b389ba87545a5b884de8737c559ab88dd371c31c949628\",\"v\":2}",
+          "writerClaim": "The new config rule is in `guard-edits.py` and both suites' cases pass. The one red is in the sweep's bookkeeping: running `tests/test_hooks.py` through it fails both times because this session's own log under `.claude/state` changed while it ran.\n\n**What changed**\n- I applied the decision half of d383ad449 to `guard-edits.py`, its tests, SECURITY.md and PLUGIN-BUILD-GUIDE.md. Those four applied cleanly; the README row went in by hand. The journal half was left out.\n- **New rule 7:** a write to the audit config is refused when the call comes from a subagent or from a writer or reviewer session (`plugins/audit/hooks/guard-edits.py:399`). An unrecognised mark counts as a session; a blank one is no mark.\n- **Main session:** its write is asked, and the message names `/audit:panel` and a hand edit as the owner's routes.\n- **Messages and docs:** the refusal message, the module docstring (rules 6 and 7, including the shell residual), SECURITY.md item 3, the build guide and the README name writer/reviewer sessions too. The changelog fragment is `changelog.d/P219.1.security.md`.\n- **Tests:**\n  - `tests/test_guard_edits.py` now always sets or removes the session mark itself, so a run inside a writer session cannot leak it. It adds cf1w, cf1r and cf1j (writer, reviewer and junk marks are refused) and cf1b (a blank mark is still asked).\n  - In `tests/test_hooks.py`, the hook environment drops the inherited mark and takes an optional per-row `writer_role`. Row c05 is an end-to-end refusal of a reviewer session. The `sed -i` row (c03) is still allowed, as the stated residual.\n\n**Checks**\n- Pre-gate: 0 register citations, 0 prose number claims. `release.py changelog-check` accepts the fragment, and ruff is clean.\n- Sweep of `tests/test_guard_edits.py`: ok, 115/115.\n- Sweep of `tests/test_hooks.py`: all 249 cases pass, but the run is marked red twice. The cause is `.claude/state/sessions/P219.1.writer.*.jsonl`, this session's own log, which changes while the suite runs. The suite does not write it, and it will be static when the drive runs the gate after this session. That file name is not in the sweep's list of live-session files it ignores, which is a process stall worth filing with `/audit:bug`.\n- Red-first: with the `writer_role` clause removed, cf1w, cf1r and cf1j went red (112/115). After restoring the file (byte-identical) it was 115/115 again.\n\n**Dependants**\n- **`guard-edits.py`:**\n  - `test__doctor_setup.py`, `hooks.json`, `verify.sh` and `bench-hooks.py` are still correct: the hook's name and matchers are unchanged, and the edit and MCP lanes were already registered. Each in-tree edit now does one extra path resolution.\n  - The schema is still correct: no config key was added.\n  - `_config.py` is still correct: it is only read (`is_subagent`, `writer_role`, `CONFIG_REL`, `tree_for`), and its `ask_payload` prose still holds.\n  - PLUGIN-BUILD-GUIDE.md and `test_guard_edits.py` changed, as described above.\n  - `_decide_mcp`, `_self_edit_target`, `collect` and `decide` keep their signatures. `decide` can now return \"ask\" from rule 7, which `main()` already passes through, as row c02 shows end to end.\n- **SECURITY.md:** text was added inside item 3 with no heading or anchor change, so files that link to it and `test_hooks.py` still resolve.\n- **`tests/test_guard_edits.py`:** the extra cases add a little to its cost; `sweep-costs.json` can be re-recorded later.\n- **`tests/test_hooks.py`:** `_git`, `_write` and `decision_of` are unchanged, so `test_commit_task_work.py` and `check-git-pipeline.py` are still correct. `_hook_env` gained a default argument and has no outside callers.\n- **`render-report.py`:** it defines its own `run_row`, so it is unaffected.\n- **Unchanged and still correct, because nothing they read changed (no hook registration, `_config` API or config key):** `test__doctor_setup.py`, `.github/ISSUE_TEMPLATE/config.yml`, `test__panel_page.py`, `test_guard_secrets_read.py`, `check-committed-pii.py`, `check-git-pipeline.py`, `gate-parity.py`, `prove-gates.py`, `docs/research/guard-ownership-design.md`.\n\nclaims:\n1. The docstring, SECURITY.md, the build guide, the README and the fragment say what `_config_verdict` does: refuse for `is_subagent` or any non-None `writer_role`, ask otherwise. The shell residual is shown by row c03.\n2. cf1w, cf1r and cf1j were shown red with the clause removed and green once it was restored. The allow-twin cases cf8 to cf13 pass both before and after.\n3. The class is \"a session with nobody at its prompt\"; both of its marks, `agent_id` and the environment mark, go through one predicate.\n4. The residual is held by a test row (c03), not only by prose.\n5. The suites were run once each, plus one red-first cycle.\n6. The rule decides on the resolved target path and the tool, never on the command's text.\n7. No number was written into a document; the pre-gate prose-number lint reports 0.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_guard_edits.py\", \"line\": 512}, \"2\": {\"delivered\": true, \"file\": \"tests/test_hooks.py\", \"line\": 648}, \"3\": {\"delivered\": true, \"file\": \"tests/test_guard_edits.py\", \"line\": 515}, \"4\": {\"delivered\": true, \"file\": \"tests/test_guard_edits.py\", \"line\": 546}, \"5\": {\"delivered\": true, \"file\": \"tests/test_guard_edits.py\", \"line\": 566}}",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "SECURITY.md",
+            "changelog.d/P219.1.security.md",
+            "plugins/audit/README.md",
+            "plugins/audit/hooks/guard-edits.py",
+            "tests/test_guard_edits.py",
+            "tests/test_hooks.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n1. The docstring, SECURITY.md, the build guide, the README and the fragment say what `_config_verdict` does: refuse for `is_subagent` or any non-None `writer_role`, ask otherwise. The shell residual is shown by row c03.\n2. cf1w, cf1r and cf1j were shown red with the clause removed and green once it was restored. The allow-twin cases cf8 to cf13 pass both before and after.\n3. The class is \"a session with nobody at its prompt\"; both of its marks, `agent_id` and the environment mark, go through one predicate.\n4. The residual is held by a test row (c03), not only by prose.\n5. The suites were run once each, plus one red-first cycle.\n6. The rule decides on the resolved target path and the tool, never on the command's text.\n7. No number was written into a document; the pre-gate prose-number lint reports 0.",
+          "testsAddGaps": [
+            "tests/test_guard_edits.py: deny for agent_id; deny for AUDIT_WRITER_SESSION=writer|reviewer|junk; ask for the main session; deny through a symlinked .claude/ and in a linked worktree; MCP write held and MCP read allowed; allow twins (nested .claude/audit.config.json, .claude/settings.json, same basename elsewhere) green before and after - no case id bound (`casesAdded[0]` is absent or not an id)",
+            "tests/test_hooks.py: end-to-end hook payloads for the deny and ask verdicts, and a Bash sed -i on the config still allowed (the stated residual) - no case id bound (`casesAdded[1]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      }
     },
     {
       "id": "P219.2",
@@ -85,7 +707,15 @@
         "tests/test_drive_phase.py",
         "tests/test__panel_settings.py",
         "plugins/audit/README.md",
-        "COMPATIBILITY.md"
+        "COMPATIBILITY.md",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "tools/prove-gates.py",
+        "plugins/audit/hooks/_config.py",
+        "plugins/audit/scripts/manifest/_branch.py",
+        "plugins/audit/scripts/manifest/_manifest_vocab.py",
+        "tests/test__manifest_phases.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -96,7 +726,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test__config_rules.py tests/test_drive_phase.py tests/test__panel_settings.py"
+          "python3 tools/sweep-selftests.py tests/test__config_rules.py tests/test_drive_phase.py tests/test__panel_settings.py tests/test__evidence_io.py tests/test__manifest_phases.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -118,7 +748,57 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-17T03:04:13Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/config/_config_rules.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/config/_config_rules.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-17T03:04:13Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-17T03:04:13Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-17T03:04:13Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "plugins/audit/README.md",
+          "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/README.md - quotes its text beside its path: '| step `decide-high-risk` |'"
+        },
+        {
+          "at": "2026-12-17T03:04:13Z",
+          "reader": "plugins/audit/hooks/_config.py",
+          "reads": "COMPATIBILITY.md",
+          "text": "declared to answer a reading: plugins/audit/hooks/_config.py reads COMPATIBILITY.md - quotes its text beside its path: 's and the report'"
+        },
+        {
+          "at": "2026-12-17T03:04:13Z",
+          "reader": "plugins/audit/scripts/manifest/_branch.py",
+          "reads": "COMPATIBILITY.md",
+          "text": "declared to answer a reading: plugins/audit/scripts/manifest/_branch.py reads COMPATIBILITY.md - quotes its text beside its path: 'which one wins'"
+        },
+        {
+          "at": "2026-12-17T03:04:13Z",
+          "reader": "plugins/audit/scripts/manifest/_manifest_vocab.py",
+          "reads": "COMPATIBILITY.md",
+          "text": "declared to answer a reading: plugins/audit/scripts/manifest/_manifest_vocab.py reads COMPATIBILITY.md - quotes its text beside its path: 'Validation stays additive'"
+        },
+        {
+          "at": "2026-12-17T03:04:13Z",
+          "reader": "tests/test__manifest_phases.py",
+          "reads": "COMPATIBILITY.md",
+          "text": "declared to answer a reading: tests/test__manifest_phases.py reads COMPATIBILITY.md - quotes its text beside its path: 'names no file'"
+        }
+      ]
     },
     {
       "id": "P219.3",
@@ -128,7 +808,9 @@
       "files": [
         "plugins/audit/scripts/manifest/audit-task.py",
         "tests/test_audit_task.py",
-        "plugins/audit/commands/task.md"
+        "plugins/audit/commands/task.md",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tools/prove-gates.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -159,7 +841,21 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-17T03:04:19Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/manifest/audit-task.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-17T03:04:19Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "plugins/audit/commands/task.md",
+          "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/commands/task.md - quotes its text beside its path: \"**The operator's words go in VERBATIM**\""
+        }
+      ]
     },
     {
       "id": "P219.4",
@@ -170,7 +866,20 @@
         "plugins/audit/scripts/config/validate-config.py",
         "tests/test_validate_config.py",
         "plugins/audit/scripts/panel/_panel_write.py",
-        "SECURITY.md"
+        "SECURITY.md",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__panel_write.py",
+        "tools/sweep-selftests.py",
+        ".github/ISSUE_TEMPLATE/config.yml",
+        "plugins/audit/hooks/_config.py",
+        "tests/test__panel_page.py",
+        "tests/test_guard_secrets_read.py",
+        "tests/test_hooks.py",
+        "tools/check-committed-pii.py",
+        "tools/check-git-pipeline.py",
+        "tools/gate-parity.py",
+        "tools/prove-gates.py",
+        "docs/research/guard-ownership-design.md"
       ],
       "tests": {
         "mode": "tdd",
@@ -179,7 +888,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_validate_config.py"
+          "python3 tools/sweep-selftests.py tests/test_validate_config.py tests/test__panel_write.py tests/test__panel_page.py tests/test_guard_secrets_read.py tests/test_hooks.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -204,7 +913,87 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-17T03:04:22Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/config/validate-config.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/config/validate-config.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-17T03:04:22Z",
+          "reader": "tests/test__panel_write.py",
+          "reads": "plugins/audit/scripts/panel/_panel_write.py",
+          "text": "declared to answer a reading: tests/test__panel_write.py reads plugins/audit/scripts/panel/_panel_write.py - its own suite"
+        },
+        {
+          "at": "2026-12-17T03:04:22Z",
+          "reader": "tools/sweep-selftests.py",
+          "reads": "plugins/audit/scripts/panel/_panel_write.py",
+          "text": "declared to answer a reading: tools/sweep-selftests.py reads plugins/audit/scripts/panel/_panel_write.py - names its path and parses source in `_claude_watch_cases()`"
+        },
+        {
+          "at": "2026-12-17T03:04:22Z",
+          "reader": ".github/ISSUE_TEMPLATE/config.yml",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: .github/ISSUE_TEMPLATE/config.yml reads SECURITY.md - quotes its text beside its path: '[quality-gates security]'"
+        },
+        {
+          "at": "2026-12-17T03:04:22Z",
+          "reader": "plugins/audit/hooks/_config.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: plugins/audit/hooks/_config.py reads SECURITY.md - quotes its text beside its path: 'Test-file exemption'"
+        },
+        {
+          "at": "2026-12-17T03:04:22Z",
+          "reader": "tests/test__panel_page.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: tests/test__panel_page.py reads SECURITY.md - quotes its text beside its path: 'It denies the tool, not the knowledge.'"
+        },
+        {
+          "at": "2026-12-17T03:04:22Z",
+          "reader": "tests/test_guard_secrets_read.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: tests/test_guard_secrets_read.py reads SECURITY.md - quotes its text beside its path: 'Secret-read guard is name-based'"
+        },
+        {
+          "at": "2026-12-17T03:04:22Z",
+          "reader": "tests/test_hooks.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: tests/test_hooks.py reads SECURITY.md - quotes its text beside its path: 'write, after the fact'"
+        },
+        {
+          "at": "2026-12-17T03:04:22Z",
+          "reader": "tools/check-committed-pii.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: tools/check-committed-pii.py reads SECURITY.md - quotes its text beside its path: 'everywhere else'"
+        },
+        {
+          "at": "2026-12-17T03:04:22Z",
+          "reader": "tools/check-git-pipeline.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: tools/check-git-pipeline.py reads SECURITY.md - quotes its text beside its path: 'deliberately loud rather than silent'"
+        },
+        {
+          "at": "2026-12-17T03:04:22Z",
+          "reader": "tools/gate-parity.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: tools/gate-parity.py reads SECURITY.md - quotes its text beside its path: 'Fail modes (by design)'"
+        },
+        {
+          "at": "2026-12-17T03:04:22Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: tools/prove-gates.py reads SECURITY.md - quotes its text beside its path: '| `guard-edits` | PreToolUse edits | **ask** | allow if c...'"
+        },
+        {
+          "at": "2026-12-17T03:04:22Z",
+          "reader": "docs/research/guard-ownership-design.md",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: docs/research/guard-ownership-design.md reads SECURITY.md - a section headed by its path"
+        }
+      ]
     },
     {
       "id": "P219.5",
@@ -214,7 +1003,8 @@
       "files": [
         "plugins/audit/scripts/config/_config_rules.py",
         "tests/test__config_rules.py",
-        "plugins/audit/commands/init.md"
+        "plugins/audit/commands/init.md",
+        "PLUGIN-BUILD-GUIDE.md"
       ],
       "tests": {
         "mode": "tdd",
@@ -248,7 +1038,15 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-17T03:04:25Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/config/_config_rules.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/config/_config_rules.py - a section headed by its path"
+        }
+      ]
     },
     {
       "id": "P219.6",
@@ -259,7 +1057,19 @@
         "plugins/audit/README.md",
         "SECURITY.md",
         "plugins/audit/reference/orchestrator.md",
-        "tests/test__refs.py"
+        "tests/test__refs.py",
+        "tools/prove-gates.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        ".github/ISSUE_TEMPLATE/config.yml",
+        "plugins/audit/hooks/_config.py",
+        "tests/test__panel_page.py",
+        "tests/test_guard_secrets_read.py",
+        "tests/test_hooks.py",
+        "tools/check-committed-pii.py",
+        "tools/check-git-pipeline.py",
+        "tools/gate-parity.py",
+        "docs/research/guard-ownership-design.md",
+        ".claude/hooks/guard-uncommitted.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -268,7 +1078,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test__refs.py"
+          "python3 tools/sweep-selftests.py tests/test__refs.py tests/test__panel_page.py tests/test_guard_secrets_read.py tests/test_hooks.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -293,7 +1103,81 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-17T03:04:29Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "plugins/audit/README.md",
+          "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/README.md - quotes its text beside its path: '| step `decide-high-risk` |'"
+        },
+        {
+          "at": "2026-12-17T03:04:29Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/README.md",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/README.md - a section headed by its path"
+        },
+        {
+          "at": "2026-12-17T03:04:29Z",
+          "reader": ".github/ISSUE_TEMPLATE/config.yml",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: .github/ISSUE_TEMPLATE/config.yml reads SECURITY.md - quotes its text beside its path: '[quality-gates security]'"
+        },
+        {
+          "at": "2026-12-17T03:04:29Z",
+          "reader": "plugins/audit/hooks/_config.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: plugins/audit/hooks/_config.py reads SECURITY.md - quotes its text beside its path: 'Test-file exemption'"
+        },
+        {
+          "at": "2026-12-17T03:04:29Z",
+          "reader": "tests/test__panel_page.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: tests/test__panel_page.py reads SECURITY.md - quotes its text beside its path: 'It denies the tool, not the knowledge.'"
+        },
+        {
+          "at": "2026-12-17T03:04:29Z",
+          "reader": "tests/test_guard_secrets_read.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: tests/test_guard_secrets_read.py reads SECURITY.md - quotes its text beside its path: 'Secret-read guard is name-based'"
+        },
+        {
+          "at": "2026-12-17T03:04:29Z",
+          "reader": "tests/test_hooks.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: tests/test_hooks.py reads SECURITY.md - quotes its text beside its path: 'write, after the fact'"
+        },
+        {
+          "at": "2026-12-17T03:04:29Z",
+          "reader": "tools/check-committed-pii.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: tools/check-committed-pii.py reads SECURITY.md - quotes its text beside its path: 'everywhere else'"
+        },
+        {
+          "at": "2026-12-17T03:04:29Z",
+          "reader": "tools/check-git-pipeline.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: tools/check-git-pipeline.py reads SECURITY.md - quotes its text beside its path: 'deliberately loud rather than silent'"
+        },
+        {
+          "at": "2026-12-17T03:04:29Z",
+          "reader": "tools/gate-parity.py",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: tools/gate-parity.py reads SECURITY.md - quotes its text beside its path: 'Fail modes (by design)'"
+        },
+        {
+          "at": "2026-12-17T03:04:29Z",
+          "reader": "docs/research/guard-ownership-design.md",
+          "reads": "SECURITY.md",
+          "text": "declared to answer a reading: docs/research/guard-ownership-design.md reads SECURITY.md - a section headed by its path"
+        },
+        {
+          "at": "2026-12-17T03:04:29Z",
+          "reader": ".claude/hooks/guard-uncommitted.py",
+          "reads": "plugins/audit/reference/orchestrator.md",
+          "text": "declared to answer a reading: .claude/hooks/guard-uncommitted.py reads plugins/audit/reference/orchestrator.md - quotes its text beside its path: 'never `git push`/force-push/`stash`'"
+        }
+      ]
     },
     {
       "id": "P219.7",
@@ -306,7 +1190,8 @@
         "plugins/audit/evals/guard-stop/scaffold.sh",
         "tests/test_build_shop.py",
         "tools/lints/_output_lints.py",
-        "tests/test__output_lints.py"
+        "tests/test__output_lints.py",
+        "PLUGIN-BUILD-GUIDE.md"
       ],
       "tests": {
         "mode": "tdd",
@@ -338,7 +1223,15 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-17T03:04:33Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "tools/lints/_output_lints.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads tools/lints/_output_lints.py - a section headed by its path"
+        }
+      ]
     },
     {
       "id": "P219.8",
@@ -349,7 +1242,11 @@
         "plugins/audit/evals/bugfix/case.yaml",
         "plugins/audit/evals/guard-stop/case.yaml",
         "tests/test_build_shop.py",
-        "PLUGIN-BUILD-GUIDE.md"
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__affected_tests.py",
+        "tests/test__doctor_trail.py",
+        "tests/test_drive_phase.py",
+        "tools/prove-gates.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -358,7 +1255,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_build_shop.py"
+          "python3 tools/sweep-selftests.py tests/test_build_shop.py tests/test__affected_tests.py tests/test__doctor_trail.py tests/test_drive_phase.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -382,9 +1279,60 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-17T03:04:36Z",
+          "reader": "tests/test__affected_tests.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test__affected_tests.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: 'related listing'"
+        },
+        {
+          "at": "2026-12-17T03:04:36Z",
+          "reader": "tests/test__doctor_trail.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test__doctor_trail.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: \"**It grades each copy's own age\""
+        },
+        {
+          "at": "2026-12-17T03:04:36Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: '# --- deciding a step on facts'"
+        },
+        {
+          "at": "2026-12-17T03:04:36Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tools/prove-gates.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: '**Its spelling is a fixed literal in the scope position**...'"
+        }
+      ]
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
-  "openChoices": []
+  "openChoices": [],
+  "reviewPerTask": "signals",
+  "claim": {
+    "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+    "branch": "audit/p219-configuration-documents-and-ev",
+    "at": "2026-12-17T03:05:32Z"
+  },
+  "startedAt": "2026-12-17T03:05:32Z",
+  "drive": {
+    "stop": {
+      "at": "2026-12-17T07:33:45Z",
+      "decision": "undeclared-change",
+      "subject": "P219.1",
+      "basis": "changelog.d/P219.1.security.md (changed during the attempt in the tree its green gate measured; the commit would carry its declared files alone)",
+      "options": [
+        "widen",
+        "discard",
+        "block"
+      ]
+    },
+    "answer": {
+      "word": "widen",
+      "reason": "the changelog fragment is required by the task text; the batch left changelog.d/ out of files by mistake",
+      "at": "2026-12-17T07:34:19Z"
+    }
+  }
 }
