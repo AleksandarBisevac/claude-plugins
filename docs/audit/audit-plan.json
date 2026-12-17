@@ -14899,7 +14899,8 @@
       "P215.14",
       "P213.2-zf2",
       "P214.3-f8y",
-      "P215.41-8u5"
+      "P215.41-8u5",
+      "P217.6"
     ],
     "tests/test__config_rules.py": [
       "P131.1",
@@ -18557,6 +18558,9 @@
     ],
     "changelog.d/P217.2.added.md": [
       "P217.2"
+    ],
+    "changelog.d/P217.6.fixed.md": [
+      "P217.6"
     ]
   },
   "bugs": [

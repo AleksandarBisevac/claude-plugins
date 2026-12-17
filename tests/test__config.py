@@ -5115,6 +5115,9 @@ _FILES_ALONE_EXEMPT = (
      _REVIEW_DIFF + "each owed task's own diff in the phase brief"),
     ("audit-task.py", "_unanswered_readers", False, _IMPACT),
     ("audit-task.py", "_answered_readers", False, _IMPACT),
+    ("audit-task.py", "_declared_reader_notes", False,
+     _IMPACT + ", asked of a task at creation so a reader declared with its "
+     "`--files` is recorded as the answer `scope --files +` would record"),
     ("audit-task.py", "_sibling_unanswered", False,
      _IMPACT + ", asked of every other pending task of the refused task's "
      "phase so one refusal names them all"),

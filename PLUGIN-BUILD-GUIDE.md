@@ -9248,9 +9248,11 @@ on a task `start` will ask, print the same set after their write as a warning
 (`unansweredReaders` under `--json`), and the write stands. A later `scope` can widen what the
 task edits, so `start` still asks: the warning is the early answer, the refusal the backstop.
 What the task edits bounds it, read off the task's own
-record: a `files` entry's `:<range>` is the region of that file it edits; a `+` that answered a
+record: a `files` entry's `:<range>` is the region of that file it edits; an entry that answered a
 demanded reader while the task was neither running nor finished — a pending task holding a
-spent attempt included — is recorded as a dated note carrying `reader`, and that file is not
+spent attempt included — is recorded as a dated note carrying `reader`, whether it came as
+`scope --files +x`, in a restated `--files` list or at `add --files` (one helper,
+`_answered_readers`, reads all three), and that file is not
 asked for readers of its own unless `tests.add`, the title or the description names it; and
 `--introduces delete:<path>` / `rename:<path>` records a note carrying `removes`, which adds
 the file's importers to what is asked. A scan git could not complete is passed only by

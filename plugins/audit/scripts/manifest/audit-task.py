@@ -184,9 +184,10 @@ Usage:
   path, a document section headed by its path (`_impact.owed`) - is neither in
   its `files` nor waived - bounded by what the task edits: a pin outside a
   `files` entry's `:<range>` (or outside the sections of a declared document
-  that a declared path heads) is not asked, and a file `scope --files +`
-  added to answer a reader while the task is not running is not asked for
-  readers of its own. The refusal names every reader at once, those that
+  that a declared path heads) is not asked, and a file added to answer a
+  reader while the task is not running - by `scope --files +x`, by a restated
+  `--files` list or by `add --files` alike - is not asked for readers of its
+  own. The refusal names every reader at once, those that
   declaring the others would reach included, and `add` and `scope` print the
   same set as a warning after their write. `--introduces delete:<path>` /
   `rename:<path>` adds the file's importers to what is asked.
@@ -4679,6 +4680,8 @@ def _locked_add(args, project, config, mpath, title, out):
     removals = _removal_notes(intent, _utc_stamp.utc_stamp())
     if removals:
         task.setdefault("notes", []).extend(removals)
+    task.setdefault("notes", []).extend(
+        _declared_reader_notes(project, config, mpath, task))
     if args.bug:
         # RECIPROCAL, in this one write: the validator refuses a task naming a
         # bug whose taskId does not name the task back.
@@ -6661,8 +6664,8 @@ def _held_dirt_refusal(tid, held, git_root):
 #
 # What the task EDITS bounds the question, and the task's own record says it:
 # a `files` entry's `:<range>` suffix is the region of that file it edits; a file
-# a `+` declared to answer a reading (`_reader_paths`) is not asked for its own
-# readers; a delete or rename `--introduces` recorded (`_removed_paths`) owes the
+# declared to answer a reading (`_reader_paths`), in whichever spelling, is not
+# asked for its own readers; a delete or rename `--introduces` recorded (`_removed_paths`) owes the
 # file's importers. A file the task NAMES as an edit - a `tests.add` path, or a
 # path or basename its title or description says - is an edit whole, whatever
 # else its record says.
@@ -6755,7 +6758,7 @@ def _owed_now(project, config, mpath, node):
 
 def _start_asks_readers(node):
     """True when `start` will ask `node` the reader question: any status but a
-    running or terminal one. A `+` on such a task is that question's answer,
+    running or terminal one. A reader declared on such a task is that question's answer,
     attempts spent or not - read off the status alone, because a task put back
     to `pending` with a spent attempt is asked again, and recording its `+` as
     an edit made the declared reader's own readers the next refusal."""
@@ -6806,9 +6809,7 @@ def _unanswered_readers(project, config, mpath, node):
         # relative to the project, so the remedy spells each the way `scope`
         # reads it.
         for row in fresh:
-            rel = _project_rel(os.path.join(git_root, *row["file"].split("/")),
-                               project)
-            row["entry"] = row["file"] if rel.startswith("..") else rel
+            row["entry"] = _reader_entry(row["file"], git_root, project)
             row["after"] = list(answers)
         unanswered += fresh
         answers = [row["entry"] for row in unanswered]
@@ -6816,16 +6817,67 @@ def _unanswered_readers(project, config, mpath, node):
             project, config, mpath, _with_answers(node, answers))
 
 
-def _answered_readers(project, config, mpath, node, additions):
-    """The unanswered readers of `node` as it stands that one of `additions` (a
-    `scope --files +` value) covers: `[{"entry", "reads", "basis"}]`, the
-    entry spelled the way `--files` reads it."""
-    if not additions:
+def _reader_entry(file, git_root, project):
+    """`file` (relative to the checkout's top, as `_impact.owed` names it)
+    spelled the way `--files` reads it: relative to the project."""
+    rel = _project_rel(os.path.join(git_root, *file.split("/")), project)
+    return file if rel.startswith("..") else rel
+
+
+def _answered_readers(project, config, mpath, node, held):
+    """The owed readers of `node`'s files that the entries this call ADDED
+    answer: `[{"entry", "reads", "basis"}]`, the entry spelled the way `--files`
+    reads it. `node` is the task as it will stand and `held` the `files` it
+    held before the call - empty at `add`. Every spelling of a declaration goes
+    through here, so a reader named by `scope --files +x`, by a restated list
+    or by `add --files` is one answer and is recorded as one.
+
+    Which new entry IS a reader is read off the scan of the whole declaration
+    (an entry some declared file is read by), and the answers are then taken
+    against the task WITHOUT those entries: that is the set `start` would have
+    refused over, the chain a declaration reaches included. A new entry the
+    scan does not call a reader stays an edit, and so do both of two files that
+    read each other, so a loop is never taken for an answer.
+
+    A task holding nothing yet (`held` empty - an `add`) has said nothing about
+    which of its entries it edits, and a document it declares is edited by
+    default (`_impact`'s comment above `ANCHOR_WINDOW`), so a document whose
+    only claim to be a reader is a section headed by another entry's path is
+    left an edit there: guessing it a reader would silence the readers of
+    its own sections, and a wrong guess in that direction asks fewer questions
+    where it should ask more."""
+    files = [f for f in node.get("files") or [] if isinstance(f, str)]
+    added = [f for f in files if f not in held]
+    if not added:
         return []
-    unanswered, _unread = _unanswered_readers(project, config, mpath, node)
+    found, _declared, _waived, git_root = _owed_now(project, config, mpath, node)
+    if found is None:
+        return []
+    owed = [_reader_entry(row["file"], git_root, project)
+            for row in found["owed"] if held or row["kind"] != "section"]
+    readers = [a for a in added
+               if any(_touts.covers(_vocab._strip_line_suffix(a), entry)
+                      for entry in owed)]
+    if not readers:
+        return []
+    bare = dict(node)
+    bare["files"] = [f for f in files if f not in readers]
+    unanswered, _unread = _unanswered_readers(project, config, mpath, bare)
     return [row for row in unanswered
             if any(_touts.covers(_vocab._strip_line_suffix(a), row["entry"])
-                   for a in additions)]
+                   for a in readers)]
+
+
+def _declared_reader_notes(project, config, mpath, task):
+    """The reader notes a task owes at creation: its `files` were all declared
+    by one call, and each that is a reader of another is recorded as the answer
+    `scope --files +` would have recorded it as, so the way a reader was
+    declared does not change what `start` asks next. Empty when the project is
+    not a git work tree or `task` has no readers among its files."""
+    if not _start_asks_readers(task):
+        return []
+    return _reader_notes(_answered_readers(project, config, mpath, task, []),
+                         _utc_stamp.utc_stamp(), _reader_paths(task))
 
 
 def _reader_notes(answered, stamp, held=()):
@@ -11038,7 +11090,7 @@ def _locked_batch_add(args, project, config, mpath, doc, out, seed=None):
         return E_USAGE
 
     bases, refusal = _batch_build_tasks(doc, ids, keys, phase, first, assembled,
-                                        project, mpath)
+                                        project, mpath, config)
     if refusal:
         out(refusal)
         return E_USAGE
@@ -11157,7 +11209,8 @@ def _batch_dry_run_report(args, out, vm, assembled, phase, pid, ids, appends,
     return 0
 
 
-def _batch_build_tasks(doc, ids, keys, phase, first, assembled, project, mpath):
+def _batch_build_tasks(doc, ids, keys, phase, first, assembled, project, mpath,
+                       config):
     """Build every task of the batch in place of its placeholder at
     `phase["tasks"][first:]`: `(bases, None)` - the companion basis each task's
     journal row carries - or `(None, refusal)` before anything is written.
@@ -11206,6 +11259,8 @@ def _batch_build_tasks(doc, ids, keys, phase, first, assembled, project, mpath):
             notes = notes + ([bare_runner] if bare_runner else [])
         for text in notes + ([basis] if basis else []):
             task.setdefault("notes", []).append({"at": _utc_stamp.utc_stamp(), "text": text})
+        task.setdefault("notes", []).extend(
+            _declared_reader_notes(project, config, mpath, task))
         if fixes:
             task["fixes"] = fixes
             for entry in targets:
@@ -11880,16 +11935,19 @@ def _locked_scope(args, project, config, mpath, tid, out):
         return E_USAGE
 
     was_files = list(node.get("files") or [])
-    # A `+` addition to a task `start` will ask is, when it names a reader
-    # `start` demands, that reader's ANSWER rather than an edit of its own - so
-    # it is recorded as one, and `start` does not ask the reader's own readers.
-    # Read off the scope the task holds BEFORE this call; on a running task a
-    # widening is the plan gate's remedy for an edit and is recorded as none.
-    asks_readers = _start_asks_readers(node)
-    answered = (_answered_readers(project, config, mpath, node, files)
-                if additive and asks_readers else [])
     if additive:
         files = _union_paths(was_files, files)
+    # An entry this call adds to a task `start` will ask is, when it names a
+    # reader `start` demands, that reader's ANSWER rather than an edit of its
+    # own - so it is recorded as one, and `start` does not ask the reader's own
+    # readers. The spelling does not matter: `+x` and a restated list holding
+    # `x` add the same entry, and `add` records it the same way. Read off the
+    # scope the task holds BEFORE this call; on a running task a widening is the
+    # plan gate's remedy for an edit and is recorded as none.
+    asks_readers = _start_asks_readers(node)
+    answered = (_answered_readers(project, config, mpath,
+                                  dict(node, files=files), was_files)
+                if files and asks_readers else [])
     # READ BEFORE ANY WRITE, and that ordering IS the repair rather than a
     # tidier spelling: the `tests.add` and `tests.gate` branches below write the
     # field first and append the journal row second, so reading it inside the
