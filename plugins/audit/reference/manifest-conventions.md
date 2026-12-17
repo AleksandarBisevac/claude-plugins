@@ -172,8 +172,8 @@ the shape is recommended, not required.
 `description` - or, for the first marker only, opens a sentence - and on the headless-writer
 route (`executor.writerModel` set) each item is a clause the writer answers** after the
 `tests.add` entries, read by the drive when it files the writer's work
-(`scripts/governance/_clause_coverage.py`'s `acceptance_reading` and `check`); the executor
-subagent filing through `submit` is asked for no clause and checked against none. The marker is
+(`scripts/governance/_clause_coverage.py`'s `acceptance_reading` and `check`); a task
+run on any other route is asked for no clause and checked against none. The marker is
 spelled exactly so. A marker inside a sentence, behind a backtick or a quotation mark, or in a
 code fence (CommonMark's: three or more backticks or tildes, closed only by a run of the same
 character at least as long; a backtick run with a backtick after it on its line is an inline

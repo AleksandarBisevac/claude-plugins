@@ -4152,6 +4152,20 @@ def _executor_doc_cases(check, live_dir):
                    ("reference/c.md", "writerModel as the headless condition")], 4))
     check("ed4 a plugin directory that does not exist reads no file: %r" % (empty,),
           empty == ([], 0))
+    tmp = tempfile.mkdtemp(prefix="qg-ed-")
+    try:
+        _write(tmp, "reference/m.md", "a task run on any other route is asked for no "
+               "clause and checked against none.\n")
+        quiet = _ed_hits(tmp)
+        _write(tmp, "reference/m.md", "the executor\nsubagent filing through `submit` is "
+               "asked for no clause and checked against none.\n")
+        stale = _ed_hits(tmp)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    check("ed5 the Acceptance paragraph's retired sentence is reported as the removed "
+          "submit verb, and its route-neutral rewrite is quiet: %r" % ((quiet, stale),),
+          quiet == ([], 1)
+          and stale == ([("reference/m.md", "the removed submit verb")], 1))
 
 
 def _grep_hits(root, pattern, pathspecs):
