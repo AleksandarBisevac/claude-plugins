@@ -2565,6 +2565,38 @@ def _writer_prompt_cases(check):
           and "clauses 1" not in none_closing
           and "clause 1 is the task's title" in titled_closing)
 
+    # Derived clauses are quoted beside their numbers; an Acceptance block's
+    # line is the one it always was.
+    two = {"title": "T", "description": "Refuse the start. The drive must not "
+           "delete the branch."}
+    two_line = M.writer_closing_line(two)
+    check("wp10b a task with no Acceptance marker and two imperative sentences "
+          "has a closing line quoting each stated clause beside its number: %r"
+          % (two_line,),
+          "clauses 2 to 3 are the description's imperative sentences in order: "
+          "2 \"Refuse the start.\"; 3 \"The drive must not delete the branch.\""
+          in two_line)
+    long_task = {"title": "T", "description": " ".join(
+        "Write file %d." % i for i in range(_cc.DERIVED_CLAUSE_CAP + 3))}
+    long_clauses = _cc.task_clauses(long_task)
+    long_line = M.writer_closing_line(long_task)
+    rest = long_clauses[-1]
+    check("wp10c a rest clause's text, naming the count left in the description, "
+          "is quoted beside its number: %r" % (long_line,),
+          rest["kind"] == "rest" and "5 more imperative sentences" in rest["text"]
+          and ("clause %d is the rest of those sentences, left in the description "
+               "by the cap: %d %s" % (rest["n"], rest["n"],
+                                      json.dumps(rest["text"]))) in long_line)
+    marked = {"title": "T", "description": "Refuse the start. Acceptance: (1) a. "
+              "(2) b."}
+    marked_line = M.writer_closing_line(marked)
+    check("wp10d a task with an Acceptance block gets the closing line it got "
+          "before, no clause text quoted: %r" % (marked_line,),
+          "clauses 1 to 2 are the Acceptance items (1) to (2) of the task "
+          "description." in marked_line and "\"" not in
+          marked_line.split("keyed by the clause's number:")[1].split(
+              ". Each entry")[0])
+
     check("wp11 two calls give identical bytes: %r"
           % (_wp_text(man) == text,),
           _wp_text(man) == text and _wp_text(_wp_manifest()) == text)

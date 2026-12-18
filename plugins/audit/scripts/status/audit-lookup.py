@@ -887,10 +887,24 @@ def _clause_span(first, last):
         "clauses %d to %d" % (first, last))
 
 
+# The kinds a task with no Acceptance marker derives from its prose: the reader
+# picked these sentences, so the line quotes each beside its number and the
+# writer need not guess which sentences it took.
+_QUOTED_KINDS = ("stated", "rest")
+
+
+def _quoted_clauses(group):
+    """`: 3 "text"; 4 "text"` for a group of derived clauses, each text as the
+    JSON string it is, so a quote inside it cannot end the quotation early."""
+    return ": " + "; ".join("%d %s" % (c["n"], json.dumps(c["text"], ensure_ascii=False))
+                            for c in group)
+
+
 def writer_closing_line(task):
     """The one line that asks for an answer per clause, numbered by
     `task_clauses`; a task with no clause is told the empty object is the
-    answer rather than asked for entries that do not exist."""
+    answer rather than asked for entries that do not exist. The clauses read
+    from the description's prose are quoted beside their numbers."""
     clauses = task_clauses(task)
     if not clauses:
         return ("The task numbers no acceptance clause, so finish your last "
@@ -907,8 +921,9 @@ def writer_closing_line(task):
             continue
         if kind == "acceptance":
             what = what % ("(1)" if len(group) == 1 else "(1) to (%d)" % len(group))
-        parts.append("%s %s %s" % (_clause_span(group[0]["n"], group[-1]["n"]),
-                                   "is" if len(group) == 1 else "are", what))
+        parts.append("%s %s %s%s" % (_clause_span(group[0]["n"], group[-1]["n"]),
+                                     "is" if len(group) == 1 else "are", what,
+                                     _quoted_clauses(group) if kind in _QUOTED_KINDS else ""))
     return ("Finish your last message with one JSON object holding one entry "
             "per acceptance clause, keyed by the clause's number: %s. Each entry "
             "is {\"delivered\": true, \"file\": \"<path>\", \"line\": <number>} "

@@ -8363,7 +8363,9 @@ title (kind `title`) and each imperative sentence of the description (kind `stat
 or carrying `must`. `DERIVED_CLAUSE_CAP` bounds those derived clauses; past it the last slot is one
 clause of kind `rest` saying how many more sit in the description, so none is dropped silently. A
 marker, even one that reads no item, keeps the block reading alone. `check` grades a derived clause
-exactly as it grades an Acceptance item, and `audit-lookup.py`'s closing line names each kind.
+exactly as it grades an Acceptance item, and `audit-lookup.py`'s closing line names each kind -
+quoting each `stated` and `rest` clause's text beside its number (`_quoted_clauses`), so the writer sees
+which sentences the reader took; an Acceptance block's line carries no quoted text.
 
 The message `check` reads is picked out of the session's saved stream by `drive-phase.py`'s
 `session_last_message`: the newest result event whose text `parse_answer` reads, and the last
