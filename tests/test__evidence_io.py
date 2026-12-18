@@ -21,6 +21,7 @@ asserting a literal, because a literal would keep agreeing after they diverged.
 Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 """
 
+import argparse
 import ast
 import hashlib
 import io
@@ -3578,6 +3579,7 @@ def _merge_ledger_cases(check):
         _harness.remove_tree(tmp)
 
     _full_status_cases(check)
+    _full_identity_route_cases(check)
 
 
 # --- full_status: whole, provisional, unknown, or not declared -----------------
@@ -3623,6 +3625,299 @@ def _real_two_commits(root):
     sh("commit", "-qm", "two")
     second = rev()
     return {"root": root, "first": first, "second": second}
+
+
+def _no_ff_repo(root, sub=""):
+    """A REAL repository holding a `--no-ff` merge whose tree the run measured.
+
+    `base` on `main`; `phase` branches off it with one source change; `run` is
+    a commit on top of `phase` touching only `docs/audit/` (the recorded path
+    an identity leaves out), standing for the head a full run was taken on.
+    `same` is `main` merged `--no-ff` with `phase`: its tree equals `run`'s
+    outside `docs/audit/`, and `run` is NOT its ancestor. `other` is the same
+    merge over a `main` that gained a source file first, so its tree differs.
+    `sub` puts every file under that directory of the repository (a project
+    that is a subdirectory of its git top); `root` in the answer is then the
+    project, the directory git is asked from, and the repository's top is
+    the argument.
+    """
+    top = root
+    os.makedirs(root, exist_ok=True)
+    git = ["git", "-c", "user.email=t@t.t", "-c", "user.name=t",
+           "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"]
+
+    def sh(*args):
+        return _harness.git(root, *args, prefix=git, timeout=30).strip()
+
+    def put(rel, text):
+        path = os.path.join(root, sub, rel)
+        os.makedirs(os.path.dirname(path) or root, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+    sh("init", "-q")
+    put("a.txt", "1\n")
+    put("docs/audit/plan.json", "{}\n")
+    sh("add", "-A")
+    sh("commit", "-qm", "base")
+    sh("checkout", "-qb", "phase")
+    put("a.txt", "2\n")
+    sh("commit", "-qam", "phase work")
+    sh("checkout", "-qb", "ran")
+    put("docs/audit/plan.json", "{\"ran\": 1}\n")
+    sh("commit", "-qam", "record the run")
+    run = sh("rev-parse", "HEAD")
+    sh("checkout", "-q", "main")
+    sh("merge", "-q", "--no-ff", "-m", "merge phase", "phase")
+    same = sh("rev-parse", "HEAD")
+    sh("checkout", "-qb", "main2", same + "~1")
+    put("b.txt", "new\n")
+    sh("add", "-A")
+    sh("commit", "-qm", "main moved")
+    sh("merge", "-q", "--no-ff", "-m", "merge phase", "phase")
+    other = sh("rev-parse", "HEAD")
+    return {"root": os.path.join(top, sub) if sub else top, "run": run,
+            "same": same, "other": other}
+
+
+def _identity_extra(commands, excluded=("docs/audit",), prefix=""):
+    """The identity a clean full run's row carries (`full_run_identity`);
+    `prefix` None writes none, as a row recorded before it existed."""
+    parts = {"basis": "fixture", "label": M.FULL_SCOPE, "content": "c",
+             "excluded": list(excluded),
+             "gate": [{"name": "gate", "command": c} for c in commands]}
+    if prefix is not None:
+        parts["prefix"] = prefix
+    return {M.REUSE_KEY: "1:sha256:" + "ab" * 32, M.REUSE_PARTS_KEY: parts}
+
+
+def _full_identity_route_cases(check):
+    tmp = _harness.fixture_root("audit-evidence-fullid-")
+    try:
+        repo = _no_ff_repo(os.path.join(tmp, "repo"))
+        cmds = ["echo x"]
+        ts = "2026-01-02T00:00:00Z"
+        same_phase = {"id": "P1", "mergedHead": repo["same"]}
+        other_phase = {"id": "P1", "mergedHead": repo["other"]}
+        row = _fs_row("run-id", ts, repo["run"], cmds,
+                      extra=_identity_extra(cmds))
+        res = M.full_status([row], same_phase, repo["root"], cmds)
+        check("fi1 RED-FIRST: a --no-ff merge whose tree the run measured, "
+              "with the run's head NOT its ancestor, reads WHOLE naming the "
+              "run, the identity match and the reuse limit: %r" % (res,),
+              res["answer"] == _manifest_vocab.FULL_STATUS_WHOLE
+              and res["runId"] == "run-id"
+              and "recorded identity" in res["basis"]
+              and res["basis"].count(M.FULL_IDENTITY_REUSE_LIMIT) == 1
+              and "flaky" in res["basis"])
+
+        res_other = M.full_status([row], other_phase, repo["root"], cmds)
+        check("fi2 the same run against a merge whose tree differs outside "
+              "the recorded paths stays PROVISIONAL: %r" % (res_other,),
+              res_other["answer"] == _manifest_vocab.FULL_STATUS_PROVISIONAL
+              and "recorded identity" not in res_other["basis"])
+
+        narrow = _fs_row("run-narrow", ts, repo["run"], cmds,
+                         extra=_identity_extra(cmds, excluded=()))
+        res_narrow = M.full_status([narrow], same_phase, repo["root"], cmds)
+        check("fi2b an identity that left nothing out counts the plan's own "
+              "difference, so the same merge is PROVISIONAL for it: %r"
+              % (res_narrow,),
+              res_narrow["answer"] == _manifest_vocab.FULL_STATUS_PROVISIONAL)
+
+        bare = _fs_row("run-bare", ts, repo["run"], cmds)
+        res_bare = M.full_status([bare], same_phase, repo["root"], cmds)
+        check("fi3 a row recorded before identities existed is judged by "
+              "ancestry alone: PROVISIONAL here: %r" % (res_bare,),
+              res_bare["answer"] == _manifest_vocab.FULL_STATUS_PROVISIONAL
+              and res_bare["basis"].startswith(
+                  "the newest whole-bearing full run (run-bare, "))
+
+        other_gate = _fs_row("run-gate", ts, repo["run"], cmds,
+                             extra=_identity_extra(["echo y"]))
+        check("fi3b an identity taken over another gate settles nothing",
+              M.full_status([other_gate], same_phase, repo["root"], cmds)
+              ["answer"] == _manifest_vocab.FULL_STATUS_PROVISIONAL)
+
+        unsettling = {
+            "red": _fs_row("run-red", ts, repo["run"], cmds, status="failed",
+                           extra=_identity_extra(cmds)),
+            "dirty": _fs_row("run-dirty", ts, repo["run"], cmds,
+                             dirty_outside=["src/x.py"],
+                             extra=_identity_extra(cmds)),
+            "muted": _fs_row("run-muted", ts, repo["run"], cmds,
+                             extra=dict(_identity_extra(cmds), muted=[
+                                 {"suite": "tests/x.py", "bug": "B"}])),
+            "timed-out": _fs_row("run-timeout", ts, repo["run"], cmds,
+                                 extra=_identity_extra(cmds)),
+        }
+        unsettling["timed-out"]["steps"][0].update(exit=124, outcome="timeout")
+        for label, bad in sorted(unsettling.items()):
+            got = M.full_status([bad], same_phase, repo["root"], cmds)
+            check("fi4 a %s run with a matching identity never settles: %r"
+                  % (label, got),
+                  got["answer"] != _manifest_vocab.FULL_STATUS_WHOLE)
+
+        contained = _fs_row("run-anc", "2026-01-01T00:00:00Z", repo["same"],
+                            cmds)
+        res_both = M.full_status([row, contained], same_phase, repo["root"],
+                                 cmds)
+        check("fi5 ancestry wins where both hold, even over a newer identity "
+              "match: %r" % (res_both,),
+              res_both["answer"] == _manifest_vocab.FULL_STATUS_WHOLE
+              and res_both["runId"] == "run-anc"
+              and "is contained in" in res_both["basis"])
+
+        # A PROJECT THAT IS A SUBDIRECTORY OF ITS REPOSITORY: git prints paths
+        # from the repository's top unless asked otherwise, while the recorded
+        # paths are spelled from the project. Here the run's head differs from
+        # the merge only under the project's own `docs/audit`, and a sibling
+        # directory of the project differs as well - neither is in the digest.
+        mono = _no_ff_repo(os.path.join(tmp, "mono"), sub="app")
+        top = os.path.dirname(mono["root"])
+        _harness.git(top, "checkout", "-q", mono["same"], timeout=30)
+        with open(os.path.join(top, "sibling.txt"), "w",
+                  encoding="utf-8") as fh:
+            fh.write("outside the project\n")
+        _harness.git(top, "add", "-A", timeout=30)
+        _harness.git(top, "-c", "user.email=t@t.t", "-c", "user.name=t",
+                     "-c", "commit.gpgsign=false", "commit", "-qm",
+                     "sibling", timeout=30)
+        sibling_head = _harness.git(top, "rev-parse", "HEAD",
+                                    timeout=30).strip()
+        mono_phase = {"id": "P1", "mergedHead": mono["same"]}
+        mono_row = _fs_row("run-mono", ts, mono["run"], cmds,
+                           extra=_identity_extra(cmds, prefix="app/"))
+        res_mono = M.full_status([mono_row], mono_phase, mono["root"], cmds)
+        check("fi6 RED-FIRST: a project that is a subdirectory of its "
+              "repository is judged in the plan's spelling - the run's own "
+              "`docs/audit` change is left out under the project, not looked "
+              "for at the repository's top - and reads WHOLE: %r" % (res_mono,),
+              res_mono["answer"] == _manifest_vocab.FULL_STATUS_WHOLE
+              and "recorded identity" in res_mono["basis"])
+        res_sibling = M.full_status(
+            [mono_row], {"id": "P1", "mergedHead": sibling_head},
+            mono["root"], cmds)
+        check("fi6b ...and a path outside the project is not the project's "
+              "tree, so a head differing only there still matches by identity: "
+              "%r" % (res_sibling,),
+              res_sibling["answer"] == _manifest_vocab.FULL_STATUS_WHOLE)
+        check("fi6c ...while a change to the project's own source still "
+              "differs: the other merge stays PROVISIONAL",
+              M.full_status([mono_row],
+                            {"id": "P1", "mergedHead": mono["other"]},
+                            mono["root"], cmds)["answer"]
+              == _manifest_vocab.FULL_STATUS_PROVISIONAL)
+
+        # A `gitRoot` NAMING A SUBDIRECTORY OF THE MEASURED PROJECT: the run
+        # read the whole repository (prefix ""), the reader asks from `app`.
+        sub = _sub_git_root_repo(os.path.join(tmp, "subroot"))
+        sub_row = _fs_row("run-sub", ts, sub["run"], cmds,
+                          extra=_identity_extra(cmds, prefix=""))
+        res_sub = M.full_status([sub_row],
+                                {"id": "P1", "mergedHead": sub["outside"]},
+                                sub["app"], cmds)
+        check("fi7 RED-FIRST: meta.gitRoot='app', a run, a main change to "
+              "lib/shared.txt and a --no-ff merge reads PROVISIONAL - the "
+              "measured path outside the subdirectory is compared: %r"
+              % (res_sub,),
+              res_sub["answer"] == _manifest_vocab.FULL_STATUS_PROVISIONAL
+              and "recorded identity" not in res_sub["basis"])
+        res_sub_same = M.full_status([sub_row],
+                                     {"id": "P1", "mergedHead": sub["same"]},
+                                     sub["app"], cmds)
+        check("fi7b ...and the same layout with nothing changed outside `app`, "
+              "the tree identical, reads WHOLE by identity: %r"
+              % (res_sub_same,),
+              res_sub_same["answer"] == _manifest_vocab.FULL_STATUS_WHOLE
+              and "recorded identity" in res_sub_same["basis"])
+        unprefixed = _fs_row("run-noprefix", ts, sub["run"], cmds,
+                             extra=_identity_extra(cmds, prefix=None))
+        res_unprefixed = M.full_status(
+            [unprefixed], {"id": "P1", "mergedHead": sub["same"]}, sub["app"],
+            cmds)
+        check("fi7c ...while a row recording no prefix is refused by the "
+              "identity route and judged by ancestry - PROVISIONAL over the "
+              "very merge fi7b reads WHOLE: %r" % (res_unprefixed,),
+              res_unprefixed["answer"]
+              == _manifest_vocab.FULL_STATUS_PROVISIONAL
+              and res_unprefixed["basis"].startswith(
+                  "the newest whole-bearing full run (run-noprefix, "))
+
+        # A FULL GATE THAT GRADES THE PLAN: the identity leaves the plan out,
+        # so a gate entry naming it is graded by bytes the comparison skips.
+        excl = ("docs/audit/plan.json",)
+        for label, command in (
+                ("names the plan", "python3 validate-manifest.py "
+                                   "docs/audit/plan.json"),
+                ("runs a plugin reader", "python3 validate-manifest.py")):
+            plan_cmds = ["echo x", command]
+            graded = _fs_row("run-plan", ts, repo["run"], plan_cmds,
+                             extra=_identity_extra(plan_cmds, excluded=excl))
+            res_graded = M.full_status([graded], same_phase, repo["root"],
+                                       plan_cmds)
+            check("fi8 RED-FIRST: a full gate holding a plan-validating command "
+                  "(%s) never reads WHOLE by identity: %r" % (label, res_graded),
+                  res_graded["answer"]
+                  == _manifest_vocab.FULL_STATUS_PROVISIONAL
+                  and "recorded identity" not in res_graded["basis"])
+        plain = _fs_row("run-plain", ts, repo["run"], cmds,
+                        extra=_identity_extra(cmds, excluded=excl))
+        res_plain = M.full_status([plain], same_phase, repo["root"], cmds)
+        check("fi8b ...while the same identity over a gate naming no left-out "
+              "path keeps the route and reads WHOLE: %r" % (res_plain,),
+              res_plain["answer"] == _manifest_vocab.FULL_STATUS_WHOLE
+              and "recorded identity" in res_plain["basis"])
+    finally:
+        _harness.remove_tree(tmp)
+
+
+def _sub_git_root_repo(root):
+    """A REAL repository whose plan names `meta.gitRoot` 'app', a subdirectory
+    of the project the full run measured (the repository's top).
+
+    `run` is the head a run was taken on: `phase`'s work under `app/` plus a
+    commit touching only `docs/audit/`. `same` merges `phase` into `main`
+    `--no-ff`, its tree equal to `run`'s outside `docs/audit/`. `outside` is
+    the same merge over a `main` that first changed `lib/shared.txt`, a
+    measured path outside `app/`. `app` is the directory a reader asks from.
+    """
+    os.makedirs(root, exist_ok=True)
+    git = ["git", "-c", "user.email=t@t.t", "-c", "user.name=t",
+           "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"]
+
+    def sh(*args):
+        return _harness.git(root, *args, prefix=git, timeout=30).strip()
+
+    def put(rel, text):
+        path = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+    sh("init", "-q")
+    put("app/a.txt", "1\n")
+    put("lib/shared.txt", "1\n")
+    put("docs/audit/plan.json", "{}\n")
+    sh("add", "-A")
+    sh("commit", "-qm", "base")
+    sh("checkout", "-qb", "phase")
+    put("app/a.txt", "2\n")
+    sh("commit", "-qam", "phase work")
+    sh("checkout", "-qb", "ran")
+    put("docs/audit/plan.json", "{\"ran\": 1}\n")
+    sh("commit", "-qam", "record the run")
+    run = sh("rev-parse", "HEAD")
+    sh("checkout", "-q", "main")
+    sh("merge", "-q", "--no-ff", "-m", "merge phase", "phase")
+    same = sh("rev-parse", "HEAD")
+    sh("checkout", "-qb", "main2", same + "~1")
+    put("lib/shared.txt", "2\n")
+    sh("commit", "-qam", "main moved outside app")
+    sh("merge", "-q", "--no-ff", "-m", "merge phase", "phase")
+    outside = sh("rev-parse", "HEAD")
+    return {"app": os.path.join(root, "app"), "run": run, "same": same,
+            "outside": outside}
 
 
 def _fs_row(run_id, ts, head, commands, ran_total=3, dirty_outside=(),
@@ -6664,6 +6959,26 @@ def _behind_lock_cases(check):
         _pa_door_fixture_case(check)
 
         at = _loader.load_script("audit-task.py")
+        # `scope --phase <phase> <manifest>`: the plan named in the positional
+        # slot is straightened with the other argument shapes, before any door,
+        # so `cmd_scope` carries no plan read ahead of its lock.
+        sroot, smpath, _sspath = _pa_project(tmp, "scope-phase")
+
+        def straightened(title, manifest=None):
+            ns = argparse.Namespace(command="scope", phase="P1", title=title,
+                                    manifest=manifest, gate_set=None)
+            at._manifest_beside_gate_set(ns)
+            return ns.title, ns.manifest
+        check("pa0d THE PLAN A `scope --phase` NAMES IS TAKEN OUT OF THE ID SLOT "
+              "BEFORE THE LOCK, NOT IN THE DOOR: a plan file in the positional "
+              "slot becomes the manifest and leaves no id behind, a word that is "
+              "no plan stays where it was, and `cmd_scope` is a door none of "
+              "whose calls read a plan outside its lock: %r %r"
+              % (straightened(smpath), straightened("P1.1")),
+              straightened(smpath) == ("", smpath)
+              and straightened("P1.1") == ("P1.1", None)
+              and "audit-task.py:cmd_scope" in doors
+              and [e for e in early if e[0] == "cmd_scope"] == [])
         root, mpath, spath = _pa_project(tmp, "note")
         code, wrote, kept = _pa_run(root, mpath, spath, "record", lambda: at.main(
             ["note", "P1.1", "--text", "the verb's own note",
@@ -7603,6 +7918,12 @@ def _rs_full_result():
         M.LEFT_TO_PHASE_GATE_KEY: [{"name": "e2e", "arm": "declared",
                                     "basis": "phaseGateOnly", "matched": "e2e"}],
         "groupWith": ["P2"],
+        # The identity a full run was measured on, as `full_run_identity` writes it.
+        M.REUSE_PARTS_KEY: {"basis": "git listed 1 tracked path(s)",
+                            "label": "full", "content": "sha256:cfull",
+                            "excluded": ["docs/audit/audit-plan.json"],
+                            "gate": [{"name": "unit", "command": "true"}],
+                            "metaDigest": "sha256:mfull"},
         # What a task's run deferred to the phase gate, off its affected answer.
         "affected": {M.DEFERRED_KEY: ["tests/test_d.py"],
                      M.DEFERRED_WIDEN_KEY: "unrecognised: no arm reads x.svg"},
@@ -13493,6 +13814,99 @@ def _record_digest_cases(check):
 # block's timeout is read off its own recorded figure instead. The rows keep the
 # order the cases ran in before the table existed, one per top-level case
 # function; each block starts in a process of its own.
+def _full_identity_cases(check):
+    """(fid) The identity a full run is recorded on: one key for one tree, gate
+    and meta, a different one when any of the three moves, and none when the
+    tree was not clean - with the sentence that says why."""
+    gate = [("unit", "python3 -m unit"), ("lint", "ruff check .")]
+    manifest = {"meta": {"version": 3, "fullGate": ["unit", "lint"],
+                         "buildCommands": {"unit": "python3 -m unit"}}}
+    content = "sha256:" + "a" * 64
+
+    def identity(**moved):
+        args = dict(content=content, basis="git listed 3 tracked path(s)",
+                    commands=gate, manifest=manifest, excluded=["docs/audit"],
+                    dirty=[], dirty_basis="clean")
+        args.update(moved)
+        return M.full_run_identity(
+            args["content"], args["basis"], args["commands"], args["manifest"],
+            args["excluded"], args["dirty"], args["dirty_basis"])
+
+    base = identity()
+    parts = base["parts"]
+    check("fid1 a clean run has a key and the parts a reader recomputes it from: "
+          "%r" % (base,),
+          isinstance(base["key"], str) and base["key"].startswith("1:sha256:")
+          and parts["content"] == content
+          and parts["excluded"] == ["docs/audit"]
+          and parts["gate"] == [{"name": "unit", "command": "python3 -m unit"},
+                                {"name": "lint", "command": "ruff check ."}]
+          and parts["metaDigest"].startswith("sha256:")
+          and parts["label"] == "full")
+    check("fid2 the same tree, gate and meta give an equal key, whatever order "
+          "the recorder's paths came in",
+          identity()["key"] == base["key"]
+          and identity(excluded=["docs/audit", ".claude"])["parts"]["excluded"]
+          == identity(excluded=[".claude", "docs/audit"])["parts"]["excluded"])
+    moved_meta = {"meta": dict(manifest["meta"], fullGate=["unit"])}
+    keys = [identity(content="sha256:" + "b" * 64)["key"],
+            identity(commands=[("unit", "python3 -m unit"),
+                               ("lint", "ruff check src")])["key"],
+            identity(commands=gate[:1])["key"],
+            identity(manifest=moved_meta)["key"]]
+    check("fid3 a changed tree, a changed command, a dropped command and a "
+          "changed meta each give a key of their own: %r" % (keys,),
+          all(isinstance(k, str) and k != base["key"] for k in keys)
+          and len(set(keys)) == len(keys))
+    stamped = {"meta": dict(manifest["meta"], lastFullRun={"runId": "x"})}
+    check("fid3b ...but a key the recorder itself writes into meta is not a "
+          "change of meta, or the run after a recorded one could never match",
+          identity(manifest=stamped)["key"] == base["key"])
+    for name, args in (("a dirty tree", {"dirty": ["scratch.txt"]}),
+                       ("a tree whose dirt could not be told", {"dirty": None})):
+        got = identity(dirty_basis="1 of 1 path(s) dirty at run start", **args)
+        check("fid4 %s carries no key, and its parts say why and nothing "
+              "else: %r" % (name, got),
+              got["key"] is None and list(got["parts"]) == ["basis"]
+              and got["parts"]["basis"].startswith("no identity: ")
+              and got["basis"] == got["parts"]["basis"])
+    unread = identity(content=None, basis="git would not describe the tree")
+    check("fid5 a tree that could not be read has no key and names the "
+          "reason, not an empty digest: %r" % (unread,),
+          unread["key"] is None
+          and "git would not describe the tree" in unread["parts"]["basis"])
+    row = M.row_for("/p", {"status": "passed", M.REUSE_KEY: base["key"],
+                           M.REUSE_PARTS_KEY: parts, "steps": []},
+                    M.FULL_SCOPE, {}, {"runId": "r1"})
+    check("fid6 row_for carries the key and its parts, and the parts are "
+          "accepted by the record grammar: %r"
+          % ((row.get(M.REUSE_KEY), row.get(M.REUSE_PARTS_KEY)),),
+          row.get(M.REUSE_KEY) == base["key"]
+          and row.get(M.REUSE_PARTS_KEY) == parts
+          and M.REUSE_PARTS_KEY in M.RECORD_FIELDS)
+    row = M.row_for("/p", {"status": "passed", M.REUSE_KEY: None,
+                           M.REUSE_PARTS_KEY: got["parts"], "steps": []},
+                    M.FULL_SCOPE, {}, {"runId": "r2"})
+    check("fid7 a run with no key writes no key - never a null that would "
+          "compare equal to the next - and still writes why: %r" % (row,),
+          M.REUSE_KEY not in row
+          and row[M.REUSE_PARTS_KEY]["basis"].startswith("no identity: "))
+    unlabelled = M.reuse_key(M.reuse_parts(
+        content, [list(g) for g in gate], [], M.meta_part(manifest)))
+    check("fid9 a full run's key is not the key a phase or task run would take "
+          "over the same tree, gate and meta - the label is part of it - and a "
+          "group's members are part of one that has them: %r" % (unlabelled,),
+          unlabelled != base["key"]
+          and M.reuse_key(M.reuse_parts(content, [], [], [], group=["P2"]))
+          != M.reuse_key(M.reuse_parts(content, [], [], [])))
+    check("fid8 the key is `_tree_stamp.identity_of`'s for the same parts, so "
+          "a phase's key, which that function spelled before this one did, "
+          "does not move",
+          M.reuse_key(["x", [1], {"a": 2}])
+          == _tree_stamp.identity_of(["x", [1], {"a": 2}])
+          and M.REUSE_IDENTITY_VERSION == _tree_stamp.IDENTITY_VERSION)
+
+
 STAGES = (("rd-block", "_record_digest_cases"),
           ("wh-block", "_withheld_cases"), ("rf-block", "_read_field_cases"),
           ("ho-block", "_holder_cases"), ("hs-block", "_held_by_subject_cases"),
@@ -13524,7 +13938,8 @@ STAGES = (("rd-block", "_record_digest_cases"),
           ("bsu-block", "_per_suite_base_cases"),
           ("swr-block", "_sweep_row_cases"),
           ("swk-block", "_sweep_keep_cases"),
-          ("swt-block", "_sweep_time_cases"))
+          ("swt-block", "_sweep_time_cases"),
+          ("fid-block", "_full_identity_cases"))
 # The prefix of the directory a full run's blocks report into.
 _STAGE_PREFIX = "evidence-io-stages-"
 

@@ -55,6 +55,12 @@ what moves, and a bounded per-path list beside it lets the comparison name the
 path; `CONTENT_LIMIT` says what that field does not reach. A version-1 stamp has
 no content field, and its comparison says so rather than reading as complete.
 
+AND A COMMIT HAS THE SAME IDENTITY A CLEAN CHECKOUT OF IT HAS, which is
+`commit_digest()`: the content question asked of a tree nobody checked out, so a
+recorded run can be settled by content rather than by sha. It is the same payload
+through the same arithmetic, which is why equality with `content_digest()` is the
+case that guards it.
+
 This module carries no `--selftest` of its own; its cases live in
 `tests/test__tree_stamp.py`.
 """
@@ -475,6 +481,49 @@ def _outside(excluded):
     return _drop
 
 
+def _left_out(excluded):
+    """The exclusion list as it travels inside a digest: sorted, deduplicated,
+    blanks and non-strings gone - one spelling for both readings of a tree."""
+    return sorted(set(p for p in (excluded or [])
+                      if isinstance(p, str) and p.strip()))
+
+
+def _plan_spelling(project):
+    """A function turning one path git printed from `project` into the plan's spelling.
+
+    The listing prints from its cwd, the project - said so to the pair.
+    """
+    hc = _loader.load_hooks_config(modname="audit__config")
+
+    def spelled(path):
+        return hc.git_to_plan(path, project, project, cwd=project)
+    return spelled
+
+
+def _tracked_entries(entries, spelled, drop):
+    """`(tracked, problem)` - `ls-files -s` entries as sorted `[path, head]` pairs.
+
+    The one place an index entry becomes a tracked pair, shared by the worktree
+    reading and the commit reading so the two cannot come to spell it two ways.
+    An entry with no tab is a refusal, never a skip.
+    """
+    tracked = []
+    for entry in entries:
+        head, sep, path = entry.partition("\t")
+        if not sep:
+            # REFUSED, NOT SKIPPED. Every `ls-files -s` entry carries a tab, so
+            # one that does not means this output is not the output being read -
+            # and dropping it would quietly narrow the identity to whatever git
+            # happened to print.
+            return None, ("git printed an index entry with no path in it (%r), "
+                          "so this tree was not read whole" % (entry[:60],))
+        path = spelled(path)
+        if drop(path):
+            continue
+        tracked.append([path, head])
+    return sorted(tracked), None
+
+
 def _content_reading(project, excluded):
     """`(reading, problem)` - the entries `content_digest` hashes, read ONCE.
 
@@ -510,26 +559,11 @@ def _content_reading(project, excluded):
             return None, ("git printed a differing entry with no path in it "
                           "(%r), so this tree was not read whole" % (line[:60],))
         differing.append(path)
-    # The listing prints from its cwd, the project - said so to the pair.
-    hc = _loader.load_hooks_config(modname="audit__config")
-
-    def spelled(path):
-        return hc.git_to_plan(path, project, project, cwd=project)
+    spelled = _plan_spelling(project)
     differing = [spelled(p) for p in differing]
-    tracked = []
-    for entry in index:
-        head, sep, path = entry.partition("\t")
-        path = spelled(path) if sep else path
-        if not sep:
-            # REFUSED, NOT SKIPPED. Every `ls-files -s` entry carries a tab, so
-            # one that does not means this output is not the output being read -
-            # and dropping it would quietly narrow the identity to whatever git
-            # happened to print.
-            return None, ("git printed an index entry with no path in it (%r), "
-                          "so this tree was not read whole" % (entry[:60],))
-        if drop(path):
-            continue
-        tracked.append([path, head])
+    tracked, problem = _tracked_entries(index, spelled, drop)
+    if tracked is None:
+        return None, problem
     paths = sorted(set(p for p in differing if not drop(p)))
     if len(paths) > CONTENT_READ_LIMIT:
         return None, ("%d path(s) differ from the index or are untracked, which "
@@ -538,10 +572,21 @@ def _content_reading(project, excluded):
                       % (len(paths),))
     current = [[p, _journal_io.file_hash(os.path.join(project, p))]
                for p in paths]
-    left_out = sorted(set(p for p in (excluded or [])
-                          if isinstance(p, str) and p.strip()))
-    return {"tracked": sorted(tracked), "current": current,
-            "left_out": left_out}, None
+    return {"tracked": tracked, "current": current,
+            "left_out": _left_out(excluded)}, None
+
+
+def _digest_of(reading):
+    """The one content arithmetic: a reading's three parts, hashed."""
+    return _digest([reading["tracked"], reading["current"], reading["left_out"]])
+
+
+def _with_left_out(basis, left_out):
+    """`basis` with the sentence about what the caller left out, when anything was."""
+    if not left_out:
+        return basis
+    return ("%s; %d path(s) the caller writes itself were left out: %s"
+            % (basis, len(left_out), _output.some_of(left_out)))
 
 
 def _content_answer(reading):
@@ -549,12 +594,7 @@ def _content_answer(reading):
     basis = ("git listed %d tracked path(s) and read %d path(s) that differ "
              "from the index or are untracked"
              % (len(reading["tracked"]), len(reading["current"])))
-    if reading["left_out"]:
-        basis = ("%s; %d path(s) the caller writes itself were left out: %s"
-                 % (basis, len(reading["left_out"]),
-                    _output.some_of(reading["left_out"])))
-    return (_digest([reading["tracked"], reading["current"],
-                     reading["left_out"]]), basis)
+    return _digest_of(reading), _with_left_out(basis, reading["left_out"])
 
 
 def content_digest(project, excluded=None):
@@ -579,6 +619,67 @@ def content_digest(project, excluded=None):
     if reading is None:
         return None, problem
     return _content_answer(reading)
+
+
+def _commit_listing_entry(entry):
+    """One `ls-tree -r` field as the `ls-files -s` entry it stands for, or None.
+
+    `<mode> SP <type> SP <sha> TAB <path>` becomes `<mode> SP <sha> SP 0 TAB
+    <path>`: the same three words the index prints, in the same order, with stage
+    0 because a commit holds no unmerged entry. A gitlink arrives as
+    `160000 commit <sha>` and leaves as `160000 <sha> 0`, which is the line a
+    checkout's index prints for it - `ls-tree -r` does not descend into one, and
+    neither does the index.
+    """
+    head, sep, path = entry.partition("\t")
+    words = head.split(" ")
+    if not sep or len(words) != 3:
+        return None
+    return "%s %s 0\t%s" % (words[0], words[2], path)
+
+
+def commit_digest(project, commit, excluded=None):
+    """`(digest, basis)` - the content identity of `commit`'s tree, or None and why.
+
+    EQUAL TO `content_digest` OF A CLEAN CHECKOUT OF THAT COMMIT, because it hashes
+    the same payload: the tracked entries in the index's own spelling, an empty
+    list for the paths read off the worktree (a commit has none that differ), and
+    the same left-out list. So a recorded full run taken on a head can be compared
+    with a merge commit that was never checked out, by content rather than by sha.
+    `excluded` travels inside the digest exactly as it does there.
+
+    None with a sentence for a commit git does not know, for a name that could be
+    read as an option, and for a listing it printed in a shape this file does not
+    read - never a digest of an empty listing, which would compare equal to the
+    next unanswerable commit and read as agreement.
+    """
+    if not isinstance(commit, str) or not commit.strip() or commit.startswith("-"):
+        return None, ("%r is not a commit name this identity will look up, so "
+                      "no content is established for it" % (commit,))
+    resolved = _git_fields(project, ("rev-parse", "--verify", "--quiet",
+                                     commit + "^{commit}"))
+    # rev-parse ends its one line with a newline, which is not part of the id.
+    sha = resolved[0].strip() if resolved else ""
+    if not sha:
+        return None, ("git would not resolve %r to a commit in this directory, "
+                      "so its content is not established" % (commit,))
+    listed = _git_fields(project, ("ls-tree", "-r", "-z", sha))
+    if listed is None:
+        return None, ("git would not list the tree of commit %s, so its content "
+                      "is not established" % (sha[:12],))
+    entries = [_commit_listing_entry(f) for f in listed]
+    if None in entries:
+        return None, ("git printed a tree entry in a shape this file does not "
+                      "read for commit %s, so its tree was not read whole"
+                      % (sha[:12],))
+    tracked, problem = _tracked_entries(entries, _plan_spelling(project),
+                                        _outside(excluded))
+    if tracked is None:
+        return None, problem
+    reading = {"tracked": tracked, "current": [], "left_out": _left_out(excluded)}
+    basis = ("git listed %d tracked path(s) in the tree of commit %s"
+             % (len(tracked), sha[:12]))
+    return _digest_of(reading), _with_left_out(basis, reading["left_out"])
 
 
 def identity_of(parts):

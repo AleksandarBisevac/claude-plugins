@@ -573,6 +573,17 @@ SELECTION_KEY = "selectionMs"
 # tree AT THAT MOMENT and the moment is gone.
 REUSE_KEY = "reuseKey"
 
+# The parts of the identity a FULL run was measured on, as the row keeps them
+# (`full_run_identity`): what a reader needs to recompute the key at another
+# commit, or to say why the run has none. Written on a full run's row alone.
+REUSE_PARTS_KEY = "reuseParts"
+
+# The version `reuse_key` writes in front of its digest. It is the number
+# `_tree_stamp.IDENTITY_VERSION` carries, spelled here because `_tree_stamp` is
+# this module's peer and may not be imported; `test_run_test_gate.py` pins that
+# the two spellings give one key for one input.
+REUSE_IDENTITY_VERSION = 1
+
 # The row key for `gate_digest`'s answer.
 GATE_DIGEST_KEY = "gateDigest"
 
@@ -2153,6 +2164,13 @@ def row_for(project, result, scope, ids, identity, published=None):
     # the next null and read as agreement.
     if result.get(REUSE_KEY) is not None:
         row[REUSE_KEY] = str(result[REUSE_KEY])
+    # THE PARTS THAT KEY WAS TAKEN OVER, or the sentence for why the run has no
+    # key (`full_run_identity`). Kept as the writer built them and not cut to
+    # fit: they are bounded by construction (a digest, the gate's commands and
+    # the recorder's own paths), and a reader recomputing the key needs all of
+    # them.
+    if isinstance(result.get(REUSE_PARTS_KEY), dict):
+        row[REUSE_PARTS_KEY] = result[REUSE_PARTS_KEY]
     # ...AND WHETHER THIS ROW IS A MEASUREMENT AT ALL. A row that repeats an
     # earlier verdict says so and names the run it repeats, so no reader meets a
     # verdict without meeting the run that took it. `status` and `failed` are
@@ -4740,6 +4758,16 @@ _SWEEP_CASES = _object((
                                 ("seconds", _NUMBER), ("slots", _POSITIVE)),
                                ("path", "cases")), 0)),
     ("filesDropped", _POSITIVE)), ("total", "files"))
+# The parts `full_run_identity` writes: `basis` is always there (the sentence
+# that says what the key stands on, or why there is none); the rest only when
+# there is a key. `prefix` is the measured directory's `--show-prefix`, empty
+# at the repository's top.
+_REUSE_PARTS = _object((
+    ("basis", _TEXT), ("label", _NAMED), ("content", _NAMED),
+    ("excluded", _TEXTS), ("prefix", _TEXT),
+    ("gate", ("list", _object((("name", _NAMED), ("command", _TEXT)),
+                              ("name", "command")), 0)),
+    ("metaDigest", _NAMED)), ("basis",))
 STEP_GRAMMAR = _object((
     ("name", _NAMED), ("exit", _or_null(("leaf", "an integer", lambda v:
                                          isinstance(v, int)
@@ -4795,7 +4823,8 @@ RECORD_GRAMMAR = _object((
     ("reusedFrom", _object((("runId", _NAMED), ("ts", _MOMENT),
                             ("status", _words(RUN_STATUS_WORDS))),
                            ("runId",))),
-    (REUSE_KEY, _NAMED), (GATE_DIGEST_KEY, _NAMED),
+    (REUSE_KEY, _NAMED), (REUSE_PARTS_KEY, _REUSE_PARTS),
+    (GATE_DIGEST_KEY, _NAMED),
     ("gateSource", _words(GATE_SOURCE_WORDS)),
     (LEFT_TO_PHASE_GATE_KEY, ("list", _object(
         (k, _TEXT) for k in LEFT_TO_PHASE_GATE_FIELDS), 0)),
@@ -6484,6 +6513,115 @@ def record_digest(record):
         return None
 
 
+def meta_part(manifest):
+    """The plan's meta as an identity holds it: every key but the ones a recorded
+    run writes itself (`RECORDER_META_KEYS`), under a label of its own.
+
+    A plan whose meta holds a machine path outside the positions a plan save
+    keeps as written (`_manifest_io.PLAN_EXECUTED_POSITIONS`) has it scrubbed
+    by the first recorded write, since every plan save scrubs; that moves the
+    key once, and the run after it is measured though it could have been
+    repeated - the safe direction.
+
+    It is read from the manifest it is handed, which a runner loads from the
+    PROJECT's plan. Under `--tree` that is still the project's copy, not the
+    member tree's: the gate commands a key declares are the project's as well,
+    so both halves of the key speak for one plan."""
+    meta = manifest.get("meta") if isinstance(manifest, dict) else None
+    if not isinstance(meta, dict):
+        meta = {}
+    return ["meta", dict((k, v) for k, v in meta.items()
+                         if k not in RECORDER_META_KEYS)]
+
+
+def reuse_parts(content, gate, scope, meta, group=None, label=None):
+    """The list a reuse key hashes: the tree's `content` digest, the declared
+    `gate` as `[name, command]` pairs, the declared `scope`, the plan's `meta`
+    (`meta_part`), the `group` a group run owned when there is one, and a
+    `label` in front when the answer is not a task's or a phase's.
+
+    ONE LIST FOR EVERY WRITER AND READER OF A KEY, so a part added here moves
+    all of them together. Nothing is added when `group` and `label` are empty,
+    which keeps the key a phase or task run took before the label existed."""
+    parts = [content, gate, scope, meta]
+    if group:
+        parts.append(["group", sorted(str(g) for g in group)])
+    if label:
+        parts.insert(0, label)
+    return parts
+
+
+def reuse_key(parts):
+    """`<version>:sha256:<hex>` over `parts` (`reuse_parts`), or None when they
+    will not spell.
+
+    `_tree_stamp.identity_of`'s arithmetic - `_journal_io.canonical`, then
+    sha256, the version in front of the digest - spelled here because
+    `_tree_stamp` is this module's peer. A key this module cannot hash is None
+    and never an empty string: `reuse_candidate` refuses an empty key outright,
+    and a None never matches another None."""
+    try:
+        packed = hashlib.sha256(
+            _journal_io.canonical(parts).encode("utf-8")).hexdigest()
+    except Exception:                                          # noqa: BLE001
+        return None
+    return "%d:sha256:%s" % (REUSE_IDENTITY_VERSION, packed)
+
+
+def full_run_identity(content, content_basis, commands, manifest, excluded,
+                      dirty_paths=None, dirty_basis=None, prefix=None):
+    """`{key, basis, parts}` - the identity a full run was measured on, or why it
+    has none.
+
+    A DIRTY TREE HAS NO IDENTITY. `content` hashes the tree as it stands, so a
+    run started over paths the recorder does not own would be filed under a key
+    a clean checkout of the same commit could never produce - and the next
+    reader would match it by content to a tree the run did not measure. The
+    answer is key None with `dirty_basis` as the reason, and `parts` holding that
+    sentence alone. `dirty_paths` None means the run could not tell what the
+    tree carried, which is the same refusal for the same reason.
+
+    `content` None (the tree could not be read) is the same shape with
+    `content_basis` as the sentence. Otherwise `parts` carries what a reader
+    needs to recompute the key at another commit: the recorder's excluded
+    paths (`content` is taken with them left out), the commands the full gate
+    ran, and a digest of the plan's meta part - the key itself hashes the meta
+    and not the digest, so a reader recomputing it takes the meta from the plan
+    at the commit it asks about and compares that digest to learn whether the
+    meta moved.
+
+    `prefix` is `git rev-parse --show-prefix` of the directory the content was
+    read from, carried as `parts["prefix"]` when it is text: the content
+    covers that directory, and a reader comparing two commits has to diff the
+    same directory (`_same_content_basis`). None writes no prefix, and a row
+    without one is never matched by content."""
+    if dirty_paths is None or dirty_paths:
+        why = dirty_basis or "the tree's state before the run is not known"
+        return {"key": None, "parts": {"basis": "no identity: " + why},
+                "basis": "no identity: " + why}
+    if content is None:
+        return {"key": None, "parts": {"basis": "no identity: %s"
+                                       % (content_basis,)},
+                "basis": "no identity: %s" % (content_basis,)}
+    gate = [[str(name), str(command)] for name, command in commands or []]
+    meta = meta_part(manifest)
+    key = reuse_key(reuse_parts(content, gate, [], meta, label=FULL_SCOPE))
+    if key is None:
+        return {"key": None, "parts": {"basis": "no identity: the parts would "
+                                                "not spell"},
+                "basis": "no identity: the parts would not spell"}
+    basis = ("%s; over that, the %d full-gate command(s) and the plan's meta"
+             % (content_basis, len(gate)))
+    parts = {"basis": basis, "label": FULL_SCOPE, "content": content,
+             "excluded": sorted(str(p) for p in excluded or []),
+             "gate": [{"name": n, "command": c} for n, c in gate],
+             "metaDigest": "sha256:" + hashlib.sha256(
+                 _journal_io.canonical(meta).encode("utf-8")).hexdigest()}
+    if isinstance(prefix, str):
+        parts["prefix"] = prefix
+    return {"key": key, "basis": basis, "parts": parts}
+
+
 def parse_reuse_only(values):
     """`{runId: digest}` from `--reuse-only RUNID:DIGEST` values, and the
     values that do not have that shape - `(named, bad)`."""
@@ -6837,7 +6975,8 @@ def _reconciled(body, scope, ids, sharded, target, record):
 # names the commit the parent's first-parent chain brought the phase in with, or,
 # with `phase.mergedHeadAt` set, the parent's head recorded after the fact. A
 # WHOLE answer needs a green, measured, clean, verbatim full run whose recorded
-# head CONTAINS that commit, and that
+# head CONTAINS that commit - or, failing that, one whose recorded content
+# identity holds at that commit (`_same_content_basis`) - and that
 # containment is asked of git through `_worktrees.merged_into` -- never a string
 # comparison, because a head that merely EQUALS `mergedHead` is a special case of
 # containment and a head that is further ahead of it is the ordinary one.
@@ -7176,7 +7315,15 @@ def full_status(rows, phase, git_root, full_commands, run=None):
     the question -- git could not say about one run is not the same as git
     saying no about all of them.
 
-    If nothing was CONTAINED: any remembered UNKNOWN wins, because a could-not-
+    If nothing was CONTAINED, THE NEWEST WHOLE-BEARING RUN WHOSE RECORDED
+    IDENTITY HOLDS AT `mergedHead` (`_same_content_basis`) answers WHOLE: a
+    `--no-ff` merge made after a green full run carries that run's tree under a
+    commit its head is not an ancestor of. Its basis names the run, the identity
+    match and the reuse limit (`FULL_IDENTITY_REUSE_LIMIT`). A row recorded
+    before identities existed carries none and is judged by ancestry alone, and
+    ancestry wins wherever both hold, since it is asked first of every run.
+
+    If nothing settled: any remembered UNKNOWN wins, because a could-not-
     ask is never folded into a definite answer. Otherwise PROVISIONAL, whose
     basis names the newest whole-bearing run and that its head does not
     contain `mergedHead` -- or, when the only whole-bearing runs carry no
@@ -7230,7 +7377,7 @@ def _full_answer(full_rows, phase, git_root, declared, run):
                          "be asked at all" % (phase.get("id"),),
                 "runId": None}
     newest_whole_bearing, nearest_disqualified, newest_unknown = None, None, None
-    undated_whole_bearing = None
+    undated_whole_bearing, same_content = None, None
     for row in full_rows:
         reason = _full_disqualification(row, declared)
         if reason is not None:
@@ -7250,11 +7397,29 @@ def _full_answer(full_rows, phase, git_root, declared, run):
                              % (merged_head, row.get("runId"), head,
                                 answer["basis"]),
                     "runId": row.get("runId")}
+        # NOT CONTAINED, OR NOT ASKABLE: the run may still have measured the
+        # very tree `mergedHead` holds. Asked only while nothing has matched, and
+        # answered only after the walk, so a run whose head CONTAINS the merge
+        # settles first wherever it sits - ancestry needs no reuse limit.
+        if same_content is None:
+            match = _same_content_basis(row, merged_head, git_root, declared,
+                                        run)
+            if match is not None:
+                same_content = (row, match)
         if answer["answer"] == _worktrees.UNKNOWN:
             if newest_unknown is None:
                 newest_unknown = (row, answer)
             continue
         # NOT_CONTAINED - an older whole-bearing run may still contain it.
+    # A definite content match outranks a could-not-ask about ancestry: the
+    # identity was read off git for this run, so nothing about it is unknown.
+    if same_content is not None:
+        row, match = same_content
+        return {"answer": _manifest_vocab.FULL_STATUS_WHOLE,
+                "basis": "run %s measured the tree %s holds: %s. %s"
+                         % (row.get("runId"), merged_head, match,
+                            FULL_IDENTITY_REUSE_LIMIT),
+                "runId": row.get("runId")}
     if newest_unknown is not None:
         row, answer = newest_unknown
         return {"answer": _manifest_vocab.FULL_STATUS_UNKNOWN,
@@ -7292,6 +7457,377 @@ def _full_answer(full_rows, phase, git_root, declared, run):
                       "can be asked whether it contains %s"
                       % (phase.get("id"), merged_head)),
             "runId": None}
+
+
+# WHAT A CONTENT MATCH DOES NOT CARRY OVER. Equal content means the same files
+# went in; the checks' answer also depends on things no tree holds, so a basis
+# that settles by content says which, every time it settles.
+FULL_IDENTITY_REUSE_LIMIT = (
+    "Reuse limit: the match covers the tracked content outside the recorded "
+    "paths and the declared full gate; the environment, the clock, the network "
+    "and any flaky check are outside it and were not measured again")
+
+
+# --- whether a gate entry names a path an identity leaves out ------------------
+# THE RULE, IN TWO SENTENCES. An entry names a left-out path when its command's
+# text holds that path's last component as a whole name - no letter or digit
+# runs on into it, through the characters that join a name (`_NAME_JOINERS`),
+# on either side - and, for a path known to be a directory, with a path
+# separator of either kind directly beside it. The text is searched as written,
+# as a shell's quote removal leaves it (`_quote_removed`) and with every
+# backslash then dropped, all three case-folded, never split into words, so no
+# quote, escape, delimiter, whitespace kind or letter case can hide an
+# occurrence, and nothing in the reading can fail or recurse.
+#
+# MORE NAMES FOR THE SAME SEARCH (`_search_names`). Beside each left-out path:
+# the directory holding the plan's shards, as a directory; every spelling of
+# the plan the runner was handed, a symlink's and its target's; and the name of
+# every script this plugin ships (`plugin_script_names`), which grades the
+# plan, because the plugin's own readers find the plan through the project's
+# config and are routinely run with no path at all (`audit-status.py --gate`).
+#
+# WHICH WAY EACH THING IT CANNOT READ FAILS. A command that is not text grades
+# (`UNREADABLE`): measured, the safe direction. Reading more than a shell would
+# - a path inside a comment or an `echo`, a sibling directory sharing a left-out
+# directory's last component, two unquoted words that only together spell a
+# spaced path - also grades: a run measured that could have been repeated. What
+# it reads LESS than a shell would, each a stale green if an entry relies on it,
+# and each kept because no literal reading can see it: a path reached only
+# through a variable (`"$PLAN"`), a glob (`docs/audit/*.json`), a word naming an
+# ancestor directory of a left-out path (`docs/audit`, `.`), a left-out
+# directory named by its bare last component after a `cd` (`ls journal`), a
+# left-out directory reached through a symlink of another name (the shards'
+# directory under a link: `recorded_paths` resolves each write and
+# excludes it under its target's name, and only the plan has its link spelled,
+# by `run-test-gate.plan_spellings`, so a step naming the link's name is not graded), and
+# a last component a shell assembles by brace expansion (`audit-{plan,x}.json`)
+# or ANSI-C quoting (`audit-$'plan'.json`), a name a program assembles in its
+# own code (`'audit-' + 'plan.json'`, a directory joined from its components),
+# and a suite that opens the plan's phases, tasks or bugs itself, in a gate that
+# runs no plan reader and names no plan path - its command holds nothing of the
+# plan, and only the plan's meta is in the key, so that green repeats over a
+# plan whose phases changed under it.
+# One assembled only from quoted pieces is read (`audit-"plan".json`), and so
+# is a path through `..`, since its last component is still written. The
+# earlier readings split the entry into shell words and matched words, and each
+# failed on a shape its enumeration lacked: a delimiter, a whitespace kind it
+# re-read without end, an apostrophe its lexer refused.
+
+# The reason an entry is reported for when its command cannot be read at all.
+# `run-test-gate.left_out_line` keys its sentence on this prefix, so the two
+# cannot drift.
+UNREADABLE = "its command is not text"
+
+# Characters that continue a file name, as `audit-plan.json` and
+# `test__evidence_io.py` continue: an occurrence a letter or digit reaches
+# through these is part of a longer name. Every other character - whitespace of
+# any kind, a quote, a separator, `,`, `:`, `=`, a brace - ends one.
+_NAME_JOINERS = "._-+@~"
+
+# Both separators, whatever the host: a Windows path in an entry is read on a
+# posix leg too, and its separators are backslashes.
+_SEPARATORS = "/\\"
+
+
+def _quote_removed(text):
+    """`text` as a POSIX shell's quote removal leaves it: each backslash-newline
+    pair taken out, a backslash dropped before a character that is not a letter
+    or digit (`my\\ plan`, `\\"`), and every remaining quote character dropped.
+
+    A SECOND READING, NEVER THE ONLY ONE. It is what lets `my\\ plan/x.json`
+    hold `my plan` and `docs/"audit-plan".json` hold the plan's name; the text
+    as written is searched as well, so a backslash before a letter is kept here
+    because on Windows it is the separator before a directory's name."""
+    text = text.replace("\\\n", "")
+    kept = []
+    index = 0
+    while index < len(text):
+        char = text[index]
+        if (char == "\\" and index + 1 < len(text)
+                and not text[index + 1].isalnum()):
+            kept.append(text[index + 1])
+            index += 2
+            continue
+        if char not in "'\"":
+            kept.append(char)
+        index += 1
+    return "".join(kept)
+
+
+def _reaches_letter(text, start, step):
+    """True when, walking from `start` by `step` through letters, digits and
+    `_NAME_JOINERS`, a letter or digit is met: the occurrence beside `start`
+    is part of a longer name."""
+    index = start
+    while 0 <= index < len(text) and (text[index].isalnum()
+                                      or text[index] in _NAME_JOINERS):
+        if text[index].isalnum():
+            return True
+        index += step
+    return False
+
+
+def _holds_name(text, name, is_dir):
+    """True when `text` holds `name` as a whole name - and, for a directory,
+    with a separator directly beside it, because a bare `-k journal` is a
+    selector and not the journal directory."""
+    start = text.find(name)
+    while start >= 0:
+        end = start + len(name)
+        whole = (not _reaches_letter(text, start - 1, -1)
+                 and not _reaches_letter(text, end, 1))
+        beside = ((start > 0 and text[start - 1] in _SEPARATORS)
+                  or (end < len(text) and text[end] in _SEPARATORS))
+        if whole and (beside or not is_dir):
+            return True
+        start = text.find(name, start + 1)
+    return False
+
+
+def _last_name(path):
+    """The last component of a left-out path, either separator; the whole path
+    when it has no such component (`.`, `..`, a bare separator), so an
+    exclusion is never searched as the empty string."""
+    name = re.split(r"[/\\]", path.rstrip(_SEPARATORS))[-1]
+    return path if name in ("", ".", "..") else name
+
+
+def plugin_script_names():
+    """The base name of every script this plugin ships, as the module that
+    resolves scripts by basename indexes them (`_loader.script_index`) - so
+    the list is what is on disk, never one typed here."""
+    return sorted(_loader.script_index())
+
+
+def _parent(path):
+    """`path`'s parent, `/`-separated; empty for a path with none."""
+    return path.replace("\\", "/").rstrip("/").rpartition("/")[0]
+
+
+def _depth(path):
+    """How many components `path` has, either separator."""
+    return len([p for p in re.split(r"[/\\]", path) if p])
+
+
+def _plan_among(paths, dirs):
+    """The left-out path read as the plan when the caller named none: the
+    shallowest `.json` file, the first of a tie, since shards resolve under the
+    plan's own directory. None when no left-out path is a file."""
+    files = [p for p in paths if p not in dirs]
+    candidates = [p for p in files if p.lower().endswith(".json")] or files
+    return min(candidates, key=_depth) if candidates else None
+
+
+def _shard_directories(paths, dirs, plans):
+    """The directories holding the plan's shards: the parent of each left-out
+    `.json` file, unless that parent is the directory of a spelling of the plan
+    or one above it - which leaves the plan itself and a symlinked plan's
+    target out, and a shard kept beside the plan, which would otherwise make a
+    left-out directory of `docs/audit`, whose `audit` is written in every path
+    under `plugins/audit`."""
+    plan_dirs = [_parent(p) for p in plans]
+    found = []
+    for path in paths:
+        if path in dirs or not path.lower().endswith(".json"):
+            continue
+        parent = _parent(path)
+        if (not parent or parent in found or parent in dirs or parent in paths
+                or any(d == parent or d.startswith(parent + "/")
+                       for d in plan_dirs)):
+            continue
+        found.append(parent)
+    return found
+
+
+def _search_names(paths, dirs, plans):
+    """`[(name, is_dir, what)]`: every name the rule searches for and what an
+    entry holding it grades - each left-out path by its last component, the
+    shards' directory, and each script this plugin ships, which grades the
+    plan (`plans[0]`, or the plan read off `paths`)."""
+    plan = plans[0] if plans else _plan_among(paths, dirs)
+    names = [(_last_name(p), p in dirs, p) for p in paths]
+    names.extend((_last_name(d), True, d)
+                 for d in _shard_directories(paths, dirs,
+                                             plans or [p for p in [plan] if p]))
+    names.extend((script, False, "%s through %s"
+                  % (plan if plan else "the plan", script))
+                 for script in plugin_script_names())
+    return [(name.casefold(), is_dir, what) for name, is_dir, what in names]
+
+
+def grades_left_out(gate, excluded, directories=(), plan=()):
+    """The gate entries whose command NAMES a path this identity leaves out.
+
+    WHY AN ENTRY CAN BE ITS OWN COUNTER-EXAMPLE. The content identity drops the
+    paths this plugin writes itself - the manifest, its shards, the ledger, the
+    trail - because a recorded run rewrites all four and no later run could
+    otherwise ever match. That reasoning is about the RECORDER. It says nothing
+    about an entry whose subject happens to be one of those files, and for such
+    an entry the exclusion removes exactly the bytes it is grading: driven, a
+    gate whose one entry validates the plan reported green over a plan that no
+    longer validated, and wrote `passed` into the phase.
+
+    WHAT IS ESTABLISHED HERE IS THAT THE COMMAND NAMES THE PATH, and not that it
+    reads it - nothing short of running it could establish that, and running it
+    is the cost this whole feature exists to avoid. So the conclusion is the
+    conservative one and the sentence says which it is: a named path means the
+    ENTRY is MEASURED rather than repeated, while the gate's other entries may
+    still be repeated (`run-test-gate.part_reused_result`). Wrong in this
+    direction costs a run;
+    wrong in the other direction is a stale pass, which is the failure the rest of
+    this module is written against.
+
+    THE COMMAND IS READ AS TEXT, FOR WHOLE NAMES. The rule, the directions it
+    fails in and the limits it keeps are stated once, above `UNREADABLE`. A
+    file is named by its last component anywhere in the text, because a gate
+    entry commonly names the plan the way the operator types it after a `cd`;
+    `directories` are the left-out paths that are directories on disk, named
+    only with a separator beside that component. A bare substring is not
+    enough: `tests/test__evidence_io.py` holds the evidence directory's last
+    component inside a longer name, and a sweep listing it was once measured
+    again on every unchanged tree. A command that is not text is reported with
+    `UNREADABLE` in place of a path.
+
+    `plan` is every spelling of the plan, the configured one first - a plan
+    reached through a symlink has two. Absent, the plan is read off
+    `excluded` (`_plan_among`). An entry holding a script this plugin ships
+    is reported as naming the plan `through` that script.
+    """
+    paths = [p for p in (excluded or []) if isinstance(p, str) and p.strip()]
+    dirs = set(directories or ())
+    plans = [p for p in (plan or ()) if isinstance(p, str) and p.strip()]
+    names = _search_names(paths, dirs, plans)
+    named = []
+    for name, command in gate or []:
+        if not isinstance(command, str):
+            named.append((name, "%s (it is %s)"
+                          % (UNREADABLE, type(command).__name__)))
+            continue
+        removed = _quote_removed(command)
+        readings = [text.casefold()
+                    for text in (command, removed, removed.replace("\\", ""))]
+        hit = next((what for searched, is_dir, what in names
+                    if any(_holds_name(text, searched, is_dir)
+                           for text in readings)),
+                   None)
+        if hit is not None:
+            named.append((name, hit))
+    return named
+
+
+def _excused_or_cut_short(row):
+    """Does `row` carry a mute, or a step that timed out, was killed or exited
+    non-zero? Such a run passed with a failure excused or a check cut short, so
+    its tree carries nothing to a commit it was never run on - even where the
+    whole-bearing rules, which count failures `_step_failed`'s way, let it by."""
+    steps = row.get("steps") if isinstance(row.get("steps"), list) else []
+    if row.get("muted"):
+        return True
+    for step in steps:
+        if not isinstance(step, dict):
+            return True
+        if step.get("muted") or step.get("outcome"):
+            return True
+        if step.get("exit") is not None and step.get("exit") != 0:
+            return True
+    return False
+
+
+def _same_content_basis(row, merged_head, git_root, declared, run=None):
+    """The sentence saying `row` measured the tree `merged_head` holds, or None.
+
+    THE THIRD SETTLING ROUTE, for a merge commit the run's head is not an
+    ancestor of - a `--no-ff` merge made after the run, whose tree is the one
+    the run measured. `row` is already whole-bearing (`_full_disqualification`:
+    green, measured, clean, verbatim, a head named); this asks only whether its
+    recorded identity holds at `merged_head`:
+
+    - the row carries an identity at all (`REUSE_KEY` and the `parts` beside
+      it, written only for a clean start - `full_run_identity`). A row with
+      none, which every run recorded before the identity existed is, gets None
+      here and is judged by ancestry alone;
+    - the gate the identity was taken over is `declared`, command for command;
+    - git names no path differing between the row's head and `merged_head`
+      outside the row's own recorded excluded paths. That is
+      `_tree_stamp.commit_digest`'s equality asked of git directly: the digest
+      hashes the tracked entries (mode, object, path) left after those paths,
+      and `git diff --relative --name-only` lists exactly the paths under the
+      project whose mode, object or presence differ - so an empty list outside the paths is equal digests.
+      `_tree_stamp` is this module's layer-mate and may not be imported.
+
+    - the row records the `--show-prefix` of the directory its content was
+      read from (`full_run_identity`), and the diff covers that directory, read
+      from the repository's top - so a reader whose `git_root` is a
+      subdirectory of the measured project still sees a change beside it. A
+      row with no prefix gets None and is judged by ancestry;
+    - no declared full-gate command names a path the identity leaves out
+      (`grades_left_out`, the reading a phase or task reuse asks): such an
+      entry grades bytes the comparison never looks at, so a plan that would
+      turn it red reads as the same tree.
+
+    The plan's meta is not compared: it lives under the recorded paths the
+    identity leaves out, and the part of it a full run depends on - the gate's
+    commands - is compared above. Any git answer but a clean listing is None,
+    so a could-not-ask never reads as a match.
+    """
+    if _excused_or_cut_short(row):
+        return None
+    parts = row.get(REUSE_PARTS_KEY)
+    if not row.get(REUSE_KEY) or not isinstance(parts, dict) \
+            or parts.get("label") != FULL_SCOPE:
+        return None
+    gate = parts.get("gate")
+    if not isinstance(gate, list) or [g.get("command") if isinstance(g, dict)
+                                      else None for g in gate] != list(declared):
+        return None
+    excluded = parts.get("excluded")
+    if not isinstance(excluded, list):
+        return None
+    measured = parts.get("prefix")
+    if not isinstance(measured, str) or measured.startswith("-"):
+        return None
+    head = (row.get("testedState") or {}).get("head")
+    if not head or str(head).startswith("-") or str(merged_head).startswith("-"):
+        return None
+    runner = _worktrees._runner(run)
+    code, top, _err = runner(git_root, ["rev-parse", "--show-toplevel"])
+    top = (top or "").strip()
+    if code != 0 or not top:
+        return None
+    if grades_left_out(
+            [(g.get("name"), g.get("command")) for g in gate], excluded,
+            directories=[p for p in excluded if isinstance(p, str) and
+                         os.path.isdir(os.path.join(top, measured, p))]):
+        return None
+    # FROM THE REPOSITORY'S TOP, RELATIVE TO THE RECORDED PREFIX: the content
+    # was read from the directory `prefix` names, so that directory is what is
+    # compared, whatever directory this reader's `git_root` is - a `gitRoot`
+    # naming a subdirectory of that project would otherwise drop every
+    # measured path beside it. git prints the paths from the measured
+    # directory, which is how the recorded paths are spelled.
+    relative = ["--relative=%s" % (measured,)] if measured else []
+    code, out, _err = runner(
+        top, ["diff"] + relative + ["--name-only", "-z", "--no-renames",
+                                     "--no-ext-diff", str(head),
+                                     str(merged_head), "--"])
+    if code != 0:
+        return None
+    # THROUGH THE PAIR, TOLD HOW THE DIFF WAS ASKED: `--relative` prints each
+    # path from the measured directory, so that directory is both the project
+    # the recorded paths are spelled from and the cwd git printed from.
+    hc = _loader.load_hooks_config(modname="audit__config")
+    where = os.path.join(top, measured) if measured else top
+    prefixes = [str(p).strip("/") for p in excluded if str(p).strip("/")]
+    differing = [p for p in (hc.git_to_plan(q, top, where, cwd=where)
+                             for q in (out or "").split("\0") if q)
+                 if not any(p == pre or p.startswith(pre + "/")
+                            for pre in prefixes)]
+    if differing:
+        return None
+    return ("its recorded identity (%s) holds at %s - git names no path "
+            "differing from the run's head %s outside the %d recorded path(s) "
+            "the identity leaves out, and the run's gate is the declared full "
+            "gate" % (row.get(REUSE_KEY), merged_head, head, len(prefixes)))
 
 
 # --- the full runs a phase holds: the third place's answer, in the plan --------

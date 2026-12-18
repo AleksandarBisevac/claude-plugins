@@ -869,8 +869,8 @@ releasing it.
 The guard refuses over **a list of open bugs and a list of held phases**, each read from the plan's
 own evidence rather than restated: every bug the plugin's `effective_bug_status` still calls open,
 and every phase the plugin's `merged_phase` selects whose `full_status` answer holds it. A
-phase is held by PROVISIONAL — no full run yet recorded whose head contains what it merged
-into — and by UNKNOWN — a phase whose ancestry the evidence cannot ask at all, such as one with no
+phase is held by PROVISIONAL — no full run yet recorded settles what it merged into, by its head
+containing that commit or by its recorded content identity holding at it — and by UNKNOWN — a phase whose ancestry the evidence cannot ask at all, such as one with no
 `mergedHead`. A guard that cannot answer refuses, so an unknown phase holds the release exactly as a
 provisional one does, named with the basis `full_status` gave. A plan naming no third place
 (`meta.fullGate` absent) has no phase to hold, and the guard judges the bugs alone; so does one
@@ -941,8 +941,10 @@ refuses to backfill stays unanswerable, and only the bypass releases over it. A 
 timing out; the basis names which — is repaired by making both commits present. A re-run cannot
 help it, since a head is already recorded, and until git can answer, only the bypass releases over
 it. A full run whose row names no tested head never reaches git at all: the evidence rule skips
-it. An older full run that contains the merge still makes the phase whole; otherwise the phase is
-refused as provisional, and the remedy is to record the full run that settles it
+it. An older full run that contains the merge still makes the phase whole, and so does a run whose
+recorded identity holds at the merged commit - its basis then names the reuse limit, which is that
+the environment, the clock, the network and flaky checks were not measured again; otherwise the
+phase is refused as provisional, and the remedy is to record the full run that settles it
 (`/audit:review <phase> --full`, or the pre-push/CI step). The
 refusal lists the first few phases of each kind and points at `/audit:status` for the rest; the
 arming message names every one.

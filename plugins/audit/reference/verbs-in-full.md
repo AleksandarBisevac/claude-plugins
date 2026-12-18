@@ -1545,6 +1545,20 @@ stays legal and stays quiet. It is reported as a note naming the paths, the root
 searched, and both readings of the silence — a file this task will create, or a scope
 resolved against a root these paths are not relative to.
 
+### Subcommand: `scope --phase <phaseId> --files +a,b --tasks all|ids`
+
+`scope --phase <phaseId> --files +a,b --tasks all|id,id` (and `--waive "<path>: <why>"`, once per
+waiver) answers the readers of a whole phase in one call: under one lock and in one write each
+selected task takes only the part of the paths that lies in its own owed set - the readers `start`
+would refuse it over, the chain a declaration reaches included - so tasks owing different readers
+are answered together and none is widened by another's. A path outside every selected task's owed
+set (a directory above a reader counts as outside) is refused and nothing is written, the plan
+byte-identical. Each task takes one `task.scope` journal row and one dated note per waiver it
+owes. A selected task that is running or finished is skipped and named, and a pending one owed
+nothing from the call is named as unchanged. `--files` must be the `+` spelling; any other `scope`
+flag is refused, being a per-task change. The refusal of `start` prints this command, with the
+phase's id and every reader it found, as its one-line remedy.
+
 ### Subcommand: `move <taskId> --to <phaseId>`
 
 **Under `review.perTask: phase`, moving a reopened task whose work was committed takes that work off this phase's record, and nothing refuses it.** It is a way past the landing property the README's followed table names (the row on answers not routed around), and its evidence is post-hoc: the commits past `baseRef` that no task records.

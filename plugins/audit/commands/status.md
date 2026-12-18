@@ -196,8 +196,9 @@ meanings, rendered from the same tuple the gate evaluates:
   then sign off*, and a run that commits one wave, names the next and stops has
   done neither — see below
 - `provisional` — a **merged phase `meta.fullGate` has not yet certified whole**:
-  no green, measured, clean, verbatim full run's head is yet known to contain
-  this phase's merge — see below
+  no green, measured, clean, verbatim full run is yet known to settle this
+  phase's merge, by its head containing it or its recorded identity holding
+  there — see below
 - `stale-full-run` — the sharper claim inside `provisional`: a full run
   **happened after this phase merged and still does not contain it** — a plan
   actively falling behind its own third place, not merely one that has not
@@ -313,12 +314,16 @@ its own work: the oldest commit on the parent's first-parent chain that
 contains the phase branch's tip - the commit on that chain that brought the tip
 in: the tip itself for a fast-forward, the merge commit for a direct merge, the
 parent's merge of an intermediate branch for a nested one - so a full run's own
-head containing it is the one fact that makes "this phase's tests passed" a claim about *this*
-phase rather than about whatever else has landed since. A phase that also
+head containing it, or a recorded content identity holding at it, is the fact that makes "this
+phase's tests passed" a claim about *this* phase rather than about whatever else has landed
+since. The second route is the one a `--no-ff` merge made after the run needs: the run's head is
+not in the merge's ancestry, but git names no path differing outside the identity's recorded
+paths. A phase read whole that way carries a basis naming the run, the match and the reuse limit
+— the environment, the clock, the network and flaky checks were not measured again. A phase that also
 carries `phase.mergedHeadAt` had its head recorded after the fact, with its
 branch gone: it is then the parent's head at that moment, which contains the
 merge and is stricter than it, so a run that contains the merge but not that
-head reads `provisional`. The `tests` column names it the same way it names a task's or phase's
+head reads `provisional` unless its identity holds at that head. The `tests` column names it the same way it names a task's or phase's
 own gate — `whole`, `provisional (since <mergedAt>)`, or `unknown - <basis>` —
 and it is the **same word** `whole` that a task's own gate and a phase's
 sign-off gate use for "tests passed", never a second spelling invented for
@@ -328,12 +333,12 @@ exactly as it always has — a basis with no claim is noise, so there is no
 
 **`provisional` is the plain reading:** this merged phase's tests have not yet
 been certified whole by the third place. That covers every reason short of a
-containing green run — nothing has ever been recorded, the newest recorded run
-does not measure this plan's declared gate, or it does but its head does not
-(yet) contain this phase's merge. `stale-full-run` is the sharper claim inside
+settling green run — nothing has ever been recorded, the newest recorded run
+does not measure this plan's declared gate, or it does but neither its head
+contains this phase's merge nor its recorded identity holds there. `stale-full-run` is the sharper claim inside
 it: a full run was recorded **after** this phase merged - after
 `mergedHeadAt` when the phase carries one, because a run recorded between the
-merge and that moment can contain the merge and not the later head - and **still** does not contain it — the plan is not merely unmeasured, a chance to measure it has
+merge and that moment can contain the merge and not the later head - and **still** does not settle it — the plan is not merely unmeasured, a chance to measure it has
 already come and gone. `unknown` never counts as either: it means ancestry
 could not be answered - no `mergedHead` is recorded, one is and git could
 not say whether a run's head contains it, or the evidence ledger itself could

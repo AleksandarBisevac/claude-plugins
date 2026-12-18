@@ -53,11 +53,11 @@ def _git(repo, *args):
     `-c user.*` on every invocation rather than a `git config` pass: a CI runner
     has no global identity, and a fixture that depends on the operator having one
     is a fixture that is green here and red there."""
-    _harness.git(None, *args,
-                 prefix=("git", "-C", repo,
-                         "-c", "user.email=fixture@example.invalid",
-                         "-c", "user.name=fixture",
-                         "-c", "commit.gpgsign=false"))
+    return _harness.git(None, *args,
+                        prefix=("git", "-C", repo,
+                                "-c", "user.email=fixture@example.invalid",
+                                "-c", "user.name=fixture",
+                                "-c", "commit.gpgsign=false"))
 
 
 def _write(path, text):
@@ -529,6 +529,145 @@ def _content_cases(check):
           and "read 0 path(s)" in (two_basis or ""))
 
 
+def _commit_fixture(prefix):
+    """`(repo, gitlink_sha, linked)` - a committed tree holding every entry shape the
+    index spells differently from a tree listing: an executable file, a symlink
+    (`linked` False where the platform will not make one), a gitlink, and a
+    directory a caller would exclude."""
+    repo = _seeded_repo(prefix)
+    _write(os.path.join(repo, "run.sh"), "#!/bin/sh\n")
+    os.makedirs(os.path.join(repo, "records"))
+    _write(os.path.join(repo, "records", "runs.jsonl"), "one row\n")
+    linked = True
+    try:
+        os.symlink("src/mine.py", os.path.join(repo, "link.py"))
+    except (OSError, NotImplementedError, AttributeError):
+        linked = False
+    _git(repo, "add", "-A")
+    _git(repo, "update-index", "--chmod=+x", "run.sh")
+    sha = _git(repo, "rev-parse", "HEAD").strip()
+    _git(repo, "update-index", "--add", "--cacheinfo",
+         "160000,%s,vendor/sub" % (sha,))
+    _git(repo, "commit", "-q", "-m", "every entry shape")
+    return repo, sha, linked
+
+
+def _clean_checkout(repo, prefix):
+    """A clone of `repo`: the clean checkout a commit's identity must equal. NOT the
+    fixture itself - a gitlink with no directory behind it reads as a deleted
+    path there, which is a dirty tree, and a clone is where git makes the empty
+    directory a clean one has."""
+    root = _harness.fixture_root(prefix)
+    _harness.git(None, "clone", "-q", repo, root, prefix=("git",))
+    return root
+
+
+# --- a commit's tree has the identity a clean checkout of it has ----------------
+def _commit_cases(check):
+    repo, sha, linked = _commit_fixture("tree-stamp-commit-")
+    clone = _clean_checkout(repo, "tree-stamp-commit-clone-")
+    listing = _git(clone, "ls-files", "-s")
+    modes = sorted(set(line.split(" ")[0] for line in listing.splitlines()))
+    want_modes = ["100644", "100755", "160000"] + (["120000"] if linked else [])
+    cut, cut_basis = M.commit_digest(repo, "HEAD")
+    worktree, _wb = M.content_digest(clone)
+    check("tsm1 THE COMMIT'S DIGEST EQUALS THE CLEAN CHECKOUT'S, over a tree holding "
+          "an executable bit, a symlink and a gitlink: the only way a recorded "
+          "run is settled by content for a commit nobody checked out. modes in "
+          "the checkout=%r basis=%r" % (modes, cut_basis),
+          modes == sorted(want_modes) and cut is not None
+          and cut == worktree and "commit" in (cut_basis or ""))
+
+    entry = [e for e in M._content_reading(clone, None)[0]["tracked"]
+             if e[0] == "vendor/sub"]
+    check("tsm2 A GITLINK IS THE SAME ENTRY ON BOTH SIDES: the checkout's index "
+          "spells it `160000 <sha> 0`, and the commit side reads the listing's "
+          "`160000 commit <sha>` into that spelling rather than dropping it or "
+          "keeping the word `commit`: %r" % (entry,),
+          entry == [["vendor/sub", "160000 %s 0" % (sha,)]]
+          and M.commit_digest(clone, "HEAD")[0] == cut)
+
+    ledger = os.path.join(repo, "records", "runs.jsonl")
+    _write(ledger, "one row\nand another\n")
+    # By path: `commit -a` would stage the gitlink's missing directory as deleted.
+    _git(repo, "add", "records/runs.jsonl")
+    _git(repo, "commit", "-q", "-m", "a plan-only change")
+    moved, _mb = M.commit_digest(repo, "HEAD")
+    kept, _kb = M.commit_digest(repo, "HEAD", excluded=["records"])
+    before, _bb = M.commit_digest(repo, "HEAD~1", excluded=["records"])
+    check("tsm3 A CHANGE UNDER AN EXCLUDED PATH MOVES NOTHING, and the same "
+          "change without the exclusion moves it - the second half is the one a "
+          "digest that ignored `excluded` entirely would fail: whole=%r "
+          "excluded=%r" % ((moved != cut), (kept == before)),
+          moved is not None and moved != cut
+          and kept is not None and kept == before)
+
+    other_clone = _clean_checkout(repo, "tree-stamp-commit-clone2-")
+    check("tsm4 ...and an exclusion list agrees with the clean checkout's own: the "
+          "identity is the same arithmetic over the same left-out list, not a "
+          "second one that merely looks alike",
+          kept == M.content_digest(other_clone, excluded=["records"])[0])
+
+    again, _ab = M.commit_digest(repo, "HEAD", excluded=["records"])
+    other, _ob = M.commit_digest(repo, "HEAD", excluded=["records", "src"])
+    check("tsm5 THE EXCLUSION LIST TRAVELS INSIDE THE DIGEST: the same commit read "
+          "with a different list does not come out equal, because 'everything "
+          "but records' and 'everything but records and src' are different "
+          "claims. The allow half - the same list twice agrees - is what a list "
+          "that changed on its own would fail",
+          again == kept and other is not None and other != kept)
+
+    _write(os.path.join(repo, "src", "mine.py"), "v = 2\n")
+    _git(repo, "add", "src/mine.py")
+    _git(repo, "commit", "-q", "-m", "one byte")
+    one_byte, _ib = M.commit_digest(repo, "HEAD")
+    check("tsm6 ONE BYTE CHANGED IN THE COMMIT MOVES THE DIGEST, and it still "
+          "equals a fresh clean checkout of that commit - an identity that never "
+          "moved would agree with every tree there is: %r" % (one_byte != moved,),
+          one_byte is not None and one_byte != moved
+          and one_byte == M.content_digest(
+              _clean_checkout(repo, "tree-stamp-commit-clone3-"))[0])
+
+    absent, absent_basis = M.commit_digest(repo, "f" * 40)
+    named, named_basis = M.commit_digest(repo, "no-such-branch")
+    option, option_basis = M.commit_digest(repo, "--all")
+    check("tsm7 A COMMIT GIT DOES NOT KNOW HAS NO DIGEST AND SAYS SO: None and a "
+          "sentence, never the digest of an empty listing - which would compare "
+          "equal to the next unanswerable commit and read as agreement. A name "
+          "that would be read as an option is refused the same way: %r"
+          % ((absent_basis, named_basis, option_basis),),
+          absent is None and named is None and option is None
+          and "would not resolve" in (absent_basis or "")
+          and "no-such-branch" in (named_basis or "")
+          and "not a commit name" in (option_basis or ""))
+
+    nogit = _harness.fixture_root("tree-stamp-commit-nogit-")
+    dead, dead_basis = M.commit_digest(nogit, "HEAD")
+    check("tsm8 a directory git will not describe is no commit's home either: "
+          "None and a sentence: %r" % (dead_basis,),
+          dead is None and bool(dead_basis))
+
+    # THE MUTATION THE EQUALITY EXISTS TO CATCH, kept as a case so the claim "this
+    # would go red" is checked on every run: a reading that keeps `ls-tree`'s own
+    # spelling puts the word `commit` or `blob` where the index has a stage, and
+    # no tree then hashes like a checkout of itself.
+    real = M._commit_listing_entry
+
+    def raw(entry):
+        head, sep, path = entry.partition("\t")
+        return None if not sep else "%s\t%s" % (head, path)
+    M._commit_listing_entry = raw
+    try:
+        unreshaped, _rb = M.commit_digest(repo, "HEAD")
+    finally:
+        M._commit_listing_entry = real
+    clean_now = M.content_digest(_clean_checkout(repo, "tree-stamp-commit-clone4-"))[0]
+    check("tsm9 MUTATION - the reshape dropped, entries keeping the `ls-tree` "
+          "spelling: the equality of tsm1 goes red, while the real reading "
+          "still agrees with the checkout (the allow half)",
+          unreshaped != clean_now and M.commit_digest(repo, "HEAD")[0] == clean_now)
+
+
 def _excluded_cases(check):
     repo = _seeded_repo("tree-stamp-excluded-")
     os.makedirs(os.path.join(repo, "records"))
@@ -653,6 +792,7 @@ def _cases(check):
     _harness.stage(check, "tsc", _content_cases)
     _harness.stage(check, "tsc-excluded", _excluded_cases)
     _harness.stage(check, "tsc-identity", _identity_cases)
+    _harness.stage(check, "tsm", _commit_cases)
     _harness.stage(check, "tsr", _render_cases)
     _harness.stage(check, "tss", _scope_cases)
     _harness.stage(check, "tsd", _recorder_dirty_cases)

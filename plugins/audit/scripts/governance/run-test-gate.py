@@ -3840,189 +3840,13 @@ def subject_ids(phase_id, task_id, source):
 
 
 # --- whether a gate entry names a path the identity leaves out -------------------
-# THE RULE, IN TWO SENTENCES. An entry names a left-out path when its command's
-# text holds that path's last component as a whole name - no letter or digit
-# runs on into it, through the characters that join a name (`_NAME_JOINERS`),
-# on either side - and, for a path known to be a directory, with a path
-# separator of either kind directly beside it. The text is searched as written,
-# as a shell's quote removal leaves it (`_quote_removed`) and with every
-# backslash then dropped, all three case-folded, never split into words, so no
-# quote, escape, delimiter, whitespace kind or letter case can hide an
-# occurrence, and nothing in the reading can fail or recurse.
-#
-# MORE NAMES FOR THE SAME SEARCH (`_search_names`). Beside each left-out path:
-# the directory holding the plan's shards, as a directory; every spelling of
-# the plan the runner was handed, a symlink's and its target's; and the name of
-# every script this plugin ships (`plugin_script_names`), which grades the
-# plan, because the plugin's own readers find the plan through the project's
-# config and are routinely run with no path at all (`audit-status.py --gate`).
-#
-# WHICH WAY EACH THING IT CANNOT READ FAILS. A command that is not text grades
-# (`UNREADABLE`): measured, the safe direction. Reading more than a shell would
-# - a path inside a comment or an `echo`, a sibling directory sharing a left-out
-# directory's last component, two unquoted words that only together spell a
-# spaced path - also grades: a run measured that could have been repeated. What
-# it reads LESS than a shell would, each a stale green if an entry relies on it,
-# and each kept because no literal reading can see it: a path reached only
-# through a variable (`"$PLAN"`), a glob (`docs/audit/*.json`), a word naming an
-# ancestor directory of a left-out path (`docs/audit`, `.`), a left-out
-# directory named by its bare last component after a `cd` (`ls journal`), a
-# left-out directory reached through a symlink of another name (the shards'
-# directory under a link: `_evidence_io.recorded_paths` resolves each write and
-# excludes it under its target's name, and only the plan has its link spelled,
-# by `plan_spellings`, so a step naming the link's name is not graded), and
-# a last component a shell assembles by brace expansion (`audit-{plan,x}.json`)
-# or ANSI-C quoting (`audit-$'plan'.json`), a name a program assembles in its
-# own code (`'audit-' + 'plan.json'`, a directory joined from its components),
-# and a suite that opens the plan's phases, tasks or bugs itself, in a gate that
-# runs no plan reader and names no plan path - its command holds nothing of the
-# plan, and only the plan's meta is in the key, so that green repeats over a
-# plan whose phases changed under it.
-# One assembled only from quoted pieces is read (`audit-"plan".json`), and so
-# is a path through `..`, since its last component is still written. The
-# earlier readings split the entry into shell words and matched words, and each
-# failed on a shape its enumeration lacked: a delimiter, a whitespace kind it
-# re-read without end, an apostrophe its lexer refused.
-
-# The reason an entry is reported for when its command cannot be read at all.
-# `left_out_line` keys its sentence on this prefix, so the two cannot drift.
-UNREADABLE = "its command is not text"
-
-# Characters that continue a file name, as `audit-plan.json` and
-# `test__evidence_io.py` continue: an occurrence a letter or digit reaches
-# through these is part of a longer name. Every other character - whitespace of
-# any kind, a quote, a separator, `,`, `:`, `=`, a brace - ends one.
-_NAME_JOINERS = "._-+@~"
-
-# Both separators, whatever the host: a Windows path in an entry is read on a
-# posix leg too, and its separators are backslashes.
-_SEPARATORS = "/\\"
-
-
-def _quote_removed(text):
-    """`text` as a POSIX shell's quote removal leaves it: each backslash-newline
-    pair taken out, a backslash dropped before a character that is not a letter
-    or digit (`my\\ plan`, `\\"`), and every remaining quote character dropped.
-
-    A SECOND READING, NEVER THE ONLY ONE. It is what lets `my\\ plan/x.json`
-    hold `my plan` and `docs/"audit-plan".json` hold the plan's name; the text
-    as written is searched as well, so a backslash before a letter is kept here
-    because on Windows it is the separator before a directory's name."""
-    text = text.replace("\\\n", "")
-    kept = []
-    index = 0
-    while index < len(text):
-        char = text[index]
-        if (char == "\\" and index + 1 < len(text)
-                and not text[index + 1].isalnum()):
-            kept.append(text[index + 1])
-            index += 2
-            continue
-        if char not in "'\"":
-            kept.append(char)
-        index += 1
-    return "".join(kept)
-
-
-def _reaches_letter(text, start, step):
-    """True when, walking from `start` by `step` through letters, digits and
-    `_NAME_JOINERS`, a letter or digit is met: the occurrence beside `start`
-    is part of a longer name."""
-    index = start
-    while 0 <= index < len(text) and (text[index].isalnum()
-                                      or text[index] in _NAME_JOINERS):
-        if text[index].isalnum():
-            return True
-        index += step
-    return False
-
-
-def _holds_name(text, name, is_dir):
-    """True when `text` holds `name` as a whole name - and, for a directory,
-    with a separator directly beside it, because a bare `-k journal` is a
-    selector and not the journal directory."""
-    start = text.find(name)
-    while start >= 0:
-        end = start + len(name)
-        whole = (not _reaches_letter(text, start - 1, -1)
-                 and not _reaches_letter(text, end, 1))
-        beside = ((start > 0 and text[start - 1] in _SEPARATORS)
-                  or (end < len(text) and text[end] in _SEPARATORS))
-        if whole and (beside or not is_dir):
-            return True
-        start = text.find(name, start + 1)
-    return False
-
-
-def _last_name(path):
-    """The last component of a left-out path, either separator; the whole path
-    when it has no such component (`.`, `..`, a bare separator), so an
-    exclusion is never searched as the empty string."""
-    name = re.split(r"[/\\]", path.rstrip(_SEPARATORS))[-1]
-    return path if name in ("", ".", "..") else name
-
-
-def plugin_script_names():
-    """The base name of every script this plugin ships, as the module that
-    resolves scripts by basename indexes them (`_loader.script_index`) - so
-    the list is what is on disk, never one typed here."""
-    return sorted(_loader.script_index())
-
-
-def _parent(path):
-    """`path`'s parent, `/`-separated; empty for a path with none."""
-    return path.replace("\\", "/").rstrip("/").rpartition("/")[0]
-
-
-def _depth(path):
-    """How many components `path` has, either separator."""
-    return len([p for p in re.split(r"[/\\]", path) if p])
-
-
-def _plan_among(paths, dirs):
-    """The left-out path read as the plan when the caller named none: the
-    shallowest `.json` file, the first of a tie, since shards resolve under the
-    plan's own directory. None when no left-out path is a file."""
-    files = [p for p in paths if p not in dirs]
-    candidates = [p for p in files if p.lower().endswith(".json")] or files
-    return min(candidates, key=_depth) if candidates else None
-
-
-def _shard_directories(paths, dirs, plans):
-    """The directories holding the plan's shards: the parent of each left-out
-    `.json` file, unless that parent is the directory of a spelling of the plan
-    or one above it - which leaves the plan itself and a symlinked plan's
-    target out, and a shard kept beside the plan, which would otherwise make a
-    left-out directory of `docs/audit`, whose `audit` is written in every path
-    under `plugins/audit`."""
-    plan_dirs = [_parent(p) for p in plans]
-    found = []
-    for path in paths:
-        if path in dirs or not path.lower().endswith(".json"):
-            continue
-        parent = _parent(path)
-        if (not parent or parent in found or parent in dirs or parent in paths
-                or any(d == parent or d.startswith(parent + "/")
-                       for d in plan_dirs)):
-            continue
-        found.append(parent)
-    return found
-
-
-def _search_names(paths, dirs, plans):
-    """`[(name, is_dir, what)]`: every name the rule searches for and what an
-    entry holding it grades - each left-out path by its last component, the
-    shards' directory, and each script this plugin ships, which grades the
-    plan (`plans[0]`, or the plan read off `paths`)."""
-    plan = plans[0] if plans else _plan_among(paths, dirs)
-    names = [(_last_name(p), p in dirs, p) for p in paths]
-    names.extend((_last_name(d), True, d)
-                 for d in _shard_directories(paths, dirs,
-                                             plans or [p for p in [plan] if p]))
-    names.extend((script, False, "%s through %s"
-                  % (plan if plan else "the plan", script))
-                 for script in plugin_script_names())
-    return [(name.casefold(), is_dir, what) for name, is_dir, what in names]
+# The reading itself lives in `_evidence_io`, because the full run's content
+# identity route asks the same question of a declared full gate there, and an
+# entry point may not be imported by that module. These names are the same
+# objects, kept so this module's callers and suites reach them as before.
+UNREADABLE = _ev.UNREADABLE
+plugin_script_names = _ev.plugin_script_names
+grades_left_out = _ev.grades_left_out
 
 
 def left_out_line(name, what):
@@ -4042,65 +3866,6 @@ def left_out_line(name, what):
             "thing it graded" % (name, what))
 
 
-def grades_left_out(gate, excluded, directories=(), plan=()):
-    """The gate entries whose command NAMES a path this identity leaves out.
-
-    WHY AN ENTRY CAN BE ITS OWN COUNTER-EXAMPLE. The content identity drops the
-    paths this plugin writes itself - the manifest, its shards, the ledger, the
-    trail - because a recorded run rewrites all four and no later run could
-    otherwise ever match. That reasoning is about the RECORDER. It says nothing
-    about an entry whose subject happens to be one of those files, and for such
-    an entry the exclusion removes exactly the bytes it is grading: driven, a
-    gate whose one entry validates the plan reported green over a plan that no
-    longer validated, and wrote `passed` into the phase.
-
-    WHAT IS ESTABLISHED HERE IS THAT THE COMMAND NAMES THE PATH, and not that it
-    reads it - nothing short of running it could establish that, and running it
-    is the cost this whole feature exists to avoid. So the conclusion is the
-    conservative one and the sentence says which it is: a named path means the
-    ENTRY is MEASURED rather than repeated, while the gate's other entries may
-    still be repeated (`part_reused_result`). Wrong in this direction costs a run;
-    wrong in the other direction is a stale pass, which is the failure the rest of
-    this module is written against.
-
-    THE COMMAND IS READ AS TEXT, FOR WHOLE NAMES. The rule, the directions it
-    fails in and the limits it keeps are stated once, above `UNREADABLE`. A
-    file is named by its last component anywhere in the text, because a gate
-    entry commonly names the plan the way the operator types it after a `cd`;
-    `directories` are the left-out paths that are directories on disk, named
-    only with a separator beside that component. A bare substring is not
-    enough: `tests/test__evidence_io.py` holds the evidence directory's last
-    component inside a longer name, and a sweep listing it was once measured
-    again on every unchanged tree. A command that is not text is reported with
-    `UNREADABLE` in place of a path.
-
-    `plan` is every spelling of the plan, the configured one first - a plan
-    reached through a symlink has two. Absent, the plan is read off
-    `excluded` (`_plan_among`). An entry holding a script this plugin ships
-    is reported as naming the plan `through` that script.
-    """
-    paths = [p for p in (excluded or []) if isinstance(p, str) and p.strip()]
-    dirs = set(directories or ())
-    plans = [p for p in (plan or ()) if isinstance(p, str) and p.strip()]
-    names = _search_names(paths, dirs, plans)
-    named = []
-    for name, command in gate or []:
-        if not isinstance(command, str):
-            named.append((name, "%s (it is %s)"
-                          % (UNREADABLE, type(command).__name__)))
-            continue
-        removed = _quote_removed(command)
-        readings = [text.casefold()
-                    for text in (command, removed, removed.replace("\\", ""))]
-        hit = next((what for searched, is_dir, what in names
-                    if any(_holds_name(text, searched, is_dir)
-                           for text in readings)),
-                   None)
-        if hit is not None:
-            named.append((name, hit))
-    return named
-
-
 def _grading_steps(commands, build):
     """`[(name, command)]` to read for left-out paths: each step under its
     declared command (`declared_gate`) AND under the command that runs - the
@@ -4114,24 +3879,9 @@ def _grading_steps(commands, build):
 
 
 def meta_part(manifest):
-    """The plan's meta as the key holds it: every key but the ones a recorded
-    run writes itself (`RECORDER_META`), under a label of its own.
-
-    A plan whose meta holds a machine path outside the positions a plan save
-    keeps as written (`_manifest_io.PLAN_EXECUTED_POSITIONS`) has it scrubbed
-    by the first recorded write, since every plan save scrubs; that moves the
-    key once, and the run after it is measured though it could have been
-    repeated - the safe direction.
-
-    It is read from the manifest it is handed, which `main` loads from the
-    PROJECT's plan (`--manifest`). Under `--tree` that is still the project's
-    copy, not the member tree's: the gate commands the key declares are the
-    project's as well, so both halves of the key speak for one plan."""
-    meta = manifest.get("meta") if isinstance(manifest, dict) else None
-    if not isinstance(meta, dict):
-        meta = {}
-    return ["meta", dict((k, v) for k, v in meta.items()
-                         if k not in RECORDER_META)]
+    """`_evidence_io.meta_part`: the plan's meta as the reuse key holds it, spelled
+    once in the module a reader of a recorded run shares with this writer."""
+    return _ev.meta_part(manifest)
 
 
 def plan_spellings(project, manifest_path):
@@ -4220,10 +3970,9 @@ def reuse_identity(project, manifest_path, manifest, commands, owns, group=None,
     if content is None:
         return {"key": None, "basis": cbasis, "limit": REUSE_LIMIT,
                 "grading": grading, "unexcluded": unexcluded}
-    parts = [content, gate, scope, meta_part(manifest)]
-    if group:
-        parts.append(["group", sorted(str(g) for g in group)])
-    return {"key": _tree_stamp.identity_of(parts),
+    parts = _ev.reuse_parts(content, gate, scope, meta_part(manifest),
+                            group=group)
+    return {"key": _ev.reuse_key(parts),
             "basis": "%s; over that, the %d gate command(s) this manifest "
                      "declares, the plan's meta and the %d file(s) the work "
                      "under test declares"
@@ -8188,6 +7937,21 @@ def _run_full(project, args, manifest, out=print):
     # than against `owns` (which is empty for a full run).
     before = _tree_stamp.porcelain(project)
     dirty_paths, dirty_basis = dirty_outside(before, recorded_excl)
+    # THE TREE'S CONTENT IS READ HERE TOO, before a command can rewrite it: the
+    # identity a run is recorded under is a statement about the tree it started
+    # on. A dirty start reads nothing, because it records no identity.
+    content, content_basis = ((None, "the tree was dirty when the run started")
+                              if dirty_paths is None or dirty_paths else
+                              _tree_stamp.content_digest(
+                                  project, excluded=recorded_excl))
+    # WHICH DIRECTORY THE CONTENT COVERS, read off git beside it: a reader
+    # comparing two commits diffs this directory, not its own `gitRoot`.
+    prefix = _git_text(project, ["rev-parse", "--show-prefix"])
+    identity = _ev.full_run_identity(content, content_basis, commands,
+                                     manifest, recorded_excl, dirty_paths,
+                                     dirty_basis,
+                                     prefix=None if prefix is None
+                                     else prefix.rstrip("\r\n"))
     previous = _arm_interrupt()
     try:
         res = run_gate(project, commands, owns=[], timeout=args.timeout,
@@ -8203,20 +7967,25 @@ def _run_full(project, args, manifest, out=print):
     # NAMED ABSENT, NOT LEFT UNSET. Every one of these is a claim only a
     # phase- or task-scope row can make - which gate provenance graded it
     # (`gateSource`), which other phases one group run owned (`groupWith`),
-    # what the resolved gate digests to (`_ev.GATE_DIGEST_KEY`), an identity a
-    # later run could repeat against (`_ev.REUSE_KEY`), whether this row
-    # repeats an earlier verdict (`_ev.VERDICT_SOURCE`, `reusedFrom`), or a
+    # what the resolved gate digests to (`_ev.GATE_DIGEST_KEY`), whether this
+    # row repeats an earlier verdict (`_ev.VERDICT_SOURCE`, `reusedFrom`), or a
     # derived gate's own coverage (`narrowed`, `shadow`). A full run is none
     # of those, so this SAYS so rather than leaving `row_for` to read an
     # absent key off a result nothing here ever populates.
     res["gateSource"] = None
     res["groupWith"] = None
     res[_ev.GATE_DIGEST_KEY] = None
-    res[_ev.REUSE_KEY] = None
     res[_ev.VERDICT_SOURCE] = None
     res["reusedFrom"] = None
     res["narrowed"] = None
     res["shadow"] = None
+    # THE ONE KEY A FULL RUN CARRIES, and only a CLEAN run's. It is recorded so
+    # a later reader can match a tree by content; this run still measures, and
+    # nothing here makes a full run repeat. A run with none says why on the
+    # row (`reuseParts`) as well as on the screen.
+    res[_ev.REUSE_KEY] = identity["key"]
+    res["reuseBasis"] = identity["basis"]
+    res[_ev.REUSE_PARTS_KEY] = identity["parts"]
     head = (res.get("testedState") or {}).get("head")
     if dirty_paths:
         out("FULL RUN ON A DIRTY TREE: certifies nothing about %s" % (head,))
@@ -8255,6 +8024,10 @@ def _run_full(project, args, manifest, out=print):
             return E_FAIL
         return E_UNRECORDED if record_failed(res) else E_OK
     out("[run-test-gate] full gate: %d command(s)" % (len(commands),))
+    # SAID EITHER WAY: a run with no identity is told why on the screen, so the
+    # absence is never mistaken for a row that forgot to write one.
+    out("[run-test-gate] full run identity: %s" % (
+        identity["key"] if identity["key"] is not None else identity["basis"],))
     code = (render_quiet if args.quiet else render)(res, out=out)
     recorded = (res.get("recorded") or {}).get("recorded")
     for line in selection_lines(selection, run_id if recorded else None, head,
