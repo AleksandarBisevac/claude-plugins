@@ -37,6 +37,7 @@ This module carries no `--selftest` of its own; its cases live in
 """
 import os
 import re
+import shlex
 import sys
 
 # The path bootstrap: byte-identical in every `.py` under `scripts/`, counted by
@@ -90,7 +91,14 @@ PORTABILITY_MODES = ("strict", "warn", "off")
 # the same shape PLAN_GATE_MODES above mirrors PLAN_GATE_TIERS.
 KNOWN_EXECUTOR = {"runsGate", "maxHours", "waveWidth", "worktreeSetup",
                   "worktreeRoot", "writerModel", "writerBudgetUsd",
-                  "phaseGateOnly", "driveWithoutModel", "sessionMcp"}
+                  "writerEffort", "phaseGateOnly", "driveWithoutModel", "sessionMcp"}
+# Mirror of `run-agent-session.EFFORTS`, the values its `--effort` takes: this
+# layer imports no entry point, so `executor.writerEffort` carries its own copy
+# and `we6` in `tests/test__config_rules.py` holds the two equal. The effort a
+# writer runs at when the key is unset is the documented `high`, a member of it.
+WRITER_EFFORTS = ("low", "medium", "high", "xhigh", "max")
+WRITER_EFFORT_DEFAULT = "high"
+WRITER_EFFORT_KEY = "executor.writerEffort"
 # A full model id is `claude-<family...>` with a version digit in it; an alias
 # (`opus`, `sonnet`) names whatever is newest on the day, so two writers under
 # one config could run two models. `run-agent-session.py` refuses the same
@@ -120,6 +128,18 @@ WRITER_BUDGET_MEASURED = (
     "measured 2026-11 on this plugin's own drive: the costliest writer session "
     "1.69 USD, the costliest sonnet writer 1.57 USD, and no opus writer yet "
     "measured as a session")
+# The one copyable line the refusal ends with: the interpreter and the absolute
+# path of this plugin's `validate-config.py` (the plugin puts no script on PATH,
+# so a bare script name is "command not found"), then `--set` of the recommended
+# amount through the panel's own config writer. The amount is the one `%s`; it is
+# built from the constant, never typed beside it, so a changed recommendation
+# moves the line with it. A `%` in the install path is doubled so the template
+# still formats; a path with a space or a shell character is quoted.
+VALIDATE_CONFIG_PATH = os.path.join(_output.SCRIPTS_DIR, "config",
+                                    "validate-config.py")
+WRITER_BUDGET_SET_COMMAND = ("python3 %s .claude/audit.config.json "
+                             "--set executor.writerBudgetUsd=%%s" % (
+                                 shlex.quote(VALIDATE_CONFIG_PATH).replace("%", "%%")))
 # The one word `executor.waveWidth` takes besides a whole number: as many tasks
 # at once as the machine has cores less two, resolved by the driver.
 WAVE_WIDTH_AUTO = "auto"
@@ -346,10 +366,33 @@ def writer_session_setting(config):
         return None, ("executor.writerBudgetUsd is %s: every run that writes "
                       "runs its writer as a session under a per-session budget, "
                       "so it needs a positive number of USD - %s is recommended "
-                      "(%s)" % ("absent" if budget is None else "%r" % (budget,),
-                                WRITER_BUDGET_RECOMMENDED_USD,
-                                WRITER_BUDGET_MEASURED))
+                      "(%s). To set it:\n%s" % (
+                          "absent" if budget is None else "%r" % (budget,),
+                          WRITER_BUDGET_RECOMMENDED_USD, WRITER_BUDGET_MEASURED,
+                          WRITER_BUDGET_SET_COMMAND % WRITER_BUDGET_RECOMMENDED_USD))
     return {"model": model, "budget": "%s" % (budget,)}, None
+
+
+def writer_effort(config):
+    """`(effort, basis, problem)` - the effort every session the drive runs is
+    started at: `executor.writerEffort` when set, else the documented `high`,
+    the basis saying which of the two it was. `(None, None, problem)` for a
+    value outside `WRITER_EFFORTS`, which is refused and never coerced to the
+    default - the value a person typed is not the effort the sessions would run
+    at, and the dispatch would say otherwise."""
+    block = (config or {}).get("executor")
+    block = block if isinstance(block, dict) else {}
+    if "writerEffort" not in block:
+        return (WRITER_EFFORT_DEFAULT,
+                "%s unset: documented default %s" % (
+                    WRITER_EFFORT_KEY, WRITER_EFFORT_DEFAULT), None)
+    value = block["writerEffort"]
+    if not isinstance(value, str) or value not in WRITER_EFFORTS:
+        return None, None, ("%s is %r, which is not one of %s - a value outside "
+                            "this list is refused rather than read as %s" % (
+                                WRITER_EFFORT_KEY, value,
+                                ", ".join(WRITER_EFFORTS), WRITER_EFFORT_DEFAULT))
+    return value, "%s %s" % (WRITER_EFFORT_KEY, value), None
 
 
 def writer_model(setting, task_model):
@@ -884,6 +927,10 @@ def _check_executor(executor, findings, warnings):
                         "nothing, successfully" % (WAVE_WIDTH_AUTO,))
     if "writerModel" in executor or "writerBudgetUsd" in executor:
         _setting, problem = writer_session_setting({"executor": executor})
+        if problem:
+            findings.append(problem)
+    if "writerEffort" in executor:
+        problem = writer_effort({"executor": executor})[2]
         if problem:
             findings.append(problem)
     if ("driveWithoutModel" in executor

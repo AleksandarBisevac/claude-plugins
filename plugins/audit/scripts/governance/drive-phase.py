@@ -464,8 +464,10 @@ from _decide import (  # noqa: E402  (the decision table, the verbs, the no-verd
 E_OK, E_STOPPED, E_USAGE = 0, 1, 2
 PREFIX = "[drive-phase]"
 # The bound every print that is not a stop stays inside. A stop prints a verb's
-# own words whole, so it is the one print that may run longer.
-INSTRUCTION_BYTES = 300
+# own words whole, so it is the one print that may run longer. It was widened
+# by the one clause a session's dispatch line gained, the basis the effort was
+# read on (`dispatch_why`); no other print has the room.
+INSTRUCTION_BYTES = 360
 
 # THE STOP NOTE: what the drive writes on a task when it hands the task to an
 # executor and stops. It names the role, the kind of hand-out (`agent`: an
@@ -502,10 +504,10 @@ _UNTRUSTED_NOTE_RE = re.compile(r"^drive stop: named the untrusted edits for the
 # the prompt `brief --role writer` wrote, on `executor.writerModel` or the task's
 # own model, and the session's own result prices it. Without
 # `executor.writerBudgetUsd` the preflight stops the run; there is no Agent path.
-# The effort is one value for every writer, so two writers' costs compare like
-# with like; routing it by task is not done here.
+# The effort is one value for every session the drive runs, read from
+# `executor.writerEffort` (`_config_rules.writer_effort`), so two writers' costs
+# compare like with like; routing it by task is not done here.
 WRITER_RUNNER = "run-agent-session.py"
-WRITER_EFFORT = "high"
 WRITER_BUDGET_KEY = "writerBudgetUsd"
 # What a dispatch says with no writer setting: there is no Agent to fall back to.
 NO_SESSION_STOP = ("executor.%s is not set, so %%s has no session to run in; "
@@ -2400,7 +2402,7 @@ def writer_said(ctx, task_id, setting, prompt, argv, resume=None, round_n=0,
     step = step or ("dispatch-reviewer-session" if role == "reviewer"
                     else "resume-writer" if resume else "dispatch-writer")
     model = setting["model"]
-    lines = step_text(step, task=task_id, model=model, why=setting["basis"],
+    lines = step_text(step, task=task_id, model=model, why=dispatch_why(setting),
                       prompt=prompt, session=resume or "")
     basis = "%s --role %s model=%s%s" % (
         WRITER_RUNNER, role, model, "" if not resume
@@ -3457,8 +3459,23 @@ def brief_args(ctx, task, role, beside_gate=False):
 # --- the writer's session ----------------------------------------------------------
 def writer_setting(config):
     """`(setting, problem)` - `_config_rules.writer_session_setting`, the one
-    reading of `executor.writerModel` and `executor.writerBudgetUsd`."""
-    return _config_rules.writer_session_setting(config)
+    reading of `executor.writerModel` and `executor.writerBudgetUsd`, with the
+    effort and its basis from `_config_rules.writer_effort` (`effort`,
+    `effortBasis`): a value the key does not read is a problem, so the preflight
+    stops a run whose sessions would start at an effort nobody chose."""
+    setting, problem = _config_rules.writer_session_setting(config)
+    if problem or not setting:
+        return setting, problem
+    effort, basis, problem = _config_rules.writer_effort(config)
+    if problem:
+        return None, problem
+    return dict(setting, effort=effort, effortBasis=basis), None
+
+
+def dispatch_why(setting):
+    """The `why` of a session's dispatch line: the basis the model was read on,
+    then the basis the effort was."""
+    return "%s; %s" % (setting["basis"], setting["effortBasis"])
 
 
 def task_writer(ctx, task):
@@ -3613,7 +3630,7 @@ def writer_argv(ctx, task, writer, prompt, record, tree=None, resume=None,
             "--tree", member_project(ctx, tree) or ctx["project"],
             "--scratch", os.path.join(sessions_dir(ctx), "scratch", task["id"]),
             "--state-dir", ctx["stateDir"], "--model", writer["model"],
-            "--effort", WRITER_EFFORT, "--budget-usd", writer["budget"],
+            "--effort", writer["effort"], "--budget-usd", writer["budget"],
             "--prompt-file", prompt, "--record", record,
             "--project", os.path.abspath(ctx["project"]),
             "--purpose", purpose] + skills
@@ -18139,12 +18156,17 @@ def phase_review_session_dispatch(ctx, phase, head, session, parts,
     redispatch counts afresh. A writer setting that does not read is a stop
     that says so, never a session on a default."""
     if not session:
+        problem = (writer_setting(ctx["config"])[1]
+                   or "executor.%s is not set" % (WRITER_BUDGET_KEY,))
+        # Every problem the setting reports opens with the key it is about, so
+        # the remedy names that key and no other.
+        named = re.match(r"executor\.\w+", problem)
         return _stopped(ctx, "the phase reviewer session for %s cannot be "
                         "dispatched: the writer setting no longer reads "
-                        "(%s); set executor.%s again" % (
-                            phase["id"], writer_setting(ctx["config"])[1]
-                            or "executor.%s is not set" % (WRITER_BUDGET_KEY,),
-                            WRITER_BUDGET_KEY))
+                        "(%s); set %s again" % (
+                            phase["id"], problem,
+                            named.group(0) if named else "executor.%s" % (
+                                WRITER_BUDGET_KEY,)))
     setting, problem = reviewer_session_setting(phase, session)
     if problem:
         return _stopped(ctx, problem)
@@ -19380,7 +19402,7 @@ def validation_said(ctx, phase_id, setting, ids, prompt, argv):
     command = session_command(ctx, argv)
     model = setting["model"]
     return instruction("dispatch", step_text(
-        "dispatch-validation", phase=phase_id, model=model, why=setting["basis"],
+        "dispatch-validation", phase=phase_id, model=model, why=dispatch_why(setting),
         ids=finding_list(ids), prompt=prompt), signal_of(
         "dispatch-validation", phase_id, "%s --role reviewer model=%s; "
         "validates %s" % (WRITER_RUNNER, model, finding_list(ids)),

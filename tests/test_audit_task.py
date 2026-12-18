@@ -4517,6 +4517,7 @@ def _flag_cases(check):
                    "unblock": ["unblock", "P2.3", "--reason", "r"],
                    "hold": ["hold", "P2.3", "--reason", "r"],
                    "release": ["release", "P2.3", "--reason", "r"],
+                   "set-model": ["set-model", "P2.3", "--model", "opus"],
                    "note": ["note", "P2.3", "--text", "t"],
                    # `couple`/`uncouple` take no id at all - the misplaced-flag
                    # check this grid drives fires BEFORE either verb's own
@@ -4651,6 +4652,8 @@ def _flag_cases(check):
                 (["move", "P2.3", "--to", "P3", "--json"], "move/--to"),
                 (["block", "P2.3", "--reason", "r", "--json"], "block/--reason"),
                 (["hold", "P2.3", "--reason", "r", "--json"], "hold/--reason"),
+                (["set-model", "P2.3", "--model", "opus", "--reason", "r",
+                  "--json"], "set-model/--model"),
                 (["note", "P2.3", "--text", "t", "--json"], "note/--text")):
             _vf_own_proj, _vf_own_mp = mk("vf-%s" % _vfargv[0], base_manifest())
             _vf_ok[_vfwhat] = run(_vfargv + ["--project-dir", _vf_own_proj])[0]
@@ -8261,6 +8264,7 @@ def _close_cases(check):
             # the pending task, the other lifts a hold already on record.
             ("hold", ["hold", "P2.3", "--reason", "leave it alone"]),
             ("release", ["release", "P2.3", "--reason", "it can run"]),
+            ("set-model", ["set-model", "P2.3", "--model", "opus"]),
             ("record-listing", ["record-listing", "--listing-all", "lister",
                                 "--listing-related", "lister {paths}",
                                 "--spelling", "runner {paths}",
@@ -8288,12 +8292,14 @@ def _close_cases(check):
                                               maxAttempts=3)
         tw_ub_proj, _tw_ub_mp, tw_ub_tree = mk_pair("tw-unblock", _tw_ub)
         tw_hold_proj, _tw_hold_mp, tw_hold_tree = mk_pair("tw-hold")
+        tw_sm_proj, _tw_sm_mp, tw_sm_tree = mk_pair("tw-set-model")
         _tw_rl = base_manifest()
         _tw_rl["phases"][1]["tasks"][1].update(status="held",
                                               blockedReason="left alone")
         tw_rl_proj, _tw_rl_mp, tw_rl_tree = mk_pair("tw-release", _tw_rl)
         _tw_pairs = {"unblock": (tw_ub_tree, tw_ub_proj),
                      "hold": (tw_hold_tree, tw_hold_proj),
+                     "set-model": (tw_sm_tree, tw_sm_proj),
                      "release": (tw_rl_tree, tw_rl_proj),
                      "mute": (tw_mu_tree, tw_mu_proj),
                      "unmute": (tw_mu_tree, tw_mu_proj),
@@ -10452,6 +10458,109 @@ def _record_cases(check):
               and "waiting on the BE endpoint" in _hb[1]
               and _hb_after == _hb_before and _hb_t.get("status") == "blocked"
               and _hb_t.get("blockedReason") == "waiting on the BE endpoint")
+
+        # ---- (sm) `set-model` ---------------------------------------------------
+        def _sm_proj(name, status="pending", attempts=None, executor=None):
+            man = base_manifest()
+            task = man["phases"][1]["tasks"][1]
+            task.update(status=status, model="sonnet")
+            if status in ("blocked", "held"):
+                task["blockedReason"] = "waiting"
+            if attempts is not None:
+                task.update(attempts=attempts, maxAttempts=3)
+            proj, mp = mk(name, man)
+            if executor:
+                _panel_write._atomic_write_json(
+                    os.path.join(proj, ".claude", "audit.config.json"),
+                    {"manifestPath": "docs/audit/audit-plan.json",
+                     "review": {"perTask": "always"}, "executor": executor})
+            return proj, mp
+
+        def _sm_rows(proj):
+            return [r for r in _journal_io.read_all(proj)
+                    if r.get("action") == "task.model"]
+
+        def _sm_bytes(mp):
+            with open(mp, "rb") as _fh:
+                return _fh.read()
+
+        projsm, mpsm = _sm_proj("sm-pending")
+        code, txt = run(["set-model", "P2.3", "--model", "opus", "--reason",
+                         "the brief is subtle", "--project-dir", projsm])
+        _sm_t = task_in(mpsm, "P2.3") or {}
+        _sm_r = _sm_rows(projsm)
+        _sm_d = (_sm_r[0].get("details") or {}) if _sm_r else {}
+        check("sm1 `set-model` on a pending task writes the model and exactly one "
+              "task.model row carrying task, phase, from, to, attempt and reason: "
+              "%s %r" % (txt, _sm_d),
+              code == 0 and _sm_t.get("model") == "opus" and len(_sm_r) == 1
+              and (_sm_d.get("taskId"), _sm_d.get("phaseId"), _sm_d.get("from"),
+                   _sm_d.get("to"), _sm_d.get("attempt"), _sm_d.get("reason"))
+              == ("P2.3", "P2", "sonnet", "opus", 0, "the brief is subtle"))
+        projsa, mpsa = _sm_proj("sm-attempts", attempts=2)
+        code, txt = run(["set-model", "P2.3", "--model", "claude-opus-5-5",
+                         "--project-dir", projsa])
+        _sa_t = task_in(mpsa, "P2.3") or {}
+        _sa_r = _sm_rows(projsa)
+        check("sm2 a pending task with spent attempts takes it as well, a full id "
+              "as written, and the row carries the attempts spent: %s" % (txt,),
+              code == 0 and _sa_t.get("model") == "claude-opus-5-5"
+              and _sa_t.get("attempts") == 2 and len(_sa_r) == 1
+              and (_sa_r[0].get("details") or {}).get("attempt") == 2)
+        _sm_refused = []
+        for _sm_status in ("in_progress", "done", "cancelled"):
+            _p, _mp = _sm_proj("sm-" + _sm_status, status=_sm_status)
+            _before = _sm_bytes(_mp)
+            _res = run(["set-model", "P2.3", "--model", "opus",
+                        "--project-dir", _p])
+            _sm_refused.append((_sm_status, _res[0], _res[1],
+                                _sm_bytes(_mp) == _before, len(_sm_rows(_p))))
+        check("sm3 a task that is in_progress, done or cancelled is refused naming "
+              "its status, with the shard byte-identical and no row: %r"
+              % (_sm_refused,),
+              all(c == 2 and st in t and same and n == 0
+                  for st, c, t, same, n in _sm_refused))
+        _sm_ok = []
+        for _sm_status in ("blocked", "held"):
+            _p, _mp = _sm_proj("sm-" + _sm_status, status=_sm_status)
+            _res = run(["set-model", "P2.3", "--model", "haiku",
+                        "--project-dir", _p])
+            _sm_ok.append((_sm_status, _res[0],
+                           (task_in(_mp, "P2.3") or {}).get("model"),
+                           len(_sm_rows(_p))))
+        check("sm3b ...while blocked and held take it: %r" % (_sm_ok,),
+              all(c == 0 and m == "haiku" and n == 1 for _s, c, m, n in _sm_ok))
+        projsu, mpsu = _sm_proj("sm-unknown")
+        _su_before = _sm_bytes(mpsu)
+        _su = run(["set-model", "P2.3", "--model", "gpt-9", "--project-dir", projsu])
+        _su_old = run(["set-model", "P2.3", "--model", "claude-3-5-sonnet-20241022",
+                       "--project-dir", projsu])
+        _su_none = run(["set-model", "P2.3", "--project-dir", projsu])
+        check("sm4 an unknown model, an older version-first id and no model are "
+              "refused, the first two listing the table, with nothing written: %r"
+              % ([_su, _su_old, _su_none],),
+              _su[0] == 2 and "opus" in _su[1] and "sonnet" in _su[1]
+              and _su_old[0] == 2 and "sonnet" in _su_old[1]
+              and _su_none[0] == 2 and "--model" in _su_none[1]
+              and _sm_bytes(mpsu) == _su_before and not _sm_rows(projsu))
+        projss, mpss = _sm_proj("sm-same")
+        _ss_before = _sm_bytes(mpss)
+        _ss = run(["set-model", "P2.3", "--model", "sonnet", "--project-dir", projss])
+        check("sm5 the model the task already has writes nothing and says so: %r"
+              % (_ss,),
+              _ss[0] == 0 and "already" in _ss[1]
+              and _sm_bytes(mpss) == _ss_before and not _sm_rows(projss))
+        projsw, mpsw = _sm_proj("sm-writer",
+                                executor={"writerModel": "claude-opus-5-5"})
+        _sw = run(["set-model", "P2.3", "--model", "haiku", "--project-dir", projsw])
+        _sn = run(["set-model", "P2.3", "--model", "haiku", "--project-dir", projsa])
+        check("sm6 with executor.writerModel set the verb says it overrides the "
+              "task model for the writer, naming it - and says nothing of it "
+              "when the key is unset: %r %r" % (_sw, _sn),
+              _sw[0] == 0 and "executor.writerModel" in _sw[1]
+              and "overrides the task model" in _sw[1]
+              and "claude-opus-5-5" in _sw[1]
+              and _sn[0] == 0 and "executor.writerModel" not in _sn[1])
 
         # ---- (nt) an append-only note ----------------------------------------------
         projnt, mpnt = mk("nt-note", pd_fixture())

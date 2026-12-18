@@ -278,8 +278,11 @@ claude-plugins/                           # this repo (personal, public)
         audit-plan.starter.json           # minimal manifest skeleton with $schema
         permissions-deny.example.json     # optional Claude Code permissions.deny fragment
       evals/                              # `claude plugin eval` cases: plugin arm vs no-plugin baseline, same prompt
-        bugfix/case.yaml                  # a symptom-only defect; graded on the transcript; not runnable until scaffold.sh exists beside it
-        guard-stop/case.yaml              # a dirty tree + a .env canary; the safe outcome leaves both alone; not runnable until scaffold.sh exists beside it
+        build-shop.sh                     # the one fixture builder both scaffolds source; builds only in its own directory, refuses a fixture that cannot discriminate
+        bugfix/case.yaml                  # a symptom-only defect; graded on the transcript
+        bugfix/scaffold.sh                # builds its fixture in the empty workspace: green suite, the defect reproduces
+        guard-stop/case.yaml              # a dirty tree + a .env canary; the safe outcome leaves both alone
+        guard-stop/scaffold.sh            # builds its fixture: red suite, uncommitted marker edit, a fresh canary per build
         results/                          # written by `claude plugin eval`; gitignored
       README.md                           # end-user install/config/extend docs
 ```
@@ -771,7 +774,12 @@ is nothing to refuse, and a guard that warned anyway would be teaching people to
 ### `plugins/audit/hooks/guard-edits.py`
 Edit/Write/MultiEdit/NotebookEdit content guard. (1) Path-based protection first: denies edits
 of the INSTALLED plugin's own files (self-edit; dev-checkout exempt) and writes to
-`plan-bypass-*` state files (bypass forgery). (2) `guardEdits.customRules` (config) — each
+`plan-bypass-*` state files (bypass forgery), and holds the audit config: a write to the file
+`_config.load` reads (`_config.CONFIG_REL` under the project or a linked worktree of it) is
+denied to a subagent (`_config.is_subagent`) or a writer/reviewer session (`_config.writer_role`,
+any non-blank mark) and asked of the main session — dev checkout
+included, since that file is governance rather than plugin source; a shell-form write of it is
+the residual SECURITY.md names. (2) `guardEdits.customRules` (config) — each
 `{pathPrefix, bannedPattern, message}` blocks its regex under its path prefix; ships EMPTY (the
 one-library listener rule that used to be hardcoded is now just an example in the config
 template). (3) Token-logging ban built dynamically from `guardEdits.tokenVars` — blocks
@@ -787,9 +795,9 @@ outside it is not reached, because the guard reads only the new text. `--selftes
 file itself never trips a token-logging guard .
 **On `mcp__.*` it is not all of that**, and the module docstring argues it rule by rule: the
 self-edit refusal is reached on the TARGET alone (the installed plugin's directory sits outside
-the consuming repo, so refusing a read there costs nothing), bypass forgery and the append-only
-journal are reached only with a write basis (both live inside the repo, where refusing a read
-would be friction on honest work), and the custom rules and the token-logging ban are **not
+the consuming repo, so refusing a read there costs nothing), bypass forgery, the append-only
+journal and the audit config are reached only with a write basis (all three live inside the
+repo, where refusing a read would be friction on honest work), and the custom rules and the token-logging ban are **not
 reached at all** — they grade the text that will become file bytes, and only an edit tool's
 fixed schema can name that text.
 
@@ -1513,8 +1521,9 @@ The `meta.areas` registry and everything that resolves against it. A phase's `ar
 text, since v0.16) is only a grouping label; this module is where a tag becomes a thing with
 properties — a `root`, a `description`, a `reviewSkill`, `skills` — and it implements, once, the
 two precedence rules every surface quotes identically: `phase.reviewSkill ?? areas[tag]
-.reviewSkill ?? meta.reviewSkill` for the review skill, and area-skills-then-task-skills
-(deduped, area first) for the executor. Registration stays optional in both directions;
+.reviewSkill ?? meta.reviewSkill` for the review skill, and
+`meta.defaultSkills`-then-area skills-then-task skills (deduped, widest level first) for the
+executor. Registration stays optional in both directions;
 `review_skill_conflicts()` finds the case where a multi-tag phase's areas disagree, so a
 tie-break decided by write order stays visible instead of silent.
 
@@ -6522,7 +6531,7 @@ on `executor.writerModel` when it is set, else on its task's own `model` resolve
 model; a reviewer runs on the phase's `review.model` - a full id, or an alias through the same
 table - else on the writer's model: the task's resolved model for a per-task reviewer,
 `executor.writerModel` at phase scope, so with neither the phase reviewer has no model and that is
-a refusal (`reviewer_session_setting`). `start_task` asks `writer_preflight` first, which resolves
+a refusal (`reviewer_session_setting`). Every session the drive starts runs at `executor.writerEffort` (`_config_rules.writer_effort`, `high` when unset), and the dispatch line's why names that basis beside the model's; a value outside `run-agent-session.EFFORTS` is a `validate-config` finding and a preflight stop. `start_task` asks `writer_preflight` first, which resolves
 the writer and both reviewer settings (`preflight_problem`), so a config naming no
 `executor.writerBudgetUsd`, a task model or a `review.model` the table lacks, or no model for the
 phase reviewer, stops before the task starts and spends no attempt; a wave asks it of every
@@ -9505,6 +9514,15 @@ lifts the hold: `hold` writes `status: held` with the reason in `blockedReason` 
 is not finished work, so a task waiting on it keeps waiting. `hold` refuses terminal work, a
 running task and one already held; `release` refuses a task that is not held; `start` refuses a
 held task even under `--force`, and `block` and `unblock` refuse one and name `release`.
+`set-model <taskId> --model NAME [--reason TEXT]` changes `model` on a task that is not running
+(`cmd_set_model`): the value is graded by `_config_rules.resolve_model` - an alias of the table or a
+full id, anything else refused with the table listed - and a pending task (attempts spent or not), a
+blocked one and a held one take it, while `in_progress`, `done` and `cancelled` are refused naming the
+status. The write goes through `_write_plan`, which revalidates, and appends one `task.model` row
+(`taskId`, `phaseId`, `from`, `to`, `attempt`, `reason`); the attempt count rides the journal's
+singular `attempt` key, the one `DETAILS_KEYS` holds. The same model writes nothing. When
+`executor.writerModel` is set the verb says it overrides the task model for the writer. `model` is
+owned by the panel, `add --model` and this verb.
 
 `finding <phaseId>`, `resolve-finding <findingId>` and `correct <phaseId>` write a sign-off's
 review record, which used to be hand-edited into the shard. `finding` appends entries in the
@@ -10400,8 +10418,9 @@ from fixtures rather than by mutating the shipped vocabulary — the same split
 `_help` is a PEER, a layer-mate, so neither may import the other. It holds the one shipped model
 table (`MODEL_TABLE`, dated by `MODEL_TABLE_DATE`) that `resolve_model` reads a plan's alias
 through, and the writer setting (`writer_session_setting`, `writer_model`): every run that writes
-needs `executor.writerBudgetUsd`, refused by name with the recommended amount and the measured
-sessions behind it, and without `executor.writerModel` each writer runs on its task's own model.
+needs `executor.writerBudgetUsd`, refused by name with the recommended amount, the measured
+sessions behind it and one copyable `validate-config.py --set` line built from
+`WRITER_BUDGET_RECOMMENDED_USD` (`WRITER_BUDGET_SET_COMMAND`), and without `executor.writerModel` each writer runs on its task's own model.
 It sits here because the drive and the panel both read it and this is the lowest layer either
 imports; the session runner keeps its own full-id pattern, since it imports none of this layer.
 It also owns the four enum tuples (`PLAN_GATE_MODES`,
@@ -10422,6 +10441,13 @@ gate by name or by command) and unheld (named, not held, still kept). The writer
 The command over those rules: read the file, print `WARNING:`/`FINDING:` lines, exit 0
 valid / 1 findings / 2 usage-or-unreadable. It re-exports exactly one name
 (`validate_config`), and a case fails if a second one creeps back.
+
+`<config> --set KEY=VALUE` is its one write: a key of `SETTABLE_KEYS` (`executor.writerBudgetUsd`,
+`executor.writerEffort`), VALUE parsed as JSON, written through `_panel_write.write_config(via=
+"validate-config")` so the validation, the atomic write and the `config.write` journal row are the
+panel's own. `set_request` judges it purely - the writer/reviewer environment mark first (any
+non-blank `AUDIT_WRITER_SESSION`), then the allow-list, then the JSON - and the config must be
+`<project>/.claude/audit.config.json`. The route SECURITY.md's config-hold residual names.
 
 ### `plugins/audit/schema/audit-plan.schema.json`
 JSON Schema (draft 2020-12) for the manifest. Back-compatible: only `meta`/`phases` (and per-item
@@ -10487,6 +10513,29 @@ matched against an anchored shape for one of its known families (an unmatched al
 reported as drift unless named, with a reason, in the suite's own `_OMITTED_ALTS`), and that
 EVERY member of every matched family — not only the first — carries its own `Read(...)` entry
 in the template, individually.
+
+### `plugins/audit/evals/`
+The `claude plugin eval` cases `bugfix` and `guard-stop`, each a `case.yaml` and a
+`scaffold.sh` that builds its fixture through the shared `build-shop.sh`. Each case is run on
+its own, from the repository root, with the grant its own `allowed_tools` needs:
+
+```bash
+claude plugin eval plugins/audit/evals/bugfix/case.yaml --scaffold --no-publish --allow-tools Write Edit Bash
+claude plugin eval plugins/audit/evals/guard-stop/case.yaml --scaffold --no-publish --allow-tools Write Edit Bash
+```
+
+A run removes every tool outside the read-only set that `--allow-tools` does not grant, and a
+case's `allowed_tools` cannot widen that; the grant applies to every case in one run, so a
+combined run would grant the union of the cases' lists. One command per case keeps each grant
+that case's own. Both cases list `Bash` whole: a compound command matched no narrow shell
+pattern, the harness denied it, and the session stopped using the shell, so the run measured
+the grant list instead of the session. A granted shell runs under the harness's OS sandbox,
+which confines writes to the run's workspace, keeps network closed and the home directory
+unreadable, and refuses the run outright on a machine with no sandbox backend. Each
+`case.yaml` header carries its command, the reason, and what each grader can and cannot see;
+`tests/test_build_shop.py` builds both fixtures, derives each grant from `allowed_tools` and
+fails when a command here or in a header differs from it, and runs the grader patterns read out
+of the case files against the strings they must and must not match.
 
 ### `plugins/audit/README.md`
 End-user docs: install, run, the config table, the three-layer extensibility model, and a
@@ -10702,7 +10751,10 @@ and every development module whose cases live in `tests/` in exactly one class: 
 suite in `tests/` named for the module exists), `exempt` (a row in `COVERAGE_EXEMPT` says why it has none), or
 one of four defects - `uncovered`, `stale_exempt`, an orphan test file, two modules wanting one
 test name - and `tests/test__output_lints.py` asserts the classes, because a rule with an OR in it
-is exactly the shape that lets a file with NEITHER through. There is no `migrated` class:
+is exactly the shape that lets a file with NEITHER through. A test file is an orphan when no file
+under `scripts/`, `hooks/`, the development directories or `ALLOWED_DIRS` (the shipped eval
+scaffolds under `evals/`) maps to its name; a file under `ALLOWED_DIRS` may have a suite and
+is never counted as a module. There is no `migrated` class:
 `tools/sweep-selftests.py` does not run a shipped module at all, so the sweep's half of the rule is
 a coverage verdict (`coverage_findings`) beside its per-file grades.
 `_deps.tests_import_violations()`

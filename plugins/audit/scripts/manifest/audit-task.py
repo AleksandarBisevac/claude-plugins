@@ -63,6 +63,8 @@ Usage:
                 [--project-dir DIR] [--takeover] [--json]
   audit-task.py release <taskId> --reason "<what changed>|-" [manifest]
                 [--project-dir DIR] [--takeover] [--json]
+  audit-task.py set-model <taskId> --model NAME [--reason TEXT] [manifest]
+                [--project-dir DIR] [--takeover] [--json]
   audit-task.py note <taskId> --text "<what>|-" [manifest]
                 [--project-dir DIR] [--takeover] [--json]
   audit-task.py cancel <id> --reason "<why>|-" [manifest]
@@ -9888,6 +9890,105 @@ def _locked_release(args, project, config, mpath, tid, reason, out):
     return 0
 
 
+# `set-model`: changes `model` on a task that is not running. It refuses a
+# running task (its session already holds the model it was dispatched on) and
+# terminal work (the model is part of what that run was), and it takes pending -
+# attempts spent or not - blocked and held, which are the states the next
+# dispatch has yet to read. The value is graded by `_config_rules.resolve_model`,
+# the reading the dispatch itself applies, so a value it would refuse at dispatch
+# is refused here and not written.
+def cmd_set_model(args, out):
+    project = _resolve_project(args)
+    if not os.path.isdir(project):
+        out("[audit-task] not a directory: %s" % project)
+        return E_USAGE
+    tid = (args.title or "").strip()          # positional: the id to retarget
+    if not tid:
+        out("[audit-task] set-model needs a task id")
+        return E_USAGE
+    model = (args.model or "").strip()
+    if not model:
+        out("[audit-task] set-model needs --model NAME -- an alias of the model "
+            "table (%s) or a full model id" % ", ".join(sorted(
+                _config_rules.MODEL_TABLE)))
+        return E_USAGE
+    _full, _basis, problem = _config_rules.resolve_model(model, "--model")
+    if problem:
+        out("[audit-task] set-model refused: %s" % problem)
+        return E_USAGE
+    reason = (args.reason or "").strip()
+    return _under_lock(args, project, out,
+                       lambda config, mpath: _locked_set_model(
+                           args, project, config, mpath, tid, model, reason,
+                           out))
+
+
+def _set_model_refusal(node, tid):
+    """Why `node`'s model cannot be changed, or None: only a task that has not
+    started a session (pending, blocked, held) takes one."""
+    status = node.get("status")
+    if status in _mio.TERMINAL:
+        return ("%s is %s -- terminal work keeps the model it ran on; the "
+                "follow-up is a new task (/audit:task add --model)"
+                % (tid, status))
+    if status == "in_progress":
+        return ("%s is in_progress -- its session was dispatched on %s; stop it "
+                "with `block %s --reason ...` first, and change the model once "
+                "it is not running" % (tid, node.get("model"), tid))
+    return None
+
+
+def _locked_set_model(args, project, config, mpath, tid, model, reason, out):
+    plan = _read_plan(mpath, out)
+    if isinstance(plan, int):
+        return plan
+    raw_index, assembled, vm = plan
+    node, phase, refusal = _task_target(assembled, tid, "set-model")
+    if refusal is None:
+        refusal = _set_model_refusal(node, tid)
+    if refusal:
+        out("[audit-task] " + refusal)
+        return E_USAGE
+    was = node.get("model")
+    phase_id = phase.get("id")
+    block = (config or {}).get("executor")
+    pinned = block.get("writerModel") if isinstance(block, dict) else None
+    if was == model:
+        out("[audit-task] %s is already on %s -- nothing written" % (tid, model))
+        return 0
+    attempts = _mio.recorded_attempt(node) or 0
+    node["model"] = model
+    wrote = _write_plan(project, mpath, raw_index, assembled, vm, [phase_id],
+                        "the model change", out)
+    if isinstance(wrote, int):
+        return wrote
+    written, written_manifest, warnings = wrote
+    details = {"taskId": tid, "phaseId": phase_id, "from": was, "to": model,
+               "attempt": attempts}
+    if reason:
+        details["reason"] = reason
+    jres = _journal_row(project, config, mpath, "task.model",
+                        "%s model in %s, %s -> %s%s"
+                        % (tid, phase_id, was, model,
+                           ": " + reason if reason else ""), details)
+    index_note = _index_dirty_note(written, mpath, project, phase_id)
+    if args.as_json:
+        out(_json_tail({"ok": True, "id": tid, "phase": phase_id, "from": was,
+                        "to": model, "attempts": attempts, "reason": reason,
+                        "writerModelOverrides": pinned or None,
+                        "written": written},
+                       args, jres, warnings, written_manifest, index_note))
+        return 0
+    out("[audit-task] %s model in %s: %s -> %s" % (tid, phase_id, was, model))
+    if pinned:
+        out("  executor.writerModel is %s, and it overrides the task model for "
+            "the writer -- this task's writer runs on %s whatever model the "
+            "task names" % (pinned, pinned))
+    _report_tail(out, jres, "task.model", warnings, written_manifest, written,
+                 index_note)
+    return 0
+
+
 # `note`: append-only, which is what lets it reach a STARTED task. `scope
 # --description` refuses one because its brief is what its attempts were judged
 # against, and a finding that arrived since belongs beside the brief, dated,
@@ -11823,8 +11924,8 @@ def _locked_scope(args, project, config, mpath, tid, out):
 
     IT DOES NOT RE-DERIVE `model`. `_build_task` floors the model off risk at
     creation, so a rescope to `high` leaves a task at sonnet -- which the report
-    SAYS, because `model` belongs to `/audit:panel` and `add --model`, and a
-    second writer of it here would journal a change the caller did not ask for
+    SAYS, because `model` belongs to `/audit:panel`, `add --model` and `set-model`,
+    and a second writer of it here would journal a change the caller did not ask for
     while silently overruling one they had.
     """
     try:
@@ -12516,7 +12617,7 @@ def _locked_scope(args, project, config, mpath, tid, out):
         # explain.
         out("  the model stays %s -- `add` derives it from risk at creation "
             "(risk %s would derive %s) and scope does not, because `model` is "
-            "the field /audit:panel and `add --model` own"
+            "the field /audit:panel, `add --model` and `set-model` own"
             % (node.get("model"), risk_rows[0]["to"],
                _model_floor(risk_rows[0]["to"])))
     if any(row["field"] in ("blockedBy", "dependsOn") for row in changes):
@@ -17849,6 +17950,8 @@ VERB_FLAGS = {
     # `hold` and `release` record why, so their one flag is `block`'s too.
     "hold": ("reason",),
     "release": ("reason",),
+    # `set-model` names the model and may record why.
+    "set-model": ("model", "reason"),
     # `note` appends one entry, and its text is its one flag; the drive's
     # timing stages ride the same write on `--stage`.
     "note": ("text", "stage"),
@@ -17946,8 +18049,8 @@ def build_parser():
                    choices=["add", "add-phase", "cancel", "scope",
                             "retarget", "start", "done", "seed", "next-id",
                             "signoff", "settle", "reopen", "move", "block",
-                            "unblock", "hold", "release", "note", "couple",
-                            "uncouple", "finding", "resolve-finding",
+                            "unblock", "hold", "release", "set-model", "note",
+                            "couple", "uncouple", "finding", "resolve-finding",
                             "correct", "bug-add", "bug-close", "reindex", "mute", "unmute",
                             "record-listing", "build-command",
                             "default-skills", "file-return", "trail-since"])
@@ -18911,6 +19014,7 @@ def _dispatch(args, argv, out):
              "signoff": cmd_signoff, "settle": cmd_settle,
              "reopen": cmd_reopen, "move": cmd_move, "block": cmd_block,
              "unblock": cmd_unblock, "hold": cmd_hold, "release": cmd_release,
+             "set-model": cmd_set_model,
              "note": cmd_note, "couple": cmd_couple, "uncouple": cmd_uncouple,
              "finding": cmd_finding, "resolve-finding": cmd_resolve_finding,
              "correct": cmd_correct, "bug-add": cmd_bug_add,

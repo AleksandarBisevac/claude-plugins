@@ -87,7 +87,7 @@ TASKS = ("P1.1", "P1.2", "P1.3")
 # naming no budget passes `executor={}` (`_repo`).
 DEFAULT_EXECUTOR = {"writerBudgetUsd": 2.5}
 SESSION = "drive-fixture-session"
-BOUND = 300
+BOUND = 360
 
 _GIT = list(_harness.GIT)
 # What a fixture repository's own config adds after `init`: the identity and the
@@ -1145,7 +1145,8 @@ def _session_setting(model, basis="task.model sonnet, model table 2026-11-30"):
     """A session dispatch's setting as the drive hands it to `writer_said`: the
     model and the basis it was read on - the longest basis the drive prints by
     default, so a bound read over it holds for the shorter ones."""
-    return {"model": model, "basis": basis, "budget": "2.5"}
+    return {"model": model, "basis": basis, "budget": "2.5", "effort": "high",
+            "effortBasis": "executor.writerEffort unset: documented default high"}
 WRITER_COSTS = ("0.4242", "0.5151", "0.6161")
 # The phase reviewer session `_file_phase_review` plays under a writer session:
 # an id of its own, so no case reading the writer's session can meet it.
@@ -19676,7 +19677,9 @@ def _no_agent_dispatch_cases(check, M):
     check("nag4 a config whose executor block still names the old agent is "
           "read as a writer session; the twin with no budget is a stop naming "
           "the budget, never an Agent: %r" % (got,),
-          got[0] == ({"model": None, "budget": "5"}, None)
+          got[0] == ({"model": None, "budget": "5", "effort": "high",
+                      "effortBasis": "executor.writerEffort unset: documented "
+                                     "default high"}, None)
           and got[1][0] is None and "writerBudgetUsd" in str(got[1][1]))
 
 
@@ -22661,7 +22664,8 @@ def _single_task_units(check):
           first.splitlines()[:1] == [
               "dispatch run-agent-session.py --role writer --task P1.2 --model "
               "claude-sonnet-4-5-20250929 (task.model sonnet, model table "
-              "2026-11-30) prompt=.claude/state/briefs/P1.2/b.md"]
+              "2026-11-30; executor.writerEffort unset: documented default "
+              "high) prompt=.claude/state/briefs/P1.2/b.md"]
           and first.splitlines()[1:] == list(M.STEPS["dispatch-writer"]["rule"])
           and len(first.encode("utf-8")) <= BOUND)
     boarded = _step_plan(_step_phase([_step_task("P1.2", ado={"id": 4242})]),
@@ -30793,7 +30797,7 @@ def _skill_units(check):
     writer and for the reviewer alike, and to neither when the task resolves
     none."""
     named = ["alpha-house", "beta-house"]
-    writer = {"model": WRITER_MODEL, "budget": "2.5"}
+    writer = {"model": WRITER_MODEL, "budget": "2.5", "effort": "high"}
     M, _w = _unit_driver("drive_phase_session_skills")
     task_u = _step_task(skills=list(named))
     _step_rig(M, _step_phase([task_u]))
@@ -30813,11 +30817,58 @@ def _skill_units(check):
           "not added with an empty name: %r" % ((bare,),),
           _flag(bare, "--role") == "writer" and "--skill" not in bare)
     _session_mcp_units(check, M, task_u, writer)
+    _writer_effort_units(check, M, task_u)
     _review_skill_session_units(check, M)
     _skill_invoked_units(check, M)
     _phase_review_slice_units(check, M)
     _phase_review_lost_state_units(check, M)
     _phase_review_refused_units(check, M)
+
+
+def _writer_effort_units(check, M, task_u):
+    """`executor.writerEffort` is the `--effort` of every session the drive runs,
+    and the dispatch line's why names which reading it was: the key's value, or
+    the unset basis with the documented `high`. A value outside the list is a
+    stop the preflight reports, never read as `high`."""
+    where = os.path.realpath(_harness.fixture_root("drive-writer-effort-"))
+
+    def ctx_with(**executor):
+        base = _step_ctx(project=where, gitRoot=where,
+                         stateDir=os.path.join(where, "state"))
+        base["config"] = {"executor": dict(WRITER_EXECUTOR, **executor)}
+        return base
+
+    def reading(ctx):
+        session = dict(M.writer_setting(ctx["config"])[0],
+                       basis="executor.writerModel")
+        return (session, _caught(M.writer_argv, ctx, task_u, session, "/p", "/r"),
+                _caught(M.writer_argv, ctx, task_u,
+                        M.reviewer_session_setting({"id": "P1"}, session)[0],
+                        "/p", "/r", role="reviewer"))
+    session, wargv, rargv = reading(ctx_with(writerEffort="xhigh"))
+    check("we7 executor.writerEffort xhigh reaches the writer's runner command as "
+          "--effort xhigh, and the reviewer's command carries the same: %r"
+          % ((_flag(wargv, "--effort"), _flag(rargv, "--effort")),),
+          _flag(wargv, "--effort") == "xhigh" == _flag(rargv, "--effort")
+          and _flag(rargv, "--role") == "reviewer")
+    check("we8 the dispatch line's why names the key's value: %r"
+          % (M.dispatch_why(session),),
+          M.dispatch_why(session).endswith("executor.writerEffort xhigh"))
+    session, wargv, rargv = reading(ctx_with())
+    check("we9 with the key absent the command says --effort high and the why "
+          "names the unset basis, for the writer and the reviewer alike: %r"
+          % ((_flag(wargv, "--effort"), _flag(rargv, "--effort"),
+              M.dispatch_why(session)),),
+          _flag(wargv, "--effort") == "high" == _flag(rargv, "--effort")
+          and "executor.writerEffort unset: documented default high"
+          in M.dispatch_why(session))
+    bad = ctx_with(writerEffort="extreme")
+    stopped = _caught(M.preflight_problem, bad, task_u)
+    check("we10 a value outside the list stops the preflight naming the key and "
+          "the value, and the setting does not read - nothing is coerced to "
+          "high: %r" % ((stopped,),),
+          "executor.writerEffort" in str(stopped) and "extreme" in str(stopped)
+          and M.writer_setting(bad["config"])[0] is None)
 
 
 def _mcp_flags_of(argv):
@@ -31097,6 +31148,17 @@ def _phase_review_refused_units(check, M):
               "is a stop naming executor.writerBudgetUsd, never a raise: %r"
               % (unset,), isinstance(unset, tuple) and unset[0] != 0
               and "executor.writerBudgetUsd" in _text_of(unset))
+        badeffort = _caught(M.phase_review_session_dispatch,
+                            dict(ctx, config={"executor": {
+                                "writerBudgetUsd": 2.5, "writerEffort": "turbo"}}),
+                            phase, head, None, [None])
+        said = _text_of(badeffort)
+        check("prs14 a phase reviewer redispatch whose writer setting fails only "
+              "on an invalid executor.writerEffort names that key as the one to "
+              "set, and never writerBudgetUsd: %r" % (said,),
+              isinstance(badeffort, tuple) and badeffort[0] != 0
+              and "set executor.writerEffort again" in said
+              and "writerBudgetUsd" not in said)
     finally:
         M.submit = real_submit
         _harness.remove_tree(root)
@@ -31223,7 +31285,9 @@ def _vk_reviewer_dispatch_case(check, M, root, task_u, phase, named):
               encoding="utf-8") as fh:
         fh.write("# Brief for %s (reviewer, mode: task)\n" % (task_u["id"],))
     said = _caught(M.reviewer_dispatch, ctx, phase, task_u,
-                   {"model": WRITER_MODEL, "budget": "2.5"}, "the-brief.md")
+                   {"model": WRITER_MODEL, "budget": "2.5", "effort": "high",
+                    "effortBasis": "executor.writerEffort unset: documented default high"},
+                   "the-brief.md")
     held = M.writer_state(ctx, task_u, M.REVIEWER_KEY)
     rargv = (held.get("dispatches") or [{}])[-1].get("argv")
     check("vk3 the per-task reviewer session, dispatched by reviewer_dispatch "
