@@ -11401,6 +11401,11 @@ _BB_ENTRIES = {
         "commits a task's work over `task_binding`, the question "
         "`audit-task.py done` asks of the same fixture here; a commit needs "
         "a task worktree this fixture does not build"),
+    "plugins/audit/scripts/config/validate-config.py": (
+        "listed through an import whose readers it never calls: it imports "
+        "`_panel_write` for `write_config`, and that module imports "
+        "`_panel_state`, which reads runs; this command validates and writes "
+        "one config key and picks no subject's run"),
     "plugins/audit/scripts/manifest/migrate-json-encoding.py": (
         "listed through an import whose readers it never calls: it rewrites "
         "the plan's encoding"),
