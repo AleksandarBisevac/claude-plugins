@@ -1781,8 +1781,8 @@ def _filed_obj(text):
 # bytes of `measure-context.py --gate`'s ceiling, and this text is per-brief,
 # not loaded on every reviewer start.
 CLAUSE_QUOTING_LINES = [
-    "Quote each clause of the task's own description (below, labelled "
-    "`## Task`) and judge the diff against THAT clause - never against the "
+    "Quote each clause of the task's own title and description (below, "
+    "labelled `## Task`) and judge the diff against THAT clause - never against the "
     "executor's restatement or its test titles. A scope difference between "
     "a clause and the diff is `diverges`, quoted both sides, even when the "
     "executor's own note agrees with its narrowed scope.",
@@ -2093,7 +2093,8 @@ def _head(ctx):
 # third are asked only where a task's own section says they are yours: the
 # filing verb fills the mechanical ones (`_fr.complete_phase_return`).
 PER_TASK_QUESTIONS = (
-    "1. intent: does this task's diff do what its description asked, and does "
+    "1. intent: does this task's diff do what its title and description "
+    "asked, and does "
     "its executor's claim describe the diff?",
     "2. red-first, where its section says yours: was a test this task added "
     "ever seen red? Grade the executor's `redFirst` by its basis.",

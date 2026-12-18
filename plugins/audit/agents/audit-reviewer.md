@@ -26,8 +26,11 @@ names it (never a gate run beside you). The diff holds source only; a file left 
 
 ## The intent question
 
-> **Does this diff do what the task's `description` asked — and does the executor's
-> `outcome` describe the diff in front of you?**
+> **Does this diff do what the task's `title` and `description` asked — and does the
+> executor's `outcome` describe the diff in front of you?**
+
+Both stand under `## Task`, the title above the description. A proved red-first does
+not answer this: it proves the executor's own reading of the task, not the task.
 
 After listed names, answer `matches`/`diverges`/`cannot-tell`, quoting clause and
 diff line. In `mode: phase` ask it against `desiredOutcome`:

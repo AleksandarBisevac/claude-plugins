@@ -7363,8 +7363,10 @@ carrying an `ado` link, on a plan whose board takes the echo, adds `ado echo owe
 (`ado_echo_lines`) - no verb sends the board update, so the instruction is the whole of it. `reviewer_due` is the one place the
 per-task reviewer's dispatch is decided: a task whose own red-first did not come back `proved`
 (could-not-prove, not-attempted, failed, or none recorded) gets its reviewer before it closes
-under every `review.perTask` key; past that, `always` dispatches it, `signals` where
-`signals_fired` names a signal, and `phase` not at all. Under `phase` the close still records
+under every `review.perTask` key; past that, `always` and `phase` dispatch it - a proved
+red-first proves the writer's own reading of the task, not the task, so it waives nothing under
+`phase`, and the reviewer's send-back (`sendback_owed`) reaches the writer before the close - and
+`signals`, the cheaper choice, only where `signals_fired` names a signal. Under `phase` the close still records
 `deferred` and the phase review still answers every task at sign-off, so the per-task review is
 additive there, and `advance` reads a filed review under every key so a review already filed is
 never dispatched again. The hand-out note a dispatch writes carries every timing stage the step

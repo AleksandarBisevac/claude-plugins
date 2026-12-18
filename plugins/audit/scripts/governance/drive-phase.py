@@ -125,11 +125,12 @@ WHERE THE PER-TASK REVIEWER IS DECIDED: `reviewer_due`, alone. A task whose
 own red-first did not come back `proved` - could-not-prove, not-attempted,
 failed or absent - gets its reviewer before it closes under every
 `review.perTask` key, because nothing else read its diff against its text.
-Past that, `always` dispatches it, `signals` only where `signals_fired` names a
-signal, and `phase` does not: there the close records `deferred` and the phase
-review answers the task at sign-off, which refuses until it has - with a
-per-task review or without one. Under every key the recorded gate runs before
-the reviewer or the close.
+Past that, `always` and `phase` dispatch every task's reviewer, because a
+proved red-first proves the writer's own reading of the task, not the task;
+under `phase` the close still records `deferred` and the phase review answers
+the task again at sign-off, which refuses until it has. `signals` is the
+cheaper choice and dispatches one only where `signals_fired` names a signal.
+Under every key the recorded gate runs before the reviewer or the close.
 
 A SESSION'S RETURN IS FILED BY THE DRIVE, NOT BY AN AGENT. No agent runs a
 filing command: the drive reads a session's last message itself and files it
@@ -2290,14 +2291,15 @@ def reviewer_due(key, executor):
     place it is decided. A red-first that did not come back `proved` owes one
     under every key: a gate-only or unprovable task has no failing test that
     read its diff against its text, and the phase review alone reads the whole
-    phase at once. Past that, `always` dispatches every task's; `signals` only
-    where `signals_fired` names a signal; `phase` none, since the phase review
-    answers each task at sign-off."""
+    phase at once. Past that, `always` and `phase` dispatch every task's:
+    a proved red-first proves the writer's own reading of the task, not the
+    task, so it waives nothing under `phase` - the reviewer still reads the
+    diff against the title and description, and its send-back
+    (`sendback_owed`) reaches the writer before the close. `signals` is the
+    cheaper choice: one only where `signals_fired` names a signal."""
     red = (executor or {}).get("redFirst") or {}
     if red.get("status") != "proved":
         return True
-    if key == _fr.KEY_PHASE:
-        return False
     if key == "signals":
         return bool(signals_fired(executor))
     return True

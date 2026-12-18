@@ -514,8 +514,9 @@ def dangling_notice(task):
 
 
 def claim_section(task, filed_return):
-    """The reviewer-facing block for one task: the task's own `description`
-    FIRST, then the executor's filed return LAST and labelled as the claim
+    """The reviewer-facing block for one task: the task's own `title` and
+    `description` FIRST - the title above the description, since a reviewer
+    judging intent reads both - then the executor's filed return LAST and labelled as the claim
     under review - never the reverse. A brief that put the executor's
     restatement ahead of (or in place of) the task's own words let a reviewer
     grade a renamed scope against itself: P5.3's text said a card's `src` is
@@ -544,8 +545,10 @@ def claim_section(task, filed_return):
         said = no_description(task)
     elif task.get(_DANGLING_KEY):
         said = "%s\n\n%s" % (said, dangling_notice(task))
-    return "\n".join([
-        "## Task", said, "",
+    title = (task.get("title") or "").strip()
+    head = ["## Task"] + (["Title: %s" % (title,), ""] if title else [])
+    return "\n".join(head + [
+        said, "",
         "## Claim under review (the executor's filed return)", body])
 
 

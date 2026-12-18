@@ -5332,6 +5332,10 @@ def _writer_lock_cases(check):
         M, root_h, mpath_h, bindir, log, "0.44",
         edit={_WF_SRC: "v = 2\n", _WF_TEST: _WF_NEW_TEST},
         result=_said("first try"))
+    # Under `phase` the proved round's own reviewer is due before the
+    # high-risk decision: played clean, as this case is about the gate.
+    code_1, line_1 = _pv_task_review(M, root_h, mpath_h, bindir, log,
+                                     code_1, line_1, 0)
     round_1 = dict((tasks_of(mpath_h).get("P1.1") or {}).get("writerClaim") or {})
     # Under the decision the bytes move and the gate is re-declared (the same
     # suite, spelled otherwise), so the stored green no longer answers it and
@@ -5351,6 +5355,8 @@ def _writer_lock_cases(check):
                   edit={_WF_SRC: "v = 2  # the resume round's fix\n"},
                   result=_said("the fix round"))
     _code_g, line_g = _signal_next(M, root_h, mpath_h)
+    _code_g, line_g = _pv_task_review(M, root_h, mpath_h, bindir, log,
+                                      _code_g, line_g, 1)
     refiled = dict((tasks_of(mpath_h).get("P1.1") or {}).get("writerClaim") or {})
     code_f, line_f = _signal_next(M, root_h, mpath_h, "--answer", "confirm")
     done_h = tasks_of(mpath_h).get("P1.1") or {}
@@ -6797,6 +6803,37 @@ def _task_review_sendback_cases(check):
           and not held(mpath)[2])
     _harness.remove_tree(root)
 
+    # Under `phase`, a task whose red-first is proved still has its reviewer
+    # dispatched, and that reviewer's med finding sends it back before close.
+    root, mpath = _tdd_writer_repo("trp", (_wf_gate(),), per_task="phase")
+    _signal_next(M, root, mpath)
+    _code, first = _writer_round(M, root, mpath, bindir, log, "0.51",
+                                 edit={_WF_SRC: "v = 2\n",
+                                       _WF_TEST: _WF_NEW_TEST},
+                                 result=_WF_CLAIM)
+    red = (((_held_return(mpath, "P1.1") or {}).get("redFirst") or {})
+           .get("status"))
+    head = _head(root)
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    _play_session(root, _run_argv(block) or [], bindir, log, "0.52",
+                  session=RV_SESSIONS[0],
+                  result=_tr_review("matches", [_TR_MED])(mpath), tools=3)
+    code, line = _signal_next(M, root, mpath)
+    prompt = _tr_prompt(M, root, mpath)
+    check("tr1p a proved task under `phase` whose reviewer files a med finding "
+          "reaches the send-back: its red-first is proved, the step after the "
+          "writer round dispatches its reviewer, the step after the review is "
+          "a writer dispatch carrying the finding, HEAD has not moved and the "
+          "task is in progress with no commit: %r"
+          % ((red, first, code, line, held(mpath)),),
+          red == "proved"
+          and "run-agent-session.py --role reviewer" in first
+          and code == 0 and "run-agent-session.py --role writer" in line
+          and _TR_MED["issue"] in prompt
+          and _head(root) == head
+          and held(mpath)[:2] == ("in_progress", None))
+    _harness.remove_tree(root)
+
     # Intent diverges with no finding at all.
     result = _tr_review("diverges", [])
     root, mpath, head, code, line = _tr_reviewed(M, bindir, log, result, 1)
@@ -7352,8 +7389,26 @@ def _pv_to_review(M, root, mpath, bindir, log):
                                edit={_WF_SRC: "v = 2\n", _WF_TEST: _WF_NEW_TEST},
                                result=_WF_CLAIM)
     code, line = _signal_next(M, root, mpath)
+    code, line = _pv_task_review(M, root, mpath, bindir, log, code, line, 0)
     _c, review = _explain_of(M, root, mpath, PHASE)
     return (_streams(said) or [None])[0], code, line, review
+
+
+def _pv_task_review(M, root, mpath, bindir, log, code, line, seed):
+    """`(code, line)` past P1.1's own reviewer: under `phase` a proved task
+    still has it dispatched before its close, so when the step printed is
+    that dispatch, a clean review (`matches`, no finding) is played and the
+    next step taken; any other step is returned as it came."""
+    if "run-agent-session.py --role reviewer" not in line:
+        return code, line
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    argv = _run_argv(block) or []
+    if _flag(argv, "--task") != "P1.1":
+        return code, line
+    _play_session(root, argv, bindir, log, "0.3%d" % (seed,),
+                  session=RV_SESSIONS[seed % len(RV_SESSIONS)],
+                  result=_tr_review("matches", [])(mpath), tools=3)
+    return _signal_next(M, root, mpath)
 
 
 def _pv_fix_round(M, root, mpath, bindir, log, cost):
@@ -7365,6 +7420,7 @@ def _pv_fix_round(M, root, mpath, bindir, log, cost):
                   edit={_WF_SRC: "v = 3\n", _WF_TEST: _PV_THREE_TEST},
                   result=_WF_CLAIM)
     code, line = _signal_next(M, root, mpath)
+    code, line = _pv_task_review(M, root, mpath, bindir, log, code, line, 1)
     _c, after = _explain_of(M, root, mpath, PHASE)
     return code, line, after
 
@@ -7427,9 +7483,11 @@ def _phase_validation_cases(check):
                   reads=["src/mine.py", "src/f2.txt"])
     rows = _session_ran(root)
     check("pv1d the sessions run so far each left a row in the project's journal "
-          "saying what it was for - the writer, the phase review and the "
+          "saying what it was for - the writer, the task's own review (due "
+          "under `phase` for a proved task too), the phase review and the "
           "validation pass: %r" % (rows,),
-          sorted(rows) == sorted([("P1.1", "writer"), (PHASE, "phase-review"),
+          sorted(rows) == sorted([("P1.1", "writer"), ("P1.1", "task-review"),
+                                  (PHASE, "phase-review"),
                                   (PHASE, "validation")]))
     code, line = _signal_next(M, root, mpath)
     _c, block = _explain_of(M, root, mpath, "P1.1")
@@ -7881,7 +7939,8 @@ def _rw_handed_back(M, prefix, gate, bindir, log):
                   edit={_WF_SRC: "v = 2\n", _WF_TEST: _WF_NEW_TEST,
                         _RW_NOTES: "v is two\n"},
                   result=_rw_answer({1: _WF_SRC, 2: _RW_NOTES, 3: _WF_SRC}))
-    _signal_next(M, root, mpath)
+    code, line = _signal_next(M, root, mpath)
+    _pv_task_review(M, root, mpath, bindir, log, code, line, 2)
     _c, review = _explain_of(M, root, mpath, PHASE)
     first = tasks_of(mpath)["P1.1"].get("commit")
     _filed_phase_review(root, mpath, review, _RW_FINDING, _PV_ENTRY)
@@ -8017,7 +8076,16 @@ def _reopened_clause_steps(check, M, root, mpath, bindir, log, held):
             code = M.main(["next", "P1.1", mpath, "--project-dir", root]
                           + list(extra), out=said.append)
         return code, "\n".join(said)
-    task_next("--signal")
+    _c, step = task_next("--signal")
+    # Under `phase` the proved fix round's own reviewer is due before the
+    # close, and the drive waits on it: played clean, as this case is about
+    # the re-open that follows.
+    if ".reviewer." in step or "--role reviewer" in step:
+        rv_argv = _run_argv(task_next("--explain", "P1.1")[1]) or []
+        _play_session(root, rv_argv, bindir, log, "0.63",
+                      session=RV_SESSIONS[0],
+                      result=_tr_review("matches", [])(mpath), tools=3)
+        task_next("--signal")
     closed = dict(tasks_of(mpath)["P1.1"])
     reopened = _verb(root, "audit-task.py", [
         "reopen", "P1.1", mpath, "--project-dir", root, "--reason",
@@ -9462,7 +9530,7 @@ def _key_cases(check):
           "gate the return names as failing, does: %r" % (got,),
           got == (False, True, True, []))
     # Every status but `proved` owes the reviewer, under every key; a proved
-    # one owes none under `phase` and still owes one under `always`.
+    # one owes one under `phase` and `always`, and none under a quiet `signals`.
     unproved = ("could-not-prove", "not-attempted", "failed", None)
     by_key = dict(
         (key, [M.reviewer_due(key, {"redFirst": {"status": status}}
@@ -9473,11 +9541,16 @@ def _key_cases(check):
                    for key in ("phase", "signals", "always"))
     check("dk2c a red-first that did not come back `proved` - could-not-prove, "
           "not-attempted, failed or absent - makes the reviewer due under "
-          "every key; THE TWIN: proved, `phase` owes none, `always` still "
-          "does: %r" % ((by_key, proved),),
+          "every key; THE TWIN: proved, `phase` and `always` still owe one "
+          "(a proved red-first proves the writer's reading, not the task), a "
+          "quiet `signals` none: %r" % ((by_key, proved),),
           all(all(row) and len(row) == len(unproved)
               for row in by_key.values())
-          and len(by_key) == 3 and proved == (False, False, True))
+          and len(by_key) == 3 and proved == (True, False, True))
+    check("dk2d reviewer_due('phase', proved) is True and reviewer_due("
+          "'signals', proved quiet) is False: %r" % (proved,),
+          M.reviewer_due("phase", quiet) is True
+          and M.reviewer_due("signals", quiet) is False)
 
 
 def _reviewer_held(mpath, task_id):
@@ -22385,10 +22458,12 @@ def _stored_green_units(check):
 
 def _key_units(check):
     """`review.perTask` is read by the driver in `reviewer_due` alone, and
-    under `phase` it answers by the task's own red-first."""
+    under `phase` it answers yes whatever the task's own red-first says."""
     M, _w = _unit_driver("drive_phase_keys")
     mutant, _w = _unit_driver("drive_phase_keys_never_due")
-    mutant.reviewer_due = lambda key, executor: key != M._fr.KEY_PHASE
+    # The old rule: under `phase`, a proved red-first waived the reviewer.
+    mutant.reviewer_due = lambda key, executor: (
+        ((executor or {}).get("redFirst") or {}).get("status") != "proved")
     task_u = _step_task()
     proved = _filed_executor(redFirst={"status": "proved", "basis": "exit 1"})
     got = []
@@ -22401,14 +22476,14 @@ def _key_units(check):
     filed = M._advance_plan("reviewer", {
         "due": M.reviewer_due("phase", _filed_executor()),
         "reviewerFiled": True, "dispatched": True, "stepped": True})
-    check("dk1m RED TWIN: under `phase` a task whose red-first is not proved "
-          "has its reviewer dispatched, one proved goes on to the close, and "
-          "a filed review goes on rather than dispatching again; a driver "
-          "whose `reviewer_due` answers no under `phase` - the old rule - "
-          "goes on over the unproved task, and dk1 catches it: %r"
+    check("dk1m RED TWIN: under `phase` a task has its reviewer dispatched "
+          "whether its red-first is proved or not, and a filed review goes on "
+          "rather than dispatching again; a driver whose proved red-first "
+          "waives the reviewer under `phase` - the old rule - goes on to the "
+          "close over the proved task: %r"
           % ((got, filed),),
-          got == [("dispatch", None), ("go-on", None),
-                  ("go-on", None), ("go-on", None)]
+          got == [("dispatch", None), ("dispatch", None),
+                  ("dispatch", None), ("go-on", None)]
           and filed == ("go-on", None) and task_u)
 
 
@@ -24276,9 +24351,10 @@ def _review_beside_no_return(check, ctx):
 
 def _review_beside_filing(check, ctx):
     """`rbs4`: which writer rounds are filed ahead of their gate - a held
-    red-first that could not prove under `auto` is; the same under `next`, a
-    `proved` one under `phase`, a fix leg left to the gate, and no proof held
-    are not (each the second direction of one condition)."""
+    red-first that could not prove under `auto` is, and so is a `proved` one
+    under `phase`, which waives no reviewer there; the same under `next`, a
+    fix leg left to the gate, and no proof held are not (each the second
+    direction of one condition)."""
     M = _rbs_driver("drive_phase_rbs_filing")
     task_u = _step_task()
     phase = _step_phase([task_u], key="phase")
@@ -24296,7 +24372,7 @@ def _review_beside_filing(check, ctx):
            ask(None))
     check("rbs4 a round is filed ahead of its gate exactly when the reviewer "
           "its held red-first makes due can run beside that gate: %r" % (got,),
-          got == (True, False, False, False, False))
+          got == (True, False, True, False, False))
 
 
 def _review_beside_filed_first(check, ctx):
@@ -24378,13 +24454,16 @@ def _review_beside_after_proof(check, ctx):
     `could-not-prove` files the return and starts the review while the gate
     still runs, the gate's launch marked with that reviewer, and the proof
     child exits E_STOPPED for a review that sends back - what halts the gate.
-    `rbs6b`, the SECOND DIRECTION: a `proved` proof under `phase` owes no
-    reviewer, so the child files nothing, hands nothing out and exits E_OK."""
+    `rbs6b`, the SECOND DIRECTION: a `proved` proof under `signals` owes no
+    reviewer, so the child files nothing, hands nothing out and exits E_OK;
+    `rbs6c`: a `proved` proof under `phase` owes its reviewer as `rbs6` does."""
     got = {}
-    for case, status in (("rbs6", "could-not-prove"), ("rbs6b", "proved")):
+    for case, status, key in (("rbs6", "could-not-prove", "phase"),
+                              ("rbs6b", "proved", "signals"),
+                              ("rbs6c", "proved", "phase")):
         M = _rbs_driver("drive_phase_%s" % (case,))
         task_u = _step_task()
-        phase = _step_phase([task_u], key="phase")
+        phase = _step_phase([task_u], key=key)
         _step_rig(M, phase)
         kept = _memory_writer(M)
         kept[("P1.1", "writer")] = {"proof": {"block": {
@@ -24418,9 +24497,14 @@ def _review_beside_after_proof(check, ctx):
           "gate's launch with it, and halts the gate for a send-back: %r"
           % (got,),
           got["rbs6"] == (M.E_STOPPED, [False], [("reviewer", True)], True))
-    check("rbs6b ...a proved proof under `phase` owes no reviewer: nothing "
-          "filed or handed out, the gate left running: %r" % (got,),
+    check("rbs6b ...a proved, quiet proof under `signals` owes no reviewer: "
+          "nothing filed or handed out, the gate left running: %r" % (got,),
           got["rbs6b"] == (M.E_OK, [], [], False))
+    check("rbs6c ...and a proved proof under `phase` owes its reviewer all the "
+          "same - a proved red-first proves the writer's reading, not the "
+          "task - so it is filed and handed out beside the gate too: %r"
+          % (got,),
+          got["rbs6c"] == (M.E_STOPPED, [False], [("reviewer", True)], True))
 
 
 def _rbs_filing(M, ctx, task_u, phase, row):
@@ -33983,7 +34067,11 @@ def _lost_wave_cases(check):
           # The first member's gate was measured, and the member closed, in
           # the call that filed the session records, so only the second is
           # still open for the wave to resume over.
-          and any("wave resumed over P1.2:" in ln for ln in resumed)
+          # The did-line is cut to a width, and the task reviewer's filing
+          # ahead of it can push the cut onto this clause: its `:` or the
+          # cut's `...` both close the member list here.
+          and any("wave resumed over P1.2:" in ln
+                  or "wave resumed over P1.2..." in ln for ln in resumed)
           and gone["code"] == 0
           and _signal_head(gone["line"]) == ("dispatch", "P1.2")
           and gone["status"] == {"P1.1": "done", "P1.2": "in_progress"}
@@ -35647,6 +35735,15 @@ def _review_rules_cases(check):
     check("fv1 the task's own description comes before the return, which is "
           "labelled as the claim under review: %r" % (claim,),
           task_at != -1 and claim_at != -1 and task_at < claim_at)
+    titled = M.claim_section(dict(task, title="Lazy-load card images"),
+                             {"outcome": {"technical": "t"}})
+    check("fv1t claim_section holds the title line before the description, "
+          "under `## Task`, exactly once: %r" % (titled,),
+          titled.count("Lazy-load card images") == 1
+          and titled.index("## Task")
+          < titled.index("Title: Lazy-load card images")
+          < titled.index(task["description"])
+          < titled.index("Claim under review"))
 
     matching_task = dict(task)
     matched = {"gates": {}, "redFirst": {"status": "proved", "basis": "x", "at": "z"},

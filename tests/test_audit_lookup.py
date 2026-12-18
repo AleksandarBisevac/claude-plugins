@@ -4092,8 +4092,10 @@ def _function_context_cases(check):
               and "submit P1.1 --role reviewer" not in text
               and fc_heads[-2:-1] == ["## Task"]
               and fc_heads[-1].startswith("## Claim under review")
-              and ("\n## Task\nChange `step_20`; keep `_at_head` and "
-                   "`_after`.\n\n## Claim under review") in text)
+              and text.split("\n## Task\n", 1)[-1]
+              .split("\n## Claim under review", 1)[0]
+              .endswith("\nChange `step_20`; keep `_at_head` and "
+                        "`_after`.\n"))
         agent = _tn_brief(root, "agent", "Change `step_20`; keep `_at_head` "
                           "and `_after`.", before=before, edit=edit,
                           session=False)
