@@ -1,7 +1,7 @@
 {
   "id": "P219",
   "title": "Configuration, documents and eval cases say and do what the code does",
-  "status": "in_progress",
+  "status": "done",
   "description": "Ports from the skill-gates line (config hold, eval scaffolds and graders) and fixes from real use of 4.0.0 (writer effort fixed at high, a task's model changeable only by hand, the budget refusal's remedy) plus document drifts still wrong at v4.0.0.",
   "desiredOutcome": "An agent cannot rewrite the audit config, writer effort and a task's model are settable by command with a journal row, a missing budget's refusal prints its one-line fix, four contradicted document statements are pinned to the code, and the eval cases build and grade fairly.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "de495a702c6727a8895716b0963e128d3d53ea20",
   "branch": "audit/p219-configuration-documents-and-ev",
-  "mergedAt": null,
+  "mergedAt": "2026-12-18T16:40:35Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -8302,5 +8302,6 @@
     "runId": "2026-12-18T15:07:30Z.6faab2",
     "status": "passed",
     "at": "2026-12-18T15:07:30Z"
-  }
+  },
+  "mergedHead": "4d98f10bb554059dc964aecc0d04553a6742d432"
 }
