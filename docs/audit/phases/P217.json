@@ -6943,14 +6943,19 @@
   "drive": {
     "waves": 2,
     "stop": {
-      "at": "2026-12-18T18:52:00Z",
+      "at": "2026-12-18T18:53:14Z",
       "decision": "not-fast-forward",
       "subject": "P217",
       "basis": "exit 3",
       "options": [
         "no-ff",
         "leave"
-      ]
+      ],
+      "parked": {
+        "decision": "not-fast-forward",
+        "task": null,
+        "start": null
+      }
     },
     "answer": {
       "word": "no-ff",
