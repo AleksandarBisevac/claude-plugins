@@ -67,8 +67,8 @@ Usage:
                 [--project-dir DIR] [--takeover] [--json]
   audit-task.py cancel <id> --reason "<why>|-" [manifest]
                 [--project-dir DIR] [--takeover] [--json]
-  audit-task.py scope <taskId> [manifest] [--files [+]f1,f2]
-                [--waive "PATH: WHY" ...]
+  audit-task.py scope <taskId> [manifest] [--phase <phaseId> --tasks TASKS]
+                [--files [+]f1,f2] [--waive "PATH: WHY" ...]
                 [--tests-mode tdd|regression|gate-only] [--tests-add TEXT ...]
                 [--gate CMD ... [--replace] | --gate-add CMD ... | --gate-clear
                  | --gate-set entry ... | --gate-drop entry ...]
@@ -194,6 +194,10 @@ Usage:
   `scope --files +a,b` adds to the list a task
   holds instead of replacing it; `scope --waive "<path>: <why>"` records, as a
   dated note, why the change cannot reach a reader the task will not edit.
+  `scope --phase <phaseId> --files +a,b --tasks all|id,id` takes no task id and
+  answers a whole phase in one write: each selected pending task takes only the
+  part of the paths in its own owed set, a path no selected task owes refuses the
+  call with nothing written, and running or finished tasks are skipped and named.
   `done` closes a task the way `start` opens one, and it is the only verb
   here whose flag is REQUIRED for the record rather than for the field:
   `--commit` is the SHA the work landed in, without which the close is the
@@ -6904,7 +6908,7 @@ def _reader_row_line(row):
     return line
 
 
-def _unanswered_refusal(tid, unanswered, unread, siblings=()):
+def _unanswered_refusal(tid, unanswered, unread, siblings=(), phase_id=None):
     """The refusal naming each reader `start` will not dispatch over, and how
     each is answered. `siblings` is `[(taskId, unanswered, unread)]` for the
     phase's other pending tasks that `start` would refuse over the same
@@ -6921,6 +6925,15 @@ def _unanswered_refusal(tid, unanswered, unread, siblings=()):
         for sid, s_unanswered, s_unread in siblings:
             lines.append("%s:" % (sid,))
             lines += _reader_remedy_lines(sid, s_unanswered, s_unread)
+        entries = []
+        for _sid, s_unanswered, _s_unread in [(tid, unanswered, unread)] + list(
+                siblings):
+            entries += [row["entry"] for row in s_unanswered
+                        if row["entry"] not in entries]
+        if phase_id and entries:
+            lines.append("Or answer them all in one call, each task taking "
+                         "only what it is owed: %s"
+                         % (_phase_scope_command(phase_id, entries),))
     return "\n".join(lines + ["Nothing written."])
 
 
@@ -7142,7 +7155,8 @@ def _locked_start(args, project, config, mpath, tid, out):
     if unanswered or (unread and not args.force):
         out(_unanswered_refusal(
             tid, unanswered, unread,
-            _sibling_unanswered(project, config, mpath, tid, phase)))
+            _sibling_unanswered(project, config, mpath, tid, phase),
+            (phase or {}).get("id")))
         return E_USAGE
 
     # The PHASE's key, never the task's: a task moved in with its own keeps it,
@@ -12838,6 +12852,16 @@ def cmd_scope(args, out):
     if not os.path.isdir(project):
         out("[audit-task] not a directory: %s" % project)
         return E_USAGE
+    if args.phase:
+        if args.manifest is None and _reads_as_plan(args.title or ""):
+            args.manifest, args.title = args.title, ""
+        refusal = _phase_scope_refusal(args)
+        if refusal:
+            out(refusal)
+            return E_USAGE
+        return _under_lock(args, project, out,
+                           lambda config, mpath: _locked_phase_scope(
+                               args, project, config, mpath, out))
     tid = (args.title or "").strip()          # positional: the id to scope
     if not tid:
         out("[audit-task] scope needs a task id")
@@ -12845,6 +12869,277 @@ def cmd_scope(args, out):
     return _under_lock(args, project, out,
                        lambda config, mpath: _locked_scope(
                            args, project, config, mpath, tid, out))
+
+
+# --- one declaration for a whole phase -----------------------------------------
+# `scope <id>` answers one task, so a phase whose tasks each owe different
+# readers took one call per task and a start refused after each. `scope --phase`
+# is that call made once: under one lock and in one write, each selected task
+# takes the part of the paths that lies in ITS OWN owed set - the readers
+# `_unanswered_readers` finds, closed over the chain a declaration reaches - and
+# nothing else. A path no selected task owes is refused with the plan untouched,
+# so a phase-wide call can never widen a task by a path it was not asked about.
+_PHASE_SCOPE_OTHER_FLAGS = ("tests_mode", "tests_add", "gate", "gate_add",
+                            "gate_clear", "gate_set", "gate_drop", "description",
+                            "risk", "blocked_by", "depends_on", "introduces")
+
+
+def _phase_scope_command(phase_id, entries):
+    """The one command that answers every reader in `entries` across a phase."""
+    return ("/audit:task scope --phase %s --files +%s --tasks all"
+            % (phase_id, ",".join(entries)))
+
+
+def _phase_scope_refusal(args):
+    """Why `scope --phase` cannot take this call as given, or None: it answers
+    readers (`--files +...`, `--waive`) and nothing else, for the tasks `--tasks`
+    names."""
+    if (args.title or "").strip():
+        return ("[audit-task] scope --phase takes no task id (%r) - the tasks are "
+                "named by --tasks all|id,id. Nothing written." % (args.title,))
+    other = [flag for flag in _PHASE_SCOPE_OTHER_FLAGS
+             if getattr(args, flag, None) not in (None, [], "", False)]
+    if other:
+        return ("[audit-task] scope --phase answers readers only (--files +... "
+                "and --waive); %s is a per-task change - scope each task on its "
+                "own. Nothing written."
+                % (", ".join("--" + flag.replace("_", "-") for flag in other),))
+    if not (args.files or args.waive):
+        return ("[audit-task] scope --phase needs --files +<paths> and/or "
+                "--waive \"<path>: <why>\" - a call that changes nothing is a "
+                "lock taken for no reason. Nothing written.")
+    if not (args.tasks or "").strip():
+        return ("[audit-task] scope --phase needs --tasks all|<id>,<id> - which "
+                "of the phase's tasks take the declaration. Nothing written.")
+    return None
+
+
+def _phase_scope_targets(phase, raw):
+    """`(apply, skipped, refusal)`: the selected tasks that take a declaration,
+    and `[(id, status)]` for the selected ones that do not - running or terminal,
+    which `start` never asks the reader question of."""
+    tasks = [t for t in (phase.get("tasks") or []) if isinstance(t, dict)]
+    wanted = _split_csv(raw)
+    if wanted != ["all"]:
+        known = [t.get("id") for t in tasks]
+        unknown = [w for w in wanted if w not in known]
+        if unknown or "all" in wanted:
+            return [], [], (
+                "[audit-task] --tasks takes `all` or ids of %s's tasks, and %s. "
+                "Nothing written." % (phase.get("id"), "%s %s not in it" % (
+                    ", ".join(unknown), "is" if len(unknown) == 1 else "are")
+                    if unknown else "`all` cannot be listed beside ids"))
+        tasks = [t for t in tasks if t.get("id") in wanted]
+    apply = [t for t in tasks if _start_asks_readers(t)]
+    skipped = [(t.get("id"), t.get("status")) for t in tasks
+               if not _start_asks_readers(t)]
+    return apply, skipped, None
+
+
+def _owed_part(items, owed_entries):
+    """The `items` (paths) that lie in a task's owed set: each is an owed entry
+    or a path under one, by `_touts.covers`'s one reading - never a directory
+    ABOVE an owed entry, which would declare more than the task is owed."""
+    return [item for item in items
+            if any(_touts.covers(entry, _vocab._strip_line_suffix(item))
+                   for entry in owed_entries)]
+
+
+def _locked_phase_scope(args, project, config, mpath, out):
+    """`scope --phase`, under the lock the caller holds. See the section comment
+    above: every refusal is reached before the first write, and one write,
+    validated once and rolled back whole on a finding, carries every task."""
+    try:
+        raw_index = _mio.read_json(mpath)
+        assembled = _mio.load_manifest(mpath)
+    except Exception as exc:
+        out("[audit-task] cannot read/assemble manifest: %s" % exc)
+        return E_USAGE
+    vm = _validator()
+    pre_findings, _w = vm.validate(assembled)
+    if pre_findings:
+        out("[audit-task] the manifest is already invalid -- nothing written; "
+            "fix these first:")
+        for line in pre_findings:
+            out("FINDING: " + line)
+        return E_INVALID
+    phases = [p for p in (assembled.get("phases") or []) if isinstance(p, dict)]
+    phase = next((p for p in phases if p.get("id") == args.phase), None)
+    if phase is None:
+        out("[audit-task] no phase %s in the manifest; phases: %s. Nothing "
+            "written." % (args.phase, ", ".join(_phase_label(p) for p in phases)
+                          or "(none)"))
+        return E_USAGE
+    phase_id = phase.get("id")
+    targets, skipped, refusal = _phase_scope_targets(phase, args.tasks)
+    if refusal:
+        out(refusal)
+        return E_USAGE
+    additive, files, refusal = _files_delta(args.files)
+    if not refusal and args.files and not additive:
+        refusal = ("[audit-task] scope --phase adds readers to the lists the "
+                   "tasks hold - pass --files +<paths>, never a list that would "
+                   "replace them. Nothing written.")
+    refusal = refusal or _files_refusal(files, project)
+    if refusal:
+        out(refusal)
+        return E_USAGE
+    waivers, refusal = _waivers_of(args.waive)
+    if refusal:
+        out(refusal)
+        return E_USAGE
+    records = _record_rels(assembled, phase, mpath, project)
+    hit = [f for f in files if _invariants.is_record_path(f, records)]
+    if hit:
+        out("[audit-task] --files may not take %s: a record, not a task's own "
+            "work. Nothing written." % (", ".join(repr(h) for h in hit),))
+        return E_USAGE
+
+    # THE CLOSED OWED SET OF EACH TASK, off the plan as it stands.
+    owed = {}
+    unread = []
+    for task in targets:
+        unanswered, unsearched = _unanswered_readers(project, config, mpath, task)
+        owed[task.get("id")] = [row["entry"] for row in unanswered]
+        unread += [(task.get("id"), row) for row in unsearched]
+    every = [e for entries in owed.values() for e in entries]
+    outside = (["--files +%s" % (p,) for p in files
+                if not _owed_part([p], every)]
+               + ["--waive %s" % (path,) for path, _why in waivers
+                  if not _owed_part([path], every)])
+    if outside:
+        out("[audit-task] REFUSED: %s lie%s in no selected task's owed set - %s. "
+            "Nothing written; a path no task is owed is not declared for any of "
+            "them. Owed now: %s."
+            % (", ".join(outside), "s" if len(outside) == 1 else "",
+               "a path already declared or waived is no longer owed, and a "
+               "directory above a reader is never taken for it",
+               "; ".join("%s: %s" % (t, ", ".join(e))
+                         for t, e in sorted(owed.items()) if e) or "nothing"))
+        return E_USAGE
+
+    stamp = _utc_stamp.utc_stamp()
+    fidx = assembled.setdefault("fileIndex", {})
+    results, moved_rows = [], False
+    for task in targets:
+        tid = task.get("id")
+        part = _owed_part(files, owed[tid])
+        mine = [(path, why) for path, why in waivers
+                if _owed_part([path], owed[tid])]
+        was_files = list(task.get("files") or [])
+        prior_tests = task.get("tests") if isinstance(task.get("tests"), dict) \
+            else {}
+        changes = []
+        if part:
+            now_files = _union_paths(was_files, part)
+            answered = _answered_readers(project, config, mpath,
+                                         dict(task, files=now_files), was_files)
+            if now_files != was_files:
+                changes.append({"id": tid, "field": "files",
+                                "from": was_files, "to": now_files})
+                task["files"] = now_files
+                for fpath in now_files:
+                    if fpath in was_files:
+                        continue
+                    entry = fidx.setdefault(_vocab._strip_line_suffix(fpath), [])
+                    if tid not in entry:
+                        entry.append(tid)
+                        moved_rows = True
+            if changes and _gate_follows_scope(task, prior_tests):
+                tests = dict(prior_tests)
+                changes.extend(_rederive_gate(tid, task, tests, phase, assembled,
+                                              project))
+                task["tests"] = tests
+                gate_refusal = _gate_runs_refusal(tests.get("gate"), assembled,
+                                                  project, "tests.gate")
+                if gate_refusal:
+                    out(gate_refusal)
+                    return E_USAGE
+        else:
+            answered = []
+        was_waived = _waived_paths(task)
+        fresh = [(path, why) for path, why in mine if path not in was_waived]
+        if fresh:
+            task["notes"] = list(task.get("notes") or []) + [
+                {"at": stamp, "text": why, "waives": path} for path, why in fresh]
+            changes.append({"id": tid, "field": "waivers", "from": was_waived,
+                            "to": was_waived + [path for path, _w in fresh]})
+        notes = _reader_notes(answered, stamp, _reader_paths(task))
+        if notes:
+            was_held = _note_paths(task, "reader")
+            task["notes"] = list(task.get("notes") or []) + notes
+            changes.append({"id": tid, "field": "readers", "from": was_held,
+                            "to": was_held + [n["reader"] for n in notes]})
+        results.append((task, changes))
+    changed = [(t, c) for t, c in results if c]
+    if not changed:
+        return _unchanged(args, out, phase_id)
+
+    snap = _snapshot(_write_paths(project, mpath, raw_index, phase_id))
+    try:
+        written = _write_add(project, mpath, raw_index, assembled, phase_id,
+                             moved_rows)
+    except Exception as exc:
+        _restore(snap)
+        out("[audit-task] write failed -- manifest restored: %s" % exc)
+        return E_INVALID
+    try:
+        findings, warnings = vm.validate(_mio.load_manifest(mpath))
+    except Exception as exc:
+        findings, warnings = ["cannot re-read the written manifest: %s" % exc], []
+    if findings:
+        _restore(snap)
+        out("[audit-task] REFUSED: the scope would leave the manifest invalid "
+            "-- every written file rolled back, nothing kept:")
+        for line in findings:
+            out("FINDING: " + line)
+        return E_INVALID
+    journaled = []
+    for task, changes in changed:
+        if _started(task) and _grown_rows(changes):
+            res = _journal_scope(project, config, mpath, task.get("id"),
+                                 phase_id, changes, task)
+        else:
+            res = _journal_row(
+                project, config, mpath, "task.scope",
+                "%s scoped in %s: %s" % (task.get("id"), phase_id,
+                                         _fields_of(changes)),
+                _scope_details(task.get("id"), phase_id, changes,
+                               _mio.recorded_attempt(task)))
+        journaled.append(bool(res.get("journaled")))
+    unchanged = [t.get("id") for t, c in results if not c]
+    if args.as_json:
+        result = {"ok": True, "phase": phase_id, "written": written,
+                  "tasks": [{"id": t.get("id"), "changes": c}
+                            for t, c in changed],
+                  "unchanged": unchanged,
+                  "skipped": [{"id": i, "status": s} for i, s in skipped],
+                  "journaled": all(journaled),
+                  "readersUnsearched": [dict(row, id=i) for i, row in unread],
+                  "warnings": list(warnings)}
+        result.update(project_basis_key(args))
+        out(json.dumps(result, indent=2, sort_keys=True))
+        return 0
+    out("[audit-task] scope --phase %s: %d task%s scoped in one write"
+        % (phase_id, len(changed), "" if len(changed) == 1 else "s"))
+    for task, changes in changed:
+        out("  %s: %s" % (task.get("id"), _fields_of(changes)))
+        for row in changes:
+            out("    %s: %s -> %s" % (row["field"], json.dumps(row["from"]),
+                                      json.dumps(row["to"])))
+    if unchanged:
+        out("  owed nothing from this call: %s" % (", ".join(unchanged),))
+    if skipped:
+        out("  skipped (running or finished - not asked the reader question): %s"
+            % ", ".join("%s (%s)" % pair for pair in skipped))
+    for tid, row in unread:
+        out("  %s: %s - its readers could not be searched: %s"
+            % (tid, row["path"], row["error"]))
+    if not all(journaled):
+        out("  note: not every row was journaled")
+    for line in warnings:
+        out("WARNING: " + line)
+    return 0
 
 
 def cmd_start(args, out):
@@ -17510,7 +17805,8 @@ VERB_FLAGS = {
     "file-return": ("role", "head", "shown"),
     "scope": ("files", "tests_mode", "tests_add", "gate", "gate_clear",
               "gate_set", "gate_drop", "gate_add", "replace", "description",
-              "risk", "blocked_by", "depends_on", "introduces", "waive"),
+              "risk", "blocked_by", "depends_on", "introduces", "waive", "phase",
+              "tasks"),
     "retarget": ("gate", "gate_clear", "gate_drop", "gate_set", "area",
                  "outcome", "description", "rename", "parent_branch"),
     # `seed` writes where nothing exists yet, so it has no target to describe,
@@ -17691,6 +17987,12 @@ def build_parser():
                        "scope: `<path>: <why this task's change cannot reach "
                        "it>` - a reader `start` names that the task will not "
                        "edit"))
+    # `scope --phase` only: which of the phase's tasks take the declaration.
+    p.add_argument("--tasks", default=None, metavar="all|ID,ID",
+                   help="scope --phase: `all`, or the ids of the phase's tasks "
+                        "that take the --files +/--waive declaration; each "
+                        "pending one takes only the part of it in its own owed "
+                        "set, and running or finished ones are skipped")
     p.add_argument("--risk", choices=["low", "med", "high"], default=None)
     p.add_argument("--blocked-by", dest="blocked_by", action="append", default=None,
                    help=_list_help("task, phase or decision ids",

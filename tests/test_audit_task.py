@@ -24448,8 +24448,205 @@ def _sibling_reader_cases(check):
               "sibling: %r" % ((code5, txt5[-300:]),),
               code5 == 0 and "REFUSED" not in txt5
               and "Other pending tasks" not in txt5
-              and not [ln for ln in txt5.splitlines() if " reads " in ln]
+              and not [ln for ln in txt5.splitlines()
+                       if ln.lstrip().startswith("- ") and " reads " in ln]
               and (task_in(mp, "P2.9") or {}).get("status") == "in_progress")
+    finally:
+        _harness.remove_tree(tmp)
+
+
+def _phase_scope_cases(check):
+    """`scope --phase` answers every pending task's owed readers in one call.
+
+    P2.3 owes `tests/test_a.py` (the suite of `src/a.py`), P2.4 owes
+    `tools/pinsc.py` (pinning `src/c.py`'s text), and both are pending - the
+    two tasks owe DIFFERENT readers, so one flat `--files +` would hand each
+    the other's file. P2.5 is running with a reader unanswered, P2.7 is cancelled
+    and P2.8 is done; none is asked the reader question, so each is skipped and
+    named.
+    """
+    tmp = tempfile.mkdtemp(prefix="audit-task-selftest-")
+    (run, _run_on_stdin, base_manifest, mk, _mk_empty, task_in, _pin, _unpin,
+     _PD_SHA, _pd_fixture, _pd_repo, git) = _at_kit(tmp)
+    sources = {
+        "src/a.py": "def alpha():\n    return \"the alpha answer stands here\"\n",
+        "tests/test_a.py": "import a\n\nassert a.alpha()\n",
+        "src/c.py": "def gamma():\n    return \"the gamma answer stands here\"\n",
+        "tools/pinsc.py": ("ROWS = (\n    (\"src/c.py\",\n"
+                           "     \"the gamma answer stands here\"),\n)\n"),
+        "src/h.py": "def eta():\n    return \"the eta answer stands here\"\n",
+        "tests/test_h.py": "import h\n\nassert h.eta()\n",
+        "src/i.py": "def iota():\n    return \"the iota answer stands here\"\n",
+        "tests/test_i.py": "import i\n\nassert i.iota()\n",
+        "src/j.py": "def jota():\n    return \"the jota answer stands here\"\n",
+        "tests/test_j.py": "import j\n\nassert j.jota()\n",
+        "docs/elsewhere.md": "nothing here reads a declared file\n",
+    }
+
+    def task(tid, files, status="pending"):
+        return {"id": tid, "title": "change %s" % (files[0],),
+                "status": status, "description": "", "files": list(files),
+                "tests": {"mode": "gate-only", "add": [],
+                          "expectRedFirst": False, "gate": ["test"]},
+                "model": "sonnet", "skills": [], "risk": "low",
+                "blockedBy": [], "dependsOn": [], "attempts": 0,
+                "maxAttempts": 3, "commit": None,
+                "outcome": {"technical": None, "descriptive": None},
+                "startedAt": None, "completedAt": None, "verifiedBy": []}
+
+    def said(argv):
+        (code, txt), err = _stderr_of(run, argv)
+        return code, txt + "\n" + err
+
+    def bytes_of(mp):
+        with open(mp, "rb") as fh:
+            return fh.read()
+
+    def fixture(name):
+        fx = base_manifest()
+        tasks = fx["phases"][1]["tasks"]
+        tasks[1] = task("P2.3", ["src/a.py"])
+        tasks.append(task("P2.4", ["src/c.py"]))
+        running = task("P2.5", ["src/h.py"], status="in_progress")
+        running["attempts"] = 1
+        tasks.append(running)
+        tasks.append(task("P2.7", ["src/i.py"], status="cancelled"))
+        tasks.append(task("P2.8", ["src/j.py"], status="done"))
+        for tid, rel in (("P2.3", "src/a.py"), ("P2.4", "src/c.py"),
+                         ("P2.5", "src/h.py"), ("P2.7", "src/i.py"),
+                         ("P2.8", "src/j.py")):
+            fx["fileIndex"].setdefault(rel, []).append(tid)
+        proj, mp = mk(name, fx, git=True)
+        for rel, text in sources.items():
+            full = os.path.join(proj, *rel.split("/"))
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, "w", encoding="utf-8") as fh:
+                fh.write(text)
+        git(proj, "add", "-A")
+        git(proj, "commit", "-qm", "seed")
+        return proj, mp
+
+    def rows_of(proj):
+        journal = _panel_write._journalmod()
+        return [r for r in (journal.read_all(proj) if journal else [])
+                if r.get("action") == "task.scope"]
+
+    both = "+tests/test_a.py,tools/pinsc.py"
+    try:
+        proj, mp = fixture("phs-ok")
+        code, txt = said(["scope", "--phase", "P2", "--files", both,
+                          "--tasks", "all", "--project-dir", proj])
+        p23 = (task_in(mp, "P2.3") or {}).get("files")
+        p24 = (task_in(mp, "P2.4") or {}).get("files")
+        check("phs1 ONE call answers a phase whose tasks owe DIFFERENT readers: "
+              "each takes its own part and nothing of the other's: %r"
+              % ((code, p23, p24, txt[-400:]),),
+              code == 0 and p23 == ["src/a.py", "tests/test_a.py"]
+              and p24 == ["src/c.py", "tools/pinsc.py"])
+        code3, txt3 = said(["start", "P2.3", "--project-dir", proj])
+        code4, txt4 = said(["start", "P2.4", "--project-dir", proj])
+        check("phs2 ...and each task then STARTS (the one call was the whole "
+              "of the answer): %r" % ((code3, code4, txt3[-200:], txt4[-200:]),),
+              (code3, code4) == (0, 0)
+              and (task_in(mp, "P2.3") or {}).get("status") == "in_progress"
+              and (task_in(mp, "P2.4") or {}).get("status") == "in_progress")
+        check("phs3 one `task.scope` row per scoped task, none for the skipped "
+              "ones: %r" % ([(r.get("details") or {}).get("taskId")
+                             for r in rows_of(proj)],),
+              sorted((r.get("details") or {}).get("taskId")
+                     for r in rows_of(proj)) == ["P2.3", "P2.4"])
+        check("phs4 the skipped tasks are named, with the status that skipped "
+              "them, and their files are untouched: %r" % (txt[-500:],),
+              all(s in txt for s in ("P2.5 (in_progress)", "P2.7 (cancelled)",
+                                     "P2.8 (done)"))
+              and (task_in(mp, "P2.5") or {}).get("files") == ["src/h.py"])
+        index = (_mio.load_manifest(mp).get("fileIndex") or {})
+        check("phs5 fileIndex claims each declared reader for its own task "
+              "only: %r" % (index,),
+              index.get("tests/test_a.py") == ["P2.3"]
+              and index.get("tools/pinsc.py") == ["P2.4"])
+
+        proj, mp = fixture("phs-outside")
+        before = bytes_of(mp)
+        rows_before = len(rows_of(proj))
+        code, txt = said(["scope", "--phase", "P2", "--files",
+                          "+tests/test_a.py,docs/elsewhere.md", "--tasks",
+                          "all", "--project-dir", proj])
+        check("phs6 a path in NO selected task's owed set is refused, names it, "
+              "and the plan is byte-identical - the part that WAS owed is not "
+              "written either: %r" % ((code, txt[-400:]),),
+              code != 0 and "docs/elsewhere.md" in txt
+              and "Nothing written" in txt and bytes_of(mp) == before
+              and len(rows_of(proj)) == rows_before)
+        code, txt = said(["scope", "--phase", "P2", "--files",
+                          "+tests/test_a.py", "--tasks", "P2.4",
+                          "--project-dir", proj])
+        check("phs7 SECOND DIRECTION: a path owed to a task that was NOT "
+              "selected is outside the selection, and refused the same way: "
+              "%r" % ((code, txt[-300:]),),
+              code != 0 and bytes_of(mp) == before)
+        code, txt = said(["scope", "--phase", "P2", "--files", "+tests",
+                          "--tasks", "all", "--project-dir", proj])
+        check("phs8 a directory ABOVE the readers is not the readers: refused, "
+              "nothing widened: %r" % ((code, txt[-300:]),),
+              code != 0 and bytes_of(mp) == before)
+
+        proj, mp = fixture("phs-waive")
+        code, txt = said(["scope", "--phase", "P2", "--waive",
+                          "tests/test_a.py: the change keeps alpha's answer",
+                          "--waive", "tools/pinsc.py: gamma's text stays",
+                          "--tasks", "all", "--project-dir", proj])
+        rows = rows_of(proj)
+        notes = {}
+        for tid in ("P2.3", "P2.4"):
+            notes[tid] = [n for n in (task_in(mp, tid) or {}).get("notes") or []
+                          if isinstance(n, dict) and n.get("waives")]
+        check("phs9 --waive writes ONE dated note per waiver, each on the task "
+              "that owes it, and ONE journal row per task: %r"
+              % ((code, notes, [r.get("summary") for r in rows], txt[-300:]),),
+              code == 0 and len(rows) == 2
+              and [n["waives"] for n in notes["P2.3"]] == ["tests/test_a.py"]
+              and [n["waives"] for n in notes["P2.4"]] == ["tools/pinsc.py"]
+              and all(isinstance(n.get("at"), str)
+                      for ns in notes.values() for n in ns)
+              and sorted((r.get("details") or {}).get("taskId")
+                         for r in rows) == ["P2.3", "P2.4"])
+        before = bytes_of(mp)
+        code, txt = said(["scope", "--phase", "P2", "--waive",
+                          "docs/elsewhere.md: unrelated", "--tasks", "all",
+                          "--project-dir", proj])
+        check("phs10 a waiver outside every owed set is refused with the plan "
+              "byte-identical: %r" % ((code, txt[-300:]),),
+              code != 0 and bytes_of(mp) == before)
+
+        proj, mp = fixture("phs-remedy")
+        before = bytes_of(mp)
+        code, txt = said(["start", "P2.3", "--project-dir", proj])
+        remedy = [ln.split("call, each task taking only what it is owed: ", 1)[1]
+                  for ln in txt.splitlines()
+                  if "call, each task taking only what it is owed: " in ln]
+        check("phs11 the phase refusal prints the --phase command as one line, "
+              "and the plan is untouched: %r" % ((code, remedy, txt[-500:]),),
+              code != 0 and bytes_of(mp) == before and len(remedy) == 1
+              and remedy[0].startswith("/audit:task scope --phase P2 --files +")
+              and remedy[0].endswith(" --tasks all"))
+        argv = shlex.split(remedy[0])[1:] if remedy else []
+        code, txt = said(argv + ["--project-dir", proj])
+        code3, _t3 = said(["start", "P2.3", "--project-dir", proj])
+        code4, _t4 = said(["start", "P2.4", "--project-dir", proj])
+        check("phs12 and that line, run as printed, answers the phase - both "
+              "tasks then start: %r" % ((code, code3, code4, txt[-300:]),),
+              (code, code3, code4) == (0, 0, 0))
+
+        code, txt = said(["scope", "--phase", "P2", "--files", both,
+                          "--project-dir", proj])
+        check("phs13 no --tasks is refused, and so is a flag that is not a "
+              "reader answer: %r" % (txt[-200:],),
+              code != 0 and "--tasks" in txt)
+        code, txt = said(["scope", "--phase", "P2", "--files", both, "--tasks",
+                          "all", "--risk", "high", "--project-dir", proj])
+        check("phs14 --risk beside --phase is refused by name: %r" % (txt[-200:],),
+              code != 0 and "--risk" in txt)
     finally:
         _harness.remove_tree(tmp)
 
@@ -26457,6 +26654,7 @@ STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("
           ("rp-block", "_reader_pass_cases"),
           ("ra-block", "_reader_spelling_cases"),
           ("sib-block", "_sibling_reader_cases"),
+          ("phs-block", "_phase_scope_cases"),
           ("gk-block", "_gate_keep_cases"),
           ("lr-block", "_list_flag_cases"),
           ("grt-block", "_gate_reach_cases"),

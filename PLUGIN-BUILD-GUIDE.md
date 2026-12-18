@@ -9281,6 +9281,15 @@ are the started task's alone. The question is also asked where it can be answere
 on a task `start` will ask, print the same set after their write as a warning
 (`unansweredReaders` under `--json`), and the write stands. A later `scope` can widen what the
 task edits, so `start` still asks: the warning is the early answer, the refusal the backstop.
+`scope --phase <P> --files +… | --waive … --tasks all|ids` answers a whole phase in one call
+(`_locked_phase_scope`): under one lock, each selected task that `start` will ask takes only the
+part of the paths in its own closed owed set (`_unanswered_readers`'s answer), through the same
+reader-note and waiver-note writers as the one-task verb, and the phase is written once and
+validated once, rolled back whole on a finding. Every refusal is reached before the first write:
+a path no selected task owes — a directory above a reader included — leaves the plan
+byte-identical, and a running or finished task is skipped and named. Each scoped task gets one
+`task.scope` row. The sibling refusal above prints this command, `_phase_scope_command`, as its
+one-line remedy.
 What the task edits bounds it, read off the task's own
 record: a `files` entry's `:<range>` is the region of that file it edits; an entry that answered a
 demanded reader while the task was neither running nor finished — a pending task holding a
