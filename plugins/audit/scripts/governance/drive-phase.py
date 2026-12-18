@@ -21530,8 +21530,12 @@ def fold_deferred(ctx, manifest, phase, launch, result):
     failed = dict((s, list(ran[s]["failed"])) for s in failing
                   if isinstance(ran.get(s), dict)
                   and isinstance(ran[s].get("failed"), list))
+    cases = dict((s, list(ran[s]["cases"])) for s in failing
+                 if isinstance(ran.get(s), dict)
+                 and isinstance(ran[s].get("cases"), list))
     red = {"head": launch.get("head"), "records": launch.get("records") or {},
            "failing": failing, "tails": tails, "failed": failed,
+           "cases": cases,
            "at": _utc_stamp(),
            "held": sorted(s for s in owners if s != DEFERRED_WIDEN_OWNER)}
     red["introducers"] = deferred_introducers(ctx, phase, red)
@@ -21735,7 +21739,8 @@ def finding_suites(suite, red):
     whole = kept.get(suite)
     reported = (list(whole) if isinstance(whole, list) else
                 tail_failed_suites((red.get("tails") or {}).get(suite)))
-    return failed or reported or list(red.get("held") or []) or [suite]
+    both = list(dict.fromkeys(failed + list(reported)))
+    return both or list(red.get("held") or []) or [suite]
 
 
 def tail_failed_suites(tail):
@@ -21746,10 +21751,68 @@ def tail_failed_suites(tail):
     falls back to the whole held list on: a run that failed one suite among
     many held scopes its fix over that one."""
     found = []
-    for path, _why in _ro._SWEEP_FAIL.findall(_ro.plain_text(tail or "")):
-        if SUITE_FILE.match(path) and path not in found:
+    for line in _ro.plain_text(tail or "").splitlines():
+        hit = _ro._SWEEP_FAIL.match(line) or SWEEP_FAILED_ROW.match(line)
+        path = hit.group(1) if hit else None
+        if path and SUITE_FILE.match(path) and path not in found:
             found.append(path)
     return found
+
+
+# The sweep's own row for a red file, `  FAILED  <path>  <why>`: the loud form
+# prints it above the `FAIL  <path>: <why>` summary lines, and an output cut
+# before those lines still names the file on it.
+SWEEP_FAILED_ROW = re.compile(r"^  FAILED  (\S+)")
+
+
+def output_failed_cases(text):
+    """Every failing case line a run's output printed - the harness's
+    one-space `FAIL <id> <title>`, the case's first line - each as
+    `<suite>: FAIL <label>` when the sweep reprinted it under a
+    `--- <suite>: <why> ---` header, else `FAIL <label>`; in printed order,
+    each label clipped to `DEFERRED_LINE_BYTES`. `[]` when it printed none."""
+    body = _ro.plain_text(text or "")
+    blocks = _ro._sweep_blocks(body)
+    pairs = ([(script, label) for script, block in blocks
+              for label in _ro._house_fail_labels(block)] if blocks else
+             [(None, label) for label in _ro._house_fail_labels(body)])
+    out = []
+    for script, label in pairs:
+        label = _clip(label, DEFERRED_LINE_BYTES)
+        line = ("%s: FAIL %s" % (script, label) if script
+                else "FAIL %s" % (label,))
+        if line not in out:
+            out.append(line)
+    return out
+
+
+def reported_failures(suite, red):
+    """`(suites, cases)` the output of `suite`'s run in the red record `red`
+    reported failing: the suite files (`tail_failed_suites`) and the case
+    lines (`output_failed_cases`), each read off the whole output when the
+    record kept it, else off the clipped tail of a record written before."""
+    tail = (red.get("tails") or {}).get(suite)
+    kept = red.get("failed") if isinstance(red.get("failed"), dict) else {}
+    held = red.get("cases") if isinstance(red.get("cases"), dict) else {}
+    suites = kept.get(suite)
+    cases = held.get(suite)
+    return (list(suites) if isinstance(suites, list)
+            else tail_failed_suites(tail),
+            list(cases) if isinstance(cases, list)
+            else output_failed_cases(tail))
+
+
+def reported_clause(suite, red, named=False):
+    """`; the run reported failing <suites>, cases <lines>` for `suite`'s red
+    output - `the run of <suite>` when `named`, for words that hold several
+    suites - `""` when it printed no failing suite or case line a reader
+    knows, so the words then say only why no introducer was read."""
+    suites, cases = reported_failures(suite, red)
+    parts = ([", ".join(suites)] if suites else []) + (
+        ["cases %s" % ("; ".join(cases),)] if cases else [])
+    run = "the run of %s" % (suite,) if named else "the run"
+    return "; %s reported failing %s" % (run, ", ".join(parts)) \
+        if parts else ""
 
 
 def deferred_findings(red):
@@ -21789,7 +21852,8 @@ def deferred_findings(red):
             resolution = ("make %s pass at the phase head; the cause is in "
                           "what %s changed" % (suite, ", ".join(tids)))
         found.append({"severity": "high", "file": ", ".join(paths),
-                      "issue": issue, "resolution": resolution})
+                      "issue": issue + reported_clause(suite, red),
+                      "resolution": resolution})
     return found
 
 
@@ -21847,11 +21911,16 @@ def deferred_red_decision(ctx, manifest, phase, red):
     read = [s for s in sorted(failing) if (intro.get(s) or {}).get("tasks")]
     first = charged[read[0]][0] if read else failing[sorted(failing)[0]][0]
     task = _mio.tasks_by_id(manifest).get(first) or {"id": first}
-    why = "%s; red at %s; the next task is not started over it" % (
-        "; ".join(deferred_red_clause(s, failing[s], intro.get(s))
-                  for s in sorted(failing)),
-        str(red.get("head") or "?")[:7])
-    return decision(ctx, DEFERRED_RED, task, _clip(why, 240), extra={
+    # Only the clauses give way to the bound: the suites and cases the run
+    # reported (each case line already clipped) and the closing instruction
+    # are what a fix is scoped from and what the reader acts on.
+    said = "".join(reported_clause(s, red, named=True)
+                   for s in sorted(failing))
+    why = "%s%s; red at %s; the next task is not started over it" % (
+        _clip("; ".join(deferred_red_clause(s, failing[s], intro.get(s))
+                        for s in sorted(failing)), 240),
+        said, str(red.get("head") or "?")[:7])
+    return decision(ctx, DEFERRED_RED, task, why, extra={
         "suites": sorted(failing),
         "owners": sorted(set(t for ts in charged.values() for t in ts),
                          key=_id_key),
@@ -21859,7 +21928,10 @@ def deferred_red_decision(ctx, manifest, phase, red):
                               key=_id_key),
         "deferrers": sorted(set(t for ts in failing.values() for t in ts),
                             key=_id_key),
-        "findings": list(red.get("findings") or [])})
+        "findings": list(red.get("findings") or []),
+        "reported": dict((s, dict(zip(("suites", "cases"),
+                                      reported_failures(s, red))))
+                         for s in sorted(failing))})
 
 
 def deferred_red_answer(ctx, manifest, phase, pending, answer, reason):
@@ -22044,7 +22116,8 @@ def deferred_run(ctx):
         return code, "\n".join(texts), (cuts[0] if cuts else None)
     def red_of(got, output):
         return {"code": got, "tail": output[-DEFERRED_TAIL_BYTES:],
-                "failed": tail_failed_suites(output)}
+                "failed": tail_failed_suites(output),
+                "cases": output_failed_cases(output)}
     code, text, cut = run(suites)
     ran, inconclusive = {}, None
     if code == 0:
@@ -22073,8 +22146,10 @@ def deferred_run(ctx):
             room = DEFERRED_TAIL_BYTES - len(why)
             kept = text[len(text) - room:] if room > 0 else ""
             failed = tail_failed_suites(text)
+            cases = output_failed_cases(text)
             ran = dict((s, {"code": code, "tail": why + kept,
-                            "failed": list(failed)}) for s in suites)
+                            "failed": list(failed), "cases": list(cases)})
+                       for s in suites)
     result = {"launch": launch.get("token"), "head": git_head(ctx),
               "suites": ran}
     if inconclusive is not None:

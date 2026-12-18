@@ -6929,13 +6929,20 @@ the introducer's declared work files, record paths and changelog fragments left 
 task `add_fix_tasks` adds is scoped over the cause, not only over the check a writer could
 otherwise make green only by weakening it. A widening's own failure is charged to the label
 `DEFERRED_WIDEN_OWNER`, which is an owner and no path - `add --fixes` refuses a finding naming
-none - so that finding's `file` is the suites that were red instead (`finding_suites`), else the
-suites the sweep's `FAIL  <path>: <why>` lines in the bare run's output report failed
-(`tail_failed_suites`), read off the whole output before it is clipped to a tail and kept on the
-red record as `failed` - a record written before that field is read off its clipped tail - else
-the suites the bare run held (`held` on the red record) - only an output naming no suite falls
-back to the held list - and the label stays in its words; `dfr7` holds the held list and `dfr9`
-the output's suites, one of them past the clip, and the fallback past them. When no failing
+none - so that finding's `file` is the suites that were red instead (`finding_suites`) together
+with the suites the sweep's `FAIL  <path>: <why>` lines and `  FAILED  <path>` rows in the bare
+run's output report failed (`tail_failed_suites`), read off the whole output before it is clipped
+to a tail and kept on the red record as `failed` - a record written before that field is read off
+its clipped tail - else the suites the bare run held (`held` on the red record) - only an output
+naming no suite falls back to the held list - and the label stays in its words; `dfr7` holds the
+held list and `dfr9` the output's suites, one of them past the clip, and the fallback past them.
+Every finding's words, and so the description of the fix task added for it, also name the suites
+and the failing case lines - the harness's `FAIL <id> <title>`, its first line, under the suite
+whose `--- <path>: <why> ---` block printed it (`output_failed_cases`, kept as `cases`) - the
+run reported (`reported_clause`); the decision's words carry them past the bound its other
+clauses are clipped to, with the closing instruction after them, and as `reported`; an output with
+none keeps the words saying why no introducer was read - `dfr11` and `dfr12` hold one and two
+suites, `dfr13` the twin with none. When no failing
 line names a path and no introducer was read, the finding's `file` takes the work files of the
 tasks that deferred the suite beside it (`deferring_files`), since they are the candidate
 cause - `dfr3s` holds that for an ordinary suite. The widening's label takes them only when

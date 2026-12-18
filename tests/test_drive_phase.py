@@ -27589,6 +27589,98 @@ def _deferred_run_units(check):
                   and (bool(wanted) or "names no path" in str(refusal)
                        and filed[0]["id"] in str(refusal)))
 
+        # REPORTED: a widening's red run names its failing suites on the
+        # sweep's `  FAILED  <path>` rows and its cases on the harness's
+        # one-space `FAIL <id> <title>` lines, none at a path and a line. The
+        # finding, the decision and the fix task carry every one of them, and
+        # each suite is in the finding's file, which `add --fixes` scopes the
+        # fix task from. The suite is not one the plan held, so no fallback
+        # could name it; the last arm, an output with no such line, is the
+        # allow twin keeping the words that say nothing was read.
+        refs, deps = "tests/test__refs.py", "tests/test__deps.py"
+        sweep_out = ("sweep: %d files, 4 workers\n%s\n%s\n%d/%d files ok, "
+                     "%d cases\n")
+        one = sweep_out % (
+            1, "  FAILED  %s   exit 1  [3.1s]" % (refs,),
+            "--- %s: exit 1 ---\nPASS ed0 read\nFAIL ed1 an edge the reader "
+            "dropped" % (refs,), 0, 1, 2)
+        two = sweep_out % (
+            2, "  FAILED  %s   exit 1\n  FAILED  %s   exit 1" % (refs, deps),
+            "--- %s: exit 1 ---\nFAIL ed1 an edge the reader dropped\n"
+            "--- %s: exit 1 ---\nFAIL lr4 a layer not placed\n"
+            "FAIL  %s: exit 1\nFAIL  %s: exit 1" % (refs, deps, refs, deps),
+            0, 2, 2)
+        reported_arms = (
+            ("dfr11", "one suite and one case", one, [refs],
+             ["%s: FAIL ed1 an edge the reader dropped" % (refs,)]),
+            ("dfr12", "two suites, a case each", two, [refs, deps],
+             ["%s: FAIL ed1 an edge the reader dropped" % (refs,),
+              "%s: FAIL lr4 a layer not placed" % (deps,)]),
+            ("dfr13", "THE ALLOW TWIN: no FAILED and no FAIL line",
+             "Traceback (most recent call last):\nOSError: no such file\n",
+             [], []))
+        for n, (cid, arm, out, suites, cases) in enumerate(reported_arms):
+            M, _w = _unit_driver("drive_phase_deferred_reported_%d" % (n,))
+            held_task = _deferring_task("P1.1", "R-A", [],
+                                        deferredWiden="no arm reads x.svg")
+            held_task["files"] = ["src/f1.txt"]
+            phase = _step_phase([held_task, _step_task("P1.3",
+                                                       status="pending")])
+            phase["review"] = {"findings": []}
+            calls, ran = _deferred_rig(M, phase, state, lambda c, o=out: (
+                (1, o) if c == bare else (0, "")))
+            _file_findings_onto(M, phase)
+            _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+            _caught(M.deferred_run, _step_ctx(stateDir=state))
+            asked = _drive_text(_caught(M.drive_phase,
+                                        _step_ctx(stateDir=state), phase))
+            pending = _computed(M)
+            filed = phase["review"]["findings"]
+            del calls[:]
+            fixed = _caught(M.deferred_red_answer, _step_ctx(stateDir=state),
+                            _step_plan(phase, _DEFERRED_META), phase,
+                            pending, "fix", "")
+            added = [json.loads(i) for sc, a, i in calls
+                     if sc == "audit-task.py" and a[:1] == ["add"]]
+            issue = filed[0]["issue"] if len(filed) == 1 else ""
+            named = (task_mod._finding_paths(filed[0]["file"])
+                     if len(filed) == 1 else [])
+            told = (added[0]["tasks"][0].get("description") or ""
+                    if len(added) == 1 and added[0].get("tasks") else "")
+            said = ((pending.get("reported") or {}).get(
+                M.DEFERRED_WIDEN_OWNER) or {})
+            unread = "no failing line of %s names a path at a line" % (
+                M.DEFERRED_WIDEN_OWNER,)
+            if suites:
+                ok = (all(issue.count(c) == 1 and told.count(c) == 1
+                          for c in cases)
+                      and all(s in named for s in suites)
+                      and said.get("suites") == suites
+                      and said.get("cases") == cases
+                      and "the run reported failing %s" % (
+                          ", ".join(suites),) in issue
+                      # The decision's words carry every one whole, and the
+                      # closing instruction after them.
+                      and all(asked.count(c) == 1 for c in cases)
+                      and "the run of %s reported failing %s" % (
+                          M.DEFERRED_WIDEN_OWNER, ", ".join(suites)) in asked
+                      and "the next task is not started over it" in asked)
+            else:
+                # Today's words, exactly: the reason, with no clause after it.
+                ok = (issue.endswith(unread) and told.startswith(issue)
+                      and "reported failing" not in issue
+                      and named == ["src/f1.txt"]
+                      and not said.get("suites") and not said.get("cases"))
+            check("%s a red deferred widening whose output reports %s: the "
+                  "finding and the fix task name every suite %r and case %r "
+                  "the output reported failing, each suite in the finding's "
+                  "file the fix task is scoped from%s: %r"
+                  % (cid, arm, suites, cases, "" if suites else
+                     " - none here, so the words still say no failing line "
+                     "was read", (asked, filed, named, told, said, fixed)),
+                  asked.startswith("decide deferred-red") and ok
+                  and fixed is None and len(added) == 1)
+
         # TOGETHER: the run of both suites red, each green alone - the combined
         # exit is charged to both, never folded as green. The allow case is
         # dfr2: every run green stays green.
