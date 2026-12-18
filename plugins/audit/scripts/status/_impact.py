@@ -1153,3 +1153,211 @@ def section(root, paths, description, rest_command, exclude=(), git=None,
                      % (len(shown), len(paths), rest_command))
     return {"lines": lines, "shown": len(shown), "declared": len(paths),
             "answerable": any(_has_any(r) for r in shown)}
+
+
+# --- the callers of what a diff changes -------------------------------------------
+# The readers above are of a FILE; these are of a NAME the diff changed. A hunk
+# that edits a top-level def, class or module constant can leave a caller in a
+# file the task never declared reading the old meaning, and only that caller's
+# line says so. The names come from the diff's hunk ranges laid over `ast`'s
+# spans on both sides - the base side for a name removed or rewritten, the
+# working side for one added - and each caller is a whole-word `git grep` hit in
+# a tracked file, outside the changed spans. A word grep over-reports (a comment,
+# a same-named local) and misses an alias; both are stated to the reader, and the
+# reviewer judges each site rather than trusting the list.
+CALLER_NAME_CAP = 6
+CALLER_SITE_CAP = 8
+_HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+CALLER_UNSEEN = ("a whole-word git grep over tracked files: an aliased import or "
+                 "a call built at run time is not seen, and a comment or a "
+                 "same-named local is listed")
+
+
+def hunk_ranges(diff_text):
+    """`{path: (old_lines, new_lines)}` from a `-U0` unified diff: the line
+    numbers each side's hunks cover. A pure insertion covers no old line and a
+    pure deletion no new one, so the line it sits beside is added on that side,
+    which is what puts a deletion inside the function it was cut from."""
+    ranges, old_path, path = {}, None, None
+    for line in diff_text.split("\n"):
+        if line.startswith("--- "):
+            old_path = None if line[4:] == "/dev/null" else _norm(line[6:])
+        elif line.startswith("+++ "):
+            path = old_path if line[4:] == "/dev/null" else _norm(line[6:])
+            ranges.setdefault(path, (set(), set()))
+        elif path is not None:
+            hunk = _HUNK.match(line)
+            if not hunk:
+                continue
+            o_start, o_len, n_start, n_len = (
+                int(hunk.group(1)), int(hunk.group(2) or 1),
+                int(hunk.group(3)), int(hunk.group(4) or 1))
+            old, new = ranges[path]
+            old.update(range(o_start, o_start + o_len) if o_len else [o_start])
+            new.update(range(n_start, n_start + n_len) if n_len else [n_start])
+    return ranges
+
+
+def _target_names(node):
+    targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+    return [t.id for t in targets if isinstance(t, ast.Name)]
+
+
+def top_level_spans(source):
+    """`[(name, kind, first, last)]` for each top-level def, class and module
+    constant, decorators included in the span; `None` when the source does not
+    parse, which the caller reports rather than reading as 'nothing changed'."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return None
+    spans = []
+    for node in tree.body:
+        last = getattr(node, "end_lineno", node.lineno)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            first = min([node.lineno] + [d.lineno for d in node.decorator_list])
+            kind = "class" if isinstance(node, ast.ClassDef) else "def"
+            spans.append((node.name, kind, first, last))
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            spans += [(n, "constant", node.lineno, last) for n in _target_names(node)]
+    return spans
+
+
+def changed_names(old_source, new_source, old_lines, new_lines):
+    """`(names, unparsed)`: `[(name, kind, new_span)]` of the top-level names a
+    hunk touches on either side, in source order, and the sides that did not
+    parse. `new_span` is `(first, last)` on the working side, or None for a
+    name the diff removed."""
+    changed, unparsed, new_spans = {}, [], {}
+    for side, source, lines in (("base", old_source, old_lines),
+                                ("working", new_source, new_lines)):
+        spans = top_level_spans(source) if source is not None else []
+        if spans is None:
+            unparsed.append(side)
+            continue
+        for name, kind, first, last in spans:
+            if side == "working":
+                new_spans[name] = (first, last)
+            hit = any(first <= n <= last for n in lines)
+            if hit and not _PRIVATE_NAME.match(name):
+                changed.setdefault(name, (kind, first))
+    order = sorted(changed, key=lambda n: changed[n][1])
+    return [(n, changed[n][0], new_spans.get(n)) for n in order], unparsed
+
+
+def _old_source(root, against, path, git):
+    code, out, _err = git(["show", "%s:%s" % (against, path)], root)
+    return out if code == 0 else None
+
+
+def _new_source(root, path):
+    try:
+        with open(os.path.join(root, path), encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+    except OSError:
+        return None
+
+
+def grep_command(names, exclude=()):
+    """The command that lists every whole-word site of `names`, unbounded."""
+    return "git grep -n -I -w -F %s %s" % (
+        " ".join("-e %s" % (n,) for n in names), " ".join(
+            "'%s'" % (p,) if p.startswith(":") else p for p in _pathspec(exclude)))
+
+
+def _sites(root, name, path, skip, exclude, git):
+    """`(sites, error)`: `file:line` of each whole-word hit of `name` in a
+    tracked file, less the lines `skip` holds for `path`."""
+    code, out, err = git(["grep", "-n", "-I", "-w", "-F", "-z", "-e", name]
+                         + _pathspec(exclude), root)
+    error = _grep_error(code, err)
+    if error:
+        return [], error
+    sites = []
+    for row in out.split("\n"):
+        parts = row.split("\0")
+        if len(parts) < 3 or not parts[1].isdigit():
+            continue
+        where, number = _norm(parts[0]), int(parts[1])
+        if where == path and number in skip:
+            continue
+        sites.append("%s:%d" % (where, number))
+    return sites, None
+
+
+def changed_callers(root, paths, against="HEAD", exclude=(), git=None,
+                    name_cap=CALLER_NAME_CAP, site_cap=CALLER_SITE_CAP):
+    """The callers of every top-level name the diff of `paths` against
+    `against` changes, in `root`. Returns `{"error", "python", "unparsed",
+    "names", "cut"}`: `python` the changed `.py` files read, `names` one
+    `{"path", "name", "kind", "sites", "total"}` per searched name, `cut` the
+    `(path, name)` pairs past `name_cap`. A changed file's own changed lines
+    and the changed name's own span there are not its callers."""
+    git = git or run_git
+    py = [_norm(p) for p in paths if _norm(p).endswith(".py")]
+    result = {"error": None, "python": py, "unparsed": [], "names": [], "cut": []}
+    if not py:
+        return result
+    code, out, err = git(["diff", "-U0", "--no-color", "--no-ext-diff", against,
+                          "--"] + py, root)
+    if code != 0:
+        result["error"] = "git diff -U0 %s exited %s: %s" % (
+            against, code, (err.strip().splitlines() or [""])[0])
+        return result
+    found = []
+    for path, (old_lines, new_lines) in sorted(hunk_ranges(out).items()):
+        if not path or not path.endswith(".py"):
+            continue
+        names, unparsed = changed_names(_old_source(root, against, path, git),
+                                        _new_source(root, path),
+                                        old_lines, new_lines)
+        result["unparsed"] += ["%s (%s side)" % (path, s) for s in unparsed]
+        for name, kind, span in names:
+            skip = set(new_lines) | (set(range(span[0], span[1] + 1)) if span else set())
+            found.append((path, name, kind, skip))
+    for path, name, kind, skip in found[:name_cap]:
+        sites, error = _sites(root, name, path, skip, exclude, git)
+        if error:
+            result["error"] = "git grep for %s: %s" % (name, error)
+            return result
+        result["names"].append({"path": path, "name": name, "kind": kind,
+                                "sites": sites[:site_cap], "total": len(sites)})
+    result["cut"] = [(p, n) for p, n, _k, _s in found[name_cap:]]
+    return result
+
+
+def caller_lines(result, exclude=()):
+    """The brief's lines for `changed_callers`. Every outcome names what was
+    searched, so an empty list never reads as 'no caller is affected'."""
+    if result["error"]:
+        return ["The caller scan could not run, so nothing here says the callers "
+                "were checked: %s" % (result["error"],)]
+    if not result["python"]:
+        return ["No `.py` file in the task's diff, so no top-level name was parsed "
+                "and no caller was searched; this says nothing about callers of "
+                "anything else the task changed."]
+    lines = ["Searched: the top-level defs, classes and module constants whose "
+             "lines a hunk of %s changes (ast on both sides), each by %s."
+             % (", ".join(result["python"]), CALLER_UNSEEN)]
+    lines += ["- %s did not parse, so its changed names are not listed" % (u,)
+              for u in result["unparsed"]]
+    if not result["names"] and not result["cut"]:
+        return lines + ["No hunk touches a top-level name, so no caller was "
+                        "searched - not a finding that no caller is affected."]
+    for row in result["names"]:
+        head = "- `%s` (%s in %s): " % (row["name"], row["kind"], row["path"])
+        if not row["total"]:
+            lines.append(head + "no site outside the changed lines - searched `%s`"
+                         % (grep_command([row["name"]], exclude),))
+            continue
+        cut = (" (%d of %d shown; the rest: `%s`)"
+               % (len(row["sites"]), row["total"], grep_command([row["name"]], exclude))
+               if len(row["sites"]) < row["total"] else "")
+        lines.append(head + ", ".join(row["sites"]) + cut)
+    if result["cut"]:
+        names = [n for _p, n in result["cut"]]
+        lines.append("%d more changed names were not searched (%s); the rest: `%s`"
+                     % (len(names), ", ".join(names), grep_command(names, exclude)))
+    return lines

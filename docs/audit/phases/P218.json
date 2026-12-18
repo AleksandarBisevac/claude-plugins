@@ -2296,10 +2296,64 @@
         {
           "at": "2026-12-18T15:05:11Z",
           "text": "drive stop: handed out the executor (session) for the start of 2026-12-18T15:04:54Z over scope f0287ace8f80"
+        },
+        {
+          "at": "2026-12-18T15:38:02Z",
+          "text": "writer session 9aa05b4d-2ee5-4582-b1a8-6c3a1ff9b09f round 0: total_cost_usd=1.5432941999999998 (from its own result; stream P218.4.writer.20261218T150554Z.63646.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-18T16:17:20Z",
+          "text": "drive mark: measured for the start of 2026-12-18T15:04:54Z: \"2026-12-18T16:17:15Z.4c773a:sha256-ea921630a1e07f09537d7c9cc5223eb9\""
+        },
+        {
+          "at": "2026-12-18T16:18:16Z",
+          "text": "drive mark: integrated for the start of 2026-12-18T15:04:54Z: {\"followers\":[],\"head\":\"da9e7c0ceb357b6cfc0203f4303ba7b0c0198420\",\"over\":\"2026-12-18T16:17:15Z.4c773a\",\"paths\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P218.4.added.md\",\"plugins/audit/agents/audit-reviewer.md\",\"plugins/audit/scripts/status/_impact.py\",\"plugins/audit/scripts/status/audit-lookup.py\",\"tests/test__impact.py\"],\"regate\":false}"
         }
       ],
       "timing": {
-        "stages": [],
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P218.4.20261218T150454Z.0.jsonl",
+            "kind": "wait",
+            "ms": 41000,
+            "startedAt": "2026-12-18T15:05:13Z"
+          },
+          {
+            "basis": "durationMs in session record P218.4.20261218T150454Z.0.jsonl",
+            "kind": "writer",
+            "ms": 350426,
+            "round": 1,
+            "startedAt": "2026-12-18T15:05:54Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-18T15:42:16Z",
+            "ms": 90235,
+            "basis": "selectionMs in run 2026-12-18T15:47:15Z.1a1acc's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-18T15:47:15Z.1a1acc"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-18T15:43:47Z",
+            "ms": 208728,
+            "basis": "durationMs in run 2026-12-18T15:47:15Z.1a1acc's record (run-test-gate --record)",
+            "runId": "2026-12-18T15:47:15Z.1a1acc"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-18T16:11:01Z",
+            "ms": 16543,
+            "basis": "selectionMs in run 2026-12-18T16:17:15Z.4c773a's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-18T16:17:15Z.4c773a"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-18T16:11:18Z",
+            "ms": 356523,
+            "basis": "durationMs in run 2026-12-18T16:17:15Z.4c773a's record (run-test-gate --record)",
+            "runId": "2026-12-18T16:17:15Z.4c773a"
+          }
+        ],
         "firstStartedAt": "2026-12-18T15:04:54Z"
       },
       "reviewPerTask": "signals",
@@ -2308,6 +2362,262 @@
         "startedAt": "2026-12-18T15:04:54Z",
         "dirtyPaths": 2,
         "record": "a40b3bc2fec27594ae75415415c57208"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261218T150454Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "9aa05b4d-2ee5-4582-b1a8-6c3a1ff9b09f",
+          "record": ".claude/state/sessions/drive/P218.4.20261218T150454Z.0.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 1.5432941999999998,
+          "stream": ".claude/state/sessions/P218.4.writer.20261218T150554Z.63646.jsonl",
+          "head": "afa6a12fd1d42e312801aea750a9bf4520f35d54",
+          "startedAt": "2026-12-18T15:05:54Z",
+          "ms": 350426
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-18T16:17:15Z.4c773a",
+        "status": "passed",
+        "durationMs": 356523,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test__impact.py tests/test_audit_lookup.py), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test__impact.py",
+            "tests/test_audit_lookup.py"
+          ],
+          "coverageBasis": "the runner named 9 path(s); the work under test declares 8 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 5 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, changelog.d/P218.4.added.md, plugins/audit/agents/audit-reviewer.md, plugins/audit/scripts/status/_impact.py and 2 more; breadth: the run named 3 suite path(s) and this task declares 8 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": true,
+        "gateReach": {
+          "gaps": [
+            {
+              "path": "plugins/audit/agents/audit-reviewer.md",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__deps.py",
+                "tests/test__refs.py"
+              ]
+            },
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__deps.py",
+                "tests/test__refs.py"
+              ]
+            }
+          ]
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:c509f9a9211f89e8fa059dbca1ebd6af0cf00878f232e0aac05bb9e32705457b",
+        "deferred": [
+          ".claude/hooks/arm-release-bypass.py",
+          ".claude/hooks/guard-release.py",
+          ".claude/hooks/guard-uncommitted.py",
+          ".claude/hooks/require-claim-block.py",
+          "tests/test__ado_connect.py",
+          "tests/test__ado_conventions.py",
+          "tests/test__ado_drift.py",
+          "tests/test__ado_fetch.py",
+          "tests/test__ado_fields.py",
+          "tests/test__ado_parent.py",
+          "tests/test__ado_tracked.py",
+          "tests/test__affected_tests.py",
+          "tests/test__areas.py",
+          "tests/test__branch.py",
+          "tests/test__claude_home.py",
+          "tests/test__clause_coverage.py",
+          "tests/test__cli_fmt.py",
+          "tests/test__commit_trail.py",
+          "tests/test__config.py",
+          "tests/test__config_rules.py",
+          "tests/test__config_rules_lints.py",
+          "tests/test__decide.py",
+          "tests/test__demo_cast.py",
+          "tests/test__deps.py",
+          "tests/test__doctor_ado.py",
+          "tests/test__doctor_completions.py",
+          "tests/test__doctor_hygiene.py",
+          "tests/test__doctor_policy.py",
+          "tests/test__doctor_report.py",
+          "tests/test__doctor_setup.py",
+          "tests/test__doctor_trail.py",
+          "tests/test__evidence_io.py",
+          "tests/test__evidence_view.py",
+          "tests/test__excerpt.py",
+          "tests/test__filed_returns.py",
+          "tests/test__fmt.py",
+          "tests/test__gate_derive.py",
+          "tests/test__gate_feed.py",
+          "tests/test__help.py",
+          "tests/test__help_lints.py"
+        ],
+        "deferredDropped": 157,
+        "reuseKey": "1:sha256:63bc24fcd1f145ada0b8347971d66d18094a60af03f1f8a44bed2cfe19141480",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-18T16:11:18Z",
+        "selectionMs": 16543,
+        "at": "2026-12-18T16:17:15Z",
+        "testedState": {
+          "head": "afa6a12fd",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:6124a587231cea8afb516dc3c3570f9022346eb9587dc776cfa2198943e7a535",
+          "scopeBasis": "8 declared file(s); 8 read, 0 missing",
+          "scopeListDigest": "sha256:d5c87a21a6eac252fe17c226301820f7a99b19167605be3a1995ed8c808ee579",
+          "dirtyDigest": "sha256:e7518c0bbb238e213e94a9a4eb178e3c64e0c71ac89f9c7b966f212281dd96d3",
+          "dirtyBasis": "git described the tree before the run; 8 dirty path(s)",
+          "treeKey": "9c9c6190b375"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 131014,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test__impact.py tests/test_audit_lookup.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 225139,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 283,
+              "files": [
+                {
+                  "path": "tests/test__impact.py",
+                  "cases": 58,
+                  "seconds": 125.2
+                },
+                {
+                  "path": "tests/test_audit_lookup.py",
+                  "cases": 225,
+                  "seconds": 224.3
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (2 timed); tests/test_audit_lookup.py 224.3s; tests/test__impact.py 125.2s",
+            "command": "python3 tools/sweep-selftests.py tests/test__impact.py tests/test_audit_lookup.py"
+          }
+        ],
+        "machine": "this run had the machine to itself"
+      },
+      "testEvidence": {
+        "runId": "2026-12-18T16:17:15Z.4c773a",
+        "status": "passed",
+        "at": "2026-12-18T16:17:15Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-18T15:04:54Z",
+        "round": 1,
+        "at": "2026-12-18T16:17:45Z",
+        "scopeDigest": "sha256:6124a587231cea8afb516dc3c3570f9022346eb9587dc776cfa2198943e7a535",
+        "scope": [
+          "plugins/audit/scripts/status/_impact.py",
+          "plugins/audit/scripts/status/audit-lookup.py",
+          "plugins/audit/agents/audit-reviewer.md",
+          "tests/test__impact.py",
+          "tests/test_audit_lookup.py",
+          "PLUGIN-BUILD-GUIDE.md",
+          "tools/prove-gates.py",
+          "changelog.d/P218.4.added.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P218.4.added.md, plugins/audit/agents/audit-reviewer.md, plugins/audit/scripts/status/_impact.py, plugins/audit/scripts/status/audit-lookup.py, tests/test__impact.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P218.4 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test__impact.py: in a fixture repo, changing f lists b.py:N and not a.py; red at main; red under a mutant that lists all top-level names",
+            "tests/test__impact.py: a constant edit lists its reader; past the cap the cut line names the command",
+            "tests/test__impact.py: the task brief carries the section with the caller listed"
+          ],
+          "redFirst": {
+            "at": "2026-12-18T15:41:18Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test__impact.py` in a throwaway tree at HEAD exited 1 on \"AttributeError: module 'audit_lookup_callers' has no attribute 'caller_lines'. Did you mean: 'answer_lines'?\" (read as python), and the task introduces 'caller_lines': absent from HEAD's plugins/audit/scripts/status/_impact.py, plugins/audit/scripts/status/audit-lookup.py, plugins/audit/agents/audit-reviewer.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, changelog.d/P218.4.added.md and present in the working tree's plugins/audit/scripts/status/_impact.py, plugins/audit/scripts/status/audit-lookup.py, PLUGIN-BUILD-GUIDE.md; a second run with the working tree's implementation copied in exited 0 without that error, its tests reaching their assertions; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__impact.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:8b072089d9348a196eeb0b65f8b599ec1bd97178f3413bf101e3f7fbad4635ba; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+            "head": "afa6a12fd1d42e312801aea750a9bf4520f35d54",
+            "implementationDigest": {
+              "files": [
+                {
+                  "path": "PLUGIN-BUILD-GUIDE.md",
+                  "sha256": "sha256:30b518e2e3f57c981792d54d200b894924824197fe13e22df13cf81a53722fba"
+                },
+                {
+                  "path": "changelog.d/P218.4.added.md",
+                  "sha256": "sha256:122bc4d7e30f829149cb8f356f900fa2fbd44a683c2ce6f928c92192992b07e0"
+                },
+                {
+                  "path": "plugins/audit/agents/audit-reviewer.md",
+                  "sha256": "sha256:da25e098db37381b36068f2435bd68ba71cdb9b45599038810461c2776b0c46e"
+                },
+                {
+                  "path": "plugins/audit/scripts/status/_impact.py",
+                  "sha256": "sha256:5c1b11e531c9dd898b4d007c4a34782e1ab21cebb84f23da3cfebbb06eca7652"
+                },
+                {
+                  "path": "plugins/audit/scripts/status/audit-lookup.py",
+                  "sha256": "sha256:d8b32774d6b6715eb08b855701b3795d6d8a1493aa825c89dd9866bf4351fa34"
+                },
+                {
+                  "path": "tools/prove-gates.py",
+                  "sha256": "sha256:81a646a0465b53f2685800f214216f5afd686a896b25095f7164583452fd0bd6"
+                }
+              ],
+              "sha256": "sha256:747ce17521b7294312dd19a6555032c155f65792ad9c2566a3749cc7cd2c7e10"
+            },
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__impact.py",
+                  "sha256": "sha256:0a6a42de268f59c77576da1ec766e3c9417fc18be36edf7d1874f1b24a392cba"
+                },
+                {
+                  "path": "tests/test_audit_lookup.py",
+                  "sha256": "sha256:717822dc7f2851e702a32715c07cba2a6471afa79f782c442f4fdb8d39e7e859"
+                }
+              ],
+              "sha256": "sha256:1350ae8e56e632a8adb784f83a4de2fee89b7ad67d06e9330ef829fba39d039a"
+            }
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:00aaed38539d957cb72024fd3d0ce78847ef74c47edd8686dcf72933fad3ee58\",\"dirtyDigest\":\"sha256:4de13bbb48d41f20340d68f1836750e4202e40d1e53261d70516e0fab9218242\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"30b518e2e3f57c98\",\"changelog.d/P218.4.added.md\":\"122bc4d7e30f8291\",\"plugins/audit/agents/audit-reviewer.md\":\"da25e098db37381b\",\"plugins/audit/scripts/status/_impact.py\":\"5c1b11e531c9dd89\",\"plugins/audit/scripts/status/audit-lookup.py\":\"d8b32774d6b6715e\",\"tests/test__impact.py\":\"0a6a42de268f59c7\"},\"head\":\"afa6a12fd\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P218.4.added.md\",\"plugins/audit/agents/audit-reviewer.md\",\"plugins/audit/scripts/status/_impact.py\",\"plugins/audit/scripts/status/audit-lookup.py\",\"tests/test__impact.py\",\"tests/test_audit_lookup.py\",\"tools/prove-gates.py\"],\"scopeDigest\":\"sha256:6124a587231cea8afb516dc3c3570f9022346eb9587dc776cfa2198943e7a535\",\"v\":2}",
+          "writerClaim": "The reviewer's task brief now has a new section, `## Callers of what the diff changes`, and the reviewer is asked about each caller it lists. `python3 tools/sweep-selftests.py tests/test__impact.py` passes 58/58, and both pre-gate lints exit 0. Everything is left uncommitted. I did not run `tests/test_audit_lookup.py`; the drive runs that next.\n\n**What it does**\n- **The scan (`_impact.py`):** it reads the task's diff with `git diff -U0` and parses each changed `.py` file with `ast` on both sides of the diff. That finds the top-level defs, classes and module constants a hunk changes. For each one, a whole-word `git grep` over tracked files finds the other places that name it, listed as `file:line`. The changed lines and the name's own definition are left out.\n- **Caps:** `CALLER_NAME_CAP` limits how many names are searched and `CALLER_SITE_CAP` how many sites are shown per name. Each cut ends with the `git grep` command that lists the rest.\n- **Empty results:** every outcome says what was searched — no `.py` file in the diff, no top-level name touched, a side that did not parse, or a name with no site. An empty section never reads as \"nothing affected\".\n- **The brief (`audit-lookup.py`):** the section sits right before the diff and ends with the question: a caller the change should have reached and did not is a med finding against the diff.\n- **`audit-reviewer.md`** lists the section among its inputs and adds the matching hard rule. That rule says the med level is a minimum and that a match which is not really a caller is dismissed, not charged.\n\n**Tests**\n- New cases `cl0`–`cl8` and `cb1`–`cb2`. They fail at main, because `changed_callers` does not exist there.\n- I tried the requested mutant (treat every top-level name as changed) by hand: `cl1`, `cl3` and `cl5` went red, then I restored the file and cleared the bytecode cache.\n- **`cb2` is weaker than the rest:** it checks the source of `compose_reviewer_brief` rather than a fully composed brief.\n- **`tools/prove-gates.py` is unchanged:** its rows are for lints, and this is a suite, not a lint.\n\nclaims:\n- The section always says what was searched: `cl0`, `cl6`, `cl7` and `cl8` cover the four ways it can come back empty.\n- The search is a word grep, so an aliased import is missed and a comment or a same-named local variable is listed. The section, the module and the reviewer rule all say this.\n- The caps are named constants in `_impact.py`; this prose states none of their values.\n\n**Files that depend on this task**\n- `plugins/audit/scripts/status/_impact.py` → `audit-task.py`, `audit-lookup.py`, `tests/test__impact.py`, `PLUGIN-BUILD-GUIDE.md`: still correct. The change only adds code. No existing function or name changed, so `_grep_error`, `_headings`, `_norm` and `_path_word` read as before. The build guide was updated to cover the new functions. The prose naming `executor.phaseGateOnly` was not touched.\n- `plugins/audit/agents/audit-reviewer.md` → `prove-gates.py` and the other files that name it: still correct. I added one table row and one rule. The `redFirst` vocabulary, `\"commit\"` and the submit-ending lines that `prove-gates.py` rewrites when it mutates this file are unchanged.\n- `plugins/audit/scripts/status/audit-lookup.py` → its suites and the other files that name it: changed only in adding `CALLERS_TITLE`, `CALLERS_CHECK` and `caller_lines`, plus one line in `compose_reviewer_brief`. The tests in `test_audit_lookup.py` find the diff by searching for `## The diff`, so a section placed before it does not move what they read. The writer brief and the \"Who depends on this\" section are unchanged.\n- `tests/test__impact.py` → `.github/sweep-costs.json`, `_impact.py`, the build guide: still correct. The two new blocks have no cost figure yet, so the sweep weighs them by the suite's own figure.\n- `tests/test_audit_lookup.py` and its dependants: not edited. Nothing it imports or shares changed.\n- `tools/prove-gates.py` and its dependants: not edited. Its rows still match `audit-reviewer.md`.\n- `PLUGIN-BUILD-GUIDE.md`: the tree line and the `_impact.py` section now describe the new scan. The two scripts that name the guide are unaffected.\n- `changelog.d/P218.4.added.md`: a new file that nothing references; `release.py changelog-check` accepts it.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test__impact.py\", \"line\": 924}, \"2\": {\"delivered\": true, \"file\": \"tests/test__impact.py\", \"line\": 930}, \"3\": {\"delivered\": true, \"file\": \"tests/test__impact.py\", \"line\": 973}, \"4\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/status/_impact.py\", \"line\": 1290}, \"5\": {\"delivered\": true, \"file\": \"tests/test__impact.py\", \"line\": 930}, \"6\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/status/_impact.py\", \"line\": 1347}, \"7\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/status/audit-lookup.py\", \"line\": 692}}",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "changelog.d/P218.4.added.md",
+            "plugins/audit/agents/audit-reviewer.md",
+            "plugins/audit/scripts/status/_impact.py",
+            "plugins/audit/scripts/status/audit-lookup.py",
+            "tests/test__impact.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n- The section always says what was searched: `cl0`, `cl6`, `cl7` and `cl8` cover the four ways it can come back empty.\n- The search is a word grep, so an aliased import is missed and a comment or a same-named local variable is listed. The section, the module and the reviewer rule all say this.\n- The caps are named constants in `_impact.py`; this prose states none of their values.",
+          "testsAddGaps": [
+            "tests/test__impact.py: in a fixture repo, changing f lists b.py:N and not a.py; red at main; red under a mutant that lists all top-level names - no case id bound (`casesAdded[0]` is absent or not an id)",
+            "tests/test__impact.py: a constant edit lists its reader; past the cap the cut line names the command - no case id bound (`casesAdded[1]` is absent or not an id)",
+            "tests/test__impact.py: the task brief carries the section with the caller listed - no case id bound (`casesAdded[2]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
       }
     },
     {
@@ -3883,7 +4193,13 @@
         "startedAt": "2026-12-18T15:05:15Z",
         "dirtyPaths": 2,
         "record": "bc54f803ad7ca8a3c2602ec95e195f9c"
-      }
+      },
+      "notes": [
+        {
+          "at": "2026-12-18T15:05:47Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-18T15:05:15Z over scope 0fe461926e97"
+        }
+      ]
     },
     {
       "id": "P218.14-jf5",
@@ -5394,7 +5710,8 @@
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
       "held": [
-        "P218.4"
+        "P218.4",
+        "P218.13-jf5"
       ],
       "records": [
         "docs/audit/audit-plan.json",

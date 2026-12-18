@@ -241,7 +241,7 @@ claude-plugins/                           # this repo (personal, public)
           _gate_feed.py                   # the plan-gate events feed's prune rule: which rows no longer belong
           audit-logs.py                   # /audit:logs: the door onto that rule - parse, render, exit code
           audit-lookup.py                 # one question, one pointer: why cancelled, a bug's conclusion, fileIndex's last declarer; computed spawn briefs
-          _impact.py                      # who reads a declared file: the tracked files naming its path, import or basename, and those naming a name it defines, via git grep
+          _impact.py                      # who reads a declared file: the tracked files naming its path, import or basename, and those naming a name it defines, via git grep, and the callers of a name the diff changes
           audit-version.py                # /audit:version: the running build, the marketplace and installed copies, the newest release
           _claude_home.py                 # Claude Code's own install records (installed_plugins.json, known_marketplaces.json), read fail-open
           _skill_places.py                # where a named skill lives: personal, project, running plugin (plugin:skill from that plugin only); launcher and doctor share it
@@ -4153,8 +4153,17 @@ passage lies in the file's edit region — the lines `regions` gives it, or for 
 document the sections (`section_spans`, fenced code skipped) whose heading names another
 declared path; a declared file in `readers` answers a reading and is not scanned for readers of
 its own. A path in `removed` (a delete or a rename) owes its importers too, code files only.
-`audit-task.py start` refuses over what `owed` returns. Stdlib and git only. Its cases are
-`tests/test__impact.py`.
+`audit-task.py start` refuses over what `owed` returns. `changed_callers(root, paths, against,
+exclude)` reads one name further: the top-level defs, classes and module constants whose lines
+a hunk of `git diff -U0` changes (`hunk_ranges` laid over `top_level_spans`, `ast` on the base
+and the working side), and for each the whole-word `git grep` sites in tracked files outside the
+changed lines and outside the name's own span, as `file:line`. `CALLER_NAME_CAP` bounds the
+names and `CALLER_SITE_CAP` the sites per name; each cut ends with the `git grep` that lists the
+rest (`grep_command`). `caller_lines` renders it, and every outcome — no `.py` changed, no
+top-level name touched, a side that did not parse, a name with no site — says what was searched,
+so an empty section is never an all-clear. The reviewer's task brief carries it as
+`## Callers of what the diff changes` (`audit-lookup.py caller_lines`). Stdlib and git only. Its
+cases are `tests/test__impact.py`.
 
 ### `plugins/audit/scripts/governance/_locks.py`
 The lock library: where a lock lives (`lock_dir`), what it may be called

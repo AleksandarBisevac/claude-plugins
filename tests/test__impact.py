@@ -879,6 +879,110 @@ def _prose_bounds(check, root):
           and any(r.get("prose") for r in plain))
 
 
+# --- the callers of what a diff changes -------------------------------------------
+_CALLED = {
+    "a.py": "LIMIT = 3\n\n\ndef f(x):\n    return x + LIMIT\n\n\ndef g(x):\n    return f(x)\n",
+    "b.py": "from a import f, g\n\nprint(f(1))\nprint(g(2))\n",
+    "c.py": "import a\n\nif a.LIMIT > 2:\n    pass\n",
+}
+
+
+def _caller_repo(files):
+    root = os.path.join(_harness.fixture_root("callers-"), "repo")
+    os.makedirs(root)
+    _harness.git(root, "init", "-q")
+    _write(root, files)
+    _harness.git(root, "add", "-A")
+    _harness.git(root, "commit", "-q", "-m", "fixture")
+    return root
+
+
+def _sites_of(result):
+    return dict((r["name"], r["sites"]) for r in result["names"])
+
+
+def _caller_cases(check):
+    root = _caller_repo(_CALLED)
+    try:
+        _caller_replays(check, root)
+    finally:
+        _harness.remove_tree(os.path.dirname(root))
+
+
+def _caller_replays(check, root):
+    clean = M.changed_callers(root, ["a.py"])
+    # Red at main: nothing changed yet, so no name is listed and the lines say
+    # what was searched rather than reading as all-clear.
+    check("cl0 an unchanged file lists no changed name, and says what was searched",
+          clean["names"] == [] and clean["error"] is None
+          and any("not a finding" in l for l in M.caller_lines(clean)))
+    _write(root, {"a.py": _CALLED["a.py"].replace("x + LIMIT", "x - LIMIT")})
+    body = M.changed_callers(root, ["a.py"])
+    sites = _sites_of(body)
+    # g calls f and b.py calls g, but only f's lines changed: a scan listing every
+    # top-level name (the mutant) lists g and LIMIT too.
+    check("cl1 changing f lists b.py:3 and a.py:9 (g's call), and no other name: %r"
+          % (sites,), sites == {"f": ["a.py:9", "b.py:1", "b.py:3"]})
+    check("cl2 the changed lines and f's own span are not listed as its callers",
+          not any(s in ("a.py:4", "a.py:5") for s in sites.get("f", [])))
+    _write(root, {"a.py": _CALLED["a.py"].replace("LIMIT = 3", "LIMIT = 4")})
+    const = _sites_of(M.changed_callers(root, ["a.py"]))
+    check("cl3 a changed module constant lists its readers: %r" % (const,),
+          const == {"LIMIT": ["a.py:5", "c.py:3"]})
+    capped = M.changed_callers(root, ["a.py"], site_cap=1)
+    lines = M.caller_lines(capped)
+    check("cl4 past the site cap the cut line names the command listing the rest",
+          sum("1 of 2 shown; the rest: `git grep -n -I -w -F -e LIMIT" in l
+              for l in lines) == 1)
+    _write(root, {"a.py": _CALLED["a.py"].replace("LIMIT = 3", "LIMIT = 4")
+                  .replace("x + LIMIT", "x * LIMIT")})
+    named = M.caller_lines(M.changed_callers(root, ["a.py"], name_cap=1))
+    check("cl5 past the name cap the unsearched names are named with their command",
+          sum("1 more changed names were not searched (f); the rest: `git grep" in l
+              for l in named) == 1)
+    _write(root, {"a.py": _CALLED["a.py"], "d.py": "def lonely():\n    return 1\n"})
+    _harness.git(root, "add", "d.py")
+    _harness.git(root, "commit", "-q", "-m", "d")
+    _write(root, {"d.py": "def lonely():\n    return 2\n"})
+    alone = M.caller_lines(M.changed_callers(root, ["d.py"]))
+    check("cl6 a changed name with no caller says which grep found nothing: %r"
+          % (alone,), any("`lonely`" in l and "no site outside the changed lines - "
+                          "searched `git grep -n -I -w -F -e lonely" in l
+                          for l in alone))
+    none = M.caller_lines(M.changed_callers(root, ["b.md"]))
+    check("cl7 no .py in the diff says no caller was searched",
+          len(none) == 1 and "no caller was searched" in none[0])
+    broken = M.caller_lines({"error": "git diff -U0 HEAD exited 128: bad", "python": [],
+                             "unparsed": [], "names": [], "cut": []})
+    check("cl8 a scan that could not run says so, in words the empty answer never uses",
+          "could not run" in broken[0] and not any("could not run" in l
+                                                   for l in none + alone))
+
+
+def _brief_caller_cases(check):
+    import _loader
+    L = _loader.load_script("audit-lookup.py", modname="audit_lookup_callers")
+    root = _caller_repo(dict(_CALLED, **{
+        ".claude/audit.config.json": '{"manifestPath": "docs/audit/audit-plan.json"}\n',
+        "docs/audit/audit-plan.json": "{}\n"}))
+    try:
+        _write(root, {"a.py": _CALLED["a.py"].replace("x + LIMIT", "x - LIMIT")})
+        ctx = L._brief_context(os.path.join(root, "docs", "audit", "audit-plan.json"),
+                               root)
+        lines = L.caller_lines(ctx, {"id": "P1.1", "files": ["a.py"]})
+        check("cb1 the task brief's callers section lists b.py:3 under f and asks "
+              "the med-floor question: %r" % (lines,),
+              any("`f` (def in a.py)" in l and "b.py:3" in l for l in lines)
+              and lines[-1] == L.CALLERS_CHECK and "med finding" in lines[-1])
+        src = open(L.__file__, encoding="utf-8").read()
+        body = src[src.index("def compose_reviewer_brief"):]
+        body = body[:body.index("\ndef ")]
+        check("cb2 compose_reviewer_brief adds the section, once",
+              body.count("_section(CALLERS_TITLE, caller_lines(") == 1)
+    finally:
+        _harness.remove_tree(os.path.dirname(root))
+
+
 def _selftest():
     def body(check):
         _harness.stage(check, "im-block", _cases)
@@ -889,6 +993,8 @@ def _selftest():
         _harness.stage(check, "eb-block", _bounded_cases)
         _harness.stage(check, "ps-block", _parsing_cases)
         _harness.stage(check, "pr-block", _prose_cases)
+        _harness.stage(check, "cl-block", _caller_cases)
+        _harness.stage(check, "cb-block", _brief_caller_cases)
     return _harness.run(body)
 
 

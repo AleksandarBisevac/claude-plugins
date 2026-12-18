@@ -688,6 +688,28 @@ def dependant_lines(ctx, task, ask):
     return lines + [ask] if got["answerable"] else lines
 
 
+CALLERS_TITLE = "Callers of what the diff changes"
+CALLERS_CHECK = ("For each caller listed, read its line against the diff: does it "
+                 "still read the changed def, class or constant correctly? A "
+                 "caller the change should have reached and did not is a med "
+                 "finding against the diff.")
+
+
+def caller_lines(ctx, task, tree=None, base=None):
+    """The section's lines: `_impact.changed_callers` over the declared files'
+    diff - the phase tree's against HEAD, or a wave member's tree against its
+    base - then `CALLERS_CHECK` when a caller is listed."""
+    top, inside, _outside, exclude = _dependant_scope(ctx, task)
+    if not inside:
+        return ["The task declares no file inside the checkout, so no changed "
+                "name was parsed and no caller was searched."]
+    where, against = (tree, base) if tree else (top, "HEAD")
+    got = _impact.changed_callers(where, inside, against, exclude=exclude)
+    lines = _impact.caller_lines(got, exclude)
+    listed = any(row["total"] for row in got["names"])
+    return lines + [CALLERS_CHECK] if listed else lines
+
+
 def dependants_listing(ctx, task):
     """Every declared file's dependants, with no budget - what the cut line of a
     bounded section points at."""
@@ -2040,6 +2062,7 @@ def compose_reviewer_brief(manifest, phase, task, ctx, filed, for_session,
             "base. Read its files there, not in the project."])
     lines += _section(DEPENDANTS_TITLE,
                       dependant_lines(ctx, task, DEPENDANTS_CHECK))
+    lines += _section(CALLERS_TITLE, caller_lines(ctx, task, tree, base))
     lines += _section("The diff", diff)
     if generated:
         lines += _section(GENERATED_TITLE, _generated_lines(generated))
