@@ -279,10 +279,15 @@ page behind it, read against the form rather than instead of it. All of it is
     `onViolation` chooses `deny` / `ask` / `warn`. See
     [Capability policy](#capability-policy--policy) — and its four honest limits in
     [SECURITY.md](../../SECURITY.md).
-  - `guard-bash-writes.py` (PostToolUse: Bash + edits) — **non-blocking** git-status diff
-    check: when a shell command modifies a source file that no tool edit and no
+  - `guard-bash-writes.py` (PostToolUse: Bash + edits) — git-status diff check, **non-blocking**
+    except in one place: when a shell command modifies a source file that no tool edit and no
     `in_progress` task accounts for, the model is told — in-band — that it just sidestepped
-    the plan gate (the statically-undecidable residual of the PreToolUse checks). That
+    the plan gate (the statically-undecidable residual of the PreToolUse checks). The one
+    exception is the plan gate's deny tier: while a phase runs, the deny tier blocks an
+    authored non-source path — a file outside every `in_progress` task's scope that the
+    command itself named or alone could have written — with a `block` decision. PostToolUse
+    cannot undo the write, so the file is left on disk and the model is told to remove it or
+    widen the task. That
     class is **graded like the plan gate**: a repo with no manifest has no plan to be
     outside of, so it stays quiet there unless `enforce`/`planGate` says otherwise. It
     watches **one working tree** — the configured `gitRoot` — and a command that ran in
@@ -381,7 +386,7 @@ are the table in [SECURITY.md](../../SECURITY.md#fail-modes-by-design).
 | A manifest or shard write while another **live** session holds the governing lock | `require-plan.py`, reading the lock `scripts/governance/audit-lock.py` wrote | **deny**, naming the holder. An abandoned lock allows, with a notice — [the full verdict table](../../SECURITY.md#the-one-denial-that-is-not-about-the-plan-0270) |
 | With `journal.enabled` true, every write to the manifest or the config leaves a hash-chained row — including the derived `task.complete`, `task.commit` and `phase.signoff` rows — **whichever tool made it**, a shell command inside a `Bash` call and an MCP server's write tool included | `journal-writes.py` — PreToolUse and PostToolUse on edits, `Bash` and `mcp__.*` | records; never blocks. It is the **only** writer of those actions, which is why the orchestrator must not append them. The Post pass refreshes the pre-image it just recorded, so the baseline is the manifest as of the last row rather than as of the last edit |
 | Token spend is attributed to a phase and a task | `meter-usage.py` — Stop / SubagentStop / SessionEnd | records; never blocks. Ledger rows carry `phaseId`, `taskId` and `model` |
-| A shell write that no tool edit and no `in_progress` task accounts for is reported — **where a plan exists**, and **in the one tree the guard watches**, graded on the same evidence as the plan gate | `guard-bash-writes.py` — PostToolUse `Bash` + edits | non-blocking `additionalContext`. PostToolUse cannot undo the write — the model is told, in-band, that it sidestepped the gate. With no manifest the class is silent: "no task covers this" is true of every file, so it carries nothing. `enforce`/`planGate` restores it. A command that ran in a **different working tree** is told so instead of being blamed for the watched tree's dirt — to guard a worktree, open its own session there (`/audit:worktree` prints the command). A command that only *walks* into one (`cd <worktree> && …`) is not caught by that notice, because the payload names the session's directory rather than the shell's; there the `cd` is the evidence, and the finding is reported with the authorship claim withdrawn. The same withdrawal covers a peer **agent** of this session — agents share one `session_id` and therefore one state file, so the per-session evidence cannot see them; the payload's `agent_id` is what names the writers inside a session |
+| A shell write that no tool edit and no `in_progress` task accounts for is reported — **where a plan exists**, and **in the one tree the guard watches**, graded on the same evidence as the plan gate | `guard-bash-writes.py` — PostToolUse `Bash` + edits | non-blocking `additionalContext`, except that the deny tier blocks an authored non-source path (a `block` decision naming the file). PostToolUse cannot undo the write — the model is told, in-band, that it sidestepped the gate. With no manifest the class is silent: "no task covers this" is true of every file, so it carries nothing. `enforce`/`planGate` restores it. A command that ran in a **different working tree** is told so instead of being blamed for the watched tree's dirt — to guard a worktree, open its own session there (`/audit:worktree` prints the command). A command that only *walks* into one (`cd <worktree> && …`) is not caught by that notice, because the payload names the session's directory rather than the shell's; there the `cd` is the evidence, and the finding is reported with the authorship claim withdrawn. The same withdrawal covers a peer **agent** of this session — agents share one `session_id` and therefore one state file, so the per-session evidence cannot see them; the payload's `agent_id` is what names the writers inside a session |
 | Source changed with no test touched this session | `remind-tdd.py` — PostToolUse edits | non-blocking nudge, throttled and manifest-aware |
 | The explorer cannot write or run a shell; the reviewer cannot edit; the executor has no web tools and no nested agents | the `tools:` line in each `agents/*.md` | the capability is **absent from the harness** — not a request in a prompt. On older Claude Code the commands fall back to general subagents, and that absence goes with them |
 | A task starts only when it is ready: own `blockedBy` and `dependsOn` and its phase's `blockedBy` satisfied | `scripts/manifest/audit-task.py start`, reading `_status_facts.unmet_refs()` — the answer `/audit:status` prints | exit **2**, nothing written, naming each unmet reference. `--force --reason` starts it anyway and its `task.start` row records `mode: forced`, the reason and the references. A re-start of a running task is the retry and is not refused; an `Edit` of `status` by hand is not refused either |
@@ -881,7 +886,8 @@ Three things resolve against it:
 - **Review skill** — `phase.reviewSkill ?? meta.areas[tag].reviewSkill ?? meta.reviewSkill`. The
   first level that is **present** answers; an explicit `null` is an answer (skip review), not a
   fall-through.
-- **Executor skills** — the area's `skills` first, then `task.skills`, deduped, area first.
+- **Executor skills** — `meta.defaultSkills` first, then the area's `skills`, then `task.skills`,
+  deduped, first occurrence wins (the widest level loads first).
   `task.skills: null` is the explicit opt-out — an answer, not a miss — and STOPS the area
   default; `[]` or absent means unconsidered, and the validator warns (never refuses) when a
   task resolves to zero skills without having answered.

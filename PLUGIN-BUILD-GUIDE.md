@@ -1518,8 +1518,9 @@ The `meta.areas` registry and everything that resolves against it. A phase's `ar
 text, since v0.16) is only a grouping label; this module is where a tag becomes a thing with
 properties — a `root`, a `description`, a `reviewSkill`, `skills` — and it implements, once, the
 two precedence rules every surface quotes identically: `phase.reviewSkill ?? areas[tag]
-.reviewSkill ?? meta.reviewSkill` for the review skill, and area-skills-then-task-skills
-(deduped, area first) for the executor. Registration stays optional in both directions;
+.reviewSkill ?? meta.reviewSkill` for the review skill, and
+`meta.defaultSkills`-then-area skills-then-task skills (deduped, widest level first) for the
+executor. Registration stays optional in both directions;
 `review_skill_conflicts()` finds the case where a multi-tag phase's areas disagree, so a
 tie-break decided by write order stays visible instead of silent.
 

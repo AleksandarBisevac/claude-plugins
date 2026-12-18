@@ -3447,6 +3447,182 @@ def _cases(check):
     _placeholder_cases(check)
     _shell_argv_cases(check)
     _lock_recipe_cases(check)
+    _document_statement_cases(check)
+
+
+# --- document statements pinned to the code they describe (`ds*`) ----------------
+# Four sentences in the shipped documents once said the opposite of the code. Each
+# predicate below takes TEXT, so a fixture can hold the wrong wording and the right
+# wording, and the real documents are read through the same predicate.
+
+def _bullet_block(text, head):
+    """The list item whose first line starts with `head` (any indent), squashed."""
+    hit = re.search(r"(?ms)^( *)- %s.*?(?=^\1- |\n\n|\Z)" % re.escape(head), text)
+    return _squash(hit.group(0)) if hit else ""
+
+
+def _table_rows(text, token):
+    """Every table row that names `token`, squashed."""
+    return [_squash(ln) for ln in text.splitlines()
+            if ln.lstrip().startswith("|") and token in ln]
+
+
+def _says_deny_tier_blocks(passage):
+    """The passage says the deny tier blocks an authored non-source path."""
+    return re.search(r"deny tier blocks an authored non-source path",
+                     passage) is not None
+
+
+def _timeout_figures(text):
+    """Every `N-second timeout` / `timeout of N seconds` figure in a document."""
+    return sorted(set(
+        int(a or b) for a, b in re.findall(
+            r"(\d+)-second timeout|timeout of (\d+) seconds", text)))
+
+
+def _every_hook_figures(text):
+    """Figures a sentence spells for EVERY hook (`every hook ... N-second`)."""
+    return [int(m.group(1)) for m in re.finditer(
+        r"(?is)every hook[^.]{0,80}?(\d+)-second", _squash(text))]
+
+
+def _paragraph_with(text, anchor):
+    """The blank-line paragraph holding `anchor`, squashed ("" when none does)."""
+    for para in re.split(r"\n\s*\n", text):
+        if anchor in para:
+            return _squash(para)
+    return ""
+
+
+def _list_item(text, number):
+    """The numbered list item `number.`, squashed, up to the next numbered item."""
+    hit = re.search(r"(?ms)^ *%d\. .*?(?=^ *%d\. |\n\n|\Z)" % (number, number + 1),
+                    text)
+    return _squash(hit.group(0)) if hit else ""
+
+
+_SKILL_LEVELS = (
+    ("default", r"defaultSkills"),
+    ("area", r"areas\[tag\]\.skills|area's `skills`"),
+    ("task", r"task\.skills"),
+)
+
+
+def _skill_order_in(passage):
+    """The levels a passage names, in the order it names them; a level it does
+    not name is absent from the answer, so a missing one cannot read as ordered."""
+    at = [(m.start(), name) for name, rx in _SKILL_LEVELS
+          for m in [re.search(rx, passage)] if m]
+    return [name for _pos, name in sorted(at)]
+
+
+def _document_statement_cases(check):
+    import _areas
+    hooks = _loader.load_hooks_config(modname="audit__refs_doc_statements_cfg")
+
+    # --- 1. guard-bash-writes blocks in the deny tier -------------------------------
+    gbw_src = _product_doc("hooks/guard-bash-writes.py")
+    readme = _product_doc("README.md")
+    gbw_bullet = _bullet_block(readme, "`guard-bash-writes.py`")
+    gbw_rows = _table_rows(readme, "`guard-bash-writes.py`")
+    check("ds1 the hook's verdict can be `block`, which is what the README must not "
+          "contradict: the source returns it under the deny tier and the entry "
+          "point prints a block decision",
+          re.search(r'return \("block"', gbw_src) is not None
+          and 'if plan_mode == "deny"' in gbw_src
+          and '"decision": "block"' in gbw_src)
+    check("ds2 the README states, in its hook description and in its hook-table "
+          "row, that the deny tier blocks an authored non-source path - %d "
+          "description, %d row(s) read" % (bool(gbw_bullet), len(gbw_rows)),
+          bool(gbw_bullet) and len(gbw_rows) == 1
+          and _says_deny_tier_blocks(gbw_bullet)
+          and all(_says_deny_tier_blocks(r) for r in gbw_rows))
+    check("ds3 THE ALLOW CASE and its twin: a passage that calls the hook "
+          "non-blocking and says nothing of the deny tier is refused, and one that "
+          "names the deny tier's block is accepted - so ds2 can fail",
+          not _says_deny_tier_blocks("**non-blocking** git-status diff check")
+          and _says_deny_tier_blocks(
+              "non-blocking outside it; the deny tier blocks an authored "
+              "non-source path"))
+
+    # --- 2. the hook timeout is read from hooks.json ----------------------------------
+    sec_path = os.path.join(M.REPO_ROOT, "SECURITY.md")
+    with open(sec_path, "r", encoding="utf-8") as fh:
+        security = fh.read()
+    hooks_json = json.loads(_product_doc("hooks/hooks.json"))
+    timeouts = sorted(set(
+        h["timeout"] for groups in hooks_json["hooks"].values()
+        for g in groups for h in g["hooks"] if "timeout" in h))
+    stated = _timeout_figures(security)
+    check("ds4 hooks.json carries the timeouts this case compares SECURITY.md to, "
+          "and they are not all one figure (so no sentence may say every hook "
+          "has one): %r" % (timeouts,), len(timeouts) >= 2)
+    check("ds5 SECURITY.md names no timeout figure that no hooks.json hook has, "
+          "and spells none as every hook's: stated %r, 'every hook' %r"
+          % (stated, _every_hook_figures(security)),
+          all(n in timeouts for n in stated)
+          and not _every_hook_figures(security))
+    fail_open = _paragraph_with(security, "Internal errors fail")
+    check("ds6 the paragraph that says guards fail open points at hooks.json for "
+          "each hook's timeout instead of stating one figure for all",
+          bool(fail_open) and "hooks.json" in fail_open and "timeout" in fail_open)
+    check("ds7 THE ALLOW CASE and its twin: the sentence that spells one figure "
+          "for every hook is read as such, and the one that points at hooks.json "
+          "is not - so ds5 can fail on the first and pass on the second",
+          _every_hook_figures("Every hook has an explicit 10-second timeout.") == [10]
+          and _every_hook_figures("Every hook carries an explicit timeout; "
+                                  "hooks.json holds each figure.") == [])
+
+    # --- 3. the armed bypass expires by BYPASS_TTL_SECONDS ----------------------------
+    bypass = _list_item(security, 5)
+    check("ds8 the code the bypass sentence describes: a TTL constant exists, a "
+          "slot with no `armedAtEpoch` is honoured without it, and the state GC "
+          "prefixes include the bypass slot",
+          isinstance(hooks.BYPASS_TTL_SECONDS, int) and hooks.BYPASS_TTL_SECONDS > 0
+          and "armedAtEpoch" in _product_doc("hooks/require-plan.py")
+          and "plan-bypass-" in hooks.SESSION_STATE_PREFIXES)
+    check("ds9 the bypass sentence names `_config.BYPASS_TTL_SECONDS` as what "
+          "expires an armed bypass, says the state GC reaches only legacy slots, "
+          "and no longer says the bypass expires with the GC",
+          "_config.BYPASS_TTL_SECONDS" in bypass
+          and re.search(r"GC[^.]*only[^.]*legacy|only[^.]*legacy[^.]*GC", bypass)
+          is not None
+          and re.search(r"expires with the \d+-day", bypass) is None,
+          bypass[:200])
+
+    # --- 4. defaultSkills is the first level of the executor skills ---------------
+    labels = {"default": "d-skill", "area": "a-skill", "task": "t-skill"}
+    plan = {"meta": {"defaultSkills": ["d-skill"],
+                     "areas": {"x": {"root": "r", "skills": ["a-skill"]}}}}
+    resolved = _areas.resolve_skills(plan, {"area": "x"}, {"skills": ["t-skill"]})
+    truth = [k for name in resolved for k, v in labels.items() if v == name]
+    check("ds10 resolve_skills puts the plan default first, then the area's, then "
+          "the task's: %r" % (resolved,), truth == ["default", "area", "task"])
+    orch = _product_doc("reference/orchestrator.md")
+    orch_item = _bullet_block(orch, "**Executor skills**")
+    readme_item = _bullet_block(readme, "**Executor skills**")
+    with open(os.path.join(M.REPO_ROOT, "PLUGIN-BUILD-GUIDE.md"), "r",
+              encoding="utf-8") as fh:
+        guide_para = _paragraph_with(fh.read(), "Registration stays optional")
+    guide_at = [guide_para.find(t) for t in
+                ("defaultSkills", "area skills", "task skills")]
+    check("ds11 the orchestrator reference and the README each list the executor "
+          "skills in resolve_skills' order, plan default first: %r / %r"
+          % (_skill_order_in(orch_item), _skill_order_in(readme_item)),
+          _skill_order_in(orch_item) == truth
+          and _skill_order_in(readme_item) == truth)
+    check("ds11b the build guide's account of resolve_skills names the plan default "
+          "before the area's skills and the task's: %r" % (guide_at,),
+          -1 not in guide_at and guide_at == sorted(guide_at))
+    check("ds12 THE ALLOW CASE and its twin: the order read off a passage is the "
+          "order it names, a level it omits is absent, and the wrong-order and "
+          "area-first wording are not the truth",
+          _skill_order_in("`meta.defaultSkills` first, then each tag's "
+                          "`meta.areas[tag].skills`, then `task.skills`") == truth
+          and _skill_order_in("the area's `skills` first, then `task.skills`")
+          == ["area", "task"]
+          and _skill_order_in("`task.skills`, then `meta.defaultSkills`")
+          != truth)
 
 
 # --- a placeholder the script answers itself -------------------------------------

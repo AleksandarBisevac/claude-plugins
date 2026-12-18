@@ -1472,8 +1472,9 @@ would bypass the permission system entirely: an advisory must not grant anything
 Blocking uses the canonical PreToolUse JSON protocol
 (`permissionDecision: "deny"` + reason, exit 0). Internal errors fail **open**
 deliberately: a buggy guard must never brick legitimate work — but that means a
-crafted input that *crashes* a guard bypasses it. Every hook has an explicit
-10-second timeout.
+crafted input that *crashes* a guard bypasses it. Every hook carries an explicit
+`timeout`, and the figure is not the same for all of them: `plugins/audit/hooks/hooks.json`
+holds each hook's own.
 
 A **malformed** `.claude/audit.config.json` falls back to defaults — meaning
 your custom secret patterns and rules are NOT applied — and is surfaced once
@@ -1696,8 +1697,11 @@ per session (`detect-plan-skip`) and blocks `/audit` at preflight.
 5. **Bypass residuals.** The single-use `#no-plan` bypass is consumed on
    PostToolUse; several edits batched in ONE assistant message can ride one
    bypass ("single-use per tool batch"). Arming is substring-based: a prompt
-   *discussing* the keyword arms it (you are told when that happens). Since
-   0.6.0 a forgotten armed bypass expires with the 7-day state GC.
+   *discussing* the keyword arms it (you are told when that happens). A
+   forgotten armed bypass expires after `_config.BYPASS_TTL_SECONDS`
+   (`plugins/audit/hooks/_config.py`); the state GC applies only to legacy slots,
+   those written without `armedAtEpoch`, which are honoured with no TTL until it
+   sweeps them.
 6. **Secret-read guard is name-based.** It blocks by path/token patterns
    (`.env`, `credentials*`, key/cert extensions + your `secretPatterns.extra`).
    A secret in an unconventionally-named file is invisible to it. It
