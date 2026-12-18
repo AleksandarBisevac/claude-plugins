@@ -504,7 +504,9 @@ import _tree_stamp            # noqa: E402  (parse_stamp, take: the per-path dig
 #                                            filed stamp recorded and the same list
 #                                            taken now, for a held change's bytes)
 import _clause_coverage       # noqa: E402  (reading_line: how a description's Acceptance
-#                                            list was read, said at the write that set it)
+#                                            list was read, said at the write that set it;
+#                                            pointer_refusal: a description that only
+#                                            points at ids, refused at the write)
 import _proc_group            # noqa: E402  (shell_invocation: `record-listing` runs
 #                                            its version command under the shell a
 #                                            plan command runs under)
@@ -10734,6 +10736,10 @@ def _batch_task_problems(task, where):
                        % (where, key))
     if "description" in task and not isinstance(task["description"], str):
         out.append("%s.description must be a string" % (where,))
+    else:
+        pointing = _clause_coverage.pointer_refusal(task.get("description"))
+        if pointing:
+            out.append("%s.description %s" % (where, pointing))
     for key in ("files", "outputs", "dependsOn", "blockedBy", "fixes"):
         if key in task and not _is_text_list(task[key]):
             out.append("%s.%s must be a list of non-empty strings" % (where, key))
@@ -12792,6 +12798,18 @@ def cmd_retarget(args, out):
                            args, project, config, mpath, pid, out))
 
 
+def _pointer_refused(verb, description, out):
+    """True after printing the refusal when `description` only points at ids
+    (`_clause_coverage.pointer_refusal`). Asked of the text being WRITTEN, before
+    the lock and before any read of the plan, so a refused write has touched
+    nothing; a task already in a plan is never read through this."""
+    pointing = _clause_coverage.pointer_refusal(description)
+    if pointing:
+        out("[audit-task] `%s` refused: --description %s. Nothing written."
+            % (verb, pointing))
+    return bool(pointing)
+
+
 def cmd_scope(args, out):
     project = _resolve_project(args)
     if not os.path.isdir(project):
@@ -12800,6 +12818,8 @@ def cmd_scope(args, out):
     tid = (args.title or "").strip()          # positional: the id to scope
     if not tid:
         out("[audit-task] scope needs a task id")
+        return E_USAGE
+    if _pointer_refused("scope", args.description, out):
         return E_USAGE
     return _under_lock(args, project, out,
                        lambda config, mpath: _locked_scope(
@@ -13009,6 +13029,8 @@ def cmd_add(args, out):
     title = (args.title or "").strip()
     if not title:
         out("[audit-task] add needs a non-empty title")
+        return E_USAGE
+    if _pointer_refused("add", args.description, out):
         return E_USAGE
     return _under_lock(args, project, out,
                        lambda config, mpath: _locked_add(

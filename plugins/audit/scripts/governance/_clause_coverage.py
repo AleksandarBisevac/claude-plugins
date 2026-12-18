@@ -1029,6 +1029,70 @@ def task_clauses(task):
             for n, (kind, text) in enumerate(rows, 1)]
 
 
+# --- a description that only points ---------------------------------------------
+# An id as a private tracker spells one: an uppercase prefix, its digits, then
+# optional dotted or dashed parts (`K599`, `B4`, `P12.3`, `BUG-12`, `K-P-3`). The
+# lookarounds keep it whole-word, so `xK599` and `K599x` are not one.
+_ID_TOKEN = re.compile(r"(?<![A-Za-z0-9_])[A-Z]+(?:-[A-Z]+)*-?\d+(?:[.-][A-Za-z0-9]+)*"
+                       r"(?![A-Za-z0-9_])")
+# Words that only direct the reader elsewhere, and the small words around them:
+# neither says what is to be done, so a sentence left with fewer than
+# `_STATED_FLOOR` words besides them (its verb included) states nothing.
+_POINTER_WORDS = frozenset(
+    "see also per cf ref refs reference references design spec entry register "
+    "section finding fault bug ticket issue item".split())
+_SMALL_WORDS = frozenset(
+    "a an the of in on at to for and or is it as from with by this that these "
+    "those above below here there".split())
+_STATED_FLOOR = 2
+_WORD = re.compile(r"[A-Za-z][A-Za-z'-]*")
+
+
+def pointer_tokens(description):
+    """The id-shaped tokens of a description, each once, in order of first
+    appearance; `[]` for text that is not a string."""
+    text = description if isinstance(description, str) else ""
+    return list(dict.fromkeys(_ID_TOKEN.findall(text)))
+
+
+def _states_something(sentence):
+    """Whether an imperative sentence, once ids and pointer words are set aside,
+    still has a requirement in it: `Fix K599.` leaves one word, `Refuse the start
+    when K599 is outside the phase.` leaves several."""
+    words = [w for w in _WORD.findall(sentence.lower())
+             if w not in _POINTER_WORDS and w not in _SMALL_WORDS]
+    return len(words) >= _STATED_FLOOR
+
+
+def pointer_only(description):
+    """True when the description names an id and states no requirement of its own:
+    no Acceptance item, and no imperative sentence (`stated_sentences`, the reading
+    `task_clauses` derives clauses from) that still says something once the ids are
+    taken out of it. A description with no id is never pointer-only - an empty or
+    vague one is another fault - and the reading is asked only where a description
+    is WRITTEN: a task already in a plan is not read again."""
+    if not pointer_tokens(description):
+        return False
+    if acceptance_reading(description, wide=False)["items"]:
+        return False
+    bare = _ID_TOKEN.sub(" ", description)
+    return not any(_states_something(s) for s in stated_sentences(bare))
+
+
+def pointer_refusal(description):
+    """The refusal sentence for a pointer-only description - it names the tokens
+    and asks for the requirement itself - or None when the description may be
+    written. It starts at the verb `points`, so a door can put its own subject in
+    front of it (`--description`, `tasks[2].description`)."""
+    if not pointer_only(description):
+        return None
+    return ("points only at %s and states no requirement of its own - write the "
+            "requirement itself, as an imperative sentence or an `Acceptance: "
+            "(1) ...` list, because the executor and the reviewer are handed "
+            "this text and cannot open what those ids name"
+            % (_output.some_of(pointer_tokens(description), render=repr),))
+
+
 # --- the writer's answer ----------------------------------------------------------
 def _prose_quote(prose):
     """The start of `prose`, on one line and clipped, quoted for a reason line."""

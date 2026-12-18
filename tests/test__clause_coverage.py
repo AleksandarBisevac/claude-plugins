@@ -51,6 +51,7 @@ from _output import safe_stdio, some_of            # noqa: E402
 import _clause_coverage as M                       # noqa: E402
 import _loader                                     # noqa: E402
 _LOOKUP = _loader.load_script("audit-lookup.py", modname="audit_lookup")
+_TASK = _loader.load_script("audit-task.py", modname="audit_task")
 
 
 DESCRIPTION = ("Do the thing. Steps: (1) read it, (2) write it. "
@@ -1733,7 +1734,119 @@ def _derived_cases(check):
           and "Acceptance items" not in line)
 
 
+_POINTER = "See K599 design B4."
+_STATED = "Refuse the start when K599 is outside the phase."
+
+
+def _pointer_reading_cases(check):
+    check("pt1 a text that only points at ids is pointer-only and names its "
+          "tokens, once each and in order: %r"
+          % (M.pointer_tokens(_POINTER),),
+          M.pointer_only(_POINTER) is True
+          and M.pointer_tokens(_POINTER) == ["K599", "B4"]
+          and M.pointer_tokens("K599 and K599, then BUG-12 and P218.5.")
+          == ["K599", "BUG-12", "P218.5"])
+    # The allow cases: each is a description a reader keyed on the token alone
+    # would refuse, so each goes red the moment the reader loosens to that.
+    check("pt2 an id with an imperative requirement beside it is not pointer-only",
+          M.pointer_only(_STATED) is False
+          and M.pointer_only("Write the reader. It must refuse K599 designs.") is False)
+    check("pt3 an Acceptance item is a stated clause however many ids hold it",
+          M.pointer_only("See K599. Acceptance: (1) the start is refused.") is False)
+    check("pt4 a bare verb beside an id states nothing: `Fix K599.` is a pointer",
+          M.pointer_only("Fix K599.") is True
+          and M.pointer_only("Fix the bug in K599, see B4.") is True)
+    check("pt5 no id, no pointer: empty, vague and non-text descriptions are "
+          "another fault and are not read here",
+          not any(M.pointer_only(d) for d in
+                  ("", "See the design.", "Improve things", None, 7)))
+    # The prefix class is any uppercase run, `F` included. The register-citation
+    # lint reads `F` plus digits literally, so the text is joined at run time
+    # rather than spelled: what is proven is the reader, not a citation.
+    f_id = "F" + "599"
+    f_text = "See %s design B4." % (f_id,)
+    check("pt5b an `F`-prefixed id is an id as well: %r is pointer-only and "
+          "names both tokens" % (f_text,),
+          M.pointer_only(f_text) is True
+          and M.pointer_tokens(f_text) == [f_id, "B4"])
+    refusal = M.pointer_refusal(_POINTER) or ""
+    check("pt6 the refusal names every token and asks for the requirement "
+          "itself; a writable description has none: %r" % (refusal,),
+          "'K599'" in refusal and "'B4'" in refusal
+          and "requirement itself" in refusal
+          and M.pointer_refusal(_STATED) is None)
+
+
+def _pointer_door_cases(check):
+    root = _harness.fixture_root("clause-pointer-")
+
+    def project(name, tasks=()):
+        proj = os.path.join(root, name)
+        os.makedirs(os.path.join(proj, ".claude"))
+        with open(os.path.join(proj, ".claude", "audit.config.json"), "w") as fh:
+            json.dump({"manifestPath": "docs/audit/audit-plan.json"}, fh)
+        mpath = os.path.join(proj, "docs", "audit", "audit-plan.json")
+        os.makedirs(os.path.dirname(mpath))
+        plan = {"meta": {"version": 2, "buildCommands": {"test": "true"}},
+                "phases": [{"id": "P1", "title": "Live", "status": "in_progress",
+                            "testGate": ["test"],
+                            "tasks": [{"id": "P1.1", "title": "pointing",
+                                       "status": "pending", "files": ["src/a.ts"],
+                                       "description": _POINTER,
+                                       "attempts": 0, "maxAttempts": 3}]}],
+                "fileIndex": {"src/a.ts": ["P1.1"]}, "bugs": []}
+        with open(mpath, "w") as fh:
+            json.dump(plan, fh, indent=1)
+        return proj, mpath
+
+    def run(argv):
+        lines = []
+        return _TASK.main(argv, out=lines.append), "\n".join(lines)
+
+    def bytes_of(path):
+        with open(path, "rb") as fh:
+            return fh.read()
+
+    proj, mpath = project("a")
+    before = bytes_of(mpath)
+    code, text = run(["add", "New guard", "--project-dir", proj,
+                      "--description", _POINTER])
+    check("pt7 add with a pointer-only description exits refused (2), names the "
+          "tokens, and writes nothing: %r" % (text,),
+          code == 2 and "K599" in text and "B4" in text
+          and bytes_of(mpath) == before)
+
+    code, text = run(["scope", "P1.1", "--project-dir", proj,
+                      "--description", "Fix K599."])
+    check("pt8 scope --description is refused the same way, nothing written: %r"
+          % (text,), code == 2 and "K599" in text and bytes_of(mpath) == before)
+
+    batch = os.path.join(proj, "batch.json")
+    with open(batch, "w") as fh:
+        json.dump({"request": "Make it exact.", "openChoices": [],
+                   "phase": {"title": "Batch", "desiredOutcome": "exact"},
+                   "tasks": [{"title": "t", "files": ["src/b.ts"],
+                              "description": _POINTER}]}, fh)
+    code, text = run(["add", "--from-file", batch, "--project-dir", proj])
+    check("pt9 a batch task whose description only points is refused, naming "
+          "the task and the token, nothing written: %r" % (text,),
+          code == 2 and "tasks[0].description" in text and "K599" in text
+          and text.count("\n  - ") == 1 and bytes_of(mpath) == before)
+
+    # The allow side, and the clause that existing tasks are not read again:
+    # P1.1 already holds a pointer-only description, and the add below - which
+    # validates the plan before and after its write - still goes through.
+    code, text = run(["add", "New guard", "--project-dir", proj,
+                      "--description", _STATED,
+                      "--tests-mode", "gate-only"])
+    check("pt10 a described requirement is written, and the plan holding a "
+          "pointer-only task already is not refused by its validator: %r"
+          % (text,), code == 0 and bytes_of(mpath) != before)
+
+
 def _cases(check):
+    _harness.stage(check, "cp-read", _pointer_reading_cases)
+    _harness.stage(check, "cp-door", _pointer_door_cases)
     _harness.stage(check, "cw-measured", _wide_measured_cases)
     _harness.stage(check, "cw-allow", _wide_allow_cases)
     _harness.stage(check, "cw-generated", _wide_generated_cases)

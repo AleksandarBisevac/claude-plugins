@@ -10253,7 +10253,7 @@ def _carry_target(root, mpath):
         code, out = _verb(root, "audit-task.py", [
             "add", "carried findings", mpath, "--project-dir", root, "--phase",
             "P2", "--files", "src/f3.txt", "--description",
-            "the findings P1 carried", "--tests-mode", "gate-only", "--gate", "true",
+            "Carry the findings P1 left open.", "--tests-mode", "gate-only", "--gate", "true",
             "--json"])
     try:
         return json.loads(out).get("id")

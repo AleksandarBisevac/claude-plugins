@@ -8367,6 +8367,16 @@ exactly as it grades an Acceptance item, and `audit-lookup.py`'s closing line na
 quoting each `stated` and `rest` clause's text beside its number (`_quoted_clauses`), so the writer sees
 which sentences the reader took; an Acceptance block's line carries no quoted text.
 
+**A description that only points is refused where it is written.** `pointer_only(description)`
+is true when the text carries an id-shaped token (`pointer_tokens`: an uppercase prefix, its digits,
+optional dotted or dashed parts) and states no clause of its own: no Acceptance item, and no sentence
+`stated_sentences` reads from the text with the ids taken out that still has two words besides its
+verb, the pointer words (`see`, `per`, `design`, ...) and the small words. `pointer_refusal` is the
+sentence naming the tokens and asking for the requirement itself. `audit-task.py` asks it at `add`,
+at each task of `add --from-file` and at `scope --description`, before the lock, so a refused write
+has touched nothing (exit 2); a task already in a plan is never read through it, and the validator
+does not refuse one.
+
 The message `check` reads is picked out of the session's saved stream by `drive-phase.py`'s
 `session_last_message`: the newest result event whose text `parse_answer` reads, and the last
 result only when none does, so a round that answered nothing still reads as `no-json`. The last
