@@ -416,10 +416,13 @@
         "severity": "high",
         "file": "tests/test__refs.py",
         "issue": "every suite (a deferred widening) is red at 0706500; the task gate of P218.12-jf5, P218.2 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of every suite (a deferred widening) names a path at a line",
-        "resolution": "make every suite (a deferred widening) pass at the phase head; the cause is in what P218.12-jf5, P218.2 changed"
+        "resolution": "fixed in P218.18-jf5 (afa6a12fd1d4): make every suite (a deferred widening) pass at the phase head; the cause is in what P218.12-jf5, P218.2 changed",
+        "fixTask": "P218.18-jf5",
+        "commit": "afa6a12fd1d4",
+        "status": "fixed"
       }
     ],
-    "outcome": "[findings: 55 - 46 high, 1 med, 8 low; 3 with a recorded fix commit]"
+    "outcome": "[findings: 55 - 46 high, 1 med, 8 low; 4 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -2231,7 +2234,7 @@
     {
       "id": "P218.4",
       "title": "The reviewer is handed every other caller of a function or constant the diff changes, and asked about each",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Add a reading in _impact.py: take the task's diff, find the top-level Python defs, classes and module constants whose lines a hunk changes (parsed with ast on both sides), and list each call site outside the changed lines as file:line (git grep on whole words over tracked files). Bound it with named caps, and end a cut with the command that lists the rest. compose_reviewer_brief adds a section for it. audit-reviewer.md asks, for each caller, whether it still reads the change correctly. A caller the change should have reached and did not is a med finding against the diff.\nAcceptance:\n1. A diff changing f() in a.py lists the call to f in b.py, and does not list the changed lines themselves.\n2. A changed module constant lists its readers.\n3. When no caller is found, the section says what was searched; an empty section never reads as all-clear.\n4. The brief's question names the med floor for a missed caller.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "plugins/audit/scripts/status/_impact.py",
@@ -2267,14 +2270,14 @@
       "dependsOn": [
         "P218.3"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-18T15:04:54Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -2290,7 +2293,18 @@
           "reads": "plugins/audit/agents/audit-reviewer.md",
           "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/agents/audit-reviewer.md - quotes its text beside its path: '\"redFirst\": \"proved|not-proved|could-not-prove|not-attemp...'"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-18T15:04:54Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-18T15:04:54Z",
+        "dirtyPaths": 2,
+        "record": "a40b3bc2fec27594ae75415415c57208"
+      }
     },
     {
       "id": "P218.5",
@@ -4779,7 +4793,7 @@
     {
       "id": "P218.18-jf5",
       "title": "The panel pictures are re-captured after the review budget setting moved the panel page",
-      "status": "in_progress",
+      "status": "done",
       "description": "tests/test__refs.py sc1 and sc2 fail at the phase head: every committed panel picture records a panel page digest that no longer matches, because a settings row was added to the panel in this phase. Re-capture the panel pictures with node tools/capture-screenshots.mjs so the pictures and docs/screenshots/captured-at.json match the page as it stands. Change no source.\nAcceptance:\n1. tests/test__refs.py passes at the phase head.\n2. Only docs/screenshots files change.",
       "files": [
         "docs/screenshots/",
@@ -4801,13 +4815,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "afa6a12fd1d4",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P218.18-jf5.fixed.md, docs/screenshots/captured-at.json; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P218.18-jf5 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-18T13:25:53Z",
-      "completedAt": null,
+      "completedAt": "2026-12-18T14:45:06Z",
       "verifiedBy": [],
       "timing": {
         "stages": [
@@ -4856,17 +4870,17 @@
             "ms": 52374,
             "round": 1,
             "startedAt": "2026-12-18T14:43:42Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit afa6a12fd1d4",
+            "kind": "commit",
+            "ms": 4013,
+            "startedAt": "2026-12-18T14:44:58Z"
           }
         ],
         "firstStartedAt": "2026-12-18T13:25:53Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-18T13:25:53Z",
-        "dirtyPaths": 2,
-        "record": "1beac833699afc8728b4fb3637eb2451"
-      },
       "notes": [
         {
           "at": "2026-12-18T13:26:02Z",
@@ -5303,6 +5317,18 @@
             "returnDigest": "sha256:8348aa6b3c91482883da0daa57dc6b0935233512456d4f1e95ff33ceb2a0dca9"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "afa6a12fd1d4",
+        "at": "2026-12-18T14:45:06Z",
+        "return": "P218.18-jf5 `reviewerRecord` (start 2026-12-18T13:25:53Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-18T13:32:25Z",
+        "basis": "tests.mode gate-only: only a tdd task owes a red-first proof",
+        "head": "0706500c73eb42e9c0e704554b49f532bded1399",
+        "status": "not-attempted"
       }
     }
   ],
@@ -5337,96 +5363,54 @@
         "P218.1": "2026-12-17T07:43:55Z.0faa3d",
         "P218.9-jf5": "2026-12-17T09:09:57Z.d6ee34",
         "P218.14-jf5": "2026-12-18T07:44:45Z.9b789c",
-        "P218.3": "2026-12-18T04:40:58Z.049104"
-      },
-      "red": {
-        "head": "0706500c73eb42e9c0e704554b49f532bded1399",
-        "records": {
-          "P218.12-jf5": "2026-12-18T09:26:12Z.2b4ad1",
-          "P218.2": "2026-12-18T09:11:26Z.60f785"
-        },
-        "failing": {
-          "every suite (a deferred widening)": [
-            "P218.12-jf5",
-            "P218.2"
-          ]
-        },
-        "tails": {
-          "every suite (a deferred widening)": "script or policy docstring names the removed executor agent (git grep exit 1, hits [])\nPASS nx2 the pathspecs reach files at all: a word they hold is found (exit 0, 33 file(s))\nPASS nx3 THE RED TWIN: a file under a listed pathspec that names the agent is reported by path, and one outside the list is not: (0, ['tools/x.py'])\n\nSELFTEST FAILED: 295/297 cases passed\n\nFAIL  tests/test__refs.py: exited 1\nskipped: 10 cases in 6 files, each counted as passed in the total below\n199/200 files ok, 21753 cases\ncoverage: 167 shipped and development modules, each with a suite in tests/ or a named exemption\n"
-        },
-        "failed": {
-          "every suite (a deferred widening)": [
-            "tests/test__refs.py"
-          ]
-        },
-        "at": "2026-12-18T13:25:16Z",
-        "held": [
-          ".claude/hooks/arm-release-bypass.py",
-          ".claude/hooks/guard-release.py",
-          ".claude/hooks/guard-uncommitted.py",
-          ".claude/hooks/require-claim-block.py",
-          "tests/test__ado_connect.py",
-          "tests/test__ado_conventions.py",
-          "tests/test__ado_drift.py",
-          "tests/test__ado_fetch.py",
-          "tests/test__ado_fields.py",
-          "tests/test__ado_parent.py",
-          "tests/test__ado_tracked.py",
-          "tests/test__affected_tests.py",
-          "tests/test__areas.py",
-          "tests/test__branch.py",
-          "tests/test__claude_home.py",
-          "tests/test__clause_coverage.py",
-          "tests/test__cli_fmt.py",
-          "tests/test__commit_trail.py",
-          "tests/test__config.py",
-          "tests/test__config_rules.py",
-          "tests/test__config_rules_lints.py",
-          "tests/test__decide.py",
-          "tests/test__demo_cast.py",
-          "tests/test__deps.py",
-          "tests/test__doctor_ado.py",
-          "tests/test__doctor_completions.py",
-          "tests/test__doctor_hygiene.py",
-          "tests/test__doctor_policy.py",
-          "tests/test__doctor_report.py",
-          "tests/test__doctor_setup.py",
-          "tests/test__doctor_trail.py",
-          "tests/test__evidence_io.py",
-          "tests/test__evidence_view.py",
-          "tests/test__excerpt.py",
-          "tests/test__filed_returns.py",
-          "tests/test__fmt.py",
-          "tests/test__gate_derive.py",
-          "tests/test__gate_feed.py",
-          "tests/test__help.py",
-          "tests/test__help_lints.py",
-          "tests/test__id_refs.py"
-        ],
-        "introducers": {
-          "every suite (a deferred widening)": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of every suite (a deferred widening) names a path at a line",
-            "fallback": []
-          }
-        },
-        "findings": [
-          "P218-R55"
-        ],
-        "queued": "P218.18-jf5"
+        "P218.3": "2026-12-18T04:40:58Z.049104",
+        "P218.12-jf5": "2026-12-18T09:26:12Z.2b4ad1",
+        "P218.2": "2026-12-18T09:11:26Z.60f785"
       }
     },
-    "waves": 2
+    "waves": 3,
+    "wave": {
+      "id": "P218-w3",
+      "base": "afa6a12fd1d42e312801aea750a9bf4520f35d54",
+      "tasks": [
+        "P218.4",
+        "P218.13-jf5"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
+    }
   },
   "ci": {
-    "runId": "50253966663",
-    "sha": "453126694ccd770d71fc0f4a6f065d84179e931f",
-    "at": "2026-12-18T09:27:04Z",
+    "runId": "50266311830",
+    "sha": "bd324a909d528094222b20ac583fb87c492789dc",
+    "at": "2026-12-18T14:45:09Z",
     "conclusion": "failure",
     "failing": [
+      {
+        "job": "selftests (linux, plain 1)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (linux, floor 1)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (windows, plain 4)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (linux, stress 1)",
+        "steps": [
+          "verify slice"
+        ]
+      },
       {
         "job": "selftests (windows, plain 1)",
         "steps": [
@@ -5434,7 +5418,7 @@
         ]
       }
     ],
-    "supersedes": "50231202702",
+    "supersedes": "50253966663",
     "history": [
       {
         "runId": "50003394831",
@@ -5569,14 +5553,76 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "50266311830",
+        "sha": "bd324a909d528094222b20ac583fb87c492789dc",
+        "conclusion": "failure",
+        "at": "2026-12-18T14:45:09Z",
+        "failing": [
+          {
+            "job": "selftests (linux, plain 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, floor 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 4)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, stress 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 1)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "50253966663",
-      "sha": "453126694ccd770d71fc0f4a6f065d84179e931f",
+      "runId": "50266311830",
+      "sha": "bd324a909d528094222b20ac583fb87c492789dc",
       "conclusion": "failure",
-      "at": "2026-12-18T09:27:04Z",
+      "at": "2026-12-18T14:45:09Z",
       "failing": [
+        {
+          "job": "selftests (linux, plain 1)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (linux, floor 1)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (windows, plain 4)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (linux, stress 1)",
+          "steps": [
+            "verify slice"
+          ]
+        },
         {
           "job": "selftests (windows, plain 1)",
           "steps": [
