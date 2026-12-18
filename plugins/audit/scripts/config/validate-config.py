@@ -116,15 +116,29 @@ def _with_key(key, value):
     return mutate
 
 
+def _same_file(left, right):
+    """True when both paths name one file, whatever spelling each arrived in.
+
+    A string comparison reads a Windows 8.3 short-name directory (`RUNNER~1`)
+    and its long form, or a symlinked directory and its target, as two files.
+    `samefile` asks the filesystem when both exist; when one is absent there is
+    nothing to ask, so the resolved, case-normalised spellings are compared."""
+    if os.path.exists(left) and os.path.exists(right):
+        return os.path.samefile(left, right)
+    return (os.path.normcase(os.path.realpath(left))
+            == os.path.normcase(os.path.realpath(right)))
+
+
 def _set(path, arg):
     key, value, problem = set_request(arg, os.environ)
     if problem:
         sys.stderr.write("%s\n" % problem)
         return 1
     project = os.path.dirname(os.path.dirname(os.path.abspath(path)))
-    if os.path.abspath(path) != _panel_write._config_path(project):
+    expected = _panel_write._config_path(project)
+    if not _same_file(path, expected):
         sys.stderr.write("refused: --set writes <project>/.claude/audit.config.json, "
-                         "and %s is not that file\n" % path)
+                         "and %s is not that file (%s)\n" % (path, expected))
         return 1
     if not os.path.isfile(path):
         sys.stderr.write("ERROR: cannot read %s\n" % path)

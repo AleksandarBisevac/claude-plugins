@@ -255,6 +255,42 @@ def _set_cases(check):
     finally:
         os.unlink(stray)
 
+    # the same file under a second spelling of its directory is the project's
+    # config; a different file under a symlinked directory is not
+    root, real = _project({"planGate": "warn"})
+    other, stray_cfg = _project({"planGate": "off"})
+    try:
+        link = os.path.join(root, "alias")
+        stray_link = os.path.join(root, "alias2")
+        try:
+            os.symlink(os.path.join(root, ".claude"), link, target_is_directory=True)
+            os.symlink(os.path.join(other, ".claude"), stray_link,
+                       target_is_directory=True)
+        except (OSError, NotImplementedError, AttributeError):
+            link = None     # a platform that grants no symlink: the cases below are off
+        if link is None:
+            print("sv8 skipped: this platform grants no symlink")
+        else:
+            code, _, err = _run_set(os.path.join(link, "audit.config.json"),
+                                    "executor.writerBudgetUsd=2.5")
+            with open(real, encoding="utf-8") as fh:
+                back = json.load(fh)
+            check("sv8 the project's config reached through a symlinked .claude "
+                  "is written, not refused as another file: %r" % ((code, err, back),),
+                  code == 0 and back.get("executor") == {"writerBudgetUsd": 2.5})
+            before = _bytes(stray_cfg)
+            code, _, err = _run_set(os.path.join(stray_link, "audit.config.json"),
+                                    "executor.writerBudgetUsd=2.5")
+            check("sv8d a different file behind a symlink is refused, naming both "
+                  "paths, and left byte-identical: %r" % (err,),
+                  code == 1 and "is not that file" in err
+                  and os.path.join(stray_link, "audit.config.json") in err
+                  and os.path.join(root, ".claude", "audit.config.json") in err
+                  and _bytes(stray_cfg) == before)
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+        shutil.rmtree(other, ignore_errors=True)
+
     # the pure half, no project needed
     key, value, problem = M.set_request("executor.writerEffort=\"high\"", {})
     check("sv6 set_request parses the value as JSON: %r"
