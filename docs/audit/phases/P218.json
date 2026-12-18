@@ -375,8 +375,10 @@
         "severity": "high",
         "file": "tests/test_audit_task.py, tools/measure-context.py",
         "issue": "every suite (a deferred widening) is red at 7863873; the task gate of P218.3 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of every suite (a deferred widening) names a path at a line",
-        "resolution": "make every suite (a deferred widening) pass at the phase head; the cause is in what P218.3 changed",
-        "fixTask": "P218.14-jf5"
+        "resolution": "fixed in P218.14-jf5 (453126694ccd): make every suite (a deferred widening) pass at the phase head; the cause is in what P218.3 changed",
+        "fixTask": "P218.14-jf5",
+        "commit": "453126694ccd",
+        "status": "fixed"
       },
       {
         "id": "P218-R51",
@@ -400,7 +402,7 @@
         "resolution": "Either write the fragment or drop it from the task's declared scope."
       }
     ],
-    "outcome": "[findings: 53 - 44 high, 1 med, 8 low; 1 with a recorded fix commit]"
+    "outcome": "[findings: 53 - 44 high, 1 med, 8 low; 2 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -824,7 +826,7 @@
     {
       "id": "P218.2",
       "title": "With no Acceptance block, the title and the description's imperative sentences are clauses too",
-      "status": "pending",
+      "status": "in_progress",
       "description": "When the description has no Acceptance marker, task_clauses numbers the tests.add entries first, then the title as a clause of kind title, then each imperative sentence of the description as a clause of kind stated. An imperative sentence opens with a verb or a negated verb (Do not / Never), or carries must or must not. Cap the derived clauses with a named constant. A cut says the rest are in the description and never drops them silently. A task with an Acceptance block keeps its block reading unchanged.\nAcceptance:\n1. A title such as 'task start refuses a scope gap before an executor is spent' is a numbered clause.\n2. A description sentence asking for a post-merge message and recovery step is a numbered clause.\n3. A writer answer that leaves a derived clause unanswered is a gap at check, the same as an Acceptance clause.\n4. A task with an Acceptance block gets no title or stated clauses.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "plugins/audit/scripts/governance/_clause_coverage.py",
@@ -859,14 +861,14 @@
       "dependsOn": [
         "P218.1"
       ],
-      "attempts": 1,
+      "attempts": 2,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": "2026-12-17T22:44:19Z",
+      "startedAt": "2026-12-18T08:41:14Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -3274,7 +3276,7 @@
     {
       "id": "P218.14-jf5",
       "title": "fix P218-R50: every suite (a deferred widening) is red at 7863873; the task g...",
-      "status": "in_progress",
+      "status": "done",
       "description": "every suite (a deferred widening) is red at 7863873; the task gate of P218.3 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of every suite (a deferred widening) names a path at a line\n\nResolution asked: make every suite (a deferred widening) pass at the phase head; the cause is in what P218.3 changed",
       "files": [
         "tests/test_audit_task.py",
@@ -3300,13 +3302,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "453126694ccd",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches plugins/audit/agents/audit-reviewer.md; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P218.14-jf5 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-18T06:53:45Z",
-      "completedAt": null,
+      "completedAt": "2026-12-18T08:07:44Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -3411,17 +3413,17 @@
             "ms": 36616,
             "round": 1,
             "startedAt": "2026-12-18T07:46:12Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 453126694ccd",
+            "kind": "commit",
+            "ms": 3118,
+            "startedAt": "2026-12-18T08:07:37Z"
           }
         ],
         "firstStartedAt": "2026-12-18T06:53:45Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-18T06:53:45Z",
-        "dirtyPaths": 3,
-        "record": "627b5ef874a6f4c23d43858ca8e1d15f"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -3639,6 +3641,18 @@
             "returnDigest": "sha256:351373b3fd2600b3f0373aef0fc9af9e19fcb32c4f0c171323598c118df1c20b"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "453126694ccd",
+        "at": "2026-12-18T08:07:44Z",
+        "return": "P218.14-jf5 `reviewerRecord` (start 2026-12-18T06:53:45Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-18T07:21:26Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "78638733ae0519dbb34c0e40fb9b20f945c43beb",
+        "status": "not-attempted"
       }
     }
   ],
@@ -3670,101 +3684,92 @@
     "deferredRun": {
       "checked": {
         "P218.1": "2026-12-17T07:43:55Z.0faa3d",
-        "P218.9-jf5": "2026-12-17T09:09:57Z.d6ee34"
-      },
-      "red": {
-        "head": "78638733ae0519dbb34c0e40fb9b20f945c43beb",
-        "records": {
-          "P218.3": "2026-12-18T04:40:58Z.049104"
-        },
-        "failing": {
-          "every suite (a deferred widening)": [
-            "P218.3"
-          ]
-        },
-        "tails": {
-          "every suite (a deferred widening)": "SS mc33 every text file this repository tracks checks out with LF on every platform - its attributes say eol=lf - so a windows checkout measures the bytes a POSIX one does; the census is not empty and holds the shipped markdown and the committed JSON: unpinned=[] (2434 text files)\n\nSELFTEST FAILED: 37/40 cases passed\n\nFAIL  tests/test_audit_task.py: exited 1\nFAIL  tools/measure-context.py: exited 1\nskipped: 10 cases in 6 files, each counted as passed in the total below\n198/200 files ok, 20599 cases\ncoverage: 167 shipped and development modules, each with a suite in tests/ or a named exemption\n"
-        },
-        "failed": {
-          "every suite (a deferred widening)": [
-            "tests/test_audit_task.py",
-            "tools/measure-context.py"
-          ]
-        },
-        "at": "2026-12-18T06:53:21Z",
-        "held": [
-          ".claude/hooks/arm-release-bypass.py",
-          ".claude/hooks/guard-release.py",
-          ".claude/hooks/guard-uncommitted.py",
-          ".claude/hooks/require-claim-block.py",
-          "tests/test__ado_connect.py",
-          "tests/test__ado_conventions.py",
-          "tests/test__ado_drift.py",
-          "tests/test__ado_fetch.py",
-          "tests/test__ado_fields.py",
-          "tests/test__ado_parent.py",
-          "tests/test__ado_tracked.py",
-          "tests/test__affected_tests.py",
-          "tests/test__areas.py",
-          "tests/test__branch.py",
-          "tests/test__claude_home.py",
-          "tests/test__clause_coverage.py",
-          "tests/test__cli_fmt.py",
-          "tests/test__commit_trail.py",
-          "tests/test__config.py",
-          "tests/test__config_rules.py",
-          "tests/test__config_rules_lints.py",
-          "tests/test__decide.py",
-          "tests/test__demo_cast.py",
-          "tests/test__deps.py",
-          "tests/test__doctor_ado.py",
-          "tests/test__doctor_completions.py",
-          "tests/test__doctor_hygiene.py",
-          "tests/test__doctor_policy.py",
-          "tests/test__doctor_report.py",
-          "tests/test__doctor_setup.py",
-          "tests/test__doctor_trail.py",
-          "tests/test__evidence_view.py",
-          "tests/test__excerpt.py",
-          "tests/test__fmt.py",
-          "tests/test__gate_derive.py",
-          "tests/test__gate_feed.py",
-          "tests/test__help.py",
-          "tests/test__help_lints.py",
-          "tests/test__id_refs.py",
-          "tests/test__id_shape.py"
-        ],
-        "introducers": {
-          "every suite (a deferred widening)": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of every suite (a deferred widening) names a path at a line",
-            "fallback": []
-          }
-        },
-        "findings": [
-          "P218-R50"
-        ]
+        "P218.9-jf5": "2026-12-17T09:09:57Z.d6ee34",
+        "P218.14-jf5": "2026-12-18T07:44:45Z.9b789c",
+        "P218.3": "2026-12-18T04:40:58Z.049104"
       }
     },
-    "waves": 1
+    "waves": 2,
+    "wave": {
+      "id": "P218-w2",
+      "base": "453126694ccd770d71fc0f4a6f065d84179e931f",
+      "tasks": [
+        "P218.2",
+        "P218.12-jf5"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
+    }
   },
   "ci": {
-    "runId": "50017600060",
-    "sha": "67414a2e398faa8e46f85c075c54faa78b82feb1",
-    "at": "2026-12-18T05:18:10Z",
+    "runId": "50231202702",
+    "sha": "18307ae547e010c7c8852bcc6f1f67898e8f852c",
+    "at": "2026-12-18T08:07:46Z",
     "conclusion": "failure",
     "failing": [
+      {
+        "job": "lint + manifests + e2e (linux)",
+        "steps": [
+          "verify slices"
+        ]
+      },
+      {
+        "job": "selftests (linux, plain 1)",
+        "steps": [
+          "verify slice"
+        ]
+      },
       {
         "job": "selftests (windows, plain 1)",
         "steps": [
           "verify slice"
         ]
+      },
+      {
+        "job": "selftests (linux, floor 1)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (windows, plain 3)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (windows, plain 5)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (linux, stress 1)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (linux, stress 2)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (linux, floor 2)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (linux, plain 2)",
+        "steps": [
+          "verify slice"
+        ]
       }
     ],
-    "supersedes": "50003394831",
+    "supersedes": "50017600060",
     "history": [
       {
         "runId": "50003394831",
@@ -3817,16 +3822,138 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "50231202702",
+        "sha": "18307ae547e010c7c8852bcc6f1f67898e8f852c",
+        "conclusion": "failure",
+        "at": "2026-12-18T08:07:46Z",
+        "failing": [
+          {
+            "job": "lint + manifests + e2e (linux)",
+            "steps": [
+              "verify slices"
+            ]
+          },
+          {
+            "job": "selftests (linux, plain 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, floor 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 3)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 5)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, stress 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, stress 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, floor 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, plain 2)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "50017600060",
-      "sha": "67414a2e398faa8e46f85c075c54faa78b82feb1",
+      "runId": "50231202702",
+      "sha": "18307ae547e010c7c8852bcc6f1f67898e8f852c",
       "conclusion": "failure",
-      "at": "2026-12-18T05:18:10Z",
+      "at": "2026-12-18T08:07:46Z",
       "failing": [
         {
+          "job": "lint + manifests + e2e (linux)",
+          "steps": [
+            "verify slices"
+          ]
+        },
+        {
+          "job": "selftests (linux, plain 1)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
           "job": "selftests (windows, plain 1)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (linux, floor 1)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (windows, plain 3)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (windows, plain 5)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (linux, stress 1)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (linux, stress 2)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (linux, floor 2)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (linux, plain 2)",
           "steps": [
             "verify slice"
           ]
