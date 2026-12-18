@@ -5310,7 +5310,8 @@
       "P219.10-hi8",
       "P219.11-hi8",
       "P219.12-hi8",
-      "P219.13-hi8"
+      "P219.13-hi8",
+      "P219.14-hi8"
     ],
     "plugins/audit/scripts/demo/gen-demo-manifest.py": [
       "P10.3",
@@ -17182,7 +17183,8 @@
       "P219.4",
       "P219.11-hi8",
       "P219.12-hi8",
-      "P219.13-hi8"
+      "P219.13-hi8",
+      "P219.14-hi8"
     ],
     "tests/test_validate_manifest.py": [
       "P131.1",
@@ -18663,6 +18665,9 @@
     ],
     "changelog.d/P219.13-hi8.fixed.md": [
       "P219.13-hi8"
+    ],
+    "changelog.d/P219.14-hi8.fixed.md": [
+      "P219.14-hi8"
     ]
   },
   "bugs": [

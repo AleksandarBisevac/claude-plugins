@@ -130,6 +130,15 @@ def _same_file(left, right):
             == os.path.normcase(os.path.realpath(right)))
 
 
+def _shown(path):
+    """`path` spelled the way the host spells paths, for a message only.
+
+    `_panel_write._config_path` joins with `/`, so on Windows it prints a
+    mixed-separator path; `normpath` is applied to what is printed, never to
+    what is compared or written. An absent path stays absent."""
+    return os.path.normpath(path) if path else path
+
+
 def _set(path, arg):
     key, value, problem = set_request(arg, os.environ)
     if problem:
@@ -139,7 +148,8 @@ def _set(path, arg):
     expected = _panel_write._config_path(project)
     if not _same_file(path, expected):
         sys.stderr.write("refused: --set writes <project>/.claude/audit.config.json, "
-                         "and %s is not that file (%s)\n" % (path, expected))
+                         "and %s is not that file (%s)\n"
+                         % (path, _shown(expected)))
         return 1
     # A project with no config yet is the case the budget refusal covers, so an
     # absent file is created holding only this key (`read_config` reads it as {}).
@@ -160,7 +170,7 @@ def _set(path, arg):
         print("WARNING: written, but not journaled (%s)"
               % (res.get("journaledReason") or res.get("journaledWhy")))
     print("OK: %s = %s written to %s%s" % (
-        key, json.dumps(value), res.get("path"),
+        key, json.dumps(value), _shown(res.get("path")),
         " (journaled)" if res.get("journaled") else ""))
     return 0
 

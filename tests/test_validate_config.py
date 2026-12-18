@@ -314,6 +314,11 @@ def _set_cases(check):
           "writer session is refused for the SESSION",
           "writer session" in (M.set_request(
               "x=1", {_journal_io.WRITER_SESSION_ENV: "writer"})[2] or ""))
+    mixed = "proj" + "/" + ".claude" + "/" + "x" + os.sep + ".." + os.sep + "audit.config.json"
+    check("sv9 a path is shown in the host's spelling (normpath), and an absent "
+          "one stays absent: %r" % (M._shown(mixed),),
+          M._shown(mixed) == os.path.join("proj", ".claude", "audit.config.json")
+          and M._shown(None) is None)
     check("sv7 plain validation still takes one argument and refuses two that "
           "are not --set", M.main(["a", "b"]) == 2)
 
