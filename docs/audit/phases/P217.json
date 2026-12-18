@@ -1,7 +1,7 @@
 {
   "id": "P217",
   "title": "A phase close and a task start stop costing rounds the code does not need",
-  "status": "in_progress",
+  "status": "done",
   "description": "Real use of 4.0.0 reported that a phase close re-ran the full check (about 1.5 h) over unchanged code, and that scope readers had to be answered in two rounds for every task. Both were traced to a match by commit rather than by content, and to an answer recorded only when spelled with +.",
   "desiredOutcome": "A phase close reuses a green gate or full run of a byte-identical tree, saying so, and a task start refuses missing readers once, answerable for a whole phase in one command.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "de495a702c6727a8895716b0963e128d3d53ea20",
   "branch": "audit/p217-a-phase-close-and-a-task-start",
-  "mergedAt": null,
+  "mergedAt": "2026-12-18T19:18:20Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -6970,9 +6970,6 @@
         "P217.7": "2026-12-18T04:44:41Z.8adde1",
         "P217.9-2b2": "2026-12-18T10:28:27Z.f90276"
       }
-    },
-    "signOff": {
-      "noFf": true
     }
   },
   "reviewPerTask": "signals",
@@ -7554,5 +7551,6 @@
     "runId": "2026-12-18T19:16:27Z.aa4c3c",
     "status": "passed",
     "at": "2026-12-18T19:16:27Z"
-  }
+  },
+  "mergedHead": "048f8db625cccda814edc8a4f7190b63c2685931"
 }
