@@ -413,8 +413,12 @@ that fired on it would be routed around inside a day.
 **A merged phase the plan's own evidence still calls provisional holds a release the same way,
 beside the open bugs rather than folded into that one list.** A phase is provisional when no
 full-scope run this repository has recorded — measured, clean, verbatim against the declared
-gate — has yet been taken with a head containing the commit that phase merged into; `/audit:review
-<phase> --full` (or the pre-push/CI step that runs the same command) is what settles one. A plan
+gate — settles it, and a run settles it by either route: its head contains the commit that phase
+merged into, or the content identity it recorded holds at that commit (git names no path differing
+outside the identity's recorded paths), as after a `--no-ff` merge made past the run. The second
+route carries a reuse limit the basis prints — the environment, the clock, the network and flaky
+checks were not measured again. `/audit:review <phase> --full` (or the pre-push/CI step that runs
+the same command) is what records a run that settles one. A plan
 naming no third place (`meta.fullGate` absent) has nothing provisional to ask about, and the guard
 behaves exactly as it did before that question existed. The tree it judges comes from the
 plugin's own `_config.tree_for`, asked about the release command's own working directory, so a

@@ -2419,7 +2419,7 @@ records, the pointers and every state that depends on them down with it at the s
 `SCHEMA_EXEMPTIONS` used to hold the key back on exactly this argument, and that row is gone.
 
 **The fixture is a real git repository**, because `full_status` answers whole only when git says
-a full run's head contains a phase's `mergedHead`, and a directory with no repository can only
+a full run's head contains a phase's `mergedHead` or a recorded identity holds at it, and a directory with no repository can only
 answer unknown. `write_history()` writes it into `<out-dir>/.git` as loose objects the generator
 builds itself — no git process runs, so no hook, identity, template or `GIT_*` variable of the
 caller's reaches a commit, and every date comes from the plan, so the commit names are the same

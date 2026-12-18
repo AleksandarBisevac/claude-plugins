@@ -1727,12 +1727,17 @@ ledger file, is gone with the row it named: passed to either command it is a usa
 
 **Whole, provisional, unknown, not declared.** `/audit:status`, the report, the panel and
 `/audit:doctor` all read a merged phase's full-run coverage off the same words, the members of
-`_manifest_vocab.FULL_STATUS`. `whole` means a green, measured, clean, verbatim full run's
-`testedState.head` contains the phase's own `mergedHead` —
-ancestry, not equality, because a full run measured one commit still covers everything a later,
-purely-that-phase's-own commit added on top. `provisional` names the reason the strongest claim
-does not hold — the newest full run is stale, dirty, unmeasured or does not descend from
-`mergedHead` — and `unknown` is a phase that records no `mergedHead`, or one git itself cannot
+`_manifest_vocab.FULL_STATUS`. `whole` means a green, measured, clean, verbatim full run settles the phase's own `mergedHead`,
+by either route. The first is ancestry, not equality: the run's `testedState.head` contains
+`mergedHead`, because a full run measured one commit still covers everything a later,
+purely-that-phase's-own commit added on top. The second is the tree: the run recorded its content
+identity, and git names no path differing between its head and `mergedHead` outside the identity's
+recorded paths — which is how a `--no-ff` merge made past the run still reads whole. Ancestry wins
+where both hold, a run recorded before identities existed is judged by ancestry alone, and a
+phase settled by the second route says so, with the reuse limit: the environment, the clock, the
+network and any flaky check were not measured again. `provisional` names the reason the strongest
+claim does not hold — the newest full run is stale, dirty, unmeasured, or neither contains
+`mergedHead` nor holds its identity there — and `unknown` is a phase that records no `mergedHead`, or one git itself cannot
 answer about, most often a shallow clone with no ancestry to ask: `fetchDepth: 0` in CI is what
 keeps that second answer available at all.
 `not_declared` means the plan names no runnable `meta.fullGate` entry (none, or only review-only ones), so there is no third place to ask and
