@@ -313,13 +313,16 @@ FIELD_HELP = {
     "review.perTask":
         "Where a task's review answers are given. Under every value, a task whose "
         "red-first did not come back proved gets its own reviewer before it closes. "
-        "phase (the default) spawns no other reviewer per task: the phase review "
+        "phase (the default) dispatches a reviewer for every task before its "
+        "close, a proved red-first included, because red-first proves the "
+        "writer's reading of the task and not the task; the phase review "
         "still answers every task at sign-off, the ones already reviewed included, "
         "and sign-off and the merge refuse while one lacks its answers; no phase "
         "re-review is owed for a fix task whose own reviewer is filed for the "
         "round it holds. always "
-        "spawns a reviewer for every task before its close. signals spawns one also "
-        "where the task's return disagrees with the recorded gate.",
+        "spawns a reviewer for every task before its close. signals is the cheaper "
+        "choice: it spawns one only where the red-first is not proved or the "
+        "task's return disagrees with the recorded gate.",
     "review.maxRounds":
         "How many phase reviews a sign-off runs before the step driver stops and "
         "asks once, showing the findings still open and the rounds' spend: carry "

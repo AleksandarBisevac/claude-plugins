@@ -654,6 +654,13 @@ is still true of a nested key.
   every task at sign-off. Nothing accepted stops being accepted: no config value, no
   `meta.version` and no verb argument is refused that was taken before.
 
+  **The shipped default now also reviews a task whose red-first proved.** Under
+  `review.perTask: "phase"` the step driver dispatches the task's reviewer before its close
+  whatever the red-first came back as, because a proved red-first shows the writer's own
+  reading of the task and not the task. `"signals"` keeps the narrower dispatch and is the
+  cheaper choice. Nothing accepted stops being accepted: no config value, no `meta.version`
+  and no verb argument is refused that was taken before.
+
   **`executor.waveWidth`, `executor.worktreeSetup` and `executor.worktreeRoot` keep it.**
   An absent `waveWidth` means 1 — one task at a time in the phase tree, the drive every
   config ran before the key existed, with no worktree made and no new journal row

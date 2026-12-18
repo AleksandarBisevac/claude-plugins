@@ -209,6 +209,13 @@ def _cases(check):
           M._cfg_enums()["perTask"] == list(_vc.REVIEW_PER_TASK_MODES)
           and tuple(_vc.REVIEW_PER_TASK_MODES)
           == tuple(_hcfg.REVIEW_PER_TASK_MODES))
+    _pt_help = M.FIELD_HELP.get("review.perTask", "")
+    check("ps1b the review.perTask help no longer says phase spawns no other "
+          "reviewer per task, and names a proved red-first as reviewed under "
+          "phase: %r" % (_pt_help,),
+          "spawns no other reviewer" not in _pt_help
+          and "proved red-first included" in _pt_help
+          and "cheaper" in _pt_help)
     # The round cap's control: a whole-number box whose floor is the
     # validator's own - a form that let 0 through would write a config the
     # validator then refuses by name.
