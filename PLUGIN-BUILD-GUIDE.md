@@ -10362,6 +10362,13 @@ The command over those rules: read the file, print `WARNING:`/`FINDING:` lines, 
 valid / 1 findings / 2 usage-or-unreadable. It re-exports exactly one name
 (`validate_config`), and a case fails if a second one creeps back.
 
+`<config> --set KEY=VALUE` is its one write: a key of `SETTABLE_KEYS` (`executor.writerBudgetUsd`,
+`executor.writerEffort`), VALUE parsed as JSON, written through `_panel_write.write_config(via=
+"validate-config")` so the validation, the atomic write and the `config.write` journal row are the
+panel's own. `set_request` judges it purely - the writer/reviewer environment mark first (any
+non-blank `AUDIT_WRITER_SESSION`), then the allow-list, then the JSON - and the config must be
+`<project>/.claude/audit.config.json`. The route SECURITY.md's config-hold residual names.
+
 ### `plugins/audit/schema/audit-plan.schema.json`
 JSON Schema (draft 2020-12) for the manifest. Back-compatible: only `meta`/`phases` (and per-item
 `id`/`title`/`status`) required; `additionalProperties: true` at object levels so a pre-existing

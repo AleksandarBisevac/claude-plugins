@@ -18,8 +18,11 @@ three-way exit code, and that it is a front end rather than a second validator.
 Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 """
 
+import contextlib
+import io
 import json
 import os
+import shutil
 import sys
 import tempfile
 
@@ -27,6 +30,7 @@ import _harness                                    # sets sys.path for scripts/ 
 from _output import safe_stdio                     # noqa: E402
 import _loader                                     # noqa: E402
 import _config_rules                               # noqa: E402
+import _journal_io                                 # noqa: E402
 
 M = _loader.load_script("validate-config.py", modname="validate_config")
 
@@ -121,8 +125,151 @@ def _cases(check):
             os.unlink(path)
 
 
+def _project(config):
+    """A scratch project holding `.claude/audit.config.json` = `config`; returns
+    `(root, config_path)`. The caller removes `root` in `finally`."""
+    root = tempfile.mkdtemp()
+    os.makedirs(os.path.join(root, ".claude"))
+    path = os.path.join(root, ".claude", "audit.config.json")
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(config, fh)
+    return root, path
+
+
+def _run_set(path, arg, mark=None):
+    """`(exit code, stdout, stderr)` of `validate-config.py PATH --set ARG` with
+    the writer-session mark set to `mark` (None: absent), the environment put back."""
+    name = _journal_io.WRITER_SESSION_ENV
+    before = os.environ.get(name)
+    if mark is None:
+        os.environ.pop(name, None)
+    else:
+        os.environ[name] = mark
+    out, err = io.StringIO(), io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = M.main([path, "--set", arg])
+    finally:
+        if before is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = before
+    return code, out.getvalue(), err.getvalue()
+
+
+def _bytes(path):
+    with open(path, "rb") as fh:
+        return fh.read()
+
+
+def _journal_text(root):
+    """Every journal row under the scratch project, as one string."""
+    found = []
+    for base, _dirs, names in os.walk(root):
+        for n in sorted(names):
+            if n.endswith(".jsonl"):
+                with open(os.path.join(base, n), encoding="utf-8") as fh:
+                    found.append(fh.read())
+    return "\n".join(found)
+
+
+def _set_cases(check):
+    # a budget the validator accepts is written, and the journal row names it
+    root, path = _project({"planGate": "warn"})
+    try:
+        code, out, err = _run_set(path, "executor.writerBudgetUsd=2.5")
+        with open(path, encoding="utf-8") as fh:
+            back = json.load(fh)
+        check("sv1 --set writes 2.5 and the bytes reread equal it, the other "
+              "key kept: %r / %r" % (code, back),
+              code == 0 and back == {"planGate": "warn",
+                                     "executor": {"writerBudgetUsd": 2.5}})
+        rows = _journal_text(root)
+        check("sv1j ...and the journal holds a config.write row naming the key "
+              "and its door, not the panel: %r" % (out + err,),
+              "config.write" in rows and "executor.writerBudgetUsd" in rows
+              and "validate-config" in rows and '"via": "panel"' not in rows
+              and "(journaled)" in out)
+        before = _bytes(path)
+        code, out, _ = _run_set(path, "executor.writerBudgetUsd=2.5")
+        check("sv1u ...the same value again writes nothing and says so: %r" % (out,),
+              code == 0 and "nothing written" in out and _bytes(path) == before)
+        code, _, _ = _run_set(path, 'executor.writerEffort="medium"')
+        with open(path, encoding="utf-8") as fh:
+            back = json.load(fh)
+        check("sv1e a valid executor.writerEffort is written beside the budget: %r"
+              % (back,), code == 0 and back["executor"] == {
+                  "writerBudgetUsd": 2.5, "writerEffort": "medium"})
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+    # refusals: every one leaves the file byte-identical, and says why
+    root, path = _project({"planGate": "warn"})
+    try:
+        before = _bytes(path)
+        for label, arg, mark, want in (
+                ("sv2 a key off the list", "policy.enabled=false", None,
+                 "not settable"),
+                ("sv2b a top-level key off the list", "planGate=\"off\"", None,
+                 "not settable"),
+                ("sv3 a budget of 0", "executor.writerBudgetUsd=0", None,
+                 "writerBudgetUsd"),
+                ("sv3b a budget of -1", "executor.writerBudgetUsd=-1", None,
+                 "writerBudgetUsd"),
+                ("sv3c a budget that is a string", 'executor.writerBudgetUsd="2"',
+                 None, "writerBudgetUsd"),
+                ("sv3d an effort off the vocabulary",
+                 'executor.writerEffort="frantic"', None, "writerEffort"),
+                ("sv3e a value that is not JSON", "executor.writerEffort=high",
+                 None, "not JSON"),
+                ("sv3f no equals sign", "executor.writerBudgetUsd", None,
+                 "KEY=VALUE"),
+                ("sv4 a writer session", "executor.writerBudgetUsd=2.5", "writer",
+                 "writer session"),
+                ("sv4r a reviewer session", "executor.writerBudgetUsd=2.5",
+                 "reviewer", "reviewer session"),
+                ("sv4u an unrecognised mark", "executor.writerBudgetUsd=2.5",
+                 "whatever", "whatever session")):
+            code, out, err = _run_set(path, arg, mark)
+            check("%s is refused (exit 1), naming why, the file byte-identical: "
+                  "%r" % (label, (code, out + err)),
+                  code == 1 and want in out + err and _bytes(path) == before
+                  and not _journal_text(root))
+        # the other direction: a blank mark is no mark, so the same call writes
+        code, _, _ = _run_set(path, "executor.writerBudgetUsd=2.5", "  ")
+        check("sv4b a blank session mark is no mark: the call is written",
+              code == 0)
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+    # a file that is not the project's config is not written to
+    fd, stray = tempfile.mkstemp(suffix=".json")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump({}, fh)
+        before = _bytes(stray)
+        code, _, err = _run_set(stray, "executor.writerBudgetUsd=2.5")
+        check("sv5 a path that is not <project>/.claude/audit.config.json is "
+              "refused: %r" % (err,),
+              code == 1 and "audit.config.json" in err and _bytes(stray) == before)
+    finally:
+        os.unlink(stray)
+
+    # the pure half, no project needed
+    key, value, problem = M.set_request("executor.writerEffort=\"high\"", {})
+    check("sv6 set_request parses the value as JSON: %r"
+          % ((key, value, problem),),
+          (key, value, problem) == ("executor.writerEffort", "high", None))
+    check("sv6m the mark is judged before the key: an off-list key inside a "
+          "writer session is refused for the SESSION",
+          "writer session" in (M.set_request(
+              "x=1", {_journal_io.WRITER_SESSION_ENV: "writer"})[2] or ""))
+    check("sv7 plain validation still takes one argument and refuses two that "
+          "are not --set", M.main(["a", "b"]) == 2)
+
+
 def _selftest():
-    return _harness.run(_cases)
+    return _harness.run(lambda check: (_cases(check), _set_cases(check)))
 
 
 if __name__ == "__main__":

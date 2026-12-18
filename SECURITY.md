@@ -1663,6 +1663,22 @@ per session (`detect-plan-skip`) and blocks `/audit` at preflight.
    Bash too) and nothing more. The shell reader that could hold it lives in
    `guard-secrets-read`, and extending it is not done. `tests/test_hooks.py`
    carries that row as a known divergence, so the day it closes the row goes red.
+
+   **One route is named rather than left to the shell:** `validate-config.py <config>
+   --set KEY=VALUE` writes a single key of an allow-list (`executor.writerBudgetUsd`
+   and `executor.writerEffort`; `SETTABLE_KEYS` in that script is the list), VALUE
+   parsed as JSON, through `_panel_write.write_config` - the panel's own writer, so
+   the whole-config validation, the atomic write and a `config.write` journal row
+   (its actor's `via` is `validate-config`, not the panel) are the ones a panel Save
+   produces. It refuses a key off the list, a value the validator rejects (a budget
+   of 0 or -1, an effort outside the vocabulary), a path that is not
+   `<project>/.claude/audit.config.json`, and any call made inside a writer or
+   reviewer session - the same environment mark `guard-edits` reads, any non-blank
+   value, judged before the key. That refusal is a decision of the script itself:
+   a session with a shell can still edit the file by hand, which is the residual
+   above, so the route narrows what an honest caller does and does not bound a
+   governed agent. The two keys are the ones a cost-conscious owner changes between
+   runs, which is why they, and nothing else the policy rests on, are settable.
 4. **Test-file exemption.** Test files are exempt from plan-first so red-first
    TDD stays frictionless — the first act of a red-first fix is writing a test
    that fails, and a gate that blocks that blocks the discipline. Logic can

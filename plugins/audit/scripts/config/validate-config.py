@@ -15,9 +15,19 @@ Output classes:
 
 Usage:
   python3 validate-config.py <config-path>
+  python3 validate-config.py <config-path> --set KEY=VALUE
 
-Exit codes: 0 = valid (warnings allowed) · 1 = findings · 2 = usage error or
-unreadable/unparseable file.
+`--set` is the one door a shell has to the config that the edit-tool guard does
+not close: it writes ONE key of `SETTABLE_KEYS`, VALUE parsed as JSON, through
+`_panel_write.write_config` - the panel's own writer, so the whole-config
+validation, the atomic write and the `config.write` journal row are the same
+ones the panel's Save produces. It is refused inside a runner-started writer or
+reviewer session, whose model is the very party the config's budget and effort
+bound, and refused for a key off the list, so it is a route and not a general
+editor.
+
+Exit codes: 0 = valid (warnings allowed) / written · 1 = findings / refused ·
+2 = usage error or unreadable/unparseable file.
 
 This module carries no inline `--selftest` any more; its cases live in
 `tests/test_validate_config.py` — see `tests/_harness.py`.
@@ -50,6 +60,8 @@ import _output  # noqa: E402  (the anchor: install_path, py_files, safe_stdio)
 _output.install_path()
 
 import _config_rules  # noqa: E402  (the rules this command is a front end for)
+import _journal_io     # noqa: E402  (WRITER_SESSION_ENV: the mark a runner session carries)
+import _panel_write    # noqa: E402  (write_config: validate, write atomically, journal)
 
 # ONE name, the same restraint `validate-manifest.py` takes: re-exporting the
 # rules' key sets and sub-checkers here would put their whole surface back on an
@@ -58,10 +70,94 @@ import _config_rules  # noqa: E402  (the rules this command is a front end for)
 validate_config = _config_rules.validate_config
 
 
+# --- --set ----------------------------------------------------------------------
+# What a command-line door may change: the two numbers a run's cost and thinking
+# depth are bounded by. Every other key stays with the panel and the review of the
+# diff, so growing this list is a decision to make in this tuple.
+SETTABLE_KEYS = ("executor.writerBudgetUsd", "executor.writerEffort")
+
+
+def set_request(arg, env):
+    """`(key, value, problem)` for one `--set KEY=VALUE` argument, judged against
+    `env` (the process environment, passed in so a case needs no patching).
+
+    The session mark is judged FIRST and on its own: a writer or reviewer session
+    is refused whatever it asks for, because naming a valid key must not change
+    the answer. A blank mark is no mark, the rule `_journal_io` reads it by."""
+    role = str(env.get(_journal_io.WRITER_SESSION_ENV) or "").strip()
+    if role:
+        return None, None, (
+            "refused: this is a %s session (%s is set) - the budget and effort "
+            "that bound a session are not for that session to change; set them "
+            "from the main session" % (role, _journal_io.WRITER_SESSION_ENV))
+    key, eq, raw = arg.partition("=")
+    if not eq:
+        return None, None, "--set takes KEY=VALUE, got %r" % (arg,)
+    if key not in SETTABLE_KEYS:
+        return None, None, ("refused: %r is not settable here; the keys are %s"
+                            % (key, ", ".join(SETTABLE_KEYS)))
+    try:
+        return key, json.loads(raw), None
+    except ValueError:
+        return None, None, ("refused: the value %r is not JSON (a string needs "
+                            "its quotes: --set %s='\"high\"')" % (raw, key))
+
+
+def _with_key(key, value):
+    """The change `write_config` applies under its lock: `key` set to `value`
+    on a copy of the config it was handed, nothing else touched."""
+    block, leaf = key.split(".")
+
+    def mutate(cfg):
+        current = cfg.get(block)
+        if current is not None and not isinstance(current, dict):
+            return cfg      # not ours to repair; the validator refuses it by name
+        return dict(cfg, **{block: dict(current or {}, **{leaf: value})})
+    return mutate
+
+
+def _set(path, arg):
+    key, value, problem = set_request(arg, os.environ)
+    if problem:
+        sys.stderr.write("%s\n" % problem)
+        return 1
+    project = os.path.dirname(os.path.dirname(os.path.abspath(path)))
+    if os.path.abspath(path) != _panel_write._config_path(project):
+        sys.stderr.write("refused: --set writes <project>/.claude/audit.config.json, "
+                         "and %s is not that file\n" % path)
+        return 1
+    if not os.path.isfile(path):
+        sys.stderr.write("ERROR: cannot read %s\n" % path)
+        return 2
+    res = _panel_write.write_config(project, mutate=_with_key(key, value),
+                                    via="validate-config")
+    for line in res.get("warnings") or []:
+        print("WARNING: " + line)
+    if not res.get("ok"):
+        for line in res.get("findings") or []:
+            print("FINDING: " + line)
+        sys.stderr.write("refused: %s = %s was not written\n"
+                         % (key, json.dumps(value)))
+        return 1
+    if res.get("unchanged"):
+        print("OK: %s already %s; nothing written" % (key, json.dumps(value)))
+        return 0
+    if not res.get("journaled"):
+        print("WARNING: written, but not journaled (%s)"
+              % (res.get("journaledReason") or res.get("journaledWhy")))
+    print("OK: %s = %s written to %s%s" % (
+        key, json.dumps(value), res.get("path"),
+        " (journaled)" if res.get("journaled") else ""))
+    return 0
+
+
 # --- cli ------------------------------------------------------------------------
 def main(argv):
+    if len(argv) == 3 and argv[1] == "--set":
+        return _set(argv[0], argv[2])
     if len(argv) != 1:
-        sys.stderr.write("usage: validate-config.py <config-path>\n")
+        sys.stderr.write("usage: validate-config.py <config-path> "
+                         "[--set KEY=VALUE]\n")
         return 2
     try:
         with open(argv[0], "r", encoding="utf-8") as fh:
