@@ -664,6 +664,14 @@ STEPS = {
                 "%(since)s; no result left since",
         "rule": ("Started: wait for it to exit, then next. Not started: run "
                  "the run: line --explain prints, in the background.",)},
+    "decide-deferred-inconclusive": {
+        "line": "decide deferred-inconclusive %(task)s: %(why)s",
+        "rule": ("The run of all the deferred suites ended killed - by a "
+                 "signal or at the step bound - with every suite green alone, "
+                 "twice in a row: a kill says nothing about the code, so no "
+                 "suite was charged and no finding filed. rerun launches the "
+                 "deferred run once more, with the row started again; block "
+                 "blocks the ready tasks with the reason.",)},
     "decide-deferred-red": {
         "line": "decide deferred-red %(task)s: %(why)s",
         "rule": ("A suite a task gate deferred to the phase gate is red at the "
@@ -17582,6 +17590,9 @@ def apply_answer(ctx, manifest, phase, pending, answer, reason,
     if pending["decision"] == DEFERRED_RED:
         return deferred_red_answer(ctx, manifest, phase, pending, answer,
                                    reason)
+    if pending["decision"] == DEFERRED_INCONCLUSIVE:
+        return deferred_inconclusive_answer(ctx, manifest, phase, answer,
+                                            reason)
     if pending["decision"] == "commit-refused" and answer in ("rerun", "override"):
         # The commit is asked again, by the close the step reaches next: with
         # the human's reason as the verb's `--override-verdict` for an
@@ -21239,6 +21250,15 @@ DEFERRED_TAIL_BYTES = 600
 # (`deferred_run`) when it passed alone.
 TOGETHER_RED = ("red only in the run of all the suites together (exit %d), "
                 "green alone: ")
+# The decision asked when the run of all the suites ended killed - by a signal
+# or at the step bound - with every suite green alone, this many runs in a row
+# (`deferred_together_killed`): such a run says nothing about the code, so the
+# first is run again, and the second asks instead of looping.
+DEFERRED_INCONCLUSIVE = "deferred-inconclusive"
+DEFERRED_INCONCLUSIVE_BOUND = 2
+# The line a sweep prints when it waits on the machine's shared slots
+# (`tools/sweep-selftests.py`); the last one is kept as the kill's context.
+MACHINE_BUDGET_MARK = "machine budget:"
 
 
 def deferred_held(ctx):
@@ -21397,17 +21417,26 @@ def deferred_step(ctx, manifest, phase):
     if isinstance(launch, dict) and launch.get("head") == head \
             and launch.get("records") == records:
         result = held.get("result")
-        if isinstance(result, dict) \
-                and result.get("launch") == launch.get("token"):
+        if not isinstance(result, dict) \
+                or result.get("launch") != launch.get("token"):
+            return deferred_wait_said(ctx, launch)
+        if not isinstance(result.get("inconclusive"), dict):
             return fold_deferred(ctx, manifest, phase, launch, result)
-        return deferred_wait_said(ctx, launch)
-    return launch_deferred(ctx, manifest, phase, owed, head, records)
+        fold_inconclusive(ctx, launch, result["inconclusive"])
+        held = deferred_held(ctx)
+    runs = held.get("inconclusive") or []
+    if len(runs) >= DEFERRED_INCONCLUSIVE_BOUND:
+        return deferred_inconclusive_decision(ctx, manifest, phase, runs)
+    return launch_deferred(ctx, manifest, phase, owed, head, records,
+                           again=runs[-1] if runs else None)
 
 
-def launch_deferred(ctx, manifest, phase, owed, head, records):
+def launch_deferred(ctx, manifest, phase, owed, head, records, again=None):
     """Mark the launch of the deferred suites' run at `head` on the phase and
     print its dispatch - or, when the plan names no way to run a suite by
-    name, say so on the did-line and leave the suites to the phase gate."""
+    name, say so on the did-line and leave the suites to the phase gate.
+    `again` is the inconclusive run this one repeats, which the dispatch's
+    basis names first."""
     owners = suite_owners(owed)
     commands, why = deferred_commands(manifest, phase, ctx["project"], owners,
                                       sorted(owners))
@@ -21433,17 +21462,22 @@ def launch_deferred(ctx, manifest, phase, owed, head, records):
                           "owners": owners, "at": _utc_stamp()}
         return held
     put_deferred(ctx, change, "the deferred suites' launch")
-    return deferred_dispatch_said(ctx, sorted(records), len(owners))
+    return deferred_dispatch_said(ctx, sorted(records), len(owners), again)
 
 
-def deferred_dispatch_said(ctx, task_ids, count):
+def deferred_dispatch_said(ctx, task_ids, count, again=None):
     """The dispatch of the run of `count` suites the tasks `task_ids`
-    deferred."""
+    deferred; `again`, the inconclusive run it repeats, leads the basis."""
+    basis = "the suites %s deferred, run at the phase head" % (
+        join_ids(task_ids),)
+    if again:
+        basis = "again, the last run was inconclusive: %s; %s" % (
+            inconclusive_words(again), basis)
     return background_dispatch(
         "dispatch-deferred", ctx["phase"], deferred_argv(ctx),
         step_text("dispatch-deferred", phase=ctx["phase"], count=count,
                   tasks=join_ids(task_ids)),
-        "the suites %s deferred, run at the phase head" % (join_ids(task_ids),),
+        basis,
         "the task gates left them to the phase gate, and a red in them is "
         "charged to the task whose commit introduced it, else to the task "
         "that deferred it, before another task starts")
@@ -21480,6 +21514,7 @@ def fold_deferred(ctx, manifest, phase, launch, result):
             held.pop("launch", None)
             held.pop("result", None)
             held.pop("red", None)
+            held.pop("inconclusive", None)
             if not isinstance(held.get(QUEUED_FIX_KEY), dict):
                 held.pop(QUEUED_FIX_KEY, None)
             return held
@@ -21510,6 +21545,7 @@ def fold_deferred(ctx, manifest, phase, launch, result):
         held.pop("launch", None)
         held.pop("result", None)
         held.pop(QUEUED_FIX_KEY, None)
+        held.pop("inconclusive", None)
         held["red"] = red
         return held
     put_deferred(ctx, change, "the deferred suites' red run")
@@ -21877,6 +21913,94 @@ def deferred_red_answer(ctx, manifest, phase, pending, answer, reason):
     return keep_record(ctx, phase)
 
 
+def deferred_together_killed(code, cut):
+    """Why the run of all the suites was killed rather than failed - a signal
+    (a negative exit) or the step bound (`run_lint_probe`'s timeout cause) -
+    or None for an ordinary exit, which stays a red charged to every suite. A
+    probe that could not be started is not a kill: nothing ran to be killed."""
+    timed_out = cut if cut and cut.startswith("timed out") else None
+    if code < 0:
+        return "killed by signal %d%s" % (-code, "; " + timed_out
+                                          if timed_out else "")
+    return timed_out
+
+
+def machine_budget_line(text):
+    """The last machine-budget line the sweep printed in `text`, or None."""
+    lines = [line.strip() for line in text.splitlines()
+             if MACHINE_BUDGET_MARK in line]
+    return lines[-1] if lines else None
+
+
+def inconclusive_words(run):
+    """One inconclusive run as the words a signal line carries: the exit and
+    its cause first, then the machine-budget line - or that none was printed,
+    since a missing basis is what is said rather than filled in."""
+    return "the run of all the suites ended %s (exit %s), every suite green " \
+        "alone - %s" % (run.get("cause") or "killed", run.get("code"),
+                        run.get("budget") or "the sweep printed no "
+                        "machine-budget line")
+
+
+def fold_inconclusive(ctx, launch, run):
+    """Record an inconclusive run (`deferred_together_killed`) on the phase's
+    deferred record beside the ones before it in a row, dropping the launch
+    and its result: no finding is filed and no record is checked, so the
+    next step launches the run again or, at
+    `DEFERRED_INCONCLUSIVE_BOUND`, asks."""
+    entry = dict(run, head=launch.get("head"), token=launch.get("token"),
+                 at=_utc_stamp())
+
+    def change(held):
+        held.pop("launch", None)
+        held.pop("result", None)
+        held["inconclusive"] = list(held.get("inconclusive") or []) + [entry]
+        return held
+    put_deferred(ctx, change, "the deferred suites' inconclusive run")
+    ctx["did"].append("deferred run inconclusive: %s" % (
+        inconclusive_words(run),))
+
+
+def deferred_inconclusive_decision(ctx, manifest, phase, runs):
+    """`deferred-inconclusive`, asked of the first task whose deferral the
+    run holds, naming each inconclusive run in the row by its head, exit and
+    cause."""
+    owed = deferred_owed(phase, deferred_held(ctx).get("checked") or {})
+    first = sorted(owed["records"], key=_id_key)[0]
+    task = _mio.tasks_by_id(manifest).get(first) or {"id": first}
+    why = "%d deferred runs in a row inconclusive: %s; the next task is not " \
+        "started over them" % (len(runs), "; ".join(
+            "run %d at %s %s" % (n + 1, str(r.get("head") or "?")[:7],
+                                 inconclusive_words(r))
+            for n, r in enumerate(runs)))
+    return decision(ctx, DEFERRED_INCONCLUSIVE, task, _clip(why, 240), extra={
+        "runs": [dict((k, r.get(k)) for k in ("head", "code", "cause",
+                                              "budget", "at")) for r in runs]})
+
+
+def deferred_inconclusive_answer(ctx, manifest, phase, answer, reason):
+    """`rerun`: the row of inconclusive runs goes, and the next `next`
+    launches the deferred run again. `block`: the ready tasks are blocked
+    with the reason."""
+    if answer == "rerun":
+        def drop(held):
+            held.pop("inconclusive", None)
+            return held
+        put_deferred(ctx, drop, "the inconclusive deferred runs answered rerun")
+        ctx["did"].append("deferred run to be launched once more")
+        return None
+    ready = set(_status_facts.ready_tasks(manifest))
+    for tid in [t["id"] for t in _tasks(phase) if t["id"] in ready]:
+        _out, stop = _verb_with_text(ctx, "audit-task.py",
+                                     _task_args(ctx, "block", tid), "--reason",
+                                     "deferred runs inconclusive: %s"
+                                     % ((reason or "").strip(),))
+        if stop is not None:
+            return stop
+        ctx["did"].append("blocked %s" % (tid,))
+    return keep_record(ctx, phase)
+
+
 def deferred_run(ctx):
     """`deferred-run <phase>`: run the suites the phase's launch mark names,
     at the phase head, and leave the result beside the launch on the phase's
@@ -21884,7 +22008,9 @@ def deferred_run(ctx):
     at once first; red, each again alone, so a failure is charged to the
     suite that failed rather than to every suite of the run - unless none is
     red alone, when the run's own exit is charged to every suite, since a
-    failure that appears only in company is not green.
+    failure that appears only in company is not green - or, when that run was
+    killed rather than failed (`deferred_together_killed`), the result is
+    `inconclusive` and charges no suite (`fold_inconclusive`).
 
     The widening owner's own run is the bare run, and the bare run runs the
     listed suites too, so a listed suite that fails alone is charged to the
@@ -21907,28 +22033,36 @@ def deferred_run(ctx):
         commands, why = deferred_commands(
             manifest, phase, ctx["project"], launch["owners"], names)
         if commands is None:
-            return 127, why
-        texts, code = [], 0
+            return 127, why, None
+        texts, code, cuts = [], 0, []
         for command in commands:
             got, text, cut = run_lint_probe(ctx["project"], command,
                                             SIGNOFF_STEP_SECONDS)
             texts.append(text + ("\n" + cut if cut else ""))
             code = code or got
-        return code, "\n".join(texts)
+            cuts.extend([cut] if cut else [])
+        return code, "\n".join(texts), (cuts[0] if cuts else None)
     def red_of(got, output):
         return {"code": got, "tail": output[-DEFERRED_TAIL_BYTES:],
                 "failed": tail_failed_suites(output)}
-    code, text = run(suites)
-    ran = {}
+    code, text, cut = run(suites)
+    ran, inconclusive = {}, None
     if code == 0:
         ran = dict((s, {"code": 0}) for s in suites)
     elif len(suites) == 1:
         ran = {suites[0]: red_of(code, text)}
     else:
         for suite in suites:
-            got, alone = run([suite])
+            got, alone, _cut = run([suite])
             ran[suite] = {"code": got} if got == 0 else red_of(got, alone)
-        if all(r["code"] == 0 for r in ran.values()):
+        killed = deferred_together_killed(code, cut)
+        if killed and all(r["code"] == 0 for r in ran.values()):
+            # Killed in company, green alone: the kill is the machine's (a
+            # shared sweep budget, the step bound), not evidence about the
+            # code - no suite is charged, and the fold runs it again.
+            inconclusive = {"code": code, "cause": killed,
+                            "budget": machine_budget_line(text)}
+        elif all(r["code"] == 0 for r in ran.values()):
             # The run of all of them was red and no suite is red alone: a
             # failure that needs the company (or a flake) is still a failure,
             # and an all-zero `ran` would fold as green and drop it. The
@@ -21943,11 +22077,16 @@ def deferred_run(ctx):
                             "failed": list(failed)}) for s in suites)
     result = {"launch": launch.get("token"), "head": git_head(ctx),
               "suites": ran}
+    if inconclusive is not None:
+        result["inconclusive"] = inconclusive
 
     def change(held):
         held["result"] = result
         return held
     put_deferred(ctx, change, "the deferred suites' result")
+    if inconclusive is not None:
+        return E_STOPPED, "%s %s: deferred suite(s) inconclusive: %s" % (
+            PREFIX, ctx["phase"], inconclusive_words(inconclusive))
     red = sorted(s for s in ran if ran[s].get("code") != 0)
     return (E_STOPPED if red else E_OK), "%s %s: deferred suite(s) %s" % (
         PREFIX, ctx["phase"], ("red: " + ", ".join(red)) if red

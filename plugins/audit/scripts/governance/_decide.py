@@ -97,6 +97,11 @@ DECISIONS = {
     # the fix instead - nothing added, nothing blocked; `block` blocks the
     # ready tasks with the reason.
     "deferred-red": (("fix", "queued", "block"), ("block",)),
+    # The run of the deferred suites killed - a signal, the step bound - with
+    # every suite green alone, twice in a row: `rerun` launches it once more
+    # with the row started again, `block` blocks the ready tasks with the
+    # reason. Nothing is charged to any suite either way.
+    "deferred-inconclusive": (("rerun", "block"), ("block",)),
     # The same count reached by the phase's gate: `rerun` launches it once
     # more, `decline` is the human's no to signing the phase off over a gate
     # that never reached a verdict, as for sign-off's other decisions.
@@ -237,7 +242,7 @@ SIGNAL_VERBS = {
     "dispatch-gate": "dispatch", "wait-gate": "wait",
     "dispatch-base": "dispatch", "wait-base": "wait",
     "dispatch-deferred": "dispatch", "wait-deferred": "wait",
-    "decide-deferred-red": "ask",
+    "decide-deferred-red": "ask", "decide-deferred-inconclusive": "ask",
     "dispatch-reviewer-session": "dispatch", "wait-reviewer-session": "wait",
     "dispatch-validation": "dispatch", "wait-validation": "wait",
     "decide-head-moved": "judge", "decide-head-unknown": "judge",

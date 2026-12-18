@@ -27624,6 +27624,119 @@ def _deferred_run_units(check):
               and sorted(red.get("failing") or {}) == [other, suite]
               and _computed(M).get("suites") == [other, suite])
 
+        # KILLED IN COMPANY: the run of both suites killed by SIGTERM (exit
+        # -15, the step bound on a machine whose sweeps shared their slots)
+        # while each is green alone. Before the fix TOGETHER_RED charged -15 to
+        # both suites and filed a finding for each; a kill is not a red, so
+        # the result is inconclusive, nothing is filed, and the next step
+        # launches the run again with the cause on its signal basis.
+        budget = ("machine budget: waiting for a slot - this sweep holds 0, "
+                  "2 other sweep(s) hold 8")
+        M, _w = _unit_driver("drive_phase_deferred_killed")
+        phase = _step_phase([_deferring_task("P1.1", "R-A", [suite]),
+                             _deferring_task("P1.2", "R-B", [other]),
+                             _step_task("P1.3", status="pending")])
+        calls, ran = _deferred_rig(M, phase, state, lambda c: (
+            (-15, "%s\nrunning...\n" % (budget,)) if suite in c and other in c
+            else (0, "")))
+        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+        said = _text_of(_caught(M.deferred_run, _step_ctx(stateDir=state)))
+        result = M.deferred_held(_step_ctx(stateDir=state)).get("result") or {}
+        again = _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+        basis = ((again[1] if isinstance(again, tuple) else {}).get("signal")
+                 or {}).get("basis") or ""
+        held = M.deferred_held(_step_ctx(stateDir=state))
+        filed = [a for sc, a in _scripts(calls)
+                 if sc == "audit-task.py" and a == "finding"]
+        check("dfk1 the run of all the suites killed (exit -15) while each "
+              "suite is green alone: the result is inconclusive with the cause "
+              "and the sweep's machine-budget line, no finding is filed, no "
+              "suite is red and no record checked, and the next step dispatches "
+              "the deferred run again, its signal basis saying inconclusive "
+              "and why: %r" % ((said, result, _drive_text(again), basis, held,
+                                filed),),
+              "inconclusive" in said and "red:" not in said
+              and (result.get("inconclusive") or {}).get("code") == -15
+              and "signal 15" in result["inconclusive"].get("cause", "")
+              and result["inconclusive"].get("budget") == budget
+              and all(r.get("code") == 0
+                      for r in (result.get("suites") or {}).values())
+              and filed == []
+              and _drive_text(again).startswith(
+                  "dispatch drive-phase.py deferred-run %s: 2 suite(s)"
+                  % (PHASE,))
+              and basis.startswith("again, the last run was inconclusive: ")
+              and "killed by signal 15" in basis and budget in basis
+              and not held.get("red") and not held.get("checked")
+              and len(held.get("inconclusive") or []) == 1
+              and isinstance(held.get("launch"), dict)
+              and "start P1.3" not in _drive_text(again))
+
+        # TWICE IN A ROW: the relaunched run is killed again, so the step
+        # after it asks deferred-inconclusive naming both runs - never a third
+        # dispatch - and `rerun` drops the row so the run is launched again.
+        _caught(M.deferred_run, _step_ctx(stateDir=state))
+        asked = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
+                                    phase))
+        pending = _computed(M)
+        rows = M.deferred_held(_step_ctx(stateDir=state)).get("inconclusive")
+        answered = _caught(M.deferred_inconclusive_answer,
+                           _step_ctx(stateDir=state),
+                           _step_plan(phase, _DEFERRED_META), phase, "rerun",
+                           "")
+        third = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
+                                    phase))
+        filed = [a for sc, a in _scripts(calls)
+                 if sc == "audit-task.py" and a == "finding"]
+        check("dfk2 a second inconclusive run in a row asks "
+              "deferred-inconclusive naming both runs, not a third run; "
+              "answered rerun, the row goes and the run is dispatched again; "
+              "nothing is filed throughout: %r"
+              % ((asked, pending, rows, answered, third, filed),),
+              asked.startswith("decide deferred-inconclusive P1.1: 2 deferred "
+                               "runs in a row inconclusive: run 1 at ")
+              and "run 2 at " in asked and "dispatch" not in asked
+              and pending.get("decision") == "deferred-inconclusive"
+              and len(pending.get("runs") or []) == 2
+              and len(rows or []) == 2
+              and answered is None
+              and third.startswith("dispatch drive-phase.py deferred-run")
+              and not M.deferred_held(_step_ctx(stateDir=state)).get(
+                  "inconclusive")
+              and filed == [])
+
+        # ORDINARY EXIT (the allow twin of dfk1): the run of both suites exits
+        # 1 while each is green alone - a real failure in company, not a kill,
+        # so it is still charged to every suite and a finding filed for each.
+        M, _w = _unit_driver("drive_phase_deferred_exit_one")
+        phase = _step_phase([_deferring_task("P1.1", "R-A", [suite]),
+                             _deferring_task("P1.2", "R-B", [other]),
+                             _step_task("P1.3", status="pending")])
+        calls, ran = _deferred_rig(M, phase, state, lambda c: (
+            (1, "%s\nFAIL  only in company" % (budget,))
+            if suite in c and other in c else (0, "")))
+        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+        said = _text_of(_caught(M.deferred_run, _step_ctx(stateDir=state)))
+        result = M.deferred_held(_step_ctx(stateDir=state)).get("result") or {}
+        asked = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
+                                    phase))
+        filed = [f for sc, a, i in calls
+                 if sc == "audit-task.py" and a[:1] == ["finding"]
+                 for f in json.loads(i or "[]")]
+        check("dfk3 the run of all the suites exits 1 (no signal, no timeout) "
+              "while each is green alone: still red charged to every suite "
+              "with TOGETHER_RED, never inconclusive, a finding filed for each, "
+              "and deferred-red asked: %r" % ((said, result, asked, filed),),
+              "inconclusive" not in said + asked
+              and "red: %s, %s" % (other, suite) in said
+              and "inconclusive" not in result
+              and all(r.get("code") == 1
+                      and r.get("tail", "").startswith(M.TOGETHER_RED % (1,))
+                      for r in (result.get("suites") or {}).values())
+              and len(result.get("suites") or {}) == 2
+              and len(filed) == 2
+              and asked.startswith("decide deferred-red "))
+
         # TOGETHER CLIP: a reason longer than the tail budget leaves no room
         # for the run's text, and the tail is the reason alone - a slice
         # `text[-0:]` would hand back the whole run text instead.

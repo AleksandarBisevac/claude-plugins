@@ -6958,6 +6958,19 @@ one with its allow case - a suite no task deferred since the green run is not ru
 `dfi` cases hold the introducer, the fix task's scope and `queued`, `dfi5` the allow case where
 no commit touched a named path.
 
+A red that appears only in the run of all the suites together is charged to every suite only
+when that run ended with an ordinary exit. When it ended killed - a negative exit, a signal, or
+`run_lint_probe`'s step-bound timeout (`deferred_together_killed`) - and every suite is green
+alone, the kill is the machine's, not evidence about the code: `deferred_run` leaves the result
+`inconclusive` with the cause and the last `machine budget:` line the sweep printed
+(`machine_budget_line`), `deferred_step` files nothing, checks nothing and launches the run again
+with that cause leading the dispatch's basis, and the run's row of inconclusive results is
+kept on the deferred record until a green or red fold ends it. At
+`DEFERRED_INCONCLUSIVE_BOUND` in a row the drive asks `deferred-inconclusive`, naming each run:
+`rerun` drops the row and launches again, `block` blocks the ready tasks with the reason. `dfk1`
+holds the killed arm, `dfk2` the decision, and `dfk3` the allow twin - a together-only exit of 1
+still charged to every suite.
+
 **Deciding on facts: named planners, and no single `decide()`.** The drive's planners sit
 under `# --- deciding a step on facts ---`: `_advance_plan`
 (the points of one task's `advance` - writer, scope, reviewer, gate, risk, close),
