@@ -142,13 +142,23 @@ def _record_computed(module):
 
 
 # --- the fixture -------------------------------------------------------------
+# What every fixture task's description ends with: an Acceptance marker holding
+# no item. A description with no marker owes an answer to the task's title and
+# to each of its imperative sentences (`_clause_coverage.task_clauses`), while
+# the stub writer's answers here are numbered for the `tests.add` entries alone;
+# a marker that reads no item derives nothing, so the clauses these cases drive
+# are the `tests.add` entries and nothing else. A case about the derived clauses
+# sets a description of its own, without this.
+NO_ACCEPTANCE_ITEM = "\n\nAcceptance:"
+
+
 def _plan(task_ids, gate, phase_gate=None):
     tasks = []
     for n, tid in enumerate(task_ids, 1):
         tasks.append({
             "id": tid, "title": "task %d" % (n,), "status": "pending",
             "files": ["src/f%d.txt" % (n,)],
-            "description": "change src/f%d.txt" % (n,),
+            "description": "change src/f%d.txt%s" % (n, NO_ACCEPTANCE_ITEM),
             "dependsOn": [], "blockedBy": [], "attempts": 0, "maxAttempts": 3,
             "commit": None, "outcome": None, "startedAt": None,
             "completedAt": None, "verifiedBy": [], "risk": "low", "skills": [],
@@ -889,6 +899,19 @@ def _outside_env():
                 os.environ[name] = value
 
 
+def _writer_answers_all(mpath, tid, path):
+    """The writer's last message answering every clause the plan's task owes,
+    each delivered at `path` - the file the played session writes - or None,
+    the stub's own default, for a task that owes none. A task the drive adds
+    itself (a fix task over a finding) carries no Acceptance marker, so it owes
+    its title and its description's imperative sentences; the numbering is
+    `task_clauses`', the one the drive checks the answer against."""
+    import _clause_coverage
+    task = tasks_of(mpath).get(tid) or {}
+    numbers = [c["n"] for c in _clause_coverage.task_clauses(task)]
+    return _said("the session is done", numbers, path) if numbers else None
+
+
 def _play_dispatched_session(M, root, mpath, role, tid, text, stubs, findings,
                              entry_over, phase_intent, reviewer_answers,
                              edit=None, result=None, duration=None):
@@ -921,6 +944,8 @@ def _play_dispatched_session(M, root, mpath, role, tid, text, stubs, findings,
     bindir = os.path.join(stubs, "bin")
     log = os.path.join(stubs, "runs.jsonl")
     if role == "executor":
+        if result is None and edit is None:
+            result = _writer_answers_all(mpath, tid, _task_file(root, tid))
         with _outside_env():
             code, out = _play_session(
                 root, argv, bindir, log, WRITER_COSTS[0],
@@ -2484,7 +2509,8 @@ def _tdd_writer_repo(prefix, gate, description=None, per_task="always",
         plan = json.load(fh)
     task = plan["phases"][0]["tasks"][0]
     task["files"] = [_WF_SRC, _WF_TEST]
-    task["description"] = description or "make v two, and prove it with a case"
+    task["description"] = description or (
+        "make v two, and prove it with a case" + NO_ACCEPTANCE_ITEM)
     task["tests"] = {"mode": "tdd", "add": ["%s: v is two" % (_WF_TEST,)],
                      "gate": list(gate), "expectRedFirst": True}
     if skills is not None:
@@ -10910,7 +10936,8 @@ def _add_task(root, mpath, gate="true", title="the remedy a human asked for"):
     with _Env(root):
         code, out = _verb(root, "audit-task.py", [
             "add", title, mpath, "--project-dir", root, "--phase", PHASE,
-            "--files", "src/f1.txt", "--description", "do what the human asked",
+            "--files", "src/f1.txt", "--description",
+            "do what the human asked" + NO_ACCEPTANCE_ITEM,
             "--tests-mode", "gate-only", "--gate", gate, "--json"])
     try:
         return json.loads(out).get("id")
@@ -11889,7 +11916,8 @@ def _sibling_records_repo(prefix):
     first["tests"]["gate"].append('"%s" check_valid.py' % (sys.executable,))
     sibling = json.loads(json.dumps(plan["phases"][0]["tasks"][1]))
     sibling.update({"id": "P2.1", "title": "the sibling's task",
-                    "files": ["src/f3.txt"], "description": "change src/f3.txt"})
+                    "files": ["src/f3.txt"],
+                    "description": "change src/f3.txt" + NO_ACCEPTANCE_ITEM})
     sibling["tests"]["gate"] = ["true"]
     plan["phases"].append({"id": "P2", "title": "two", "status": "pending",
                            "desiredOutcome": "a sibling phase",
@@ -21664,6 +21692,7 @@ def _caught(call, *args, **kwargs):
 def _step_task(tid="P1.1", **extra):
     """A task in progress under one start, its gate `true`."""
     task_u = {"id": tid, "title": "task %s" % (tid,), "status": "in_progress",
+            "description": NO_ACCEPTANCE_ITEM.strip(),
             "files": ["src/f%s.txt" % (tid.rsplit(".", 1)[-1],)],
             "startedAt": _STEP_START, "risk": "low", "attempts": 1,
             "maxAttempts": 3, "dependsOn": [], "blockedBy": [],
