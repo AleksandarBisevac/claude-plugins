@@ -6950,17 +6950,12 @@
       "options": [
         "no-ff",
         "leave"
-      ],
-      "parked": {
-        "decision": "not-fast-forward",
-        "task": null,
-        "start": null
-      }
+      ]
     },
     "answer": {
-      "word": "sign-off",
-      "reason": "Q-C U1/U2: a sign-off reuses its held green gate across heads by content identity; a merged phase reads WHOLE only when its tree is byte-identical to a green full run's, measured from the directory the run read, and never when the full gate grades the plan; owed readers count however declared and scope --phase declares them for a phase; an inconclusive deferred run is re-run, not filed red; a deferred-red fix task names the failing suites and cases. Phase review found two highs, both fixed in P217.15 (plus the git-pair regression in P217.16); CI green at 13f1e08; lows carried to the low batch.",
-      "at": "2026-12-18T17:32:35Z"
+      "word": "no-ff",
+      "reason": "",
+      "at": "2026-12-18T18:52:41Z"
     },
     "deferredRun": {
       "checked": {
@@ -6975,6 +6970,9 @@
         "P217.7": "2026-12-18T04:44:41Z.8adde1",
         "P217.9-2b2": "2026-12-18T10:28:27Z.f90276"
       }
+    },
+    "signOff": {
+      "noFf": true
     }
   },
   "reviewPerTask": "signals",
