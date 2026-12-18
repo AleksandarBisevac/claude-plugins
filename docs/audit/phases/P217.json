@@ -6943,19 +6943,19 @@
   "drive": {
     "waves": 2,
     "stop": {
-      "at": "2026-12-18T17:32:19Z",
-      "decision": "triage",
+      "at": "2026-12-18T18:52:00Z",
+      "decision": "not-fast-forward",
       "subject": "P217",
-      "basis": "no phase review is due; no finding open",
+      "basis": "exit 3",
       "options": [
-        "sign-off",
-        "fix",
-        "carry",
-        "leave",
-        "accept",
-        "decline",
-        "re-review"
-      ]
+        "no-ff",
+        "leave"
+      ],
+      "parked": {
+        "decision": "not-fast-forward",
+        "task": null,
+        "start": null
+      }
     },
     "answer": {
       "word": "sign-off",
