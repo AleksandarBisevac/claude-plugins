@@ -5668,7 +5668,8 @@
       "P217.4",
       "P217.11-2b2",
       "P217.10-2b2",
-      "P217.15-2b2"
+      "P217.15-2b2",
+      "P217.16-2b2"
     ],
     "plugins/audit/scripts/governance/_invariants.py": [
       "P22.5",
@@ -15238,7 +15239,8 @@
       "P217.9-2b2",
       "P217.12-2b2",
       "P217.14-2b2",
-      "P217.15-2b2"
+      "P217.15-2b2",
+      "P217.16-2b2"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -18623,6 +18625,9 @@
     ],
     "changelog.d/P217.15-2b2.fixed.md": [
       "P217.15-2b2"
+    ],
+    "changelog.d/P217.16-2b2.fixed.md": [
+      "P217.16-2b2"
     ]
   },
   "bugs": [

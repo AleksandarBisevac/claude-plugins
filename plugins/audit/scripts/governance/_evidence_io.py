@@ -7812,10 +7812,16 @@ def _same_content_basis(row, merged_head, git_root, declared, run=None):
                                      str(merged_head), "--"])
     if code != 0:
         return None
+    # THROUGH THE PAIR, TOLD HOW THE DIFF WAS ASKED: `--relative` prints each
+    # path from the measured directory, so that directory is both the project
+    # the recorded paths are spelled from and the cwd git printed from.
+    hc = _loader.load_hooks_config(modname="audit__config")
+    where = os.path.join(top, measured) if measured else top
     prefixes = [str(p).strip("/") for p in excluded if str(p).strip("/")]
-    differing = [p for p in (out or "").split("\0")
-                 if p and not any(p == pre or p.startswith(pre + "/")
-                                  for pre in prefixes)]
+    differing = [p for p in (hc.git_to_plan(q, top, where, cwd=where)
+                             for q in (out or "").split("\0") if q)
+                 if not any(p == pre or p.startswith(pre + "/")
+                            for pre in prefixes)]
     if differing:
         return None
     return ("its recorded identity (%s) holds at %s - git names no path "
