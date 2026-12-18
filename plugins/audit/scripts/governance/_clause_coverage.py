@@ -948,17 +948,83 @@ def reading_line(description, subject=None):
             else "acceptance: %s" % (said,))
 
 
+# The most clauses a task with no Acceptance marker derives from its title and
+# its description. A description is prose, and every imperative in a long one
+# would bury the clauses that matter; past the cap the last slot becomes one
+# clause of kind `rest`, so the remainder is still owed an answer and is named
+# as being in the description rather than dropped.
+DERIVED_CLAUSE_CAP = 8
+
+# An imperative opens with a verb; this list is what "a verb" means here, since
+# the reader has no grammar. A sentence opening with a verb that is not in it is
+# not read as a clause - the title still is, and the gap is in the list.
+_IMPERATIVE_VERBS = frozenset(
+    "accept add allow answer append apply ask assert avoid build call cap carry "
+    "change check document explain expose prefer preserve prevent refuse reuse "
+    "verify wrap "
+    "close compare count create cut declare delete derive drop emit ensure "
+    "exit fail filter fix forbid give guard handle hold include keep list load "
+    "log make mark measure move name number open pass pin print put read "
+    "record reject remove rename render replace report require reset resolve "
+    "restore return run save say send set show skip sort split state stop "
+    "store strip surface tell test treat update use validate warn write".split())
+_NEGATED_OPENERS = ("do not ", "don't ", "never ")
+_MUST = re.compile(r"(?i)(?<![^\W_])must(?![^\W_])")
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])[\s]+|\n+")
+_ITEM_LEAD = re.compile(r"^(?:[-*+>#]+|\(?\d{1,3}[.)])\s*")
+_WORD_STRIP = "`*_\"'([{"
+
+
+def _is_imperative(sentence):
+    """A verb or a negated verb opens it, or it carries `must` (`must not`
+    included) - the three shapes in which a description asks for something."""
+    flat = sentence.strip().strip(_WORD_STRIP).lower()
+    first = flat.split(" ", 1)[0].strip(_WORD_STRIP + ",:;.")
+    return (first in _IMPERATIVE_VERBS or flat.startswith(_NEGATED_OPENERS)
+            or bool(_MUST.search(sentence)))
+
+
+def stated_sentences(description):
+    """The description's imperative sentences, in order, each on one line. Read
+    only where the description has no Acceptance marker - see `task_clauses`."""
+    text = description if isinstance(description, str) else ""
+    pieces = (_ITEM_LEAD.sub("", piece.strip()) for piece in _SENTENCE_SPLIT.split(text))
+    return [" ".join(piece.split()) for piece in pieces
+            if piece.strip() and _is_imperative(piece)]
+
+
+def _derived(task):
+    """`[(kind, text)]` - the title, then the stated sentences, at most
+    `DERIVED_CLAUSE_CAP` of them, the last slot saying the rest when cut."""
+    title = task.get("title")
+    rows = [("title", " ".join(title.split()))] if isinstance(title, str) and title.strip() else []
+    rows += [("stated", s) for s in stated_sentences(task.get("description"))]
+    if len(rows) <= DERIVED_CLAUSE_CAP:
+        return rows
+    kept, cut = rows[:DERIVED_CLAUSE_CAP - 1], rows[DERIVED_CLAUSE_CAP - 1:]
+    rest = ("the rest are in the description: %d more imperative sentences, "
+            "from %s" % (len(cut), json.dumps(cut[0][1], ensure_ascii=False)))
+    return kept + [("rest", rest)]
+
+
 def task_clauses(task):
     """`[{"n", "kind", "text"}]` - the clauses a task owes an answer to, numbered
     from one: its `tests.add` entries first, in order, then the items of
-    its description's Acceptance list. THE ONE NUMBERING: the writer's closing
-    line (`audit-lookup.py`) is built from this list and `check` reads the
-    writer's answer against the same list rather than number the clauses a
-    second time."""
+    its description's Acceptance list. With NO Acceptance marker the entries
+    are followed by the title (kind `title`) and the description's imperative
+    sentences (kind `stated`), capped by `DERIVED_CLAUSE_CAP` - otherwise a task
+    whose author wrote its asks as prose owed nothing beyond its tests. A
+    marker that reads no item still counts as a marker: the author chose the
+    block, and deriving around it would number what they did not list.
+    THE ONE NUMBERING: the writer's closing line (`audit-lookup.py`) is built
+    from this list and `check` reads the writer's answer against the same list
+    rather than number the clauses a second time."""
     added = [a for a in ((task.get("tests") or {}).get("add") or [])
              if isinstance(a, str) and a.strip()]
-    rows = ([("tests.add", a) for a in added]
-            + [("acceptance", a) for a in acceptance_items(task.get("description"))])
+    reading = acceptance_reading(task.get("description"), wide=False)
+    rest = ([("acceptance", a) for a in reading["items"]] if reading["markers"]
+            else _derived(task))
+    rows = [("tests.add", a) for a in added] + rest
     return [{"n": n, "kind": kind, "text": text}
             for n, (kind, text) in enumerate(rows, 1)]
 

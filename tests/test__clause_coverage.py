@@ -49,6 +49,8 @@ import time
 import _harness                                    # sets sys.path for scripts/ + hooks/
 from _output import safe_stdio, some_of            # noqa: E402
 import _clause_coverage as M                       # noqa: E402
+import _loader                                     # noqa: E402
+_LOOKUP = _loader.load_script("audit-lookup.py", modname="audit_lookup")
 
 
 DESCRIPTION = ("Do the thing. Steps: (1) read it, (2) write it. "
@@ -1665,6 +1667,72 @@ def _wide_timing_cases(check):
           not faults, "%s" % ("; ".join(faults),))
 
 
+# Two real task texts with no Acceptance marker: before the title and the
+# imperative sentences were clauses, each owed only its tests.add entry.
+_SCOPE_TASK = {"title": "task start refuses a scope gap before an executor is spent",
+               "description": "The drive spends an executor before it knows the "
+                              "scope. Refuse the start when a declared file is "
+                              "outside the phase.",
+               "tests": {"add": ["tests/test_x.py: a scope gap is refused"]}}
+_MERGE_TASK = {"title": "a merge that fails leaves the branch recoverable",
+               "description": "When the merge fails the operator is left with "
+                              "nothing. Print a post-merge message and the "
+                              "recovery step when the merge fails. The drive "
+                              "must not delete the branch.",
+               "tests": {"add": ["tests/test_x.py: the message names the step"]}}
+
+
+def _derived_cases(check):
+    scope = [(c["n"], c["kind"], c["text"]) for c in M.task_clauses(_SCOPE_TASK)]
+    check("cd1 a title is a numbered clause of kind title after the tests.add "
+          "entry, and the description's imperative sentence follows it, the "
+          "plain statement before it not being one: %r" % (scope,),
+          scope == [(1, "tests.add", "tests/test_x.py: a scope gap is refused"),
+                    (2, "title", _SCOPE_TASK["title"]),
+                    (3, "stated", "Refuse the start when a declared file is "
+                                  "outside the phase.")])
+    merge = [(c["n"], c["kind"], c["text"]) for c in M.task_clauses(_MERGE_TASK)]
+    check("cd2 a sentence asking for a post-merge message and recovery step is "
+          "a stated clause, and a `must not` sentence is one too: %r" % (merge,),
+          [k for _n, k, _t in merge] == ["tests.add", "title", "stated", "stated"]
+          and merge[2][2].startswith("Print a post-merge message")
+          and merge[3][2] == "The drive must not delete the branch.")
+
+    blocked = dict(_MERGE_TASK, description=_MERGE_TASK["description"]
+                   + " Acceptance: (1) the message names the step.")
+    kinds = [c["kind"] for c in M.task_clauses(blocked)]
+    check("cd3 a task with an Acceptance block gets only the block's items after "
+          "its tests.add entries - no title and no stated clause, the "
+          "imperative prose before the marker included: %r" % (kinds,),
+          kinds == ["tests.add", "acceptance"])
+
+    clauses = M.task_clauses(_MERGE_TASK)
+    answer = json.dumps({"1": {"delivered": True, "file": "a.py", "line": 1},
+                         "2": {"delivered": True, "file": "a.py", "line": 2},
+                         "4": {"delivered": True, "file": "a.py", "line": 4}})
+    result = M.check(clauses, "done.\n" + answer, ["a.py"])
+    gaps = [(g["n"], g["reason"]) for g in result["gaps"]]
+    check("cd4 an answer leaving the stated clause 3 unanswered is a gap at "
+          "check, exactly that clause and no other: %r" % (gaps,),
+          gaps == [(3, "no-answer")] and result["covered"] is False)
+
+    long_task = {"title": "T", "description": " ".join(
+        "Write file %d." % i for i in range(M.DERIVED_CLAUSE_CAP + 3))}
+    cut = M.task_clauses(long_task)
+    check("cd5 past the cap the last slot says the rest are in the description "
+          "and how many, rather than dropping them: %r" % (cut[-1],),
+          len(cut) == M.DERIVED_CLAUSE_CAP and cut[-1]["kind"] == "rest"
+          and "the rest are in the description: 5 more" in cut[-1]["text"])
+
+    line = _LOOKUP.writer_closing_line(_MERGE_TASK)
+    check("cd6 the writer's closing line numbers the derived clauses: the "
+          "tests.add entry, the title, the stated sentences: %r" % (line,),
+          "clause 1 is the Tests to add entries" in line
+          and "clause 2 is the task's title" in line
+          and "clauses 3 to 4 are the description's imperative sentences" in line
+          and "Acceptance items" not in line)
+
+
 def _cases(check):
     _harness.stage(check, "cw-measured", _wide_measured_cases)
     _harness.stage(check, "cw-allow", _wide_allow_cases)
@@ -1683,6 +1751,7 @@ def _cases(check):
     _harness.stage(check, "cc-bound", _boundary_cases)
     _harness.stage(check, "cc-line", _reading_line_cases)
     _harness.stage(check, "cc-number", _numbering_cases)
+    _harness.stage(check, "cc-derived", _derived_cases)
     _harness.stage(check, "cc-verdict", _verdict_cases)
     _harness.stage(check, "cc-path", _path_cases)
     _harness.stage(check, "cc-empty", _empty_cases)

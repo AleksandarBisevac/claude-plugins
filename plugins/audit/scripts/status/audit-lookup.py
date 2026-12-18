@@ -859,7 +859,11 @@ def writer_closing_line(task):
                 "message with the empty JSON object {}.")
     parts = []
     for kind, what in (("tests.add", "the Tests to add entries in the order listed"),
-                       ("acceptance", "the Acceptance items %s of the task description")):
+                       ("acceptance", "the Acceptance items %s of the task description"),
+                       ("title", "the task's title"),
+                       ("stated", "the description's imperative sentences in order"),
+                       ("rest", "the rest of those sentences, left in the description "
+                                "by the cap")):
         group = [c for c in clauses if c["kind"] == kind]
         if not group:
             continue

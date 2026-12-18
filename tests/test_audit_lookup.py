@@ -2550,13 +2550,20 @@ def _writer_prompt_cases(check):
           and "Tests to add" not in bare_closing
           and bare_closing.count("clauses") == 1)
 
-    none = _wp_manifest(add=(), description="Do the thing with no list.")
+    # With no Acceptance marker the title is a clause, so only a task with no
+    # title, no tests.add entry and no imperative sentence numbers nothing.
+    titled = _wp_manifest(add=(), description="The thing has no list.")
+    titled_closing = _wp_text(titled).split("\n")[-2]
+    none = _wp_manifest(add=(), description="The thing has no list.")
+    none["phases"][0]["tasks"][0]["title"] = ""
     none_closing = _wp_text(none).split("\n")[-2]
     check("wp10 a task that numbers no clause says so instead of asking for "
-          "entries that do not exist - the empty object, not a gap: %r"
-          % (none_closing,),
+          "entries that do not exist - the empty object, not a gap - while the "
+          "same task with a title owes the title as clause 1: %r / %r"
+          % (none_closing, titled_closing),
           "no acceptance clause" in none_closing and "{}" in none_closing
-          and "clauses 1" not in none_closing)
+          and "clauses 1" not in none_closing
+          and "clause 1 is the task's title" in titled_closing)
 
     check("wp11 two calls give identical bytes: %r"
           % (_wp_text(man) == text,),

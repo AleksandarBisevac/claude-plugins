@@ -198,7 +198,7 @@ claude-plugins/                           # this repo (personal, public)
           _runner_collects.py             # does the test runner collect this path: collected, not collected, or could not tell - from the runner's own file listing, else a literal include in its config text
           _proc_group.py                  # one child tree stopped whole on timeout or interrupt; SIGINT/SIGTERM as an exception so a finally runs; the one POSIX sh (and its PATH) every plan command runs under, or a refusal - never cmd.exe
           _tree_stamp.py                  # which tree was this: HEAD + declared-work digest + dirty-path digest, and is it still that one
-          _clause_coverage.py             # the ONE numbering of a task's clauses (tests.add entries, then the description's Acceptance items, read parenthesised, line-numbered or as one prose item and said how) and whether a writer's last JSON object answers every one, citing a file the diff touches - a missing or unreadable object is a gap of every clause
+          _clause_coverage.py             # the ONE numbering of a task's clauses (tests.add entries, then the description's Acceptance items - or, with no Acceptance marker, the title and the description's imperative sentences, capped by DERIVED_CLAUSE_CAP - read parenthesised, line-numbered or as one prose item and said how) and whether a writer's last JSON object answers every one, citing a file the diff touches - a missing or unreadable object is a gap of every clause
           _wave.py                        # which ready tasks may run together (declared files and outputs provably disjoint; an empty declaration runs alone) and what an overlap between two is - mergeable, or a lockfile that is not
           _verdict_binding.py             # the ONE rule for whether a recorded gate verdict binds the declared work now - a task commit's, a sign-off's, and whether `done` or close-phase may close over the newest verdict (one that no longer holds refuses)
           _trail_audit.py                 # whether the trail is complete, computed: every session, gate run, CI run, drive stop and answer, and writer's claim the plan holds, read against the journal for its row - gaps older than meta.trailSince returned apart, and a plan holding no event says it looked at nothing
@@ -8343,6 +8343,14 @@ walk nothing is answered here: the decision is held for the walk as `park` holds
 (`MEMBER_STEP`), since the phase keeps one stop and a sibling's may be the open one. A readable
 answer that leaves a clause uncovered is always asked. Its cases are
 `tests/test__clause_coverage.py`.
+
+With **no Acceptance marker** in the description, the `tests.add` entries are followed by the
+title (kind `title`) and each imperative sentence of the description (kind `stated`, read by
+`stated_sentences`): one opening with a verb from `_IMPERATIVE_VERBS` or with `Do not` / `Never`,
+or carrying `must`. `DERIVED_CLAUSE_CAP` bounds those derived clauses; past it the last slot is one
+clause of kind `rest` saying how many more sit in the description, so none is dropped silently. A
+marker, even one that reads no item, keeps the block reading alone. `check` grades a derived clause
+exactly as it grades an Acceptance item, and `audit-lookup.py`'s closing line names each kind.
 
 The message `check` reads is picked out of the session's saved stream by `drive-phase.py`'s
 `session_last_message`: the newest result event whose text `parse_answer` reads, and the last
