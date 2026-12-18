@@ -1287,21 +1287,30 @@ def _sites(root, name, path, skip, exclude, git):
     return sites, None
 
 
-def changed_callers(root, paths, against="HEAD", exclude=(), git=None,
+def python_paths(paths):
+    """The `.py` entries of `paths`, normalized - what the caller's diff is
+    restricted to and what `changed_callers` names as searched."""
+    return [_norm(p) for p in paths if _norm(p).endswith(".py")]
+
+
+def changed_callers(root, paths, diff, against="HEAD", exclude=(), git=None,
                     name_cap=CALLER_NAME_CAP, site_cap=CALLER_SITE_CAP):
     """The callers of every top-level name the diff of `paths` against
-    `against` changes, in `root`. Returns `{"error", "python", "unparsed",
-    "names", "cut"}`: `python` the changed `.py` files read, `names` one
+    `against` changes, in `root`. `diff` is `(code, out, err)` of `git diff
+    -U0 <against> -- <python_paths(paths)>` run in `root` by the caller: the
+    paths a task declares are the plan's, and only a module that reaches
+    `_config`'s path pair may turn them into a git listing - this one sits
+    below it. Returns `{"error", "python", "unparsed", "names", "cut"}`:
+    `python` the changed `.py` files read, `names` one
     `{"path", "name", "kind", "sites", "total"}` per searched name, `cut` the
     `(path, name)` pairs past `name_cap`. A changed file's own changed lines
     and the changed name's own span there are not its callers."""
     git = git or run_git
-    py = [_norm(p) for p in paths if _norm(p).endswith(".py")]
+    py = python_paths(paths)
     result = {"error": None, "python": py, "unparsed": [], "names": [], "cut": []}
     if not py:
         return result
-    code, out, err = git(["diff", "-U0", "--no-color", "--no-ext-diff", against,
-                          "--"] + py, root)
+    code, out, err = diff
     if code != 0:
         result["error"] = "git diff -U0 %s exited %s: %s" % (
             against, code, (err.strip().splitlines() or [""])[0])

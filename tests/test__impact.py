@@ -901,6 +901,15 @@ def _sites_of(result):
     return dict((r["name"], r["sites"]) for r in result["names"])
 
 
+def _callers(root, paths, **caps):
+    """`changed_callers` over the working tree's diff against HEAD, run the way
+    `audit-lookup.caller_lines` runs it: the caller owns the git listing."""
+    py = M.python_paths(paths)
+    diff = (M.run_git(["diff", "-U0", "--no-color", "--no-ext-diff", "HEAD", "--"]
+                      + py, root) if py else (0, "", ""))
+    return M.changed_callers(root, paths, diff, **caps)
+
+
 def _caller_cases(check):
     root = _caller_repo(_CALLED)
     try:
@@ -910,14 +919,14 @@ def _caller_cases(check):
 
 
 def _caller_replays(check, root):
-    clean = M.changed_callers(root, ["a.py"])
+    clean = _callers(root, ["a.py"])
     # Red at main: nothing changed yet, so no name is listed and the lines say
     # what was searched rather than reading as all-clear.
     check("cl0 an unchanged file lists no changed name, and says what was searched",
           clean["names"] == [] and clean["error"] is None
           and any("not a finding" in l for l in M.caller_lines(clean)))
     _write(root, {"a.py": _CALLED["a.py"].replace("x + LIMIT", "x - LIMIT")})
-    body = M.changed_callers(root, ["a.py"])
+    body = _callers(root, ["a.py"])
     sites = _sites_of(body)
     # g calls f and b.py calls g, but only f's lines changed: a scan listing every
     # top-level name (the mutant) lists g and LIMIT too.
@@ -926,17 +935,17 @@ def _caller_replays(check, root):
     check("cl2 the changed lines and f's own span are not listed as its callers",
           not any(s in ("a.py:4", "a.py:5") for s in sites.get("f", [])))
     _write(root, {"a.py": _CALLED["a.py"].replace("LIMIT = 3", "LIMIT = 4")})
-    const = _sites_of(M.changed_callers(root, ["a.py"]))
+    const = _sites_of(_callers(root, ["a.py"]))
     check("cl3 a changed module constant lists its readers: %r" % (const,),
           const == {"LIMIT": ["a.py:5", "c.py:3"]})
-    capped = M.changed_callers(root, ["a.py"], site_cap=1)
+    capped = _callers(root, ["a.py"], site_cap=1)
     lines = M.caller_lines(capped)
     check("cl4 past the site cap the cut line names the command listing the rest",
           sum("1 of 2 shown; the rest: `git grep -n -I -w -F -e LIMIT" in l
               for l in lines) == 1)
     _write(root, {"a.py": _CALLED["a.py"].replace("LIMIT = 3", "LIMIT = 4")
                   .replace("x + LIMIT", "x * LIMIT")})
-    named = M.caller_lines(M.changed_callers(root, ["a.py"], name_cap=1))
+    named = M.caller_lines(_callers(root, ["a.py"], name_cap=1))
     check("cl5 past the name cap the unsearched names are named with their command",
           sum("1 more changed names were not searched (f); the rest: `git grep" in l
               for l in named) == 1)
@@ -944,12 +953,12 @@ def _caller_replays(check, root):
     _harness.git(root, "add", "d.py")
     _harness.git(root, "commit", "-q", "-m", "d")
     _write(root, {"d.py": "def lonely():\n    return 2\n"})
-    alone = M.caller_lines(M.changed_callers(root, ["d.py"]))
+    alone = M.caller_lines(_callers(root, ["d.py"]))
     check("cl6 a changed name with no caller says which grep found nothing: %r"
           % (alone,), any("`lonely`" in l and "no site outside the changed lines - "
                           "searched `git grep -n -I -w -F -e lonely" in l
                           for l in alone))
-    none = M.caller_lines(M.changed_callers(root, ["b.md"]))
+    none = M.caller_lines(_callers(root, ["b.md"]))
     check("cl7 no .py in the diff says no caller was searched",
           len(none) == 1 and "no caller was searched" in none[0])
     broken = M.caller_lines({"error": "git diff -U0 HEAD exited 128: bad", "python": [],
@@ -969,7 +978,9 @@ def _brief_caller_cases(check):
         _write(root, {"a.py": _CALLED["a.py"].replace("x + LIMIT", "x - LIMIT")})
         ctx = L._brief_context(os.path.join(root, "docs", "audit", "audit-plan.json"),
                                root)
-        lines = L.caller_lines(ctx, {"id": "P1.1", "files": ["a.py"]})
+        task = {"id": "P1.1", "files": ["a.py"], "status": "in_progress"}
+        plan = {"phases": [{"id": "P1", "tasks": [task]}]}
+        lines = L.caller_lines(plan, ctx, task)
         check("cb1 the task brief's callers section lists b.py:3 under f and asks "
               "the med-floor question: %r" % (lines,),
               any("`f` (def in a.py)" in l and "b.py:3" in l for l in lines)

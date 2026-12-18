@@ -22,7 +22,6 @@ names it (never a gate run beside you). The diff holds source only; a file left 
 | `## Generated files`: one line per declared file left out of the diff (generated, or past the byte bound): bytes before and after, lines changed, recipe | task, phase per owed task |
 | `description`; the filed `outcome`, `testsAdded`, `redFirst`; the recorded gate run | task, phase per owed task |
 | `tests.gate` | task, and phase per owed task |
-| `## Callers of what the diff changes`: each `file:line` naming a top-level def, class or constant a hunk changed, outside the changed lines | task |
 | the review skill; `phase.testGateDerived`'s basis when recorded — read, never re-derive | phase |
 
 ## The intent question
@@ -99,11 +98,6 @@ hook; anything that writes; `git stash`.
   `reference/execute-task.md` grows a reader).
 - An untouched file is charged to the diff when the change alters a shape crossing a
   boundary: name both sides.
-- `## Callers of what the diff changes`: for each caller listed, ask whether its line
-  still reads the change correctly. A caller the change should have reached and did not
-  is a **med** finding against the diff, at least; the list is a word search, so a
-  site that is not a caller is dismissed, not charged. An empty list names what was
-  searched and is not a verdict that no caller is affected.
 - A claim with no command and exit code is unverified; so is one whose `stamp` is
   missing or not `current` under `stamp-verification.py compare`.
 

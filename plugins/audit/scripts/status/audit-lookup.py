@@ -656,12 +656,18 @@ def _dependant_scope(ctx, task):
     declared = [_vocab._strip_line_suffix(f) for f in task.get("files") or []
                 if isinstance(f, str)]
     specs = [(f, hc.plan_to_git(f, top, ctx["project"])) for f in declared]
+    return (top, [spec for _f, spec in specs if spec],
+            [f for f, spec in specs if spec is None], _plan_excludes(ctx, top))
+
+
+def _plan_excludes(ctx, top):
+    """The plan's own directories as git pathspecs from `top`, left out of every
+    search: the plan names every file it indexes and reads none."""
+    hc = hooks_config()
     planned = sorted(set(d for d in (DOCS_AUDIT, posixpath.dirname(ctx["manifest"]))
                          if d))
-    exclude = [spec for spec in (hc.plan_to_git(d, top, ctx["project"])
-                                 for d in planned) if spec]
-    return (top, [spec for _f, spec in specs if spec],
-            [f for f, spec in specs if spec is None], exclude)
+    return [spec for spec in (hc.plan_to_git(d, top, ctx["project"])
+                              for d in planned) if spec]
 
 
 def dependants_command(ctx, task_id):
@@ -692,19 +698,29 @@ CALLERS_TITLE = "Callers of what the diff changes"
 CALLERS_CHECK = ("For each caller listed, read its line against the diff: does it "
                  "still read the changed def, class or constant correctly? A "
                  "caller the change should have reached and did not is a med "
-                 "finding against the diff.")
+                 "finding against the diff, at least. The list is a word "
+                 "search, so a site that is not a caller is dismissed, not "
+                 "charged.")
 
 
-def caller_lines(ctx, task, tree=None, base=None):
-    """The section's lines: `_impact.changed_callers` over the declared files'
-    diff - the phase tree's against HEAD, or a wave member's tree against its
-    base - then `CALLERS_CHECK` when a caller is listed."""
-    top, inside, _outside, exclude = _dependant_scope(ctx, task)
-    if not inside:
-        return ["The task declares no file inside the checkout, so no changed "
-                "name was parsed and no caller was searched."]
+def caller_lines(manifest, ctx, task, tree=None, base=None):
+    """The section's lines: `_impact.changed_callers` over the diff of the
+    paths the task declares - both halves, through `declared_git_rels` - in
+    the phase tree against HEAD, or in a wave member's tree against its base,
+    then `CALLERS_CHECK` when a caller is listed. The diff runs here rather
+    than in `_impact`, which sits below `_config`'s path pair."""
+    top, tid = _top(ctx), str(task.get("id"))
+    declared = hooks_config().declared_git_rels(
+        manifest, ctx["project"], top, also=[tid], only=tid, tree=tree)
+    if not declared:
+        return ["The task declares no path git can list in the checkout, so no "
+                "changed name was parsed and no caller was searched."]
     where, against = (tree, base) if tree else (top, "HEAD")
-    got = _impact.changed_callers(where, inside, against, exclude=exclude)
+    exclude = _plan_excludes(ctx, top)
+    py = _impact.python_paths(declared)
+    diff = (_impact.run_git(["diff", "-U0", "--no-color", "--no-ext-diff",
+                             against, "--"] + py, where) if py else (0, "", ""))
+    got = _impact.changed_callers(where, declared, diff, against, exclude=exclude)
     lines = _impact.caller_lines(got, exclude)
     listed = any(row["total"] for row in got["names"])
     return lines + [CALLERS_CHECK] if listed else lines
@@ -2062,7 +2078,7 @@ def compose_reviewer_brief(manifest, phase, task, ctx, filed, for_session,
             "base. Read its files there, not in the project."])
     lines += _section(DEPENDANTS_TITLE,
                       dependant_lines(ctx, task, DEPENDANTS_CHECK))
-    lines += _section(CALLERS_TITLE, caller_lines(ctx, task, tree, base))
+    lines += _section(CALLERS_TITLE, caller_lines(manifest, ctx, task, tree, base))
     lines += _section("The diff", diff)
     if generated:
         lines += _section(GENERATED_TITLE, _generated_lines(generated))

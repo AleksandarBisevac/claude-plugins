@@ -4153,16 +4153,20 @@ passage lies in the file's edit region — the lines `regions` gives it, or for 
 document the sections (`section_spans`, fenced code skipped) whose heading names another
 declared path; a declared file in `readers` answers a reading and is not scanned for readers of
 its own. A path in `removed` (a delete or a rename) owes its importers too, code files only.
-`audit-task.py start` refuses over what `owed` returns. `changed_callers(root, paths, against,
-exclude)` reads one name further: the top-level defs, classes and module constants whose lines
-a hunk of `git diff -U0` changes (`hunk_ranges` laid over `top_level_spans`, `ast` on the base
+`audit-task.py start` refuses over what `owed` returns. `changed_callers(root, paths, diff,
+against, exclude)` reads one name further: the top-level defs, classes and module constants whose
+lines a hunk of `diff` changes - `git diff -U0` over `python_paths(paths)`, run by the caller,
+since this module sits below `_config`'s path pair and a git listing of a task's paths goes
+through it (`_deps.git_path_base_violations`) (`hunk_ranges` laid over `top_level_spans`, `ast` on the base
 and the working side), and for each the whole-word `git grep` sites in tracked files outside the
 changed lines and outside the name's own span, as `file:line`. `CALLER_NAME_CAP` bounds the
 names and `CALLER_SITE_CAP` the sites per name; each cut ends with the `git grep` that lists the
 rest (`grep_command`). `caller_lines` renders it, and every outcome — no `.py` changed, no
 top-level name touched, a side that did not parse, a name with no site — says what was searched,
 so an empty section is never an all-clear. The reviewer's task brief carries it as
-`## Callers of what the diff changes` (`audit-lookup.py caller_lines`). Stdlib and git only. Its
+`## Callers of what the diff changes` (`audit-lookup.py caller_lines`, over the paths
+`_config.declared_git_rels` reads from both halves of the task, with the question the reviewer
+answers per caller in `CALLERS_CHECK` rather than in `agents/audit-reviewer.md`). Stdlib and git only. Its
 cases are `tests/test__impact.py`.
 
 ### `plugins/audit/scripts/governance/_locks.py`
