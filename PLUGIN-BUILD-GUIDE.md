@@ -4864,7 +4864,14 @@ the runnable `meta.fullGate` verbatim has a head `_worktrees.merged_into` (git a
 string equality) finds containing the phase's `mergedHead` - or, when none does, one whose recorded
 identity (`reuseKey` and `reuseParts`) holds at `mergedHead`: `_same_content_basis()` asks git for
 the paths differing between the run's head and that commit and finds none outside the identity's
-recorded excluded paths, with the identity's gate equal to the declared one. That is the route a
+recorded excluded paths, with the identity's gate equal to the declared one. The diff covers the
+directory the run measured: the identity records that directory's `git rev-parse --show-prefix`
+(`reuseParts.prefix`), and git is asked from the repository's top with `--relative` set to it, so a
+`meta.gitRoot` naming a subdirectory of the measured project cannot hide a change beside it; a row
+with no recorded prefix does not take the route. Nor does one whose declared full gate names a path
+the identity leaves out - the plan, its shards, the journal - read by the same `grades_left_out`
+the phase and task reuse asks (it lives in `_evidence_io`, and `run-test-gate.py` reaches it
+there), because such an entry grades bytes the comparison never looks at. That is the route a
 `--no-ff` merge made after a green full run settles by; its basis names the run, the match and
 `FULL_IDENTITY_REUSE_LIMIT` (environment, clock, network and flaky checks are outside it), a row
 with no identity is judged by ancestry alone, ancestry wins wherever both hold, and a run carrying

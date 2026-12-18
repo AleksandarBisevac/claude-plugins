@@ -3680,13 +3680,15 @@ def _no_ff_repo(root, sub=""):
             "same": same, "other": other}
 
 
-def _identity_extra(commands, excluded=("docs/audit",)):
-    """The identity a clean full run's row carries (`full_run_identity`)."""
-    return {M.REUSE_KEY: "1:sha256:" + "ab" * 32,
-            M.REUSE_PARTS_KEY: {
-                "basis": "fixture", "label": M.FULL_SCOPE, "content": "c",
-                "excluded": list(excluded),
-                "gate": [{"name": "gate", "command": c} for c in commands]}}
+def _identity_extra(commands, excluded=("docs/audit",), prefix=""):
+    """The identity a clean full run's row carries (`full_run_identity`);
+    `prefix` None writes none, as a row recorded before it existed."""
+    parts = {"basis": "fixture", "label": M.FULL_SCOPE, "content": "c",
+             "excluded": list(excluded),
+             "gate": [{"name": "gate", "command": c} for c in commands]}
+    if prefix is not None:
+        parts["prefix"] = prefix
+    return {M.REUSE_KEY: "1:sha256:" + "ab" * 32, M.REUSE_PARTS_KEY: parts}
 
 
 def _full_identity_route_cases(check):
@@ -3785,7 +3787,7 @@ def _full_identity_route_cases(check):
                                     timeout=30).strip()
         mono_phase = {"id": "P1", "mergedHead": mono["same"]}
         mono_row = _fs_row("run-mono", ts, mono["run"], cmds,
-                           extra=_identity_extra(cmds))
+                           extra=_identity_extra(cmds, prefix="app/"))
         res_mono = M.full_status([mono_row], mono_phase, mono["root"], cmds)
         check("fi6 RED-FIRST: a project that is a subdirectory of its "
               "repository is judged in the plan's spelling - the run's own "
@@ -3806,8 +3808,116 @@ def _full_identity_route_cases(check):
                             {"id": "P1", "mergedHead": mono["other"]},
                             mono["root"], cmds)["answer"]
               == _manifest_vocab.FULL_STATUS_PROVISIONAL)
+
+        # A `gitRoot` NAMING A SUBDIRECTORY OF THE MEASURED PROJECT: the run
+        # read the whole repository (prefix ""), the reader asks from `app`.
+        sub = _sub_git_root_repo(os.path.join(tmp, "subroot"))
+        sub_row = _fs_row("run-sub", ts, sub["run"], cmds,
+                          extra=_identity_extra(cmds, prefix=""))
+        res_sub = M.full_status([sub_row],
+                                {"id": "P1", "mergedHead": sub["outside"]},
+                                sub["app"], cmds)
+        check("fi7 RED-FIRST: meta.gitRoot='app', a run, a main change to "
+              "lib/shared.txt and a --no-ff merge reads PROVISIONAL - the "
+              "measured path outside the subdirectory is compared: %r"
+              % (res_sub,),
+              res_sub["answer"] == _manifest_vocab.FULL_STATUS_PROVISIONAL
+              and "recorded identity" not in res_sub["basis"])
+        res_sub_same = M.full_status([sub_row],
+                                     {"id": "P1", "mergedHead": sub["same"]},
+                                     sub["app"], cmds)
+        check("fi7b ...and the same layout with nothing changed outside `app`, "
+              "the tree identical, reads WHOLE by identity: %r"
+              % (res_sub_same,),
+              res_sub_same["answer"] == _manifest_vocab.FULL_STATUS_WHOLE
+              and "recorded identity" in res_sub_same["basis"])
+        unprefixed = _fs_row("run-noprefix", ts, sub["run"], cmds,
+                             extra=_identity_extra(cmds, prefix=None))
+        res_unprefixed = M.full_status(
+            [unprefixed], {"id": "P1", "mergedHead": sub["same"]}, sub["app"],
+            cmds)
+        check("fi7c ...while a row recording no prefix is refused by the "
+              "identity route and judged by ancestry - PROVISIONAL over the "
+              "very merge fi7b reads WHOLE: %r" % (res_unprefixed,),
+              res_unprefixed["answer"]
+              == _manifest_vocab.FULL_STATUS_PROVISIONAL
+              and res_unprefixed["basis"].startswith(
+                  "the newest whole-bearing full run (run-noprefix, "))
+
+        # A FULL GATE THAT GRADES THE PLAN: the identity leaves the plan out,
+        # so a gate entry naming it is graded by bytes the comparison skips.
+        excl = ("docs/audit/plan.json",)
+        for label, command in (
+                ("names the plan", "python3 validate-manifest.py "
+                                   "docs/audit/plan.json"),
+                ("runs a plugin reader", "python3 validate-manifest.py")):
+            plan_cmds = ["echo x", command]
+            graded = _fs_row("run-plan", ts, repo["run"], plan_cmds,
+                             extra=_identity_extra(plan_cmds, excluded=excl))
+            res_graded = M.full_status([graded], same_phase, repo["root"],
+                                       plan_cmds)
+            check("fi8 RED-FIRST: a full gate holding a plan-validating command "
+                  "(%s) never reads WHOLE by identity: %r" % (label, res_graded),
+                  res_graded["answer"]
+                  == _manifest_vocab.FULL_STATUS_PROVISIONAL
+                  and "recorded identity" not in res_graded["basis"])
+        plain = _fs_row("run-plain", ts, repo["run"], cmds,
+                        extra=_identity_extra(cmds, excluded=excl))
+        res_plain = M.full_status([plain], same_phase, repo["root"], cmds)
+        check("fi8b ...while the same identity over a gate naming no left-out "
+              "path keeps the route and reads WHOLE: %r" % (res_plain,),
+              res_plain["answer"] == _manifest_vocab.FULL_STATUS_WHOLE
+              and "recorded identity" in res_plain["basis"])
     finally:
         _harness.remove_tree(tmp)
+
+
+def _sub_git_root_repo(root):
+    """A REAL repository whose plan names `meta.gitRoot` 'app', a subdirectory
+    of the project the full run measured (the repository's top).
+
+    `run` is the head a run was taken on: `phase`'s work under `app/` plus a
+    commit touching only `docs/audit/`. `same` merges `phase` into `main`
+    `--no-ff`, its tree equal to `run`'s outside `docs/audit/`. `outside` is
+    the same merge over a `main` that first changed `lib/shared.txt`, a
+    measured path outside `app/`. `app` is the directory a reader asks from.
+    """
+    os.makedirs(root, exist_ok=True)
+    git = ["git", "-c", "user.email=t@t.t", "-c", "user.name=t",
+           "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"]
+
+    def sh(*args):
+        return _harness.git(root, *args, prefix=git, timeout=30).strip()
+
+    def put(rel, text):
+        path = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+    sh("init", "-q")
+    put("app/a.txt", "1\n")
+    put("lib/shared.txt", "1\n")
+    put("docs/audit/plan.json", "{}\n")
+    sh("add", "-A")
+    sh("commit", "-qm", "base")
+    sh("checkout", "-qb", "phase")
+    put("app/a.txt", "2\n")
+    sh("commit", "-qam", "phase work")
+    sh("checkout", "-qb", "ran")
+    put("docs/audit/plan.json", "{\"ran\": 1}\n")
+    sh("commit", "-qam", "record the run")
+    run = sh("rev-parse", "HEAD")
+    sh("checkout", "-q", "main")
+    sh("merge", "-q", "--no-ff", "-m", "merge phase", "phase")
+    same = sh("rev-parse", "HEAD")
+    sh("checkout", "-qb", "main2", same + "~1")
+    put("lib/shared.txt", "2\n")
+    sh("commit", "-qam", "main moved outside app")
+    sh("merge", "-q", "--no-ff", "-m", "merge phase", "phase")
+    outside = sh("rev-parse", "HEAD")
+    return {"app": os.path.join(root, "app"), "run": run, "same": same,
+            "outside": outside}
 
 
 def _fs_row(run_id, ts, head, commands, ran_total=3, dirty_outside=(),

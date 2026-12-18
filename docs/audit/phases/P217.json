@@ -53,7 +53,10 @@
         "severity": "high",
         "file": "tests/test__deps.py, plugins/audit/scripts/governance/_evidence_io.py, tests/test__evidence_io.py, PLUGIN-BUILD-GUIDE.md",
         "issue": "tests/test__deps.py is red at 02474c2; the task gate of P217.4 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__deps.py names a path at a line",
-        "resolution": "make tests/test__deps.py pass at the phase head; the cause is in what P217.4 changed"
+        "resolution": "fixed in P217.10-2b2 (8a44063fe): make tests/test__deps.py pass at the phase head; the cause is in what P217.4 changed",
+        "fixTask": "P217.10-2b2",
+        "commit": "8a44063fe",
+        "status": "fixed"
       },
       {
         "id": "P217-R5",
@@ -105,14 +108,20 @@
         "severity": "high",
         "file": "tests/test__config.py, plugins/audit/scripts/manifest/audit-task.py, tests/test_audit_task.py, plugins/audit/commands/task.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, plugins/audit/README.md, plugins/audit/reference/verbs-in-full.md",
         "issue": "tests/test__config.py is red at 0ca1594; the task gate of P217.7 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__config.py names a path at a line",
-        "resolution": "make tests/test__config.py pass at the phase head; the cause is in what P217.7 changed"
+        "resolution": "fixed in P217.12-2b2 (4a061e6bb): make tests/test__config.py pass at the phase head; the cause is in what P217.7 changed",
+        "fixTask": "P217.12-2b2",
+        "commit": "4a061e6bb",
+        "status": "fixed"
       },
       {
         "id": "P217-R12",
         "severity": "high",
         "file": "tests/test__evidence_io.py, plugins/audit/scripts/manifest/audit-task.py, tests/test_audit_task.py, plugins/audit/commands/task.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, plugins/audit/README.md, plugins/audit/reference/verbs-in-full.md",
         "issue": "tests/test__evidence_io.py is red at 0ca1594; the task gate of P217.7 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__evidence_io.py names a path at a line",
-        "resolution": "make tests/test__evidence_io.py pass at the phase head; the cause is in what P217.7 changed"
+        "resolution": "fixed in P217.12-2b2 (4a061e6bb): make tests/test__evidence_io.py pass at the phase head; the cause is in what P217.7 changed",
+        "fixTask": "P217.12-2b2",
+        "commit": "4a061e6bb",
+        "status": "fixed"
       },
       {
         "id": "P217-R13",
@@ -150,7 +159,7 @@
         "resolution": "Run `python3 tools/measure-context.py --gate` on a many-case red. If it is over, cap the count with an explicit \"and N more\" tail rather than silently clipping."
       }
     ],
-    "outcome": "[findings: 17 - 5 high, 0 med, 12 low; 2 with a recorded fix commit]"
+    "outcome": "[findings: 17 - 5 high, 0 med, 12 low; 5 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -4075,7 +4084,7 @@
     {
       "id": "P217.9-2b2",
       "title": "A fix task filed for a red deferred widening names the suites and cases the run reported failing, and declares those suites",
-      "status": "in_progress",
+      "status": "done",
       "description": "In real use a deferred run whose owner was 'every suite (a deferred widening)' went red. The drive filed a finding and a fix task that said only that no failing line names a path at a line, and the task declared one suite that happened to be named elsewhere. The run's own output listed the failing suites (the sweep's FAILED lines) and cases (its FAIL case lines); CI on the same commit named two suites and two cases. tail_failed_suites already reads the suites off the whole output. Carry them, and the failing case ids with their first line, into the finding, the decision's words and the fix task's description, and declare each failing suite in the fix task's files. Keep the introducer reading as it is.\nAcceptance:\n1. The finding and the fix task name every failing suite and case the output reported.\n2. The fix task declares each failing suite.\n3. With no readable failing line the words still say so.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -4111,14 +4120,18 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "615dd847697f",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P217.9-2b2.fixed.md, plugins/audit/scripts/governance/drive-phase.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P217.9-2b2 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-18T09:25:43Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-18T10:30:32Z",
+      "verifiedBy": [
+        "tests/test_drive_phase.py: a red deferred widening whose output holds a sweep FAILED line for tests/test__refs.py and a FAIL ed1 case line files a finding and a fix task naming test__refs.py and ed1, declaring tests/test__refs.py; red at main, where the finding says no failing line names a path at a line and names no suite",
+        "tests/test_drive_phase.py: two failing suites in one widening's output are both named and both declared",
+        "tests/test_drive_phase.py: output with no FAILED or FAIL line keeps today's words, saying the suites could not be read (allow twin)"
+      ],
       "notes": [
         {
           "at": "2026-12-17T10:59:54Z",
@@ -4306,17 +4319,17 @@
             "ms": 50622,
             "round": 2,
             "startedAt": "2026-12-18T10:29:07Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 615dd847697f",
+            "kind": "commit",
+            "ms": 3898,
+            "startedAt": "2026-12-18T10:30:23Z"
           }
         ],
         "firstStartedAt": "2026-12-18T09:25:43Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-18T09:25:43Z",
-        "dirtyPaths": 3,
-        "record": "882f1b965e657718be625c5df926b6fe"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -4690,6 +4703,53 @@
             "tag": "2026-12-18T09:25:43Z round 2 sha256:2a6d175554ac117655e3e6ca75135cc7eb48c15e23d849260cc8582c788e7abd",
             "returnDigest": "sha256:399376e07d4186049187a91fcf306e2ece19491a86508ff63b2f264c63da41f8"
           }
+        }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "615dd847697f",
+        "at": "2026-12-18T10:30:32Z",
+        "return": "P217.9-2b2 `reviewerRecord` (start 2026-12-18T09:25:43Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-18T10:17:46Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py` in a throwaway tree at HEAD: the run timed out after 463 s and its process group was torn down; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: case %s sits in _deferred_run_units, which no STAGES row names, so it could not be placed in one block (in tests/test_drive_phase.py); deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:b72c0f11394f5bb0d4b4b0063cd9283ffc2b597b431b3522a31018f93b9e86a4; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "4a061e6bb350fc83cb020b42194e15724f053b02",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "sha256": "sha256:38334766e27be14cf527027001adff4060ae483cca6a859972e1373937ad5ea9"
+            },
+            {
+              "path": "changelog.d/P217.9-2b2.fixed.md",
+              "sha256": "sha256:3c075d177fcf51fafaa731e35c26a26ae75f10ad10a9b1c7870a5d76f0edf9c9"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/drive-phase.py",
+              "sha256": "sha256:04822202def8fd8eb0eb6dae4f142e06c38da82e3cf45c35d32be813d58fec71"
+            },
+            {
+              "path": "tools/affected.py",
+              "sha256": "sha256:e85dd36912d03dba0578bd722e509068f326b219137740e63f4b5bd9529c3ce3"
+            }
+          ],
+          "sha256": "sha256:4acd47bc4a9a3493ee7a0074457aa1b76788f9d30be33d97ee757626300903ac"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__evidence_io.py",
+              "sha256": "sha256:3fe218f5a1391d0dc94b31a698d99ed085927e9f42e7ee8094b742dfd382fa06"
+            },
+            {
+              "path": "tests/test_drive_phase.py",
+              "sha256": "sha256:2c6c06e12ed4b988bd6346aefde6e85af1b03b889d04142857e1891eb847199e"
+            }
+          ],
+          "sha256": "sha256:76608fc6dfdb2e6107513bb1c9073a2738d94655102ac6e283da245e7d978a83"
         }
       }
     },
@@ -5925,6 +5985,343 @@
       "fixes": [
         "P217-R12"
       ]
+    },
+    {
+      "id": "P217.15-2b2",
+      "title": "A merged phase is settled by content identity only when the comparison covers what the run measured and no full-gate entry checks a left-out path",
+      "status": "in_progress",
+      "description": "Two ways the identity route of full_status reads WHOLE over a tree the full run did not measure. First: run-test-gate's full run records content_digest(project) with the head of the plan's project directory, while _evidence_io._same_content_basis diffs from git_root (project plus meta.gitRoot) with --relative, and its git_to_plan(q, git_root, git_root, cwd=git_root) call is an identity. When meta.gitRoot names a subdirectory of the project's own repository, --relative drops every measured path outside it, so a merge that changed one of them reads WHOLE. Record the measured directory's git rev-parse --show-prefix with the identity's parts and diff from the repository top with --relative set to that prefix, or refuse the route when the reader's prefix differs from the recorded one; a row without the prefix refuses. Second: the route leaves the plan index, shards and journal out of the comparison, but never asks whether a declared full-gate command checks one of those paths, so a fullGate entry that validates or gates the plan reads WHOLE at a merge whose plan would turn it red. Refuse the identity route when any declared full-gate command names a left-out path, through the same reading the phase and task reuse path uses (grades_left_out), shared rather than copied.\nAcceptance:\n1. meta.gitRoot naming a subdirectory of the project's repository, with a merged change outside it, reads PROVISIONAL.\n2. The same layout with no change outside the subdirectory and an identical tree reads WHOLE.\n3. A row with no recorded prefix is refused by the identity route and judged by ancestry.\n4. A full gate holding a plan-validating command never reads WHOLE by identity.\n5. A full gate with no such command keeps the identity route.",
+      "files": [
+        "plugins/audit/scripts/governance/_evidence_io.py",
+        "plugins/audit/scripts/governance/run-test-gate.py",
+        "tests/test__evidence_io.py",
+        "tests/test_run_test_gate.py",
+        "changelog.d/P217.15-2b2.fixed.md",
+        "PLUGIN-BUILD-GUIDE.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__evidence_io.py: a repo with meta.gitRoot='app', a run, a main change to lib/shared.txt and a --no-ff merge reads provisional; red at HEAD",
+          "tests/test__evidence_io.py: a full gate holding validate-manifest.py <plan> never reads whole by identity; red at HEAD"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__evidence_io.py tests/test_run_test_gate.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-18T11:30:36Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-18T10:38:15Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/_evidence_io.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/_evidence_io.py - its own suite"
+        },
+        {
+          "at": "2026-12-18T10:38:15Z",
+          "reader": "tests/test_run_test_gate.py",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "text": "declared to answer a reading: tests/test_run_test_gate.py reads plugins/audit/scripts/governance/run-test-gate.py - its own suite"
+        },
+        {
+          "at": "2026-12-18T11:30:31Z",
+          "text": "it quotes run-test-gate's 'work under test declares no files' message, which this fix does not touch",
+          "waives": "tools/check-example-ledgers.py"
+        },
+        {
+          "at": "2026-12-18T11:30:31Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/governance/_evidence_io.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/_evidence_io.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-18T11:30:51Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-18T11:30:36Z over scope 541f933078e5"
+        },
+        {
+          "at": "2026-12-18T11:36:18Z",
+          "text": "writer session 625efc5e-3d5a-4f86-a157-663688a69c06 round 0: total_cost_usd=1.7470544000000003 (from its own result; stream P217.15-2b2.writer.20261218T113057Z.63762.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-18T11:41:21Z",
+          "text": "drive mark: measured for the start of 2026-12-18T11:30:36Z: \"2026-12-18T11:41:17Z.621b92:sha256-5d18a089de021234a2fd4139239f4b7c\""
+        },
+        {
+          "at": "2026-12-18T11:46:25Z",
+          "text": "drive mark: confirmed for the start of 2026-12-18T11:30:36Z"
+        }
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P217.15-2b2.20261218T113036Z.0.jsonl",
+            "kind": "wait",
+            "ms": 4000,
+            "startedAt": "2026-12-18T11:30:53Z"
+          },
+          {
+            "basis": "durationMs in session record P217.15-2b2.20261218T113036Z.0.jsonl",
+            "kind": "writer",
+            "ms": 305658,
+            "round": 1,
+            "startedAt": "2026-12-18T11:30:57Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-18T11:38:52Z",
+            "ms": 42739,
+            "basis": "selectionMs in run 2026-12-18T11:41:17Z.621b92's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-18T11:41:17Z.621b92"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-18T11:39:35Z",
+            "ms": 101919,
+            "basis": "durationMs in run 2026-12-18T11:41:17Z.621b92's record (run-test-gate --record)",
+            "runId": "2026-12-18T11:41:17Z.621b92"
+          }
+        ],
+        "firstStartedAt": "2026-12-18T11:30:36Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-18T11:30:36Z",
+        "dirtyPaths": 3,
+        "record": "e8e0e2d81b33a404eca307a0d9d4b12d"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261218T113036Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "625efc5e-3d5a-4f86-a157-663688a69c06",
+          "record": ".claude/state/sessions/drive/P217.15-2b2.20261218T113036Z.0.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 1.7470544000000003,
+          "stream": ".claude/state/sessions/P217.15-2b2.writer.20261218T113057Z.63762.jsonl",
+          "head": "615dd847697fe0f0884490c193b6213a275c0ad1",
+          "startedAt": "2026-12-18T11:30:57Z",
+          "ms": 305658
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-18T11:41:17Z.621b92",
+        "status": "passed",
+        "durationMs": 101919,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test__evidence_io.py tests/test_run_test_gate.py), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test__evidence_io.py",
+            "tests/test_run_test_gate.py"
+          ],
+          "coverageBasis": "the runner named 11 path(s); the work under test declares 6 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 7 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, changelog.d/P217.15-2b2.fixed.md, plugins/audit/scripts/governance/_evidence_io.py, plugins/audit/scripts/governance/run-test-gate.py; breadth: the run named 5 suite path(s) and this task declares 6 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": true,
+        "gateReach": {
+          "gaps": [
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__deps.py",
+                "tests/test__refs.py"
+              ]
+            }
+          ]
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:ebf3ce5138da894a043414257651ff24b260954d7263743799a8c7e6653d0567",
+        "deferred": [
+          ".claude/hooks/arm-release-bypass.py",
+          ".claude/hooks/guard-release.py",
+          ".claude/hooks/guard-uncommitted.py",
+          ".claude/hooks/require-claim-block.py",
+          "tests/test__ado_connect.py",
+          "tests/test__ado_conventions.py",
+          "tests/test__ado_drift.py",
+          "tests/test__ado_fetch.py",
+          "tests/test__ado_fields.py",
+          "tests/test__ado_parent.py",
+          "tests/test__ado_tracked.py",
+          "tests/test__affected_tests.py",
+          "tests/test__areas.py",
+          "tests/test__branch.py",
+          "tests/test__claude_home.py",
+          "tests/test__clause_coverage.py",
+          "tests/test__cli_fmt.py",
+          "tests/test__commit_trail.py",
+          "tests/test__config.py",
+          "tests/test__config_rules.py",
+          "tests/test__config_rules_lints.py",
+          "tests/test__decide.py",
+          "tests/test__demo_cast.py",
+          "tests/test__deps.py",
+          "tests/test__doctor_ado.py",
+          "tests/test__doctor_completions.py",
+          "tests/test__doctor_hygiene.py",
+          "tests/test__doctor_policy.py",
+          "tests/test__doctor_report.py",
+          "tests/test__doctor_setup.py",
+          "tests/test__doctor_trail.py",
+          "tests/test__evidence_view.py",
+          "tests/test__excerpt.py",
+          "tests/test__filed_returns.py",
+          "tests/test__fmt.py",
+          "tests/test__gate_derive.py",
+          "tests/test__gate_feed.py",
+          "tests/test__help.py",
+          "tests/test__help_lints.py",
+          "tests/test__id_refs.py"
+        ],
+        "deferredDropped": 157,
+        "reuseKey": "1:sha256:b7bf73e76a905c2f0e9d7bb48b91bdfdefe2e468eb8b86e69d38a4346d7fe7b2",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-18T11:39:35Z",
+        "selectionMs": 42739,
+        "at": "2026-12-18T11:41:17Z",
+        "testedState": {
+          "head": "615dd8476",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:8cb29685334ba5c81df80aa88a749963e8fb578b805c7cbe857f882bb57c7692",
+          "scopeBasis": "6 declared file(s); 6 read, 0 missing",
+          "scopeListDigest": "sha256:dff5be7ef73ac108e6928fbd605ed53ee68503917c869a2f64481455ec5dcb9a",
+          "dirtyDigest": "sha256:b6a4e47d8642dd1c49b21ec0e963262d2b93f9f1d851cdeba65a5700b138d502",
+          "dirtyBasis": "git described the tree before the run; 10 dirty path(s)"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 23695,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test__evidence_io.py tests/test_run_test_gate.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 78158,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 1593,
+              "files": [
+                {
+                  "path": "tests/test__evidence_io.py",
+                  "cases": 682,
+                  "seconds": 148.2
+                },
+                {
+                  "path": "tests/test_run_test_gate.py",
+                  "cases": 911,
+                  "seconds": 169.7
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (2 timed); tests/test_run_test_gate.py 169.7s; tests/test__evidence_io.py 148.2s",
+            "command": "python3 tools/sweep-selftests.py tests/test__evidence_io.py tests/test_run_test_gate.py"
+          }
+        ],
+        "machine": "this run had the machine to itself"
+      },
+      "testEvidence": {
+        "runId": "2026-12-18T11:41:17Z.621b92",
+        "status": "passed",
+        "at": "2026-12-18T11:41:17Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-18T11:30:36Z",
+        "round": 1,
+        "at": "2026-12-18T11:41:46Z",
+        "scopeDigest": "sha256:8cb29685334ba5c81df80aa88a749963e8fb578b805c7cbe857f882bb57c7692",
+        "scope": [
+          "plugins/audit/scripts/governance/_evidence_io.py",
+          "plugins/audit/scripts/governance/run-test-gate.py",
+          "tests/test__evidence_io.py",
+          "tests/test_run_test_gate.py",
+          "changelog.d/P217.15-2b2.fixed.md",
+          "PLUGIN-BUILD-GUIDE.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P217.15-2b2.fixed.md, plugins/audit/scripts/governance/_evidence_io.py, plugins/audit/scripts/governance/run-test-gate.py, tests/test__evidence_io.py, tests/test_run_test_gate.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P217.15-2b2 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test__evidence_io.py: a repo with meta.gitRoot='app', a run, a main change to lib/shared.txt and a --no-ff merge reads provisional; red at HEAD",
+            "tests/test__evidence_io.py: a full gate holding validate-manifest.py <plan> never reads whole by identity; red at HEAD"
+          ],
+          "redFirst": {
+            "at": "2026-12-18T11:38:44Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test__evidence_io.py` in a throwaway tree at HEAD exited 1 with 4 of 682 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - fi7 (house FAIL), fi7c (house FAIL), fi8 (house FAIL), fi8 (house FAIL): SELFTEST FAILED: 678/682 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: case fi7 sits in _full_identity_route_cases, which no STAGES row names, so it could not be placed in one block (in tests/test__evidence_io.py); deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:0b39a133110588b4c1cf9ce35efced1eb9f8a13c5dd5c3a314f6b18e618e8cd0; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-18T11:41:17Z.621b92, held for this start, ran the proof's command `python3 tools/sweep-selftests.py tests/test__evidence_io.py tests/test_run_test_gate.py` whole as step `python3 tools/sweep-selftests.py tests/test__evidence_io.py tests/test_run_test_gate.py`, a gate entry the proof ran cut to the task's own suites, printing tests/test__evidence_io.py: 682 case(s), tests/test_run_test_gate.py: 911 case(s), exit 0 over 1593 check(s) - no fewer than the task leg's 682 collected - and named tests/test__evidence_io.py, tests/test_run_test_gate.py, its recorded digest of the declared files matching them as filed",
+            "fixLeg": "task-gate",
+            "head": "615dd847697fe0f0884490c193b6213a275c0ad1",
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__evidence_io.py",
+                  "sha256": "sha256:480845124ab8aaebfc02a3b2e114175e884734f07285ef376b9b4905f1ceb223"
+                },
+                {
+                  "path": "tests/test_run_test_gate.py",
+                  "sha256": "sha256:4b594bbbfaad44e47269132d0588e7459c77fc22557865288781c9cdc58f3356"
+                }
+              ],
+              "sha256": "sha256:531b4efe8d52877712d7550b836d645a28fc5882179f97b56f080188ce9c9141"
+            },
+            "fixLegRunId": "2026-12-18T11:41:17Z.621b92"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:b955127e67f9883a525c7a0890029e17b5503569e8e64f8e572677cb7140ef14\",\"dirtyDigest\":\"sha256:1393654012b8550424b7ec42453ed2e07e6972773094d0f4d72fbb9349da4abb\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"ea831d606d4cdee4\",\"changelog.d/P217.15-2b2.fixed.md\":\"42aeb3d37535e299\",\"plugins/audit/scripts/governance/_evidence_io.py\":\"8ac08278f0695615\",\"plugins/audit/scripts/governance/run-test-gate.py\":\"8c3157b6d7127e4a\",\"tests/test__evidence_io.py\":\"480845124ab8aaeb\",\"tests/test_run_test_gate.py\":\"4b594bbbfaad44e4\"},\"head\":\"615dd8476\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P217.15-2b2.fixed.md\",\"plugins/audit/scripts/governance/_evidence_io.py\",\"plugins/audit/scripts/governance/run-test-gate.py\",\"tests/test__evidence_io.py\",\"tests/test_run_test_gate.py\"],\"scopeDigest\":\"sha256:8cb29685334ba5c81df80aa88a749963e8fb578b805c7cbe857f882bb57c7692\",\"v\":2}",
+          "writerClaim": "Both holes in the identity route are closed. All 682 cases in `tests/test__evidence_io.py` pass, but the required sweep still exited 1. The cause is a write to this session's own log, not the suite (details below). Changes are uncommitted.\n\n**What changed**\n- **Measured directory:** a full run now records `git rev-parse --show-prefix` of the directory it measured, as `reuseParts.prefix`. The file format accepts the new field. `_same_content_basis` now runs the diff from the repository top with `--relative=<recorded prefix>`, so a `meta.gitRoot` pointing at a subdirectory no longer hides a change beside it. A row with no recorded prefix doesn't take the identity route and is judged by ancestry. The `git_to_plan` call that did nothing is gone.\n- **Left-out paths:** the identity route is now refused when a declared full-gate command names a path the identity leaves out. It uses the same `grades_left_out` as the phase and task reuse path. I moved that function and its helpers from `run-test-gate.py` into `_evidence_io.py`, and `run-test-gate.py` keeps `UNREADABLE`, `plugin_script_names` and `grades_left_out` as references to the moved objects, not copies.\n- **Docs:** `PLUGIN-BUILD-GUIDE.md` describes both refusals, and the changelog fragment is `changelog.d/P217.15-2b2.fixed.md`.\n\n**Checks**\n- New cases fi7, fi7b and fi7c cover clauses 1–3; fi8 and fi8b cover clauses 4–5. I proved them red by removing each fix in turn and restoring it in the same command:\n  - removing the left-out check turned both fi8 cases red;\n  - diffing from `git_root` again turned fi7 red.\n- The pre-gate passes (no register citations, no prose-number claims), and so do `ruff` and the changelog check.\n- **Sweep result:** the one failure the sweep reported is \"checkout .claude: REWROTE state/sessions/P217.15-2b2.writer.20261218T113057Z.63762.jsonl\". That file is this writer session's own log. My session kept writing to it while the sweep ran, so it will probably fail the same way whenever the sweep runs from inside this session. It should pass when the drive runs it.\n\n**Dependants**\n- `_evidence_io.py` dependants (guard-release.py, close-phase.py, integrate-task.py, `_affected_tests`, `_gate_derive`, `_invariants`, `_suite_command`, `_trail_audit`): still correct. Every public signature is unchanged; `full_run_identity` only gained an optional `prefix` keyword. `full_status` can now answer PROVISIONAL in some cases where it used to wrongly answer WHOLE, which is the fix. The prose naming `evidence.dir` and the other config keys is untouched.\n- `run-test-gate.py` dependants (drive-phase.py, full-gate.py and the suites that import it): still correct.\n  - `grades_left_out`, `plugin_script_names` and `UNREADABLE` are still reachable through it, as the same objects.\n  - `drive-phase.grades_left_out(text, name)` is a different function that reads the runner's output line; `left_out_line` is unchanged, so its mirror still holds.\n  - No suite patches the moved helpers through `run-test-gate`.\n  - The full run now also writes `prefix`.\n- `tests/test__evidence_io.py`: changed. `_identity_extra` gained `prefix` (default `\"\"`), the monorepo row records `app/`, and there is a new fixture `_sub_git_root_repo` plus the fi7 and fi8 cases. `_full_identity_cases` and `_full_status_cases`, which other suites use, are unchanged.\n- `tests/test_run_test_gate.py`: changed in one comment only, which now points at `_evidence_io.UNREADABLE`. Its `plugin_script_names` case still reaches the same function through the reference.\n- `changelog.d/P217.15-2b2.fixed.md`: new file; nothing depends on it.\n- `PLUGIN-BUILD-GUIDE.md`: one paragraph extended. The files that name it by basename are unaffected.\n\nclaims:\n- The identity route diffs the recorded measured directory from the repository top — evidence: fi7 goes red when the diff runs from `git_root` again, and fi7b stays WHOLE.\n- A gate naming a left-out path refuses the route — evidence: both fi8 cases go red with the check disabled, and fi8b keeps WHOLE.\n- No number written into prose — evidence: `_deps.py --prose-numbers` reports none.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test__evidence_io.py\", \"line\": 3820}, \"2\": {\"delivered\": true, \"file\": \"tests/test__evidence_io.py\", \"line\": 3859}, \"3\": {\"delivered\": true, \"file\": \"tests/test__evidence_io.py\", \"line\": 3839}, \"4\": {\"delivered\": true, \"file\": \"tests/test__evidence_io.py\", \"line\": 3859}, \"5\": {\"delivered\": true, \"file\": \"tests/test__evidence_io.py\", \"line\": 3867}}",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "changelog.d/P217.15-2b2.fixed.md",
+            "plugins/audit/scripts/governance/_evidence_io.py",
+            "plugins/audit/scripts/governance/run-test-gate.py",
+            "tests/test__evidence_io.py",
+            "tests/test_run_test_gate.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n- The identity route diffs the recorded measured directory from the repository top — evidence: fi7 goes red when the diff runs from `git_root` again, and fi7b stays WHOLE.\n- A gate naming a left-out path refuses the route — evidence: both fi8 cases go red with the check disabled, and fi8b keeps WHOLE.\n- No number written into prose — evidence: `_deps.py --prose-numbers` reports none.",
+          "testsAddGaps": [
+            "tests/test__evidence_io.py: a repo with meta.gitRoot='app', a run, a main change to lib/shared.txt and a --no-ff merge reads provisional; red at HEAD - no case id bound (`casesAdded[0]` is absent or not an id)",
+            "tests/test__evidence_io.py: a full gate holding validate-manifest.py <plan> never reads whole by identity; red at HEAD - no case id bound (`casesAdded[1]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      }
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
@@ -5932,19 +6329,19 @@
   "drive": {
     "waves": 2,
     "stop": {
-      "at": "2026-12-18T07:21:15Z",
-      "decision": "no-reviewer-return",
-      "subject": "P217.12-2b2",
-      "basis": "decide no-reviewer-return P217.12-2b2: the reviewer was dispatched and filed no return for this start",
+      "at": "2026-12-18T11:41:54Z",
+      "decision": "high-risk",
+      "subject": "P217.15-2b2",
+      "basis": "decide high-risk P217.15-2b2: risk is high, so a human confirms before its commit",
       "options": [
-        "redispatch",
-        "not-asked"
+        "confirm",
+        "block"
       ]
     },
     "answer": {
-      "word": "redispatch",
-      "reason": "The reviewer's answer nested the intent object inside the findings array, so no return could be read; its content says intent matches with one low finding",
-      "at": "2026-12-18T07:22:12Z"
+      "word": "confirm",
+      "reason": "",
+      "at": "2026-12-18T11:46:20Z"
     },
     "deferredRun": {
       "checked": {
@@ -5956,7 +6353,24 @@
         "P217.4": "2026-12-17T10:33:58Z.8620f1",
         "P217.8-2b2": "2026-12-18T03:00:37Z.4a1fe1",
         "P217.12-2b2": "2026-12-18T08:40:19Z.0977a7",
-        "P217.7": "2026-12-18T04:44:41Z.8adde1"
+        "P217.7": "2026-12-18T04:44:41Z.8adde1",
+        "P217.9-2b2": "2026-12-18T10:28:27Z.f90276"
+      }
+    },
+    "signOff": {
+      "leftOpen": {
+        "P217-R1": "Low findings carried to the 4.1 low batch (the Q-E phase); R5 is checked by the phase sign-off review for whether the gitRoot mismatch can read a different tree as identical",
+        "P217-R2": "Low findings carried to the 4.1 low batch (the Q-E phase); R5 is checked by the phase sign-off review for whether the gitRoot mismatch can read a different tree as identical",
+        "P217-R5": "Low findings carried to the 4.1 low batch (the Q-E phase); R5 is checked by the phase sign-off review for whether the gitRoot mismatch can read a different tree as identical",
+        "P217-R6": "Low findings carried to the 4.1 low batch (the Q-E phase); R5 is checked by the phase sign-off review for whether the gitRoot mismatch can read a different tree as identical",
+        "P217-R7": "Low findings carried to the 4.1 low batch (the Q-E phase); R5 is checked by the phase sign-off review for whether the gitRoot mismatch can read a different tree as identical",
+        "P217-R8": "Low findings carried to the 4.1 low batch (the Q-E phase); R5 is checked by the phase sign-off review for whether the gitRoot mismatch can read a different tree as identical",
+        "P217-R9": "Low findings carried to the 4.1 low batch (the Q-E phase); R5 is checked by the phase sign-off review for whether the gitRoot mismatch can read a different tree as identical",
+        "P217-R13": "Low findings carried to the 4.1 low batch (the Q-E phase); R5 is checked by the phase sign-off review for whether the gitRoot mismatch can read a different tree as identical",
+        "P217-R14": "Low findings carried to the 4.1 low batch (the Q-E phase); R5 is checked by the phase sign-off review for whether the gitRoot mismatch can read a different tree as identical",
+        "P217-R15": "Low findings carried to the 4.1 low batch (the Q-E phase); R5 is checked by the phase sign-off review for whether the gitRoot mismatch can read a different tree as identical",
+        "P217-R16": "Low findings carried to the 4.1 low batch (the Q-E phase); R5 is checked by the phase sign-off review for whether the gitRoot mismatch can read a different tree as identical",
+        "P217-R17": "Low findings carried to the 4.1 low batch (the Q-E phase); R5 is checked by the phase sign-off review for whether the gitRoot mismatch can read a different tree as identical"
       }
     }
   },
@@ -5968,61 +6382,11 @@
   },
   "startedAt": "2026-12-17T03:00:16Z",
   "ci": {
-    "runId": "50226978608",
-    "sha": "0ca1594110587cc11bf43212270b708f5ce1d932",
-    "at": "2026-12-18T09:09:34Z",
-    "conclusion": "failure",
-    "failing": [
-      {
-        "job": "selftests (linux, plain 2)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, stress 2)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, stress 1)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, plain 1)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, floor 2)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, plain 3)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, plain 1)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, floor 1)",
-        "steps": [
-          "verify slice"
-        ]
-      }
-    ],
-    "supersedes": "50218659202",
+    "runId": "50263447700",
+    "sha": "4a061e6bb350fc83cb020b42194e15724f053b02",
+    "at": "2026-12-18T10:30:35Z",
+    "conclusion": "success",
+    "supersedes": "50226978608",
     "history": [
       {
         "runId": "50010876906",
@@ -6149,6 +6513,12 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "50263447700",
+        "sha": "4a061e6bb350fc83cb020b42194e15724f053b02",
+        "conclusion": "success",
+        "at": "2026-12-18T10:30:35Z"
       }
     ],
     "red": {
@@ -6206,7 +6576,10 @@
           ]
         }
       ],
-      "openedBy": "50226978608"
+      "openedBy": "50226978608",
+      "closedBy": "50263447700",
+      "closedSha": "4a061e6bb350fc83cb020b42194e15724f053b02",
+      "closedAt": "2026-12-18T10:30:35Z"
     }
   }
 }

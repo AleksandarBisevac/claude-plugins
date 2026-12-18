@@ -8329,7 +8329,7 @@ def _literal_reading_cases(check, excluded):
           and "MEASURED and not repeated" in line)
 
     # THE LIMITS THE READING STATES, held to what it does. Each `kept` entry is
-    # a stale green the comment above `run-test-gate.UNREADABLE` says it
+    # a stale green the comment above `_evidence_io.UNREADABLE` says it
     # accepts; each `read` entry is one it says it does not. A change closing a
     # limit turns this red, and the comment is then the thing to correct.
     kept = [("var", "python3 v.py \"$AUDIT_PLAN\""),
