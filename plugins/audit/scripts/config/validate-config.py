@@ -21,7 +21,8 @@ Usage:
 not close: it writes ONE key of `SETTABLE_KEYS`, VALUE parsed as JSON, through
 `_panel_write.write_config` - the panel's own writer, so the whole-config
 validation, the atomic write and the `config.write` journal row are the same
-ones the panel's Save produces. It is refused inside a runner-started writer or
+ones the panel's Save produces. A config that does not exist yet is
+created holding only that key. It is refused inside a runner-started writer or
 reviewer session, whose model is the very party the config's budget and effort
 bound, and refused for a key off the list, so it is a route and not a general
 editor.
@@ -140,9 +141,8 @@ def _set(path, arg):
         sys.stderr.write("refused: --set writes <project>/.claude/audit.config.json, "
                          "and %s is not that file (%s)\n" % (path, expected))
         return 1
-    if not os.path.isfile(path):
-        sys.stderr.write("ERROR: cannot read %s\n" % path)
-        return 2
+    # A project with no config yet is the case the budget refusal covers, so an
+    # absent file is created holding only this key (`read_config` reads it as {}).
     res = _panel_write.write_config(project, mutate=_with_key(key, value),
                                     via="validate-config")
     for line in res.get("warnings") or []:

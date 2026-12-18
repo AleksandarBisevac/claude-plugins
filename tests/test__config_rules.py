@@ -38,6 +38,7 @@ Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 import json
 import os
 import re
+import shlex
 import sys
 
 import _harness                                    # sets sys.path for scripts/ + hooks/
@@ -521,6 +522,14 @@ def _cases(check):
           all(_set_lines(r) == [_line] and r.endswith(_line) for r in _refusals)
           and _line.endswith("executor.writerBudgetUsd=%s"
                              % M.WRITER_BUDGET_RECOMMENDED_USD))
+    _argv = shlex.split(_line)
+    check("mt6e the printed budget command is runnable as typed: python3, then "
+          "the absolute path of a validate-config.py that exists, then the "
+          "config path and --set: %r" % (_argv,),
+          _argv[:1] == ["python3"] and len(_argv) == 5
+          and os.path.isabs(_argv[1]) and os.path.isfile(_argv[1])
+          and os.path.basename(_argv[1]) == "validate-config.py"
+          and _argv[2:4] == [".claude/audit.config.json", "--set"])
     _real = M.WRITER_BUDGET_RECOMMENDED_USD
     M.WRITER_BUDGET_RECOMMENDED_USD = "7.25"
     try:

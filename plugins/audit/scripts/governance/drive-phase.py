@@ -18145,12 +18145,17 @@ def phase_review_session_dispatch(ctx, phase, head, session, parts,
     redispatch counts afresh. A writer setting that does not read is a stop
     that says so, never a session on a default."""
     if not session:
+        problem = (writer_setting(ctx["config"])[1]
+                   or "executor.%s is not set" % (WRITER_BUDGET_KEY,))
+        # Every problem the setting reports opens with the key it is about, so
+        # the remedy names that key and no other.
+        named = re.match(r"executor\.\w+", problem)
         return _stopped(ctx, "the phase reviewer session for %s cannot be "
                         "dispatched: the writer setting no longer reads "
-                        "(%s); set executor.%s again" % (
-                            phase["id"], writer_setting(ctx["config"])[1]
-                            or "executor.%s is not set" % (WRITER_BUDGET_KEY,),
-                            WRITER_BUDGET_KEY))
+                        "(%s); set %s again" % (
+                            phase["id"], problem,
+                            named.group(0) if named else "executor.%s" % (
+                                WRITER_BUDGET_KEY,)))
     setting, problem = reviewer_session_setting(phase, session)
     if problem:
         return _stopped(ctx, problem)

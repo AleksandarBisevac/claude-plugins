@@ -242,6 +242,20 @@ def _set_cases(check):
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
+    # a project with no config yet: --set creates it holding only the key
+    root = tempfile.mkdtemp()
+    try:
+        path = os.path.join(root, ".claude", "audit.config.json")
+        code, out, err = _run_set(path, "executor.writerBudgetUsd=2.5")
+        with open(path, encoding="utf-8") as fh:
+            back = json.load(fh)
+        check("sv4c --set on a project with no config creates it holding only the "
+              "key, so the budget refusal's command works there: %r / %r"
+              % ((code, out, err), back),
+              code == 0 and back == {"executor": {"writerBudgetUsd": 2.5}})
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
     # a file that is not the project's config is not written to
     fd, stray = tempfile.mkstemp(suffix=".json")
     try:

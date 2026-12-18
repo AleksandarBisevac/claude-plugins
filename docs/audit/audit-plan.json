@@ -5269,7 +5269,8 @@
       "P211.7",
       "P218.6",
       "P219.2",
-      "P219.5"
+      "P219.5",
+      "P219.13-hi8"
     ],
     "plugins/audit/scripts/config/_help.py": [
       "P10.2",
@@ -5308,7 +5309,8 @@
       "P219.4",
       "P219.10-hi8",
       "P219.11-hi8",
-      "P219.12-hi8"
+      "P219.12-hi8",
+      "P219.13-hi8"
     ],
     "plugins/audit/scripts/demo/gen-demo-manifest.py": [
       "P10.3",
@@ -12442,7 +12444,8 @@
       "P214.8-f8y",
       "P214.11-f8y",
       "P215.43-8u5",
-      "P219.2"
+      "P219.2",
+      "P219.13-hi8"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -13424,7 +13427,8 @@
       "P217.1",
       "P218.3",
       "P218.6",
-      "P219.2"
+      "P219.2",
+      "P219.13-hi8"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -14987,7 +14991,8 @@
       "P215.41-8u5",
       "P218.6",
       "P219.2",
-      "P219.5"
+      "P219.5",
+      "P219.13-hi8"
     ],
     "tests/test__demo_cast.py": [
       "P131.1",
@@ -15262,7 +15267,8 @@
       "P217.4",
       "P219.2",
       "P219.10-hi8",
-      "P219.11-hi8"
+      "P219.11-hi8",
+      "P219.13-hi8"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -16679,7 +16685,8 @@
       "P218.3",
       "P218.6",
       "P219.2",
-      "P219.8"
+      "P219.8",
+      "P219.13-hi8"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -17174,7 +17181,8 @@
       "P200.3",
       "P219.4",
       "P219.11-hi8",
-      "P219.12-hi8"
+      "P219.12-hi8",
+      "P219.13-hi8"
     ],
     "tests/test_validate_manifest.py": [
       "P131.1",
@@ -18632,7 +18640,8 @@
       "P219.4"
     ],
     "changelog.d/P219.5.changed.md": [
-      "P219.5"
+      "P219.5",
+      "P219.13-hi8"
     ],
     "changelog.d/P219.6.documentation.md": [
       "P219.6"
@@ -18648,6 +18657,12 @@
     ],
     "changelog.d/P219.12-hi8.fixed.md": [
       "P219.12-hi8"
+    ],
+    "changelog.d/P219.5.added.md": [
+      "P219.13-hi8"
+    ],
+    "changelog.d/P219.13-hi8.fixed.md": [
+      "P219.13-hi8"
     ]
   },
   "bugs": [

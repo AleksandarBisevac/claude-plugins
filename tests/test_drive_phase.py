@@ -30819,6 +30819,17 @@ def _phase_review_refused_units(check, M):
               "is a stop naming executor.writerBudgetUsd, never a raise: %r"
               % (unset,), isinstance(unset, tuple) and unset[0] != 0
               and "executor.writerBudgetUsd" in _text_of(unset))
+        badeffort = _caught(M.phase_review_session_dispatch,
+                            dict(ctx, config={"executor": {
+                                "writerBudgetUsd": 2.5, "writerEffort": "turbo"}}),
+                            phase, head, None, [None])
+        said = _text_of(badeffort)
+        check("prs14 a phase reviewer redispatch whose writer setting fails only "
+              "on an invalid executor.writerEffort names that key as the one to "
+              "set, and never writerBudgetUsd: %r" % (said,),
+              isinstance(badeffort, tuple) and badeffort[0] != 0
+              and "set executor.writerEffort again" in said
+              and "writerBudgetUsd" not in said)
     finally:
         M.submit = real_submit
         _harness.remove_tree(root)

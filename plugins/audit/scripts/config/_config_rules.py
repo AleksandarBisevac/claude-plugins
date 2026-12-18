@@ -37,6 +37,7 @@ This module carries no `--selftest` of its own; its cases live in
 """
 import os
 import re
+import shlex
 import sys
 
 # The path bootstrap: byte-identical in every `.py` under `scripts/`, counted by
@@ -127,12 +128,18 @@ WRITER_BUDGET_MEASURED = (
     "measured 2026-11 on this plugin's own drive: the costliest writer session "
     "1.69 USD, the costliest sonnet writer 1.57 USD, and no opus writer yet "
     "measured as a session")
-# The one copyable line the refusal ends with: `validate-config.py --set` writes
-# the recommended amount through the panel's own config writer, so the person
-# reading the refusal types nothing but this line. It is built from the constant,
-# never typed beside it, so a changed recommendation moves the line with it.
-WRITER_BUDGET_SET_COMMAND = ("validate-config.py .claude/audit.config.json "
-                             "--set executor.writerBudgetUsd=%s")
+# The one copyable line the refusal ends with: the interpreter and the absolute
+# path of this plugin's `validate-config.py` (the plugin puts no script on PATH,
+# so a bare script name is "command not found"), then `--set` of the recommended
+# amount through the panel's own config writer. The amount is the one `%s`; it is
+# built from the constant, never typed beside it, so a changed recommendation
+# moves the line with it. A `%` in the install path is doubled so the template
+# still formats; a path with a space or a shell character is quoted.
+VALIDATE_CONFIG_PATH = os.path.join(_output.SCRIPTS_DIR, "config",
+                                    "validate-config.py")
+WRITER_BUDGET_SET_COMMAND = ("python3 %s .claude/audit.config.json "
+                             "--set executor.writerBudgetUsd=%%s" % (
+                                 shlex.quote(VALIDATE_CONFIG_PATH).replace("%", "%%")))
 # The one word `executor.waveWidth` takes besides a whole number: as many tasks
 # at once as the machine has cores less two, resolved by the driver.
 WAVE_WIDTH_AUTO = "auto"
