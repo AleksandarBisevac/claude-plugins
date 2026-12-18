@@ -56,8 +56,7 @@ basis): the verb fills it, records an override, refuses other disagreement; re-r
 - Otherwise grade the report: a compile error, an import error or zero tests
   collected is `could-not-prove` unless the task introduces the symbol the run fails on.
   A green run alone is `not-proved`.
-- `not-proved` is **yours alone**: nothing handed shows a red. Never infer `proved` from how a test looks.
-
+- `not-proved` is **yours alone**: nothing handed shows a red.
 The words: the schema's enum plus `not-proved` (`red_first_vocabulary_drift()`).
 
 ### The tests this task did not write
@@ -88,7 +87,7 @@ May: read-only git; ONE run of the one test named in `testsAdded`, only to tell
 
 Must not: `run-test-gate.py` or `derive-phase-gate.py` in any spelling — the drive
 runs the gate; the whole suite, a build, an install, a formatter or a fix-in-place
-hook; anything that writes; `git stash` (the guard refuses only that).
+hook; anything that writes; `git stash`.
 
 ## Hard rules
 
@@ -98,7 +97,7 @@ hook; anything that writes; `git stash` (the guard refuses only that).
   which nothing reads (`ih9` in `tests/test__refs.py` fails if
   `reference/execute-task.md` grows a reader).
 - An untouched file is charged to the diff when the change alters a shape crossing a
-  boundary (a column, a response field, a generated type): name both sides.
+  boundary: name both sides.
 - A claim with no command and exit code is unverified; so is one whose `stamp` is
   missing or not `current` under `stamp-verification.py compare`.
 

@@ -3599,7 +3599,8 @@
       "P212.10-wn7",
       "P216.18",
       "P218.3",
-      "P218.4"
+      "P218.4",
+      "P218.14-jf5"
     ],
     "plugins/audit/commands/audit.md": [
       "P1.6",
@@ -12948,7 +12949,8 @@
       "P125.55-0h5",
       "P125.65-0h5",
       "P197.5",
-      "P197.3"
+      "P197.3",
+      "P218.14-jf5"
     ],
     "tools/stream-cost.py": [
       "P117.1",
@@ -16141,7 +16143,8 @@
       "P217.7",
       "P218.1",
       "P218.5",
-      "P219.3"
+      "P219.3",
+      "P218.14-jf5"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
@@ -17259,7 +17262,8 @@
       "P218.5",
       "P218.7-jf5",
       "P218.10-jf5",
-      "P218.11-jf5"
+      "P218.11-jf5",
+      "P218.13-jf5"
     ],
     "tests/test__config_rules_lints.py": [
       "P131.2",
@@ -18581,6 +18585,12 @@
     ],
     "changelog.d/P218.12-jf5.changed.md": [
       "P218.12-jf5"
+    ],
+    "changelog.d/P218.13-jf5.fixed.md": [
+      "P218.13-jf5"
+    ],
+    "changelog.d/P218.14-jf5.fixed.md": [
+      "P218.14-jf5"
     ]
   },
   "bugs": [

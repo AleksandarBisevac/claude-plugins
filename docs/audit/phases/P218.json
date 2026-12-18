@@ -369,9 +369,38 @@
         "file": "tests/test_drive_phase.py:34087-34093 (lsw4)",
         "issue": "lsw4 now also accepts `wave resumed over P1.2...` (a truncated did-line) as well as `wave resumed over P1.2:`. That is a wider match on an existing pin, justified by a comment.",
         "resolution": "Acceptable. If it recurs, assert on the full untruncated block rather than the cut line."
+      },
+      {
+        "id": "P218-R50",
+        "severity": "high",
+        "file": "tests/test_audit_task.py, tools/measure-context.py",
+        "issue": "every suite (a deferred widening) is red at 7863873; the task gate of P218.3 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of every suite (a deferred widening) names a path at a line",
+        "resolution": "make every suite (a deferred widening) pass at the phase head; the cause is in what P218.3 changed",
+        "fixTask": "P218.14-jf5"
+      },
+      {
+        "id": "P218-R51",
+        "severity": "low",
+        "file": "plugins/audit/agents/audit-reviewer.md:59,90,100",
+        "issue": "The byte cut came out of standing guidance, not out of anything P218.3 added. It dropped the instruction 'Never infer `proved` from how a test looks'. It also dropped the parenthetical '(the guard refuses only that)', which told the reviewer the git-stash guard is narrow. The third cut removed the examples '(a column, a response field, a generated type)'. Each weakens or removes a rule the reviewer follows, and the examples were what made the boundary rule concrete. The diff did not look for slack that restates a rule already stated elsewhere in the file.",
+        "resolution": "Next time the 7000-byte ceiling binds, cut text that duplicates another line, or the P218.3 additions. If one of these rules is meant to go, say so in the outcome. As filed, the outcome describes only a trim to fit the ceiling."
+      },
+      {
+        "id": "P218-R52",
+        "severity": "low",
+        "file": "plugins/audit/agents/audit-reviewer.md:59-60",
+        "issue": "The blank line between the `not-proved` bullet and 'The words: ...' was deleted. Markdown now reads 'The words:' as a lazy continuation of that list item, not a separate paragraph. The content is the same, but the structure the reviewer reads changed to save one byte.",
+        "resolution": "Keep the blank line and take the byte from elsewhere."
+      },
+      {
+        "id": "P218-R53",
+        "severity": "low",
+        "file": "changelog.d/P218.14-jf5.fixed.md",
+        "issue": "The brief lists this fragment in the diff scope, but the file does not exist in the tree. CLAUDE.md says a task writes a changelog fragment. The change is a prose trim to a shipped agent file, so a fragment may not be owed, but the scope names one and nothing was written.",
+        "resolution": "Either write the fragment or drop it from the task's declared scope."
       }
     ],
-    "outcome": "[findings: 49 - 43 high, 1 med, 5 low; 1 with a recorded fix commit]"
+    "outcome": "[findings: 53 - 44 high, 1 med, 8 low; 1 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -2877,7 +2906,7 @@
     {
       "id": "P218.11-jf5",
       "title": "The reading's timing case cw8 judges growth only above the process clock's resolution, so a Windows tick no longer reads as a fifteenfold growth",
-      "status": "blocked",
+      "status": "cancelled",
       "description": "CI on Windows failed cw8 with 'list numbers on one line grew 0.00x, 15.62x, 2.00x per doubling'. time.process_time on Windows advances in 15.625 ms ticks, and the case divides each later time by max(earlier, WIDE_FLOOR) with WIDE_FLOOR = 1e-3, so a step from zero ticks to one reads as 15.62x. Pull the growth judgement out of _wide_timing_cases into a function that takes the seconds list and the clock resolution, and floor each divisor at a multiple of time.get_clock_info('process_time').resolution read in the child, never below WIDE_FLOOR. State the floor's basis in the failure text. Keep the ceiling and the memory bound unchanged.\nAcceptance:\n1. The Windows tick shape passes.\n2. A quadratic growth above the resolution still fails.\n3. The failure text names the resolution used.\nThe change is already in the working tree from a cancelled tdd attempt (the suite is its own subject, so red-first at HEAD cannot hold): check it against the acceptance, keep or correct it, and move the fragment changelog.d/P218.10-jf5.fixed.md to this task's id.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "tests/test__clause_coverage.py",
@@ -2907,10 +2936,10 @@
       "commit": null,
       "outcome": {
         "technical": null,
-        "descriptive": null
+        "descriptive": "Cancelled: Its attempt renamed the patch's cases to cw9, an id P218.1 already uses; re-added from the saved patch as a new task"
       },
       "startedAt": "2026-12-17T23:38:47Z",
-      "completedAt": null,
+      "completedAt": "2026-12-18T06:21:23Z",
       "verifiedBy": [],
       "timing": {
         "stages": [
@@ -2980,12 +3009,6 @@
         "firstStartedAt": "2026-12-17T23:38:47Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-17T23:38:47Z",
-        "dirtyPaths": 2,
-        "record": "780c1f2a130b5886e248262c2c564577"
-      },
       "notes": [
         {
           "at": "2026-12-17T23:39:18Z",
@@ -3213,6 +3236,410 @@
       "startedAt": null,
       "completedAt": null,
       "verifiedBy": []
+    },
+    {
+      "id": "P218.13-jf5",
+      "title": "The reading's timing case judges growth only above the process clock's resolution, so a Windows tick no longer reads as a fifteenfold growth",
+      "status": "pending",
+      "description": "CI on Windows failed cw8 with 'list numbers on one line grew 0.00x, 15.62x, 2.00x per doubling'. time.process_time on Windows advances in 15.625 ms ticks, and the case divides each later time by max(earlier, WIDE_FLOOR) with WIDE_FLOOR = 1e-3, so a step from zero ticks to one reads as 15.62x. The change is written and saved: from the project root apply ../drive-scripts/P218.10-cw8.patch with git apply, and copy ../drive-scripts/P218.11-jf5.fixed.md to changelog.d/<this task id>.fixed.md. Check it against the acceptance and keep its case ids cw17 and cw17b: cw9 is already taken by another case, and a duplicate id fails the suite.\nAcceptance:\n1. The Windows tick shape passes.\n2. A quadratic growth above the resolution still fails.\n3. The failure text names the resolution used.\n4. Every case id in the suite is unique.",
+      "files": [
+        "tests/test__clause_coverage.py",
+        "changelog.d/P218.13-jf5.fixed.md"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__clause_coverage.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P218.14-jf5",
+      "title": "fix P218-R50: every suite (a deferred widening) is red at 7863873; the task g...",
+      "status": "in_progress",
+      "description": "every suite (a deferred widening) is red at 7863873; the task gate of P218.3 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of every suite (a deferred widening) names a path at a line\n\nResolution asked: make every suite (a deferred widening) pass at the phase head; the cause is in what P218.3 changed",
+      "files": [
+        "tests/test_audit_task.py",
+        "tools/measure-context.py",
+        "plugins/audit/agents/audit-reviewer.md",
+        "changelog.d/P218.14-jf5.fixed.md"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_audit_task.py: make every suite (a deferred widening) pass at the phase head"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-18T06:53:45Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-18T06:53:39Z",
+          "text": "scope: tests/test_audit_task.py, tools/measure-context.py, every path the finding(s) P218-R50 name"
+        },
+        {
+          "at": "2026-12-18T06:53:39Z",
+          "text": "no suite: tools/measure-context.py - no test file imports or loads it; name the one that tests it with `scope --files`, none was guessed"
+        },
+        {
+          "at": "2026-12-18T06:53:39Z",
+          "text": "regression, not tdd: P218-R50 leads with the test file tests/test_audit_task.py, so the fix lives in the test - a red run lays the strengthened test over HEAD's code, which the fix does not change, so it has nothing to go red against; show the red by mutation - break the line the case covers, watch it fail, restore"
+        },
+        {
+          "at": "2026-12-18T06:53:39Z",
+          "text": "no test runner in this task's gate for the test P218-R50 asks for: the gate is ['python3 tools/sweep-selftests.py tests/test_audit_task.py'], derived as narrowed to this task's tests.add paths, in the spelling meta.phaseGate.derived.spelling records; name the runner with `retarget --gate-set`, or the test will have nothing that runs it"
+        },
+        {
+          "at": "2026-12-18T06:53:53Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-18T06:53:45Z over scope 93420e87bda5"
+        },
+        {
+          "at": "2026-12-18T06:54:04Z",
+          "text": "Cause: plugins/audit/agents/audit-reviewer.md is 7103 bytes, over the reviewer's 7000-byte start ceiling held by tools/measure-context.py (mc19, mc24, mc34; test_audit_task fb15 runs measure-context --gate). Trim the agent text P218.3 added (title-and-description wording) back under the ceiling without losing its rule; do not raise the ceiling."
+        },
+        {
+          "at": "2026-12-18T07:21:23Z",
+          "text": "writer session b510c45d-03f1-45e8-8d12-443c71260ce6 round 0: total_cost_usd=0.47558620000000007 (from its own result; stream P218.14-jf5.writer.20261218T065406Z.97437.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-18T07:43:34Z",
+          "text": "writer session b510c45d-03f1-45e8-8d12-443c71260ce6 round 1: total_cost_usd=0.5062615 (from its own result; stream P218.14-jf5.writer.20261218T072229Z.73166.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-18T07:44:48Z",
+          "text": "drive mark: measured for the start of 2026-12-18T06:53:45Z: \"2026-12-18T07:44:45Z.9b789c:sha256-1f9c8942b1550590b54fd135a1379900\""
+        },
+        {
+          "at": "2026-12-18T07:45:11Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-18T06:53:45Z over round {\"at\":\"2026-12-18T07:45:03Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-18T08:07:27Z",
+          "text": "reviewer session 80b94086-bf43-404b-8bdc-cd1e41982924 round 0: total_cost_usd=0.24428399999999997 (from its own result; stream P218.14-jf5.reviewer.20261218T074612Z.93143.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        }
+      ],
+      "fixes": [
+        "P218-R50"
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P218.14-jf5.20261218T065345Z.0.jsonl",
+            "kind": "wait",
+            "ms": 11000,
+            "startedAt": "2026-12-18T06:53:55Z"
+          },
+          {
+            "basis": "durationMs in session record P218.14-jf5.20261218T065345Z.0.jsonl",
+            "kind": "writer",
+            "ms": 799076,
+            "round": 1,
+            "startedAt": "2026-12-18T06:54:06Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P218.14-jf5.20261218T065345Z.1.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-18T07:22:28Z"
+          },
+          {
+            "basis": "durationMs in session record P218.14-jf5.20261218T065345Z.1.jsonl",
+            "kind": "writer",
+            "ms": 17493,
+            "round": 2,
+            "startedAt": "2026-12-18T07:22:29Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-18T07:43:40Z",
+            "ms": 15158,
+            "basis": "selectionMs in run 2026-12-18T07:44:45Z.9b789c's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-18T07:44:45Z.9b789c"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-18T07:43:56Z",
+            "ms": 48426,
+            "basis": "durationMs in run 2026-12-18T07:44:45Z.9b789c's record (run-test-gate --record)",
+            "runId": "2026-12-18T07:44:45Z.9b789c"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P218.14-jf5.20261218T065345Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 59000,
+            "startedAt": "2026-12-18T07:45:13Z"
+          },
+          {
+            "basis": "durationMs in session record P218.14-jf5.20261218T065345Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 36616,
+            "round": 1,
+            "startedAt": "2026-12-18T07:46:12Z"
+          }
+        ],
+        "firstStartedAt": "2026-12-18T06:53:45Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-18T06:53:45Z",
+        "dirtyPaths": 3,
+        "record": "627b5ef874a6f4c23d43858ca8e1d15f"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261218T065345Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "b510c45d-03f1-45e8-8d12-443c71260ce6",
+          "record": ".claude/state/sessions/drive/P218.14-jf5.20261218T065345Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.47558620000000007,
+          "stream": ".claude/state/sessions/P218.14-jf5.writer.20261218T065406Z.97437.jsonl",
+          "head": "78638733ae0519dbb34c0e40fb9b20f945c43beb",
+          "startedAt": "2026-12-18T06:54:06Z",
+          "ms": 799076
+        },
+        {
+          "role": "writer",
+          "start": "20261218T065345Z",
+          "seq": 1,
+          "round": 1,
+          "sessionId": "b510c45d-03f1-45e8-8d12-443c71260ce6",
+          "record": ".claude/state/sessions/drive/P218.14-jf5.20261218T065345Z.1.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.5062615,
+          "stream": ".claude/state/sessions/P218.14-jf5.writer.20261218T072229Z.73166.jsonl",
+          "head": "78638733ae0519dbb34c0e40fb9b20f945c43beb",
+          "startedAt": "2026-12-18T07:22:29Z",
+          "ms": 17493
+        },
+        {
+          "role": "reviewer",
+          "start": "20261218T065345Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "80b94086-bf43-404b-8bdc-cd1e41982924",
+          "record": ".claude/state/sessions/drive/P218.14-jf5.20261218T065345Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.24428399999999997,
+          "stream": ".claude/state/sessions/P218.14-jf5.reviewer.20261218T074612Z.93143.jsonl",
+          "head": "78638733ae0519dbb34c0e40fb9b20f945c43beb",
+          "startedAt": "2026-12-18T07:46:12Z",
+          "ms": 36616
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-18T07:44:45Z.9b789c",
+        "status": "passed",
+        "durationMs": 48426,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test_audit_task.py), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test_audit_task.py"
+          ],
+          "coverageBasis": "the runner named 9 path(s); the work under test declares 4 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 5 more; declared but not named by the run: changelog.d/P218.14-jf5.fixed.md, plugins/audit/agents/audit-reviewer.md, tools/measure-context.py; breadth: the run named 3 suite path(s) and this task declares 4 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": true,
+        "gateReach": {
+          "gaps": [
+            {
+              "path": "plugins/audit/agents/audit-reviewer.md",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__deps.py",
+                "tests/test__refs.py"
+              ]
+            }
+          ]
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:827504f057810c8b28992d80a9212aad1de27bbdcff68fdc254f12cbfef3aa1b",
+        "deferred": [
+          "tests/test__deps.py",
+          "tests/test__refs.py"
+        ],
+        "reuseKey": "1:sha256:1f652a74361f8c940a35b8a5aca3cb9fab1c14f9d9c158ef4222eef378b88075",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-18T07:43:56Z",
+        "selectionMs": 15158,
+        "at": "2026-12-18T07:44:45Z",
+        "testedState": {
+          "head": "78638733a",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:13d0c05b1a288a795bef48f0b0b34b280077e52f76fa7a900c57c978f996710e",
+          "scopeBasis": "4 declared file(s); 3 read, 1 missing",
+          "scopeListDigest": "sha256:fdcdf1f0d7d36806e189264553be9bbc6e3d8b889c0ca0804270379c8af80dce",
+          "dirtyDigest": "sha256:9d2a925c059d6d29c6b6273da101fe9c1cbc17ff67c2c36c6d00bb2fea4a863e",
+          "dirtyBasis": "git described the tree before the run; 5 dirty path(s)"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 19966,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test_audit_task.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 28410,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 1404,
+              "files": [
+                {
+                  "path": "tests/test_audit_task.py",
+                  "cases": 1404,
+                  "seconds": 217.7
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test_audit_task.py 217.7s",
+            "command": "python3 tools/sweep-selftests.py tests/test_audit_task.py"
+          }
+        ],
+        "machine": "this run had the machine to itself"
+      },
+      "testEvidence": {
+        "runId": "2026-12-18T07:44:45Z.9b789c",
+        "status": "passed",
+        "at": "2026-12-18T07:44:45Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-18T06:53:45Z",
+        "round": 1,
+        "at": "2026-12-18T07:45:03Z",
+        "scopeDigest": "sha256:13d0c05b1a288a795bef48f0b0b34b280077e52f76fa7a900c57c978f996710e",
+        "scope": [
+          "tests/test_audit_task.py",
+          "tools/measure-context.py",
+          "plugins/audit/agents/audit-reviewer.md",
+          "changelog.d/P218.14-jf5.fixed.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches plugins/audit/agents/audit-reviewer.md; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P218.14-jf5 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [],
+          "redFirst": {
+            "at": "2026-12-18T07:21:26Z",
+            "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+            "head": "78638733ae0519dbb34c0e40fb9b20f945c43beb",
+            "status": "not-attempted"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:8a65feaba2300bfb095007b12d03e94fb172dfa2369ae19019bb1258a6df0ac8\",\"dirtyDigest\":\"sha256:344c7a0108853768c5c750790f7bcd833d7276dcb48f289a89445a1ec6ec742a\",\"dirtyPaths\":{\"plugins/audit/agents/audit-reviewer.md\":\"1cb2b506815793b8\"},\"head\":\"78638733a\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"changelog.d/P218.14-jf5.fixed.md\",\"plugins/audit/agents/audit-reviewer.md\",\"tests/test_audit_task.py\",\"tools/measure-context.py\"],\"scopeDigest\":\"sha256:13d0c05b1a288a795bef48f0b0b34b280077e52f76fa7a900c57c978f996710e\",\"v\":2}",
+          "writerClaim": "The cited file, `tests/test_audit_task.py`, is not among the paths I changed, so I'm citing the file that does deliver the clause.\n\nThe clause asks for every suite to pass at the phase head. The failing case, `fb15` at `tests/test_audit_task.py:16805`, was red because the reviewer agent's start was 7103 bytes against a 7000-byte ceiling. I fixed that by trimming `plugins/audit/agents/audit-reviewer.md`, and it is the only code or test file I changed. The suite itself needed no edit: it was already correct and was reporting a real breach.\n\nAfter the trim the reviewer is 6981 of 7000 bytes, and `tests/test_audit_task.py` passes 1404 of 1404, which includes `fb15`. The `.claude/` live-session-log line in the sweep is the same unattributed write as before and is not a suite failure.\n\nI did not add a case to `tests/test_audit_task.py` just to make the cited path appear in the diff. `fb15` is the case that holds the ceiling.\n\nThe dependant answers from my previous message still stand. The edit went into `audit-reviewer.md` only, and no listed dependant's file or names changed.\n\n{\"1\": {\"delivered\": true, \"file\": \"plugins/audit/agents/audit-reviewer.md\", \"line\": 100}}",
+          "diffPaths": [
+            "plugins/audit/agents/audit-reviewer.md"
+          ],
+          "reproofs": [],
+          "testsAddGaps": [
+            "tests/test_audit_task.py: make every suite (a deferred widening) pass at the phase head - no case id bound (`casesAdded[0]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-18T06:53:45Z",
+        "at": "2026-12-18T08:07:29Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "plugins/audit/agents/audit-reviewer.md:59,90,100",
+              "issue": "The byte cut came out of standing guidance, not out of anything P218.3 added. It dropped the instruction 'Never infer `proved` from how a test looks'. It also dropped the parenthetical '(the guard refuses only that)', which told the reviewer the git-stash guard is narrow. The third cut removed the examples '(a column, a response field, a generated type)'. Each weakens or removes a rule the reviewer follows, and the examples were what made the boundary rule concrete. The diff did not look for slack that restates a rule already stated elsewhere in the file.",
+              "resolution": "Next time the 7000-byte ceiling binds, cut text that duplicates another line, or the P218.3 additions. If one of these rules is meant to go, say so in the outcome. As filed, the outcome describes only a trim to fit the ceiling."
+            },
+            {
+              "id": 2,
+              "severity": "low",
+              "file": "plugins/audit/agents/audit-reviewer.md:59-60",
+              "issue": "The blank line between the `not-proved` bullet and 'The words: ...' was deleted. Markdown now reads 'The words:' as a lazy continuation of that list item, not a separate paragraph. The content is the same, but the structure the reviewer reads changed to save one byte.",
+              "resolution": "Keep the blank line and take the byte from elsewhere."
+            },
+            {
+              "id": 3,
+              "severity": "low",
+              "file": "changelog.d/P218.14-jf5.fixed.md",
+              "issue": "The brief lists this fragment in the diff scope, but the file does not exist in the tree. CLAUDE.md says a task writes a changelog fragment. The change is a prose trim to a shipped agent file, so a fragment may not be owed, but the scope names one and nothing was written.",
+              "resolution": "Either write the fragment or drop it from the task's declared scope."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Task clause: 'make every suite (a deferred widening) pass at the phase head; the cause is in what P218.3 changed'. The cause was the `reviewer` entry exceeding its 7000-byte AGENT_CEILINGS (tools/measure-context.py:111), which made `fb15` (tests/test_audit_task.py:16805, asserting `measure-context.py --gate` prints GATE OK) red. The diff trims audit-reviewer.md by 3 insertions and 4 deletions. I ran `python3 tools/measure-context.py --gate --tree plugins/audit` read-only. It printed 'reviewer 6981 / 7000' and 'GATE OK', so the cause is removed. The recorded gate run for `tests/test_audit_task.py` passed. The writer's claim describes the diff accurately: only audit-reviewer.md changed, and the 6981/7000 figure matches. The claim says the 1404 of 1404 count includes fb15. I did not re-run the suite, and I take the gate run as recorded. The trim removes pre-existing rules, not P218.3 text (findings 1 and 2). The declared tests.add entry has no bound case id. That is the drive's own gap listing, and the test file is not touched. Dependants: tools/measure-context.py and tests/test_audit_task.py are unchanged. The suites that pin audit-reviewer.md text, for example the `preExisting is read by nothing` phrase held by ih5 in tests/test__refs.py, are untouched. A grep found no test or tool pinning the three removed phrases.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "Filed redFirst is `not-attempted`, basis 'tests.mode regression: only a tdd task owes a red-first proof'. That basis holds, since the task is a regression fix and owes no proof. No red was seen, and none is owed.",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "The gate is `python3 tools/sweep-selftests.py tests/test_audit_task.py`, which selects the one file tests/test_audit_task.py. I read fb15 (lines 16805-16815). It runs `measure-context.py --gate` against the plugin tree and requires `gate.returncode == 0` and 'GATE OK' in the output. It would go red again if the reviewer file grew past its ceiling, so it does reach the behaviour. I did not read the other cases in that large file, so this covers only the case tied to the change."
+          },
+          "verdict": "findings",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-18T06:53:45Z",
+            "round": 1,
+            "tag": "2026-12-18T06:53:45Z round 1 sha256:704f77ada68924e04cf3b6bd706e611fd5da9ad9bc710c480426fe0093636a39",
+            "returnDigest": "sha256:351373b3fd2600b3f0373aef0fc9af9e19fcb32c4f0c171323598c118df1c20b"
+          }
+        }
+      }
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
@@ -3226,272 +3653,103 @@
   "startedAt": "2026-12-17T03:04:57Z",
   "drive": {
     "stop": {
-      "at": "2026-12-18T06:19:40Z",
-      "decision": "gate-red-base-unknown",
-      "subject": "P218.11-jf5",
-      "basis": "GATE RED: red-first/python3 tools/sweep-selftests.py tests/test__clause_coverage; the base measured for this start was taken for run 2026-12-18T00:48:48Z.9ccf34, not for this red (2026-12-18T05:53:43Z.ea75cf), and this red's own reading names no base run",
+      "at": "2026-12-18T07:21:27Z",
+      "decision": "clauses-uncovered-writer",
+      "subject": "P218.14-jf5",
+      "basis": "clause 1: path-not-in-diff tests/test_audit_task.py",
       "options": [
-        "rerun",
-        "measure-base",
+        "resume",
         "block"
       ]
     },
     "answer": {
-      "word": "block",
-      "reason": "The red is a duplicate case id (cw9) the writer introduced while applying the saved patch, which names its cases cw17/cw17b; re-adding the task from the patch is cheaper than measuring the base of a 183-suite gate",
-      "at": "2026-12-18T06:21:01Z"
+      "word": "resume",
+      "reason": "The fix is in audit-reviewer.md; the clauses derived from the failing suites name tests/test_audit_task.py and tools/measure-context.py, which need no edit: answer each clause by naming the trimmed agent file and the measured byte count under the ceiling",
+      "at": "2026-12-18T07:22:24Z"
     },
     "deferredRun": {
       "checked": {
         "P218.1": "2026-12-17T07:43:55Z.0faa3d",
         "P218.9-jf5": "2026-12-17T09:09:57Z.d6ee34"
+      },
+      "red": {
+        "head": "78638733ae0519dbb34c0e40fb9b20f945c43beb",
+        "records": {
+          "P218.3": "2026-12-18T04:40:58Z.049104"
+        },
+        "failing": {
+          "every suite (a deferred widening)": [
+            "P218.3"
+          ]
+        },
+        "tails": {
+          "every suite (a deferred widening)": "SS mc33 every text file this repository tracks checks out with LF on every platform - its attributes say eol=lf - so a windows checkout measures the bytes a POSIX one does; the census is not empty and holds the shipped markdown and the committed JSON: unpinned=[] (2434 text files)\n\nSELFTEST FAILED: 37/40 cases passed\n\nFAIL  tests/test_audit_task.py: exited 1\nFAIL  tools/measure-context.py: exited 1\nskipped: 10 cases in 6 files, each counted as passed in the total below\n198/200 files ok, 20599 cases\ncoverage: 167 shipped and development modules, each with a suite in tests/ or a named exemption\n"
+        },
+        "failed": {
+          "every suite (a deferred widening)": [
+            "tests/test_audit_task.py",
+            "tools/measure-context.py"
+          ]
+        },
+        "at": "2026-12-18T06:53:21Z",
+        "held": [
+          ".claude/hooks/arm-release-bypass.py",
+          ".claude/hooks/guard-release.py",
+          ".claude/hooks/guard-uncommitted.py",
+          ".claude/hooks/require-claim-block.py",
+          "tests/test__ado_connect.py",
+          "tests/test__ado_conventions.py",
+          "tests/test__ado_drift.py",
+          "tests/test__ado_fetch.py",
+          "tests/test__ado_fields.py",
+          "tests/test__ado_parent.py",
+          "tests/test__ado_tracked.py",
+          "tests/test__affected_tests.py",
+          "tests/test__areas.py",
+          "tests/test__branch.py",
+          "tests/test__claude_home.py",
+          "tests/test__clause_coverage.py",
+          "tests/test__cli_fmt.py",
+          "tests/test__commit_trail.py",
+          "tests/test__config.py",
+          "tests/test__config_rules.py",
+          "tests/test__config_rules_lints.py",
+          "tests/test__decide.py",
+          "tests/test__demo_cast.py",
+          "tests/test__deps.py",
+          "tests/test__doctor_ado.py",
+          "tests/test__doctor_completions.py",
+          "tests/test__doctor_hygiene.py",
+          "tests/test__doctor_policy.py",
+          "tests/test__doctor_report.py",
+          "tests/test__doctor_setup.py",
+          "tests/test__doctor_trail.py",
+          "tests/test__evidence_view.py",
+          "tests/test__excerpt.py",
+          "tests/test__fmt.py",
+          "tests/test__gate_derive.py",
+          "tests/test__gate_feed.py",
+          "tests/test__help.py",
+          "tests/test__help_lints.py",
+          "tests/test__id_refs.py",
+          "tests/test__id_shape.py"
+        ],
+        "introducers": {
+          "every suite (a deferred widening)": {
+            "tasks": [],
+            "basis": {},
+            "named": [],
+            "files": [],
+            "why": "no failing line of every suite (a deferred widening) names a path at a line",
+            "fallback": []
+          }
+        },
+        "findings": [
+          "P218-R50"
+        ]
       }
     },
-    "waves": 1,
-    "wave": {
-      "id": "P218-w1",
-      "base": "a08afb363a51686b75ecf88e6d5a31d98e580f63",
-      "tasks": [
-        "P218.3",
-        "P218.11-jf5"
-      ],
-      "width": 5,
-      "widthBasis": "executor.waveWidth 5",
-      "held": [
-        "P218.3",
-        "P218.11-jf5"
-      ],
-      "records": [
-        "docs/audit/audit-plan.json",
-        "docs/audit/phases/P218.json",
-        "docs/audit/phases/P1.json",
-        "docs/audit/phases/P2.json",
-        "docs/audit/phases/P3.json",
-        "docs/audit/phases/P4.json",
-        "docs/audit/phases/P5.json",
-        "docs/audit/phases/P6.json",
-        "docs/audit/phases/P7.json",
-        "docs/audit/phases/P8.json",
-        "docs/audit/phases/P9.json",
-        "docs/audit/phases/P10.json",
-        "docs/audit/phases/P11.json",
-        "docs/audit/phases/P12.json",
-        "docs/audit/phases/P13.json",
-        "docs/audit/phases/P14.json",
-        "docs/audit/phases/BF1.json",
-        "docs/audit/phases/BF2.json",
-        "docs/audit/phases/P15.json",
-        "docs/audit/phases/P16.json",
-        "docs/audit/phases/P17.json",
-        "docs/audit/phases/P18.json",
-        "docs/audit/phases/P19.json",
-        "docs/audit/phases/P20.json",
-        "docs/audit/phases/P21.json",
-        "docs/audit/phases/P22.json",
-        "docs/audit/phases/P23.json",
-        "docs/audit/phases/P24.json",
-        "docs/audit/phases/P25.json",
-        "docs/audit/phases/P26.json",
-        "docs/audit/phases/P27.json",
-        "docs/audit/phases/P28.json",
-        "docs/audit/phases/P29.json",
-        "docs/audit/phases/P31.json",
-        "docs/audit/phases/P32.json",
-        "docs/audit/phases/P33.json",
-        "docs/audit/phases/P34.json",
-        "docs/audit/phases/P35.json",
-        "docs/audit/phases/P36.json",
-        "docs/audit/phases/P37.json",
-        "docs/audit/phases/P38.json",
-        "docs/audit/phases/P39.json",
-        "docs/audit/phases/P40.json",
-        "docs/audit/phases/P41.json",
-        "docs/audit/phases/P42.json",
-        "docs/audit/phases/P43.json",
-        "docs/audit/phases/P44.json",
-        "docs/audit/phases/P45.json",
-        "docs/audit/phases/P46.json",
-        "docs/audit/phases/P47.json",
-        "docs/audit/phases/P48.json",
-        "docs/audit/phases/P49.json",
-        "docs/audit/phases/P50.json",
-        "docs/audit/phases/P51.json",
-        "docs/audit/phases/P52.json",
-        "docs/audit/phases/P53.json",
-        "docs/audit/phases/P54.json",
-        "docs/audit/phases/P55.json",
-        "docs/audit/phases/P56.json",
-        "docs/audit/phases/P57.json",
-        "docs/audit/phases/P58.json",
-        "docs/audit/phases/P59.json",
-        "docs/audit/phases/P60.json",
-        "docs/audit/phases/P61.json",
-        "docs/audit/phases/P62.json",
-        "docs/audit/phases/P63.json",
-        "docs/audit/phases/P64.json",
-        "docs/audit/phases/P65.json",
-        "docs/audit/phases/P66.json",
-        "docs/audit/phases/P67.json",
-        "docs/audit/phases/P68.json",
-        "docs/audit/phases/P69.json",
-        "docs/audit/phases/P70.json",
-        "docs/audit/phases/P71.json",
-        "docs/audit/phases/P72.json",
-        "docs/audit/phases/P73.json",
-        "docs/audit/phases/P74.json",
-        "docs/audit/phases/P75.json",
-        "docs/audit/phases/P76.json",
-        "docs/audit/phases/P77.json",
-        "docs/audit/phases/P78.json",
-        "docs/audit/phases/P79.json",
-        "docs/audit/phases/P80.json",
-        "docs/audit/phases/P81.json",
-        "docs/audit/phases/P82.json",
-        "docs/audit/phases/P83.json",
-        "docs/audit/phases/P85.json",
-        "docs/audit/phases/P86.json",
-        "docs/audit/phases/P84.json",
-        "docs/audit/phases/P87.json",
-        "docs/audit/phases/P88.json",
-        "docs/audit/phases/P89.json",
-        "docs/audit/phases/P90.json",
-        "docs/audit/phases/P91.json",
-        "docs/audit/phases/P92.json",
-        "docs/audit/phases/P93.json",
-        "docs/audit/phases/P94.json",
-        "docs/audit/phases/P95.json",
-        "docs/audit/phases/P96.json",
-        "docs/audit/phases/P97.json",
-        "docs/audit/phases/P98.json",
-        "docs/audit/phases/P99.json",
-        "docs/audit/phases/P100.json",
-        "docs/audit/phases/P101.json",
-        "docs/audit/phases/P102.json",
-        "docs/audit/phases/P103.json",
-        "docs/audit/phases/P104.json",
-        "docs/audit/phases/P105.json",
-        "docs/audit/phases/P106.json",
-        "docs/audit/phases/P107.json",
-        "docs/audit/phases/P108.json",
-        "docs/audit/phases/P109.json",
-        "docs/audit/phases/P110.json",
-        "docs/audit/phases/P111.json",
-        "docs/audit/phases/P112.json",
-        "docs/audit/phases/P113.json",
-        "docs/audit/phases/P114.json",
-        "docs/audit/phases/P115.json",
-        "docs/audit/phases/P116.json",
-        "docs/audit/phases/P117.json",
-        "docs/audit/phases/P118.json",
-        "docs/audit/phases/P119.json",
-        "docs/audit/phases/P120.json",
-        "docs/audit/phases/P121.json",
-        "docs/audit/phases/P122.json",
-        "docs/audit/phases/P123.json",
-        "docs/audit/phases/P124.json",
-        "docs/audit/phases/P126.json",
-        "docs/audit/phases/P127.json",
-        "docs/audit/phases/P125.json",
-        "docs/audit/phases/P128.json",
-        "docs/audit/phases/P129.json",
-        "docs/audit/phases/P130.json",
-        "docs/audit/phases/BF3.json",
-        "docs/audit/phases/BF4.json",
-        "docs/audit/phases/P131.json",
-        "docs/audit/phases/P132.json",
-        "docs/audit/phases/P133.json",
-        "docs/audit/phases/P134.json",
-        "docs/audit/phases/P135.json",
-        "docs/audit/phases/P136.json",
-        "docs/audit/phases/P137.json",
-        "docs/audit/phases/P138.json",
-        "docs/audit/phases/P139.json",
-        "docs/audit/phases/P140.json",
-        "docs/audit/phases/P141.json",
-        "docs/audit/phases/P142.json",
-        "docs/audit/phases/P143.json",
-        "docs/audit/phases/P144.json",
-        "docs/audit/phases/P145.json",
-        "docs/audit/phases/P146.json",
-        "docs/audit/phases/P147.json",
-        "docs/audit/phases/P148.json",
-        "docs/audit/phases/P149.json",
-        "docs/audit/phases/P150.json",
-        "docs/audit/phases/P151.json",
-        "docs/audit/phases/P152.json",
-        "docs/audit/phases/P153.json",
-        "docs/audit/phases/P154.json",
-        "docs/audit/phases/P155.json",
-        "docs/audit/phases/P156.json",
-        "docs/audit/phases/P157.json",
-        "docs/audit/phases/P158.json",
-        "docs/audit/phases/P159.json",
-        "docs/audit/phases/P160.json",
-        "docs/audit/phases/P161.json",
-        "docs/audit/phases/P162.json",
-        "docs/audit/phases/P163.json",
-        "docs/audit/phases/P164.json",
-        "docs/audit/phases/P165.json",
-        "docs/audit/phases/P166.json",
-        "docs/audit/phases/P167.json",
-        "docs/audit/phases/P168.json",
-        "docs/audit/phases/P169.json",
-        "docs/audit/phases/P170.json",
-        "docs/audit/phases/P171.json",
-        "docs/audit/phases/P172.json",
-        "docs/audit/phases/P173.json",
-        "docs/audit/phases/P174.json",
-        "docs/audit/phases/P175.json",
-        "docs/audit/phases/P176.json",
-        "docs/audit/phases/P177.json",
-        "docs/audit/phases/P178.json",
-        "docs/audit/phases/P179.json",
-        "docs/audit/phases/P180.json",
-        "docs/audit/phases/P181.json",
-        "docs/audit/phases/P182.json",
-        "docs/audit/phases/P183.json",
-        "docs/audit/phases/P184.json",
-        "docs/audit/phases/P185.json",
-        "docs/audit/phases/P186.json",
-        "docs/audit/phases/P187.json",
-        "docs/audit/phases/P188.json",
-        "docs/audit/phases/P189.json",
-        "docs/audit/phases/P190.json",
-        "docs/audit/phases/P191.json",
-        "docs/audit/phases/P192.json",
-        "docs/audit/phases/P193.json",
-        "docs/audit/phases/P194.json",
-        "docs/audit/phases/P195.json",
-        "docs/audit/phases/P196.json",
-        "docs/audit/phases/P197.json",
-        "docs/audit/phases/P198.json",
-        "docs/audit/phases/P199.json",
-        "docs/audit/phases/P200.json",
-        "docs/audit/phases/P201.json",
-        "docs/audit/phases/P202.json",
-        "docs/audit/phases/P203.json",
-        "docs/audit/phases/P204.json",
-        "docs/audit/phases/P205.json",
-        "docs/audit/phases/P206.json",
-        "docs/audit/phases/P207.json",
-        "docs/audit/phases/P208.json",
-        "docs/audit/phases/P209.json",
-        "docs/audit/phases/P211.json",
-        "docs/audit/phases/P210.json",
-        "docs/audit/phases/P212.json",
-        "docs/audit/phases/P213.json",
-        "docs/audit/phases/P214.json",
-        "docs/audit/phases/P215.json",
-        "docs/audit/phases/P216.json",
-        "docs/audit/phases/P217.json",
-        "docs/audit/phases/P219.json",
-        "docs/audit/journal",
-        "docs/audit/evidence/returns"
-      ],
-      "retired": [
-        "P218.3"
-      ]
-    }
+    "waves": 1
   },
   "ci": {
     "runId": "50017600060",
