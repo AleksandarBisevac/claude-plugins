@@ -21,6 +21,7 @@ asserting a literal, because a literal would keep agreeing after they diverged.
 Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 """
 
+import argparse
 import ast
 import hashlib
 import io
@@ -6848,6 +6849,26 @@ def _behind_lock_cases(check):
         _pa_door_fixture_case(check)
 
         at = _loader.load_script("audit-task.py")
+        # `scope --phase <phase> <manifest>`: the plan named in the positional
+        # slot is straightened with the other argument shapes, before any door,
+        # so `cmd_scope` carries no plan read ahead of its lock.
+        sroot, smpath, _sspath = _pa_project(tmp, "scope-phase")
+
+        def straightened(title, manifest=None):
+            ns = argparse.Namespace(command="scope", phase="P1", title=title,
+                                    manifest=manifest, gate_set=None)
+            at._manifest_beside_gate_set(ns)
+            return ns.title, ns.manifest
+        check("pa0d THE PLAN A `scope --phase` NAMES IS TAKEN OUT OF THE ID SLOT "
+              "BEFORE THE LOCK, NOT IN THE DOOR: a plan file in the positional "
+              "slot becomes the manifest and leaves no id behind, a word that is "
+              "no plan stays where it was, and `cmd_scope` is a door none of "
+              "whose calls read a plan outside its lock: %r %r"
+              % (straightened(smpath), straightened("P1.1")),
+              straightened(smpath) == ("", smpath)
+              and straightened("P1.1") == ("P1.1", None)
+              and "audit-task.py:cmd_scope" in doors
+              and [e for e in early if e[0] == "cmd_scope"] == [])
         root, mpath, spath = _pa_project(tmp, "note")
         code, wrote, kept = _pa_run(root, mpath, spath, "record", lambda: at.main(
             ["note", "P1.1", "--text", "the verb's own note",

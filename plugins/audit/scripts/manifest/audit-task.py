@@ -1799,12 +1799,21 @@ def _manifest_beside_gate_set(args):
     `manifest` swapped, which the same test straightens: a task or phase id is
     never a plan file, so a plan in the first slot is the manifest. `scope` and
     `retarget` share the flag and both come here.
+    `scope --phase <phase> <manifest>` takes no task id, so a plan in the one
+    positional slot is the manifest there too.
     """
     if args.command not in ("scope", "retarget"):
         return
     if args.title and args.manifest and _reads_as_plan(args.title) \
             and not _reads_as_plan(args.manifest):
         args.title, args.manifest = args.manifest, args.title
+    if (args.command == "scope" and getattr(args, "phase", None)
+            and args.manifest is None and _reads_as_plan(args.title or "")):
+        # `scope --phase <phase> <manifest>`: the one positional is the plan, and
+        # `scope --phase` takes no task id for it to be. Read here, with the
+        # other argument straightening, so the door holds no plan read before
+        # its lock.
+        args.manifest, args.title = args.title, ""
     values = args.gate_set
     if args.manifest is None and values and _reads_as_plan(values[-1]):
         args.manifest = values[-1]
@@ -12853,8 +12862,6 @@ def cmd_scope(args, out):
         out("[audit-task] not a directory: %s" % project)
         return E_USAGE
     if args.phase:
-        if args.manifest is None and _reads_as_plan(args.title or ""):
-            args.manifest, args.title = args.title, ""
         refusal = _phase_scope_refusal(args)
         if refusal:
             out(refusal)

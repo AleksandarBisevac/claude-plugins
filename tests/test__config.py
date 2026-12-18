@@ -5134,6 +5134,10 @@ _FILES_ALONE_EXEMPT = (
      "the scope verb edits the enumerated `files` list itself: the impact "
      "check over the widened entries, and the `fileIndex` rows the released "
      "entries give back - a list edit, never whether a change is declared"),
+    ("audit-task.py", "_locked_phase_scope", False,
+     _IMPACT + ", asked of every selected task of one phase before the one "
+     "write that adds the entries; " + _WIDENING + ", the same skip `scope` "
+     "makes, over the entries a task holds"),
     ("_scope_companions.py", "derive", False,
      "which derived companions the enumerated `files` already carry, so a "
      "widening does not repeat an entry - a list edit, never whether a change "
