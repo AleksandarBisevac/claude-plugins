@@ -3626,7 +3626,7 @@ def _real_two_commits(root):
     return {"root": root, "first": first, "second": second}
 
 
-def _no_ff_repo(root):
+def _no_ff_repo(root, sub=""):
     """A REAL repository holding a `--no-ff` merge whose tree the run measured.
 
     `base` on `main`; `phase` branches off it with one source change; `run` is
@@ -3635,7 +3635,12 @@ def _no_ff_repo(root):
     `same` is `main` merged `--no-ff` with `phase`: its tree equals `run`'s
     outside `docs/audit/`, and `run` is NOT its ancestor. `other` is the same
     merge over a `main` that gained a source file first, so its tree differs.
+    `sub` puts every file under that directory of the repository (a project
+    that is a subdirectory of its git top); `root` in the answer is then the
+    project, the directory git is asked from, and the repository's top is
+    the argument.
     """
+    top = root
     os.makedirs(root, exist_ok=True)
     git = ["git", "-c", "user.email=t@t.t", "-c", "user.name=t",
            "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"]
@@ -3644,7 +3649,7 @@ def _no_ff_repo(root):
         return _harness.git(root, *args, prefix=git, timeout=30).strip()
 
     def put(rel, text):
-        path = os.path.join(root, rel)
+        path = os.path.join(root, sub, rel)
         os.makedirs(os.path.dirname(path) or root, exist_ok=True)
         with open(path, "w", encoding="utf-8") as fh:
             fh.write(text)
@@ -3670,7 +3675,8 @@ def _no_ff_repo(root):
     sh("commit", "-qm", "main moved")
     sh("merge", "-q", "--no-ff", "-m", "merge phase", "phase")
     other = sh("rev-parse", "HEAD")
-    return {"root": root, "run": run, "same": same, "other": other}
+    return {"root": os.path.join(top, sub) if sub else top, "run": run,
+            "same": same, "other": other}
 
 
 def _identity_extra(commands, excluded=("docs/audit",)):
@@ -3758,6 +3764,47 @@ def _full_identity_route_cases(check):
               res_both["answer"] == _manifest_vocab.FULL_STATUS_WHOLE
               and res_both["runId"] == "run-anc"
               and "is contained in" in res_both["basis"])
+
+        # A PROJECT THAT IS A SUBDIRECTORY OF ITS REPOSITORY: git prints paths
+        # from the repository's top unless asked otherwise, while the recorded
+        # paths are spelled from the project. Here the run's head differs from
+        # the merge only under the project's own `docs/audit`, and a sibling
+        # directory of the project differs as well - neither is in the digest.
+        mono = _no_ff_repo(os.path.join(tmp, "mono"), sub="app")
+        top = os.path.dirname(mono["root"])
+        _harness.git(top, "checkout", "-q", mono["same"], timeout=30)
+        with open(os.path.join(top, "sibling.txt"), "w",
+                  encoding="utf-8") as fh:
+            fh.write("outside the project\n")
+        _harness.git(top, "add", "-A", timeout=30)
+        _harness.git(top, "-c", "user.email=t@t.t", "-c", "user.name=t",
+                     "-c", "commit.gpgsign=false", "commit", "-qm",
+                     "sibling", timeout=30)
+        sibling_head = _harness.git(top, "rev-parse", "HEAD",
+                                    timeout=30).strip()
+        mono_phase = {"id": "P1", "mergedHead": mono["same"]}
+        mono_row = _fs_row("run-mono", ts, mono["run"], cmds,
+                           extra=_identity_extra(cmds))
+        res_mono = M.full_status([mono_row], mono_phase, mono["root"], cmds)
+        check("fi6 RED-FIRST: a project that is a subdirectory of its "
+              "repository is judged in the plan's spelling - the run's own "
+              "`docs/audit` change is left out under the project, not looked "
+              "for at the repository's top - and reads WHOLE: %r" % (res_mono,),
+              res_mono["answer"] == _manifest_vocab.FULL_STATUS_WHOLE
+              and "recorded identity" in res_mono["basis"])
+        res_sibling = M.full_status(
+            [mono_row], {"id": "P1", "mergedHead": sibling_head},
+            mono["root"], cmds)
+        check("fi6b ...and a path outside the project is not the project's "
+              "tree, so a head differing only there still matches by identity: "
+              "%r" % (res_sibling,),
+              res_sibling["answer"] == _manifest_vocab.FULL_STATUS_WHOLE)
+        check("fi6c ...while a change to the project's own source still "
+              "differs: the other merge stays PROVISIONAL",
+              M.full_status([mono_row],
+                            {"id": "P1", "mergedHead": mono["other"]},
+                            mono["root"], cmds)["answer"]
+              == _manifest_vocab.FULL_STATUS_PROVISIONAL)
     finally:
         _harness.remove_tree(tmp)
 

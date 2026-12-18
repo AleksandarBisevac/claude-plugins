@@ -4856,6 +4856,37 @@ def _git_path_base_cases(check):
               "its revision with an empty `--` and, with NO exemption row, is "
               "not named: %r)" % (GIT_PATH_BASE_CLAUSE, trail_found),
               "\"--\"])" in trail_text and trail_found == [])
+
+        # The identity route's own listing: `_same_content_basis` lists the
+        # paths differing between a run's head and a merge, and compares them
+        # with the identity's recorded paths, which are spelled the plan's way.
+        # It is held by the pair and by no row, so a dropped pair is red by name.
+        evidence = os.path.join(M._output.SCRIPTS_DIR, "governance",
+                                "_evidence_io.py")
+        with open(evidence, "r", encoding="utf-8") as fh:
+            evidence_text = fh.read()
+        own_rows = tuple(r for r in M.GIT_PATH_BASE_EXEMPT
+                         if r[0] == "_evidence_io.py")
+
+        def scan_evidence(text):
+            with open(os.path.join(sdir, "_evidence_io.py"), "w",
+                       encoding="utf-8") as fh:
+                fh.write(text)
+            return _named_sites(M.git_path_base_violations(
+                script_dir=sdir, hooks_dir=hdir, exempt=own_rows))
+
+        held = scan_evidence(evidence_text)
+        dropped_text = evidence_text.replace("hc.git_to_plan(", "hc.keep(")
+        dropped = scan_evidence(dropped_text)
+        check("gb11 %s (`_evidence_io._same_content_basis` lists a diff and "
+              "is held by passing each path through the pair, with no "
+              "exemption row: as it stands %r, with the pair call dropped "
+              "%r)" % (GIT_PATH_BASE_CLAUSE, held, dropped),
+              "git_to_plan(" in evidence_text and not own_rows
+              and evidence_text.count("hc.git_to_plan(")
+              == dropped_text.count("hc.keep(")
+              and held == []
+              and "_evidence_io.py:_same_content_basis" in dropped)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 

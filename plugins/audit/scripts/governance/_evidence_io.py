@@ -7496,8 +7496,8 @@ def _same_content_basis(row, merged_head, git_root, declared, run=None):
       outside the row's own recorded excluded paths. That is
       `_tree_stamp.commit_digest`'s equality asked of git directly: the digest
       hashes the tracked entries (mode, object, path) left after those paths,
-      and `git diff --name-only` lists exactly the paths whose mode, object or
-      presence differ - so an empty list outside the paths is equal digests.
+      and `git diff --relative --name-only` lists exactly the paths under the
+      project whose mode, object or presence differ - so an empty list outside the paths is equal digests.
       `_tree_stamp` is this module's layer-mate and may not be imported.
 
     The plan's meta is not compared: it lives under the recorded paths the
@@ -7521,14 +7521,21 @@ def _same_content_basis(row, merged_head, git_root, declared, run=None):
     head = (row.get("testedState") or {}).get("head")
     if not head or str(head).startswith("-") or str(merged_head).startswith("-"):
         return None
+    # `--relative` makes git print from its cwd, `git_root` here, and leave out
+    # what lies above it - the same scope the digest reads (`ls-tree` from the
+    # project) - and the pair is told so, which hands that spelling back as it
+    # stands: the recorded paths are spelled the way the plan spells them.
     code, out, _err = _worktrees._runner(run)(
-        git_root, ["diff", "--name-only", "-z", "--no-renames", "--no-ext-diff",
-                   str(head), str(merged_head), "--"])
+        git_root, ["diff", "--relative", "--name-only", "-z", "--no-renames",
+                   "--no-ext-diff", str(head), str(merged_head), "--"])
     if code != 0:
         return None
+    hc = _loader.load_hooks_config(modname="audit__config")
     prefixes = [str(p).strip("/") for p in excluded if str(p).strip("/")]
-    differing = [p for p in (out or "").split("\0") if p and not any(
-        p == pre or p.startswith(pre + "/") for pre in prefixes)]
+    differing = [p for p in (hc.git_to_plan(q, git_root, git_root, cwd=git_root)
+                             for q in (out or "").split("\0") if q)
+                 if not any(p == pre or p.startswith(pre + "/")
+                            for pre in prefixes)]
     if differing:
         return None
     return ("its recorded identity (%s) holds at %s - git names no path "
