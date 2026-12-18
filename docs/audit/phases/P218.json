@@ -826,7 +826,7 @@
     {
       "id": "P218.2",
       "title": "With no Acceptance block, the title and the description's imperative sentences are clauses too",
-      "status": "in_progress",
+      "status": "blocked",
       "description": "When the description has no Acceptance marker, task_clauses numbers the tests.add entries first, then the title as a clause of kind title, then each imperative sentence of the description as a clause of kind stated. An imperative sentence opens with a verb or a negated verb (Do not / Never), or carries must or must not. Cap the derived clauses with a named constant. A cut says the rest are in the description and never drops them silently. A task with an Acceptance block keeps its block reading unchanged.\nAcceptance:\n1. A title such as 'task start refuses a scope gap before an executor is spent' is a numbered clause.\n2. A description sentence asking for a post-merge message and recovery step is a numbered clause.\n3. A writer answer that leaves a derived clause unanswered is a gap at check, the same as an Acceptance clause.\n4. A task with an Acceptance block gets no title or stated clauses.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "plugins/audit/scripts/governance/_clause_coverage.py",
@@ -917,6 +917,26 @@
         {
           "at": "2026-12-18T09:11:30Z",
           "text": "drive mark: measured for the start of 2026-12-18T08:41:14Z: \"2026-12-18T09:11:26Z.60f785:sha256-bed773c8f0773463a667fbfc5a7109f8\""
+        },
+        {
+          "at": "2026-12-18T09:29:53Z",
+          "text": "drive mark: confirmed for the start of 2026-12-18T08:41:14Z"
+        },
+        {
+          "at": "2026-12-18T09:30:05Z",
+          "text": "drive mark: integrated for the start of 2026-12-18T08:41:14Z: {\"followers\":[],\"head\":\"bd324a909d528094222b20ac583fb87c492789dc\",\"over\":\"2026-12-18T09:11:26Z.60f785\",\"paths\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P218.2.added.md\",\"plugins/audit/scripts/governance/_clause_coverage.py\",\"plugins/audit/scripts/status/audit-lookup.py\",\"tests/test__clause_coverage.py\",\"tests/test_audit_lookup.py\"],\"regate\":false}"
+        },
+        {
+          "at": "2026-12-18T09:30:11Z",
+          "text": "drive mark: commitRefusal for the start of 2026-12-18T08:41:14Z: {\"code\":1,\"digest\":\"d149611567408b7a\",\"run\":\"2026-12-18T09:11:26Z.60f785\",\"verdict\":false}"
+        },
+        {
+          "at": "2026-12-18T09:31:51Z",
+          "text": "drive mark: commitRefusal for the start of 2026-12-18T08:41:14Z: false"
+        },
+        {
+          "at": "2026-12-18T09:32:04Z",
+          "text": "drive mark: commitRefusal for the start of 2026-12-18T08:41:14Z: {\"code\":1,\"digest\":\"7dc29fdb1c96cb63\",\"run\":\"2026-12-18T09:11:26Z.60f785\",\"verdict\":false}"
         }
       ],
       "timing": {
@@ -1213,7 +1233,8 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
         }
-      }
+      },
+      "blockedReason": "Committed by hand at 0b64a457d after a stale start snapshot refused the commit; closed with a recorded review outside the drive"
     },
     {
       "id": "P218.3",
@@ -3251,7 +3272,7 @@
     {
       "id": "P218.12-jf5",
       "title": "The panel help, the README config table and COMPATIBILITY.md say review.perTask phase now reviews a proved task too",
-      "status": "in_progress",
+      "status": "done",
       "description": "P218.3 made reviewer_due dispatch the per-task reviewer under review.perTask phase even when red-first is proved, but three statements of the same key and default still say otherwise: the panel Settings help in plugins/audit/scripts/panel/_panel_settings.py says phase spawns no other reviewer per task; the README config table row for review.perTask says phase: no other reviewer per task; COMPATIBILITY.md's review.perTask paragraph says the extra review under phase is only for an unproved red-first. Update the panel help and the README row to say phase dispatches a reviewer for every task before its close, a proved red-first included, because red-first proves the writer's reading of the task and not the task, and that signals is the cheaper choice. Add a COMPATIBILITY.md note beside the paragraph that begins \"The shipped default now spends a reviewer session\" saying the default now also reviews a proved task, and that nothing accepted stops being accepted.\nAcceptance:\n1. The panel help for review.perTask names a proved red-first as reviewed under phase.\n2. The README review.perTask row says the same.\n3. COMPATIBILITY.md carries the note and states that nothing accepted stops being accepted.",
       "files": [
         "plugins/audit/scripts/panel/_panel_settings.py",
@@ -3287,14 +3308,16 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "bd324a909d52",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches COMPATIBILITY.md, changelog.d/P218.12-jf5.changed.md, plugins/audit/README.md, plugins/audit/scripts/panel/_panel_settings.py, tests/test__panel_settings.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P218.12-jf5 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-18T08:42:45Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-18T09:27:01Z",
+      "verifiedBy": [
+        "tests/test__panel_settings.py: the review.perTask help no longer says phase spawns no other reviewer per task, and names a proved red-first; red at main"
+      ],
       "notes": [
         {
           "at": "2026-12-18T08:42:20Z",
@@ -3387,17 +3410,29 @@
             "ms": 30146,
             "basis": "durationMs in run 2026-12-18T09:14:06Z.5c10cc's record (run-test-gate --record)",
             "runId": "2026-12-18T09:14:06Z.5c10cc"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 1.04 s, task 1.04 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 13100,
+            "startedAt": "2026-12-18T09:12:09Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-18T09:14:06Z.5c10cc",
+            "kind": "wait",
+            "ms": 21000,
+            "startedAt": "2026-12-18T09:12:27Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit bd324a909d52",
+            "kind": "commit",
+            "ms": 3557,
+            "startedAt": "2026-12-18T09:26:54Z"
           }
         ],
         "firstStartedAt": "2026-12-18T08:42:45Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-18T08:42:45Z",
-        "dirtyPaths": 3,
-        "record": "780df63024516b2fb35d31721c4f9daa"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -3686,6 +3721,38 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "bd324a909d52",
+        "at": "2026-12-18T09:27:01Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-18T09:12:21Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test__panel_settings.py` in a throwaway tree at HEAD exited 1 with 1 of 90 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - ps1b (house FAIL): SELFTEST FAILED: 89/90 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__panel_settings.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:64232c6be678d7a47ad42b7cf16e2a20981b8152dedce117edbfce8082b97911; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-18T09:14:06Z.5c10cc, held for this start as run 2026-12-18T09:26:12Z.2b4ad1, which repeated its verdict, ran the proof's command `python3 tools/sweep-selftests.py tests/test__panel_settings.py tests/test__config_rules.py tests/test__manifest_phases.py` whole as step `python3 tools/sweep-selftests.py tests/test__panel_settings.py tests/test__config_rules.py tests/test__manifest_phases.py`, a gate entry the proof ran cut to the task's own suites, printing tests/test__config_rules.py: 232 case(s), tests/test__manifest_phases.py: 164 case(s), tests/test__panel_settings.py: 90 case(s), exit 0 over 486 check(s) - no fewer than the task leg's 90 collected - and named tests/test__config_rules.py, tests/test__manifest_phases.py, tests/test__panel_settings.py, its recorded digest of the declared files matching them as filed",
+        "fixLeg": "task-gate",
+        "head": "453126694ccd770d71fc0f4a6f065d84179e931f",
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__config_rules.py",
+              "sha256": "sha256:def47e2d90e8e62fe6576cab5ef28212250ecfec7c888154c4225c9f89332ef6"
+            },
+            {
+              "path": "tests/test__manifest_phases.py",
+              "sha256": "sha256:712ba855c80cae8408d0dd70bba27d997a768eeec5042174b27ce9df81f37b3a"
+            },
+            {
+              "path": "tests/test__panel_settings.py",
+              "sha256": "sha256:7bdf3d9fb79dfc4c222c8f1b1c6fc04307f9999f58f52d7d077167c6b3b28015"
+            }
+          ],
+          "sha256": "sha256:e5ae856f4d9f642e6cb1e073e8f949bf88c97b78aef9ef409c6ddd224236cf8c"
+        },
+        "fixLegRunId": "2026-12-18T09:14:06Z.5c10cc"
       }
     },
     {
@@ -4103,6 +4170,42 @@
         "head": "78638733ae0519dbb34c0e40fb9b20f945c43beb",
         "status": "not-attempted"
       }
+    },
+    {
+      "id": "P218.15-jf5",
+      "title": "The writer's closing line quotes each derived clause beside its number",
+      "status": "pending",
+      "description": "When a task has no Acceptance marker, task_clauses derives a title clause and stated clauses from the description's imperative sentences, capped with a rest clause. writer_closing_line names these groups only by kind (the description's imperative sentences in order), so the writer cannot tell which sentences the reader took or under which number each is answered, and a writer answering the sentences it would have picked leaves a gap at check. Quote each stated and rest clause beside the number it is answered under, as the line already numbers the Acceptance items.\nAcceptance:\n1. For a task with no Acceptance marker, the closing line holds each stated clause's text beside its number.\n2. A rest clause's text, naming the count left in the description, is quoted beside its number.\n3. A task with an Acceptance block gets the closing line it gets today.",
+      "files": [
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "tests/test_audit_lookup.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_lookup.py: a description with two imperative sentences and no marker gives a closing line quoting both beside their numbers; red at the current line"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_lookup.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
@@ -4116,19 +4219,19 @@
   "startedAt": "2026-12-17T03:04:57Z",
   "drive": {
     "stop": {
-      "at": "2026-12-18T07:21:27Z",
-      "decision": "clauses-uncovered-writer",
-      "subject": "P218.14-jf5",
-      "basis": "clause 1: path-not-in-diff tests/test_audit_task.py",
+      "at": "2026-12-18T09:32:06Z",
+      "decision": "commit-refused",
+      "subject": "P218.2",
+      "basis": "exit 1: the task's commit was refused",
       "options": [
-        "resume",
+        "rerun",
         "block"
       ]
     },
     "answer": {
-      "word": "resume",
-      "reason": "The fix is in audit-reviewer.md; the clauses derived from the failing suites name tests/test_audit_task.py and tools/measure-context.py, which need no edit: answer each clause by naming the trimmed agent file and the measured byte count under the ceiling",
-      "at": "2026-12-18T07:22:24Z"
+      "word": "block",
+      "reason": "Committed by hand at 0b64a457d after a stale start snapshot refused the commit; closed with a recorded review outside the drive",
+      "at": "2026-12-18T09:32:30Z"
     },
     "deferredRun": {
       "checked": {
@@ -4378,77 +4481,26 @@
         "docs/audit/phases/P219.json",
         "docs/audit/journal",
         "docs/audit/evidence/returns"
+      ],
+      "retired": [
+        "P218.12-jf5"
       ]
     }
   },
   "ci": {
-    "runId": "50231202702",
-    "sha": "18307ae547e010c7c8852bcc6f1f67898e8f852c",
-    "at": "2026-12-18T08:07:46Z",
+    "runId": "50253966663",
+    "sha": "453126694ccd770d71fc0f4a6f065d84179e931f",
+    "at": "2026-12-18T09:27:04Z",
     "conclusion": "failure",
     "failing": [
-      {
-        "job": "lint + manifests + e2e (linux)",
-        "steps": [
-          "verify slices"
-        ]
-      },
-      {
-        "job": "selftests (linux, plain 1)",
-        "steps": [
-          "verify slice"
-        ]
-      },
       {
         "job": "selftests (windows, plain 1)",
         "steps": [
           "verify slice"
         ]
-      },
-      {
-        "job": "selftests (linux, floor 1)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, plain 3)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, plain 5)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, stress 1)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, stress 2)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, floor 2)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, plain 2)",
-        "steps": [
-          "verify slice"
-        ]
       }
     ],
-    "supersedes": "50017600060",
+    "supersedes": "50231202702",
     "history": [
       {
         "runId": "50003394831",
@@ -4569,70 +4621,30 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "50253966663",
+        "sha": "453126694ccd770d71fc0f4a6f065d84179e931f",
+        "conclusion": "failure",
+        "at": "2026-12-18T09:27:04Z",
+        "failing": [
+          {
+            "job": "selftests (windows, plain 1)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "50231202702",
-      "sha": "18307ae547e010c7c8852bcc6f1f67898e8f852c",
+      "runId": "50253966663",
+      "sha": "453126694ccd770d71fc0f4a6f065d84179e931f",
       "conclusion": "failure",
-      "at": "2026-12-18T08:07:46Z",
+      "at": "2026-12-18T09:27:04Z",
       "failing": [
         {
-          "job": "lint + manifests + e2e (linux)",
-          "steps": [
-            "verify slices"
-          ]
-        },
-        {
-          "job": "selftests (linux, plain 1)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
           "job": "selftests (windows, plain 1)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (linux, floor 1)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (windows, plain 3)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (windows, plain 5)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (linux, stress 1)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (linux, stress 2)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (linux, floor 2)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (linux, plain 2)",
           "steps": [
             "verify slice"
           ]
