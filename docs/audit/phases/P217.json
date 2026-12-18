@@ -43,8 +43,10 @@
         "severity": "high",
         "file": "tests/test__deps.py",
         "issue": "every suite (a deferred widening) is red at 02474c2; the task gate of P217.4 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of every suite (a deferred widening) names a path at a line",
-        "resolution": "make every suite (a deferred widening) pass at the phase head; the cause is in what P217.4 changed",
-        "fixTask": "P217.10-2b2"
+        "resolution": "fixed in P217.10-2b2 (8a44063fe851): make every suite (a deferred widening) pass at the phase head; the cause is in what P217.4 changed",
+        "fixTask": "P217.10-2b2",
+        "commit": "8a44063fe851",
+        "status": "fixed"
       },
       {
         "id": "P217-R4",
@@ -68,7 +70,7 @@
         "resolution": "Write the fragment, or drop the file from the task's `files` and say why."
       }
     ],
-    "outcome": "[findings: 6 - 2 high, 0 med, 4 low; 0 with a recorded fix commit]"
+    "outcome": "[findings: 6 - 2 high, 0 med, 4 low; 1 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -1882,7 +1884,7 @@
     {
       "id": "P217.5",
       "title": "The documents say a phase is settled by a full run that contains its merge or measured the same tree",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Six documents state the ancestry-only rule, which is false once the identity route lands. Restate each as both routes, with the reuse limit and no counts in prose.\nWrite the changelog fragment changelog.d/<this task id>.documentation.md.",
       "files": [
         "CLAUDE.md",
@@ -1928,14 +1930,14 @@
       "dependsOn": [
         "P217.4"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-18T01:20:20Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -2011,7 +2013,18 @@
           "reads": "SECURITY.md",
           "text": "declared to answer a reading: docs/research/guard-ownership-design.md reads SECURITY.md - a section headed by its path"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-18T01:20:20Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-18T01:20:20Z",
+        "dirtyPaths": 3,
+        "record": "baadcd67fe4fb9320c75a52d7605ac9b"
+      }
     },
     {
       "id": "P217.6",
@@ -2611,7 +2624,7 @@
     {
       "id": "P217.10-2b2",
       "title": "fix P217-R3: every suite (a deferred widening) is red at 02474c2; the task ga...",
-      "status": "in_progress",
+      "status": "done",
       "description": "every suite (a deferred widening) is red at 02474c2; the task gate of P217.4 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of every suite (a deferred widening) names a path at a line\n\nResolution asked: make every suite (a deferred widening) pass at the phase head; the cause is in what P217.4 changed",
       "files": [
         "tests/test__deps.py",
@@ -2637,14 +2650,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "8a44063fe851",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches plugins/audit/scripts/governance/_evidence_io.py, tests/test__deps.py, tests/test__evidence_io.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P217.10-2b2 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-17T23:11:29Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-18T00:00:27Z",
+      "verifiedBy": [
+        "tests/test__deps.py: the case P217-R3 asks for, locking the behaviour at HEAD"
+      ],
       "notes": [
         {
           "at": "2026-12-17T23:11:17Z",
@@ -2723,17 +2738,17 @@
             "ms": 50191,
             "round": 1,
             "startedAt": "2026-12-17T23:36:00Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 8a44063fe851",
+            "kind": "commit",
+            "ms": 3455,
+            "startedAt": "2026-12-18T00:00:19Z"
           }
         ],
         "firstStartedAt": "2026-12-17T23:11:29Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-17T23:11:29Z",
-        "dirtyPaths": 3,
-        "record": "fd324673f793dc68bc307ed1aa3d53ae"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -2964,6 +2979,18 @@
             "returnDigest": "sha256:8650c82186b76e0d763c2574239c06ddc1e7899f2cec57e790602012dc675a68"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "8a44063fe851",
+        "at": "2026-12-18T00:00:27Z",
+        "return": "P217.10-2b2 `reviewerRecord` (start 2026-12-17T23:11:29Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-17T23:33:14Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "02474c23547f35949478ebee2407a4316ae1d5ab",
+        "status": "not-attempted"
       }
     },
     {
@@ -3039,7 +3066,7 @@
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
   "openChoices": [],
   "drive": {
-    "waves": 1,
+    "waves": 2,
     "stop": {
       "at": "2026-12-17T23:11:06Z",
       "decision": "deferred-red",
@@ -3061,103 +3088,21 @@
         "P217.1": "2026-12-17T08:30:21Z.2f6d61",
         "P217.2": "2026-12-17T08:33:57Z.720d4a",
         "P217.6": "2026-12-17T08:36:47Z.662826",
-        "P217.3": "2026-12-17T09:49:00Z.604d8f"
-      },
-      "red": {
-        "head": "02474c23547f35949478ebee2407a4316ae1d5ab",
-        "records": {
-          "P217.4": "2026-12-17T10:33:58Z.8620f1"
-        },
-        "failing": {
-          "every suite (a deferred widening)": [
-            "P217.4"
-          ],
-          "tests/test__deps.py": [
-            "P217.4"
-          ]
-        },
-        "tails": {
-          "every suite (a deferred widening)": "c` pointer to a document holding no step 4c is convicted, and the held capitalised pointer beside it is quiet: [('upper.py', 6, 'guide.md step 4c', 'reference/guide.md holds no step 4c')]\nPASS sp5 THE GATE: no pointer anywhere in the real tree names a step its document does not hold, or a document the tree does not keep: []\n\nSELFTEST FAILED: 327/328 cases passed\n\nFAIL  tests/test__deps.py: exited 1\nskipped: 10 cases in 6 files, each counted as passed in the total below\n199/200 files ok, 21678 cases\ncoverage: 167 shipped and development modules, each with a suite in tests/ or a named exemption\n",
-          "tests/test__deps.py": " not convicted - while the same tree read with NO rows does convict it, so the quiet is the table's and not a blind spot\nPASS sp3c END TO END in capitals: a docstring's `STEP 4c` pointer to a document holding no step 4c is convicted, and the held capitalised pointer beside it is quiet: [('upper.py', 6, 'guide.md step 4c', 'reference/guide.md holds no step 4c')]\nPASS sp5 THE GATE: no pointer anywhere in the real tree names a step its document does not hold, or a document the tree does not keep: []\n\nSELFTEST FAILED: 327/328 cases passed\n\nFAIL  tests/test__deps.py: exited 1\n0/1 files ok, 0 cases\n"
-        },
-        "failed": {
-          "every suite (a deferred widening)": [
-            "tests/test__deps.py"
-          ],
-          "tests/test__deps.py": [
-            "tests/test__deps.py"
-          ]
-        },
-        "at": "2026-12-17T23:11:01Z",
-        "held": [
-          ".claude/hooks/arm-release-bypass.py",
-          ".claude/hooks/guard-release.py",
-          ".claude/hooks/guard-uncommitted.py",
-          ".claude/hooks/require-claim-block.py",
-          "tests/test__ado_connect.py",
-          "tests/test__ado_conventions.py",
-          "tests/test__ado_drift.py",
-          "tests/test__ado_fetch.py",
-          "tests/test__ado_fields.py",
-          "tests/test__ado_parent.py",
-          "tests/test__ado_tracked.py",
-          "tests/test__affected_tests.py",
-          "tests/test__areas.py",
-          "tests/test__branch.py",
-          "tests/test__claude_home.py",
-          "tests/test__clause_coverage.py",
-          "tests/test__cli_fmt.py",
-          "tests/test__commit_trail.py",
-          "tests/test__config.py",
-          "tests/test__config_rules.py",
-          "tests/test__config_rules_lints.py",
-          "tests/test__decide.py",
-          "tests/test__demo_cast.py",
-          "tests/test__deps.py",
-          "tests/test__doctor_ado.py",
-          "tests/test__doctor_completions.py",
-          "tests/test__doctor_hygiene.py",
-          "tests/test__doctor_policy.py",
-          "tests/test__doctor_report.py",
-          "tests/test__doctor_setup.py",
-          "tests/test__doctor_trail.py",
-          "tests/test__evidence_view.py",
-          "tests/test__excerpt.py",
-          "tests/test__filed_returns.py",
-          "tests/test__fmt.py",
-          "tests/test__gate_derive.py",
-          "tests/test__gate_feed.py",
-          "tests/test__help.py",
-          "tests/test__help_lints.py",
-          "tests/test__id_refs.py"
-        ],
-        "introducers": {
-          "every suite (a deferred widening)": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of every suite (a deferred widening) names a path at a line",
-            "fallback": []
-          },
-          "tests/test__deps.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__deps.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/_evidence_io.py",
-              "tests/test__evidence_io.py",
-              "PLUGIN-BUILD-GUIDE.md"
-            ]
-          }
-        },
-        "findings": [
-          "P217-R3",
-          "P217-R4"
-        ]
+        "P217.3": "2026-12-17T09:49:00Z.604d8f",
+        "P217.10-2b2": "2026-12-17T23:34:40Z.83c699",
+        "P217.4": "2026-12-17T10:33:58Z.8620f1"
       }
+    },
+    "wave": {
+      "id": "P217-w2",
+      "base": "8a44063fe851748453d9847563afce9165a642fb",
+      "tasks": [
+        "P217.5",
+        "P217.8-2b2"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
@@ -3168,11 +3113,37 @@
   },
   "startedAt": "2026-12-17T03:00:16Z",
   "ci": {
-    "runId": "50024659433",
-    "sha": "f90dbaf3e230b60ac4109ee3fad2aafe39d5acc8",
-    "at": "2026-12-17T10:37:40Z",
-    "conclusion": "success",
-    "supersedes": "50010876906",
+    "runId": "50033357035",
+    "sha": "02474c23547f35949478ebee2407a4316ae1d5ab",
+    "at": "2026-12-18T00:00:29Z",
+    "conclusion": "failure",
+    "failing": [
+      {
+        "job": "selftests (linux, stress 2)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (linux, floor 2)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (windows, plain 5)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (linux, plain 2)",
+        "steps": [
+          "verify slice"
+        ]
+      }
+    ],
+    "supersedes": "50024659433",
     "history": [
       {
         "runId": "50010876906",
@@ -3193,25 +3164,72 @@
         "sha": "f90dbaf3e230b60ac4109ee3fad2aafe39d5acc8",
         "conclusion": "success",
         "at": "2026-12-17T10:37:40Z"
+      },
+      {
+        "runId": "50033357035",
+        "sha": "02474c23547f35949478ebee2407a4316ae1d5ab",
+        "conclusion": "failure",
+        "at": "2026-12-18T00:00:29Z",
+        "failing": [
+          {
+            "job": "selftests (linux, stress 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, floor 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 5)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, plain 2)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "50010876906",
-      "sha": "fdaf68800ee2b8b28f243f8fdd528c808059127c",
+      "runId": "50033357035",
+      "sha": "02474c23547f35949478ebee2407a4316ae1d5ab",
       "conclusion": "failure",
-      "at": "2026-12-17T09:49:44Z",
+      "at": "2026-12-18T00:00:29Z",
       "failing": [
         {
-          "job": "selftests (linux, floor 1)",
+          "job": "selftests (linux, stress 2)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (linux, floor 2)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (windows, plain 5)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (linux, plain 2)",
           "steps": [
             "verify slice"
           ]
         }
       ],
-      "openedBy": "50010876906",
-      "closedBy": "50024659433",
-      "closedSha": "f90dbaf3e230b60ac4109ee3fad2aafe39d5acc8",
-      "closedAt": "2026-12-17T10:37:40Z"
+      "openedBy": "50033357035"
     }
   }
 }
