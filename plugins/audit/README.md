@@ -1422,6 +1422,7 @@ plan, so its `target` is empty too. The others of these name a task or a phase.
 | `review.return` | a reviewer's answer was recorded on a task or a phase | `taskId` (on a task), `phaseId`, `changes` |
 | `task.hold` | `/audit:task hold` parked a task | `taskId`, `phaseId`, `reason`, `changes` |
 | `task.release` | `/audit:task release` put a held task back to pending | `taskId`, `phaseId`, `reason`, `changes` |
+| `task.model` | `/audit:task set-model` changed the model of a task that was not running | `taskId`, `phaseId`, `from`, `to`, `attempt`, `reason` (when given) |
 
 A row holds the keys its writer had a value for, so one listed here can be absent. Nothing
 checks this table against the code; `DETAILS_KEYS` in `scripts/governance/_journal_io.py` is

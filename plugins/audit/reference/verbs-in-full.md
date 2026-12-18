@@ -1162,6 +1162,20 @@ attempts spent against `maxAttempts`:
 A done or cancelled task and a phase id are refused, and so is a `held` task, which names
 `release`. The reason is journaled as `task.unblock`.
 
+### Subcommand: `set-model <taskId> --model NAME [--reason "<why>"]`
+
+Changes `model` on a task that is not running, writing one `task.model` row. `--model` is an alias
+of the model table or a full id (`_config_rules.resolve_model`); anything else is refused with the
+table listed and nothing is written. `pending` (attempts spent or not), `blocked` and `held` take
+it; `in_progress`, `done` and `cancelled` are refused naming the status. The model the task
+already has is reported and nothing is written. When `executor.writerModel` is set it overrides
+the task model for the writer, and the verb says so.
+
+```
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/manifest/audit-task.py" set-model P3.2 \
+  --model opus [--reason "<why>"] [--json]
+```
+
 ### Subcommand: `hold <taskId> --reason "<why>"` / `release <taskId> --reason "<what changed>"`
 
 `--reason` goes in unchanged, by the rule stated under `cancel` below: it reaches the hash-chained journal.

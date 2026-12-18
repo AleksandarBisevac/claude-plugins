@@ -504,6 +504,8 @@ The journal's **completion-record actions**:
   (details: taskId, phaseId, reason, changes)
 - `task.release` — `audit-task.py release` lifted a hold: the task goes back to `pending` and
   its `blockedReason` is cleared (details: taskId, phaseId, reason, changes)
+- `task.model` — `audit-task.py set-model` changed `model` on a task that was not running
+  (details: taskId, phaseId, from, to, attempt, and reason when one was given)
 - `task.start` — `audit-task.py start` promoted a task to in_progress (details: taskId,
   phaseId, attempt, changes; `commit` is the HEAD the start was taken at, absent outside git,
   and is where a later `done --no-change` starts the span of commits it asks about)
@@ -633,7 +635,7 @@ derived, and an old, unrelated completion of the same task is a different record
 by design:** a sign-off of a branchless phase (`mergedAt` is null, which cannot tell one sign-off
 from another), and a completion that was never recorded anywhere. Both cost a repeated row, never
 a lost one.
-`task.start`, `task.move`, `task.block`, `task.unblock`, `task.hold`, `task.release`, `task.note`, `coupling.learned`, `coupling.dropped`, `coupling.caught`,
+`task.start`, `task.move`, `task.block`, `task.unblock`, `task.hold`, `task.release`, `task.model`, `task.note`, `coupling.learned`, `coupling.dropped`, `coupling.caught`,
 `bug.add`, `bug.close`, `test.muted`, `test.unmuted` and `listing.recorded` are written **in process** by `audit-task.py`, the same way its `task.done`, `task.reopen`, `plan.settle` and `plan.reindex` rows
 are. `phase.gateDerived` is written **in process** by `derive-phase-gate.py`, its own entry point,
 for the identical reason. `phase.merged` and `phase.mergedHead.recorded` are written **in process** by

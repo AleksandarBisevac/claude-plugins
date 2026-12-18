@@ -9435,6 +9435,15 @@ lifts the hold: `hold` writes `status: held` with the reason in `blockedReason` 
 is not finished work, so a task waiting on it keeps waiting. `hold` refuses terminal work, a
 running task and one already held; `release` refuses a task that is not held; `start` refuses a
 held task even under `--force`, and `block` and `unblock` refuse one and name `release`.
+`set-model <taskId> --model NAME [--reason TEXT]` changes `model` on a task that is not running
+(`cmd_set_model`): the value is graded by `_config_rules.resolve_model` - an alias of the table or a
+full id, anything else refused with the table listed - and a pending task (attempts spent or not), a
+blocked one and a held one take it, while `in_progress`, `done` and `cancelled` are refused naming the
+status. The write goes through `_write_plan`, which revalidates, and appends one `task.model` row
+(`taskId`, `phaseId`, `from`, `to`, `attempt`, `reason`); the attempt count rides the journal's
+singular `attempt` key, the one `DETAILS_KEYS` holds. The same model writes nothing. When
+`executor.writerModel` is set the verb says it overrides the task model for the writer. `model` is
+owned by the panel, `add --model` and this verb.
 
 `finding <phaseId>`, `resolve-finding <findingId>` and `correct <phaseId>` write a sign-off's
 review record, which used to be hand-edited into the shard. `finding` appends entries in the
