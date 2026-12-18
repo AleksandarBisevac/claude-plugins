@@ -358,6 +358,12 @@ FIELD_HELP = {
         "whatever is newest on the day and is refused. Unset, each writer runs on "
         "its task's own model, resolved through the plugin's dated model table, "
         "which every dispatch names.",
+    "review.budgetUsd":
+        "The most one per-task reviewer session may spend, in USD, passed to the "
+        "session as its budget. A positive number: zero or text is refused, not "
+        "read as unset. Unset, the reviewer runs under the writer's budget "
+        "(executor.writerBudgetUsd), and its dispatch says so. The writer's own "
+        "budget is not changed by it.",
     "executor.writerBudgetUsd":
         "The most one writer session may spend, in USD, passed to the session as "
         "its budget and enforced by the CLI. A positive number, required for any "
@@ -763,6 +769,8 @@ SETTINGS_GROUPS = (
              "kind": "enum", "enum": "perTask"},
             {"path": "review.maxRounds", "label": "Review rounds before sign-off asks",
              "kind": "int", "min": 1},
+            {"path": "review.budgetUsd", "label": "Per-task reviewer budget (USD)",
+             "kind": "number", "min": 0, "placeholder": "unset: the writer's budget"},
         ),
     },
     {

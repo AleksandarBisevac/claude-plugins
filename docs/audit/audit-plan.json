@@ -3484,7 +3484,8 @@
       "P219.1",
       "P219.2",
       "P219.6",
-      "P218.12-jf5"
+      "P218.12-jf5",
+      "P218.6"
     ],
     "plugins/audit/SECURITY.md": [
       "P72.1"
@@ -7264,7 +7265,8 @@
       "P212.20-wn7",
       "P215.28",
       "P219.2",
-      "P218.12-jf5"
+      "P218.12-jf5",
+      "P218.6"
     ],
     "plugins/audit/scripts/panel/_panel_state.py": [
       "P12.3",

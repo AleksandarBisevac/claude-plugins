@@ -545,6 +545,11 @@
           "type": "integer",
           "minimum": 1,
           "description": "Phase reviews sign-off runs before the driver asks once: carry what is open, one more round, or accept it open. Below 1 is refused."
+        },
+        "budgetUsd": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "The per-task reviewer session's budget in USD (run-agent-session.py --budget-usd), a finite positive number. Absent: the reviewer runs under executor.writerBudgetUsd, and the dispatch's basis says so. The writer's own budget is never changed by it. Zero, a negative number, a string or null is refused, not read as the absent case."
         }
       }
     },

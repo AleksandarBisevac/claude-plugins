@@ -127,7 +127,7 @@ RUNS_GATE_MODES = ("never", "own-tests", "full")
 # Mirror of hooks/_config.py REVIEW_PER_TASK_MODES, pinned the same way: where a
 # task's three review answers are given - by a reviewer per task, by the phase
 # review at sign-off, or per task only where a computed signal fires.
-KNOWN_REVIEW = {"perTask", "maxRounds"}
+KNOWN_REVIEW = {"perTask", "maxRounds", "budgetUsd"}
 REVIEW_PER_TASK_MODES = ("always", "phase", "signals")
 # When a long phase asks CI about itself before it lands. `cadence` holds the
 # triggers (`closes`: every N task closes, `hours`: every H hours of phase time,
@@ -199,6 +199,29 @@ def review_max_rounds(config, defaults=None):
     return None, ("review.maxRounds is %r, not a positive integer - fix the "
                   "config (/audit:doctor names it); it is not read as the "
                   "default" % (rounds,))
+
+
+def review_budget_setting(config):
+    """`(budget, problem)` - `review.budgetUsd` as `config` sets it: the per-task
+    reviewer session's `--budget-usd`, as the runner's argv spells it. `(None,
+    None)` when the key is absent, which the caller reads as the writer's own
+    budget and says so; `(None, problem)` for any value that is no positive
+    finite number, a zero and a string included.
+
+    REFUSED, NOT FOLDED INTO THE WRITER'S BUDGET: a key present with a value
+    that does not read (`0`, `"2"`, `null`) is a budget somebody meant to set,
+    and a reviewer that quietly ran on the writer's amount would make the
+    setting look applied."""
+    block = (config or {}).get("review")
+    if not isinstance(block, dict) or "budgetUsd" not in block:
+        return None, None
+    budget = block["budgetUsd"]
+    if _positive_amount(budget):
+        return "%s" % (budget,), None
+    return None, ("review.budgetUsd is %r, not a positive number of USD - fix "
+                  "the config (/audit:doctor names it), or leave the key out "
+                  "for the writer's own budget; it is not read as that "
+                  "default" % (budget,))
 
 
 def _positive_number(value):
@@ -927,6 +950,9 @@ def _check_review(review, findings, warnings):
         findings.append("review.maxRounds must be a positive integer - a cap "
                         "of %r is refused rather than read as the default"
                         % (review["maxRounds"],))
+    problem = review_budget_setting({"review": review})[1]
+    if problem:
+        findings.append(problem)
 
 
 def _check_ci(ci, findings, warnings):

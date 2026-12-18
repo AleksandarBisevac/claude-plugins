@@ -49,6 +49,7 @@ import _config_rules as M                          # noqa: E402
 
 # --- cases --------------------------------------------------------------------
 def _cases(check):
+    _review_budget_cases(check)
     f, w = M.validate_config({})
     check("empty config is valid", not f and not w)
 
@@ -788,6 +789,58 @@ def _session_mcp_cases(check):
                   % (bad, (f, w)), any("executor.sessionMcp" in x for x in f))
     finally:
         shutil.rmtree(root, ignore_errors=True)
+
+
+def _review_budget_cases(check):
+    """`review.budgetUsd`: the per-task reviewer session's own `--budget-usd`,
+    read in `reviewer_session_setting`, refused when it is no positive number."""
+    driver = _loader.load_script("drive-phase.py", modname="dp_for_rb",
+                                 cache=False)
+    # The skills a session starts with are another reading and need a plan on
+    # disk; the argv under test is the one the budget lands in.
+    driver.session_skills = lambda ctx, task, phase_review=False: []
+    ctx = {"project": "/p", "stateDir": "/p/state", "manifest": "plan.json",
+           "gitRoot": "/p"}
+    task = {"id": "T1"}
+    session = {"model": "claude-opus-5-5", "budget": "2.5",
+               "basis": "executor.writerModel"}
+
+    def budget_of(config, role):
+        setting, problem = driver.reviewer_session_setting({}, session, config)
+        if problem:
+            return None, problem
+        argv = driver.writer_argv(ctx, task, session if role == "writer"
+                                  else setting, "prompt", "record", role=role)
+        return argv[argv.index("--budget-usd") + 1], setting.get("budgetBasis")
+    own = {"review": {"budgetUsd": 0.75}}
+    got = (budget_of(own, "reviewer"), budget_of(own, "writer"))
+    check("rb1 with review.budgetUsd set the reviewer's argv carries it and the "
+          "writer's keeps its own: %r" % (got,),
+          got[0] == ("0.75", "review.budgetUsd") and got[1][0] == "2.5")
+    for _cfg in ({}, {"review": {"perTask": "always"}}):
+        got = budget_of(_cfg, "reviewer")
+        check("rb2 with review.budgetUsd absent (%r) the reviewer runs under the "
+              "writer's budget and the basis says it was absent: %r" % (_cfg, got),
+              got[0] == "2.5" and "executor.writerBudgetUsd" in got[1]
+              and "review.budgetUsd absent" in got[1])
+    for _bad in (0, -1, "2", "0.5", None, True, [1], float("inf"), float("nan")):
+        cfg = {"review": {"budgetUsd": _bad}}
+        got = budget_of(cfg, "reviewer")
+        f, _w = M.validate_config(cfg)
+        check("rb3 review.budgetUsd %r is refused by name - by the reading and "
+              "by the validator - never read as the writer's budget: %r"
+              % (_bad, (got, f)),
+              got[0] is None and "review.budgetUsd" in (got[1] or "")
+              and any("review.budgetUsd" in x for x in f))
+    f, w = M.validate_config({"review": {"budgetUsd": 1}})
+    check("rb4 a positive budget validates clean and is a known key: %r"
+          % ((f, w),), not f and not w)
+    # The phase reviewer and the validation session pass no config: they keep
+    # the writer's budget and carry no basis for one.
+    setting, _problem = driver.reviewer_session_setting({}, session)
+    check("rb5 without a config the setting is the writer's budget, unchanged: "
+          "%r" % (setting,),
+          setting["budget"] == "2.5" and "budgetBasis" not in setting)
 
 
 def _selftest():

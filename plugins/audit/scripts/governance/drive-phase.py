@@ -2404,7 +2404,9 @@ def writer_said(ctx, task_id, setting, prompt, argv, resume=None, round_n=0,
     command = session_command(ctx, argv)
     return instruction("dispatch", lines, signal_of(
         step, task_id, basis, command, runs=[command],
-        notes=[SESSION_BUDGET_RULE]))
+        notes=[SESSION_BUDGET_RULE] + (
+            ["The --budget-usd is read from %s." % (setting["budgetBasis"],)]
+            if setting.get("budgetBasis") else [])))
 
 
 # The verb a session's `run:` line names (`session_command`).
@@ -3506,7 +3508,8 @@ def preflight_problem(ctx, task):
         return problem
     phase = load_phase(ctx)[1]
     for session in (writer, writer_setting(ctx["config"])[0]):
-        _setting, problem = reviewer_session_setting(phase, session)
+        _setting, problem = reviewer_session_setting(
+            phase, session, ctx["config"])
         if problem:
             return problem
     return None
@@ -3618,12 +3621,33 @@ def writer_argv(ctx, task, writer, prompt, record, tree=None, resume=None,
     return argv + (["--resume", resume] if resume else [])
 
 
-def reviewer_session_setting(phase, session):
+def reviewer_session_setting(phase, session, config=None):
     """`(setting, problem)`: the writer session's setting with the reviewer's
     model - the phase's `review.model` through the shipped model table when it
     is set, else the writer's own: a task's resolved model for a per-task
     reviewer, `executor.writerModel` at phase scope. `(None, problem)` for a
-    `review.model` the table lacks, or with neither to run on."""
+    `review.model` the table lacks, or with neither to run on.
+
+    A caller that passes the project's `config` is the per-task reviewer's: its
+    budget is `review.budgetUsd` when that is set (`budgetBasis` names it), else
+    the writer's own with the basis saying so, and a `review.budgetUsd` that
+    does not read is the problem. Without `config` the budget is the writer's
+    and no `budgetBasis` is carried - the phase reviewer and the validation
+    session."""
+    setting, problem = _reviewer_model_setting(phase, session)
+    if problem or config is None:
+        return setting, problem
+    budget, problem = _config_rules.review_budget_setting(config)
+    if problem:
+        return None, problem
+    if budget is None:
+        return dict(setting, budgetBasis="executor.writerBudgetUsd, "
+                    "review.budgetUsd absent"), None
+    return dict(setting, budget=budget, budgetBasis="review.budgetUsd"), None
+
+
+def _reviewer_model_setting(phase, session):
+    """`reviewer_session_setting`'s model half: `(setting, problem)`."""
     model = (phase.get("review") or {}).get("model")
     if model not in (None, ""):
         full, basis, problem = _config_rules.resolve_model(model, "review.model")
@@ -3647,7 +3671,7 @@ def reviewer_dispatch(ctx, phase, task, session, brief, tree=None,
     task's scratch the way a writer's prompt is its brief - so the session is
     handed its input and runs no command to get one; the command names the
     reviewer role."""
-    setting, problem = reviewer_session_setting(phase, session)
+    setting, problem = reviewer_session_setting(phase, session, ctx["config"])
     if problem:
         return _stopped(ctx, problem)
     try:
