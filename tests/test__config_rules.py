@@ -510,6 +510,31 @@ def _cases(check):
               and "executor.writerBudgetUsd" in (nobudget[1] or "")
               and M.WRITER_BUDGET_RECOMMENDED_USD in (nobudget[1] or "")
               and M.WRITER_BUDGET_MEASURED in (nobudget[1] or ""))
+    def _set_lines(problem):
+        return [ln for ln in (problem or "").splitlines() if "--set" in ln]
+    _line = M.WRITER_BUDGET_SET_COMMAND % M.WRITER_BUDGET_RECOMMENDED_USD
+    _refusals = [M.writer_session_setting(c)[1] for c in
+                 ({}, {"executor": {"writerBudgetUsd": 0}},
+                  {"executor": {"writerBudgetUsd": "lots"}})]
+    check("mt6b an absent budget and an invalid one each end with exactly one "
+          "copyable --set line carrying the constant's value: %r" % (_refusals,),
+          all(_set_lines(r) == [_line] and r.endswith(_line) for r in _refusals)
+          and _line.endswith("executor.writerBudgetUsd=%s"
+                             % M.WRITER_BUDGET_RECOMMENDED_USD))
+    _real = M.WRITER_BUDGET_RECOMMENDED_USD
+    M.WRITER_BUDGET_RECOMMENDED_USD = "7.25"
+    try:
+        _moved = M.writer_session_setting({})[1]
+    finally:
+        M.WRITER_BUDGET_RECOMMENDED_USD = _real
+    check("mt6c a changed recommendation moves the --set line with it, never "
+          "leaving the old amount in the command: %r" % (_moved,),
+          _set_lines(_moved) == [M.WRITER_BUDGET_SET_COMMAND % "7.25"]
+          and "executor.writerBudgetUsd=%s" % _real not in _moved)
+    _valid = M.writer_session_setting({"executor": {"writerBudgetUsd": 4}})
+    check("mt6d a set budget is a setting with no problem, so no command is "
+          "printed: %r" % (_valid,),
+          _valid[1] is None and _valid[0] is not None)
     f, w = M.validate_config({"executor": {"writerBudgetUsd": 2.5}})
     check("mt7 a budget with no writer model is a whole writer config - each task "
           "runs on its own model - and validates clean: %r" % ((f, w),),

@@ -127,6 +127,12 @@ WRITER_BUDGET_MEASURED = (
     "measured 2026-11 on this plugin's own drive: the costliest writer session "
     "1.69 USD, the costliest sonnet writer 1.57 USD, and no opus writer yet "
     "measured as a session")
+# The one copyable line the refusal ends with: `validate-config.py --set` writes
+# the recommended amount through the panel's own config writer, so the person
+# reading the refusal types nothing but this line. It is built from the constant,
+# never typed beside it, so a changed recommendation moves the line with it.
+WRITER_BUDGET_SET_COMMAND = ("validate-config.py .claude/audit.config.json "
+                             "--set executor.writerBudgetUsd=%s")
 # The one word `executor.waveWidth` takes besides a whole number: as many tasks
 # at once as the machine has cores less two, resolved by the driver.
 WAVE_WIDTH_AUTO = "auto"
@@ -353,9 +359,10 @@ def writer_session_setting(config):
         return None, ("executor.writerBudgetUsd is %s: every run that writes "
                       "runs its writer as a session under a per-session budget, "
                       "so it needs a positive number of USD - %s is recommended "
-                      "(%s)" % ("absent" if budget is None else "%r" % (budget,),
-                                WRITER_BUDGET_RECOMMENDED_USD,
-                                WRITER_BUDGET_MEASURED))
+                      "(%s). To set it:\n%s" % (
+                          "absent" if budget is None else "%r" % (budget,),
+                          WRITER_BUDGET_RECOMMENDED_USD, WRITER_BUDGET_MEASURED,
+                          WRITER_BUDGET_SET_COMMAND % WRITER_BUDGET_RECOMMENDED_USD))
     return {"model": model, "budget": "%s" % (budget,)}, None
 
 

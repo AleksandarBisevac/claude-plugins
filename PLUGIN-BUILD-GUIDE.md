@@ -10339,8 +10339,9 @@ from fixtures rather than by mutating the shipped vocabulary — the same split
 `_help` is a PEER, a layer-mate, so neither may import the other. It holds the one shipped model
 table (`MODEL_TABLE`, dated by `MODEL_TABLE_DATE`) that `resolve_model` reads a plan's alias
 through, and the writer setting (`writer_session_setting`, `writer_model`): every run that writes
-needs `executor.writerBudgetUsd`, refused by name with the recommended amount and the measured
-sessions behind it, and without `executor.writerModel` each writer runs on its task's own model.
+needs `executor.writerBudgetUsd`, refused by name with the recommended amount, the measured
+sessions behind it and one copyable `validate-config.py --set` line built from
+`WRITER_BUDGET_RECOMMENDED_USD` (`WRITER_BUDGET_SET_COMMAND`), and without `executor.writerModel` each writer runs on its task's own model.
 It sits here because the drive and the panel both read it and this is the lowest layer either
 imports; the session runner keeps its own full-id pattern, since it imports none of this layer.
 It also owns the four enum tuples (`PLAN_GATE_MODES`,
