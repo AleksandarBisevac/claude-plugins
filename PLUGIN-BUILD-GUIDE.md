@@ -7283,7 +7283,10 @@ head while a task added since is owed its answers is dispatched again (`owed_tas
 recorded fix task no review read (`fixes_after`: closed at a commit the head does not hold, owing a
 re-review, with no review of its own filed for the round it holds - `fa1`, `rfx1`) is listed as
 unreviewed, with `--answer re-review` beside a `sign-off` whose summary then names it. `--answer fix --fix <id>` adds a task per finding
-through `audit-task.py add --fixes` (`add_fix_tasks`), which the drive runs like any other - under
+through `audit-task.py add --fixes` (`add_fix_tasks`), each described by `fix_description`: the
+finding's issue, then an `Acceptance:` list whose first item is its resolution, so the pointer-only
+rule `add` applies (`_clause_coverage.pointer_refusal`) never refuses the drive's own write over a
+finding whose words only name ids (`fbp1`). The drive runs that task like any other - under
 `review.perTask: phase` closed `not-asked`, the answer the landing takes from a recorded fix
 task, with the basis `_close_turn` picks - and the triage is printed again. Where the fix owes a
 re-review, the basis says its own diff is unreviewed unless sign-off re-reviews it

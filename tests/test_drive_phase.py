@@ -20596,7 +20596,7 @@ def _signoff_branch_units(check):
           % ((stop, sent),),
           stop is None and sent == [{"phase": {"id": "P1"}, "tasks": [{
               "title": "fix P1-R1: no case pins f1",
-              "description": "no case pins f1\n\nResolution asked: add one",
+              "description": "no case pins f1\n\nAcceptance:\n(1) add one",
               "fixes": ["P1-R1"],
               "tests": {"mode": "regression", "add": [
                   "tests/test_f1.py: the case P1-R1 asks for, locking the "
@@ -28469,7 +28469,7 @@ def _follower_browser_units(check):
 #   dp2m-dp5m dr* dd3* rs* rm1-rm3 ct* dt* dl1 dl4 ow* ds1m ds3m ds4m ucs*
 #   bs* gb* pf1-pf6 pg uc* pw* fp* fw2 mt* sv3m sv4* sv5 sv6* sv7-sv11
 #   dk1m `answering`    -> `_steps_unit_cases`
-#   fb2 fb4 fb5-fb8 rm4-rm7 pf7 the stdin-bytes case -> `_steps_verb_cases`
+#   fb2 fb4 fbp1 fb5-fb8 rm4-rm7 pf7 the stdin-bytes case -> `_steps_verb_cases`
 # Paths no drive in this block reaches, held by a unit or verb case alone: a
 # refused commit at the close (dr), the `resume` answer (rs), a stored green
 # measured again at the close (sv6), `--explain` over a stored decision (sv10),
@@ -28564,6 +28564,31 @@ def _fix_batch_verb_cases(check, M):
           stop is None and len(fixes) == 1
           and "`(split_not_commands at :4809)`" in (fixes[0].get("description")
                                                     or ""))
+
+    # A deferred red's own words: ids, a SHA, and no sentence the pointer-only
+    # rule reads as imperative. Written as `Resolution asked: ...` prose, the
+    # real `add` refused it and answering `fix` stopped the drive. The case runs
+    # the real `add`, so the pointer-only rule it meets is the unloosened one:
+    # the drive's text is made to satisfy the rule, never the rule widened.
+    pointing = [dict(COLON_FINDINGS[0],
+                     issue="tests/test_f1.py is red at abc1234; the task gate of "
+                           "P1.1 deferred it to the phase",
+                     resolution="every suite passing at the phase head; the "
+                                "cause is in what P1.1 changed")]
+    root_u, mpath = _findings_project(pointing)
+    try:
+        stop, fixes, found = _fixes_added(M, root_u, mpath, ["P1-R1"])
+    finally:
+        _harness.remove_tree(root_u)
+    said = [t.get("description") or "" for t in fixes]
+    check("fbp1 a fix answer over a finding whose issue and resolution name a "
+          "task id and hold no imperative sentence is accepted by the real "
+          "`add --from-file`, its resolution the first Acceptance item: %r"
+          % ((stop, said, found),),
+          stop is None and len(fixes) == 1 and found.get("P1-R1")
+          and said[0].count("Acceptance:\n(1) every suite passing at the "
+                            "phase head") == 1
+          and said[0].startswith("tests/test_f1.py is red at abc1234"))
 
     mutant, _w = _unit_driver("drive_phase_fix_batch_bad")
     real_verb = mutant.run_verb

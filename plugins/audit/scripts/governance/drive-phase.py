@@ -18984,6 +18984,30 @@ def fix_tests(fid, finding):
                     % (p, fid) for p in paths]}
 
 
+def fix_description(fid, finding):
+    """The description of the task fixing `finding`: its issue as context, then
+    an `Acceptance:` list whose first item is the resolution it asks for.
+
+    THE REQUIREMENT IS STATED, NOT POINTED AT. `audit-task.py add` refuses a
+    description that names an id and holds no imperative sentence
+    (`_clause_coverage.pointer_refusal`), and a finding's own text need not hold
+    one: a deferred red reads "X is red at SHA; the task gate of P1.2 deferred
+    it" and asks "make every suite pass ...; the cause is in what P1.2
+    changed", which carry ids and no sentence the rule reads as imperative, so
+    answering `fix` stopped the drive on its own write. An Acceptance item is
+    a requirement whatever its grammar, and the clause judge grades it as a
+    clause. The list comes LAST because an item runs to the end of the text,
+    and the issue after it would be graded as part of the requirement. The
+    resolution is put on one line so a line break inside it cannot end the
+    item early; one the finding left empty becomes an item that still says
+    what to do."""
+    issue = " ".join(str(finding.get("issue") or "").split())
+    asked = " ".join(str(finding.get("resolution") or "").split())
+    item = asked or ("resolve what finding %s reports above, so that it no "
+                     "longer holds" % (fid,))
+    return "%s\n\nAcceptance:\n(1) %s" % (issue or "Finding %s." % (fid,), item)
+
+
 def add_fix_tasks(ctx, phase, fixes):
     """A task for each named finding, every one in ONE `audit-task.py add
     --from-file -` call; None, or the stop.
@@ -18999,8 +19023,7 @@ def add_fix_tasks(ctx, phase, fixes):
     for fid in fixes:
         found = by_id.get(fid) or {}
         task = {"title": _clip("fix %s: %s" % (fid, found.get("issue") or ""), 80),
-                "description": "%s\n\nResolution asked: %s" % (
-                    found.get("issue") or "", found.get("resolution") or ""),
+                "description": fix_description(fid, found),
                 "fixes": [fid]}
         tests = fix_tests(fid, found)
         if tests:
