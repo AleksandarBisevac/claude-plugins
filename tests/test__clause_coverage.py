@@ -1581,7 +1581,7 @@ def _conservation_check_cases(check):
 
 
 # The timing. A kind fails when its time grows by more than 2 ** WIDE_POWER from
-# one length to the next (a time under WIDE_FLOOR read as the floor), when the
+# one length to the next (a time under the growth floor read as the floor), when the
 # longest takes more than WIDE_CEILING seconds or holds more than WIDE_BYTES per
 # character of input at its peak, or when its child is still running at
 # WIDE_DEADLINE - a kill is a failure, never a skip. The time is the child's
@@ -1591,6 +1591,11 @@ def _conservation_check_cases(check):
 WIDE_UNITS = tuple(1250 * 2 ** k for k in range(4))
 WIDE_POWER = 1.5
 WIDE_FLOOR = 1e-3
+# A processor clock moves in steps of its resolution (a Windows tick is 15.625 ms),
+# so a time of zero ticks and one of a single tick differ by the clock, not by the
+# reading. The growth divisor is floored at this many resolutions, never below
+# WIDE_FLOOR; the resolution is read in the child that took the times.
+WIDE_TICKS = 4
 WIDE_CEILING = 1.0
 WIDE_BYTES = 2000
 WIDE_DEADLINE = 60.0
@@ -1622,9 +1627,24 @@ for label, make in KINDS:
     M.reading_line(text)
     peak = tracemalloc.get_traced_memory()[1]
     tracemalloc.stop()
-    out.append({"kind": label, "seconds": best, "peak": peak, "chars": len(text)})
+    out.append({"kind": label, "seconds": best, "peak": peak, "chars": len(text),
+                "resolution": time.get_clock_info("process_time").resolution})
 print(json.dumps(out))
 '''
+
+
+def _growth_fault(kind, secs, resolution):
+    """The fault text for a time that grows faster than 2 ** WIDE_POWER per doubling,
+    or None. Each divisor is floored at WIDE_TICKS clock resolutions (never below
+    WIDE_FLOOR), because below that the clock cannot tell one length from the next."""
+    floor = max(WIDE_FLOOR, WIDE_TICKS * resolution)
+    growth = [b / max(a, floor) for a, b in zip(secs, secs[1:])]
+    if max(growth) <= 2 ** WIDE_POWER:
+        return None
+    return "%s grew %s per doubling (each earlier time floored at %gs: %d x the " \
+           "process clock's %gs resolution, never below %gs)" % (
+               kind, ", ".join("%.2fx" % g for g in growth), floor, WIDE_TICKS,
+               resolution, WIDE_FLOOR)
 
 
 def _wide_timing_cases(check):
@@ -1651,10 +1671,9 @@ def _wide_timing_cases(check):
     else:
         for run in runs:
             secs = run["seconds"]
-            growth = [b / max(a, WIDE_FLOOR) for a, b in zip(secs, secs[1:])]
-            if max(growth) > 2 ** WIDE_POWER:
-                faults.append("%s grew %s per doubling" % (
-                    run["kind"], ", ".join("%.2fx" % g for g in growth)))
+            grew = _growth_fault(run["kind"], secs, run["resolution"])
+            if grew:
+                faults.append(grew)
             if secs[-1] > WIDE_CEILING:
                 faults.append("%s took %.3fs at the longest" % (run["kind"], secs[-1]))
             if run["peak"] > WIDE_BYTES * run["chars"]:
@@ -1889,6 +1908,19 @@ def _pointer_door_cases(check):
           % (text,), code == 0 and bytes_of(mpath) != before)
 
 
+def _wide_growth_cases(check):
+    """The growth judgement at a coarse clock and above it."""
+    tick = 0.015625
+    stepped = _growth_fault("k", [0.0, tick, 2 * tick], tick)
+    check("cw17 the Windows tick shape (0.0, 0.015625, 0.03125 seconds at a 0.015625 s "
+          "resolution) reports no growth fault; at the fixed WIDE_FLOOR divisor it "
+          "read 15.62x", stepped is None, "%r" % (stepped,))
+    quadratic = _growth_fault("k", [0.1, 0.4, 1.6], tick)
+    check("cw17b a quadratic shape well above the resolution (0.1, 0.4, 1.6 s) is still "
+          "reported, and the text names the resolution used",
+          bool(quadratic) and "0.015625s resolution" in quadratic, "%r" % (quadratic,))
+
+
 def _cases(check):
     _harness.stage(check, "cp-read", _pointer_reading_cases)
     _harness.stage(check, "cp-door", _pointer_door_cases)
@@ -1902,6 +1934,7 @@ def _cases(check):
     _harness.stage(check, "cw-equal", _wide_equal_cases)
     _harness.stage(check, "cw-conserve", _conservation_check_cases)
     _harness.stage(check, "cw-timing", _wide_timing_cases)
+    _harness.stage(check, "cw-growth", _wide_growth_cases)
     _harness.stage(check, "cc-shape", _shape_cases)
     _harness.stage(check, "cc-marker", _marker_cases)
     _harness.stage(check, "cc-two", _two_marker_cases)
