@@ -4376,6 +4376,21 @@ def _row_cover_cases(check):
               "OTHER_WRITERS row for _integration_merge() names no function that "
               "decides a written path, so the row is a claim about code nobody "
               "wrote"])
+    # The JSON-only resume writes a prompt file beside its dispatch's record. The
+    # table holds one row for it, so the real tree is quiet - and the same table
+    # without that row is red by that function's name, which is the half that
+    # fails when a function the drive gains writes a path no row classifies.
+    resume_rows = [r[:2] for r in M.OTHER_WRITERS if r[1] == "resume_for_json"]
+    real_pw = M.plan_writer_violations()
+    bare_pw = M.plan_writer_violations(other_table=tuple(
+        r for r in M.OTHER_WRITERS if r[1] != "resume_for_json"))
+    check("pw14d EVERY DECIDER IN THE DRIVE HAS A ROW: `resume_for_json` writes the "
+          "JSON-only resume's prompt and is classified once, so the real tree names "
+          "nothing, while the table without its row names exactly that function: "
+          "%r %r %r" % (resume_rows, real_pw, [w[:40] for _f, w in bare_pw]),
+          resume_rows == [("scripts/governance/drive-phase.py", "resume_for_json")]
+          and real_pw == []
+          and len(bare_pw) == 1 and bare_pw[0][1].startswith("resume_for_json() "))
     _forward_and_count_cases(check)
 
 

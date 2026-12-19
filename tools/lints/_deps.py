@@ -3162,6 +3162,10 @@ OTHER_WRITERS = (
     ("scripts/governance/drive-phase.py", "reopen_integration",
      "_manifest_io.atomic_write_text",
      "the wave's integration state file, in the phase tree's git directory"),
+    ("scripts/governance/drive-phase.py", "resume_for_json", "<write>",
+     "the JSON-only resume's prompt, beside the session record of the "
+     "dispatch it resumes under the drive's `<state-dir>/sessions/drive/` - "
+     "never a plan file"),
     ("scripts/governance/drive-phase.py", "resume_writer",
      "<write>", _PW_DRIVE_FILE),
     ("scripts/governance/drive-phase.py", "reviewer_dispatch",
