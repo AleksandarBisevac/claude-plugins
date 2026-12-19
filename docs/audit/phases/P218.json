@@ -477,10 +477,13 @@
         "severity": "high",
         "file": "tests/test__refs.py",
         "issue": "every suite (a deferred widening) is red at a40b683; the task gate of P218.6 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of every suite (a deferred widening) names a path at a line",
-        "resolution": "make every suite (a deferred widening) pass at the phase head; the cause is in what P218.6 changed"
+        "resolution": "fixed in P218.21-jf5 (ab0bcebb5a96): make every suite (a deferred widening) pass at the phase head; the cause is in what P218.6 changed",
+        "fixTask": "P218.21-jf5",
+        "commit": "ab0bcebb5a96",
+        "status": "fixed"
       }
     ],
-    "outcome": "[findings: 62 - 50 high, 1 med, 11 low; 7 with a recorded fix commit]"
+    "outcome": "[findings: 62 - 50 high, 1 med, 11 low; 8 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -6504,7 +6507,7 @@
     {
       "id": "P218.16-jf5",
       "title": "Derived clauses are whole sentences, and the imperative verbs include the ones this repository's tasks open with",
-      "status": "pending",
+      "status": "in_progress",
       "description": "The derived-clause reader (task_clauses with no Acceptance marker) cuts sentences on every newline and after every period, so a hard-wrapped imperative becomes a fragment and an abbreviation such as e.g. or i.e. cuts a sentence in two; the writer is then asked to answer, and check grades, a fragment. Its closed verb list also leaves out verbs this repository's own task descriptions open with: Prove, Find, Edit, Decide and Correct are the most frequent, so a 'Prove ... red' ask is not a clause. Join single newlines inside a paragraph before splitting, split only at a sentence end followed by whitespace and an uppercase letter or a list lead, or at a blank or list-item line, and never after a common abbreviation. Add the missing verbs, measured from the plan's own unmatched first words. Skip fenced code, and read a curly-apostrophe Don't as a negated opener.\nAcceptance:\n1. A sentence hard-wrapped across two lines is one clause holding its whole text.\n2. A sentence containing e.g. or i.e. is one clause.\n3. A sentence opening with Prove, Find, Edit, Decide or Correct is a stated clause.\n4. A line inside a code fence is not a clause.\n5. A task with an Acceptance block still gets only its block's items.",
       "files": [
         "plugins/audit/scripts/governance/_clause_coverage.py",
@@ -6528,16 +6531,27 @@
       "risk": "med",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-19T00:17:21Z",
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-19T00:17:21Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-19T00:17:21Z",
+        "dirtyPaths": 2,
+        "record": "7aab0e30c58d5fd8a784601cbd730598"
+      }
     },
     {
       "id": "P218.17-jf5",
@@ -8274,7 +8288,7 @@
     {
       "id": "P218.21-jf5",
       "title": "Re-capture the panel picture after the reviewer budget field",
-      "status": "in_progress",
+      "status": "done",
       "description": "Re-capture the committed panel screenshots with node tools/capture-screenshots.mjs so test__refs sc1 and sc2 go green: the panel's source digest moved when the review.budgetUsd settings field was added, and docs/screenshots/panel-appearance.png still records the old digest. Commit only what the capture rewrites under docs/screenshots/; change no source.",
       "files": [
         "docs/screenshots/captured-at.json",
@@ -8296,13 +8310,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "ab0bcebb5a96",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches docs/screenshots/captured-at.json; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P218.21-jf5 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-18T23:05:37Z",
-      "completedAt": null,
+      "completedAt": "2026-12-19T00:06:36Z",
       "verifiedBy": [],
       "timing": {
         "stages": [
@@ -8351,17 +8365,17 @@
             "ms": 20490,
             "round": 1,
             "startedAt": "2026-12-19T00:05:49Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit ab0bcebb5a96",
+            "kind": "commit",
+            "ms": 3439,
+            "startedAt": "2026-12-19T00:06:29Z"
           }
         ],
         "firstStartedAt": "2026-12-18T23:05:37Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-18T23:05:37Z",
-        "dirtyPaths": 3,
-        "record": "5c52103ffd03e9bfe6f6f7d1f7e99198"
-      },
       "notes": [
         {
           "at": "2026-12-18T23:05:43Z",
@@ -8605,6 +8619,18 @@
             "returnDigest": "sha256:fb13d59ce496ae13a9909ee64dd2343dd7dc809cc8cd0f80bbe98904becbda42"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "ab0bcebb5a96",
+        "at": "2026-12-19T00:06:36Z",
+        "return": "P218.21-jf5 `reviewerRecord` (start 2026-12-18T23:05:37Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-19T00:04:09Z",
+        "basis": "tests.mode gate-only: only a tdd task owes a red-first proof",
+        "head": "a40b683c268250362a2706c178ed91360edf680e",
+        "status": "not-attempted"
       }
     }
   ],
@@ -8644,91 +8670,27 @@
         "P218.2": "2026-12-18T09:11:26Z.60f785",
         "P218.4": "2026-12-18T16:17:15Z.4c773a",
         "P218.15-jf5": "2026-12-18T19:59:17Z.4ca77f",
-        "P218.5": "2026-12-18T20:02:19Z.a2b179"
-      },
-      "red": {
-        "head": "a40b683c268250362a2706c178ed91360edf680e",
-        "records": {
-          "P218.6": "2026-12-18T21:49:33Z.138083"
-        },
-        "failing": {
-          "every suite (a deferred widening)": [
-            "P218.6"
-          ]
-        },
-        "tails": {
-          "every suite (a deferred widening)": "script or policy docstring names the removed executor agent (git grep exit 1, hits [])\nPASS nx2 the pathspecs reach files at all: a word they hold is found (exit 0, 33 file(s))\nPASS nx3 THE RED TWIN: a file under a listed pathspec that names the agent is reported by path, and one outside the list is not: (0, ['tools/x.py'])\n\nSELFTEST FAILED: 295/297 cases passed\n\nFAIL  tests/test__refs.py: exited 1\nskipped: 10 cases in 6 files, each counted as passed in the total below\n199/200 files ok, 21793 cases\ncoverage: 167 shipped and development modules, each with a suite in tests/ or a named exemption\n"
-        },
-        "failed": {
-          "every suite (a deferred widening)": [
-            "tests/test__refs.py"
-          ]
-        },
-        "at": "2026-12-18T22:12:33Z",
-        "held": [
-          ".claude/hooks/arm-release-bypass.py",
-          ".claude/hooks/guard-release.py",
-          ".claude/hooks/guard-uncommitted.py",
-          ".claude/hooks/require-claim-block.py",
-          "tests/test__ado_connect.py",
-          "tests/test__ado_conventions.py",
-          "tests/test__ado_drift.py",
-          "tests/test__ado_fetch.py",
-          "tests/test__ado_fields.py",
-          "tests/test__ado_parent.py",
-          "tests/test__ado_tracked.py",
-          "tests/test__affected_tests.py",
-          "tests/test__areas.py",
-          "tests/test__branch.py",
-          "tests/test__claude_home.py",
-          "tests/test__clause_coverage.py",
-          "tests/test__cli_fmt.py",
-          "tests/test__commit_trail.py",
-          "tests/test__config.py",
-          "tests/test__config_rules_lints.py",
-          "tests/test__decide.py",
-          "tests/test__demo_cast.py",
-          "tests/test__deps.py",
-          "tests/test__doctor_ado.py",
-          "tests/test__doctor_completions.py",
-          "tests/test__doctor_hygiene.py",
-          "tests/test__doctor_policy.py",
-          "tests/test__doctor_report.py",
-          "tests/test__doctor_setup.py",
-          "tests/test__doctor_trail.py",
-          "tests/test__evidence_view.py",
-          "tests/test__excerpt.py",
-          "tests/test__filed_returns.py",
-          "tests/test__fmt.py",
-          "tests/test__gate_derive.py",
-          "tests/test__gate_feed.py",
-          "tests/test__help.py",
-          "tests/test__help_lints.py",
-          "tests/test__id_refs.py",
-          "tests/test__id_shape.py"
-        ],
-        "introducers": {
-          "every suite (a deferred widening)": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of every suite (a deferred widening) names a path at a line",
-            "fallback": []
-          }
-        },
-        "findings": [
-          "P218-R62"
-        ],
-        "queued": "P218.21-jf5"
+        "P218.5": "2026-12-18T20:02:19Z.a2b179",
+        "P218.6": "2026-12-18T21:49:33Z.138083"
       }
     },
-    "waves": 4
+    "waves": 5,
+    "wave": {
+      "id": "P218-w5",
+      "base": "ab0bcebb5a963d3af9174d5bfddaf4a37f407acc",
+      "tasks": [
+        "P218.16-jf5",
+        "P218.20-jf5"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
+    }
   },
   "ci": {
-    "runId": "50377218818",
-    "sha": "06d7efaa9c8c26cc1574e4d18853cb0f082c6629",
-    "at": "2026-12-18T21:49:56Z",
+    "runId": "50395611905",
+    "sha": "a40b683c268250362a2706c178ed91360edf680e",
+    "at": "2026-12-19T00:06:39Z",
     "conclusion": "failure",
     "failing": [
       {
@@ -8738,27 +8700,33 @@
         ]
       },
       {
-        "job": "selftests (linux, plain 2)",
+        "job": "selftests (linux, floor 1)",
         "steps": [
           "verify slice"
         ]
       },
       {
-        "job": "selftests (linux, floor 1)",
+        "job": "selftests (windows, plain 1)",
         "steps": [
-          "Run actions/checkout@v5"
+          "verify slice"
         ]
       },
       {
         "job": "selftests (linux, stress 1)",
         "steps": [
-          "Run actions/checkout@v5"
+          "verify slice"
         ]
       },
       {
         "job": "selftests (linux, plain 1)",
         "steps": [
-          "Run actions/checkout@v5"
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (linux, plain 2)",
+        "steps": [
+          "verify slice"
         ]
       },
       {
@@ -8768,55 +8736,25 @@
         ]
       },
       {
-        "job": "selftests (windows, plain 3)",
-        "steps": [
-          "Run actions/checkout@v5"
-        ]
-      },
-      {
         "job": "selftests (linux, stress 2)",
         "steps": [
           "verify slice"
         ]
       },
       {
-        "job": "selftests (windows, cp1252 2)",
-        "steps": [
-          "Run actions/checkout@v5"
-        ]
-      },
-      {
         "job": "selftests (linux, floor 2)",
         "steps": [
-          "Run actions/checkout@v5"
-        ]
-      },
-      {
-        "job": "selftests (windows, plain 2)",
-        "steps": [
-          "Run actions/checkout@v5"
+          "verify slice"
         ]
       },
       {
         "job": "selftests (windows, plain 4)",
         "steps": [
-          "Run actions/checkout@v5"
-        ]
-      },
-      {
-        "job": "selftests (windows, plain 1)",
-        "steps": [
-          "Run actions/checkout@v5"
-        ]
-      },
-      {
-        "job": "selftests (windows, cp1252 1)",
-        "steps": [
-          "Run actions/checkout@v5"
+          "verify slice"
         ]
       }
     ],
-    "supersedes": "50371346370",
+    "supersedes": "50377218818",
     "history": [
       {
         "runId": "50003394831",
@@ -9207,18 +9145,110 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "50395611905",
+        "sha": "a40b683c268250362a2706c178ed91360edf680e",
+        "conclusion": "failure",
+        "at": "2026-12-19T00:06:39Z",
+        "failing": [
+          {
+            "job": "lint + manifests + e2e (linux)",
+            "steps": [
+              "verify slices"
+            ]
+          },
+          {
+            "job": "selftests (linux, floor 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, stress 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, plain 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, plain 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 5)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, stress 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, floor 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 4)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "50377218818",
-      "sha": "06d7efaa9c8c26cc1574e4d18853cb0f082c6629",
+      "runId": "50395611905",
+      "sha": "a40b683c268250362a2706c178ed91360edf680e",
       "conclusion": "failure",
-      "at": "2026-12-18T21:49:56Z",
+      "at": "2026-12-19T00:06:39Z",
       "failing": [
         {
           "job": "lint + manifests + e2e (linux)",
           "steps": [
             "verify slices"
+          ]
+        },
+        {
+          "job": "selftests (linux, floor 1)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (windows, plain 1)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (linux, stress 1)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (linux, plain 1)",
+          "steps": [
+            "verify slice"
           ]
         },
         {
@@ -9228,33 +9258,9 @@
           ]
         },
         {
-          "job": "selftests (linux, floor 1)",
-          "steps": [
-            "Run actions/checkout@v5"
-          ]
-        },
-        {
-          "job": "selftests (linux, stress 1)",
-          "steps": [
-            "Run actions/checkout@v5"
-          ]
-        },
-        {
-          "job": "selftests (linux, plain 1)",
-          "steps": [
-            "Run actions/checkout@v5"
-          ]
-        },
-        {
           "job": "selftests (windows, plain 5)",
           "steps": [
             "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (windows, plain 3)",
-          "steps": [
-            "Run actions/checkout@v5"
           ]
         },
         {
@@ -9264,39 +9270,15 @@
           ]
         },
         {
-          "job": "selftests (windows, cp1252 2)",
-          "steps": [
-            "Run actions/checkout@v5"
-          ]
-        },
-        {
           "job": "selftests (linux, floor 2)",
           "steps": [
-            "Run actions/checkout@v5"
-          ]
-        },
-        {
-          "job": "selftests (windows, plain 2)",
-          "steps": [
-            "Run actions/checkout@v5"
+            "verify slice"
           ]
         },
         {
           "job": "selftests (windows, plain 4)",
           "steps": [
-            "Run actions/checkout@v5"
-          ]
-        },
-        {
-          "job": "selftests (windows, plain 1)",
-          "steps": [
-            "Run actions/checkout@v5"
-          ]
-        },
-        {
-          "job": "selftests (windows, cp1252 1)",
-          "steps": [
-            "Run actions/checkout@v5"
+            "verify slice"
           ]
         }
       ],
