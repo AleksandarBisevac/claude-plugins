@@ -4295,22 +4295,6 @@ def stream_tool_calls(stream):
     return calls, None
 
 
-def return_object(text):
-    """The JSON object a session's last message ends with, or None: the whole
-    text when it parses, else what lies between its first `{` and last `}` -
-    the fence or the sentence around it is the model's, not part of the return."""
-    if not isinstance(text, str):
-        return None
-    for candidate in (text.strip(), text[text.find("{"):text.rfind("}") + 1]):
-        try:
-            body = json.loads(candidate)
-        except ValueError:
-            continue
-        if isinstance(body, dict):
-            return body
-    return None
-
-
 def session_outcome(held):
     """`(kind, what)` - what the last dispatch `held` (a `writer_state` with at
     least one dispatch) ran to, read off its record and its saved stream: the
@@ -4326,7 +4310,8 @@ def session_outcome(held):
                     opened; `what` is the run;
       `read`        the session opened something; `what` is `(run, text)`,
                     `text` its answer - the newest result holding a JSON object
-                    `return_object` reads, else its last message - None when
+                    `_clause_coverage.parse_answer` reads, else its last
+                    message - None when
                     the stream holds none."""
     last = held["dispatches"][-1]
     runs = read_sessions(last["record"])
@@ -4341,7 +4326,7 @@ def session_outcome(held):
     if calls == 0:
         return "unread", run
     text, _why = session_last_message(
-        run["stream"], lambda said: return_object(said) is not None)
+        run["stream"], lambda said: _cc.parse_answer(said)[0] is not None)
     return "read", (run, text)
 
 
@@ -4413,8 +4398,10 @@ def reviewer_session_step(ctx, manifest, task):
     if kind == "unread":
         return None, reviewer_unread(ctx, task, what,
                                      held["dispatches"][-1]["seq"])
-    body = return_object(what[1])
+    body, unread_why = _cc.parse_answer(what[1])
     if body is None:
+        warn(ctx, "%s's reviewer session %s left no return the drive can read: "
+             "%s" % (task["id"], what[0]["session"], unread_why))
         return None, None
     kept = refused_returns(ctx, task)
     if what[0]["session"] in [k.get("session") for k in kept]:
@@ -10027,7 +10014,8 @@ def judge_review_session(ctx, task):
     command = session_command(ctx, held["dispatches"][-1].get("argv") or [])
     code = subprocess.call(auto_argv(command), cwd=ctx["project"])
     kind, what = session_outcome(writer_state(ctx, task, REVIEWER_KEY))
-    body = return_object(what[1]) if kind == "read" else None
+    body, why = (_cc.parse_answer(what[1]) if kind == "read"
+                 else (None, "the session's outcome is %s" % (kind,)))
     if body is not None and review_sends_back(ctx, task, body):
         return E_STOPPED, ("%s %s: the review of %s beside its gate sends it "
                            "back; the gate's run is stopped"
@@ -10036,7 +10024,7 @@ def judge_review_session(ctx, task):
                   "%s, %s); the gate runs on" % (
                       PREFIX, ctx["phase"], task["id"],
                       "sends nothing back" if body is not None
-                      else "left no return to judge", code, kind))
+                      else "left no return to judge (%s)" % (why,), code, kind))
 
 
 def review_after_proof(ctx, manifest, phase, task, token):
@@ -18339,8 +18327,11 @@ def phase_review_session_step(ctx, manifest, phase, head):
                                   "phase reviewer's return by hand" % (
                                       named, " and ".join(held["unreadSessions"])))
         run, text = what
-        body = phase_review_body(run, return_object(text))
+        answer, unread_why = _cc.parse_answer(text)
+        body = phase_review_body(run, answer)
         if body is None:
+            warn(ctx, "%s's phase reviewer session %s left no return the drive "
+                 "can read: %s" % (named, run["session"][:8], unread_why))
             return None, None
         code, said = submit(ctx, manifest, argparse.Namespace(
             id=phase["id"], role="reviewer", head=head,
@@ -19271,13 +19262,17 @@ def noted_now(ctx, phase, head, reviewed):
                                           head)] if note is not None)
 
 
-def read_verdicts(body, ids):
+def read_verdicts(body, ids, unread_why=None):
     """`(verdicts, problems)` - `{id: {"verdict", "kind", "basis"}}` from a
     validation session's return object - and what keeps it from answering:
-    no `findings` list, an entry for a finding it was not asked about, a word
+    no return object (with the parser's reason, `unread_why`), no `findings`
+    list, an entry for a finding it was not asked about, a word
     outside the vocabulary, a finding answered twice - never the last entry
     winning - or a finding left with no verdict."""
-    if not isinstance(body, dict) or not isinstance(body.get("findings"), list):
+    if not isinstance(body, dict):
+        return {}, ["its last message ends with no JSON object (%s)" % (
+            unread_why or "no reason given",)]
+    if not isinstance(body.get("findings"), list):
         return {}, ["its last message ends with no JSON object holding a "
                     "`findings` list"]
     got, problems, seen = {}, [], []
@@ -19462,7 +19457,8 @@ def validation_step(ctx, phase, head, candidates):
                               "was validated; there is no third dispatch" % (
                                   finding_list(ids),))
     run, text = what
-    got, problems = read_verdicts(return_object(text), ids)
+    answer, unread_why = _cc.parse_answer(text)
+    got, problems = read_verdicts(answer, ids, unread_why)
     if problems:
         return None, _stopped(ctx, "validation session %s validated nothing: %s"
                               % (run["session"], "; ".join(problems)))

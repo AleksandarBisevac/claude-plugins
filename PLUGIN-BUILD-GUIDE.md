@@ -8397,8 +8397,11 @@ result alone is not the answer because a session that backgrounds a command is w
 command's notice after it has answered, and that stretch ends on a result of its own holding a
 reply to the notice and no object. The stream is one run of the session runner - a resumed session
 writes a second one - so an earlier round's answer is never read for the current round. The
-reviewer's return is picked by the same reader, with `return_object` deciding what counts as an
-answer. The `wan-block` stage of `tests/test_drive_phase.py` holds both.
+reviewer's return is picked by the same reader, and with the same `parse_answer` deciding what
+counts as an answer: every reader of a session's return - the per-task reviewer step,
+`judge_review_session`, the phase reviewer step and the validation pass - calls it, so an object
+must end the message and a brace quoted in the prose before it is not where the read starts. A
+read that fails puts the parser's reason in the step's result. The `wan-block` stage of `tests/test_drive_phase.py` holds both.
 
 ### `plugins/audit/scripts/governance/_tree_stamp.py`
 Which tree was this, and is it still that one.

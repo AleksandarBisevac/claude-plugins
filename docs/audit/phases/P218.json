@@ -488,9 +488,16 @@
         "file": "tests/test_drive_phase.py:28568-28592",
         "issue": "The new case fbp1 has no case id bound to its tests.add entry (casesAdded absent), and its red-first could not be shown (the whole-file run timed out), so nothing recorded shows it ever red.",
         "resolution": "Bind fbp1 to the tests.add entry, and prove it red by putting the old 'Resolution asked:' format back in fix_description and running the uw-block stage only."
+      },
+      {
+        "id": "P218-R64",
+        "severity": "low",
+        "file": "tests/test_drive_phase.py:24090-24125",
+        "issue": "Acceptance 1 says 'on every reader' and acceptance 3 says a failed read carries the parser's reason. The new bip cases cover three readers: the per-task step (bip1, bip4, bip5), the phase step (bip2) and judge_review_session (bip3, bip5b). They do not cover the validation reader. `validation_step` now calls `parse_answer` and passes `unread_why` into `read_verdicts`, and the brace-in-prose case and the reason text on that path are never exercised. The only `read_verdicts` cases read (pv11 at line 7820) pass a dict, so the new `not isinstance(body, dict)` branch with the `unread_why` string is also unpinned. The phase step's reason `warn` is not asserted either; bip5 checks only the per-task did-line and the judge's line. Separately, every bip case stubs `session_outcome`, so the picker change in `session_outcome` (`lambda said: _cc.parse_answer(said)[0] is not None`) has no brace-in-prose case.",
+        "resolution": "Add a case that calls `read_verdicts(None, ids, 'some reason')` and expects the reason in the problems. Add a `validation_step` brace-in-prose case. Add a `session_outcome` case over a stream whose result has a brace in the prose before the fenced object, and assert the phase step's `warn` text."
       }
     ],
-    "outcome": "[findings: 63 - 50 high, 1 med, 12 low; 8 with a recorded fix commit]"
+    "outcome": "[findings: 64 - 50 high, 1 med, 13 low; 8 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -3908,7 +3915,7 @@
     {
       "id": "P218.7-jf5",
       "title": "Every session return is read by the one parser that finds a JSON object ending the message, so a brace in the prose no longer loses a reviewer's findings",
-      "status": "pending",
+      "status": "in_progress",
       "description": "In real use a per-task reviewer's return was lost. The reviewer ended its message with a valid fenced JSON block holding one low finding, but its prose earlier quoted code containing a brace. drive-phase.return_object tries the whole text, then the slice from the first { to the last }, so the slice began inside the prose, failed to parse, and the drive read 'no reviewer return'. It then redispatched a fresh reviewer, which answered with no findings, and that empty answer was recorded. The writer path already reads with _clause_coverage.parse_answer, which decodes from each { and requires the object to end the message. Delete return_object. Every site that reads a session return (the per-task reviewer step, judge_review_session, the phase reviewer step, the phase filing and validation readers) calls parse_answer and carries its reason with the result, so a failed read says why. If the layer rules forbid the import, move parse_answer to a neutral module rather than keeping two readers.\nAcceptance:\n1. A brace in the prose before the fenced block no longer hides the return, on every reader.\n2. No second JSON reader remains in drive-phase.py.\n3. A read that fails carries the parser's reason into the step's result.\nAlso rewrite _clause_coverage.py's module docstring sentence 'The executor subagent filing through `submit` is asked for no clause' route-neutrally, as reference/manifest-conventions.md now reads: the submit verb is retired.\nWrite the changelog fragment changelog.d/P218.7-jf5.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -3942,14 +3949,14 @@
       "risk": "high",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-19T02:36:08Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -3970,8 +3977,478 @@
           "reader": "PLUGIN-BUILD-GUIDE.md",
           "reads": "plugins/audit/scripts/governance/drive-phase.py",
           "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/drive-phase.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-19T02:36:17Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-19T02:36:08Z over scope 4293a4aa0da9"
+        },
+        {
+          "at": "2026-12-19T02:47:25Z",
+          "text": "writer session 5254475c-a08a-43f5-93f9-80aaf61444ec round 0: total_cost_usd=1.4629302000000004 (from its own result; stream P218.7-jf5.writer.20261219T023624Z.23545.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-19T03:52:44Z",
+          "text": "drive mark: measured for the start of 2026-12-19T02:36:08Z: \"2026-12-19T03:00:30Z.723a63:sha256-0acbba35f2224355810f08f79fc96fea\""
+        },
+        {
+          "at": "2026-12-19T03:52:51Z",
+          "text": "drive mark: measured for the start of 2026-12-19T02:36:08Z: \"2026-12-19T03:52:47Z.017d81:sha256-f93cf405ea0e6215db7c7a2e7b96e57e\""
+        },
+        {
+          "at": "2026-12-19T03:53:17Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-19T02:36:08Z over round {\"at\":\"2026-12-19T03:53:05Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-19T03:54:21Z",
+          "text": "reviewer session 14b77274-ca6f-4f28-a176-e95b6fdb2b3f round 0: total_cost_usd=0.35379740000000004 (from its own result; stream P218.7-jf5.reviewer.20261219T035327Z.4112.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-19T03:54:49Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-19T02:36:08Z over round {\"at\":\"2026-12-19T03:53:05Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-19T03:55:40Z",
+          "text": "reviewer session 90d23a4a-64e6-4a4c-b2db-7c510a5e0502 round 0: total_cost_usd=0.2918141 (from its own result; stream P218.7-jf5.reviewer.20261219T035452Z.5017.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-19T03:56:23Z",
+          "text": "drive mark: confirmed for the start of 2026-12-19T02:36:08Z"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P218.7-jf5.20261219T023608Z.0.jsonl",
+            "kind": "wait",
+            "ms": 5000,
+            "startedAt": "2026-12-19T02:36:19Z"
+          },
+          {
+            "basis": "durationMs in session record P218.7-jf5.20261219T023608Z.0.jsonl",
+            "kind": "writer",
+            "ms": 651100,
+            "round": 1,
+            "startedAt": "2026-12-19T02:36:24Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-19T02:55:52Z",
+            "ms": 33612,
+            "basis": "selectionMs in run 2026-12-19T03:00:30Z.723a63's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-19T03:00:30Z.723a63"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-19T02:56:26Z",
+            "ms": 244589,
+            "basis": "durationMs in run 2026-12-19T03:00:30Z.723a63's record (run-test-gate --record)",
+            "runId": "2026-12-19T03:00:30Z.723a63"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 468.01 s, task 467.02 s, fix not run (the proof stopped before it was made: the run timed out after 467 s and its process group was torn down) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 494278,
+            "startedAt": "2026-12-19T02:47:28Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-19T03:00:30Z.723a63",
+            "kind": "wait",
+            "ms": 6000,
+            "startedAt": "2026-12-19T02:55:46Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P218.7-jf5.20261219T023608Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 8000,
+            "startedAt": "2026-12-19T03:53:19Z"
+          },
+          {
+            "basis": "durationMs in session record P218.7-jf5.20261219T023608Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 43562,
+            "round": 1,
+            "startedAt": "2026-12-19T03:53:27Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P218.7-jf5.20261219T023608Z.reviewer.1.jsonl",
+            "kind": "wait",
+            "ms": 2000,
+            "startedAt": "2026-12-19T03:54:50Z"
+          },
+          {
+            "basis": "durationMs in session record P218.7-jf5.20261219T023608Z.reviewer.1.jsonl",
+            "kind": "reviewer",
+            "ms": 36947,
+            "round": 2,
+            "startedAt": "2026-12-19T03:54:52Z"
+          }
+        ],
+        "firstStartedAt": "2026-12-19T02:36:08Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-19T02:36:08Z",
+        "dirtyPaths": 2,
+        "record": "fafa12fd2a10d35ade602e7466ad9f71"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261219T023608Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "5254475c-a08a-43f5-93f9-80aaf61444ec",
+          "record": ".claude/state/sessions/drive/P218.7-jf5.20261219T023608Z.0.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 1.4629302000000004,
+          "stream": ".claude/state/sessions/P218.7-jf5.writer.20261219T023624Z.23545.jsonl",
+          "head": "12a678fc57cc0f99582df4ebeee9d6a169f06b30",
+          "startedAt": "2026-12-19T02:36:24Z",
+          "ms": 651100
+        },
+        {
+          "role": "reviewer",
+          "start": "20261219T023608Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "14b77274-ca6f-4f28-a176-e95b6fdb2b3f",
+          "record": ".claude/state/sessions/drive/P218.7-jf5.20261219T023608Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.35379740000000004,
+          "stream": ".claude/state/sessions/P218.7-jf5.reviewer.20261219T035327Z.4112.jsonl",
+          "head": "12a678fc57cc0f99582df4ebeee9d6a169f06b30",
+          "startedAt": "2026-12-19T03:53:27Z",
+          "ms": 43562
+        },
+        {
+          "role": "reviewer",
+          "start": "20261219T023608Z",
+          "seq": 1,
+          "round": 0,
+          "sessionId": "90d23a4a-64e6-4a4c-b2db-7c510a5e0502",
+          "record": ".claude/state/sessions/drive/P218.7-jf5.20261219T023608Z.reviewer.1.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.2918141,
+          "stream": ".claude/state/sessions/P218.7-jf5.reviewer.20261219T035452Z.5017.jsonl",
+          "head": "12a678fc57cc0f99582df4ebeee9d6a169f06b30",
+          "startedAt": "2026-12-19T03:54:52Z",
+          "ms": 36947
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-19T03:52:47Z.017d81",
+        "status": "passed",
+        "durationMs": 1070,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateSource": "task",
+        "gateDigest": "sha256:47ca7eee50e40bb8d779ab2da7d557112e8a6809bcc44434434313d56ea312b3",
+        "deferredDropped": 156,
+        "reuseKey": "1:sha256:f80a7589bae26aeb73f08d5f9a39c2ce6b9d0aa60d964811011cad836b5fe84a",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-19T03:00:30Z.723a63",
+          "ts": "2026-12-19T03:00:30Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 124,
+        "at": "2026-12-19T03:52:47Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-19T03:00:30Z.723a63",
+          "startedAt": "2026-12-19T02:56:26Z",
+          "durationMs": 244589,
+          "selectionMs": 33612,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:f80a7589bae26aeb73f08d5f9a39c2ce6b9d0aa60d964811011cad836b5fe84a",
+          "gateDigest": "sha256:47ca7eee50e40bb8d779ab2da7d557112e8a6809bcc44434434313d56ea312b3",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            ".claude/hooks/guard-uncommitted.py",
+            ".claude/hooks/require-claim-block.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__commit_trail.py",
+            "tests/test__config.py",
+            "tests/test__config_rules.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__deps.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__doctor_trail.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__filed_returns.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py",
+            "tests/test__id_refs.py",
+            "tests/test__id_shape.py"
+          ],
+          "deferredDropped": 156,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-19T02:55:46Z-c0b35bbd",
+          "gateReach": {
+            "gaps": [
+              {
+                "path": "PLUGIN-BUILD-GUIDE.md",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__refs.py"
+                ]
+              }
+            ]
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__clause_coverage.py tests/test__evidence_io.py), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__clause_coverage.py",
+              "tests/test__evidence_io.py",
+              "tests/test_drive_phase.py"
+            ],
+            "coverageBasis": "the runner named 12 path(s); the work under test declares 8 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 8 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, changelog.d/P218.7-jf5.fixed.md, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/governance/drive-phase.py and 1 more; breadth: the run named 6 suite path(s) and this task declares 8 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "at": "2026-12-19T03:00:30Z",
+          "testedState": {
+            "head": "12a678fc5",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:590784a57f2df48eccc392461b4c96b0442654eae34173ee09e290d76440c93d",
+            "scopeBasis": "8 declared file(s); 8 read, 0 missing",
+            "scopeListDigest": "sha256:9e4d5a6a3b3e6a43546ccdd897bb937eadd70b22f2163a126686c0ceac14d28d",
+            "dirtyDigest": "sha256:a1fd28509a740151526dda2a0de128113d5b68c0971f2a9e7db3a0c28192ea6d",
+            "dirtyBasis": "git described the tree before the run; 8 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 18122,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__clause_coverage.py tests/test__evidence_io.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 226419,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 2344,
+                "files": [
+                  {
+                    "path": "tests/test_drive_phase.py",
+                    "cases": 1569,
+                    "seconds": 2042.2
+                  },
+                  {
+                    "path": "tests/test__clause_coverage.py",
+                    "cases": 124,
+                    "seconds": 4.5
+                  },
+                  {
+                    "path": "tests/test__evidence_io.py",
+                    "cases": 651,
+                    "seconds": 144.6
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (3 timed); tests/test_drive_phase.py 2042.2s; tests/test__evidence_io.py 144.6s; tests/test__clause_coverage.py 4.5s",
+              "command": "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__clause_coverage.py tests/test__evidence_io.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "gateReach",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-19T03:00:30Z.723a63",
+            "launch": "2026-12-19T02:55:46Z-c0b35bbd",
+            "status": "passed",
+            "at": "2026-12-19T03:00:30Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-19T03:52:47Z.017d81",
+        "status": "passed",
+        "at": "2026-12-19T03:52:47Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-19T02:36:08Z",
+        "round": 1,
+        "at": "2026-12-19T03:53:05Z",
+        "scopeDigest": "sha256:590784a57f2df48eccc392461b4c96b0442654eae34173ee09e290d76440c93d",
+        "scope": [
+          "plugins/audit/scripts/governance/drive-phase.py",
+          "plugins/audit/scripts/governance/_clause_coverage.py",
+          "tests/test_drive_phase.py",
+          "tests/test__clause_coverage.py",
+          "changelog.d/P218.7-jf5.fixed.md",
+          "tests/test__evidence_io.py",
+          "tools/affected.py",
+          "PLUGIN-BUILD-GUIDE.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P218.7-jf5.fixed.md, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/governance/drive-phase.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P218.7-jf5 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_drive_phase.py: a reviewer result whose prose holds a code brace before a fenced JSON block with one low finding files that finding; red at main, where return_object slices from the first brace and returns None",
+            "tests/test_drive_phase.py: the phase-reviewer reader and judge_review_session file the same brace-in-prose result; red at main",
+            "tests/test_drive_phase.py: a clean JSON return with extra top-level keys still files (allow twin)"
+          ],
+          "redFirst": {
+            "at": "2026-12-19T02:55:28Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py` in a throwaway tree at HEAD: the run timed out after 467 s and its process group was torn down; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: case bip1 sits in _ra_brace_in_prose, which no STAGES row names, so it could not be placed in one block (in tests/test_drive_phase.py); deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:14e8ed5a6072d60a6749f920099091454d65139d11f894c89afd411967c2249c; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+            "head": "12a678fc57cc0f99582df4ebeee9d6a169f06b30",
+            "implementationDigest": {
+              "files": [
+                {
+                  "path": "PLUGIN-BUILD-GUIDE.md",
+                  "sha256": "sha256:fa4022062a95b1c212c0f5a9c7525705812747c96f3d15758b4e14e629286262"
+                },
+                {
+                  "path": "changelog.d/P218.7-jf5.fixed.md",
+                  "sha256": "sha256:834399d5865da66467c2100069f09ddb14156ac2e4c118c1cf1e772231611538"
+                },
+                {
+                  "path": "plugins/audit/scripts/governance/_clause_coverage.py",
+                  "sha256": "sha256:eda0148a82219c76a5dddc4bf1524efd85b7dcdc18c4eb8f0e454dd478d50f86"
+                },
+                {
+                  "path": "plugins/audit/scripts/governance/drive-phase.py",
+                  "sha256": "sha256:c783aee644e8ffd92226c9c944140e5b219c8c111dbfb25ff8a440d3626042b8"
+                },
+                {
+                  "path": "tools/affected.py",
+                  "sha256": "sha256:e85dd36912d03dba0578bd722e509068f326b219137740e63f4b5bd9529c3ce3"
+                }
+              ],
+              "sha256": "sha256:162d4f8ece34f0153f755054f62d104732a145202592b0692d5aa667f4a174cf"
+            },
+            "source": "red-first-helper",
+            "status": "could-not-prove",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__clause_coverage.py",
+                  "sha256": "sha256:fb64c70fc24b51d3a0de806e13245f1acc0689d6648d1faa0c723b9dbef7440d"
+                },
+                {
+                  "path": "tests/test__evidence_io.py",
+                  "sha256": "sha256:1ed9cc5794bfc3ddbb703c66f5c14487f911d7e48ae0beb19eaaa0fc11aa1486"
+                },
+                {
+                  "path": "tests/test_drive_phase.py",
+                  "sha256": "sha256:79ab9771812a6f10b488b917b9500fcf2be30d13af607bd0891fff4e72ea837b"
+                }
+              ],
+              "sha256": "sha256:a1da6625f9ead3f40a6698fd82fd6aa781e82fdf32d5d65dcd84f786e53cf9cf"
+            }
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:6622d83b6540cf6ea369cc155181c090feef03e8c766788ab45cdc6e317390e6\",\"dirtyDigest\":\"sha256:4c13d1c16a951ed0612b129352febac9d47d60a22c51e1c3535b0bb8e5097316\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"fa4022062a95b1c2\",\"changelog.d/P218.7-jf5.fixed.md\":\"834399d5865da664\",\"plugins/audit/scripts/governance/_clause_coverage.py\":\"eda0148a82219c76\",\"plugins/audit/scripts/governance/drive-phase.py\":\"c783aee644e8ffd9\",\"tests/test_drive_phase.py\":\"79ab9771812a6f10\"},\"head\":\"12a678fc5\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P218.7-jf5.fixed.md\",\"plugins/audit/scripts/governance/_clause_coverage.py\",\"plugins/audit/scripts/governance/drive-phase.py\",\"tests/test__clause_coverage.py\",\"tests/test__evidence_io.py\",\"tests/test_drive_phase.py\",\"tools/affected.py\"],\"scopeDigest\":\"sha256:590784a57f2df48eccc392461b4c96b0442654eae34173ee09e290d76440c93d\",\"v\":2}",
+          "writerClaim": "A reviewer's return is no longer lost when its prose quotes code containing a brace. `return_object` is deleted, and every reader of a session return now uses `_clause_coverage.parse_answer`. `drive-phase.py` already imported `_clause_coverage`, so nothing had to move to a neutral module.\n\nAll cases in the `test_drive_phase.py` sweep pass, but the sweep itself still exited 1. Its `.claude/` watch saw `state/sessions/P218.7-jf5.writer.*.jsonl` rewritten while it ran. That file is this writer session's own stream, which the session runner keeps writing for as long as I'm running, so the suite didn't write it. It shouldn't happen when the drive runs the sweep after the session ends, but I haven't seen that run. The pre-gate lints both report 0.\n\n**What changed**\n- **Readers:** five call sites in `drive-phase.py` now go through `parse_answer`:\n  - `session_outcome`'s picker, which decides which result counts as the answer;\n  - the per-task reviewer step (`reviewer_session_step`);\n  - `judge_review_session`;\n  - the phase reviewer step;\n  - the validation reader, through `read_verdicts`.\n- **Failure reasons:** when a read fails, the parser's reason now goes into the step's result:\n  - The two reviewer steps add it to the step's did-line and warnings through `warn`.\n  - `judge_review_session` puts it in its line (\"left no return to judge (…)\").\n  - `read_verdicts` takes it as a new `unread_why` argument and puts it in the stop's problems.\n- **Tests:** new cases bip1–bip5 in `tests/test_drive_phase.py`. I first numbered them `rb…`, but that clashed with existing case ids and the sweep flagged it, so they were renamed.\n  - bip1, bip2 and bip3 cover the per-task reviewer step, the phase reviewer step and `judge_review_session`. Each is red when the old first-`{`-to-last-`}` reader is patched back in, and green now.\n  - bip4 is the allow twin (a plain JSON return with an extra key still files). It is green both ways, as it should be.\n  - bip5 checks that a return with no object leaves the parser's reason, exactly once, in the step's did-line and in the judge's line.\n- **Docstring:** `_clause_coverage.py` now says \"A task run on any other route is asked for no clause and checked against none\", worded like `manifest-conventions.md`.\n- **Also:** `PLUGIN-BUILD-GUIDE.md`'s paragraph now names `parse_answer` and all four readers, the old wan5 case uses `parse_answer`, and the changelog fragment is written.\n\n**Dependants**\n- **`drive-phase.py` importers** (`drive-without-model.py`, `_worktrees.py`, `test__config_rules.py`, `test__filed_returns.py`, `test__invariants.py`, `test__suite_command.py`, `test__worktrees.py`, `test_audit_lookup.py`): still correct. A grep over `plugins/`, `tests/`, `tools/` and the top-level `.md` files finds no remaining use of `return_object`. `read_verdicts` only gained an optional argument.\n- **`_clause_coverage.py`** and its importers (`audit-task.py`, `audit-lookup.py`, `test__clause_coverage.py`, `test_audit_lookup.py`, `manifest-conventions.md`): still correct. Only the module docstring changed, and `parse_answer` is untouched.\n- **`tests/test_drive_phase.py`:** changed (wan5 and the new bip cases). Its dependants (`test_drive_without_model.py`, `sweep-costs.json`, `ci.yml`, …) use none of what changed.\n- **`tests/test__clause_coverage.py`, `tests/test__evidence_io.py`, `tools/affected.py`:** not edited. They don't use the deleted reader, and the `parse_answer` cases in `test__clause_coverage.py` still describe its behaviour.\n- **`PLUGIN-BUILD-GUIDE.md`:** changed — the one paragraph above.\n- **`changelog.d/P218.7-jf5.fixed.md`:** new; nothing depends on it.\n\nclaims:\n1 tests/test_drive_phase.py:24100 bip1 is red with the old reader patched in, green now\n2 tests/test_drive_phase.py:24105 bip2/bip3 cover the phase reviewer step and judge_review_session, red with the old reader patched in\n3 tests/test_drive_phase.py:24115 bip4 is the allow twin, green with both readers\n4 plugins/audit/scripts/governance/drive-phase.py:4401 every session-return reader calls _cc.parse_answer\n5 grep shows return_object nowhere in plugins/, tests/, tools/ or the top-level .md files\n6 tests/test_drive_phase.py:24121 bip5 shows the parser's reason in the did-line and the judge's line\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_drive_phase.py\", \"line\": 24100}, \"2\": {\"delivered\": true, \"file\": \"tests/test_drive_phase.py\", \"line\": 24105}, \"3\": {\"delivered\": true, \"file\": \"tests/test_drive_phase.py\", \"line\": 24115}, \"4\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/governance/drive-phase.py\", \"line\": 4401}, \"5\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/governance/drive-phase.py\", \"line\": 4329}, \"6\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/governance/drive-phase.py\", \"line\": 19461}}",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "changelog.d/P218.7-jf5.fixed.md",
+            "plugins/audit/scripts/governance/_clause_coverage.py",
+            "plugins/audit/scripts/governance/drive-phase.py",
+            "tests/test_drive_phase.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n1 tests/test_drive_phase.py:24100 bip1 is red with the old reader patched in, green now\n2 tests/test_drive_phase.py:24105 bip2/bip3 cover the phase reviewer step and judge_review_session, red with the old reader patched in\n3 tests/test_drive_phase.py:24115 bip4 is the allow twin, green with both readers\n4 plugins/audit/scripts/governance/drive-phase.py:4401 every session-return reader calls _cc.parse_answer\n5 grep shows return_object nowhere in plugins/, tests/, tools/ or the top-level .md files\n6 tests/test_drive_phase.py:24121 bip5 shows the parser's reason in the did-line and the judge's line",
+          "testsAddGaps": [
+            "tests/test_drive_phase.py: a reviewer result whose prose holds a code brace before a fenced JSON block with one low finding files that finding; red at main, where return_object slices from the first brace and returns None - no case id bound (`casesAdded[0]` is absent or not an id)",
+            "tests/test_drive_phase.py: the phase-reviewer reader and judge_review_session file the same brace-in-prose result; red at main - no case id bound (`casesAdded[1]` is absent or not an id)",
+            "tests/test_drive_phase.py: a clean JSON return with extra top-level keys still files (allow twin) - no case id bound (`casesAdded[2]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-19T02:36:08Z",
+        "at": "2026-12-19T03:55:42Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "tests/test_drive_phase.py:24090-24125",
+              "issue": "Acceptance 1 says 'on every reader' and acceptance 3 says a failed read carries the parser's reason. The new bip cases cover three readers: the per-task step (bip1, bip4, bip5), the phase step (bip2) and judge_review_session (bip3, bip5b). They do not cover the validation reader. `validation_step` now calls `parse_answer` and passes `unread_why` into `read_verdicts`, and the brace-in-prose case and the reason text on that path are never exercised. The only `read_verdicts` cases read (pv11 at line 7820) pass a dict, so the new `not isinstance(body, dict)` branch with the `unread_why` string is also unpinned. The phase step's reason `warn` is not asserted either; bip5 checks only the per-task did-line and the judge's line. Separately, every bip case stubs `session_outcome`, so the picker change in `session_outcome` (`lambda said: _cc.parse_answer(said)[0] is not None`) has no brace-in-prose case.",
+              "resolution": "Add a case that calls `read_verdicts(None, ids, 'some reason')` and expects the reason in the problems. Add a `validation_step` brace-in-prose case. Add a `session_outcome` case over a stream whose result has a brace in the prose before the fenced object, and assert the phase step's `warn` text."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Title and acceptance 1, 'a brace in the prose ... no longer hides the return, on every reader': the diff deletes `return_object`. `session_outcome`'s picker, `reviewer_session_step`, `judge_review_session`, `phase_review_session_step` and `validation_step` now call `_cc.parse_answer`. `drive-phase.py` already imported `_clause_coverage as _cc`, so the 'neutral module' fallback was not needed. Acceptance 2, 'No second JSON reader remains': `git grep -w return_object` finds nothing outside docs/audit. The remaining `json.loads` sites in `drive-phase.py` read stream and record lines, `submit`'s stdin and CLI output, not a session's return. Acceptance 3, 'carries the parser's reason': `reviewer_session_step` and `phase_review_session_step` `warn` the reason into the did-line. `judge_review_session` puts it in its line, and `read_verdicts` takes `unread_why`. The reason reaches the did-line or stop text, not a return tuple: the step's result stays `(None, None)`, which I read as satisfying the clause. The `_clause_coverage.py` docstring is now route-neutral ('A task run on any other route is asked for no clause ...'). The changelog fragment exists. The executor's claim matches the diff: it says `tools/affected.py`, `tests/test__clause_coverage.py` and `tests/test__evidence_io.py` were not edited, and the diff shows no change to them. One behaviour change follows from the task's own instruction, though the task text and the filed `outcome` do not call it out: `parse_answer` requires the object to end the message, so a return with prose after the JSON, which the old first-`{`-to-last-`}` slice accepted, is now refused with a stated reason.",
+            "missing": [],
+            "redFirst": "could-not-prove",
+            "redFirstBasis": "The filed redFirst status is could-not-prove: `python3 tools/sweep-selftests.py tests/test_drive_phase.py` in a throwaway tree at HEAD 'timed out after 467 s', and the basis adds 'case bip1 sits in _ra_brace_in_prose, which no STAGES row names, so it could not be placed in one block'. That refusal and reason hold, so I echo could-not-prove. The executor's 'red with the old reader patched in' is its own say-so, with no recorded run behind it. Reading `_RB_TEXT` (a `{ return; }` in the prose before the fenced object), the whole text and the first-`{`-to-last-`}` slice both fail to parse, so bip1 to bip3 should fail on the old reader. I did not watch it fail.",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "`tests.gate` is `python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__clause_coverage.py tests/test__evidence_io.py`, a literal command selecting those three files. I read only the changed hunks of `tests/test_drive_phase.py`, which is very large, and the `parse_answer` source. I did not read the whole suite. The one changed existing case, wan5, still asserts `M._cc.parse_answer(text)[0] == json.loads(review)`, so it would fail if `parse_answer` stopped reading the object. I found no vacuous-assertion shape in the changed lines."
+          },
+          "verdict": "findings",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-19T02:36:08Z",
+            "round": 1,
+            "tag": "2026-12-19T02:36:08Z round 1 sha256:dbe9300a693b63c0e522cb0527d6590d541e795436044142afc24d2b26bd3564",
+            "returnDigest": "sha256:53153d954e81e56094d8dc7be2b15ec20537b93d80d61570f78a163846a9ee92"
+          }
+        }
+      }
     },
     {
       "id": "P218.8-jf5",
@@ -5313,7 +5790,7 @@
     {
       "id": "P218.13-jf5",
       "title": "The reading's timing case judges growth only above the process clock's resolution, so a Windows tick no longer reads as a fifteenfold growth",
-      "status": "in_progress",
+      "status": "done",
       "description": "CI on Windows failed cw8 with 'list numbers on one line grew 0.00x, 15.62x, 2.00x per doubling'. time.process_time on Windows advances in 15.625 ms ticks, and the case divides each later time by max(earlier, WIDE_FLOOR) with WIDE_FLOOR = 1e-3, so a step from zero ticks to one reads as 15.62x. The change is written and saved: from the project root apply ../drive-scripts/P218.10-cw8.patch with git apply, and copy ../drive-scripts/P218.11-jf5.fixed.md to changelog.d/<this task id>.fixed.md. Check it against the acceptance and keep its case ids cw17 and cw17b: cw9 is already taken by another case, and a duplicate id fails the suite.\nAcceptance:\n1. The Windows tick shape passes.\n2. A quadratic growth above the resolution still fails.\n3. The failure text names the resolution used.\n4. Every case id in the suite is unique.",
       "files": [
         "tests/test__clause_coverage.py",
@@ -5335,13 +5812,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "12a678fc5",
       "outcome": {
         "technical": null,
         "descriptive": null
       },
       "startedAt": "2026-12-19T02:13:54Z",
-      "completedAt": null,
+      "completedAt": "2026-12-19T02:25:50Z",
       "verifiedBy": [],
       "timing": {
         "stages": [
@@ -5737,11 +6214,11 @@
         "status": "passed",
         "at": "2026-12-19T02:25:35Z"
       },
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-19T02:13:54Z",
-        "dirtyPaths": 2,
-        "record": "9b346afe9710009e061b0af0b92f3f22"
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "12a678fc5",
+        "at": "2026-12-19T02:25:50Z",
+        "basis": "The same work as its first close (bef9665c2, which never reached the phase branch), integrated into the phase tree and re-gated green there over P218.16's later edit of the same suite."
       }
     },
     {
@@ -9404,19 +9881,19 @@
   "startedAt": "2026-12-17T03:04:57Z",
   "drive": {
     "stop": {
-      "at": "2026-12-19T01:13:03Z",
-      "decision": "clauses-uncovered-writer",
-      "subject": "P218.20-jf5",
-      "basis": "clause 5: path-not-in-diff plugins/audit/scripts/governance/_clause_coverage.py",
+      "at": "2026-12-19T03:55:48Z",
+      "decision": "high-risk",
+      "subject": "P218.7-jf5",
+      "basis": "decide high-risk P218.7-jf5: risk is high, so a human confirms before its commit",
       "options": [
-        "resume",
+        "confirm",
         "block"
       ]
     },
     "answer": {
-      "word": "block",
-      "reason": "clause 5 is a negative clause (do not weaken pointer_refusal), met by leaving _clause_coverage.py out of the diff; the judge reads the cited unchanged path as path-not-in-diff, so resume loops. Verified by hand: _clause_coverage.py untouched, test__clause_coverage 122/122. Closing by hand with an override.",
-      "at": "2026-12-19T02:06:10Z"
+      "word": "confirm",
+      "reason": "Read the diff: return_object is deleted and every session-return reader (per-task reviewer, judge_review_session, phase reviewer, filing and validation) calls _clause_coverage.parse_answer and carries its reason. The one behaviour change is deliberate: a return followed by trailing prose now reads as no return (redispatch), the same rule the writer path already holds. Gate green; reviewer return filed.",
+      "at": "2026-12-19T03:56:19Z"
     },
     "deferredRun": {
       "checked": {
@@ -9429,140 +9906,9 @@
         "P218.4": "2026-12-18T16:17:15Z.4c773a",
         "P218.15-jf5": "2026-12-18T19:59:17Z.4ca77f",
         "P218.5": "2026-12-18T20:02:19Z.a2b179",
-        "P218.6": "2026-12-18T21:49:33Z.138083"
-      },
-      "launch": {
-        "token": "2026-12-19T02:06:20Z-c7b9ee07",
-        "head": "c7f99eaca15c43a6504016e1c813a22914c96362",
-        "records": {
-          "P218.16-jf5": "2026-12-19T00:45:03Z.fc3d06"
-        },
-        "owners": {
-          ".claude/hooks/arm-release-bypass.py": [
-            "P218.16-jf5"
-          ],
-          ".claude/hooks/guard-release.py": [
-            "P218.16-jf5"
-          ],
-          ".claude/hooks/guard-uncommitted.py": [
-            "P218.16-jf5"
-          ],
-          ".claude/hooks/require-claim-block.py": [
-            "P218.16-jf5"
-          ],
-          "every suite (a deferred widening)": [
-            "P218.16-jf5"
-          ],
-          "tests/test__ado_connect.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__ado_conventions.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__ado_drift.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__ado_fetch.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__ado_fields.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__ado_parent.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__ado_tracked.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__affected_tests.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__areas.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__branch.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__claude_home.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__cli_fmt.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__commit_trail.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__config.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__config_rules.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__config_rules_lints.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__decide.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__demo_cast.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__deps.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__doctor_ado.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__doctor_completions.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__doctor_hygiene.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__doctor_policy.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__doctor_report.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__doctor_setup.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__doctor_trail.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__evidence_io.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__evidence_view.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__excerpt.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__filed_returns.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__fmt.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__gate_derive.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__gate_feed.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__help.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__help_lints.py": [
-            "P218.16-jf5"
-          ],
-          "tests/test__id_refs.py": [
-            "P218.16-jf5"
-          ]
-        },
-        "at": "2026-12-19T02:06:20Z"
+        "P218.6": "2026-12-18T21:49:33Z.138083",
+        "P218.16-jf5": "2026-12-19T00:45:03Z.fc3d06",
+        "P218.20-jf5": "2026-12-19T02:11:39Z.5378be"
       }
     },
     "waves": 5

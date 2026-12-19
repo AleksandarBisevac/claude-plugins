@@ -16340,8 +16340,8 @@ def _writer_answer_cases(check):
           and not covered["covered"]
           and [g.get("reason") for g in covered["gaps"]] == ["no-json"])
 
-    # The reviewer's reading goes through the same reader, with its own reader
-    # of an answer (`return_object`): its review is not retracted by a notice.
+    # The reviewer's reading goes through the same reader, and the same
+    # `parse_answer`: its review is not retracted by a notice.
     review = json.dumps({"findings": [], "verdict": "approve"})
     _ctx, held_task = _wan_rig(M, [[review, _WAN_NOTICE]], role="reviewer")
     entry = held_task[M.SESSIONS_KEY][0]
@@ -16350,7 +16350,7 @@ def _writer_answer_cases(check):
     check("wan5 a reviewer session whose review is followed by a background "
           "notice's reply reads as its review: %r" % ((kind, text),),
           kind == "read" and text == review
-          and M.return_object(text) == json.loads(review))
+          and M._cc.parse_answer(text)[0] == json.loads(review))
 
 
 def _writer_claim_round_cases(check):
@@ -23571,6 +23571,7 @@ def _review_applied_units(check):
     _ra_beside_lines(check)
     _ra_fix_labels(check)
     _ra_machine_path(check)
+    _ra_brace_in_prose(check)
     _ra_deferred_answers(check)
     _ra_member_block(check)
     _ra_member_block_tree(check)
@@ -23999,6 +24000,130 @@ def _ra_machine_path(check):
             check("ra6b ...the same shape problem with no path is the refused "
                   "decision, as before: %r" % (stop,),
                   reviewer is None and "reviewer-return-refused" in text)
+
+
+# A reviewer's return whose prose quotes code holding a brace before the
+# fenced object: the reader that sliced from the first `{` began inside the
+# prose and read nothing. The brace is not valid JSON, so no slice from it
+# parses, and the low finding tells a read return from an empty one.
+_RB_BODY = {"findings": [{"id": "brace-low", "severity": "low", "file": "src/f1.txt",
+                          "line": 3, "summary": "a low finding"}],
+            "verdict": "approve", "intent": {"answer": "matches", "note": "n"}}
+_RB_TEXT = ("I read `if (ready) { return; }` in src/f1.txt and it is fine.\n"
+            "```json\n%s\n```\n" % (json.dumps(_RB_BODY, indent=2),))
+
+
+class _RbFiled(Exception):
+    """Raised by the stubbed `submit` once it has kept the body it was handed:
+    the filing call is the observation, and nothing past it is under test."""
+
+
+def _rb_submit(kept):
+    """A `submit` that keeps the body a step files, then stops the step."""
+    def submit(ctx, manifest, args, path, text):
+        kept.append(json.loads(text))
+        raise _RbFiled("filed")
+    return submit
+
+
+def _rb_task_step(case, text):
+    """`(filed, result, did)` of the per-task reviewer step over a session
+    whose last message is `text`: the bodies it handed `submit`."""
+    M, _w = _unit_driver("drive_phase_%s" % (case,))
+    task_u = _step_task()
+    phase = _step_phase([task_u], key="phase")
+    _step_rig(M, phase)
+    kept = _memory_writer(M)
+    kept[("P1.1", M.REVIEWER_KEY)] = {"dispatches": [{"seq": 1, "argv": ["x"]}]}
+    M.session_outcome = lambda held: ("read", ({"session": "S1"}, text))
+    M.refused_returns = lambda c, t: []
+    M.submit_target = lambda manifest, tid: (None, None)
+    M.submitted_shape = lambda *a: []
+    M._fr = types.SimpleNamespace(described=lambda *a: None)
+    filed = []
+    M.submit = _rb_submit(filed)
+    project = tempfile.mkdtemp(prefix="%s-" % (case,))
+    try:
+        ctx = _step_ctx(project=project)
+        result = _caught(M.reviewer_session_step, ctx, _step_plan(phase), task_u)
+    finally:
+        _harness.remove_tree(project)
+    return filed, result, list(ctx.get("did") or [])
+
+
+def _rb_phase_step(case, text):
+    """The bodies the phase reviewer step hands `submit` over a session whose
+    last message is `text`."""
+    M, _w = _unit_driver("drive_phase_%s" % (case,))
+    held = {"dispatches": [{"seq": 1, "argv": ["x"]}]}
+    M.phase_review_parts = lambda ctx, phase, head: [None]
+    M.phase_review_held = lambda ctx, phase, head, part: ({}, "k", held)
+    M.session_outcome = lambda held_: ("read", ({"session": "S1"}, text))
+    M.phase_review_shown = lambda *a: None
+    filed = []
+    M.submit = _rb_submit(filed)
+    project = tempfile.mkdtemp(prefix="%s-" % (case,))
+    try:
+        _caught(M.phase_review_session_step, _step_ctx(project=project), {},
+                {"id": "P1", "tasks": []}, "abc")
+    finally:
+        _harness.remove_tree(project)
+    return filed
+
+
+def _rb_judge(case, text):
+    """`(judged, said)`: the bodies `judge_review_session` judged, and its line."""
+    M, _w = _unit_driver("drive_phase_%s" % (case,))
+    M.writer_state = lambda ctx, task, key: {"dispatches": [{"argv": []}]}
+    M.session_command = lambda ctx, argv: []
+    M.auto_argv = lambda command: ["true"]
+    M.session_outcome = lambda held: ("read", ({"session": "S1"}, text))
+    judged = []
+    M.review_sends_back = lambda ctx, task, body: judged.append(body) or False
+    project = tempfile.mkdtemp(prefix="%s-" % (case,))
+    try:
+        said = _caught(M.judge_review_session,
+                       dict(_step_ctx(project=project), phase="P1"), _step_task())
+    finally:
+        _harness.remove_tree(project)
+    return judged, said
+
+
+def _ra_brace_in_prose(check):
+    """`bip1`-`bip3`: a return whose prose holds a code brace before its fenced
+    object is read, and its low finding filed, on the per-task reviewer step,
+    the phase reviewer step and `judge_review_session` - each red while the
+    drive kept a reader slicing from the first `{`. `bip4`, the allow twin: a
+    bare JSON return with a top-level key no role names still files whole.
+    `bip5`: a return with no object leaves the parser's reason in the step."""
+    filed, result, _did = _rb_task_step("bip1", _RB_TEXT)
+    check("bip1 the per-task reviewer step files a brace-in-prose return's low "
+          "finding: %r" % ((filed, result),),
+          len(filed) == 1 and filed[0]["findings"] == _RB_BODY["findings"])
+    phase_filed = _rb_phase_step("bip2", _RB_TEXT)
+    judged, said = _rb_judge("bip3", _RB_TEXT)
+    check("bip2 the phase reviewer step files the same return: %r"
+          % (phase_filed,),
+          len(phase_filed) == 1
+          and phase_filed[0]["findings"] == _RB_BODY["findings"])
+    check("bip3 judge_review_session judges the same return: %r"
+          % ((judged, said),),
+          len(judged) == 1 and judged[0]["findings"] == _RB_BODY["findings"]
+          and "sends nothing back" in str(said))
+    extra = dict(_RB_BODY, notes="a key no role names")
+    filed, result, _did = _rb_task_step("bip4", json.dumps(extra))
+    check("bip4 a bare JSON return with an extra top-level key still files "
+          "whole: %r" % ((filed, result),),
+          filed == [extra])
+    filed, result, did = _rb_task_step("bip5", "I reviewed it; all fine.")
+    _no, judged_said = _rb_judge("bip5b", "I reviewed it; all fine.")
+    reason = "does not end with a JSON object"
+    check("bip5 a return with no object files nothing and the step's result, "
+          "and the judge's line, carry the parser's reason: %r"
+          % ((filed, result, did, judged_said),),
+          filed == [] and result == (None, None)
+          and sum(reason in line for line in did) == 1
+          and reason in str(judged_said))
 
 
 def _ra_member_tree_state(M, ctx, task, tree, word):

@@ -53,8 +53,8 @@ opens items by sequence, so a mention inside a fence and a skipped or repeated
 list number would read the same both ways.
 
 WHO IS HELD. `check` is called only where the drive files a headless writer's
-work (`executor.writerModel` set). The executor subagent filing through `submit`
-is asked for no clause and checked against none; the line `reading_line` prints
+work (`executor.writerModel` set). A task run on any other route is asked for
+no clause and checked against none; the line `reading_line` prints
 says which route it is true of.
 
 WHAT IS CHECKED, AND WHAT IS NOT. Four things make a clause a gap: no entry for
