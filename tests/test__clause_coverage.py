@@ -1733,6 +1733,51 @@ def _derived_cases(check):
           and "clauses 3 to 4 are the description's imperative sentences" in line
           and "Acceptance items" not in line)
 
+    def stated(description):
+        return [c["text"] for c in M.task_clauses({"description": description})
+                if c["kind"] == "stated"]
+
+    wrapped = stated("Refuse the start when a declared file is\noutside the phase,\n"
+                     "and name the file.")
+    check("cd7 a sentence hard-wrapped across lines is one clause holding its whole "
+          "text, not a fragment per line: %r" % (wrapped,),
+          wrapped == ["Refuse the start when a declared file is outside the phase, "
+                      "and name the file."])
+    abbreviated = stated("Print the step, e.g. the merge command, when it fails "
+                         "(i.e. always). Keep the branch.")
+    check("cd8 e.g. and i.e. do not end a sentence, even before a capital, while a "
+          "real sentence end still does: %r" % (abbreviated,),
+          abbreviated == ["Print the step, e.g. the merge command, when it fails "
+                          "(i.e. always).", "Keep the branch."]
+          and stated("Print the step, e.g. The merge command.")
+          == ["Print the step, e.g. The merge command."])
+    opened = stated("Prove the lint red. Find every caller. Edit the guide. "
+                    "Decide the order. Correct the count.")
+    check("cd9 a sentence opening with Prove, Find, Edit, Decide or Correct is a "
+          "stated clause, each its own: %r" % (opened,),
+          [t.split(" ", 1)[0] for t in opened]
+          == ["Prove", "Find", "Edit", "Decide", "Correct"])
+    fenced = stated("Print the step.\n```\nRefuse everything\nWrite nothing\n```\n"
+                    "Keep the branch.")
+    check("cd10 a line inside a code fence is not a clause, and the text after the "
+          "fence is read again: %r" % (fenced,),
+          fenced == ["Print the step.", "Keep the branch."])
+    check("cd11 a curly-apostrophe Don\u2019t opens a negated clause as the straight "
+          "one does: %r" % (stated("Don\u2019t delete the branch."),),
+          stated("Don\u2019t delete the branch.") == ["Don\u2019t delete the branch."]
+          and stated("Don't delete the branch.") == ["Don't delete the branch."])
+    items = stated("Refuse the start:\n- Print the step when it fails\n  and say why\n"
+                   "- Keep the branch\n\nWrite the log.")
+    check("cd12 a list item and a blank line still end a clause, and a wrapped item "
+          "is joined: %r" % (items,),
+          items == ["Refuse the start:", "Print the step when it fails and say why",
+                    "Keep the branch", "Write the log."])
+    gated = M.task_clauses(dict(_MERGE_TASK, description="Prove it red.\nAcceptance:"
+                                " (1) the message names the step."))
+    check("cd13 an Acceptance block still gives only its items, the Prove sentence "
+          "before the marker not one: %r" % ([c["kind"] for c in gated],),
+          [c["kind"] for c in gated] == ["tests.add", "acceptance"])
+
 
 _POINTER = "See K599 design B4."
 _STATED = "Refuse the start when K599 is outside the phase."

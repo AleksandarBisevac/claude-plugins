@@ -8364,8 +8364,13 @@ answer that leaves a clause uncovered is always asked. Its cases are
 
 With **no Acceptance marker** in the description, the `tests.add` entries are followed by the
 title (kind `title`) and each imperative sentence of the description (kind `stated`, read by
-`stated_sentences`): one opening with a verb from `_IMPERATIVE_VERBS` or with `Do not` / `Never`,
-or carrying `must`. `DERIVED_CLAUSE_CAP` bounds those derived clauses; past it the last slot is one
+`stated_sentences`): one opening with a verb from `_IMPERATIVE_VERBS` or with `Do not` /
+`Don't` (a curly apostrophe read as the straight one) / `Never`, or carrying `must`. A sentence is
+read whole: fenced code is skipped, a hard-wrapped line is joined to the one above it, and the cut
+falls only at a sentence end followed by an uppercase letter or a list lead, at a blank line, or at
+a list-item or heading line - never after `e.g.`, `i.e.` or another abbreviation in
+`_ABBREVIATIONS`. `_IMPERATIVE_VERBS` carries the verbs this repository's own task descriptions
+open with, as measured from the plan's first words that matched nothing. `DERIVED_CLAUSE_CAP` bounds those derived clauses; past it the last slot is one
 clause of kind `rest` saying how many more sit in the description, so none is dropped silently. A
 marker, even one that reads no item, keeps the block reading alone. `check` grades a derived clause
 exactly as it grades an Acceptance item, and `audit-lookup.py`'s closing line names each kind -

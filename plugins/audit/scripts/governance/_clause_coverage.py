@@ -967,28 +967,98 @@ _IMPERATIVE_VERBS = frozenset(
     "log make mark measure move name number open pass pin print put read "
     "record reject remove rename render replace report require reset resolve "
     "restore return run save say send set show skip sort split state stop "
-    "store strip surface tell test treat update use validate warn write".split())
+    "store strip surface tell test treat update use validate warn write "
+    "prove find edit decide correct rewrite reword extend take deliver refresh "
+    "reproduce confirm establish purge narrow bind widen classify choose convert "
+    "settle mutate pick attach repair judge".split())
 _NEGATED_OPENERS = ("do not ", "don't ", "never ")
 _MUST = re.compile(r"(?i)(?<![^\W_])must(?![^\W_])")
-_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])[\s]+|\n+")
 _ITEM_LEAD = re.compile(r"^(?:[-*+>#]+|\(?\d{1,3}[.)])\s*")
 _WORD_STRIP = "`*_\"'([{"
+# A line that opens a list item or a heading starts a unit of its own; a plain line
+# continues the unit above it, because prose is hard-wrapped and a newline inside a
+# sentence is not its end.
+_LIST_LINE = re.compile(r"[ \t]*(?:[-*+>]+|\(\d{1,3}\)|\d{1,3}[.)])[ \t]+")
+# A sentence ends at a stop and its closers, and only where whitespace then an
+# uppercase letter or a list lead follows: `e.g. a` and `v1.2 notes` stay whole.
+_SENTENCE_END = re.compile(
+    r"(?P<stop>[.!?][\"')\]*_]*)[ \t]+"
+    r"(?=[A-Z]|(?:\(\d{1,3}\)|\d{1,3}[.)])[ \t]|[-*+][ \t])")
+# Abbreviations whose period does not end a sentence, even before a capital.
+_ABBREVIATIONS = ("e.g.", "i.e.", "vs.", "cf.", "viz.", "approx.", "resp.", "incl.",
+                  "esp.", "fig.")
+_RIGHT_QUOTE = "\u2019"
+
+
+def _fenced_out(text):
+    """The lines of `text` outside a fenced code block; a fence left open runs to the
+    end of the text, as markdown reads it."""
+    kept, fence = [], None
+    for line in text.splitlines():
+        if fence is None:
+            opened = _FENCE_OPEN.match(line)
+            if opened:
+                fence = opened.group(1)
+                continue
+            kept.append(line)
+            continue
+        closed = _FENCE_CLOSE.match(line)
+        if closed and closed.group(1)[0] == fence[0] and len(closed.group(1)) >= len(fence):
+            fence = None
+    return kept
+
+
+def _units(lines):
+    """The paragraphs and list items of `lines`, each its lines joined by a space - a
+    blank line, a list-item line or a heading ends one."""
+    units, current = [], []
+    for line in lines:
+        if not line.strip():
+            units, current = units + [current], []
+        elif _HEADING.match(line):
+            units, current = units + [current, [line]], []
+        elif _LIST_LINE.match(line):
+            units, current = units + [current], [line]
+        else:
+            current = current + [line]
+    return [" ".join(part.strip() for part in unit) for unit in units + [current] if unit]
+
+
+def _abbreviated(unit, stop_at):
+    """Whether the period at `stop_at` closes one of `_ABBREVIATIONS`."""
+    head = unit[:stop_at + 1].lower()
+    return any(head.endswith(abbr) and (len(head) == len(abbr)
+                                        or not head[-len(abbr) - 1].isalnum())
+               for abbr in _ABBREVIATIONS)
+
+
+def _split_sentences(unit):
+    """`unit` cut at each sentence end that is not an abbreviation's period."""
+    pieces, start = [], 0
+    for end in _SENTENCE_END.finditer(unit):
+        if not _abbreviated(unit, end.start("stop")):
+            pieces.append(unit[start:end.end("stop")])
+            start = end.end()
+    return pieces + [unit[start:]]
 
 
 def _is_imperative(sentence):
     """A verb or a negated verb opens it, or it carries `must` (`must not`
     included) - the three shapes in which a description asks for something."""
-    flat = sentence.strip().strip(_WORD_STRIP).lower()
+    flat = sentence.strip().strip(_WORD_STRIP).lower().replace(_RIGHT_QUOTE, "'")
     first = flat.split(" ", 1)[0].strip(_WORD_STRIP + ",:;.")
     return (first in _IMPERATIVE_VERBS or flat.startswith(_NEGATED_OPENERS)
             or bool(_MUST.search(sentence)))
 
 
 def stated_sentences(description):
-    """The description's imperative sentences, in order, each on one line. Read
-    only where the description has no Acceptance marker - see `task_clauses`."""
+    """The description's imperative sentences, in order, each whole and on one line:
+    fenced code is not read, a hard-wrapped sentence is joined, and the cut falls
+    only at a sentence end, a blank line or a list item. Read only where the
+    description has no Acceptance marker - see `task_clauses`."""
     text = description if isinstance(description, str) else ""
-    pieces = (_ITEM_LEAD.sub("", piece.strip()) for piece in _SENTENCE_SPLIT.split(text))
+    pieces = (_ITEM_LEAD.sub("", piece.strip())
+              for unit in _units(_fenced_out(text)) for piece in _split_sentences(unit))
     return [" ".join(piece.split()) for piece in pieces
             if piece.strip() and _is_imperative(piece)]
 

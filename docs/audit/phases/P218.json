@@ -6542,7 +6542,35 @@
       "completedAt": null,
       "verifiedBy": [],
       "timing": {
-        "stages": [],
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P218.16-jf5.20261219T001721Z.0.jsonl",
+            "kind": "wait",
+            "ms": 60000,
+            "startedAt": "2026-12-19T00:17:38Z"
+          },
+          {
+            "basis": "durationMs in session record P218.16-jf5.20261219T001721Z.0.jsonl",
+            "kind": "writer",
+            "ms": 460076,
+            "round": 1,
+            "startedAt": "2026-12-19T00:18:38Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-19T00:44:09Z",
+            "ms": 30781,
+            "basis": "selectionMs in run 2026-12-19T00:45:03Z.fc3d06's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-19T00:45:03Z.fc3d06"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-19T00:44:40Z",
+            "ms": 23401,
+            "basis": "durationMs in run 2026-12-19T00:45:03Z.fc3d06's record (run-test-gate --record)",
+            "runId": "2026-12-19T00:45:03Z.fc3d06"
+          }
+        ],
         "firstStartedAt": "2026-12-19T00:17:21Z"
       },
       "reviewPerTask": "signals",
@@ -6556,8 +6584,225 @@
         {
           "at": "2026-12-19T00:17:37Z",
           "text": "drive stop: handed out the executor (session) for the start of 2026-12-19T00:17:21Z over scope d687e8248aac"
+        },
+        {
+          "at": "2026-12-19T00:30:38Z",
+          "text": "drive stop: named the untrusted edits for the start of 2026-12-19T00:17:21Z (03a385234431)"
+        },
+        {
+          "at": "2026-12-19T00:43:45Z",
+          "text": "writer session 40723d2f-fee6-4dd1-9238-452376bfc4f2 round 0: total_cost_usd=0.9986560000000003 (from its own result; stream P218.16-jf5.writer.20261219T001838Z.42241.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: no-silent-pass"
+        },
+        {
+          "at": "2026-12-19T00:45:06Z",
+          "text": "drive mark: measured for the start of 2026-12-19T00:17:21Z: \"2026-12-19T00:45:03Z.fc3d06:sha256-c6bca181a2f07deb1c9a4dc4b566669e\""
+        },
+        {
+          "at": "2026-12-19T00:45:38Z",
+          "text": "drive mark: integrated for the start of 2026-12-19T00:17:21Z: {\"followers\":[],\"head\":\"324ced36f5e917be62282aad419b8d3cc08413a0\",\"over\":\"2026-12-19T00:45:03Z.fc3d06\",\"paths\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P218.16-jf5.fixed.md\",\"plugins/audit/scripts/governance/_clause_coverage.py\",\"tests/test__clause_coverage.py\"],\"regate\":false}"
         }
-      ]
+      ],
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261219T001721Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "40723d2f-fee6-4dd1-9238-452376bfc4f2",
+          "record": ".claude/state/sessions/drive/P218.16-jf5.20261219T001721Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.9986560000000003,
+          "stream": ".claude/state/sessions/P218.16-jf5.writer.20261219T001838Z.42241.jsonl",
+          "head": "ab0bcebb5a963d3af9174d5bfddaf4a37f407acc",
+          "startedAt": "2026-12-19T00:18:38Z",
+          "ms": 460076
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-19T00:45:03Z.fc3d06",
+        "status": "passed",
+        "durationMs": 23401,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test__clause_coverage.py), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test__clause_coverage.py"
+          ],
+          "coverageBasis": "the runner named 8 path(s); the work under test declares 4 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 4 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, changelog.d/P218.16-jf5.fixed.md, plugins/audit/scripts/governance/_clause_coverage.py; breadth: the run named 2 suite path(s) and this task declares 4 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": true,
+        "gateReach": {
+          "gaps": [
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__deps.py",
+                "tests/test__refs.py"
+              ]
+            }
+          ]
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:447cf39bcb1b7ec5fc300e543e7358314f58aea3755f8fb0ea45034839896c72",
+        "deferred": [
+          ".claude/hooks/arm-release-bypass.py",
+          ".claude/hooks/guard-release.py",
+          ".claude/hooks/guard-uncommitted.py",
+          ".claude/hooks/require-claim-block.py",
+          "tests/test__ado_connect.py",
+          "tests/test__ado_conventions.py",
+          "tests/test__ado_drift.py",
+          "tests/test__ado_fetch.py",
+          "tests/test__ado_fields.py",
+          "tests/test__ado_parent.py",
+          "tests/test__ado_tracked.py",
+          "tests/test__affected_tests.py",
+          "tests/test__areas.py",
+          "tests/test__branch.py",
+          "tests/test__claude_home.py",
+          "tests/test__cli_fmt.py",
+          "tests/test__commit_trail.py",
+          "tests/test__config.py",
+          "tests/test__config_rules.py",
+          "tests/test__config_rules_lints.py",
+          "tests/test__decide.py",
+          "tests/test__demo_cast.py",
+          "tests/test__deps.py",
+          "tests/test__doctor_ado.py",
+          "tests/test__doctor_completions.py",
+          "tests/test__doctor_hygiene.py",
+          "tests/test__doctor_policy.py",
+          "tests/test__doctor_report.py",
+          "tests/test__doctor_setup.py",
+          "tests/test__doctor_trail.py",
+          "tests/test__evidence_io.py",
+          "tests/test__evidence_view.py",
+          "tests/test__excerpt.py",
+          "tests/test__filed_returns.py",
+          "tests/test__fmt.py",
+          "tests/test__gate_derive.py",
+          "tests/test__gate_feed.py",
+          "tests/test__help.py",
+          "tests/test__help_lints.py",
+          "tests/test__id_refs.py"
+        ],
+        "deferredDropped": 158,
+        "reuseKey": "1:sha256:4b7310d7171a500cd04a779b4a8bea84c7be49e1b365b04800866b25d65fc4ec",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-19T00:44:40Z",
+        "selectionMs": 30781,
+        "at": "2026-12-19T00:45:03Z",
+        "testedState": {
+          "head": "ab0bcebb5",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:49d8a2707f847bfde62984f708409d1c966ac42a73f478727705fef706faf610",
+          "scopeBasis": "4 declared file(s); 4 read, 0 missing",
+          "scopeListDigest": "sha256:c041df993f76bdf6fdf29317bcd4b10c25773f0ae332d8637f3e5483539be7e2",
+          "dirtyDigest": "sha256:cd70c91f079f8f408cd2e4d36be847d9f6342ade409c94dbee114139a7ef900c",
+          "dirtyBasis": "git described the tree before the run; 7 dirty path(s)",
+          "treeKey": "c78ddf04d19b"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 18092,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test__clause_coverage.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 5254,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 122,
+              "files": [
+                {
+                  "path": "tests/test__clause_coverage.py",
+                  "cases": 122,
+                  "seconds": 4.9
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test__clause_coverage.py 4.9s",
+            "command": "python3 tools/sweep-selftests.py tests/test__clause_coverage.py"
+          }
+        ],
+        "machine": "this run had the machine to itself"
+      },
+      "testEvidence": {
+        "runId": "2026-12-19T00:45:03Z.fc3d06",
+        "status": "passed",
+        "at": "2026-12-19T00:45:03Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-19T00:17:21Z",
+        "round": 1,
+        "at": "2026-12-19T00:45:28Z",
+        "scopeDigest": "sha256:49d8a2707f847bfde62984f708409d1c966ac42a73f478727705fef706faf610",
+        "scope": [
+          "plugins/audit/scripts/governance/_clause_coverage.py",
+          "tests/test__clause_coverage.py",
+          "PLUGIN-BUILD-GUIDE.md",
+          "changelog.d/P218.16-jf5.fixed.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P218.16-jf5.fixed.md, plugins/audit/scripts/governance/_clause_coverage.py, tests/test__clause_coverage.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P218.16-jf5 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test__clause_coverage.py: a wrapped sentence, an e.g. sentence and a Prove sentence each give one whole stated clause; red at the current reader"
+          ],
+          "redFirst": {
+            "at": "2026-12-19T00:44:03Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test__clause_coverage.py` in a throwaway tree at HEAD exited 1 with 6 of 122 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - cd7 (house FAIL), cd8 (house FAIL), cd9 (house FAIL), cd10 (house FAIL), cd11 (house FAIL), cd12 (house FAIL): SELFTEST FAILED: 116/122 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__clause_coverage.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:dc4fdf949caaa0390807138af142c1f5e52eb3b455407fc2ae3c6adca86d5708; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-19T00:45:03Z.fc3d06, held for this start, ran the proof's command `python3 tools/sweep-selftests.py tests/test__clause_coverage.py` as a step of its own, exit 0 over 122 check(s) - no fewer than the task leg's 122 collected - and named tests/test__clause_coverage.py, its recorded digest of the declared files matching them as filed",
+            "fixLeg": "task-gate",
+            "head": "ab0bcebb5a963d3af9174d5bfddaf4a37f407acc",
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__clause_coverage.py",
+                  "sha256": "sha256:e7c0909e2a0176d004db4de81b20065a4458caf8e3f59a37659326f1f4977778"
+                }
+              ],
+              "sha256": "sha256:b8989d41bab6798e2cf6647e0f71b6f5730d851a18c83330134b14a38e15d290"
+            },
+            "fixLegRunId": "2026-12-19T00:45:03Z.fc3d06"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:1fee7d2d66fc37721c9d6ebf051633aadc3a02f2615d7c4f95ce2bf9c75208de\",\"dirtyDigest\":\"sha256:9f152c6993f31e485f2e9b502253c7e36940ca60b689c03f002900c10dbbcea6\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"3b74f02463577624\",\"changelog.d/P218.16-jf5.fixed.md\":\"15a0db91ba000a89\",\"plugins/audit/scripts/governance/_clause_coverage.py\":\"f745dcf95659c228\",\"tests/test__clause_coverage.py\":\"e7c0909e2a0176d0\"},\"head\":\"ab0bcebb5\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P218.16-jf5.fixed.md\",\"plugins/audit/scripts/governance/_clause_coverage.py\",\"tests/test__clause_coverage.py\"],\"scopeDigest\":\"sha256:49d8a2707f847bfde62984f708409d1c966ac42a73f478727705fef706faf610\",\"v\":2}",
+          "writerClaim": "The derived-clause reader now reads whole sentences and knows the extra verbs, and the new cases pass. `tests/test__clause_coverage.py` passes 122 of 122, and both pre-gate lints are clean. Four cases in `tests/test_drive_phase.py` (sh1, sh1a, sh1b, lsw4) fail, but they fail identically with the original `_clause_coverage.py`, so they predate this change.\n\nI ran `ruff` and the changelog check on the touched files and both pass.\n\nCases cd7 to cd12 are the new ones. I swapped in the HEAD module and they went red, then I restored the new module and they went green. cd13 is the allow case for clause 5, so it passes on both readers by design.\n\n**What changed**\n- `_clause_coverage.py`: `stated_sentences` now skips fenced code and joins hard-wrapped lines inside a paragraph. It cuts only at a blank line, a list-item or heading line, or a sentence end followed by whitespace and an uppercase letter or list lead, and never after `e.g.`, `i.e.` or similar abbreviations. A curly-apostrophe `Don’t` is read as a negated opener.\n- Verbs: I measured the first words of the plan's unmatched sentences and added prove, find, edit, decide, correct, rewrite, reword, extend, take, deliver, refresh, reproduce, confirm, establish, purge, narrow, bind, widen, classify, choose, convert, settle, mutate, pick, attach, repair and judge. I left out first words that are more often nouns, such as \"start\", \"note\" and \"review\".\n- Cut rule: a lowercase word after a period no longer starts a new clause, as the task specified.\n- `PLUGIN-BUILD-GUIDE.md` has the paragraph updated, and `changelog.d/P218.16-jf5.fixed.md` is new.\n\n**Dependants**\n- `drive-phase.py`: still correct. It reads the clause list through `task_clauses`, whose shape is unchanged, and its suite fails only on the four baseline cases above.\n- `audit-task.py`: still correct. `pointer_only` calls `stated_sentences` with the same signature, and its own selftest passes.\n- `audit-lookup.py`: still correct. It builds the closing line from `task_clauses`, and its suite passes.\n- `tests/test__clause_coverage.py`: changed. Cases cd7 to cd13 were added.\n- `tests/test_audit_lookup.py`: still correct. It passes unchanged.\n- `tests/test_drive_phase.py`: still correct. It fails the same four cases with and without my change.\n- `PLUGIN-BUILD-GUIDE.md`: changed. The derived-clause paragraph now states the whole-sentence rule and the abbreviation list.\n- `plugins/audit/reference/manifest-conventions.md`: still correct, because it names the module by basename only and says nothing about how sentences are cut.\n- `executor.writerModel` mentions in `COMPATIBILITY.md`, `PLUGIN-BUILD-GUIDE.md`, `plugins/audit/README.md` and `reference/execute-task.md`: unaffected, since the key is never read here.\n- `tests/test__clause_coverage.py` dependants (`.github/sweep-costs.json`): the suite name is unchanged, so its row still applies.\n- `changelog.d/P218.16-jf5.fixed.md`: no tracked file names it.\n\nclaims:\n1 `_clause_coverage.py` `_fenced_out`, `_units`, `_split_sentences` and `_abbreviated` do what the guide paragraph says; `_is_imperative` replaces the curly quote on its first line\n2 old module swapped in, cd7–cd12 red (116/122), new module restored, 122/122; cd13 and the `e.g. The` allow case in cd8 guard the other direction\n3 the old splitter lived only in `stated_sentences`; grep of `_SENTENCE_SPLIT` and `stated_sentences` across plugins, tests and tools found the definition and two callers, both now on the new reader\n4 n/a — no rule to an agent\n5 n/a — no property recorded\n6 n/a — no guard\n7 no number written into prose\n\n```json\n{\"1\": {\"delivered\": true, \"file\": \"tests/test__clause_coverage.py\", \"line\": 1742}, \"2\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/governance/_clause_coverage.py\", \"line\": 1011}, \"3\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/governance/_clause_coverage.py\", \"line\": 988}, \"4\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/governance/_clause_coverage.py\", \"line\": 961}, \"5\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/governance/_clause_coverage.py\", \"line\": 993}, \"6\": {\"delivered\": true, \"file\": \"tests/test__clause_coverage.py\", \"line\": 1742}}\n```",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "changelog.d/P218.16-jf5.fixed.md",
+            "plugins/audit/scripts/governance/_clause_coverage.py",
+            "tests/test__clause_coverage.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n1 `_clause_coverage.py` `_fenced_out`, `_units`, `_split_sentences` and `_abbreviated` do what the guide paragraph says; `_is_imperative` replaces the curly quote on its first line\n2 old module swapped in, cd7–cd12 red (116/122), new module restored, 122/122; cd13 and the `e.g. The` allow case in cd8 guard the other direction\n3 the old splitter lived only in `stated_sentences`; grep of `_SENTENCE_SPLIT` and `stated_sentences` across plugins, tests and tools found the definition and two callers, both now on the new reader\n4 n/a — no rule to an agent\n5 n/a — no property recorded\n6 n/a — no guard\n7 no number written into prose",
+          "testsAddGaps": [
+            "tests/test__clause_coverage.py: a wrapped sentence, an e.g. sentence and a Prove sentence each give one whole stated clause; red at the current reader - no case id bound (`casesAdded[0]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      }
     },
     {
       "id": "P218.17-jf5",
@@ -8311,10 +8556,32 @@
           "reader": "PLUGIN-BUILD-GUIDE.md",
           "reads": "plugins/audit/scripts/governance/drive-phase.py",
           "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/drive-phase.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-19T00:18:32Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-19T00:18:15Z over scope ae02bb14bb79"
+        },
+        {
+          "at": "2026-12-19T00:30:44Z",
+          "text": "writer session 169dfb56-4aa8-4e5a-9f70-65f3892d2cdb round 0: total_cost_usd=1.6772329999999998 (from its own result; stream P218.20-jf5.writer.20261219T001838Z.42234.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
         }
       ],
       "timing": {
-        "stages": [],
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P218.20-jf5.20261219T001815Z.0.jsonl",
+            "kind": "wait",
+            "ms": 4000,
+            "startedAt": "2026-12-19T00:18:34Z"
+          },
+          {
+            "basis": "durationMs in session record P218.20-jf5.20261219T001815Z.0.jsonl",
+            "kind": "writer",
+            "ms": 287284,
+            "round": 1,
+            "startedAt": "2026-12-19T00:18:38Z"
+          }
+        ],
         "firstStartedAt": "2026-12-19T00:18:15Z"
       },
       "reviewPerTask": "signals",
@@ -8323,7 +8590,23 @@
         "startedAt": "2026-12-19T00:18:15Z",
         "dirtyPaths": 3,
         "record": "a211555da07665c736595fc7a57c44ef"
-      }
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261219T001815Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "169dfb56-4aa8-4e5a-9f70-65f3892d2cdb",
+          "record": ".claude/state/sessions/drive/P218.20-jf5.20261219T001815Z.0.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 1.6772329999999998,
+          "stream": ".claude/state/sessions/P218.20-jf5.writer.20261219T001838Z.42234.jsonl",
+          "head": "ab0bcebb5a963d3af9174d5bfddaf4a37f407acc",
+          "startedAt": "2026-12-19T00:18:38Z",
+          "ms": 287284
+        }
+      ]
     },
     {
       "id": "P218.21-jf5",
@@ -8725,7 +9008,8 @@
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
       "held": [
-        "P218.16-jf5"
+        "P218.16-jf5",
+        "P218.20-jf5"
       ],
       "records": [
         "docs/audit/audit-plan.json",
