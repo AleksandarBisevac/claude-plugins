@@ -156,6 +156,12 @@ DECISIONS = {
     # after its brief; `block` blocks the task with the refusal as its reason,
     # which is why it needs no `--reason` of its own.
     "reviewer-return-refused": (("re-review", "block"), ()),
+    # A reviewer session's last message holding no return the drive can read,
+    # once its one JSON-only resume is spent (`_reviewer_return_turn`):
+    # `resume` asks that same session once more for the JSON alone,
+    # `redispatch` hands the review to a fresh session - withheld while the
+    # session stated findings (`withheld`) - and `block` needs a reason.
+    "reviewer-return-unread": (("resume", "redispatch", "block"), ("block",)),
     # A filed executor return whose stamp holds a file list other than the one
     # the task declares now: `retry` dispatches again under the new scope (an
     # attempt spent), `close` goes on with the reason recorded.
@@ -253,6 +259,7 @@ SIGNAL_VERBS = {
     "decide-no-writer-result": "judge",
     "decide-no-reviewer-return": "judge", "decide-no-change": "judge",
     "decide-reviewer-return-refused": "judge",
+    "decide-reviewer-return-unread": "judge",
     "decide-no-phase-review-return": "judge", "decide-runtime-boot": "judge",
     "decide-high-risk": "ask", "decide-review-answer": "ask",
     "decide-review-high": "judge",
@@ -292,7 +299,11 @@ WITHHELD_WHY = {
                 "its --override-verdict goes over a refused verdict and over "
                 "no other check",
     "resume": "no writer session is recorded for this start with a round "
-              "left under the cap every resume counts against"}
+              "left under the cap every resume counts against",
+    "redispatch": "the reviewer session it names stated findings and is "
+                  "unresolved, and a fresh session would replace them unread",
+    "re-review": "the reviewer session it names stated findings and is "
+                 "unresolved, and a fresh session would replace them unread"}
 
 
 def withheld(pending):
@@ -310,6 +321,13 @@ def withheld(pending):
                      if not held)
     if decision == "review-high":
         return () if pending.get("resumable") else ("resume",)
+    # A reviewer session that stated findings is never replaced by a fresh one
+    # while its return is unresolved: the fresh session is handed nothing of
+    # it, so the findings would be lost with no decision naming them.
+    if decision == "reviewer-return-unread":
+        return ("redispatch",) if pending.get("statedFindings") else ()
+    if decision == "reviewer-return-refused":
+        return ("re-review",) if pending.get("statedFindings") else ()
     return ()
 
 
@@ -402,6 +420,28 @@ def _clause_gap_turn(facts):
     return {"arm": "ask-writer"}
 
 
+def _reviewer_return_turn(facts):
+    """A reviewer session's return the drive could not file - per task, at
+    phase scope or a validation pass: `cause` `no-json` when the parser found
+    no return in its last message, `shape` when the role's shape refused the
+    one it found. `auto-resume` sends the same session one JSON-only prompt
+    (the shape refusal attached for `shape`), `ask` asks a decision.
+
+    WHY THE SAME SESSION. A fresh reviewer is handed nothing of the first, so
+    what the first stated is lost; the session that wrote the message is the
+    one that can put it in the shape. The resume is taken once per start
+    (`autoSpent`), and only over a session that ended normally
+    (`endedNormally`) for `no-json` - resuming one stopped at its cap reloads
+    its context and spends budget nobody asked for. A `shape` refusal is
+    resumed only for a session that stated findings (`statedFindings`); one
+    that stated none is asked about as it was, `re-review` still open."""
+    if facts["autoSpent"]:
+        return {"arm": "ask"}
+    if facts["cause"] == "shape":
+        return {"arm": "auto-resume" if facts["statedFindings"] else "ask"}
+    return {"arm": "auto-resume" if facts["endedNormally"] else "ask"}
+
+
 # --- an answer and the decision it was given to -----------------------------------
 # A DECISION IS NEVER KEPT AS TRUTH. Every `next` computes the decision from the
 # plan, git and the records as they are; what is recorded of an earlier one - the
@@ -458,6 +498,7 @@ def _answer_turn(facts):
 
 POINTS = {"exit": _exit_turn, "status": _status_turn, "gate": _gate_turn,
           "no-verdict": _no_verdict_turn, "clause-gap": _clause_gap_turn,
+          "reviewer-return": _reviewer_return_turn,
           "answer": _answer_turn}
 
 

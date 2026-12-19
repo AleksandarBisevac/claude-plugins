@@ -6726,6 +6726,75 @@ def _tr_review(answer, findings, missing=None):
     return message
 
 
+# --- a reviewer return the drive cannot read resumes the same session -------
+# A truncated return stating one finding: the parser reads no object, and the
+# text still carries a finding's own fields.
+_RNJ_TRUNCATED = ('{"findings": [{"severity": "medium", "file": "a.py", '
+                  '"issue": "rnj: the guard reads the spelling"')
+
+
+def _reviewer_unread_cases(check):
+    """An unreadable reviewer return resumes the same session once for the JSON
+    alone, a second unreadable answer is a decision and no third session, and
+    the resumed session's readable return is the one filed - never a fresh
+    session handed nothing of the first."""
+    M, why = _load("drive_phase_reviewer_unread")
+    if M is None:
+        check("rnj0 the driver loads", False, why)
+        return
+    stubs = os.path.realpath(_harness.fixture_root("drive-rnj-stub-"))
+    bindir = _writer_stub(stubs)
+    log = os.path.join(stubs, "runs.jsonl")
+
+    root, mpath, _h, code, line = _tr_reviewed(
+        M, bindir, log, lambda _m: _RNJ_TRUNCATED, 0)
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    argv = _run_argv(block) or []
+    fed = _flag(argv, "--prompt-file")
+    prompt = (_read(fed).decode("utf-8", "replace") if fed else "")
+    marks = [n for n in _notes(mpath, "P1.1") if "reviewerReturnUnread" in n]
+    check("rnj1 a reviewer stream ending in a truncated JSON is resumed: the "
+          "same session under --resume, the prompt carrying the parser's "
+          "reason and asking for the JSON only, and the start marked with the "
+          "session and that a return was present: %r" % ((code, line, argv,
+                                                          prompt, marks),),
+          _flag(argv, "--resume") == RV_SESSIONS[0]
+          and argv.count("--resume") == 1
+          and "holds no return the drive can read: " in prompt
+          and "as JSON only; do not re-review" in prompt
+          and len(marks) == 1 and RV_SESSIONS[0] in marks[0]
+          and '"present":true' in marks[0] and _tr_handouts(root)[1] == 2)
+
+    _play_session(root, argv, bindir, log, "0.31", session=RV_SESSIONS[0],
+                  result=_RNJ_TRUNCATED + " and more prose", tools=0)
+    code2, line2 = _signal_next(M, root, mpath)
+    _c, text2 = _explain_raw(M, root, mpath, "P1.1")
+    check("rnj2 a second unreadable answer from the resumed session is the "
+          "reviewer-return-unread decision naming the session, redispatch "
+          "withheld since it stated findings, and no third session: %r"
+          % ((code2, line2, text2, _tr_handouts(root)),),
+          "reviewer-return-unread" in line2 and RV_SESSIONS[0] in text2
+          and "resume|block" in text2 and "redispatch|" not in text2
+          and _tr_handouts(root)[1] == 2
+          and _reviewer_held(mpath, "P1.1") is None)
+
+    root3, mpath3, _h, _code, _line = _tr_reviewed(
+        M, bindir, log, lambda _m: _RNJ_TRUNCATED, 1)
+    _c, block3 = _explain_of(M, root3, mpath3, "P1.1")
+    argv3 = _run_argv(block3) or []
+    _play_session(root3, argv3, bindir, log, "0.32", session=RV_SESSIONS[1],
+                  result=_review_json(mpath3), tools=0)
+    code3, line3 = _signal_next(M, root3, mpath3)
+    body = (_reviewer_held(mpath3, "P1.1") or {}).get("return") or {}
+    check("rnj3 replay: a first session stating a finding in a return the drive "
+          "cannot read is resumed, not replaced - its resumed return is the one "
+          "filed and no second fresh session is dispatched: %r"
+          % ((argv3, code3, line3, body.get("verdict"), _tr_handouts(root3)),),
+          _flag(argv3, "--resume") == RV_SESSIONS[1]
+          and body.get("verdict") is not None
+          and _tr_handouts(root3)[1] == 2)
+
+
 def _tr_reviewed(M, bindir, log, result, seed):
     """A tdd task whose writer round was filed, its reviewer session played
     ending with `result(mpath)`, and the next step taken: `(root, mpath, head, code,
@@ -7204,22 +7273,20 @@ def _reviewer_stream_branch_cases(check, M, bindir, log):
                   session=RV_SESSIONS[1], tools=3,
                   result="I read the change and it does what the task asks.")
     code, line = _signal_next(M, root, mpath)
-    check("rv9 a reviewer session that read files and ended in prose holding no "
-          "object is asked as no-reviewer-return, with nothing filed: %r"
-          % ((code, line),),
-          code == 0 and "no-reviewer-return" in line
-          and _reviewer_held(mpath, "P1.1") is None)
     _c, waiting = _explain_of(M, root, mpath, "P1.1")
+    resumed = _run_argv(waiting) or []
     rows = waiting.splitlines()
     command = [ln for ln in rows if " submit P1.1 " in ln]
-    decided = [ln for ln in rows if ln.startswith("decide ")]
-    check("rv9b that stop, as the signal kept it, names the reviewer and "
-          "prints no submit block - the drive read the session's last "
-          "message itself, and the verb such a block named is gone: %r"
-          % (waiting[-900:],),
-          decided == ["decide no-reviewer-return P1.1: the reviewer was "
-                      "dispatched and filed no return for this start"]
-          and command == [] and "AUDIT_RETURN" not in waiting
+    check("rv9 a reviewer session that read files and ended in prose holding no "
+          "object is resumed - the same session, once, for its return as JSON "
+          "only - with nothing filed and no fresh reviewer: %r"
+          % ((code, line, resumed),),
+          code == 0 and "no-reviewer-return" not in line
+          and "--resume" in resumed and _reviewer_held(mpath, "P1.1") is None)
+    check("rv9b that resume prints no submit block - the drive read the "
+          "session's last message itself, and the verb such a block named is "
+          "gone: %r" % (waiting[-900:],),
+          command == [] and "AUDIT_RETURN" not in waiting
           and "printed its return object" not in waiting)
     # AN OBJECT SUBMIT REFUSES: no verdict, so the shape check refuses it and
     # the drive asks reviewer-return-refused rather than stopping.
@@ -18387,19 +18454,21 @@ def _redispatch_wave_cases(check):
     _play_session(root, _recorded_dispatches(root, member, "reviewerSession")[-1]["argv"],
                   bindir, log, "0.33", session=RV_SESSIONS[1],
                   result="no object here", tools=2)
-    _code, asked = _signal_next(M, root, mpath)
-    redispatched, said = _signal_next(M, root, mpath, "--answer", "redispatch")
+    # A return with no object is the same session resumed for its JSON, not a
+    # fresh one: that resume is the member's second reviewer dispatch.
+    redispatched, said = _signal_next(M, root, mpath)
     dispatches = _recorded_dispatches(root, member, "reviewerSession")
     last = dispatches[-1] if dispatches else {}
     member_head = _head_of(tree)
-    check("sr2 a reviewer session dispatched again for a wave member names the "
-          "member's own tree and records the HEAD that tree is at - not the "
-          "phase tree's, which a commit has moved on: %r"
-          % ((asked, redispatched, said, tree, last.get("head"), member_head),),
+    check("sr2 a reviewer session dispatched again for a wave member - its "
+          "JSON-only resume - names the member's own tree and records the HEAD "
+          "that tree is at - not the phase tree's, which a commit has moved "
+          "on: %r" % ((redispatched, said, tree, last.get("head"), member_head),),
           redispatched == 0 and tree and member_head and member_head != _head_of(root)
           and last.get("head") == member_head
           and _flag(last.get("argv"), "--tree") == tree
           and _flag(last.get("argv"), "--role") == "reviewer"
+          and _flag(last.get("argv"), "--resume") == RV_SESSIONS[1]
           and len(dispatches) == 2)
     _wave_writer_cases(check, M, bindir, log)
 
@@ -24035,8 +24104,15 @@ def _rb_task_step(case, text):
     _step_rig(M, phase)
     kept = _memory_writer(M)
     kept[("P1.1", M.REVIEWER_KEY)] = {"dispatches": [{"seq": 1, "argv": ["x"]}]}
-    M.session_outcome = lambda held: ("read", ({"session": "S1"}, text))
+    M.session_outcome = lambda held: ("read", ({
+        "session": "S1", "subtype": "success", "isError": "false"}, text))
     M.refused_returns = lambda c, t: []
+    # An unreadable return marks the start and resumes the session: both are
+    # recorded on `did`, so a case reads what each was handed.
+    M.note_mark = lambda c, t, kind, value=None: c["did"].append(
+        "mark %s %s" % (kind, json.dumps(value, sort_keys=True))) and None
+    M.reviewer_json_resume = lambda c, t, session, said: c["did"].append(
+        "resume %s: %s" % (session, said)) or "resumed"
     M.submit_target = lambda manifest, tid: (None, None)
     M.submitted_shape = lambda *a: []
     M._fr = types.SimpleNamespace(described=lambda *a: None)
@@ -24071,6 +24147,36 @@ def _rb_phase_step(case, text):
     return filed
 
 
+def _rb_phase_unread(case, text, spent):
+    """`(filed, asked, result)` of the phase reviewer step over a session that
+    ended normally on `text`, its JSON-only resume already handed out when
+    `spent`: the bodies it filed, the `(session, prompt)` of each resume it
+    asked, and what the step returned."""
+    M, _w = _unit_driver("drive_phase_%s" % (case,))
+    first = {"seq": 1, "argv": ["x"]}
+    held = {"dispatches": [first] + ([{"seq": 2, "argv": ["x"],
+                                       "kind": M.REVIEWER_NO_JSON_KIND}]
+                                     if spent else [])}
+    M.phase_review_parts = lambda ctx, phase, head: [None]
+    M.phase_review_held = lambda ctx, phase, head, part: ({}, "k", held)
+    M.session_outcome = lambda held_: ("read", ({
+        "session": "S1", "subtype": "success", "isError": "false"}, text))
+    M.phase_review_shown = lambda *a: None
+    M.keep_writer = lambda *a: None
+    filed, asked = [], []
+    M.submit = _rb_submit(filed)
+    M.resume_for_json = lambda c, node, key, session, said, tree=None: (
+        asked.append((session, said)) or ("p", ["x"], {"model": "m", "basis": "b"}))
+    M.writer_said = lambda *a, **k: "resumed"
+    project = tempfile.mkdtemp(prefix="%s-" % (case,))
+    try:
+        result = _caught(M.phase_review_session_step, _step_ctx(project=project),
+                         {}, {"id": "P1", "tasks": []}, "abc")
+    finally:
+        _harness.remove_tree(project)
+    return filed, asked, result
+
+
 def _rb_judge(case, text):
     """`(judged, said)`: the bodies `judge_review_session` judged, and its line."""
     M, _w = _unit_driver("drive_phase_%s" % (case,))
@@ -24095,7 +24201,8 @@ def _ra_brace_in_prose(check):
     the phase reviewer step and `judge_review_session` - each red while the
     drive kept a reader slicing from the first `{`. `bip4`, the allow twin: a
     bare JSON return with a top-level key no role names still files whole.
-    `bip5`: a return with no object leaves the parser's reason in the step."""
+    `bip5`: a return with no object marks the start with the parser's reason
+    and resumes the same session with that reason, and the judge stops."""
     filed, result, _did = _rb_task_step("bip1", _RB_TEXT)
     check("bip1 the per-task reviewer step files a brace-in-prose return's low "
           "finding: %r" % ((filed, result),),
@@ -24118,12 +24225,33 @@ def _ra_brace_in_prose(check):
     filed, result, did = _rb_task_step("bip5", "I reviewed it; all fine.")
     _no, judged_said = _rb_judge("bip5b", "I reviewed it; all fine.")
     reason = "does not end with a JSON object"
-    check("bip5 a return with no object files nothing and the step's result, "
-          "and the judge's line, carry the parser's reason: %r"
+    marks = [line for line in did if line.startswith("mark ")]
+    resumes = [line for line in did if line.startswith("resume S1: ")]
+    check("bip5 a return with no object files nothing, marks the start with the "
+          "parser's reason and a return present, resumes the same session with "
+          "that reason, and the judge stops on it: %r"
           % ((filed, result, did, judged_said),),
-          filed == [] and result == (None, None)
-          and sum(reason in line for line in did) == 1
-          and reason in str(judged_said))
+          filed == [] and result == (None, "resumed")
+          and len(marks) == 1 and reason in marks[0]
+          and '"present": true' in marks[0]
+          and len(resumes) == 1 and reason in resumes[0]
+          and reason in str(judged_said)
+          and "the gate's run is stopped" in str(judged_said))
+    # The phase reviewer takes the same arm: the same session resumed once,
+    # and - the second direction - a spent resume is a stop that starts no
+    # fresh session, rather than a third dispatch.
+    filed, asked, result = _rb_phase_unread("bip6", "I reviewed it; all fine.",
+                                            False)
+    filed2, asked2, result2 = _rb_phase_unread("bip6b", "I reviewed it; all fine.",
+                                               True)
+    check("bip6 the phase reviewer step resumes the same session once for its "
+          "JSON with the parser's reason, and once that is spent stops with no "
+          "fresh session: %r" % ((filed, asked, result, filed2, asked2, result2),),
+          filed == [] and len(asked) == 1 and asked[0][0] == "S1"
+          and reason in asked[0][1] and "as JSON only" in asked[0][1]
+          and "resumed" in str(result)
+          and filed2 == [] and asked2 == []
+          and "no fresh session replaces it" in str(result2))
 
 
 def _ra_member_tree_state(M, ctx, task, tree, word):
@@ -24758,8 +24886,8 @@ def _review_beside_filed_over(check, ctx):
 def _review_beside_child(check, ctx):
     """`rbs5`: the `review-beside` child runs the reviewer's session, then
     exits E_STOPPED for a return that sends the task back - what halts the
-    gate - and E_OK for a clean one and for a session that left no return,
-    so the gate runs on."""
+    gate - and for a session that left no readable return, whose review is
+    unknown; E_OK for a clean one, so the gate runs on."""
     M = _rbs_driver("drive_phase_rbs_child")
     task_u = _step_task()
     phase = _step_phase([task_u], key="phase")
@@ -24779,7 +24907,7 @@ def _review_beside_child(check, ctx):
     wrong = _caught(M.review_beside, dict(ctx, auto=False), "P1.1", "T2")[0]
     check("rbs5 the review-beside child halts the gate only for a send-back: "
           "%r" % ((got, wrong),),
-          got == [M.E_STOPPED, M.E_OK, M.E_OK] and wrong == M.E_USAGE)
+          got == [M.E_STOPPED, M.E_OK, M.E_STOPPED] and wrong == M.E_USAGE)
     # A `low` naming a contradicted clause is filed as a `med` by `submit`,
     # which then sends the task back: the child judging the raw return must
     # read it floored, or the gate runs to its end and the fix round pays a
@@ -34888,6 +35016,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("gw-block", "_wave_rule_cases"),
           ("rv-block", "_reviewer_session_cases"),
           ("rrr-block", "_reviewer_refused_cases"),
+          ("rnj-block", "_reviewer_unread_cases"),
           ("tr-block", "_task_review_sendback_cases"),
           ("rh-block", "_review_high_cases"),
           ("prs-block", "_phase_reviewer_session_cases"),

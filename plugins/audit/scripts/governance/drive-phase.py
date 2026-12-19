@@ -869,6 +869,12 @@ STEPS = {
         "line": "decide no-reviewer-return %(task)s: the reviewer was dispatched "
                 "and filed no return for this start",
         "rule": ()},
+    "decide-reviewer-return-unread": {
+        "line": "decide reviewer-return-unread %(task)s: %(why)s",
+        "rule": ("resume asks the same reviewer session once more for its "
+                 "return as JSON only; redispatch hands the review to a fresh "
+                 "session and is not offered while the session stated findings; "
+                 "block needs a reason.",)},
     "decide-reviewer-return-refused": {
         "line": "decide reviewer-return-refused %(task)s: %(why)s",
         "rule": ("re-review dispatches a fresh reviewer session handed the "
@@ -4307,7 +4313,8 @@ def session_outcome(held):
       `no-result`   the run left no session id; `what` is the run;
       `uncountable` the stream cannot be counted in; `what` is `(run, why)`;
       `unread`      the stream holds no tool call - a review of nothing
-                    opened; `what` is the run;
+                    opened; `what` is the run. Never for a dispatch handed out
+                    as `REVIEWER_NO_JSON_KIND`, whose stream is not counted;
       `read`        the session opened something; `what` is `(run, text)`,
                     `text` its answer - the newest result holding a JSON object
                     `_clause_coverage.parse_answer` reads, else its last
@@ -4320,11 +4327,16 @@ def session_outcome(held):
     run = runs[-1]
     if not run["session"]:
         return "no-result", run
-    calls, why = stream_tool_calls(run["stream"])
-    if calls is None:
-        return "uncountable", (run, why)
-    if calls == 0:
-        return "unread", run
+    # A JSON-ONLY RESUME IS NOT COUNTED. It is asked to reply with the return
+    # and not to re-review, so a stream with no tool call is the answer it was
+    # asked for; counting it would read that answer as a review of nothing
+    # opened and replace the session with a fresh one.
+    if last.get("kind") != REVIEWER_NO_JSON_KIND:
+        calls, why = stream_tool_calls(run["stream"])
+        if calls is None:
+            return "uncountable", (run, why)
+        if calls == 0:
+            return "unread", run
     text, _why = session_last_message(
         run["stream"], lambda said: _cc.parse_answer(said)[0] is not None)
     return "read", (run, text)
@@ -4399,13 +4411,15 @@ def reviewer_session_step(ctx, manifest, task):
         return None, reviewer_unread(ctx, task, what,
                                      held["dispatches"][-1]["seq"])
     body, unread_why = _cc.parse_answer(what[1])
+    seq = held["dispatches"][-1]["seq"]
+    stated = states_findings(what[1])
     if body is None:
-        warn(ctx, "%s's reviewer session %s left no return the drive can read: "
-             "%s" % (task["id"], what[0]["session"], unread_why))
-        return None, None
+        return None, reviewer_return_unread(ctx, task, held, what[0], what[1],
+                                            unread_why)
     kept = refused_returns(ctx, task)
-    if what[0]["session"] in [k.get("session") for k in kept]:
-        return None, refused_return_decision(ctx, task, kept)
+    if any(k.get("session") == what[0]["session"]
+           and k.get("seq", seq) == seq for k in kept):
+        return None, refused_return_decision(ctx, task, kept, stated)
     # THE MACHINE PATH IS ASKED FIRST, as `submit` asks it: a return holding
     # one that also has a shape problem would otherwise put the path into the
     # refused decision's words, which are recorded and printed.
@@ -4417,11 +4431,21 @@ def reviewer_session_step(ctx, manifest, task):
     problems = submitted_shape("reviewer", body, [],
                                _fr.described(target, phase, manifest))
     if problems:
-        refusal = {"session": what[0]["session"], "refusal": "; ".join(problems)}
+        refusal = {"session": what[0]["session"], "refusal": "; ".join(problems),
+                   "seq": seq}
         stop = note_mark(ctx, task, REVIEWER_REFUSED, refusal)
         if stop is not None:
             return None, stop
-        return None, refused_return_decision(ctx, task, kept + [refusal])
+        # A session that stated findings is resumed with the refusal attached
+        # rather than replaced by a fresh one handed nothing of it.
+        arm = _decide.decide({
+            "point": "reviewer-return", "cause": "shape", "endedNormally":
+            ended_normally(what[0]), "statedFindings": stated,
+            "autoSpent": json_resume_spent(held)})["arm"]
+        if arm == "auto-resume":
+            return None, reviewer_json_resume(ctx, task, what[0]["session"], (
+                REFUSED_JSON_PROMPT % (refusal["refusal"],)))
+        return None, refused_return_decision(ctx, task, kept + [refusal], stated)
     code, said = submit(ctx, manifest, argparse.Namespace(
         id=task["id"], role="reviewer", head=None, slice=None, shown=None), None,
         json.dumps(body, indent=2) + "\n")
@@ -4449,7 +4473,7 @@ def refused_returns(ctx, task):
             if isinstance(k, dict) and k.get("session")]
 
 
-def refused_return_decision(ctx, task, kept):
+def refused_return_decision(ctx, task, kept, stated=False):
     """The reviewer-return-refused decision over `kept` (`refused_returns`):
     its why names every refused session of the start and carries the newest
     refusal's words, which `block` records and `re-review` hands on."""
@@ -4461,7 +4485,136 @@ def refused_return_decision(ctx, task, kept):
             "refuses" % (" and ".join(sessions),))
     return decision(ctx, "reviewer-return-refused", task,
                     "%s, so nothing was filed: %s" % (head, newest["refusal"]),
-                    extra={"sessions": sessions, "refusal": newest["refusal"]})
+                    extra={"sessions": sessions, "refusal": newest["refusal"],
+                           "statedFindings": bool(stated)})
+
+
+# --- a reviewer return the drive cannot read ---------------------------------------
+# THE SAME SESSION IS ASKED AGAIN, NEVER A FRESH ONE IN ITS PLACE. A fresh
+# reviewer is handed nothing of the first, so what the first stated is lost; the
+# session that wrote the unreadable message is resumed once per start with this
+# prompt (`_decide._reviewer_return_turn`), and a second unreadable answer is a
+# decision. The kind its dispatch is handed out under is what spends the one.
+REVIEWER_NO_JSON_KIND = "reviewer return, no JSON answer"
+JSON_ONLY_PROMPT = ("Your last message holds no return the drive can read: %s. "
+                    "Reply with the return object as JSON only; do not "
+                    "re-review.")
+REFUSED_JSON_PROMPT = ("Your last message's return was refused for its shape: "
+                       "%s. Reply with the return object as JSON only; do not "
+                       "re-review.")
+# The mark an unreadable reviewer return leaves on the task's start before any
+# resume or redispatch: the session, the parser's reason, and the clipped last
+# message - or its digest when the save's scrub would rewrite it - beside the
+# stream it came from, so a return that was present is never recorded as none.
+REVIEWER_UNREAD = "reviewerReturnUnread"
+# A finding's own fields, in a message the parser could not read as a return.
+_STATED = re.compile(r'"findings"\s*:\s*\[\s*[{"]|"severity"\s*:\s*"')
+
+
+def states_findings(text):
+    """Whether `text` - a reviewer's last message - states at least one finding
+    in a return's own fields, read or not. A session that did is never replaced
+    by a fresh one without a decision naming it (`_decide.withheld`)."""
+    return bool(_STATED.search(text or ""))
+
+
+def ended_normally(run):
+    """Whether the runner recorded `run` (a `read_sessions` entry) as ending on
+    the session's own message (`NORMAL_END`)."""
+    return (run.get("subtype"), run.get("isError")) == NORMAL_END
+
+
+def json_resume_spent(held):
+    """Whether this start already handed out a JSON-only resume (`held`, a
+    `writer_state`)."""
+    return any(d.get("kind") == REVIEWER_NO_JSON_KIND for d in held["dispatches"])
+
+
+def unread_return_mark(ctx, run, text, reason):
+    """The `REVIEWER_UNREAD` value: session, reason, stream, and the last
+    message clipped - its digest instead when the scrub would rewrite it."""
+    said = _clip(text or "", 200)
+    mark = {"session": run["session"], "reason": _clip(reason or "", 200),
+            "stream": project_relative(ctx, run.get("stream") or ""),
+            "present": bool(text)}
+    if said and _journal_io.redacted_free_text(ctx["project"], said) == said:
+        mark["message"] = said
+    elif said:
+        mark["digest"] = hashlib.sha256(
+            (text or "").encode("utf-8")).hexdigest()[:16]
+    return mark
+
+
+def _resumed_argv(argv, prompt, record, session):
+    """`argv` - the dispatch being resumed - with its prompt and record swapped
+    for `prompt` and `record` and `--resume session` in place of any it had."""
+    out, i = [], 0
+    while i < len(argv):
+        if argv[i] == "--resume":
+            i += 2
+            continue
+        if argv[i] in ("--prompt-file", "--record") and i + 1 < len(argv):
+            out += [argv[i], prompt if argv[i] == "--prompt-file" else record]
+            i += 2
+            continue
+        out.append(argv[i])
+        i += 1
+    return out + ["--resume", session]
+
+
+def resume_for_json(ctx, node, key, session, text, tree=None):
+    """`(prompt, argv, setting)`: the JSON-only resume of reviewer session
+    `session` - the last dispatch under `key` on `node` again, its prompt
+    `text`, handed out as `REVIEWER_NO_JSON_KIND` with the HEAD of `tree`, the
+    tree the session runs in (a wave member's own, else the project). The
+    setting is the model the resumed command runs on, since the session is the
+    one it ran."""
+    last = writer_state(ctx, node, key)["dispatches"][-1]
+    prompt = last["record"][:-len(".jsonl")] + ".json-only.prompt"
+    with open(prompt, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text + "\n")
+    _record, argv = open_dispatch(ctx, node, 0, lambda record: _resumed_argv(
+        last.get("argv") or [], prompt, record, session), tree, key,
+        kind=REVIEWER_NO_JSON_KIND)
+    model = next((argv[i + 1] for i, a in enumerate(argv[:-1])
+                  if a == "--model"), "unknown")
+    return prompt, argv, {"model": model, "basis": "the model reviewer session "
+                          "%s ran on, resumed" % (session,)}
+
+
+def reviewer_json_resume(ctx, task, session, text):
+    """The per-task reviewer's JSON-only resume of `session` (`resume_for_json`)."""
+    prompt, argv, setting = resume_for_json(ctx, task, REVIEWER_KEY, session,
+                                            text, member_tree(ctx, task["id"]))
+    ctx["did"].append("%s: reviewer session %s resumed for its return as JSON "
+                      "only" % (task["id"], session))
+    return writer_said(ctx, task["id"], setting, project_relative(ctx, prompt),
+                       argv, role="reviewer")
+
+
+def reviewer_return_unread(ctx, task, held, run, text, reason):
+    """What an unreadable per-task reviewer return leads to: the mark
+    (`REVIEWER_UNREAD`) noted on the start first, then the one JSON-only resume
+    of the same session when it ended normally and none was spent, else the
+    reviewer-return-unread decision, the reason in its basis."""
+    stated = states_findings(text)
+    mark = unread_return_mark(ctx, run, text, reason)
+    mark["statedFindings"] = stated
+    stop = note_mark(ctx, task, REVIEWER_UNREAD, mark)
+    if stop is not None:
+        return stop
+    arm = _decide.decide({"point": "reviewer-return", "cause": "no-json",
+                          "endedNormally": ended_normally(run),
+                          "statedFindings": stated,
+                          "autoSpent": json_resume_spent(held)})["arm"]
+    if arm == "auto-resume":
+        return reviewer_json_resume(ctx, task, run["session"],
+                                    JSON_ONLY_PROMPT % (reason,))
+    return decision(ctx, "reviewer-return-unread", task, _clip(
+        "reviewer session %s left a return the drive cannot read%s: %s" % (
+            run["session"], " after stating findings" if stated else "",
+            reason), 160), extra={"session": run["session"], "reason": reason,
+                                  "statedFindings": stated})
 
 
 def refused_return_text(refusal):
@@ -10020,6 +10173,13 @@ def judge_review_session(ctx, task):
         return E_STOPPED, ("%s %s: the review of %s beside its gate sends it "
                            "back; the gate's run is stopped"
                            % (PREFIX, ctx["phase"], task["id"]))
+    if body is None:
+        # No readable return is not a review that sends nothing back: what the
+        # session said is unknown, so the gate beside it does not run on.
+        return E_STOPPED, ("%s %s: the review of %s beside its gate left no "
+                           "return the drive can read (%s; session exit %s, "
+                           "%s); the gate's run is stopped" % (
+                               PREFIX, ctx["phase"], task["id"], why, code, kind))
     return E_OK, ("%s %s: the review of %s beside its gate %s (session exit "
                   "%s, %s); the gate runs on" % (
                       PREFIX, ctx["phase"], task["id"],
@@ -17627,6 +17787,15 @@ def apply_answer(ctx, manifest, phase, pending, answer, reason,
         return None
     if pending["decision"] == "review-high" and answer == "fix":
         return review_high_fix(ctx, phase, task)
+    if pending["decision"] == "reviewer-return-unread":
+        if answer == "resume":
+            return reviewer_json_resume(ctx, task, pending.get("session"),
+                                        JSON_ONLY_PROMPT % (
+                                            pending.get("reason") or "",))
+        if answer == "block":
+            reason = "the reviewer's return could not be read: %s%s" % (
+                pending.get("reason") or "", (" - %s" % (reason.strip(),))
+                if (reason or "").strip() else "")
     if pending["decision"] == "reviewer-return-refused":
         refusal = pending.get("refusal") or ""
         if answer == "re-review":
@@ -18330,9 +18499,9 @@ def phase_review_session_step(ctx, manifest, phase, head):
         answer, unread_why = _cc.parse_answer(text)
         body = phase_review_body(run, answer)
         if body is None:
-            warn(ctx, "%s's phase reviewer session %s left no return the drive "
-                 "can read: %s" % (named, run["session"][:8], unread_why))
-            return None, None
+            return None, collective_return_unread(
+                ctx, node, key, held, run, text, unread_why,
+                "%s's phase reviewer session" % (named,), phase["id"])
         code, said = submit(ctx, manifest, argparse.Namespace(
             id=phase["id"], role="reviewer", head=head,
             slice=None if part is None else "%d/%d" % part,
@@ -19359,6 +19528,33 @@ def unread_demotions(candidates, verdicts, reads):
     return out
 
 
+def collective_return_unread(ctx, node, key, held, run, text, reason, named,
+                             phase_id):
+    """An unreadable phase reviewer or validation return: the mark kept on the
+    dispatch (`keep_writer`) and warned, then the one JSON-only resume of the
+    same session (`_decide._reviewer_return_turn`), else a stop naming the
+    session and the reason - never a fresh session in its place."""
+    mark = unread_return_mark(ctx, run, text, reason)
+    held["unreadReturns"] = list(held.get("unreadReturns") or []) + [mark]
+    keep_writer(ctx, node, key, held)
+    warn(ctx, "%s %s left a return the drive cannot read: %s" % (
+        named, run["session"], reason))
+    arm = _decide.decide({"point": "reviewer-return", "cause": "no-json",
+                          "endedNormally": ended_normally(run),
+                          "statedFindings": states_findings(text),
+                          "autoSpent": json_resume_spent(held)})["arm"]
+    if arm == "auto-resume":
+        prompt, argv, setting = resume_for_json(ctx, node, key, run["session"],
+                                                JSON_ONLY_PROMPT % (reason,))
+        return writer_said(ctx, phase_id, setting, project_relative(ctx, prompt),
+                           argv, role="reviewer")
+    return _stopped(ctx, "%s %s left a return the drive cannot read (%s), and "
+                    "its JSON-only resume is spent or was not open; no fresh "
+                    "session replaces it - read its stream %s and file the "
+                    "return by hand" % (named, run["session"], reason,
+                                        mark["stream"]))
+
+
 def validation_node(phase, head):
     """The record a validation pass's sessions are kept under: the phase, at
     one HEAD - a pass at a moved HEAD is a new one."""
@@ -19458,6 +19654,10 @@ def validation_step(ctx, phase, head, candidates):
                                   finding_list(ids),))
     run, text = what
     answer, unread_why = _cc.parse_answer(text)
+    if answer is None:
+        return None, collective_return_unread(
+            ctx, node, VALIDATE_KEY, held, run, text, unread_why,
+            "the validation session for %s" % (finding_list(ids),), phase["id"])
     got, problems = read_verdicts(answer, ids, unread_why)
     if problems:
         return None, _stopped(ctx, "validation session %s validated nothing: %s"

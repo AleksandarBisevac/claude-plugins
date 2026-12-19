@@ -235,7 +235,40 @@ def _cases(check):
           "from no other decision, nor from a refusal that carried the "
           "verdict: %r" % (got,),
           got == [(), ("override",), ("override",), (), ()]
-          and set(M.WITHHELD_WHY) == {"override", "resume"})
+          and set(M.WITHHELD_WHY) == {"override", "resume", "redispatch",
+                                      "re-review"})
+
+    # A reviewer session that stated findings is unresolved: no fresh session
+    # is offered over it, and a shape refusal resumes that same session. The
+    # second direction - a session that stated nothing keeps redispatch and
+    # re-review, and its shape refusal is asked - is what a guard withholding
+    # everywhere fails.
+    pend = [{"decision": d, "statedFindings": s}
+            for d in ("reviewer-return-unread", "reviewer-return-refused")
+            for s in (True, False)]
+    got = [M.withheld(p) for p in pend]
+    turn = dict(((cause, normal, stated, spent), M.decide({
+        "point": "reviewer-return", "cause": cause, "endedNormally": normal,
+        "statedFindings": stated, "autoSpent": spent})["arm"])
+        for cause in ("no-json", "shape") for normal in (True, False)
+        for stated in (True, False) for spent in (True, False))
+    options, needs = M.DECISIONS["reviewer-return-unread"]
+    check("dc23 while a session that stated findings is unresolved, redispatch "
+          "and re-review are withheld and kept for one that stated none; a "
+          "shape refusal over stated findings resumes the session once, a "
+          "no-JSON message resumes one that ended normally once, and a spent "
+          "resume asks: %r" % ((got, turn, options, needs),),
+          got == [("redispatch",), (), ("re-review",), ()]
+          and turn[("shape", True, True, False)] == "auto-resume"
+          and turn[("shape", False, True, False)] == "auto-resume"
+          and turn[("shape", True, False, False)] == "ask"
+          and turn[("no-json", True, False, False)] == "auto-resume"
+          and turn[("no-json", True, True, False)] == "auto-resume"
+          and turn[("no-json", False, True, False)] == "ask"
+          and [k for k, v in turn.items() if k[3] and v != "ask"] == []
+          and tuple(options) == ("resume", "redispatch", "block")
+          and tuple(needs) == ("block",)
+          and M.verb_of("decide-reviewer-return-unread") == "judge")
 
     # A review past its send-back holding a high finding: its `resume` is a
     # writer round, open only while the record says one is left. The allow
