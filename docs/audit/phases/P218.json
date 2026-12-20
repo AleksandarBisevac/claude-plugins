@@ -550,8 +550,10 @@
         "severity": "high",
         "file": "tests/test__deps.py",
         "issue": "every suite (a deferred widening) is red at 2002ccc; the task gate of P218.8-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of every suite (a deferred widening) names a path at a line",
-        "resolution": "make every suite (a deferred widening) pass at the phase head; the cause is in what P218.8-jf5 changed",
-        "fixTask": "P218.23-jf5"
+        "resolution": "fixed in P218.23-jf5 (2dd98bc530ac): make every suite (a deferred widening) pass at the phase head; the cause is in what P218.8-jf5 changed",
+        "fixTask": "P218.23-jf5",
+        "commit": "2dd98bc530ac",
+        "status": "fixed"
       },
       {
         "id": "P218-R73",
@@ -560,9 +562,16 @@
         "issue": "tests/test__deps.py is red at 2002ccc; the task gate of P218.8-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__deps.py names a path at a line",
         "resolution": "make tests/test__deps.py pass at the phase head; the cause is in what P218.8-jf5 changed",
         "fixTask": "P218.24-jf5"
+      },
+      {
+        "id": "P218-R74",
+        "severity": "high",
+        "file": "tests/test__worktrees.py",
+        "issue": "every suite (a deferred widening) is red at 2dd98bc; the task gate of P218.23-jf5, P218.8-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of every suite (a deferred widening) names a path at a line",
+        "resolution": "make every suite (a deferred widening) pass at the phase head; the cause is in what P218.23-jf5, P218.8-jf5 changed"
       }
     ],
-    "outcome": "[findings: 73 - 52 high, 2 med, 19 low; 8 with a recorded fix commit]"
+    "outcome": "[findings: 74 - 53 high, 2 med, 19 low; 9 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -10777,7 +10786,7 @@
     {
       "id": "P218.23-jf5",
       "title": "fix P218-R72: every suite (a deferred widening) is red at 2002ccc; the task g...",
-      "status": "in_progress",
+      "status": "done",
       "description": "every suite (a deferred widening) is red at 2002ccc; the task gate of P218.8-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of every suite (a deferred widening) names a path at a line\n\nAcceptance:\n(1) make every suite (a deferred widening) pass at the phase head; the cause is in what P218.8-jf5 changed",
       "files": [
         "tests/test__deps.py",
@@ -10801,14 +10810,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "2dd98bc530ac",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches tests/test__deps.py, tools/lints/_deps.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P218.23-jf5 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-19T07:24:20Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-19T07:35:52Z",
+      "verifiedBy": [
+        "tests/test__deps.py: the case P218-R72 asks for, locking the behaviour at HEAD"
+      ],
       "notes": [
         {
           "at": "2026-12-19T07:23:59Z",
@@ -10917,17 +10928,17 @@
             "ms": 54014,
             "basis": "durationMs in run 2026-12-19T07:35:39Z.76efa4's record (run-test-gate --record)",
             "runId": "2026-12-19T07:35:39Z.76efa4"
+          },
+          {
+            "basis": "commit-task-work.py's own 3 run(s), timed by the drive and added up, commit 2dd98bc530ac",
+            "kind": "commit",
+            "ms": 4978,
+            "startedAt": "2026-12-19T07:33:57Z"
           }
         ],
         "firstStartedAt": "2026-12-19T07:24:20Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-19T07:24:20Z",
-        "dirtyPaths": 3,
-        "record": "17b15983c67864ebc24651eae4d03eb1"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -11139,12 +11150,24 @@
             "returnDigest": "sha256:94a817fbbefe338e69aecbde27e319cf9b96302ff8bd1ed23d55e39f5f231f05"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "2dd98bc530ac",
+        "at": "2026-12-19T07:35:52Z",
+        "return": "P218.23-jf5 `reviewerRecord` (start 2026-12-19T07:24:20Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-19T07:29:25Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "2002cccf718c1ca7c12e98fe694e0bd2dfdf8b04",
+        "status": "not-attempted"
       }
     },
     {
       "id": "P218.24-jf5",
       "title": "fix P218-R73: tests/test__deps.py is red at 2002ccc; the task gate of P218.8-...",
-      "status": "pending",
+      "status": "in_progress",
       "description": "tests/test__deps.py is red at 2002ccc; the task gate of P218.8-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__deps.py names a path at a line\n\nAcceptance:\n(1) make tests/test__deps.py pass at the phase head; the cause is in what P218.8-jf5 changed",
       "files": [
         "tests/test__deps.py",
@@ -11172,14 +11195,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-20T13:17:31Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -11210,11 +11233,217 @@
         {
           "at": "2026-12-19T07:24:15Z",
           "text": "no test runner in this task's gate for the test P218-R73 asks for: the gate is ['python3 tools/sweep-selftests.py tests/test__deps.py tests/test_drive_phase.py tests/test__decide.py tests/test__evidence_io.py'], derived as narrowed to this task's tests.add paths and the suite(s) its files declare (tests/test_drive_phase.py, tests/test__decide.py, tests/test__evidence_io.py), in the spelling meta.phaseGate.derived.spelling records; name the runner with `retarget --gate-set`, or the test will have nothing that runs it"
+        },
+        {
+          "at": "2026-12-20T13:17:41Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-20T13:17:31Z over scope 3ecdc5cb1a00"
         }
       ],
       "fixes": [
         "P218-R73"
-      ]
+      ],
+      "timing": {
+        "stages": [
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-20T13:17:55Z",
+            "ms": 27643,
+            "basis": "selectionMs in run 2026-12-20T13:23:16Z.56bcf9's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-20T13:23:16Z.56bcf9"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-20T13:18:23Z",
+            "ms": 293070,
+            "basis": "durationMs in run 2026-12-20T13:23:16Z.56bcf9's record (run-test-gate --record)",
+            "runId": "2026-12-20T13:23:16Z.56bcf9"
+          }
+        ],
+        "firstStartedAt": "2026-12-20T13:17:31Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-20T13:17:31Z",
+        "dirtyPaths": 3,
+        "record": "6f39d870aa751a1dc2876d7381da66fb"
+      },
+      "lastRun": {
+        "runId": "2026-12-20T13:23:16Z.56bcf9",
+        "status": "passed",
+        "durationMs": 293070,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test__deps.py tests/test_drive_phase.py tests/test__decide.py tests/test__evidence_io.py), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test__decide.py",
+            "tests/test__deps.py",
+            "tests/test__evidence_io.py",
+            "tests/test_drive_phase.py"
+          ],
+          "coverageBasis": "the runner named 14 path(s); the work under test declares 8 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 10 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, plugins/audit/scripts/governance/_decide.py, plugins/audit/scripts/governance/drive-phase.py, tools/affected.py; breadth: the run named 8 suite path(s) and this task declares 8 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": true,
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:c00dbf9a7cedd9ab7482266547e80e9f597e1fd5868fc13e812a3820fff6a02c",
+        "deferred": [
+          ".claude/hooks/arm-release-bypass.py",
+          ".claude/hooks/guard-release.py",
+          "tests/test__affected_tests.py",
+          "tests/test__clause_coverage.py",
+          "tests/test__config.py",
+          "tests/test__config_rules.py",
+          "tests/test__filed_returns.py",
+          "tests/test__gate_derive.py",
+          "tests/test__help.py",
+          "tests/test__help_lints.py",
+          "tests/test__impact.py",
+          "tests/test__invariants.py",
+          "tests/test__journal_io.py",
+          "tests/test__loader.py",
+          "tests/test__manifest_io.py",
+          "tests/test__manifest_phases.py",
+          "tests/test__manifest_vocab.py",
+          "tests/test__merge_bytes.py",
+          "tests/test__output.py",
+          "tests/test__output_lints.py",
+          "tests/test__panel_composition.py",
+          "tests/test__proc_group.py",
+          "tests/test__refs.py",
+          "tests/test__report_usage.py",
+          "tests/test__scoped_commit.py",
+          "tests/test__suite_command.py",
+          "tests/test__worktrees.py",
+          "tests/test_audit_lookup.py",
+          "tests/test_audit_status.py",
+          "tests/test_audit_task.py",
+          "tests/test_close_phase.py",
+          "tests/test_commit_task_work.py",
+          "tests/test_derive_phase_gate.py",
+          "tests/test_detect_plan_skip.py",
+          "tests/test_drive_without_model.py",
+          "tests/test_full_gate.py",
+          "tests/test_gen_demo_manifest.py",
+          "tests/test_gen_demo_usage.py",
+          "tests/test_panel_server.py",
+          "tests/test_render_report.py"
+        ],
+        "deferredDropped": 14,
+        "reuseKey": "1:sha256:87a4466ec5ded6bb15cc5ab49d62fa1636d521e96d7c12a29acc08705b05d708",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-20T13:18:23Z",
+        "selectionMs": 27643,
+        "at": "2026-12-20T13:23:16Z",
+        "testedState": {
+          "head": "2dd98bc53",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:9c489c3a8abbfcba9562210088f7c0d25ebc88d5345f37d44b9b25d0d18f5613",
+          "scopeBasis": "8 declared file(s); 8 read, 0 missing",
+          "scopeListDigest": "sha256:a1d2441c3ffc28d069cf48ea7397040d19a104f954949001d3f33af3acc99243",
+          "dirtyDigest": "sha256:9b4ca71b7a3e603273a46b98f3acc506b2a0013e523701478ffe0c86e741e506",
+          "dirtyBasis": "git described the tree before the run; 4 dirty path(s)"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 19631,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test__deps.py tests/test_drive_phase.py tests/test__decide.py tests/test__evidence_io.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 273387,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 2576,
+              "files": [
+                {
+                  "path": "tests/test__deps.py",
+                  "cases": 329,
+                  "seconds": 161.1
+                },
+                {
+                  "path": "tests/test__decide.py",
+                  "cases": 23,
+                  "seconds": 0.3
+                },
+                {
+                  "path": "tests/test__evidence_io.py",
+                  "cases": 651,
+                  "seconds": 136.8
+                },
+                {
+                  "path": "tests/test_drive_phase.py",
+                  "cases": 1573,
+                  "seconds": 1834.3
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (4 timed); tests/test_drive_phase.py 1834.3s; tests/test__deps.py 161.1s; tests/test__evidence_io.py 136.8s",
+            "command": "python3 tools/sweep-selftests.py tests/test__deps.py tests/test_drive_phase.py tests/test__decide.py tests/test__evidence_io.py"
+          }
+        ],
+        "machine": "this run had the machine to itself"
+      },
+      "testEvidence": {
+        "runId": "2026-12-20T13:23:16Z.56bcf9",
+        "status": "passed",
+        "at": "2026-12-20T13:23:16Z"
+      }
+    },
+    {
+      "id": "P218.25-jf5",
+      "title": "Bind a drive-run writer's tests.add entries to the cases it names",
+      "status": "pending",
+      "description": "The drive files every headless writer return with case_binding_gaps(task, None, printed, cmd), so every tests.add entry of every drive-run tdd task is recorded as a gap whatever tests the writer added, and casesAddedBasis says the drive binds nothing. The phase reviewer reads those gaps as promised tests never shown to exist and raises a finding; the task is reopened and no writer session can clear it, so an operator must close it by hand. A client plan lost several paid writer sessions to this loop. Fix: the writer's final JSON answer (the object _clause_coverage.parse_answer reads) gains an optional casesAdded list, one item per tests.add index, each a case id or list of ids; the brief tells the writer so. file_writer_return passes that list to case_binding_gaps in place of None, so an id the gate printed binds its entry and an id it did not print stays a gap. CASES_BASIS is rewritten to state what the drive now does, and says absent only when the answer named no binding. Acceptance: a writer that names the case it added is filed with no gap for that entry; an unprinted or missing id remains a gap; a phase review over such a task raises no binding finding.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/governance/_clause_coverage.py",
+        "tests/test_drive_phase.py",
+        "tests/test__clause_coverage.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a drive-filed writer return whose answer names, for tests.add[0], a case id the gate printed is filed with no gap for that entry",
+          "tests/test_drive_phase.py: a drive-filed writer return whose answer names a case id the gate did not print keeps that entry among the gaps, and an entry the answer names nothing for stays a gap"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__clause_coverage.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
@@ -11228,20 +11457,20 @@
   "startedAt": "2026-12-17T03:04:57Z",
   "drive": {
     "stop": {
-      "at": "2026-12-19T07:33:22Z",
-      "decision": "undeclared-change",
+      "at": "2026-12-19T08:48:03Z",
+      "decision": "deferred-red",
       "subject": "P218.23-jf5",
-      "basis": "tools/lints/_deps.py (changed during the attempt in the tree its green gate measured; the commit would carry its declared files alone)",
+      "basis": "every suite (a deferred widening) deferred by P218.23-jf5, P218.8-jf5; the introducer could not be read: no failing line of every suite (a deferred widening) names a path at a line; red at 2dd98bc; the next task is not started over it",
       "options": [
-        "widen",
-        "discard",
+        "fix",
+        "queued",
         "block"
       ]
     },
     "answer": {
-      "word": "widen",
-      "reason": "",
-      "at": "2026-12-19T07:33:45Z"
+      "word": "queued",
+      "reason": "test__worktrees ut5 is the red P218.24 answers: resume_for_json opens a session before the tree question; fix written and green in a batch tree",
+      "at": "2026-12-20T13:17:19Z"
     },
     "deferredRun": {
       "checked": {
@@ -11260,32 +11489,26 @@
         "P218.7-jf5": "2026-12-19T03:52:47Z.017d81"
       },
       "red": {
-        "head": "2002cccf718c1ca7c12e98fe694e0bd2dfdf8b04",
+        "head": "2dd98bc530ac0ee90e69456a04a4429ccda97887",
         "records": {
+          "P218.23-jf5": "2026-12-19T07:35:39Z.76efa4",
           "P218.8-jf5": "2026-12-19T06:04:55Z.678d52"
         },
         "failing": {
           "every suite (a deferred widening)": [
-            "P218.8-jf5"
-          ],
-          "tests/test__deps.py": [
+            "P218.23-jf5",
             "P218.8-jf5"
           ]
         },
         "tails": {
-          "every suite (a deferred widening)": "e none - the key is no tree's and both are named, the same either order - while a key one tree carries is that tree's wherever it stands\nPASS tt6 with `executor.worktreeRoot` set, the key's tree is the one at the path the drive cuts it at (`<root>/<repo>-<key>`), not the default path\n\nSELFTEST FAILED: 187/188 cases passed\n\nFAIL  tests/test__deps.py: exited 1\nFAIL  tests/test__worktrees.py: exited 1\nskipped: 10 cases in 6 files, each counted as passed in the total below\n198/200 files ok, 21594 cases\ncoverage: 167 shipped and development modules, each with a suite in tests/ or a named exemption\n",
-          "tests/test__deps.py": " not convicted - while the same tree read with NO rows does convict it, so the quiet is the table's and not a blind spot\nPASS sp3c END TO END in capitals: a docstring's `STEP 4c` pointer to a document holding no step 4c is convicted, and the held capitalised pointer beside it is quiet: [('upper.py', 6, 'guide.md step 4c', 'reference/guide.md holds no step 4c')]\nPASS sp5 THE GATE: no pointer anywhere in the real tree names a step its document does not hold, or a document the tree does not keep: []\n\nSELFTEST FAILED: 326/328 cases passed\n\nFAIL  tests/test__deps.py: exited 1\n0/1 files ok, 0 cases\n"
+          "every suite (a deferred widening)": "s default path, two candidates choose none - the key is no tree's and both are named, the same either order - while a key one tree carries is that tree's wherever it stands\nPASS tt6 with `executor.worktreeRoot` set, the key's tree is the one at the path the drive cuts it at (`<root>/<repo>-<key>`), not the default path\n\nSELFTEST FAILED: 187/188 cases passed\n\nFAIL  tests/test__worktrees.py: exited 1\nskipped: 10 cases in 6 files, each counted as passed in the total below\n199/200 files ok, 21923 cases\ncoverage: 167 shipped and development modules, each with a suite in tests/ or a named exemption\n"
         },
         "failed": {
           "every suite (a deferred widening)": [
-            "tests/test__deps.py",
             "tests/test__worktrees.py"
-          ],
-          "tests/test__deps.py": [
-            "tests/test__deps.py"
           ]
         },
-        "at": "2026-12-19T06:32:16Z",
+        "at": "2026-12-19T08:47:58Z",
         "held": [
           ".claude/hooks/arm-release-bypass.py",
           ".claude/hooks/guard-release.py",
@@ -11308,6 +11531,7 @@
           "tests/test__config.py",
           "tests/test__config_rules.py",
           "tests/test__config_rules_lints.py",
+          "tests/test__decide.py",
           "tests/test__demo_cast.py",
           "tests/test__deps.py",
           "tests/test__doctor_ado.py",
@@ -11317,6 +11541,7 @@
           "tests/test__doctor_report.py",
           "tests/test__doctor_setup.py",
           "tests/test__doctor_trail.py",
+          "tests/test__evidence_io.py",
           "tests/test__evidence_view.py",
           "tests/test__excerpt.py",
           "tests/test__filed_returns.py",
@@ -11326,7 +11551,8 @@
           "tests/test__help.py",
           "tests/test__help_lints.py",
           "tests/test__id_refs.py",
-          "tests/test__id_shape.py"
+          "tests/test__id_shape.py",
+          "tests/test__impact.py"
         ],
         "introducers": {
           "every suite (a deferred widening)": {
@@ -11336,28 +11562,12 @@
             "files": [],
             "why": "no failing line of every suite (a deferred widening) names a path at a line",
             "fallback": []
-          },
-          "tests/test__deps.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__deps.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/governance/drive-phase.py",
-              "plugins/audit/scripts/governance/_decide.py",
-              "tests/test_drive_phase.py",
-              "tests/test__decide.py",
-              "tests/test__evidence_io.py",
-              "tools/affected.py",
-              "PLUGIN-BUILD-GUIDE.md"
-            ]
           }
         },
         "findings": [
-          "P218-R72",
-          "P218-R73"
-        ]
+          "P218-R74"
+        ],
+        "queued": "P218.24-jf5"
       }
     },
     "waves": 5,
@@ -11368,19 +11578,49 @@
     }
   },
   "ci": {
-    "runId": "50440448223",
-    "sha": "b2615513afddbed6123874932d613557956cf185",
-    "at": "2026-12-19T06:08:22Z",
+    "runId": "50452623528",
+    "sha": "2002cccf718c1ca7c12e98fe694e0bd2dfdf8b04",
+    "at": "2026-12-19T07:35:55Z",
     "conclusion": "failure",
     "failing": [
+      {
+        "job": "selftests (windows, plain 2)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (linux, plain 2)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (windows, plain 4)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (linux, stress 2)",
+        "steps": [
+          "verify slice"
+        ]
+      },
       {
         "job": "selftests (windows, plain 1)",
         "steps": [
           "verify slice"
         ]
+      },
+      {
+        "job": "selftests (linux, floor 2)",
+        "steps": [
+          "verify slice"
+        ]
       }
     ],
-    "supersedes": "50420467921",
+    "supersedes": "50440448223",
     "history": [
       {
         "runId": "50003394831",
@@ -11941,16 +12181,90 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "50452623528",
+        "sha": "2002cccf718c1ca7c12e98fe694e0bd2dfdf8b04",
+        "conclusion": "failure",
+        "at": "2026-12-19T07:35:55Z",
+        "failing": [
+          {
+            "job": "selftests (windows, plain 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, plain 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 4)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, stress 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, floor 2)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "50440448223",
-      "sha": "b2615513afddbed6123874932d613557956cf185",
+      "runId": "50452623528",
+      "sha": "2002cccf718c1ca7c12e98fe694e0bd2dfdf8b04",
       "conclusion": "failure",
-      "at": "2026-12-19T06:08:22Z",
+      "at": "2026-12-19T07:35:55Z",
       "failing": [
         {
+          "job": "selftests (windows, plain 2)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (linux, plain 2)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (windows, plain 4)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (linux, stress 2)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
           "job": "selftests (windows, plain 1)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (linux, floor 2)",
           "steps": [
             "verify slice"
           ]

@@ -4564,7 +4564,8 @@ def _resumed_argv(argv, prompt, record, session):
 
 def resume_for_json(ctx, node, key, session, text, tree=None):
     """`(prompt, argv, setting)`: the JSON-only resume of reviewer session
-    `session` - the last dispatch under `key` on `node` again, its prompt
+    `session`, which a caller opens only after `unsettled_stop` over `tree` -
+    never into a tree a move's copy stands beside - the last dispatch under `key` on `node` again, its prompt
     `text`, handed out as `REVIEWER_NO_JSON_KIND` with the HEAD of `tree`, the
     tree the session runs in (a wave member's own, else the project). The
     setting is the model the resumed command runs on, since the session is the
@@ -4584,8 +4585,12 @@ def resume_for_json(ctx, node, key, session, text, tree=None):
 
 def reviewer_json_resume(ctx, task, session, text):
     """The per-task reviewer's JSON-only resume of `session` (`resume_for_json`)."""
+    tree = member_tree(ctx, task["id"])
+    stop = unsettled_stop(ctx, task, tree)
+    if stop is not None:
+        return stop
     prompt, argv, setting = resume_for_json(ctx, task, REVIEWER_KEY, session,
-                                            text, member_tree(ctx, task["id"]))
+                                            text, tree)
     ctx["did"].append("%s: reviewer session %s resumed for its return as JSON "
                       "only" % (task["id"], session))
     return writer_said(ctx, task["id"], setting, project_relative(ctx, prompt),
@@ -19544,6 +19549,9 @@ def collective_return_unread(ctx, node, key, held, run, text, reason, named,
                           "statedFindings": states_findings(text),
                           "autoSpent": json_resume_spent(held)})["arm"]
     if arm == "auto-resume":
+        stop = unsettled_stop(ctx, node, None)
+        if stop is not None:
+            return stop
         prompt, argv, setting = resume_for_json(ctx, node, key, run["session"],
                                                 JSON_ONLY_PROMPT % (reason,))
         return writer_said(ctx, phase_id, setting, project_relative(ctx, prompt),

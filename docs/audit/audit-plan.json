@@ -13400,7 +13400,8 @@
       "P218.7-jf5",
       "P218.8-jf5",
       "P218.20-jf5",
-      "P218.24-jf5"
+      "P218.24-jf5",
+      "P218.25-jf5"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -16656,7 +16657,8 @@
       "P218.17-jf5",
       "P218.5",
       "P218.20-jf5",
-      "P218.24-jf5"
+      "P218.24-jf5",
+      "P218.25-jf5"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -17293,7 +17295,8 @@
       "P218.2",
       "P218.5",
       "P218.7-jf5",
-      "P218.16-jf5"
+      "P218.16-jf5",
+      "P218.25-jf5"
     ],
     "tests/test__clause_coverage.py": [
       "P131.7",
@@ -17308,7 +17311,8 @@
       "P218.11-jf5",
       "P218.13-jf5",
       "P218.16-jf5",
-      "P218.22-jf5"
+      "P218.22-jf5",
+      "P218.25-jf5"
     ],
     "tests/test__config_rules_lints.py": [
       "P131.2",
