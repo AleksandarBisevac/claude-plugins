@@ -889,15 +889,45 @@ def _notes(reading):
 _HELD = "held on the headless-writer route (executor.writerModel set)"
 
 
-def describe_reading(reading):
+_SAID_STATED = 3
+
+
+def _derived_held(description):
+    """What `task_clauses` holds the writer to when the description has no
+    Acceptance marker: the title, then the stated sentences - those quoted here
+    (at most `_SAID_STATED`, the count said beside them) when the description
+    is known, and named by kind when it is not."""
+    if not isinstance(description, str):
+        return ("the writer answers the clauses derived from the task's title "
+                "and the imperative sentences of its description")
+    stated = stated_sentences(description)
+    quoted = ", ".join(_quoted(s) for s in stated[:_SAID_STATED])
+    if not stated:
+        return ("the writer answers the clauses derived from the task's title; "
+                "the description holds no imperative sentence")
+    return ("the writer answers the clauses derived from the task's title and "
+            "%s of its description: %s%s" % (
+                _plural(len(stated), "imperative sentence"), quoted,
+                " ..." if len(stated) > _SAID_STATED else ""))
+
+
+def describe_reading(reading, description=None):
     """The line's words for one reading (no `acceptance:` label), or "" when
     the reading is the plain one and nothing could be read another way, or
-    when the description holds no marker word at all."""
+    when the description holds no marker word at all.
+
+    A reading with no marker is not a writer held to nothing: `task_clauses`
+    derives clauses from the title and the stated sentences, so the line says
+    those - `description` is the text they are read from. Only a marker that
+    reads no item holds the writer to no acceptance clause."""
     count = len(reading["items"])
     notes = _notes(reading)
     if reading["shape"] is None:
         if not notes and not reading["markers"]:
             return ""
+        if not reading["markers"]:
+            return "no clause was read from an Acceptance list; %s - %s: %s" % (
+                "; ".join(notes), _HELD, _derived_held(description))
         if not notes:
             notes = ["the marker on line %d is followed by no text"
                      % (reading["markerLine"],)]
@@ -927,7 +957,7 @@ def reading_summary(description):
     reading = acceptance_reading(description)
     if reading["shape"] is None:
         return None
-    said = describe_reading(reading)
+    said = describe_reading(reading, description)
     return {"shape": reading["shape"], "items": len(reading["items"]),
             "line": "acceptance: %s" % (said,) if said else ""}
 
@@ -941,7 +971,7 @@ def reading_line(description, subject=None):
     covering the whole body is told the count, the shape and each departure
     at the write, where a misreading is still cheap to fix. `subject` names
     the task when one write sets several descriptions."""
-    said = describe_reading(acceptance_reading(description))
+    said = describe_reading(acceptance_reading(description), description)
     if not said:
         return ""
     return ("acceptance (%s): %s" % (subject, said) if subject

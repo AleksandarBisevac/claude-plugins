@@ -711,6 +711,11 @@ _LEFT_OUT = "is in no item"
 _NONE_READ = "no clause was read"
 
 
+def _quoted_in(sentence, line):
+    """Whether `line` quotes `sentence`, whole or cut at a word with ` ...`."""
+    return M._quoted(sentence) in line
+
+
 def _measured_cases(check):
     """The descriptions a review measured as read short or not at all with
     nothing printed - each now reads the items a reader counts, or prints a
@@ -999,6 +1004,27 @@ def _correction_cases(check):
           '1 stretch of text after the first marker in no item and in no part '
           'named here, first "lost words here"' in said
           and M.describe_reading(plain_reading) == "", "%r" % (said,))
+
+    # No marker at all (a mention of the word only): task_clauses derives the
+    # title and the stated sentences, so the line must name those, and only a
+    # marker that reads no item may say the writer is held to nothing.
+    prose = ("Refuse a start when the plan is red. Name the mention in the line. "
+             "The word `Acceptance:` here opens no list.")
+    task = {"title": "Say the clauses", "description": prose}
+    derived = [c["text"] for c in M.task_clauses(task) if c["kind"] == "stated"]
+    line = M.reading_line(prose)
+    bare = M.reading_line("Acceptance:  ")
+    check("cq16 a description with no Acceptance marker says the clauses "
+          "task_clauses derives for it - the title and each stated sentence, "
+          "quoted - and never that the writer is held to no acceptance clause; "
+          "a marker that reads no item still says none is held (the twin)",
+          len(derived) == 2 and _MENTION in line
+          and all(_quoted_in(s, line) for s in derived)
+          and "title" in line
+          and "%d imperative sentences" % (len(derived),) in line
+          and "held to no acceptance clause" not in line
+          and "held to no acceptance clause" in bare,
+          "%r / %r / %r" % (derived, line, bare))
 
 
 def _hostile_cases(check):
