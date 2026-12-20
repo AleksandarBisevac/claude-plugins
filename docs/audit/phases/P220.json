@@ -38,7 +38,14 @@
         "tools/lints/_deps.py",
         "PLUGIN-BUILD-GUIDE.md",
         "plugins/audit/scripts/status/audit-lookup.py",
-        "tests/test_audit_lookup.py"
+        "tests/test_audit_lookup.py",
+        "tests/test__affected_tests.py",
+        "tests/test__deps.py",
+        "tests/test__doctor_trail.py",
+        "tests/test__refs.py",
+        "tests/test_drive_phase.py",
+        "tools/affected.py",
+        "tools/prove-gates.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -51,7 +58,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test__reuse.py tests/test_audit_lookup.py"
+          "python3 tools/sweep-selftests.py tests/test__reuse.py tests/test_audit_lookup.py tests/test__affected_tests.py tests/test__deps.py tests/test__doctor_trail.py tests/test__refs.py tests/test_drive_phase.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -80,6 +87,48 @@
           "reader": "tests/test_audit_lookup.py",
           "reads": "plugins/audit/scripts/status/audit-lookup.py",
           "text": "declared to answer a reading: tests/test_audit_lookup.py reads plugins/audit/scripts/status/audit-lookup.py - its own suite"
+        },
+        {
+          "at": "2026-12-20T21:51:33Z",
+          "reader": "tests/test__deps.py",
+          "reads": "tools/lints/_deps.py",
+          "text": "declared to answer a reading: tests/test__deps.py reads tools/lints/_deps.py - its own suite"
+        },
+        {
+          "at": "2026-12-20T21:51:33Z",
+          "reader": "tools/affected.py",
+          "reads": "tools/lints/_deps.py",
+          "text": "declared to answer a reading: tools/affected.py reads tools/lints/_deps.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-20T21:51:33Z",
+          "reader": "tests/test__affected_tests.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test__affected_tests.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: 'related listing'"
+        },
+        {
+          "at": "2026-12-20T21:51:33Z",
+          "reader": "tests/test__doctor_trail.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test__doctor_trail.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: \"**It grades each copy's own age\""
+        },
+        {
+          "at": "2026-12-20T21:51:33Z",
+          "reader": "tests/test__refs.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test__refs.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: 'Registration stays optional'"
+        },
+        {
+          "at": "2026-12-20T21:51:33Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: '# --- deciding a step on facts'"
+        },
+        {
+          "at": "2026-12-20T21:51:33Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tools/prove-gates.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: '**Its spelling is a fixed literal in the scope position**...'"
         }
       ]
     },
@@ -146,7 +195,12 @@
         "plugins/audit/scripts/status/audit-lookup.py",
         "tests/test__impact.py",
         "tests/test_audit_lookup.py",
-        "PLUGIN-BUILD-GUIDE.md"
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__affected_tests.py",
+        "tests/test__doctor_trail.py",
+        "tests/test__refs.py",
+        "tests/test_drive_phase.py",
+        "tools/prove-gates.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -159,7 +213,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test__impact.py tests/test_audit_lookup.py"
+          "python3 tools/sweep-selftests.py tests/test__impact.py tests/test_audit_lookup.py tests/test__affected_tests.py tests/test__doctor_trail.py tests/test__refs.py tests/test_drive_phase.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -194,6 +248,36 @@
           "reader": "tests/test_audit_lookup.py",
           "reads": "plugins/audit/scripts/status/audit-lookup.py",
           "text": "declared to answer a reading: tests/test_audit_lookup.py reads plugins/audit/scripts/status/audit-lookup.py - its own suite"
+        },
+        {
+          "at": "2026-12-20T21:51:33Z",
+          "reader": "tests/test__affected_tests.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test__affected_tests.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: 'related listing'"
+        },
+        {
+          "at": "2026-12-20T21:51:33Z",
+          "reader": "tests/test__doctor_trail.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test__doctor_trail.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: \"**It grades each copy's own age\""
+        },
+        {
+          "at": "2026-12-20T21:51:33Z",
+          "reader": "tests/test__refs.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test__refs.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: 'Registration stays optional'"
+        },
+        {
+          "at": "2026-12-20T21:51:33Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: '# --- deciding a step on facts'"
+        },
+        {
+          "at": "2026-12-20T21:51:33Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tools/prove-gates.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: '**Its spelling is a fixed literal in the scope position**...'"
         }
       ]
     },
@@ -204,7 +288,8 @@
       "description": "The round-1 judges and the checklist found tests that assert near a clause rather than the clause, guards with no case proving they stay quiet when they should, and fixtures the old code also passes. The writer brief states no rule about the shape of a test. Add one constant, TEST_SHAPE_LINES, in audit-lookup.py, under the Tests to add list of the driven composition: each tests.add entry is asserted by at least one literal assertion on the value the clause names; a check that must fire has a twin case on a near input where it must stay quiet; fixture values are chosen so that the code before the change fails the case. The per-task reviewer's question in QB.5 is rendered from the same constant, so there is one wording. The plain composition is unchanged.\nAcceptance:\n1. The driven writer brief carries TEST_SHAPE_LINES once, after the Tests to add list.\n2. The plain composition is byte-identical to main's.\n3. A task with no tests.add entry still gets the lines only when its tests.mode is tdd or regression; a gate-only task gets none.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "plugins/audit/scripts/status/audit-lookup.py",
-        "tests/test_audit_lookup.py"
+        "tests/test_audit_lookup.py",
+        "PLUGIN-BUILD-GUIDE.md"
       ],
       "tests": {
         "mode": "tdd",
@@ -246,6 +331,12 @@
           "reader": "tests/test_audit_lookup.py",
           "reads": "plugins/audit/scripts/status/audit-lookup.py",
           "text": "declared to answer a reading: tests/test_audit_lookup.py reads plugins/audit/scripts/status/audit-lookup.py - its own suite"
+        },
+        {
+          "at": "2026-12-20T21:51:33Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/status/audit-lookup.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/status/audit-lookup.py - a section headed by its path"
         }
       ]
     },
@@ -258,7 +349,9 @@
         "plugins/audit/scripts/status/audit-lookup.py",
         "plugins/audit/agents/audit-reviewer.md",
         "tests/test_audit_lookup.py",
-        "tests/test__refs.py"
+        "tests/test__refs.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tools/prove-gates.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -300,6 +393,18 @@
           "reader": "tests/test_audit_lookup.py",
           "reads": "plugins/audit/scripts/status/audit-lookup.py",
           "text": "declared to answer a reading: tests/test_audit_lookup.py reads plugins/audit/scripts/status/audit-lookup.py - its own suite"
+        },
+        {
+          "at": "2026-12-20T21:51:33Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/status/audit-lookup.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/status/audit-lookup.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-20T21:51:33Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "plugins/audit/agents/audit-reviewer.md",
+          "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/agents/audit-reviewer.md - quotes its text beside its path: '\"redFirst\": \"proved|not-proved|could-not-prove|not-attemp...'"
         }
       ]
     },
@@ -310,7 +415,8 @@
       "description": "A writer that is handed a list of files tends to edit every one of them; a document declared in case it needed a change was rewritten though the behaviour it describes did not change, and the judges counted it against the diff. Add one constant sentence to the driven writer composition, directly after the declared files list and before the Who depends on this section: the declared files are the most the task may change, not a list to change; edit a declared document only when the behaviour it describes changes, and say in your last message, before its JSON object, which declared files were left untouched and why. The plain composition is unchanged.\nAcceptance:\n1. The driven writer brief carries the sentence once, directly after the declared files.\n2. The plain composition is byte-identical to main's.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "plugins/audit/scripts/status/audit-lookup.py",
-        "tests/test_audit_lookup.py"
+        "tests/test_audit_lookup.py",
+        "PLUGIN-BUILD-GUIDE.md"
       ],
       "tests": {
         "mode": "tdd",
@@ -351,6 +457,12 @@
           "reader": "tests/test_audit_lookup.py",
           "reads": "plugins/audit/scripts/status/audit-lookup.py",
           "text": "declared to answer a reading: tests/test_audit_lookup.py reads plugins/audit/scripts/status/audit-lookup.py - its own suite"
+        },
+        {
+          "at": "2026-12-20T21:51:33Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/status/audit-lookup.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/status/audit-lookup.py - a section headed by its path"
         }
       ]
     },
@@ -415,7 +527,12 @@
         "plugins/audit/scripts/governance/drive-phase.py",
         "plugins/audit/reference/execute-task.md",
         "tests/test_audit_lookup.py",
-        "tests/test_drive_phase.py"
+        "tests/test_drive_phase.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__clause_coverage.py",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "tools/prove-gates.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -426,7 +543,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_audit_lookup.py tests/test_drive_phase.py"
+          "python3 tools/sweep-selftests.py tests/test_audit_lookup.py tests/test_drive_phase.py tests/test__clause_coverage.py tests/test__evidence_io.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -464,6 +581,36 @@
           "reader": "tests/test_drive_phase.py",
           "reads": "plugins/audit/scripts/governance/drive-phase.py",
           "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-20T21:51:33Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/status/audit-lookup.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/status/audit-lookup.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-20T21:51:33Z",
+          "reader": "tests/test__clause_coverage.py",
+          "reads": "plugins/audit/scripts/governance/_clause_coverage.py",
+          "text": "declared to answer a reading: tests/test__clause_coverage.py reads plugins/audit/scripts/governance/_clause_coverage.py - its own suite"
+        },
+        {
+          "at": "2026-12-20T21:51:33Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-20T21:51:33Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-20T21:51:33Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "plugins/audit/reference/execute-task.md",
+          "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/reference/execute-task.md - quotes its text beside its path: '`jest` and `vitest`. The output decides'"
         }
       ]
     },
@@ -474,7 +621,10 @@
       "description": "A scope request for a file the task's text does not name parks for a human, so the sanctioned widen past the declared files costs an owner answer each time, and the cheaper path is to re-derive. The brief has already named the helpers worth extending (QB.2). Extend scope_request_step in drive-phase.py: when every requested file holds a reuse candidate listed in the writer brief written for this start (the file audit-lookup.py brief_file names for the task's startedAt, which the asking session was handed), the drive answers widen itself through answered_by_drive, the journal row's reason naming the candidate and the brief. The candidates are read from that brief's reuse section, by the section title and line shape QB.2 defines in a module both scripts can import (not from audit-lookup.py, an entry point drive-phase.py may not load), not recomputed, so a later tree cannot widen what the writer was not shown. A request that includes any file not so listed parks as today. The resume cap and the note when no round is left are unchanged.\nAcceptance:\n1. A request for exactly the file of a listed candidate is widened by the drive, with a journal row naming the candidate.\n2. A request adding one file no candidate listed parks the scope-gap decision.\n3. A request at the resume cap is noted on the task and not widened, as today.\n4. A brief from an earlier start does not count.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
-        "tests/test_drive_phase.py"
+        "tests/test_drive_phase.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__evidence_io.py",
+        "tools/affected.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -485,7 +635,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -516,6 +666,24 @@
           "reader": "tests/test_drive_phase.py",
           "reads": "plugins/audit/scripts/governance/drive-phase.py",
           "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-20T21:51:33Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-20T21:51:33Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-20T21:51:33Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/drive-phase.py - a section headed by its path"
         }
       ]
     }
