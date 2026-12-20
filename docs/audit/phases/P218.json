@@ -354,7 +354,8 @@
         "severity": "med",
         "file": "plugins/audit/reference/execute-task.md:343-347,590-593",
         "issue": "The reference the driver and orchestrator read still says the opposite of the new `reviewer_due`. Line 345-347 says a reviewer is due \"never a `proved` one under `phase`\". Line 590-593 says \"Under `phase` - the shipped default - no other task gets a reviewer of its own\". That is another reader of the changed reading, and the diff does not touch it. The executor deferred the panel help, README and COMPATIBILITY.md to P218.12-jf5. That task's `files` list (panel/_panel_settings.py, tests/test__panel_settings.py, README.md, COMPATIBILITY.md, a changelog fragment) omits this reference, so nothing in the plan will correct it.",
-        "resolution": "Rewrite both paragraphs in this task, or add `plugins/audit/reference/execute-task.md` to P218.12-jf5's files and acceptance. They should say `phase` and `always` dispatch every task's reviewer and only a quiet `signals` task goes unreviewed."
+        "resolution": "Rewrite both paragraphs in this task, or add `plugins/audit/reference/execute-task.md` to P218.12-jf5's files and acceptance. They should say `phase` and `always` dispatch every task's reviewer and only a quiet `signals` task goes unreviewed.",
+        "fixTask": "P218.30-jf5"
       },
       {
         "id": "P218-R48",
@@ -522,7 +523,8 @@
         "severity": "med",
         "file": "plugins/audit/scripts/governance/drive-phase.py:19531-19556 (collective_return_unread), 18502, 19657",
         "issue": "contradicts task clause: 'Apply the same arm to the phase reviewer step and the validation pass' with the arm defined as 'one auto-resume ... Once that is spent, ask a decision' (acceptance 2: 'A second unreadable answer asks a decision, never a third session'). For the phase reviewer and the validation pass the spent-resume path returns `_stopped(...)`, not a decision. There is no phase-level reviewer-return-unread decision, no answer set (resume|block) and no `--answer` route. The owner can only hand-file the return. The executor's note admits this ('Not delivered').",
-        "resolution": "Add a phase-scope decision for an unreadable phase-reviewer or validation return, with answers resume|block (block needing a reason, redispatch withheld when findings were stated). Route it through `decision()` and `apply_answer`. Or have the planner record the narrowed scope explicitly."
+        "resolution": "Add a phase-scope decision for an unreadable phase-reviewer or validation return, with answers resume|block (block needing a reason, redispatch withheld when findings were stated). Route it through `decision()` and `apply_answer`. Or have the planner record the narrowed scope explicitly.",
+        "fixTask": "P218.31-jf5"
       },
       {
         "id": "P218-R69",
@@ -12546,7 +12548,7 @@
     {
       "id": "P218.28-jf5",
       "title": "Offer resume on a refused reviewer return that stated findings",
-      "status": "in_progress",
+      "status": "done",
       "description": "A reviewer-return-refused decision whose pending holds statedFindings withholds re-review (so a fresh reviewer never replaces one that stated findings) but adds nothing in its place, so once the one automatic shape resume is spent, or the resumed reply is refused again, the only answer offered is block. Before this phase re-review was always offered, so a human could go on without blocking the task. Add a resume answer to reviewer-return-refused, as reviewer-return-unread has: it resumes the same session through resume_for_json with the refusal's words attached, and is offered when statedFindings is set. Keep re-review withheld in that case. Acceptance: the decision offers resume and block when the reviewer stated findings; resume reaches the same session with the refusal; no fresh reviewer is dispatched by it.",
       "files": [
         "plugins/audit/scripts/governance/_decide.py",
@@ -12575,14 +12577,17 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "93259496204a",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, plugins/audit/reference/execute-task.md, plugins/audit/scripts/governance/_decide.py, plugins/audit/scripts/governance/drive-phase.py, tests/test__decide.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P218.28-jf5 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-20T14:45:58Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-20T15:24:32Z",
+      "verifiedBy": [
+        "tests/test__decide.py: a reviewer-return-refused decision whose pending names statedFindings offers resume and block, never block alone",
+        "tests/test_drive_phase.py: answering resume to a refused reviewer return that stated findings resumes the same session with the refusal attached, and dispatches no fresh reviewer"
+      ],
       "notes": [
         {
           "at": "2026-12-20T13:52:31Z",
@@ -12747,17 +12752,23 @@
             "ms": 244922,
             "basis": "durationMs in run 2026-12-20T15:24:01Z.41b0b1's record (run-test-gate --record)",
             "runId": "2026-12-20T15:24:01Z.41b0b1"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-20T15:24:01Z.41b0b1",
+            "kind": "wait",
+            "ms": 3000,
+            "startedAt": "2026-12-20T15:19:51Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 93259496204a",
+            "kind": "commit",
+            "ms": 3117,
+            "startedAt": "2026-12-20T15:24:25Z"
           }
         ],
         "firstStartedAt": "2026-12-20T14:45:58Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-20T14:45:58Z",
-        "dirtyPaths": 2,
-        "record": "61d5ba0e862ca7331696dca2be5d50cf"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -13137,6 +13148,53 @@
             "returnDigest": "sha256:b5970c667aa663e00cd4f7111cdb26f1da621013d40937a67286ee8840b44d61"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "93259496204a",
+        "at": "2026-12-20T15:24:32Z",
+        "return": "P218.28-jf5 `reviewerRecord` (start 2026-12-20T14:45:58Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-20T15:09:14Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test__decide.py tests/test_drive_phase.py` in a throwaway tree at HEAD: the run timed out after 467 s and its process group was torn down; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__decide.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:48a0639244f0a4dd8db3fbb9d7283c1d73729701a90e480433a875b206d23a78; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "db5c94c9f62a74b2d2a770e188abb278c1dbe40a",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "plugins/audit/scripts/governance/_decide.py",
+              "sha256": "sha256:1b90903ccd705ce712042ab9bf6d2951f07c821e4ff519df88b9dfd673d1a343"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/drive-phase.py",
+              "sha256": "sha256:dd4c51621b1f7d24665f39e126e30338fe8ec4262ed6bb22fb17652c52f66bcc"
+            },
+            {
+              "path": "tools/affected.py",
+              "sha256": "sha256:e85dd36912d03dba0578bd722e509068f326b219137740e63f4b5bd9529c3ce3"
+            }
+          ],
+          "sha256": "sha256:c5600d58ff68c98b55a773f7b0078fc3cedf8773c3213eb686894be476b3d1bd"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__decide.py",
+              "sha256": "sha256:20bba29c140e4bca3ef7d24f478fe66d823089f35cf72338ee23b6f9ce1886de"
+            },
+            {
+              "path": "tests/test__evidence_io.py",
+              "sha256": "sha256:1ed9cc5794bfc3ddbb703c66f5c14487f911d7e48ae0beb19eaaa0fc11aa1486"
+            },
+            {
+              "path": "tests/test_drive_phase.py",
+              "sha256": "sha256:8470b1058ca04c3d8d471ff7cd85d84f62f91013e3bf00bf73b5cdc6c844ae00"
+            }
+          ],
+          "sha256": "sha256:1dc3fe29b9917949cbc520f02d76769eae95761cd3dcc192e33e312f76acb7b1"
+        }
       }
     },
     {
@@ -13456,6 +13514,151 @@
         },
         "fixLegRunId": "2026-12-20T13:56:48Z.1ca38e"
       }
+    },
+    {
+      "id": "P218.30-jf5",
+      "title": "fix P218-R47: The reference the driver and orchestrator read still says the o...",
+      "status": "in_progress",
+      "description": "The reference the driver and orchestrator read still says the opposite of the new `reviewer_due`. Line 345-347 says a reviewer is due \"never a `proved` one under `phase`\". Line 590-593 says \"Under `phase` - the shipped default - no other task gets a reviewer of its own\". That is another reader of the changed reading, and the diff does not touch it. The executor deferred the panel help, README and COMPATIBILITY.md to P218.12-jf5. That task's `files` list (panel/_panel_settings.py, tests/test__panel_settings.py, README.md, COMPATIBILITY.md, a changelog fragment) omits this reference, so nothing in the plan will correct it.\n\nAcceptance:\n(1) Rewrite both paragraphs in this task, or add `plugins/audit/reference/execute-task.md` to P218.12-jf5's files and acceptance. They should say `phase` and `always` dispatch every task's reviewer and only a quiet `signals` task goes unreviewed.",
+      "files": [
+        "plugins/audit/reference/execute-task.md"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "selftests",
+          "validate",
+          "plugin-validate",
+          "gate",
+          "report",
+          "lint",
+          "shots",
+          "interactive",
+          "vitest"
+        ],
+        "gateBasis": "phase-no-paths"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-20T15:36:15Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-20T15:25:28Z",
+          "text": "scope: plugins/audit/reference/execute-task.md, every path the finding(s) P218-R47 name"
+        },
+        {
+          "at": "2026-12-20T15:25:28Z",
+          "text": "no suite: plugins/audit/reference/execute-task.md - a document, so no test of it is inferred; the files that name it, the checks that read it, are plugins/audit/scripts/manifest/_areas.py, tests/test__config.py, tests/test__refs.py, tests/test_audit_task.py, tests/test_drive_phase.py and 6 more"
+        },
+        {
+          "at": "2026-12-20T15:25:28Z",
+          "text": "gate-only, not tdd: every file P218-R47 names is a document (plugins/audit/reference/execute-task.md) with no test of its own, so there is no case to write first and no red to show; the gate the task carries is its check"
+        },
+        {
+          "at": "2026-12-20T15:36:03Z",
+          "text": "it quotes the jest/vitest sentence of execute-task.md, which this task leaves unchanged",
+          "waives": "tools/prove-gates.py"
+        }
+      ],
+      "fixes": [
+        "P218-R47"
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-20T15:36:15Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-20T15:36:15Z",
+        "dirtyPaths": 3,
+        "record": "7a3b6301e5b7a9ef5439dc1d46f02b4c"
+      }
+    },
+    {
+      "id": "P218.31-jf5",
+      "title": "fix P218-R68: contradicts task clause: 'Apply the same arm to the phase revie...",
+      "status": "pending",
+      "description": "contradicts task clause: 'Apply the same arm to the phase reviewer step and the validation pass' with the arm defined as 'one auto-resume ... Once that is spent, ask a decision' (acceptance 2: 'A second unreadable answer asks a decision, never a third session'). For the phase reviewer and the validation pass the spent-resume path returns `_stopped(...)`, not a decision. There is no phase-level reviewer-return-unread decision, no answer set (resume|block) and no `--answer` route. The owner can only hand-file the return. The executor's note admits this ('Not delivered').\n\nAcceptance:\n(1) Add a phase-scope decision for an unreadable phase-reviewer or validation return, with answers resume|block (block needing a reason, redispatch withheld when findings were stated). Route it through `decision()` and `apply_answer`. Or have the planner record the narrowed scope explicitly.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "plugins/audit/scripts/governance/_decide.py",
+        "tests/test__decide.py",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "changelog.d/P218.31-jf5.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: Add a phase-scope decision for an unreadable phase-reviewer or validation return, with answers resume|block (block needing a reason, redispatch withheld when ..."
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__decide.py tests/test__evidence_io.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-20T15:25:33Z",
+          "text": "scope: plugins/audit/scripts/governance/drive-phase.py, every path the finding(s) P218-R68 name"
+        },
+        {
+          "at": "2026-12-20T15:25:33Z",
+          "text": "scope: tests/test_drive_phase.py, the suite that tests plugins/audit/scripts/governance/drive-phase.py (python: its import closure reaches plugins/audit/scripts/governance/drive-phase.py)"
+        },
+        {
+          "at": "2026-12-20T15:36:08Z",
+          "text": "it reads these modules only as section headings by path; the task adds no file and renames none",
+          "waives": "PLUGIN-BUILD-GUIDE.md"
+        },
+        {
+          "at": "2026-12-20T15:36:08Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-20T15:36:08Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        }
+      ],
+      "fixes": [
+        "P218-R68"
+      ]
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
@@ -13469,20 +13672,24 @@
   "startedAt": "2026-12-17T03:04:57Z",
   "drive": {
     "stop": {
-      "at": "2026-12-19T08:48:03Z",
-      "decision": "deferred-red",
-      "subject": "P218.23-jf5",
-      "basis": "every suite (a deferred widening) deferred by P218.23-jf5, P218.8-jf5; the introducer could not be read: no failing line of every suite (a deferred widening) names a path at a line; red at 2dd98bc; the next task is not started over it",
+      "at": "2026-12-20T15:24:46Z",
+      "decision": "triage",
+      "subject": "P218",
+      "basis": "no phase review is due; 69 finding(s) open",
       "options": [
+        "sign-off",
         "fix",
-        "queued",
-        "block"
+        "carry",
+        "leave",
+        "accept",
+        "decline",
+        "re-review"
       ]
     },
     "answer": {
-      "word": "queued",
-      "reason": "test__worktrees ut5 is the red P218.24 answers: resume_for_json opens a session before the tree question; fix written and green in a batch tree",
-      "at": "2026-12-20T13:17:19Z"
+      "word": "fix",
+      "reason": "R68 is user-visible: a client drive hit the spent-resume stop with no answer verb; R47 is a reference stating the opposite of the code",
+      "at": "2026-12-20T15:25:24Z"
     },
     "deferredRun": {
       "checked": {
@@ -13505,22 +13712,34 @@
         "P218.26-jf5": "2026-12-20T13:27:05Z.4118fa",
         "P218.8-jf5": "2026-12-19T06:04:55Z.678d52",
         "P218.27-jf5": "2026-12-20T14:25:04Z.611e6a",
-        "P218.29-jf5": "2026-12-20T13:56:48Z.1ca38e"
+        "P218.29-jf5": "2026-12-20T13:56:48Z.1ca38e",
+        "P218.28-jf5": "2026-12-20T15:24:16Z.276f18"
       }
     },
-    "waves": 6,
+    "waves": 7,
     "signOff": {
       "continued": [
         "P218.8-jf5 intent diverges: Partial delivery accepted for now: the per-task reviewer gets the JSON-only resume and the decision; the phase reviewer and the validation pass stop instead of asking. Its med finding stays open for the sign-off triage, and the three lows go to the low batch."
       ]
+    },
+    "wave": {
+      "id": "P218-w7",
+      "base": "93259496204aecd9f40f29670914af8b13e6489f",
+      "tasks": [
+        "P218.30-jf5",
+        "P218.31-jf5"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "ci": {
-    "runId": "50634264196",
-    "sha": "32efa1072a14819751195d9f52e613c7d991c5f7",
-    "at": "2026-12-20T14:35:15Z",
+    "runId": "50638249913",
+    "sha": "db5c94c9f62a74b2d2a770e188abb278c1dbe40a",
+    "at": "2026-12-20T15:24:35Z",
     "conclusion": "success",
-    "supersedes": "50631849959",
+    "supersedes": "50634264196",
     "history": [
       {
         "runId": "50003394831",
@@ -14175,6 +14394,12 @@
         "sha": "32efa1072a14819751195d9f52e613c7d991c5f7",
         "conclusion": "success",
         "at": "2026-12-20T14:35:15Z"
+      },
+      {
+        "runId": "50638249913",
+        "sha": "db5c94c9f62a74b2d2a770e188abb278c1dbe40a",
+        "conclusion": "success",
+        "at": "2026-12-20T15:24:35Z"
       }
     ],
     "red": {
