@@ -132,7 +132,7 @@
     {
       "id": "P221.3",
       "title": "No suite reads the repository's changelog.d, so a release commit cannot turn a suite red by consuming a fragment",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Cause: a release folds every changelog.d fragment into CHANGELOG.md and deletes the files. A suite that asserts a fragment of the real repository exists by name therefore goes red on every release commit. This already happened: tests/test_audit_task.py rrs2 listed the repository's changelog.d for one task's fragment and had to be patched inside the release commit to accept the released CHANGELOG.md line as well. A sweep of tests/ finds rrs2 as the only such reader today, and only a lint keeps it that way. Change: add a lint in tools/lints/_output_lints.py, read off the AST like its neighbours, that reports every test file under tests/ joining the repository root (REPO_ROOT or _output.REPO_ROOT) with \"changelog.d\", or naming a fragment file of the real tree. A fragment-shaped path used as fixture data in a scratch project is not reported. Wire it the way the other tree lints are run from tests/test__output_lints.py, and give it its row in tools/prove-gates.py. Rewrite rrs2 to assert the released CHANGELOG.md line alone, since that entry has shipped.\nAcceptance:\n1. A suite that lists or opens the repository's changelog.d is reported by file and line.\n2. A suite that writes or names a fragment path inside its own scratch project (as tests/test_drive_phase.py's fixtures do) is not reported.\n3. The lint run over the current tree reports nothing once rrs2 is rewritten.\n4. prove-gates has a row for the lint in both directions.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "tools/lints/_output_lints.py",
@@ -166,14 +166,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-20T21:52:38Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -201,7 +201,18 @@
           "reads": "tools/prove-gates.py",
           "text": "declared to answer a reading: tools/affected.py reads tools/prove-gates.py - names its path and parses source in `_cases()`"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-20T21:52:38Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-20T21:52:38Z",
+        "dirtyPaths": 0,
+        "record": "55e10a17036135f6d85dccc6a575c99f"
+      }
     },
     {
       "id": "P221.4",
@@ -1489,5 +1500,10 @@
     }
   },
   "reviewPerTask": "signals",
-  "startedAt": "2026-12-20T21:47:01Z"
+  "startedAt": "2026-12-20T21:47:01Z",
+  "claim": {
+    "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+    "branch": "audit/p221-the-4-1-low-batch",
+    "at": "2026-12-20T21:52:38Z"
+  }
 }
