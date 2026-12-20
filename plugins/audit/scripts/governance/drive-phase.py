@@ -3968,6 +3968,36 @@ def session_reading(prior, run, resumed):
     return dict(run, carried=joined, resumed=resumed)
 
 
+def held_rounds(held):
+    """`(prior, resumed)` for the last dispatch `held` (a `writer_state` with at
+    least one dispatch) holds: every outcome the dispatches before it recorded,
+    and the session the last one resumes (`resumed_session`), None for a fresh
+    dispatch. A phase reviewer's or a validation pass's JSON-only resume is its
+    own dispatch with its own record, so the rounds of its session sit in the
+    records of the dispatches before it - the same rounds `session_rounds`
+    reads for a task, found by dispatch because these nodes keep no session
+    record."""
+    dispatches = held["dispatches"]
+    return ([run for each in dispatches[:-1] for run in read_sessions(each["record"])],
+            resumed_session(dispatches[-1].get("argv")))
+
+
+def whole_session_reading(held, run):
+    """`run` (the last dispatch's outcome) with `carried`, the skills its
+    session invoked over every round (`session_reading`)."""
+    prior, resumed = held_rounds(held)
+    return session_reading(prior, run, resumed)
+
+
+def whole_session_streams(held, run):
+    """The saved streams of every round of `run`'s session, the earlier rounds'
+    first and `run`'s own last - a fresh dispatch's alone - so what the session
+    read is judged over its whole context, not the round that answered."""
+    prior, resumed = held_rounds(held)
+    return [p["stream"] for p in prior if resumed and p.get("stream")
+            and p.get("session") == resumed] + [run["stream"]]
+
+
 def uninvoked_skills(run):
     """`(names, why)` for one read outcome (`read_sessions`, or
     `session_reading` of one): the declared skills its session never invoked
@@ -18452,10 +18482,14 @@ def phase_review_body(run, body):
     skills its stream shows the session called through the Skill tool - when
     the runner read one: a headless session's word on which skills it used is
     its stream's, not its message's (`skipped_review_skill`). Unchanged when the
-    record carries no reading."""
-    if not isinstance(body, dict) or run.get("invoked") is None:
+    record carries no reading - or, for a resumed round, no reading of every
+    round of its session (`session_reading`'s `carried`): the skill its first
+    round called is still loaded, and the resumed round's own stream, which
+    holds that round's events alone, does not show it."""
+    reading = run.get("carried", run.get("invoked"))
+    if not isinstance(body, dict) or reading is None:
         return body
-    return dict(body, **{INVOKED_FIELD: list(run["invoked"])})
+    return dict(body, **{INVOKED_FIELD: list(reading)})
 
 
 def _said_text(said):
@@ -18543,7 +18577,10 @@ def phase_review_session_step(ctx, manifest, phase, head):
                                       named, " and ".join(held["unreadSessions"])))
         run, text = what
         answer, unread_why = _cc.parse_answer(text)
-        body = phase_review_body(run, answer)
+        # The rounds before this one are read only for a return there is to
+        # judge: an unreadable one is resumed or stopped on without them.
+        body = None if answer is None else phase_review_body(
+            whole_session_reading(held, run), answer)
         if body is None:
             return None, collective_return_unread(
                 ctx, node, key, held, run, text, unread_why,
@@ -19711,7 +19748,8 @@ def validation_step(ctx, phase, head, candidates):
     if problems:
         return None, _stopped(ctx, "validation session %s validated nothing: %s"
                               % (run["session"], "; ".join(problems)))
-    reads = stream_reads(run["stream"], ctx["project"])
+    reads = set().union(*[stream_reads(stream, ctx["project"])
+                          for stream in whole_session_streams(held, run)])
     unread = unread_demotions(candidates, got, reads)
     if unread:
         # A demotion stands on the code the pass read: one that read none of a

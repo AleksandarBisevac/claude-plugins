@@ -7965,6 +7965,25 @@ def _pv_unit_cases(check):
           and shape["confirmed"] == (True, None, "confirmed")
           and M.unread_demotions([low], {low["id"]: {"verdict": "withdrawn"}},
                                  set()) == [])
+    taken = _pv_two_round_run(M, root, head, phase, high, ["x.py"], True)
+    check("pv13b a validation session that read the finding's cited file in its "
+          "first round and was resumed for its JSON only has its withdrawal "
+          "taken - the resumed round read nothing, the session did: %r"
+          % ((taken,),), taken == (True, None))
+    # THE OVER-FIRE TWINS of pv13b: reads that do not cite the finding, or a
+    # fresh session in place of the resume, are no reading of it.
+    unrelated = _pv_two_round_run(M, root, head, phase, high, ["y.py"], True)
+    fresh = _pv_two_round_run(M, root, head, phase, high, ["x.py"], False,
+                              ["y.py"])
+    silent = _pv_two_round_run(M, root, head, phase, high, [], True)
+    check("pv13c ...and the stop naming an unread demotion still fires for a "
+          "session that read none of the cited file in any round: the files it "
+          "did read are named, 'nothing' when it read none, and a fresh session "
+          "never takes a file an earlier session read: %r"
+          % ((unrelated, fresh, silent),),
+          unrelated[0] is None and "it read: y.py)" in str(unrelated[1])
+          and fresh[0] is None and "it read: y.py)" in str(fresh[1])
+          and silent[0] is None and "it read: nothing)" in str(silent[1]))
     open_one = {"id": PHASE, "tasks": [], "review": {"findings": [
         {"id": "P1-R9", "severity": "med", "file": "x.py:5", "issue": "i",
          "resolution": "r"}]}}
@@ -7985,6 +8004,48 @@ def _pv_unit_cases(check):
           off == {} and unreviewed == {}
           and on == {"P1-R9": "the validation pass withdrew it at %s: gone"
                      % (head[:12],)})
+
+
+def _pv_two_round_run(M, root, head, phase, finding, first_reads, resume,
+                      second_reads=()):
+    """`validation_step` over one finding whose pass ran in two dispatches: the
+    first read each of `first_reads` and ended on prose, the second - a JSON-only
+    resume of that session when `resume`, else a fresh session - read
+    each of `second_reads` and withdrew the finding. Returns `(done, said)`."""
+    where = os.path.realpath(_harness.fixture_root("drive-pv-two-"))
+    ctx = {"project": root, "gitRoot": root, "phase": PHASE, "did": [],
+           "stateDir": os.path.join(where, "state")}
+    node = M.validation_node(phase, head)
+
+    def stream_of(name, reads, last):
+        path = os.path.join(where, name)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": "t%d" % n, "name": "Read",
+                 "input": {"file_path": read}}
+                for n, read in enumerate(reads)]}}) + "\n")
+            fh.write(json.dumps({"type": "result", "result": last}) + "\n")
+        return path
+
+    answer = json.dumps({"findings": [{"id": finding["id"], "verdict": "withdrawn",
+                                       "kind": "other", "basis": "read"}]})
+    for seq, session, stream, argv, extra in (
+            (0, PV_SESSIONS[0], stream_of("first.jsonl", first_reads,
+                                          "the finding does not hold, in prose"),
+             [], {M.KEPT_FIELD: {"asked": [finding["id"]]}}),
+            (1, PV_SESSIONS[0] if resume else PV_SESSIONS[1],
+             stream_of("second.jsonl", second_reads, answer),
+             ["--resume", PV_SESSIONS[0]] if resume else [],
+             {"kind": M.REVIEWER_NO_JSON_KIND} if resume else {})):
+        record = M.session_record(ctx, node, seq, "reviewer")
+        os.makedirs(os.path.dirname(record), exist_ok=True)
+        with open(record, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"exit": 0, "line": (
+                "session=%s subtype=success is_error=false total_cost_usd=0.01 "
+                "exit=0 stream=%s" % (session, stream))}) + "\n")
+        with open(M.handout_path(record), "w", encoding="utf-8") as fh:
+            json.dump(dict({"seq": seq, "round": 0, "argv": argv}, **extra), fh)
+    return M.validation_step(ctx, phase, head, [finding])
 
 
 def _pv_keep_verdicts(M, ctx, phase, head, verdicts):
@@ -30927,6 +30988,7 @@ def _skill_units(check):
     _phase_review_slice_units(check, M)
     _phase_review_lost_state_units(check, M)
     _phase_review_refused_units(check, M)
+    _phase_review_resumed_units(check, M)
 
 
 def _mcp_flags_of(argv):
@@ -31111,6 +31173,103 @@ def _phase_review_lost_state_units(check, M):
               and M.phase_review_key((1, 2)) != M.phase_review_key((1, 3)))
     finally:
         M.submit, M.git_head = real_submit, real_head
+        _harness.remove_tree(root)
+
+
+def _prs_json_only_record(record, stream, session, result, invoked):
+    """The runner's record of a JSON-only resume: a stream that holds the
+    answer and no tool call, and the runner's reading of the Skill calls of
+    that round alone (`invoked`)."""
+    with open(stream, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps({"type": "result", "result": result}) + "\n")
+    os.makedirs(os.path.dirname(record), exist_ok=True)
+    with open(record, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps({"line": "session=%s subtype=success is_error=false "
+                                     "total_cost_usd=0.5 exit=0 stream=%s"
+                                     % (session, stream), "exit": 0,
+                             "skillsInvoked": list(invoked)}) + "\n")
+
+
+def _prs_resumed_step(M, root, first_invoked, resumed_session):
+    """`(bodies filed, redispatch printed)` for a phase reviewer whose first
+    round ended on prose and `first_invoked` skills, and whose JSON-only resume
+    (of the first session, or of `resumed_session` when that differs) called
+    none and answered with a clean return. The filing refuses a return that does
+    not name `PRS_SKILL`, as `skipped_review_skill` does."""
+    head = "e" * 40
+    ctx, phase, submitted = _prs_rig(M, root)
+
+    def judging(ctx_, manifest, args, cmd, text):
+        submitted.append((args.slice, text))
+        if PRS_SKILL in (json.loads(text).get(M.INVOKED_FIELD) or []):
+            return 0, None
+        return M._stopped(ctx_, "the phase return does not name the review skill")
+    M.submit = judging
+    setting = M.writer_setting(ctx["config"])[0]
+    first = _runs_of(ctx["project"], M.phase_review_session_dispatch(
+        ctx, phase, head, setting, [None], fresh=True))
+    rec0 = _flag(first[0], "--record")
+    _prs_read_record(rec0, os.path.join(root, "r0.jsonl"), PRS_SESSIONS[0],
+                     "the review is done, in prose", invoked=first_invoked)
+    node = M.phase_review_node(phase, head)
+    _prompt, argv, _setting = M.resume_for_json(
+        ctx, node, M.PHASE_REVIEW_KEY, resumed_session, "answer as JSON only")
+    body = json.dumps({"findings": [], "verdict": "clean",
+                       "intent": {"answer": "matches"}, "tasks": []})
+    _prs_json_only_record(_flag(argv, "--record"), os.path.join(root, "r1.jsonl"),
+                          resumed_session, body, [])
+    step = _caught(M.phase_review_session_step, ctx, {}, phase, head)
+    again = _runs_of(ctx["project"], step[1]) if isinstance(step, tuple) else []
+    return [json.loads(t) for _s, t in submitted], again, step
+
+
+def _phase_review_resumed_units(check, M):
+    """A phase reviewer resumed for its JSON only is judged over its session's
+    whole context: the review skill its first round invoked is still loaded
+    though the resumed round's own stream calls nothing, so its return is filed
+    with that skill named rather than refused and replaced by a fresh reviewer
+    that loses what the first round stated. A session that never invoked the
+    skill in any round is still refused."""
+    real_submit, real_tree_head = M.submit, M.tree_head
+    root = _harness.fixture_root("drive-prs-resumed-")
+    try:
+        same = _prs_resumed_step(M, root, [PRS_SKILL], PRS_SESSIONS[0])
+        check("prs14 a phase reviewer that invoked the review skill in its first "
+              "round and is resumed for its JSON only is filed with the skill "
+              "among skillsInvoked - not refused, and no fresh reviewer is "
+              "dispatched in its place: %r" % ((same[0], same[1], same[2][0]),),
+              len(same[0]) == 1 and same[0][0].get(M.INVOKED_FIELD) == [PRS_SKILL]
+              and same[1] == [] and same[2][0] is True)
+    finally:
+        M.submit, M.tree_head = real_submit, real_tree_head
+        _harness.remove_tree(root)
+    root = _harness.fixture_root("drive-prs-resumed-never-")
+    try:
+        # THE OVER-FIRE TWIN: the same two rounds with the skill invoked in
+        # neither, so carrying the first round's reading forward must not
+        # invent one - the filing still refuses and the reviewer is redone.
+        never = _prs_resumed_step(M, root, [], PRS_SESSIONS[0])
+        check("prs14b ...and a session that invoked the skill in no round is "
+              "still refused, its return filed with no skill named and a fresh "
+              "reviewer dispatched in its place: %r" % ((never[0], never[1]),),
+              len(never[0]) == 1 and never[0][0].get(M.INVOKED_FIELD) == []
+              and len(never[1]) == 1 and never[2][0] is None)
+    finally:
+        M.submit, M.tree_head = real_submit, real_tree_head
+        _harness.remove_tree(root)
+    root = _harness.fixture_root("drive-prs-resumed-other-")
+    try:
+        # A resume of ANOTHER session's id is met only by that session's own
+        # rounds: the first round's skill belongs to a session this one never
+        # resumed, so it is not carried across.
+        other = _prs_resumed_step(M, root, [PRS_SKILL], PRS_SESSIONS[1])
+        check("prs14c ...and the rounds joined are those of the session resumed, "
+              "never another session's: a resume of a different session id does "
+              "not take the first session's skill: %r" % ((other[0],),),
+              len(other[0]) == 1
+              and PRS_SKILL not in (other[0][0].get(M.INVOKED_FIELD) or []))
+    finally:
+        M.submit, M.tree_head = real_submit, real_tree_head
         _harness.remove_tree(root)
 
 
