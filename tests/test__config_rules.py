@@ -38,6 +38,7 @@ Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 import json
 import os
 import re
+import shlex
 import sys
 
 import _harness                                    # sets sys.path for scripts/ + hooks/
@@ -511,6 +512,39 @@ def _cases(check):
               and "executor.writerBudgetUsd" in (nobudget[1] or "")
               and M.WRITER_BUDGET_RECOMMENDED_USD in (nobudget[1] or "")
               and M.WRITER_BUDGET_MEASURED in (nobudget[1] or ""))
+    def _set_lines(problem):
+        return [ln for ln in (problem or "").splitlines() if "--set" in ln]
+    _line = M.WRITER_BUDGET_SET_COMMAND % M.WRITER_BUDGET_RECOMMENDED_USD
+    _refusals = [M.writer_session_setting(c)[1] for c in
+                 ({}, {"executor": {"writerBudgetUsd": 0}},
+                  {"executor": {"writerBudgetUsd": "lots"}})]
+    check("mt6b an absent budget and an invalid one each end with exactly one "
+          "copyable --set line carrying the constant's value: %r" % (_refusals,),
+          all(_set_lines(r) == [_line] and r.endswith(_line) for r in _refusals)
+          and _line.endswith("executor.writerBudgetUsd=%s"
+                             % M.WRITER_BUDGET_RECOMMENDED_USD))
+    _argv = shlex.split(_line)
+    check("mt6e the printed budget command is runnable as typed: python3, then "
+          "the absolute path of a validate-config.py that exists, then the "
+          "config path and --set: %r" % (_argv,),
+          _argv[:1] == ["python3"] and len(_argv) == 5
+          and os.path.isabs(_argv[1]) and os.path.isfile(_argv[1])
+          and os.path.basename(_argv[1]) == "validate-config.py"
+          and _argv[2:4] == [".claude/audit.config.json", "--set"])
+    _real = M.WRITER_BUDGET_RECOMMENDED_USD
+    M.WRITER_BUDGET_RECOMMENDED_USD = "7.25"
+    try:
+        _moved = M.writer_session_setting({})[1]
+    finally:
+        M.WRITER_BUDGET_RECOMMENDED_USD = _real
+    check("mt6c a changed recommendation moves the --set line with it, never "
+          "leaving the old amount in the command: %r" % (_moved,),
+          _set_lines(_moved) == [M.WRITER_BUDGET_SET_COMMAND % "7.25"]
+          and "executor.writerBudgetUsd=%s" % _real not in _moved)
+    _valid = M.writer_session_setting({"executor": {"writerBudgetUsd": 4}})
+    check("mt6d a set budget is a setting with no problem, so no command is "
+          "printed: %r" % (_valid,),
+          _valid[1] is None and _valid[0] is not None)
     f, w = M.validate_config({"executor": {"writerBudgetUsd": 2.5}})
     check("mt7 a budget with no writer model is a whole writer config - each task "
           "runs on its own model - and validates clean: %r" % ((f, w),),
@@ -542,6 +576,39 @@ def _cases(check):
           all(M.is_full_model_id(i) == runner.is_full_model_id(i) for i in ids)
           and M.is_full_model_id("claude-opus-5-5")
           and not M.is_full_model_id("opus"))
+    # --- executor.writerEffort --------------------------------------------------
+    # The effort every session the drive runs starts at. Absent is the documented
+    # `high` with a basis that says so; a value outside the list is refused and
+    # never coerced; the list is the session runner's own.
+    for _eff in M.WRITER_EFFORTS:
+        got = M.writer_effort({"executor": {"writerEffort": _eff}})
+        check("we1 executor.writerEffort %s reads as itself, its basis naming the "
+              "key and the value: %r" % (_eff, got),
+              got == (_eff, "executor.writerEffort %s" % (_eff,), None))
+    got = M.writer_effort({"executor": {}})
+    check("we2 absent reads as the documented high with the unset basis: %r"
+          % (got,), got == ("high", "executor.writerEffort unset: documented "
+                            "default high", None)
+          and M.writer_effort(None) == got)
+    for _bad in ("extreme", "", "HIGH", 5, None, True, ["high"]):
+        got = M.writer_effort({"executor": {"writerEffort": _bad}})
+        check("we3 %r is refused with no effort and a problem naming the key, "
+              "never read as high: %r" % (_bad, got),
+              got[0] is None and got[1] is None
+              and "executor.writerEffort" in got[2]
+              and "xhigh" in got[2])
+    f, w = M.validate_config({"executor": {"writerEffort": "extreme"}})
+    check("we4 validate-config refuses a value outside the list: %r" % (f,),
+          len(f) == 1 and "executor.writerEffort" in f[0] and "extreme" in f[0])
+    f, w = M.validate_config({"executor": {"writerEffort": "xhigh"}})
+    check("we5 ...and accepts one in it, the key being a known executor key: "
+          "%r %r" % (f, w), not f and not w
+          and "writerEffort" in M.KNOWN_EXECUTOR)
+    _runner = _loader.load_script("run-agent-session.py", modname="ras_for_we6")
+    check("we6 the mirror equals the session runner's EFFORTS, in order: %r vs %r"
+          % (M.WRITER_EFFORTS, _runner.EFFORTS),
+          tuple(M.WRITER_EFFORTS) == tuple(_runner.EFFORTS)
+          and M.WRITER_EFFORT_DEFAULT in _runner.EFFORTS)
     # --- executor.phaseGateOnly -------------------------------------------------
     # The gate commands a writer session is told to leave to the phase gate. The
     # empty default is the point: a project that names none is told nothing, so a

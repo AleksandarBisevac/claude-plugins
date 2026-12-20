@@ -741,6 +741,16 @@ is still true of a nested key.
   recommended amount and the measured sessions it rests on. There is no default, and
   `/audit:init` asks for it.
 
+  **`executor.writerEffort` is an additive config key.** It names the effort every session
+  the drive runs is started at - each writer, each reviewer, the validation session - one of
+  `low`, `medium`, `high`, `xhigh`, `max` (a pinned mirror of `run-agent-session.py`'s
+  `EFFORTS`). A config that never writes it runs every session at `high`, exactly as before,
+  and every dispatch line now says the key was unset. A value outside the list is refused by
+  `validate-config` and by the preflight; that refusal binds only a config that writes the
+  new key, so no config accepted before is refused. `tests/test__config_rules.py` (`we1`-`we6`)
+  and `tests/test_drive_phase.py` (`we7`-`we9`) hold the behaviour; nothing checks the
+  paragraph against them.
+
   **`executor.driveWithoutModel` takes effect on every config from 4.0.0.** It used to
   apply only beside `writerModel`; `false` still sends every typed run verb to the model.
   `tests/test__config_rules.py` (`mt1`-`mt8`), `tests/test_drive_phase.py` (`om1`-`om4`)

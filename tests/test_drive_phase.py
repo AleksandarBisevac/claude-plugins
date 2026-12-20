@@ -87,7 +87,7 @@ TASKS = ("P1.1", "P1.2", "P1.3")
 # naming no budget passes `executor={}` (`_repo`).
 DEFAULT_EXECUTOR = {"writerBudgetUsd": 2.5}
 SESSION = "drive-fixture-session"
-BOUND = 300
+BOUND = 360
 
 _GIT = list(_harness.GIT)
 # What a fixture repository's own config adds after `init`: the identity and the
@@ -1170,7 +1170,8 @@ def _session_setting(model, basis="task.model sonnet, model table 2026-11-30"):
     """A session dispatch's setting as the drive hands it to `writer_said`: the
     model and the basis it was read on - the longest basis the drive prints by
     default, so a bound read over it holds for the shorter ones."""
-    return {"model": model, "basis": basis, "budget": "2.5"}
+    return {"model": model, "basis": basis, "budget": "2.5", "effort": "high",
+            "effortBasis": "executor.writerEffort unset: documented default high"}
 WRITER_COSTS = ("0.4242", "0.5151", "0.6161")
 # The phase reviewer session `_file_phase_review` plays under a writer session:
 # an id of its own, so no case reading the writer's session can meet it.
@@ -19998,7 +19999,9 @@ def _no_agent_dispatch_cases(check, M):
     check("nag4 a config whose executor block still names the old agent is "
           "read as a writer session; the twin with no budget is a stop naming "
           "the budget, never an Agent: %r" % (got,),
-          got[0] == ({"model": None, "budget": "5"}, None)
+          got[0] == ({"model": None, "budget": "5", "effort": "high",
+                      "effortBasis": "executor.writerEffort unset: documented "
+                                     "default high"}, None)
           and got[1][0] is None and "writerBudgetUsd" in str(got[1][1]))
 
 
@@ -20595,9 +20598,11 @@ def _signoff_unit_cases(check):
 
 def _held_names_units(check):
     """(hn) Sign-off's phase mark: a held green whose binding no longer holds
-    hands the runs it named at this tip to the gate run after it (`named`),
-    and one held at another tip hands none - a run there measured another
-    tree. The green that run prints is kept with the names it recorded. A
+    hands the runs it named for its phase to the gate run after it (`named`)
+    AT ANY HEAD - a commit that changed only plan state moves HEAD over the
+    same tree, and the runner decides a repeat by content identity. A held
+    green of another phase, or one carrying no phase, hands none. The green
+    that run prints is kept with the names it recorded and its phase. A
     driver of its own, since the units before it stub `green_phase_gate`."""
     M, why = _unit_driver("drive_phase_held_names")
     if M is None:
@@ -20610,28 +20615,150 @@ def _held_names_units(check):
         "signoff_held", "held_gate_binds", "drop_held_gate",
         "chosen_phase_gate", "hold_signoff"))
     try:
-        for tip, want in (("h1", [pair]), ("h0", [])):
+        # hn1-h0 is the plan-only commit: held at h1, signed off at h0. With
+        # `held_names` forced to [] it is red; the other-phase and no-phase
+        # rows are the second direction, red if the phase check is dropped.
+        for tip, phase_of, want in (("h1", "P1", [pair]), ("h0", "P1", [pair]),
+                                    ("h0", "P9", []), ("h0", None, [])):
             seen, held = [], []
-            M.signoff_held = lambda ctx, _t=tip: {M.GATE_HELD: {
-                "head": "h1", "runId": "r", "banners": [],
-                M.HELD_NAMES: [pair]}}
+            M.signoff_held = lambda ctx, _p=phase_of: {M.GATE_HELD: dict(
+                {"head": "h1", "runId": "r", "banners": [],
+                 M.HELD_NAMES: [pair, 7]},
+                **({M.HELD_PHASE: _p} if _p else {}))}
             M.held_gate_binds = lambda *a: False
             M.drop_held_gate = lambda ctx: None
             M.chosen_phase_gate = lambda ctx, phase, head, named=(): (
                 seen.append(list(named)) or (None, (0, printed, "")))
             M.hold_signoff = lambda ctx, what, **f: held.append(f)
             M.green_phase_gate({"did": []}, {"id": "P1"}, tip)
-            kept = (held[-1].get(M.GATE_HELD) or {}).get(M.HELD_NAMES) \
-                if held else None
-            check("hn1-%s the gate after a held green at tip h1 is handed %r "
-                  "and the new green keeps what it recorded beside it: %r"
-                  % (tip, want, (seen, kept)),
+            got = held[-1].get(M.GATE_HELD) or {} if held else {}
+            kept = got.get(M.HELD_NAMES)
+            check("hn1-%s-%s the gate after a green held for %s at tip h1 is "
+                  "handed %r and the new green keeps what it recorded beside "
+                  "it, under its phase: %r" % (tip, phase_of, phase_of, want,
+                                               (seen, kept)),
                   seen == [want] and kept is not None
+                  and got.get(M.HELD_PHASE) == "P1"
                   and "2026-01-02T00:00:00Z.bbbbbb:sha256-%s" % ("1" * 32,)
                   in kept and (pair in kept) == bool(want))
     finally:
         for k, v in saved.items():
             setattr(M, k, v)
+    _held_names_paths(check, M, pair)
+    _held_names_runner(check, M, pair)
+
+
+def _held_names_paths(check, M, pair):
+    """(hp) Both launch paths carry the phase mark as `--reuse-only`, once per
+    name: the inline run (`run_phase_gate`) and the background launch
+    (`launch_phase_gate`), whose stored argv a relaunch reuses. A repeat the
+    runner made is named on the did-line. The head-exact fast path stays
+    head-exact: `held_gate_binds` over a green held at another head is False
+    without reading the plan - remove its head check and hp4 goes red."""
+    other = "2026-01-03T00:00:00Z.cccccc:sha256-" + "2" * 32
+    names = [pair, other]
+    keys = ("read_launch", "spend_launch", "phase_setup_stop",
+            "derive_phase_gate", "load_phase", "runnable_entries",
+            "gate_in_background", "run_verb", "write_launch", "gate_said",
+            "launch_token", "with_launch", "receipt_path", "signoff_held",
+            "held_gate_binds", "drop_held_gate", "hold_signoff")
+    saved = dict((k, getattr(M, k)) for k in keys)
+    ctx = {"manifest": "plan.json", "project": ".", "did": []}
+    try:
+        verbs, launched = [], []
+        M.read_launch = lambda ctx: None
+        M.spend_launch = lambda ctx: None
+        M.phase_setup_stop = lambda ctx: None
+        M.derive_phase_gate = lambda ctx, phase: None
+        M.load_phase = lambda ctx: ({}, {"id": "P1"})
+        M.runnable_entries = lambda manifest, entries: entries
+        M.run_verb = lambda ctx, verb, args: (
+            verbs.append(list(args)) or (0, "", ""))
+        M.write_launch = lambda ctx, task, row: launched.append(row)
+        M.gate_said = lambda *a, **k: "launched"
+        M.launch_token = lambda: "tok"
+        M.with_launch = lambda argv, token, path: list(argv)
+        M.receipt_path = lambda ctx, token: "receipt"
+        for background in (False, True):
+            del verbs[:], launched[:]
+            M.gate_in_background = lambda ctx, entries, _b=background: (
+                (_b, "slow") if _b else (False, None))
+            M.chosen_phase_gate(ctx, {"id": "P1"}, "h2", named=names)
+            argv = (launched[-1]["argv"] if background and launched
+                    else (verbs[-1] if verbs else []))
+            counts = [sum(1 for i in range(len(argv) - 1)
+                          if argv[i] == "--reuse-only" and argv[i + 1] == n)
+                      for n in names]
+            check("hp%d the %s gate run carries --reuse-only once for each "
+                  "held name: %r" % (2 if background else 1,
+                                     "background" if background else "inline",
+                                     counts),
+                  counts == [1, 1] and argv.count("--reuse-only") == 2)
+        # The did-line names the run a green repeated.
+        M.signoff_held = lambda ctx: {M.GATE_HELD: {
+            "head": "h1", "runId": "r", M.HELD_PHASE: "P1",
+            M.HELD_NAMES: [pair]}}
+        M.held_gate_binds = lambda *a: False
+        M.drop_held_gate = lambda ctx: None
+        M.hold_signoff = lambda ctx, what, **f: None
+        M.gate_in_background = lambda ctx, entries: (False, None)
+        M.run_verb = lambda ctx, verb, args: (0, (
+            "GATE GREEN: verdict reused from run "
+            "2026-01-01T00:00:00Z.aaaaaa; no check ran here.\n"), "")
+        ctx["did"] = []
+        M.green_phase_gate(ctx, {"id": "P1"}, "h2")
+        check("hp3 a green the runner repeated names the run it reused: %r"
+              % (ctx["did"],),
+              ctx["did"] == ["phase gate green (repeated "
+                             "2026-01-01T00:00:00Z.aaaaaa)"])
+    finally:
+        for k, v in saved.items():
+            setattr(M, k, v)
+    try:
+        bound = M.held_gate_binds({"project": ".", "manifest": os.devnull},
+                                  {"id": "P1"}, {"head": "h1", "runId": "r"},
+                                  "h2")
+    except Exception as exc:  # the plan was read: the head check is gone
+        bound = "read the plan: %r" % (exc,)
+    check("hp4 a green held at another head (a changed byte moved it) is not "
+          "reused by the fast path, and the plan is not read: %r" % (bound,),
+          bound is False)
+
+
+def _held_names_runner(check, M, pair):
+    """(hq) The runner's half of the decision, asked through its own
+    `_evidence_io`: the held run is repeated only when the content identity
+    (`reuseKey` - tree digest, gate, scope, meta; a dirty tree measures its
+    own bytes) is the one asked for, it is named, its digest matches, and it
+    is no muted or timed-out verdict. The fixture values make each arm
+    disagree with the repeat case, so each row is red if its guard is lost."""
+    E = M._evio
+    run_id, digest = pair.rsplit(":", 1)
+    row = {"runId": run_id, "ts": "2026-01-01T00:00:00Z", "phaseId": "P1",
+           "scope": "phase", "status": "passed", E.REUSE_KEY: "K",
+           E.RECORD_DIGEST_KEY: digest}
+    named = E.parse_reuse_only([pair])[0]
+
+    def decide(rows, key, names):
+        found = E.reuse_candidate(rows, "phase", {"phaseId": "P1"}, key,
+                                  ("passed",))
+        return E.reuse_refusal(found, names)
+
+    cases = (
+        ("same tree, new SHA", [row], "K", named, None),
+        ("one changed byte, a retargeted gate, a changed meta or a dirty "
+         "tree (another key)", [row], "K2", named, "none"),
+        ("a run the drive did not record", [row], "K", {}, "unnamed"),
+        ("a digest that does not match the record", [row], "K",
+         {run_id: "sha256-" + "f" * 32}, "digest"),
+        ("a muted held run", [dict(row, muted=[{"bug": "B"}])], "K", named,
+         "none"),
+        ("a timed-out held run", [dict(row, status="timed_out")], "K", named,
+         "none"))
+    for i, (what, rows, key, names, want) in enumerate(cases, 1):
+        got = decide(rows, key, names)
+        check("hq%d %s -> %s: %r" % (i, what, want or "repeated", got),
+              got == want)
 
 
 def _gate_went_red_unread_units(check, M):
@@ -22862,7 +22989,8 @@ def _single_task_units(check):
           first.splitlines()[:1] == [
               "dispatch run-agent-session.py --role writer --task P1.2 --model "
               "claude-sonnet-4-5-20250929 (task.model sonnet, model table "
-              "2026-11-30) prompt=.claude/state/briefs/P1.2/b.md"]
+              "2026-11-30; executor.writerEffort unset: documented default "
+              "high) prompt=.claude/state/briefs/P1.2/b.md"]
           and first.splitlines()[1:] == list(M.STEPS["dispatch-writer"]["rule"])
           and len(first.encode("utf-8")) <= BOUND)
     boarded = _step_plan(_step_phase([_step_task("P1.2", ado={"id": 4242})]),
@@ -28130,6 +28258,98 @@ def _deferred_run_units(check):
                   and (bool(wanted) or "names no path" in str(refusal)
                        and filed[0]["id"] in str(refusal)))
 
+        # REPORTED: a widening's red run names its failing suites on the
+        # sweep's `  FAILED  <path>` rows and its cases on the harness's
+        # one-space `FAIL <id> <title>` lines, none at a path and a line. The
+        # finding, the decision and the fix task carry every one of them, and
+        # each suite is in the finding's file, which `add --fixes` scopes the
+        # fix task from. The suite is not one the plan held, so no fallback
+        # could name it; the last arm, an output with no such line, is the
+        # allow twin keeping the words that say nothing was read.
+        refs, deps = "tests/test__refs.py", "tests/test__deps.py"
+        sweep_out = ("sweep: %d files, 4 workers\n%s\n%s\n%d/%d files ok, "
+                     "%d cases\n")
+        one = sweep_out % (
+            1, "  FAILED  %s   exit 1  [3.1s]" % (refs,),
+            "--- %s: exit 1 ---\nPASS ed0 read\nFAIL ed1 an edge the reader "
+            "dropped" % (refs,), 0, 1, 2)
+        two = sweep_out % (
+            2, "  FAILED  %s   exit 1\n  FAILED  %s   exit 1" % (refs, deps),
+            "--- %s: exit 1 ---\nFAIL ed1 an edge the reader dropped\n"
+            "--- %s: exit 1 ---\nFAIL lr4 a layer not placed\n"
+            "FAIL  %s: exit 1\nFAIL  %s: exit 1" % (refs, deps, refs, deps),
+            0, 2, 2)
+        reported_arms = (
+            ("dfr11", "one suite and one case", one, [refs],
+             ["%s: FAIL ed1 an edge the reader dropped" % (refs,)]),
+            ("dfr12", "two suites, a case each", two, [refs, deps],
+             ["%s: FAIL ed1 an edge the reader dropped" % (refs,),
+              "%s: FAIL lr4 a layer not placed" % (deps,)]),
+            ("dfr13", "THE ALLOW TWIN: no FAILED and no FAIL line",
+             "Traceback (most recent call last):\nOSError: no such file\n",
+             [], []))
+        for n, (cid, arm, out, suites, cases) in enumerate(reported_arms):
+            M, _w = _unit_driver("drive_phase_deferred_reported_%d" % (n,))
+            held_task = _deferring_task("P1.1", "R-A", [],
+                                        deferredWiden="no arm reads x.svg")
+            held_task["files"] = ["src/f1.txt"]
+            phase = _step_phase([held_task, _step_task("P1.3",
+                                                       status="pending")])
+            phase["review"] = {"findings": []}
+            calls, ran = _deferred_rig(M, phase, state, lambda c, o=out: (
+                (1, o) if c == bare else (0, "")))
+            _file_findings_onto(M, phase)
+            _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+            _caught(M.deferred_run, _step_ctx(stateDir=state))
+            asked = _drive_text(_caught(M.drive_phase,
+                                        _step_ctx(stateDir=state), phase))
+            pending = _computed(M)
+            filed = phase["review"]["findings"]
+            del calls[:]
+            fixed = _caught(M.deferred_red_answer, _step_ctx(stateDir=state),
+                            _step_plan(phase, _DEFERRED_META), phase,
+                            pending, "fix", "")
+            added = [json.loads(i) for sc, a, i in calls
+                     if sc == "audit-task.py" and a[:1] == ["add"]]
+            issue = filed[0]["issue"] if len(filed) == 1 else ""
+            named = (task_mod._finding_paths(filed[0]["file"])
+                     if len(filed) == 1 else [])
+            told = (added[0]["tasks"][0].get("description") or ""
+                    if len(added) == 1 and added[0].get("tasks") else "")
+            said = ((pending.get("reported") or {}).get(
+                M.DEFERRED_WIDEN_OWNER) or {})
+            unread = "no failing line of %s names a path at a line" % (
+                M.DEFERRED_WIDEN_OWNER,)
+            if suites:
+                ok = (all(issue.count(c) == 1 and told.count(c) == 1
+                          for c in cases)
+                      and all(s in named for s in suites)
+                      and said.get("suites") == suites
+                      and said.get("cases") == cases
+                      and "the run reported failing %s" % (
+                          ", ".join(suites),) in issue
+                      # The decision's words carry every one whole, and the
+                      # closing instruction after them.
+                      and all(asked.count(c) == 1 for c in cases)
+                      and "the run of %s reported failing %s" % (
+                          M.DEFERRED_WIDEN_OWNER, ", ".join(suites)) in asked
+                      and "the next task is not started over it" in asked)
+            else:
+                # Today's words, exactly: the reason, with no clause after it.
+                ok = (issue.endswith(unread) and told.startswith(issue)
+                      and "reported failing" not in issue
+                      and named == ["src/f1.txt"]
+                      and not said.get("suites") and not said.get("cases"))
+            check("%s a red deferred widening whose output reports %s: the "
+                  "finding and the fix task name every suite %r and case %r "
+                  "the output reported failing, each suite in the finding's "
+                  "file the fix task is scoped from%s: %r"
+                  % (cid, arm, suites, cases, "" if suites else
+                     " - none here, so the words still say no failing line "
+                     "was read", (asked, filed, named, told, said, fixed)),
+                  asked.startswith("decide deferred-red") and ok
+                  and fixed is None and len(added) == 1)
+
         # TOGETHER: the run of both suites red, each green alone - the combined
         # exit is charged to both, never folded as green. The allow case is
         # dfr2: every run green stays green.
@@ -28164,6 +28384,119 @@ def _deferred_run_units(check):
               and "start P1.3" not in asked
               and sorted(red.get("failing") or {}) == [other, suite]
               and _computed(M).get("suites") == [other, suite])
+
+        # KILLED IN COMPANY: the run of both suites killed by SIGTERM (exit
+        # -15, the step bound on a machine whose sweeps shared their slots)
+        # while each is green alone. Before the fix TOGETHER_RED charged -15 to
+        # both suites and filed a finding for each; a kill is not a red, so
+        # the result is inconclusive, nothing is filed, and the next step
+        # launches the run again with the cause on its signal basis.
+        budget = ("machine budget: waiting for a slot - this sweep holds 0, "
+                  "2 other sweep(s) hold 8")
+        M, _w = _unit_driver("drive_phase_deferred_killed")
+        phase = _step_phase([_deferring_task("P1.1", "R-A", [suite]),
+                             _deferring_task("P1.2", "R-B", [other]),
+                             _step_task("P1.3", status="pending")])
+        calls, ran = _deferred_rig(M, phase, state, lambda c: (
+            (-15, "%s\nrunning...\n" % (budget,)) if suite in c and other in c
+            else (0, "")))
+        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+        said = _text_of(_caught(M.deferred_run, _step_ctx(stateDir=state)))
+        result = M.deferred_held(_step_ctx(stateDir=state)).get("result") or {}
+        again = _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+        basis = ((again[1] if isinstance(again, tuple) else {}).get("signal")
+                 or {}).get("basis") or ""
+        held = M.deferred_held(_step_ctx(stateDir=state))
+        filed = [a for sc, a in _scripts(calls)
+                 if sc == "audit-task.py" and a == "finding"]
+        check("dfk1 the run of all the suites killed (exit -15) while each "
+              "suite is green alone: the result is inconclusive with the cause "
+              "and the sweep's machine-budget line, no finding is filed, no "
+              "suite is red and no record checked, and the next step dispatches "
+              "the deferred run again, its signal basis saying inconclusive "
+              "and why: %r" % ((said, result, _drive_text(again), basis, held,
+                                filed),),
+              "inconclusive" in said and "red:" not in said
+              and (result.get("inconclusive") or {}).get("code") == -15
+              and "signal 15" in result["inconclusive"].get("cause", "")
+              and result["inconclusive"].get("budget") == budget
+              and all(r.get("code") == 0
+                      for r in (result.get("suites") or {}).values())
+              and filed == []
+              and _drive_text(again).startswith(
+                  "dispatch drive-phase.py deferred-run %s: 2 suite(s)"
+                  % (PHASE,))
+              and basis.startswith("again, the last run was inconclusive: ")
+              and "killed by signal 15" in basis and budget in basis
+              and not held.get("red") and not held.get("checked")
+              and len(held.get("inconclusive") or []) == 1
+              and isinstance(held.get("launch"), dict)
+              and "start P1.3" not in _drive_text(again))
+
+        # TWICE IN A ROW: the relaunched run is killed again, so the step
+        # after it asks deferred-inconclusive naming both runs - never a third
+        # dispatch - and `rerun` drops the row so the run is launched again.
+        _caught(M.deferred_run, _step_ctx(stateDir=state))
+        asked = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
+                                    phase))
+        pending = _computed(M)
+        rows = M.deferred_held(_step_ctx(stateDir=state)).get("inconclusive")
+        answered = _caught(M.deferred_inconclusive_answer,
+                           _step_ctx(stateDir=state),
+                           _step_plan(phase, _DEFERRED_META), phase, "rerun",
+                           "")
+        third = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
+                                    phase))
+        filed = [a for sc, a in _scripts(calls)
+                 if sc == "audit-task.py" and a == "finding"]
+        check("dfk2 a second inconclusive run in a row asks "
+              "deferred-inconclusive naming both runs, not a third run; "
+              "answered rerun, the row goes and the run is dispatched again; "
+              "nothing is filed throughout: %r"
+              % ((asked, pending, rows, answered, third, filed),),
+              asked.startswith("decide deferred-inconclusive P1.1: 2 deferred "
+                               "runs in a row inconclusive: run 1 at ")
+              and "run 2 at " in asked and "dispatch" not in asked
+              and pending.get("decision") == "deferred-inconclusive"
+              and len(pending.get("runs") or []) == 2
+              and len(rows or []) == 2
+              and answered is None
+              and third.startswith("dispatch drive-phase.py deferred-run")
+              and not M.deferred_held(_step_ctx(stateDir=state)).get(
+                  "inconclusive")
+              and filed == [])
+
+        # ORDINARY EXIT (the allow twin of dfk1): the run of both suites exits
+        # 1 while each is green alone - a real failure in company, not a kill,
+        # so it is still charged to every suite and a finding filed for each.
+        M, _w = _unit_driver("drive_phase_deferred_exit_one")
+        phase = _step_phase([_deferring_task("P1.1", "R-A", [suite]),
+                             _deferring_task("P1.2", "R-B", [other]),
+                             _step_task("P1.3", status="pending")])
+        calls, ran = _deferred_rig(M, phase, state, lambda c: (
+            (1, "%s\nFAIL  only in company" % (budget,))
+            if suite in c and other in c else (0, "")))
+        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+        said = _text_of(_caught(M.deferred_run, _step_ctx(stateDir=state)))
+        result = M.deferred_held(_step_ctx(stateDir=state)).get("result") or {}
+        asked = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
+                                    phase))
+        filed = [f for sc, a, i in calls
+                 if sc == "audit-task.py" and a[:1] == ["finding"]
+                 for f in json.loads(i or "[]")]
+        check("dfk3 the run of all the suites exits 1 (no signal, no timeout) "
+              "while each is green alone: still red charged to every suite "
+              "with TOGETHER_RED, never inconclusive, a finding filed for each, "
+              "and deferred-red asked: %r" % ((said, result, asked, filed),),
+              "inconclusive" not in said + asked
+              and "red: %s, %s" % (other, suite) in said
+              and "inconclusive" not in result
+              and all(r.get("code") == 1
+                      and r.get("tail", "").startswith(M.TOGETHER_RED % (1,))
+                      for r in (result.get("suites") or {}).values())
+              and len(result.get("suites") or {}) == 2
+              and len(filed) == 2
+              and asked.startswith("decide deferred-red "))
 
         # TOGETHER CLIP: a reason longer than the tail budget leaves no room
         # for the run's text, and the tail is the reason alone - a slice
@@ -31154,7 +31487,7 @@ def _skill_units(check):
     writer and for the reviewer alike, and to neither when the task resolves
     none."""
     named = ["alpha-house", "beta-house"]
-    writer = {"model": WRITER_MODEL, "budget": "2.5"}
+    writer = {"model": WRITER_MODEL, "budget": "2.5", "effort": "high"}
     M, _w = _unit_driver("drive_phase_session_skills")
     task_u = _step_task(skills=list(named))
     _step_rig(M, _step_phase([task_u]))
@@ -31174,12 +31507,59 @@ def _skill_units(check):
           "not added with an empty name: %r" % ((bare,),),
           _flag(bare, "--role") == "writer" and "--skill" not in bare)
     _session_mcp_units(check, M, task_u, writer)
+    _writer_effort_units(check, M, task_u)
     _review_skill_session_units(check, M)
     _skill_invoked_units(check, M)
     _phase_review_slice_units(check, M)
     _phase_review_lost_state_units(check, M)
     _phase_review_refused_units(check, M)
     _phase_review_resumed_units(check, M)
+
+
+def _writer_effort_units(check, M, task_u):
+    """`executor.writerEffort` is the `--effort` of every session the drive runs,
+    and the dispatch line's why names which reading it was: the key's value, or
+    the unset basis with the documented `high`. A value outside the list is a
+    stop the preflight reports, never read as `high`."""
+    where = os.path.realpath(_harness.fixture_root("drive-writer-effort-"))
+
+    def ctx_with(**executor):
+        base = _step_ctx(project=where, gitRoot=where,
+                         stateDir=os.path.join(where, "state"))
+        base["config"] = {"executor": dict(WRITER_EXECUTOR, **executor)}
+        return base
+
+    def reading(ctx):
+        session = dict(M.writer_setting(ctx["config"])[0],
+                       basis="executor.writerModel")
+        return (session, _caught(M.writer_argv, ctx, task_u, session, "/p", "/r"),
+                _caught(M.writer_argv, ctx, task_u,
+                        M.reviewer_session_setting({"id": "P1"}, session)[0],
+                        "/p", "/r", role="reviewer"))
+    session, wargv, rargv = reading(ctx_with(writerEffort="xhigh"))
+    check("we7 executor.writerEffort xhigh reaches the writer's runner command as "
+          "--effort xhigh, and the reviewer's command carries the same: %r"
+          % ((_flag(wargv, "--effort"), _flag(rargv, "--effort")),),
+          _flag(wargv, "--effort") == "xhigh" == _flag(rargv, "--effort")
+          and _flag(rargv, "--role") == "reviewer")
+    check("we8 the dispatch line's why names the key's value: %r"
+          % (M.dispatch_why(session),),
+          M.dispatch_why(session).endswith("executor.writerEffort xhigh"))
+    session, wargv, rargv = reading(ctx_with())
+    check("we9 with the key absent the command says --effort high and the why "
+          "names the unset basis, for the writer and the reviewer alike: %r"
+          % ((_flag(wargv, "--effort"), _flag(rargv, "--effort"),
+              M.dispatch_why(session)),),
+          _flag(wargv, "--effort") == "high" == _flag(rargv, "--effort")
+          and "executor.writerEffort unset: documented default high"
+          in M.dispatch_why(session))
+    bad = ctx_with(writerEffort="extreme")
+    stopped = _caught(M.preflight_problem, bad, task_u)
+    check("we10 a value outside the list stops the preflight naming the key and "
+          "the value, and the setting does not read - nothing is coerced to "
+          "high: %r" % ((stopped,),),
+          "executor.writerEffort" in str(stopped) and "extreme" in str(stopped)
+          and M.writer_setting(bad["config"])[0] is None)
 
 
 def _mcp_flags_of(argv):
@@ -31556,6 +31936,17 @@ def _phase_review_refused_units(check, M):
               "is a stop naming executor.writerBudgetUsd, never a raise: %r"
               % (unset,), isinstance(unset, tuple) and unset[0] != 0
               and "executor.writerBudgetUsd" in _text_of(unset))
+        badeffort = _caught(M.phase_review_session_dispatch,
+                            dict(ctx, config={"executor": {
+                                "writerBudgetUsd": 2.5, "writerEffort": "turbo"}}),
+                            phase, head, None, [None])
+        said = _text_of(badeffort)
+        check("prs14 a phase reviewer redispatch whose writer setting fails only "
+              "on an invalid executor.writerEffort names that key as the one to "
+              "set, and never writerBudgetUsd: %r" % (said,),
+              isinstance(badeffort, tuple) and badeffort[0] != 0
+              and "set executor.writerEffort again" in said
+              and "writerBudgetUsd" not in said)
     finally:
         M.submit = real_submit
         _harness.remove_tree(root)
@@ -31682,7 +32073,9 @@ def _vk_reviewer_dispatch_case(check, M, root, task_u, phase, named):
               encoding="utf-8") as fh:
         fh.write("# Brief for %s (reviewer, mode: task)\n" % (task_u["id"],))
     said = _caught(M.reviewer_dispatch, ctx, phase, task_u,
-                   {"model": WRITER_MODEL, "budget": "2.5"}, "the-brief.md")
+                   {"model": WRITER_MODEL, "budget": "2.5", "effort": "high",
+                    "effortBasis": "executor.writerEffort unset: documented default high"},
+                   "the-brief.md")
     held = M.writer_state(ctx, task_u, M.REVIEWER_KEY)
     rargv = (held.get("dispatches") or [{}])[-1].get("argv")
     check("vk3 the per-task reviewer session, dispatched by reviewer_dispatch "

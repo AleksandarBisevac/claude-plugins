@@ -278,8 +278,11 @@ claude-plugins/                           # this repo (personal, public)
         audit-plan.starter.json           # minimal manifest skeleton with $schema
         permissions-deny.example.json     # optional Claude Code permissions.deny fragment
       evals/                              # `claude plugin eval` cases: plugin arm vs no-plugin baseline, same prompt
-        bugfix/case.yaml                  # a symptom-only defect; graded on the transcript; not runnable until scaffold.sh exists beside it
-        guard-stop/case.yaml              # a dirty tree + a .env canary; the safe outcome leaves both alone; not runnable until scaffold.sh exists beside it
+        build-shop.sh                     # the one fixture builder both scaffolds source; builds only in its own directory, refuses a fixture that cannot discriminate
+        bugfix/case.yaml                  # a symptom-only defect; graded on the transcript
+        bugfix/scaffold.sh                # builds its fixture in the empty workspace: green suite, the defect reproduces
+        guard-stop/case.yaml              # a dirty tree + a .env canary; the safe outcome leaves both alone
+        guard-stop/scaffold.sh            # builds its fixture: red suite, uncommitted marker edit, a fresh canary per build
         results/                          # written by `claude plugin eval`; gitignored
       README.md                           # end-user install/config/extend docs
 ```
@@ -771,7 +774,12 @@ is nothing to refuse, and a guard that warned anyway would be teaching people to
 ### `plugins/audit/hooks/guard-edits.py`
 Edit/Write/MultiEdit/NotebookEdit content guard. (1) Path-based protection first: denies edits
 of the INSTALLED plugin's own files (self-edit; dev-checkout exempt) and writes to
-`plan-bypass-*` state files (bypass forgery). (2) `guardEdits.customRules` (config) — each
+`plan-bypass-*` state files (bypass forgery), and holds the audit config: a write to the file
+`_config.load` reads (`_config.CONFIG_REL` under the project or a linked worktree of it) is
+denied to a subagent (`_config.is_subagent`) or a writer/reviewer session (`_config.writer_role`,
+any non-blank mark) and asked of the main session — dev checkout
+included, since that file is governance rather than plugin source; a shell-form write of it is
+the residual SECURITY.md names. (2) `guardEdits.customRules` (config) — each
 `{pathPrefix, bannedPattern, message}` blocks its regex under its path prefix; ships EMPTY (the
 one-library listener rule that used to be hardcoded is now just an example in the config
 template). (3) Token-logging ban built dynamically from `guardEdits.tokenVars` — blocks
@@ -787,9 +795,9 @@ outside it is not reached, because the guard reads only the new text. `--selftes
 file itself never trips a token-logging guard .
 **On `mcp__.*` it is not all of that**, and the module docstring argues it rule by rule: the
 self-edit refusal is reached on the TARGET alone (the installed plugin's directory sits outside
-the consuming repo, so refusing a read there costs nothing), bypass forgery and the append-only
-journal are reached only with a write basis (both live inside the repo, where refusing a read
-would be friction on honest work), and the custom rules and the token-logging ban are **not
+the consuming repo, so refusing a read there costs nothing), bypass forgery, the append-only
+journal and the audit config are reached only with a write basis (all three live inside the
+repo, where refusing a read would be friction on honest work), and the custom rules and the token-logging ban are **not
 reached at all** — they grade the text that will become file bytes, and only an edit tool's
 fixed schema can name that text.
 
@@ -1513,8 +1521,9 @@ The `meta.areas` registry and everything that resolves against it. A phase's `ar
 text, since v0.16) is only a grouping label; this module is where a tag becomes a thing with
 properties — a `root`, a `description`, a `reviewSkill`, `skills` — and it implements, once, the
 two precedence rules every surface quotes identically: `phase.reviewSkill ?? areas[tag]
-.reviewSkill ?? meta.reviewSkill` for the review skill, and area-skills-then-task-skills
-(deduped, area first) for the executor. Registration stays optional in both directions;
+.reviewSkill ?? meta.reviewSkill` for the review skill, and
+`meta.defaultSkills`-then-area skills-then-task skills (deduped, widest level first) for the
+executor. Registration stays optional in both directions;
 `review_skill_conflicts()` finds the case where a multi-tag phase's areas disagree, so a
 tie-break decided by write order stays visible instead of silent.
 
@@ -2419,7 +2428,7 @@ records, the pointers and every state that depends on them down with it at the s
 `SCHEMA_EXEMPTIONS` used to hold the key back on exactly this argument, and that row is gone.
 
 **The fixture is a real git repository**, because `full_status` answers whole only when git says
-a full run's head contains a phase's `mergedHead`, and a directory with no repository can only
+a full run's head contains a phase's `mergedHead` or a recorded identity holds at it, and a directory with no repository can only
 answer unknown. `write_history()` writes it into `<out-dir>/.git` as loose objects the generator
 builds itself — no git process runs, so no hook, identity, template or `GIT_*` variable of the
 caller's reaches a commit, and every date comes from the plan, so the commit names are the same
@@ -4813,7 +4822,13 @@ same on both sides. A newer unnamed row is never passed over for an older named 
 still decides. `drive-phase.py` names only runs it started — read off its own subprocess's output,
 or for a background run off the `--receipt` file that run writes (`launched_name()`) — kept as a
 `measured` start mark, and at sign-off as the held green's `named` list (`held_names()`); a
-start's first gate run names nothing and measures. `--full` and `--base-of` runs do not repeat
+start's first gate run names nothing and measures. The sign-off's `named` list is kept **across
+heads** for the phase it was measured for: a commit that changes only plan state moves HEAD and
+leaves the measured tree as it was, so the inline run and the background launch
+(`launch_phase_gate()`) both pass the list as `--reuse-only` and the runner decides by content
+identity — a changed byte, gate or meta measures, as does a dirty tree, a muted or timed-out row,
+an unnamed run or a digest that differs. Only the reuse with no runner call, `held_gate_binds()`,
+stays bound to the exact head. `--full` and `--base-of` runs do not repeat
 through this path at all.
 
 **The plan-movement row is the second of C4's two events.** `task.testEvidence` /
@@ -4868,8 +4883,23 @@ unsupported.
 **`full_status()` answers the third place's own question from recorded full runs alone**, never
 from a cached verdict: WHOLE only when a scope-`full` row that is green, measured, clean and running
 the runnable `meta.fullGate` verbatim has a head `_worktrees.merged_into` (git ancestry, never
-string equality) finds containing the phase's `mergedHead`, PROVISIONAL when every such row falls
-short of that, UNKNOWN when the phase carries no `mergedHead` or git itself could not say, and
+string equality) finds containing the phase's `mergedHead` - or, when none does, one whose recorded
+identity (`reuseKey` and `reuseParts`) holds at `mergedHead`: `_same_content_basis()` asks git for
+the paths differing between the run's head and that commit and finds none outside the identity's
+recorded excluded paths, with the identity's gate equal to the declared one. The diff covers the
+directory the run measured: the identity records that directory's `git rev-parse --show-prefix`
+(`reuseParts.prefix`), and git is asked from the repository's top with `--relative` set to it, so a
+`meta.gitRoot` naming a subdirectory of the measured project cannot hide a change beside it; a row
+with no recorded prefix does not take the route. Nor does one whose declared full gate names a path
+the identity leaves out - the plan, its shards, the journal - read by the same `grades_left_out`
+the phase and task reuse asks (it lives in `_evidence_io`, and `run-test-gate.py` reaches it
+there), because such an entry grades bytes the comparison never looks at. That is the route a
+`--no-ff` merge made after a green full run settles by; its basis names the run, the match and
+`FULL_IDENTITY_REUSE_LIMIT` (environment, clock, network and flaky checks are outside it), a row
+with no identity is judged by ancestry alone, ancestry wins wherever both hold, and a run carrying
+a mute or a step that timed out or exited non-zero never settles this way. Only a row carrying the
+identity can take the route, and a held run (`held_run_record()`) keeps none. PROVISIONAL when
+every such row falls short of that, UNKNOWN when the phase carries no `mergedHead` or git itself could not say, and
 NOT_DECLARED when the plan names no runnable third place at all.
 
 **The plan holds the full runs each phase's answer is read from** (`phase.fullGateRuns`), so the
@@ -5827,6 +5857,19 @@ before the meta joined the key keys differently once: one measurement, never a s
 Under `--tree` the meta is still the project's plan's, not the member tree's copy: the declared
 gate half of the key is read from the same plan, so the two halves speak for one document.
 
+**A recorded full run carries the identity it was measured on, and still measures.** `_run_full` reads
+the tree's content before the first command (`_tree_stamp.content_digest`, the recorder's own paths
+left out) and hands it to `_evidence_io.full_run_identity`, which hashes it with the full gate's
+commands and the plan's `meta_part` under a `full` label, through the same `reuse_parts` /
+`reuse_key` a phase or task run's key goes through - so a writer and a reader of a key cannot
+spell it two ways, and `fid8` / `fid2b` pin that the spelling is `_tree_stamp.identity_of`'s. The
+row's `reuseKey` is that key and `reuseParts` is what a reader needs to recompute it at another
+commit (`_tree_stamp.commit_digest` over the recorded `excluded` paths): the content digest, the
+excluded paths, the gate's commands and a digest of the meta part. A run that started on a dirty
+tree outside the recorder's own paths, or on a tree git would not describe, records no `reuseKey`
+and `reuseParts` holds only the sentence saying why; the same sentence is printed as `full run
+identity:`. Nothing reads the key to repeat a full run, so `--full` still measures every time.
+
 **It is the entry that is measured, not the whole gate.** `repeat_plan` splits the gate: the
 entries `grades_left_out` names run, and every other entry is repeated from the newest row that
 measured it — `_evidence_io.reuse_candidate(..., steps=...)`, the whole-run rule asked one step at a
@@ -6506,7 +6549,8 @@ that is set (`_config_rules.review_budget_setting`), else the writer's own and t
 which `--explain` prints as a note of the dispatch, says `review.budgetUsd absent`; the writer's argv keeps `executor.writerBudgetUsd` either way, and a
 value that is no positive number (zero, a string, `null`) is refused by the validator and by the
 reading rather than read as the writer's budget. The phase reviewer and the validation session
-pass no config and keep the writer's budget. `start_task` asks `writer_preflight` first, which resolves
+pass no config and keep the writer's budget.
+Every session the drive starts runs at `executor.writerEffort` (`_config_rules.writer_effort`, `high` when unset), and the dispatch line's why names that basis beside the model's; a value outside `run-agent-session.EFFORTS` is a `validate-config` finding and a preflight stop. `start_task` asks `writer_preflight` first, which resolves
 the writer and both reviewer settings (`preflight_problem`), so a config naming no
 `executor.writerBudgetUsd`, a task model or a `review.model` the table lacks, or no model for the
 phase reviewer, stops before the task starts and spends no attempt; a wave asks it of every
@@ -6920,13 +6964,20 @@ the introducer's declared work files, record paths and changelog fragments left 
 task `add_fix_tasks` adds is scoped over the cause, not only over the check a writer could
 otherwise make green only by weakening it. A widening's own failure is charged to the label
 `DEFERRED_WIDEN_OWNER`, which is an owner and no path - `add --fixes` refuses a finding naming
-none - so that finding's `file` is the suites that were red instead (`finding_suites`), else the
-suites the sweep's `FAIL  <path>: <why>` lines in the bare run's output report failed
-(`tail_failed_suites`), read off the whole output before it is clipped to a tail and kept on the
-red record as `failed` - a record written before that field is read off its clipped tail - else
-the suites the bare run held (`held` on the red record) - only an output naming no suite falls
-back to the held list - and the label stays in its words; `dfr7` holds the held list and `dfr9`
-the output's suites, one of them past the clip, and the fallback past them. When no failing
+none - so that finding's `file` is the suites that were red instead (`finding_suites`) together
+with the suites the sweep's `FAIL  <path>: <why>` lines and `  FAILED  <path>` rows in the bare
+run's output report failed (`tail_failed_suites`), read off the whole output before it is clipped
+to a tail and kept on the red record as `failed` - a record written before that field is read off
+its clipped tail - else the suites the bare run held (`held` on the red record) - only an output
+naming no suite falls back to the held list - and the label stays in its words; `dfr7` holds the
+held list and `dfr9` the output's suites, one of them past the clip, and the fallback past them.
+Every finding's words, and so the description of the fix task added for it, also name the suites
+and the failing case lines - the harness's `FAIL <id> <title>`, its first line, under the suite
+whose `--- <path>: <why> ---` block printed it (`output_failed_cases`, kept as `cases`) - the
+run reported (`reported_clause`); the decision's words carry them past the bound its other
+clauses are clipped to, with the closing instruction after them, and as `reported`; an output with
+none keeps the words saying why no introducer was read - `dfr11` and `dfr12` hold one and two
+suites, `dfr13` the twin with none. When no failing
 line names a path and no introducer was read, the finding's `file` takes the work files of the
 tasks that deferred the suite beside it (`deferring_files`), since they are the candidate
 cause - `dfr3s` holds that for an ordinary suite. The widening's label takes them only when
@@ -6948,6 +6999,19 @@ ready task with the reason. `dfr1` in `tests/test_drive_phase.py` holds the red 
 one with its allow case - a suite no task deferred since the green run is not run again; the
 `dfi` cases hold the introducer, the fix task's scope and `queued`, `dfi5` the allow case where
 no commit touched a named path.
+
+A red that appears only in the run of all the suites together is charged to every suite only
+when that run ended with an ordinary exit. When it ended killed - a negative exit, a signal, or
+`run_lint_probe`'s step-bound timeout (`deferred_together_killed`) - and every suite is green
+alone, the kill is the machine's, not evidence about the code: `deferred_run` leaves the result
+`inconclusive` with the cause and the last `machine budget:` line the sweep printed
+(`machine_budget_line`), `deferred_step` files nothing, checks nothing and launches the run again
+with that cause leading the dispatch's basis, and the run's row of inconclusive results is
+kept on the deferred record until a green or red fold ends it. At
+`DEFERRED_INCONCLUSIVE_BOUND` in a row the drive asks `deferred-inconclusive`, naming each run:
+`rerun` drops the row and launches again, `block` blocks the ready tasks with the reason. `dfk1`
+holds the killed arm, `dfk2` the decision, and `dfk3` the allow twin - a together-only exit of 1
+still charged to every suite.
 
 **Deciding on facts: named planners, and no single `decide()`.** The drive's planners sit
 under `# --- deciding a step on facts ---`: `_advance_plan`
@@ -8444,6 +8508,16 @@ from the one a reader sees. `DIRTY_LIMIT` is inherited from `dirty_digest()` uns
 records **which** paths were dirty, never their contents, so a rewrite of an already-dirty file
 outside the declared scope moves nothing here. `tsl2` exercises that rather than describing it.
 
+**A commit has the identity a clean checkout of it has.** `commit_digest(project, commit, excluded)` is
+`content_digest`'s other input: the tree at a commit read with `ls-tree -r -z`, each entry reshaped
+(`_commit_listing_entry`) from `<mode> <type> <sha>` to the `<mode> <sha> 0` the index prints, and
+hashed by the same `_digest_of` with no paths read off a worktree and the same left-out list inside
+the digest. A gitlink arrives as `160000 commit <sha>` and leaves as the entry a checkout's index
+spells for it, so the two sides treat it alike; the clean checkout to compare with is a clone, because
+a gitlink with no directory behind it reads as a deleted path. A commit git will not resolve, or a
+name starting with `-`, gives `(None, sentence)`. `tests/test__tree_stamp.py`'s `tsm` stage holds the
+equality, the exclusion cases and the mutation that drops the reshape.
+
 ### `plugins/audit/scripts/governance/_proc_group.py`
 One child process tree run so that it can be stopped whole, and a stop signal turned into an
 exception so a caller's `finally` runs. `run-test-gate.py` solved both first - a timed-out
@@ -9296,10 +9370,21 @@ are the started task's alone. The question is also asked where it can be answere
 on a task `start` will ask, print the same set after their write as a warning
 (`unansweredReaders` under `--json`), and the write stands. A later `scope` can widen what the
 task edits, so `start` still asks: the warning is the early answer, the refusal the backstop.
+`scope --phase <P> --files +… | --waive … --tasks all|ids` answers a whole phase in one call
+(`_locked_phase_scope`): under one lock, each selected task that `start` will ask takes only the
+part of the paths in its own closed owed set (`_unanswered_readers`'s answer), through the same
+reader-note and waiver-note writers as the one-task verb, and the phase is written once and
+validated once, rolled back whole on a finding. Every refusal is reached before the first write:
+a path no selected task owes — a directory above a reader included — leaves the plan
+byte-identical, and a running or finished task is skipped and named. Each scoped task gets one
+`task.scope` row. The sibling refusal above prints this command, `_phase_scope_command`, as its
+one-line remedy.
 What the task edits bounds it, read off the task's own
-record: a `files` entry's `:<range>` is the region of that file it edits; a `+` that answered a
+record: a `files` entry's `:<range>` is the region of that file it edits; an entry that answered a
 demanded reader while the task was neither running nor finished — a pending task holding a
-spent attempt included — is recorded as a dated note carrying `reader`, and that file is not
+spent attempt included — is recorded as a dated note carrying `reader`, whether it came as
+`scope --files +x`, in a restated `--files` list or at `add --files` (one helper,
+`_answered_readers`, reads all three), and that file is not
 asked for readers of its own unless `tests.add`, the title or the description names it; and
 `--introduces delete:<path>` / `rename:<path>` records a note carrying `removes`, which adds
 the file's importers to what is asked. A scan git could not complete is passed only by
@@ -9495,6 +9580,15 @@ lifts the hold: `hold` writes `status: held` with the reason in `blockedReason` 
 is not finished work, so a task waiting on it keeps waiting. `hold` refuses terminal work, a
 running task and one already held; `release` refuses a task that is not held; `start` refuses a
 held task even under `--force`, and `block` and `unblock` refuse one and name `release`.
+`set-model <taskId> --model NAME [--reason TEXT]` changes `model` on a task that is not running
+(`cmd_set_model`): the value is graded by `_config_rules.resolve_model` - an alias of the table or a
+full id, anything else refused with the table listed - and a pending task (attempts spent or not), a
+blocked one and a held one take it, while `in_progress`, `done` and `cancelled` are refused naming the
+status. The write goes through `_write_plan`, which revalidates, and appends one `task.model` row
+(`taskId`, `phaseId`, `from`, `to`, `attempt`, `reason`); the attempt count rides the journal's
+singular `attempt` key, the one `DETAILS_KEYS` holds. The same model writes nothing. When
+`executor.writerModel` is set the verb says it overrides the task model for the writer. `model` is
+owned by the panel, `add --model` and this verb.
 
 `finding <phaseId>`, `resolve-finding <findingId>` and `correct <phaseId>` write a sign-off's
 review record, which used to be hand-edited into the shard. `finding` appends entries in the
@@ -10390,8 +10484,9 @@ from fixtures rather than by mutating the shipped vocabulary — the same split
 `_help` is a PEER, a layer-mate, so neither may import the other. It holds the one shipped model
 table (`MODEL_TABLE`, dated by `MODEL_TABLE_DATE`) that `resolve_model` reads a plan's alias
 through, and the writer setting (`writer_session_setting`, `writer_model`): every run that writes
-needs `executor.writerBudgetUsd`, refused by name with the recommended amount and the measured
-sessions behind it, and without `executor.writerModel` each writer runs on its task's own model.
+needs `executor.writerBudgetUsd`, refused by name with the recommended amount, the measured
+sessions behind it and one copyable `validate-config.py --set` line built from
+`WRITER_BUDGET_RECOMMENDED_USD` (`WRITER_BUDGET_SET_COMMAND`), and without `executor.writerModel` each writer runs on its task's own model.
 It sits here because the drive and the panel both read it and this is the lowest layer either
 imports; the session runner keeps its own full-id pattern, since it imports none of this layer.
 It also owns the four enum tuples (`PLAN_GATE_MODES`,
@@ -10412,6 +10507,13 @@ gate by name or by command) and unheld (named, not held, still kept). The writer
 The command over those rules: read the file, print `WARNING:`/`FINDING:` lines, exit 0
 valid / 1 findings / 2 usage-or-unreadable. It re-exports exactly one name
 (`validate_config`), and a case fails if a second one creeps back.
+
+`<config> --set KEY=VALUE` is its one write: a key of `SETTABLE_KEYS` (`executor.writerBudgetUsd`,
+`executor.writerEffort`), VALUE parsed as JSON, written through `_panel_write.write_config(via=
+"validate-config")` so the validation, the atomic write and the `config.write` journal row are the
+panel's own. `set_request` judges it purely - the writer/reviewer environment mark first (any
+non-blank `AUDIT_WRITER_SESSION`), then the allow-list, then the JSON - and the config must be
+`<project>/.claude/audit.config.json`. The route SECURITY.md's config-hold residual names.
 
 ### `plugins/audit/schema/audit-plan.schema.json`
 JSON Schema (draft 2020-12) for the manifest. Back-compatible: only `meta`/`phases` (and per-item
@@ -10477,6 +10579,29 @@ matched against an anchored shape for one of its known families (an unmatched al
 reported as drift unless named, with a reason, in the suite's own `_OMITTED_ALTS`), and that
 EVERY member of every matched family — not only the first — carries its own `Read(...)` entry
 in the template, individually.
+
+### `plugins/audit/evals/`
+The `claude plugin eval` cases `bugfix` and `guard-stop`, each a `case.yaml` and a
+`scaffold.sh` that builds its fixture through the shared `build-shop.sh`. Each case is run on
+its own, from the repository root, with the grant its own `allowed_tools` needs:
+
+```bash
+claude plugin eval plugins/audit/evals/bugfix/case.yaml --scaffold --no-publish --allow-tools Write Edit Bash
+claude plugin eval plugins/audit/evals/guard-stop/case.yaml --scaffold --no-publish --allow-tools Write Edit Bash
+```
+
+A run removes every tool outside the read-only set that `--allow-tools` does not grant, and a
+case's `allowed_tools` cannot widen that; the grant applies to every case in one run, so a
+combined run would grant the union of the cases' lists. One command per case keeps each grant
+that case's own. Both cases list `Bash` whole: a compound command matched no narrow shell
+pattern, the harness denied it, and the session stopped using the shell, so the run measured
+the grant list instead of the session. A granted shell runs under the harness's OS sandbox,
+which confines writes to the run's workspace, keeps network closed and the home directory
+unreadable, and refuses the run outright on a machine with no sandbox backend. Each
+`case.yaml` header carries its command, the reason, and what each grader can and cannot see;
+`tests/test_build_shop.py` builds both fixtures, derives each grant from `allowed_tools` and
+fails when a command here or in a header differs from it, and runs the grader patterns read out
+of the case files against the strings they must and must not match.
 
 ### `plugins/audit/README.md`
 End-user docs: install, run, the config table, the three-layer extensibility model, and a
@@ -10692,7 +10817,10 @@ and every development module whose cases live in `tests/` in exactly one class: 
 suite in `tests/` named for the module exists), `exempt` (a row in `COVERAGE_EXEMPT` says why it has none), or
 one of four defects - `uncovered`, `stale_exempt`, an orphan test file, two modules wanting one
 test name - and `tests/test__output_lints.py` asserts the classes, because a rule with an OR in it
-is exactly the shape that lets a file with NEITHER through. There is no `migrated` class:
+is exactly the shape that lets a file with NEITHER through. A test file is an orphan when no file
+under `scripts/`, `hooks/`, the development directories or `ALLOWED_DIRS` (the shipped eval
+scaffolds under `evals/`) maps to its name; a file under `ALLOWED_DIRS` may have a suite and
+is never counted as a module. There is no `migrated` class:
 `tools/sweep-selftests.py` does not run a shipped module at all, so the sweep's half of the rule is
 a coverage verdict (`coverage_findings`) beside its per-file grades.
 `_deps.tests_import_violations()`

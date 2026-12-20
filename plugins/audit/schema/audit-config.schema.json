@@ -501,7 +501,12 @@
         "writerModel": {
           "type": "string",
           "pattern": "^claude-[a-z][a-z0-9-]*[0-9][a-z0-9-]*$",
-          "description": "Every task's writer runs as a headless session through run-agent-session.py, at high effort; a red task gate resumes that session. Set: every writer runs on this FULL model id, whatever its task names. An alias (opus, sonnet) is refused: it names whatever is newest on the day. Absent: each writer runs on its task's own model, resolved through the plugin's dated model table (_config_rules.MODEL_TABLE), whose date and alias every dispatch prints; a task model the table lacks stops the drive by name."
+          "description": "Every task's writer runs as a headless session through run-agent-session.py, at the effort executor.writerEffort sets; a red task gate resumes that session. Set: every writer runs on this FULL model id, whatever its task names. An alias (opus, sonnet) is refused: it names whatever is newest on the day. Absent: each writer runs on its task's own model, resolved through the plugin's dated model table (_config_rules.MODEL_TABLE), whose date and alias every dispatch prints; a task model the table lacks stops the drive by name."
+        },
+        "writerEffort": {
+          "type": "string",
+          "enum": ["low", "medium", "high", "xhigh", "max"],
+          "description": "The effort every session the drive runs is started at (run-agent-session.py --effort): each writer, each reviewer and the validation session. Absent: high, and every dispatch line says the key was unset. A value outside the list is refused by the validator and stops the run before a task starts; it is never read as high."
         },
         "writerBudgetUsd": {
           "type": "number",

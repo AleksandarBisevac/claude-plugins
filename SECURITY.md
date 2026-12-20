@@ -869,8 +869,8 @@ releasing it.
 The guard refuses over **a list of open bugs and a list of held phases**, each read from the plan's
 own evidence rather than restated: every bug the plugin's `effective_bug_status` still calls open,
 and every phase the plugin's `merged_phase` selects whose `full_status` answer holds it. A
-phase is held by PROVISIONAL — no full run yet recorded whose head contains what it merged
-into — and by UNKNOWN — a phase whose ancestry the evidence cannot ask at all, such as one with no
+phase is held by PROVISIONAL — no full run yet recorded settles what it merged into, by its head
+containing that commit or by its recorded content identity holding at it — and by UNKNOWN — a phase whose ancestry the evidence cannot ask at all, such as one with no
 `mergedHead`. A guard that cannot answer refuses, so an unknown phase holds the release exactly as a
 provisional one does, named with the basis `full_status` gave. A plan naming no third place
 (`meta.fullGate` absent) has no phase to hold, and the guard judges the bugs alone; so does one
@@ -941,8 +941,10 @@ refuses to backfill stays unanswerable, and only the bypass releases over it. A 
 timing out; the basis names which — is repaired by making both commits present. A re-run cannot
 help it, since a head is already recorded, and until git can answer, only the bypass releases over
 it. A full run whose row names no tested head never reaches git at all: the evidence rule skips
-it. An older full run that contains the merge still makes the phase whole; otherwise the phase is
-refused as provisional, and the remedy is to record the full run that settles it
+it. An older full run that contains the merge still makes the phase whole, and so does a run whose
+recorded identity holds at the merged commit - its basis then names the reuse limit, which is that
+the environment, the clock, the network and flaky checks were not measured again; otherwise the
+phase is refused as provisional, and the remedy is to record the full run that settles it
 (`/audit:review <phase> --full`, or the pre-push/CI step). The
 refusal lists the first few phases of each kind and points at `/audit:status` for the rest; the
 arming message names every one.
@@ -1455,6 +1457,13 @@ consequences of running as a plugin hook rather than as the platform:**
    and nothing here can refuse them. The panel inventories what is installed;
    it never claims to enforce against it.
 
+The file the policy lives in is held too: a subagent's or a writer/reviewer
+session's edit-tool write to the audit config is refused and the main
+session's is asked (`guard-edits` rule 7,
+under *Known bypass classes*, item 3). A shell-form write of it is not refused —
+the residual stated there — so against a governed agent with a shell the policy
+is enforced on the edit tools and recorded, not refused, on the shell.
+
 Everything uncertain resolves to *allow*, in keeping with the fail-open posture
 above: no policy engine, a malformed block, an unreadable manifest and an
 internal error all permit the call. `onViolation` chooses what a real violation
@@ -1465,8 +1474,9 @@ would bypass the permission system entirely: an advisory must not grant anything
 Blocking uses the canonical PreToolUse JSON protocol
 (`permissionDecision: "deny"` + reason, exit 0). Internal errors fail **open**
 deliberately: a buggy guard must never brick legitimate work — but that means a
-crafted input that *crashes* a guard bypasses it. Every hook has an explicit
-10-second timeout.
+crafted input that *crashes* a guard bypasses it. Every hook carries an explicit
+`timeout`, and the figure is not the same for all of them: `plugins/audit/hooks/hooks.json`
+holds each hook's own.
 
 A **malformed** `.claude/audit.config.json` falls back to defaults — meaning
 your custom secret patterns and rules are NOT applied — and is surfaced once
@@ -1631,6 +1641,47 @@ per session (`detect-plan-skip`) and blocks `/audit` at preflight.
    dev-mode exception when the plugin checkout IS the working repo. Claude Code
    settings/hook wiring files outside the plugin remain editable by design
    (upstream: anthropics/claude-code#32376).
+
+   **The audit config is held the same way, by the edit tools' route only.**
+   `.claude/**` is in the plan gate's default `exemptGlobs`, so before this rule
+   an agent could write `policy.enabled: false`, `planGate: "observe"` or
+   `journal.enabled: false` with one Edit and the only trace was a journal row.
+   `guard-edits` (rule 7) now takes an edit-tool write (Edit, Write, MultiEdit,
+   NotebookEdit, and an MCP call whose payload carries a write basis) whose
+   resolved target is the file `_config.load` reads — `<project>/.claude/audit.config.json`,
+   or the same file of a linked worktree of the project — and **denies** it to a
+   subagent and to a writer or reviewer session the runner started (its
+   environment mark, `_config.writer_role`; an unrecognised mark counts as a
+   session, since the mark only adds restriction), with a reason naming the owner's routes (`/audit:panel`, whose server
+   writes the file from its own process, or a hand edit), and **asks** the human
+   about it from the main session, because the owner legitimately has the main
+   session change config. It applies in the plugin's own checkout as well: the
+   dev-mode exception above is for plugin source, and this file is not source.
+   A Read of the config, another file under `.claude/`, and a file merely named
+   `audit.config.json` elsewhere are untouched.
+
+   **Residual, stated rather than hidden:** a shell-form write of the config —
+   `sed -i`, a redirect, an interpreter — never reaches `guard-edits`, and no
+   other hook refuses it; it is recorded by the journal (`journal-writes` reads
+   Bash too) and nothing more. The shell reader that could hold it lives in
+   `guard-secrets-read`, and extending it is not done. `tests/test_hooks.py`
+   carries that row as a known divergence, so the day it closes the row goes red.
+
+   **One route is named rather than left to the shell:** `validate-config.py <config>
+   --set KEY=VALUE` writes a single key of an allow-list (`executor.writerBudgetUsd`
+   and `executor.writerEffort`; `SETTABLE_KEYS` in that script is the list), VALUE
+   parsed as JSON, through `_panel_write.write_config` - the panel's own writer, so
+   the whole-config validation, the atomic write and a `config.write` journal row
+   (its actor's `via` is `validate-config`, not the panel) are the ones a panel Save
+   produces. It refuses a key off the list, a value the validator rejects (a budget
+   of 0 or -1, an effort outside the vocabulary), a path that is not
+   `<project>/.claude/audit.config.json`, and any call made inside a writer or
+   reviewer session - the same environment mark `guard-edits` reads, any non-blank
+   value, judged before the key. That refusal is a decision of the script itself:
+   a session with a shell can still edit the file by hand, which is the residual
+   above, so the route narrows what an honest caller does and does not bound a
+   governed agent. The two keys are the ones a cost-conscious owner changes between
+   runs, which is why they, and nothing else the policy rests on, are settable.
 4. **Test-file exemption.** Test files are exempt from plan-first so red-first
    TDD stays frictionless — the first act of a red-first fix is writing a test
    that fails, and a gate that blocks that blocks the discipline. Logic can
@@ -1648,8 +1699,11 @@ per session (`detect-plan-skip`) and blocks `/audit` at preflight.
 5. **Bypass residuals.** The single-use `#no-plan` bypass is consumed on
    PostToolUse; several edits batched in ONE assistant message can ride one
    bypass ("single-use per tool batch"). Arming is substring-based: a prompt
-   *discussing* the keyword arms it (you are told when that happens). Since
-   0.6.0 a forgotten armed bypass expires with the 7-day state GC.
+   *discussing* the keyword arms it (you are told when that happens). A
+   forgotten armed bypass expires after `_config.BYPASS_TTL_SECONDS`
+   (`plugins/audit/hooks/_config.py`); the state GC applies only to legacy slots,
+   those written without `armedAtEpoch`, which are honoured with no TTL until it
+   sweeps them.
 6. **Secret-read guard is name-based.** It blocks by path/token patterns
    (`.env`, `credentials*`, key/cert extensions + your `secretPatterns.extra`).
    A secret in an unconventionally-named file is invisible to it. It

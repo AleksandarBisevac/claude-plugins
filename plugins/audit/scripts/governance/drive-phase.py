@@ -466,8 +466,10 @@ from _decide import (  # noqa: E402  (the decision table, the verbs, the no-verd
 E_OK, E_STOPPED, E_USAGE = 0, 1, 2
 PREFIX = "[drive-phase]"
 # The bound every print that is not a stop stays inside. A stop prints a verb's
-# own words whole, so it is the one print that may run longer.
-INSTRUCTION_BYTES = 300
+# own words whole, so it is the one print that may run longer. It was widened
+# by the one clause a session's dispatch line gained, the basis the effort was
+# read on (`dispatch_why`); no other print has the room.
+INSTRUCTION_BYTES = 360
 
 # THE STOP NOTE: what the drive writes on a task when it hands the task to an
 # executor and stops. It names the role, the kind of hand-out (`agent`: an
@@ -504,10 +506,10 @@ _UNTRUSTED_NOTE_RE = re.compile(r"^drive stop: named the untrusted edits for the
 # the prompt `brief --role writer` wrote, on `executor.writerModel` or the task's
 # own model, and the session's own result prices it. Without
 # `executor.writerBudgetUsd` the preflight stops the run; there is no Agent path.
-# The effort is one value for every writer, so two writers' costs compare like
-# with like; routing it by task is not done here.
+# The effort is one value for every session the drive runs, read from
+# `executor.writerEffort` (`_config_rules.writer_effort`), so two writers' costs
+# compare like with like; routing it by task is not done here.
 WRITER_RUNNER = "run-agent-session.py"
-WRITER_EFFORT = "high"
 WRITER_BUDGET_KEY = "writerBudgetUsd"
 # What a dispatch says with no writer setting: there is no Agent to fall back to.
 NO_SESSION_STOP = ("executor.%s is not set, so %%s has no session to run in; "
@@ -666,6 +668,14 @@ STEPS = {
                 "%(since)s; no result left since",
         "rule": ("Started: wait for it to exit, then next. Not started: run "
                  "the run: line --explain prints, in the background.",)},
+    "decide-deferred-inconclusive": {
+        "line": "decide deferred-inconclusive %(task)s: %(why)s",
+        "rule": ("The run of all the deferred suites ended killed - by a "
+                 "signal or at the step bound - with every suite green alone, "
+                 "twice in a row: a kill says nothing about the code, so no "
+                 "suite was charged and no finding filed. rerun launches the "
+                 "deferred run once more, with the row started again; block "
+                 "blocks the ready tasks with the reason.",)},
     "decide-deferred-red": {
         "line": "decide deferred-red %(task)s: %(why)s",
         "rule": ("A suite a task gate deferred to the phase gate is red at the "
@@ -2411,7 +2421,7 @@ def writer_said(ctx, task_id, setting, prompt, argv, resume=None, round_n=0,
     step = step or ("dispatch-reviewer-session" if role == "reviewer"
                     else "resume-writer" if resume else "dispatch-writer")
     model = setting["model"]
-    lines = step_text(step, task=task_id, model=model, why=setting["basis"],
+    lines = step_text(step, task=task_id, model=model, why=dispatch_why(setting),
                       prompt=prompt, session=resume or "")
     basis = "%s --role %s model=%s%s" % (
         WRITER_RUNNER, role, model, "" if not resume
@@ -3470,8 +3480,23 @@ def brief_args(ctx, task, role, beside_gate=False):
 # --- the writer's session ----------------------------------------------------------
 def writer_setting(config):
     """`(setting, problem)` - `_config_rules.writer_session_setting`, the one
-    reading of `executor.writerModel` and `executor.writerBudgetUsd`."""
-    return _config_rules.writer_session_setting(config)
+    reading of `executor.writerModel` and `executor.writerBudgetUsd`, with the
+    effort and its basis from `_config_rules.writer_effort` (`effort`,
+    `effortBasis`): a value the key does not read is a problem, so the preflight
+    stops a run whose sessions would start at an effort nobody chose."""
+    setting, problem = _config_rules.writer_session_setting(config)
+    if problem or not setting:
+        return setting, problem
+    effort, basis, problem = _config_rules.writer_effort(config)
+    if problem:
+        return None, problem
+    return dict(setting, effort=effort, effortBasis=basis), None
+
+
+def dispatch_why(setting):
+    """The `why` of a session's dispatch line: the basis the model was read on,
+    then the basis the effort was."""
+    return "%s; %s" % (setting["basis"], setting["effortBasis"])
 
 
 def task_writer(ctx, task):
@@ -3627,7 +3652,7 @@ def writer_argv(ctx, task, writer, prompt, record, tree=None, resume=None,
             "--tree", member_project(ctx, tree) or ctx["project"],
             "--scratch", os.path.join(sessions_dir(ctx), "scratch", task["id"]),
             "--state-dir", ctx["stateDir"], "--model", writer["model"],
-            "--effort", WRITER_EFFORT, "--budget-usd", writer["budget"],
+            "--effort", writer["effort"], "--budget-usd", writer["budget"],
             "--prompt-file", prompt, "--record", record,
             "--project", os.path.abspath(ctx["project"]),
             "--purpose", purpose] + skills
@@ -17844,6 +17869,9 @@ def apply_answer(ctx, manifest, phase, pending, answer, reason,
     if pending["decision"] == DEFERRED_RED:
         return deferred_red_answer(ctx, manifest, phase, pending, answer,
                                    reason)
+    if pending["decision"] == DEFERRED_INCONCLUSIVE:
+        return deferred_inconclusive_answer(ctx, manifest, phase, answer,
+                                            reason)
     if pending["decision"] == "commit-refused" and answer in ("rerun", "override"):
         # The commit is asked again, by the close the step reaches next: with
         # the human's reason as the verb's `--override-verdict` for an
@@ -18404,12 +18432,17 @@ def phase_review_session_dispatch(ctx, phase, head, session, parts,
     redispatch counts afresh. A writer setting that does not read is a stop
     that says so, never a session on a default."""
     if not session:
+        problem = (writer_setting(ctx["config"])[1]
+                   or "executor.%s is not set" % (WRITER_BUDGET_KEY,))
+        # Every problem the setting reports opens with the key it is about, so
+        # the remedy names that key and no other.
+        named = re.match(r"executor\.\w+", problem)
         return _stopped(ctx, "the phase reviewer session for %s cannot be "
                         "dispatched: the writer setting no longer reads "
-                        "(%s); set executor.%s again" % (
-                            phase["id"], writer_setting(ctx["config"])[1]
-                            or "executor.%s is not set" % (WRITER_BUDGET_KEY,),
-                            WRITER_BUDGET_KEY))
+                        "(%s); set %s again" % (
+                            phase["id"], problem,
+                            named.group(0) if named else "executor.%s" % (
+                                WRITER_BUDGET_KEY,)))
     setting, problem = reviewer_session_setting(phase, session)
     if problem:
         return _stopped(ctx, problem)
@@ -19767,7 +19800,7 @@ def validation_said(ctx, phase_id, setting, ids, prompt, argv):
     command = session_command(ctx, argv)
     model = setting["model"]
     return instruction("dispatch", step_text(
-        "dispatch-validation", phase=phase_id, model=model, why=setting["basis"],
+        "dispatch-validation", phase=phase_id, model=model, why=dispatch_why(setting),
         ids=finding_list(ids), prompt=prompt), signal_of(
         "dispatch-validation", phase_id, "%s --role reviewer model=%s; "
         "validates %s" % (WRITER_RUNNER, model, finding_list(ids)),
@@ -20439,14 +20472,17 @@ def phase_gate(ctx, phase, verbose=False, also=()):
 
 
 def launch_phase_gate(ctx, phase, head, argv=None, why=None,
-                      cancelled=0, replaced=0):
+                      cancelled=0, replaced=0, named=()):
     """Mark the launch of the phase's gate at `head` - the moment, the command
     and the launch token it carries (`LAUNCH_FLAG`) - and print its dispatch.
     `cancelled` and `replaced` are `launch_gate`'s: the cancelled and the
-    replaced runs in a row carried."""
+    replaced runs in a row carried. `named` is the sign-off's phase mark
+    (`held_names`), carried as `--reuse-only` exactly as the inline run carries
+    it; a relaunch reuses the stored `argv`, names and all."""
     if argv is None:
         argv = ["python3", _loader.script_path("run-test-gate.py")] + \
-            phase_gate_args(ctx, phase, absolute=True)
+            phase_gate_args(ctx, phase, absolute=True) + \
+            [arg for name in named for arg in ("--reuse-only", name)]
     token = launch_token()
     argv = with_launch(argv, token, receipt_path(ctx, token))
     write_launch(ctx, None, {"head": head, "at": _utc_stamp(),
@@ -20465,7 +20501,8 @@ def chosen_phase_gate(ctx, phase, head, named=()):
     forgotten: its run measured a tree the phase no longer is - and so is a
     launch marked with no launch token, whose run cannot be named. `named` is
     the sign-off's phase mark (`held_names`): the runs this drive saw the
-    phase gate record at `head`, the only ones a run here may repeat, beside
+    phase gate record, at any head, the only ones a run here - inline or
+    launched - may repeat, the runner deciding by content identity, beside
     a background run's own receipt. The phase checkout's setup is made before
     a gate is run or launched there (`phase_setup_stop`)."""
     launched = read_launch(ctx)
@@ -20483,7 +20520,8 @@ def chosen_phase_gate(ctx, phase, head, named=()):
             manifest, _mio.gate_entries(current)[0]))
         if not due:
             return None, run_phase_gate(ctx, phase, also=named)
-        return launch_phase_gate(ctx, phase, head, why=why), None
+        return launch_phase_gate(ctx, phase, head, why=why,
+                                 named=named), None
     found, why = new_gate_row(ctx, launched, ("phase", phase["id"]))
     if found is not None and found[1] == UNREAD:
         return unread_launch(ctx, phase, None, launched, why), None
@@ -20873,18 +20911,31 @@ def held_gate_binds(ctx, phase, held, head):
 
 
 # THE SIGN-OFF'S PHASE MARK: the `RUNID:DIGEST` of each phase gate run this
-# drive saw recorded at the held head, kept on the held green so a later pass
-# over an unchanged phase tip names them (`--reuse-only`) instead of measuring.
+# drive saw recorded for the phase, kept on the held green so a later pass names
+# them (`--reuse-only`) instead of measuring. They are kept ACROSS HEADS: a
+# commit that changed only plan state moves HEAD and leaves the measured tree
+# as it was, and whether a run may be repeated is the runner's question, asked
+# by content (tree digest, gate, scope, meta) - a changed byte, gate or meta is
+# measured there. Naming is not reuse; the head-exact fast path is
+# `held_gate_binds`.
 HELD_NAMES = "named"
+# The phase a held green was measured for, so its names are handed to that
+# phase's gate run and to no other.
+HELD_PHASE = "phase"
+# The run a green verdict repeated, as the runner's banner names it, so the
+# sign-off says which run it reused rather than that it measured.
+_REPEATED_RUN = re.compile(r"verdict reused from run ([^\s;]+)")
 
 
-def held_names(held, head):
-    """The `HELD_NAMES` of the held green `held` when it was held at `head`,
-    else `[]` - a run at another tip measured another tree."""
-    if not isinstance(held, dict) or not head or held.get("head") != head:
+def held_names(held, phase_id):
+    """The `HELD_NAMES` of the held green `held` when it was held for the phase
+    `phase_id`, at any head, else `[]`. Only `RUNID:DIGEST` strings are handed
+    on; the runner refuses a name whose digest does not match its row."""
+    if not isinstance(held, dict) or not phase_id \
+            or held.get(HELD_PHASE) != phase_id:
         return []
     return [name for name in held.get(HELD_NAMES) or []
-            if isinstance(name, str)]
+            if isinstance(name, str) and ":" in name]
 
 
 def drop_held_gate(ctx):
@@ -20904,7 +20955,7 @@ def green_phase_gate(ctx, phase, head):
     if held_gate_binds(ctx, phase, held, head):
         ctx["did"].append("phase gate green (reused %s)" % (held["runId"],))
         return list(held.get("banners") or []), None
-    named = held_names(held, head)
+    named = held_names(held, phase["id"])
     drop_held_gate(ctx)
     said, measured = chosen_phase_gate(ctx, phase, head, named=named)
     if said is not None:
@@ -20919,8 +20970,11 @@ def green_phase_gate(ctx, phase, head):
     if run_id and head:
         hold_signoff(ctx, "the green phase gate", **{GATE_HELD: {
             "head": head, "runId": run_id.group(1), "banners": banners,
+            HELD_PHASE: phase["id"],
             HELD_NAMES: sorted(set(named) | set(recorded_pairs(out + err)))}})
-    ctx["did"].append("phase gate green")
+    repeated = _REPEATED_RUN.search(out + err)
+    ctx["did"].append("phase gate green (repeated %s)" % (repeated.group(1),)
+                      if repeated else "phase gate green")
     return banners, None
 
 
@@ -21625,6 +21679,15 @@ DEFERRED_TAIL_BYTES = 600
 # (`deferred_run`) when it passed alone.
 TOGETHER_RED = ("red only in the run of all the suites together (exit %d), "
                 "green alone: ")
+# The decision asked when the run of all the suites ended killed - by a signal
+# or at the step bound - with every suite green alone, this many runs in a row
+# (`deferred_together_killed`): such a run says nothing about the code, so the
+# first is run again, and the second asks instead of looping.
+DEFERRED_INCONCLUSIVE = "deferred-inconclusive"
+DEFERRED_INCONCLUSIVE_BOUND = 2
+# The line a sweep prints when it waits on the machine's shared slots
+# (`tools/sweep-selftests.py`); the last one is kept as the kill's context.
+MACHINE_BUDGET_MARK = "machine budget:"
 
 
 def deferred_held(ctx):
@@ -21783,17 +21846,26 @@ def deferred_step(ctx, manifest, phase):
     if isinstance(launch, dict) and launch.get("head") == head \
             and launch.get("records") == records:
         result = held.get("result")
-        if isinstance(result, dict) \
-                and result.get("launch") == launch.get("token"):
+        if not isinstance(result, dict) \
+                or result.get("launch") != launch.get("token"):
+            return deferred_wait_said(ctx, launch)
+        if not isinstance(result.get("inconclusive"), dict):
             return fold_deferred(ctx, manifest, phase, launch, result)
-        return deferred_wait_said(ctx, launch)
-    return launch_deferred(ctx, manifest, phase, owed, head, records)
+        fold_inconclusive(ctx, launch, result["inconclusive"])
+        held = deferred_held(ctx)
+    runs = held.get("inconclusive") or []
+    if len(runs) >= DEFERRED_INCONCLUSIVE_BOUND:
+        return deferred_inconclusive_decision(ctx, manifest, phase, runs)
+    return launch_deferred(ctx, manifest, phase, owed, head, records,
+                           again=runs[-1] if runs else None)
 
 
-def launch_deferred(ctx, manifest, phase, owed, head, records):
+def launch_deferred(ctx, manifest, phase, owed, head, records, again=None):
     """Mark the launch of the deferred suites' run at `head` on the phase and
     print its dispatch - or, when the plan names no way to run a suite by
-    name, say so on the did-line and leave the suites to the phase gate."""
+    name, say so on the did-line and leave the suites to the phase gate.
+    `again` is the inconclusive run this one repeats, which the dispatch's
+    basis names first."""
     owners = suite_owners(owed)
     commands, why = deferred_commands(manifest, phase, ctx["project"], owners,
                                       sorted(owners))
@@ -21819,17 +21891,22 @@ def launch_deferred(ctx, manifest, phase, owed, head, records):
                           "owners": owners, "at": _utc_stamp()}
         return held
     put_deferred(ctx, change, "the deferred suites' launch")
-    return deferred_dispatch_said(ctx, sorted(records), len(owners))
+    return deferred_dispatch_said(ctx, sorted(records), len(owners), again)
 
 
-def deferred_dispatch_said(ctx, task_ids, count):
+def deferred_dispatch_said(ctx, task_ids, count, again=None):
     """The dispatch of the run of `count` suites the tasks `task_ids`
-    deferred."""
+    deferred; `again`, the inconclusive run it repeats, leads the basis."""
+    basis = "the suites %s deferred, run at the phase head" % (
+        join_ids(task_ids),)
+    if again:
+        basis = "again, the last run was inconclusive: %s; %s" % (
+            inconclusive_words(again), basis)
     return background_dispatch(
         "dispatch-deferred", ctx["phase"], deferred_argv(ctx),
         step_text("dispatch-deferred", phase=ctx["phase"], count=count,
                   tasks=join_ids(task_ids)),
-        "the suites %s deferred, run at the phase head" % (join_ids(task_ids),),
+        basis,
         "the task gates left them to the phase gate, and a red in them is "
         "charged to the task whose commit introduced it, else to the task "
         "that deferred it, before another task starts")
@@ -21866,6 +21943,7 @@ def fold_deferred(ctx, manifest, phase, launch, result):
             held.pop("launch", None)
             held.pop("result", None)
             held.pop("red", None)
+            held.pop("inconclusive", None)
             if not isinstance(held.get(QUEUED_FIX_KEY), dict):
                 held.pop(QUEUED_FIX_KEY, None)
             return held
@@ -21881,8 +21959,12 @@ def fold_deferred(ctx, manifest, phase, launch, result):
     failed = dict((s, list(ran[s]["failed"])) for s in failing
                   if isinstance(ran.get(s), dict)
                   and isinstance(ran[s].get("failed"), list))
+    cases = dict((s, list(ran[s]["cases"])) for s in failing
+                 if isinstance(ran.get(s), dict)
+                 and isinstance(ran[s].get("cases"), list))
     red = {"head": launch.get("head"), "records": launch.get("records") or {},
            "failing": failing, "tails": tails, "failed": failed,
+           "cases": cases,
            "at": _utc_stamp(),
            "held": sorted(s for s in owners if s != DEFERRED_WIDEN_OWNER)}
     red["introducers"] = deferred_introducers(ctx, phase, red)
@@ -21896,6 +21978,7 @@ def fold_deferred(ctx, manifest, phase, launch, result):
         held.pop("launch", None)
         held.pop("result", None)
         held.pop(QUEUED_FIX_KEY, None)
+        held.pop("inconclusive", None)
         held["red"] = red
         return held
     put_deferred(ctx, change, "the deferred suites' red run")
@@ -22085,7 +22168,8 @@ def finding_suites(suite, red):
     whole = kept.get(suite)
     reported = (list(whole) if isinstance(whole, list) else
                 tail_failed_suites((red.get("tails") or {}).get(suite)))
-    return failed or reported or list(red.get("held") or []) or [suite]
+    both = list(dict.fromkeys(failed + list(reported)))
+    return both or list(red.get("held") or []) or [suite]
 
 
 def tail_failed_suites(tail):
@@ -22096,10 +22180,68 @@ def tail_failed_suites(tail):
     falls back to the whole held list on: a run that failed one suite among
     many held scopes its fix over that one."""
     found = []
-    for path, _why in _ro._SWEEP_FAIL.findall(_ro.plain_text(tail or "")):
-        if SUITE_FILE.match(path) and path not in found:
+    for line in _ro.plain_text(tail or "").splitlines():
+        hit = _ro._SWEEP_FAIL.match(line) or SWEEP_FAILED_ROW.match(line)
+        path = hit.group(1) if hit else None
+        if path and SUITE_FILE.match(path) and path not in found:
             found.append(path)
     return found
+
+
+# The sweep's own row for a red file, `  FAILED  <path>  <why>`: the loud form
+# prints it above the `FAIL  <path>: <why>` summary lines, and an output cut
+# before those lines still names the file on it.
+SWEEP_FAILED_ROW = re.compile(r"^  FAILED  (\S+)")
+
+
+def output_failed_cases(text):
+    """Every failing case line a run's output printed - the harness's
+    one-space `FAIL <id> <title>`, the case's first line - each as
+    `<suite>: FAIL <label>` when the sweep reprinted it under a
+    `--- <suite>: <why> ---` header, else `FAIL <label>`; in printed order,
+    each label clipped to `DEFERRED_LINE_BYTES`. `[]` when it printed none."""
+    body = _ro.plain_text(text or "")
+    blocks = _ro._sweep_blocks(body)
+    pairs = ([(script, label) for script, block in blocks
+              for label in _ro._house_fail_labels(block)] if blocks else
+             [(None, label) for label in _ro._house_fail_labels(body)])
+    out = []
+    for script, label in pairs:
+        label = _clip(label, DEFERRED_LINE_BYTES)
+        line = ("%s: FAIL %s" % (script, label) if script
+                else "FAIL %s" % (label,))
+        if line not in out:
+            out.append(line)
+    return out
+
+
+def reported_failures(suite, red):
+    """`(suites, cases)` the output of `suite`'s run in the red record `red`
+    reported failing: the suite files (`tail_failed_suites`) and the case
+    lines (`output_failed_cases`), each read off the whole output when the
+    record kept it, else off the clipped tail of a record written before."""
+    tail = (red.get("tails") or {}).get(suite)
+    kept = red.get("failed") if isinstance(red.get("failed"), dict) else {}
+    held = red.get("cases") if isinstance(red.get("cases"), dict) else {}
+    suites = kept.get(suite)
+    cases = held.get(suite)
+    return (list(suites) if isinstance(suites, list)
+            else tail_failed_suites(tail),
+            list(cases) if isinstance(cases, list)
+            else output_failed_cases(tail))
+
+
+def reported_clause(suite, red, named=False):
+    """`; the run reported failing <suites>, cases <lines>` for `suite`'s red
+    output - `the run of <suite>` when `named`, for words that hold several
+    suites - `""` when it printed no failing suite or case line a reader
+    knows, so the words then say only why no introducer was read."""
+    suites, cases = reported_failures(suite, red)
+    parts = ([", ".join(suites)] if suites else []) + (
+        ["cases %s" % ("; ".join(cases),)] if cases else [])
+    run = "the run of %s" % (suite,) if named else "the run"
+    return "; %s reported failing %s" % (run, ", ".join(parts)) \
+        if parts else ""
 
 
 def deferred_findings(red):
@@ -22139,7 +22281,8 @@ def deferred_findings(red):
             resolution = ("make %s pass at the phase head; the cause is in "
                           "what %s changed" % (suite, ", ".join(tids)))
         found.append({"severity": "high", "file": ", ".join(paths),
-                      "issue": issue, "resolution": resolution})
+                      "issue": issue + reported_clause(suite, red),
+                      "resolution": resolution})
     return found
 
 
@@ -22197,11 +22340,16 @@ def deferred_red_decision(ctx, manifest, phase, red):
     read = [s for s in sorted(failing) if (intro.get(s) or {}).get("tasks")]
     first = charged[read[0]][0] if read else failing[sorted(failing)[0]][0]
     task = _mio.tasks_by_id(manifest).get(first) or {"id": first}
-    why = "%s; red at %s; the next task is not started over it" % (
-        "; ".join(deferred_red_clause(s, failing[s], intro.get(s))
-                  for s in sorted(failing)),
-        str(red.get("head") or "?")[:7])
-    return decision(ctx, DEFERRED_RED, task, _clip(why, 240), extra={
+    # Only the clauses give way to the bound: the suites and cases the run
+    # reported (each case line already clipped) and the closing instruction
+    # are what a fix is scoped from and what the reader acts on.
+    said = "".join(reported_clause(s, red, named=True)
+                   for s in sorted(failing))
+    why = "%s%s; red at %s; the next task is not started over it" % (
+        _clip("; ".join(deferred_red_clause(s, failing[s], intro.get(s))
+                        for s in sorted(failing)), 240),
+        said, str(red.get("head") or "?")[:7])
+    return decision(ctx, DEFERRED_RED, task, why, extra={
         "suites": sorted(failing),
         "owners": sorted(set(t for ts in charged.values() for t in ts),
                          key=_id_key),
@@ -22209,7 +22357,10 @@ def deferred_red_decision(ctx, manifest, phase, red):
                               key=_id_key),
         "deferrers": sorted(set(t for ts in failing.values() for t in ts),
                             key=_id_key),
-        "findings": list(red.get("findings") or [])})
+        "findings": list(red.get("findings") or []),
+        "reported": dict((s, dict(zip(("suites", "cases"),
+                                      reported_failures(s, red))))
+                         for s in sorted(failing))})
 
 
 def deferred_red_answer(ctx, manifest, phase, pending, answer, reason):
@@ -22263,6 +22414,94 @@ def deferred_red_answer(ctx, manifest, phase, pending, answer, reason):
     return keep_record(ctx, phase)
 
 
+def deferred_together_killed(code, cut):
+    """Why the run of all the suites was killed rather than failed - a signal
+    (a negative exit) or the step bound (`run_lint_probe`'s timeout cause) -
+    or None for an ordinary exit, which stays a red charged to every suite. A
+    probe that could not be started is not a kill: nothing ran to be killed."""
+    timed_out = cut if cut and cut.startswith("timed out") else None
+    if code < 0:
+        return "killed by signal %d%s" % (-code, "; " + timed_out
+                                          if timed_out else "")
+    return timed_out
+
+
+def machine_budget_line(text):
+    """The last machine-budget line the sweep printed in `text`, or None."""
+    lines = [line.strip() for line in text.splitlines()
+             if MACHINE_BUDGET_MARK in line]
+    return lines[-1] if lines else None
+
+
+def inconclusive_words(run):
+    """One inconclusive run as the words a signal line carries: the exit and
+    its cause first, then the machine-budget line - or that none was printed,
+    since a missing basis is what is said rather than filled in."""
+    return "the run of all the suites ended %s (exit %s), every suite green " \
+        "alone - %s" % (run.get("cause") or "killed", run.get("code"),
+                        run.get("budget") or "the sweep printed no "
+                        "machine-budget line")
+
+
+def fold_inconclusive(ctx, launch, run):
+    """Record an inconclusive run (`deferred_together_killed`) on the phase's
+    deferred record beside the ones before it in a row, dropping the launch
+    and its result: no finding is filed and no record is checked, so the
+    next step launches the run again or, at
+    `DEFERRED_INCONCLUSIVE_BOUND`, asks."""
+    entry = dict(run, head=launch.get("head"), token=launch.get("token"),
+                 at=_utc_stamp())
+
+    def change(held):
+        held.pop("launch", None)
+        held.pop("result", None)
+        held["inconclusive"] = list(held.get("inconclusive") or []) + [entry]
+        return held
+    put_deferred(ctx, change, "the deferred suites' inconclusive run")
+    ctx["did"].append("deferred run inconclusive: %s" % (
+        inconclusive_words(run),))
+
+
+def deferred_inconclusive_decision(ctx, manifest, phase, runs):
+    """`deferred-inconclusive`, asked of the first task whose deferral the
+    run holds, naming each inconclusive run in the row by its head, exit and
+    cause."""
+    owed = deferred_owed(phase, deferred_held(ctx).get("checked") or {})
+    first = sorted(owed["records"], key=_id_key)[0]
+    task = _mio.tasks_by_id(manifest).get(first) or {"id": first}
+    why = "%d deferred runs in a row inconclusive: %s; the next task is not " \
+        "started over them" % (len(runs), "; ".join(
+            "run %d at %s %s" % (n + 1, str(r.get("head") or "?")[:7],
+                                 inconclusive_words(r))
+            for n, r in enumerate(runs)))
+    return decision(ctx, DEFERRED_INCONCLUSIVE, task, _clip(why, 240), extra={
+        "runs": [dict((k, r.get(k)) for k in ("head", "code", "cause",
+                                              "budget", "at")) for r in runs]})
+
+
+def deferred_inconclusive_answer(ctx, manifest, phase, answer, reason):
+    """`rerun`: the row of inconclusive runs goes, and the next `next`
+    launches the deferred run again. `block`: the ready tasks are blocked
+    with the reason."""
+    if answer == "rerun":
+        def drop(held):
+            held.pop("inconclusive", None)
+            return held
+        put_deferred(ctx, drop, "the inconclusive deferred runs answered rerun")
+        ctx["did"].append("deferred run to be launched once more")
+        return None
+    ready = set(_status_facts.ready_tasks(manifest))
+    for tid in [t["id"] for t in _tasks(phase) if t["id"] in ready]:
+        _out, stop = _verb_with_text(ctx, "audit-task.py",
+                                     _task_args(ctx, "block", tid), "--reason",
+                                     "deferred runs inconclusive: %s"
+                                     % ((reason or "").strip(),))
+        if stop is not None:
+            return stop
+        ctx["did"].append("blocked %s" % (tid,))
+    return keep_record(ctx, phase)
+
+
 def deferred_run(ctx):
     """`deferred-run <phase>`: run the suites the phase's launch mark names,
     at the phase head, and leave the result beside the launch on the phase's
@@ -22270,7 +22509,9 @@ def deferred_run(ctx):
     at once first; red, each again alone, so a failure is charged to the
     suite that failed rather than to every suite of the run - unless none is
     red alone, when the run's own exit is charged to every suite, since a
-    failure that appears only in company is not green.
+    failure that appears only in company is not green - or, when that run was
+    killed rather than failed (`deferred_together_killed`), the result is
+    `inconclusive` and charges no suite (`fold_inconclusive`).
 
     The widening owner's own run is the bare run, and the bare run runs the
     listed suites too, so a listed suite that fails alone is charged to the
@@ -22293,28 +22534,37 @@ def deferred_run(ctx):
         commands, why = deferred_commands(
             manifest, phase, ctx["project"], launch["owners"], names)
         if commands is None:
-            return 127, why
-        texts, code = [], 0
+            return 127, why, None
+        texts, code, cuts = [], 0, []
         for command in commands:
             got, text, cut = run_lint_probe(ctx["project"], command,
                                             SIGNOFF_STEP_SECONDS)
             texts.append(text + ("\n" + cut if cut else ""))
             code = code or got
-        return code, "\n".join(texts)
+            cuts.extend([cut] if cut else [])
+        return code, "\n".join(texts), (cuts[0] if cuts else None)
     def red_of(got, output):
         return {"code": got, "tail": output[-DEFERRED_TAIL_BYTES:],
-                "failed": tail_failed_suites(output)}
-    code, text = run(suites)
-    ran = {}
+                "failed": tail_failed_suites(output),
+                "cases": output_failed_cases(output)}
+    code, text, cut = run(suites)
+    ran, inconclusive = {}, None
     if code == 0:
         ran = dict((s, {"code": 0}) for s in suites)
     elif len(suites) == 1:
         ran = {suites[0]: red_of(code, text)}
     else:
         for suite in suites:
-            got, alone = run([suite])
+            got, alone, _cut = run([suite])
             ran[suite] = {"code": got} if got == 0 else red_of(got, alone)
-        if all(r["code"] == 0 for r in ran.values()):
+        killed = deferred_together_killed(code, cut)
+        if killed and all(r["code"] == 0 for r in ran.values()):
+            # Killed in company, green alone: the kill is the machine's (a
+            # shared sweep budget, the step bound), not evidence about the
+            # code - no suite is charged, and the fold runs it again.
+            inconclusive = {"code": code, "cause": killed,
+                            "budget": machine_budget_line(text)}
+        elif all(r["code"] == 0 for r in ran.values()):
             # The run of all of them was red and no suite is red alone: a
             # failure that needs the company (or a flake) is still a failure,
             # and an all-zero `ran` would fold as green and drop it. The
@@ -22325,15 +22575,22 @@ def deferred_run(ctx):
             room = DEFERRED_TAIL_BYTES - len(why)
             kept = text[len(text) - room:] if room > 0 else ""
             failed = tail_failed_suites(text)
+            cases = output_failed_cases(text)
             ran = dict((s, {"code": code, "tail": why + kept,
-                            "failed": list(failed)}) for s in suites)
+                            "failed": list(failed), "cases": list(cases)})
+                       for s in suites)
     result = {"launch": launch.get("token"), "head": git_head(ctx),
               "suites": ran}
+    if inconclusive is not None:
+        result["inconclusive"] = inconclusive
 
     def change(held):
         held["result"] = result
         return held
     put_deferred(ctx, change, "the deferred suites' result")
+    if inconclusive is not None:
+        return E_STOPPED, "%s %s: deferred suite(s) inconclusive: %s" % (
+            PREFIX, ctx["phase"], inconclusive_words(inconclusive))
     red = sorted(s for s in ran if ran[s].get("code") != 0)
     return (E_STOPPED if red else E_OK), "%s %s: deferred suite(s) %s" % (
         PREFIX, ctx["phase"], ("red: " + ", ".join(red)) if red

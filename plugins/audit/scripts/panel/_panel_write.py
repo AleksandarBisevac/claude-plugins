@@ -1445,7 +1445,7 @@ def _machine_path_findings(project, rows):
     return [why for why in (judged(r) for r in rows) if why]
 
 
-def _journal(project, config, action, target, rows):
+def _journal(project, config, action, target, rows, via="panel"):
     """Append one row to the tamper-evident journal. Response fields, not a bool.
 
     FAIL-SOFT BY CONTRACT, and the contract is the interesting part: a write that
@@ -1488,7 +1488,8 @@ def _journal(project, config, action, target, rows):
                  "summary": "%d change(s): %s" % (
                      len(rows), "; ".join(_fmt_change(r) for r in rows)),
                  "actor": {"author": _viewer(project, config).get("author"),
-                           "via": "panel", "kind": "panel"}}
+                           "via": via,
+                           "kind": "panel" if via == "panel" else "shell"}}
         # The `_why` sibling when the module has one; a stub standing in
         # for the module may carry only `append`.
         if hasattr(mod, "append_why"):
@@ -1554,7 +1555,7 @@ def _claim_panel_write(mod, project, config, written):
 
 
 # --- writes ---------------------------------------------------------------------
-def write_config(project, obj=None, mutate=None):
+def write_config(project, obj=None, mutate=None, via="panel"):
     """Validate then atomically write .claude/audit.config.json. Returns dict.
 
     `obj` is a whole config the caller built; `mutate` is a change - a function
@@ -1563,6 +1564,10 @@ def write_config(project, obj=None, mutate=None):
     document from a read taken before the lock wrote a copy predating the save it
     waited for, and that save's change was lost while both answered ok. So every
     door that edits one key passes `mutate`.
+
+    `via` names the door in the journal row's actor. It is "panel" for the panel's
+    own routes; a command-line door says its own name, so the row does not claim
+    the panel wrote what a shell did.
     """
     _, vc, _, _ = _cores()
     if mutate is None and not isinstance(obj, dict):
@@ -1618,7 +1623,8 @@ def write_config(project, obj=None, mutate=None):
     # `current`, not the config just written: the actor is resolved under the mode
     # that was in force when they made the change, not one this same save may have
     # altered.
-    out.update(_journal(project, current, "config.write", out["path"], applied))
+    out.update(_journal(project, current, "config.write", out["path"], applied,
+                        via=via))
     return out
 
 

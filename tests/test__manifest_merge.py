@@ -1358,6 +1358,13 @@ _CO_WRITES_APART = {
     ("bug", ("files", "notes")): _READ_ONLY_COPY,
     ("decision", ("files", "notes")): _READ_ONLY_COPY,
     ("task", ("files", "notes")): _READ_ONLY_COPY,
+    ("task", ("files", "notes", "tests")):
+        "`scope --phase` declares readers across a phase in one write: each task's "
+        "`files` list, the gate its `tests` re-derive from it and the notes recording "
+        "the answers are three leaves the table merges apart (`tests` as a container). "
+        "The cost: a declaration on one side against a note on the other conflicts "
+        "on neither, and keeping one side's `files` keeps the gate derived from the "
+        "other's",
     ("bug", ("fixedIn", "status")):
         "a lookup's report row (audit-lookup.py), built to print, never written",
     ("bug", ("fixedIn", "notes", "status")):

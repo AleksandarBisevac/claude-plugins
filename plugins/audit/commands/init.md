@@ -717,8 +717,11 @@ which layout was written and why the question was not worth asking yet.
    per-session ceiling in USD, and the drive stops before a task starts while it is absent -
    there is no default. Offer the recommended amount and the measured sessions it rests on, as
    `grep -n "WRITER_BUDGET_" "${CLAUDE_PLUGIN_ROOT}/scripts/config/_config_rules.py"` prints
-   them, write the answer into `.claude/audit.config.json`'s `executor` block - an existing
-   config included, since without the key no task of it runs - and validate again. A user who declines gets a report
+   them, and write the answer with the same command the drive's refusal ends with -
+   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/config/validate-config.py" .claude/audit.config.json --set executor.writerBudgetUsd=<amount>`
+   - an existing config included, since without the key no task of it runs; the command
+   validates the whole config as it writes, so there is no second validate. Report the amount
+   written and whether it is the recommended one. A user who declines gets a report
    line saying the plan cannot run until the key is set.
 
 ## 8. Report

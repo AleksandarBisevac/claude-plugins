@@ -1163,6 +1163,20 @@ attempts spent against `maxAttempts`:
 A done or cancelled task and a phase id are refused, and so is a `held` task, which names
 `release`. The reason is journaled as `task.unblock`.
 
+### Subcommand: `set-model <taskId> --model NAME [--reason "<why>"]`
+
+Changes `model` on a task that is not running, writing one `task.model` row. `--model` is an alias
+of the model table or a full id (`_config_rules.resolve_model`); anything else is refused with the
+table listed and nothing is written. `pending` (attempts spent or not), `blocked` and `held` take
+it; `in_progress`, `done` and `cancelled` are refused naming the status. The model the task
+already has is reported and nothing is written. When `executor.writerModel` is set it overrides
+the task model for the writer, and the verb says so.
+
+```
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/manifest/audit-task.py" set-model P3.2 \
+  --model opus [--reason "<why>"] [--json]
+```
+
 ### Subcommand: `hold <taskId> --reason "<why>"` / `release <taskId> --reason "<what changed>"`
 
 `--reason` goes in unchanged, by the rule stated under `cancel` below: it reaches the hash-chained journal.
@@ -1531,6 +1545,20 @@ is `tdd` names the case it is about to author before that file exists, so declar
 stays legal and stays quiet. It is reported as a note naming the paths, the root that was
 searched, and both readings of the silence — a file this task will create, or a scope
 resolved against a root these paths are not relative to.
+
+### Subcommand: `scope --phase <phaseId> --files +a,b --tasks all|ids`
+
+`scope --phase <phaseId> --files +a,b --tasks all|id,id` (and `--waive "<path>: <why>"`, once per
+waiver) answers the readers of a whole phase in one call: under one lock and in one write each
+selected task takes only the part of the paths that lies in its own owed set - the readers `start`
+would refuse it over, the chain a declaration reaches included - so tasks owing different readers
+are answered together and none is widened by another's. A path outside every selected task's owed
+set (a directory above a reader counts as outside) is refused and nothing is written, the plan
+byte-identical. Each task takes one `task.scope` journal row and one dated note per waiver it
+owes. A selected task that is running or finished is skipped and named, and a pending one owed
+nothing from the call is named as unchanged. `--files` must be the `+` spelling; any other `scope`
+flag is refused, being a per-task change. The refusal of `start` prints this command, with the
+phase's id and every reader it found, as its one-line remedy.
 
 ### Subcommand: `move <taskId> --to <phaseId>`
 

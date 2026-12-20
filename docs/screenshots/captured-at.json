@@ -2,7 +2,7 @@
   "note": "Written by tools/capture-screenshots.mjs. Each entry is the plugin version that was in the picture when that file was written, the hash of the bytes it was written as, the surface it is a picture of, and the digest of the page that surface sends at the moment of the shutter (_surface_digest.py). _refs.screenshot_capture_drift() compares all of them; an entry missing the digest is a finding, not silence.",
   "images": {
     "areas.png": {
-      "sha256": "1e23a524c7b6a45248296f2aa905983944fa6e063790ff7e96301161dbc67065",
+      "sha256": "c3182215a4b06d4124e5dfc6671bec42180a7af796056f78a04bf0e7069a2a98",
       "version": "4.0.0",
       "surface": "report",
       "nativeDateInput": {
@@ -11,7 +11,7 @@
       "uiDigest": "561ac1dbcda7b6e1d37582e32c9885d85313891da71fff11e5438636206a986a"
     },
     "authors.png": {
-      "sha256": "5336db0902988c24cf99a5ab98c00d4fe279ff1b2369bd083194a3c3ad826777",
+      "sha256": "5213a473144d954e03cab668be4947f5d3e821c760adc18abb314542a7037494",
       "version": "4.0.0",
       "surface": "report",
       "nativeDateInput": {
@@ -20,7 +20,7 @@
       "uiDigest": "561ac1dbcda7b6e1d37582e32c9885d85313891da71fff11e5438636206a986a"
     },
     "dark.png": {
-      "sha256": "c209f3decb2ac9f690ad4630304c54ae5ca28a2cae34ba35cd0c2645898ba979",
+      "sha256": "05a494d515b8615d6c503849cbb148ec1e4bb709f49942583ee9704765e891f3",
       "version": "4.0.0",
       "surface": "report",
       "nativeDateInput": {
@@ -29,7 +29,7 @@
       "uiDigest": "561ac1dbcda7b6e1d37582e32c9885d85313891da71fff11e5438636206a986a"
     },
     "expanded.png": {
-      "sha256": "5e3a859bc928ea0790fe6032dccf3c41e61b77a2b196f72f7daf1589a9392273",
+      "sha256": "c4eeea29e0910f12c1c0d9d318b018db6b19b9da4b44cfd946a7bc71a60aeefd",
       "version": "4.0.0",
       "surface": "report",
       "nativeDateInput": {
@@ -38,7 +38,7 @@
       "uiDigest": "561ac1dbcda7b6e1d37582e32c9885d85313891da71fff11e5438636206a986a"
     },
     "filtered.png": {
-      "sha256": "80dd41f1d7f9e3fcc3e73b9e05cbedf138aa4162edafba0a856765634fc5f2cb",
+      "sha256": "af649a091c24146cf69f738d9007eaefab709a98510c1dc247a7ad018e439b10",
       "version": "4.0.0",
       "surface": "report",
       "nativeDateInput": {
@@ -47,7 +47,7 @@
       "uiDigest": "561ac1dbcda7b6e1d37582e32c9885d85313891da71fff11e5438636206a986a"
     },
     "filters.png": {
-      "sha256": "e1752277d465abec5187d422e34795ce286879ba098a58779db067a0ab638e1e",
+      "sha256": "aa23a69772d3b091084c2490f920e39333fd0c0b70b6bd44a086eadb83f03492",
       "version": "4.0.0",
       "surface": "report",
       "nativeDateInput": {
@@ -65,7 +65,7 @@
       "uiDigest": "561ac1dbcda7b6e1d37582e32c9885d85313891da71fff11e5438636206a986a"
     },
     "overview.png": {
-      "sha256": "af2761e9845d0b8a721936ba3018096ac2950687e36d48e526373f9ce643ab57",
+      "sha256": "08e597db475e4608577a9fd78595aa0ff5f1cd6715d0f1e620c4bf86f7f7432e",
       "version": "4.0.0",
       "surface": "report",
       "nativeDateInput": {
@@ -77,103 +77,103 @@
       "sha256": "701d0ce2243e8539421b69150ce9b0b95674344a25705ea94e88627eb330e6a3",
       "version": "4.0.0",
       "surface": "panel",
-      "uiDigest": "7b8f798c7d81329c314746aa5bcf6c4ed387751e2bb95b81aefe9e36d9244f6e"
+      "uiDigest": "f9effeee35ae99bad3c8283f3289cd347864a8aabb11cb7b7fd248d96e711066"
     },
     "panel-blocks.png": {
       "sha256": "ba88fab2547f8539137e92f87806f77f6aa4d4abc03d637f7b819aa72f46140e",
       "version": "4.0.0",
       "surface": "panel",
-      "uiDigest": "7b8f798c7d81329c314746aa5bcf6c4ed387751e2bb95b81aefe9e36d9244f6e"
+      "uiDigest": "f9effeee35ae99bad3c8283f3289cd347864a8aabb11cb7b7fd248d96e711066"
     },
     "panel-composition-expanded.png": {
       "sha256": "d30ff5e0ff7cdb6c4fe473da94951cce0cb7e677f9d4b6e982bf6d7329223697",
       "version": "4.0.0",
       "surface": "panel",
-      "uiDigest": "7b8f798c7d81329c314746aa5bcf6c4ed387751e2bb95b81aefe9e36d9244f6e"
+      "uiDigest": "f9effeee35ae99bad3c8283f3289cd347864a8aabb11cb7b7fd248d96e711066"
     },
     "panel-composition.png": {
       "sha256": "fbce3fda007a252e73aad90f29da30a86ed297ce015ecf92a9b5c01cf249bd99",
       "version": "4.0.0",
       "surface": "panel",
-      "uiDigest": "7b8f798c7d81329c314746aa5bcf6c4ed387751e2bb95b81aefe9e36d9244f6e"
+      "uiDigest": "f9effeee35ae99bad3c8283f3289cd347864a8aabb11cb7b7fd248d96e711066"
     },
     "panel-confirm.png": {
       "sha256": "017b197a075afd38fd6c99f8b31b58bd35c85b27d938b7aac27dfac4fa355374",
       "version": "4.0.0",
       "surface": "panel",
-      "uiDigest": "7b8f798c7d81329c314746aa5bcf6c4ed387751e2bb95b81aefe9e36d9244f6e"
+      "uiDigest": "f9effeee35ae99bad3c8283f3289cd347864a8aabb11cb7b7fd248d96e711066"
     },
     "panel-dark.png": {
       "sha256": "60b279d52cdbbe090f0ea1d1574d13b65cb9084140a5a932cf091026703d2ba6",
       "version": "4.0.0",
       "surface": "panel",
-      "uiDigest": "7b8f798c7d81329c314746aa5bcf6c4ed387751e2bb95b81aefe9e36d9244f6e"
+      "uiDigest": "f9effeee35ae99bad3c8283f3289cd347864a8aabb11cb7b7fd248d96e711066"
     },
     "panel-gate.png": {
       "sha256": "75e596497995ac4c1ba302acd99d74e2cbfc271314366766e959227945567298",
       "version": "4.0.0",
       "surface": "panel",
-      "uiDigest": "7b8f798c7d81329c314746aa5bcf6c4ed387751e2bb95b81aefe9e36d9244f6e"
+      "uiDigest": "f9effeee35ae99bad3c8283f3289cd347864a8aabb11cb7b7fd248d96e711066"
     },
     "panel-guards.png": {
       "sha256": "c865e105cc12da460d46e28d94ee65ad91cbfcdbf33c5529e329e435d6e05b36",
       "version": "4.0.0",
       "surface": "panel",
-      "uiDigest": "7b8f798c7d81329c314746aa5bcf6c4ed387751e2bb95b81aefe9e36d9244f6e"
+      "uiDigest": "f9effeee35ae99bad3c8283f3289cd347864a8aabb11cb7b7fd248d96e711066"
     },
     "panel-help.png": {
       "sha256": "5d5bcd114fa430a006349955b0fb24853bcd81089caef2c1c1674c31d164cd47",
       "version": "4.0.0",
       "surface": "panel",
-      "uiDigest": "7b8f798c7d81329c314746aa5bcf6c4ed387751e2bb95b81aefe9e36d9244f6e"
+      "uiDigest": "f9effeee35ae99bad3c8283f3289cd347864a8aabb11cb7b7fd248d96e711066"
     },
     "panel-mobile.png": {
       "sha256": "c64cc95985d6bf900c7ac10936a2ae5975ebf609be7b7318c7c397bcbbc27cb3",
       "version": "4.0.0",
       "surface": "panel",
-      "uiDigest": "7b8f798c7d81329c314746aa5bcf6c4ed387751e2bb95b81aefe9e36d9244f6e"
+      "uiDigest": "f9effeee35ae99bad3c8283f3289cd347864a8aabb11cb7b7fd248d96e711066"
     },
     "panel-monthly.png": {
       "sha256": "4b38c0f79e88162b56a208f76fd0f003da97b3c35cff6267a518a117e3d84717",
       "version": "4.0.0",
       "surface": "panel",
-      "uiDigest": "7b8f798c7d81329c314746aa5bcf6c4ed387751e2bb95b81aefe9e36d9244f6e"
+      "uiDigest": "f9effeee35ae99bad3c8283f3289cd347864a8aabb11cb7b7fd248d96e711066"
     },
     "panel-overview.png": {
       "sha256": "702f1484a241a41e256ad98e723e7a116d8a9aeb761ad6b165485f04de853fbf",
       "version": "4.0.0",
       "surface": "panel",
-      "uiDigest": "7b8f798c7d81329c314746aa5bcf6c4ed387751e2bb95b81aefe9e36d9244f6e"
+      "uiDigest": "f9effeee35ae99bad3c8283f3289cd347864a8aabb11cb7b7fd248d96e711066"
     },
     "panel-person.png": {
       "sha256": "468a083e5b68e8b90a6a96142a40f3c211def03d3f5c278c97b393f73d3c8529",
       "version": "4.0.0",
       "surface": "panel",
-      "uiDigest": "7b8f798c7d81329c314746aa5bcf6c4ed387751e2bb95b81aefe9e36d9244f6e"
+      "uiDigest": "f9effeee35ae99bad3c8283f3289cd347864a8aabb11cb7b7fd248d96e711066"
     },
     "panel-policy-expanded.png": {
       "sha256": "725c632f11ef7235b5e0d2b89e0ece4b892a981df3f38e701494d097add3a5c5",
       "version": "4.0.0",
       "surface": "panel",
-      "uiDigest": "7b8f798c7d81329c314746aa5bcf6c4ed387751e2bb95b81aefe9e36d9244f6e"
+      "uiDigest": "f9effeee35ae99bad3c8283f3289cd347864a8aabb11cb7b7fd248d96e711066"
     },
     "panel-policy.png": {
       "sha256": "7111a157d2b44849ffcc5ee285c4156f05d7f4d974e14ed0cb1ca9395a46fccf",
       "version": "4.0.0",
       "surface": "panel",
-      "uiDigest": "7b8f798c7d81329c314746aa5bcf6c4ed387751e2bb95b81aefe9e36d9244f6e"
+      "uiDigest": "f9effeee35ae99bad3c8283f3289cd347864a8aabb11cb7b7fd248d96e711066"
     },
     "panel-proposals.png": {
       "sha256": "cac4005577f865cf1a75a309bfdc19c605a9abcc8c35fd41ccc64738f20d1a6c",
       "version": "4.0.0",
       "surface": "panel",
-      "uiDigest": "7b8f798c7d81329c314746aa5bcf6c4ed387751e2bb95b81aefe9e36d9244f6e"
+      "uiDigest": "f9effeee35ae99bad3c8283f3289cd347864a8aabb11cb7b7fd248d96e711066"
     },
     "panel-usage.png": {
       "sha256": "e940177df20d128a5c640120ec0f60b76eeceb4b78559fabb74977db0612bbf7",
       "version": "4.0.0",
       "surface": "panel",
-      "uiDigest": "7b8f798c7d81329c314746aa5bcf6c4ed387751e2bb95b81aefe9e36d9244f6e"
+      "uiDigest": "f9effeee35ae99bad3c8283f3289cd347864a8aabb11cb7b7fd248d96e711066"
     }
   },
   "gifs": {

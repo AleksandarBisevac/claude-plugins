@@ -5115,6 +5115,9 @@ _FILES_ALONE_EXEMPT = (
      _REVIEW_DIFF + "each owed task's own diff in the phase brief"),
     ("audit-task.py", "_unanswered_readers", False, _IMPACT),
     ("audit-task.py", "_answered_readers", False, _IMPACT),
+    ("audit-task.py", "_declared_reader_notes", False,
+     _IMPACT + ", asked of a task at creation so a reader declared with its "
+     "`--files` is recorded as the answer `scope --files +` would record"),
     ("audit-task.py", "_sibling_unanswered", False,
      _IMPACT + ", asked of every other pending task of the refused task's "
      "phase so one refusal names them all"),
@@ -5131,6 +5134,10 @@ _FILES_ALONE_EXEMPT = (
      "the scope verb edits the enumerated `files` list itself: the impact "
      "check over the widened entries, and the `fileIndex` rows the released "
      "entries give back - a list edit, never whether a change is declared"),
+    ("audit-task.py", "_locked_phase_scope", False,
+     _IMPACT + ", asked of every selected task of one phase before the one "
+     "write that adds the entries; " + _WIDENING + ", the same skip `scope` "
+     "makes, over the entries a task holds"),
     ("_scope_companions.py", "derive", False,
      "which derived companions the enumerated `files` already carry, so a "
      "widening does not repeat an entry - a list edit, never whether a change "
