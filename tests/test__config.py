@@ -4797,6 +4797,18 @@ def _files_half_cases(check, sources):
           "every `==` or `startswith` goes red here: %r"
           % (named("planted_hand_quiet.py"),),
           named("planted_hand_quiet.py") == [])
+    lookup = ("audit-lookup.py", "_reuse_found")
+    without = tuple(r for r in _FILES_ALONE_EXEMPT if (r[0], r[1]) != lookup)
+    bare = _files_half_report(sources, without, reach)
+    check("dg18 THE REUSE SEARCH IS A NAMED READING: `_reuse_found` asks "
+          "`_dependant_scope` for the enumerated entries, so the walk names "
+          "it when its row is taken out and names nothing of audit-lookup.py "
+          "with the row in - the row is what excuses it, and it is held, not "
+          "stale: with row %r, without %r"
+          % ([c for c in real["unexcused"] if c[0] == lookup[0]],
+             [c for c in bare["unexcused"] if c[0] == lookup[0]]),
+          [(c[0], c[1]) for c in bare["unexcused"]] == [lookup]
+          and not [c for c in real["unexcused"] if c[0] == lookup[0]])
     def altered(row):
         # A blank reason on one real row, and a pairing claim on a real row
         # whose function asks no outputs half.
@@ -5101,6 +5113,10 @@ _FILES_ALONE_EXEMPT = (
      "enumerates; a pattern names no file to search for before a run"),
     ("audit-lookup.py", "dependant_lines", False, _DEPENDANTS),
     ("audit-lookup.py", "dependants_listing", False, _DEPENDANTS),
+    ("audit-lookup.py", "_reuse_found", False,
+     "the brief's reuse search: which existing helpers answer what a task is "
+     "about, searched over the entries it enumerates; a pattern names no "
+     "file to search under before a run"),
     ("audit-lookup.py", "documented_lines", False,
      "the brief's documentation pointers: where the files a task enumerates "
      "are documented; a pattern names no file to look up"),
