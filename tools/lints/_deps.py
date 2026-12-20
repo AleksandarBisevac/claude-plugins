@@ -179,8 +179,10 @@ LAYERS = (
      # below both.
      "_clause_coverage",
      # `_impact` lists the tracked files that read a declared file, through
-     # `git grep`. It reaches `_output` and nothing else; `audit-lookup`, which
-     # puts its list in the briefs and the writer's prompt, is its one consumer.
+     # `git grep`. It reaches `_output` and nothing else, and it sits at the
+     # floor because readers on several layers import it: `audit-lookup` puts
+     # its list in the briefs and the writer's prompt, `manifest/audit-task.py`
+     # reads `owed`, and `_reuse` builds its git and name reading on it.
      "_impact",
      # `_decide` is the drive's decision table and the pure function that
      # answers it: every decision with its answers, each step's verb, and the
@@ -389,6 +391,12 @@ LAYERS = (
      # the floor, for whether the runner collects a path, so this is the first
      # layer that holds its edges strictly downward; the task writer above it calls it.
      "_scope_companions",
+     # `_reuse` lists the existing code that already answers the question a
+     # task's code is about. It builds on `_impact`'s git and name reading and
+     # `_manifest_vocab`'s `path:line` rule, both on the layer below, and owns
+     # `text_names`, which `audit-lookup` imports from it rather than keeping
+     # the reading in an entry point nothing else may load.
+     "_reuse",
      # The four passes `_usage_analytics` was cut into. Each answers ONE of the
      # questions that file held, each reads `_usage_core` below, and none reads
      # another - which is what lets all four share a layer, and what they had to
@@ -1994,6 +2002,12 @@ GIT_PATH_BASE_EXEMPT = (
     ("audit-lookup.py", "_diff_sizes",
      "measures the plain diff of the split's own checkout-spelled paths, read "
      "back by the same spelling from the diff's file headers"),
+    ("_reuse.py", "candidates",
+     "lists the tracked .py files from the root its caller passes, with no "
+     "--full-name, so git prints them relative to that cwd - the same base as "
+     "the git grep output _impact reads there and as the declared entries the "
+     "caller hands in; they are compared only with those entries and with "
+     "each other, and no path is ever turned into a plan entry"),
     ("_output_lints.py", "tracked_files",
      "this repository's own lint over its own tree: a repository-relative "
      "listing compared with repository-relative paths, no plan entry"),

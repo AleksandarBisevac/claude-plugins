@@ -146,6 +146,7 @@ import _filed_returns as _fr  # noqa: E402  (where `submit` filed a return, and
 import _config_rules  # noqa: E402  (review_per_task_mode: the config's reading now)
 import _gate_feed  # noqa: E402  (review_asks: what the plan asks a reviewer to refuse)
 import _impact  # noqa: E402  (who among the tracked files reads a task's files)
+import _reuse  # noqa: E402  (text_names: the backticked names a task's text spells)
 import _scoped_commit  # noqa: E402  (head_sha: the one reader of HEAD)
 import _worktrees  # noqa: E402  (task_trees: which tree a task works in, by its marker)
 import _suite_command as _suites  # noqa: E402  (which command runs a task's suites)
@@ -1919,29 +1920,10 @@ def _tests_add_review_lines(task, filed):
 
 # --- the names the task text spells ------------------------------------------
 TASK_NAMES_TITLE = "Names the task text spells"
-# A fenced block quotes code or output rather than naming anything, and an odd
-# backtick inside one would shift the pairing of every span after it.
-_FENCED = re.compile(r"```.*?```", re.S)
-_CODE_SPAN = re.compile(r"`+([^`]+)`+")
 _GIT_HEADER = re.compile(r"^diff --git (\S+) (\S+)$")
 # Opens the names section's list of untracked files whose text it did not read.
 UNREAD_LEAD = ("Not read as text, so no name counts as spelled inside them - "
                "check them before answering an unchanged name: ")
-
-
-def _text_names(text):
-    """The backticked identifiers and paths `text` spells, once each, in order.
-    A span holding whitespace is a command or a phrase, not a name; a call's
-    `()` and a path's `:line` are not part of the name."""
-    names = []
-    for span in _CODE_SPAN.findall(_FENCED.sub(" ", text or "")):
-        if span.split() != [span]:
-            continue
-        name = _vocab._strip_line_suffix(span[:-2] if span.endswith("()")
-                                         else span)
-        if re.search(r"[A-Za-z_]", name) and name not in names:
-            names.append(name)
-    return names
 
 
 def _diff_reading(body):
@@ -1977,7 +1959,7 @@ def named_split(text, diff_lines, new_texts=()):
     `new_texts`, the untracked files' text, where every line is a new one.
     `mentioned` is None when that output holds no diff - not read is not the
     same answer as left unchanged."""
-    names = _text_names(text)
+    names = _reuse.text_names(text)
     if "```diff" not in diff_lines:
         return names, None
     paths, changed = _diff_reading(diff_lines[diff_lines.index("```diff") + 1])

@@ -242,6 +242,7 @@ claude-plugins/                           # this repo (personal, public)
           audit-logs.py                   # /audit:logs: the door onto that rule - parse, render, exit code
           audit-lookup.py                 # one question, one pointer: why cancelled, a bug's conclusion, fileIndex's last declarer; computed spawn briefs
           _impact.py                      # who reads a declared file: the tracked files naming its path, import or basename, and those naming a name it defines, via git grep, and the callers of a name the diff changes
+          _reuse.py                       # who already answers a task's question: the helpers a declared file calls and the same-name definitions elsewhere, ranked by shared subject terms
           audit-version.py                # /audit:version: the running build, the marketplace and installed copies, the newest release
           _claude_home.py                 # Claude Code's own install records (installed_plugins.json, known_marketplaces.json), read fail-open
           _skill_places.py                # where a named skill lives: personal, project, running plugin (plugin:skill from that plugin only); launcher and doctor share it
@@ -4177,6 +4178,24 @@ so an empty section is never an all-clear. The reviewer's task brief carries it 
 `_config.declared_git_rels` reads from both halves of the task, with the question the reviewer
 answers per caller in `CALLERS_CHECK` rather than in `agents/audit-reviewer.md`). Stdlib and git only. Its
 cases are `tests/test__impact.py`.
+
+### `plugins/audit/scripts/status/_reuse.py`
+Which existing code already answers the question a task's code is about — the reading a writer
+re-derives when the brief names only who reads the declared files. `candidates(root, paths,
+title, description)` takes the task's subject terms: the identifier words of its title and
+description (the backticked names `text_names` reads, and every other identifier-shaped word),
+split at `_` and camelCase humps, lowercased, plural-folded, minus `STOPLIST` and anything
+shorter than `MIN_TERM`, plus the top-level defs of the declared `.py` files the description
+names. A candidate is `already-called` — a function a declared file imports or calls from
+another tracked module, resolved by basename — or `same-name` — a top-level def, class or
+UPPER_CASE constant in a tracked `.py` outside the declared files — whose name shares a term;
+each carries its kind, `file:line` and its docstring's first line. Ranking is shared terms,
+then `already-called` first, then the fewest tracked files naming it. Every scan is `git grep`
+or `git ls-files` through `_impact.run_git` (bounded by `_impact.GIT_TIMEOUT`), the result is
+cut at `CAP` with `shown` and `total` beside it, a failed git call is `error` on the result,
+and an empty result carries a `note` naming the terms and files it searched. `text_names`
+lives here rather than in `audit-lookup.py`, which imports it, because an entry point is not a
+library. Its cases are `tests/test__reuse.py`.
 
 ### `plugins/audit/scripts/governance/_locks.py`
 The lock library: where a lock lives (`lock_dir`), what it may be called

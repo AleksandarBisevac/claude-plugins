@@ -1390,7 +1390,7 @@
     {
       "id": "P220",
       "title": "The writer brief asks for reuse and for tests that can fail",
-      "status": "pending",
+      "status": "in_progress",
       "shard": "phases/P220.json"
     },
     {
@@ -19126,6 +19126,33 @@
     ],
     "tests/test__reuse.py": [
       "P220.1"
+    ],
+    "changelog.d/P220.1.added.md": [
+      "P220.1"
+    ],
+    "changelog.d/P220.2.added.md": [
+      "P220.2"
+    ],
+    "changelog.d/P220.3.changed.md": [
+      "P220.3"
+    ],
+    "changelog.d/P220.4.added.md": [
+      "P220.4"
+    ],
+    "changelog.d/P220.5.added.md": [
+      "P220.5"
+    ],
+    "changelog.d/P220.6.added.md": [
+      "P220.6"
+    ],
+    "changelog.d/P220.7.changed.md": [
+      "P220.7"
+    ],
+    "changelog.d/P220.8.added.md": [
+      "P220.8"
+    ],
+    "changelog.d/P220.9.added.md": [
+      "P220.9"
     ]
   },
   "bugs": [
