@@ -1386,6 +1386,18 @@
       "title": "Configuration, documents and eval cases say and do what the code does",
       "status": "done",
       "shard": "phases/P219.json"
+    },
+    {
+      "id": "P220",
+      "title": "The writer brief asks for reuse and for tests that can fail",
+      "status": "pending",
+      "shard": "phases/P220.json"
+    },
+    {
+      "id": "P221",
+      "title": "The 4.1 low batch",
+      "status": "pending",
+      "shard": "phases/P221.json"
     }
   ],
   "fileIndex": {
@@ -2860,7 +2872,13 @@
       "P218.15-jf5",
       "P218.20-jf5",
       "P218.24-jf5",
-      "P218.31-jf5"
+      "P218.31-jf5",
+      "P220.1",
+      "P220.2",
+      "P220.3",
+      "P220.7",
+      "P221.16",
+      "P221.19"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -3515,7 +3533,8 @@
       "P217.14-2b2",
       "P219.3",
       "P218.12-jf5",
-      "P218.6"
+      "P218.6",
+      "P221.16"
     ],
     "plugins/audit/SECURITY.md": [
       "P72.1"
@@ -3638,7 +3657,9 @@
       "P218.3",
       "P218.4",
       "P218.14-jf5",
-      "P218.19-jf5"
+      "P218.19-jf5",
+      "P220.5",
+      "P221.12"
     ],
     "plugins/audit/commands/audit.md": [
       "P1.6",
@@ -3952,7 +3973,8 @@
       "P210.28-meb",
       "P210.29-meb",
       "P215.9",
-      "P217.5"
+      "P217.5",
+      "P221.7"
     ],
     "plugins/audit/commands/sync.md": [
       "P3.1",
@@ -4039,7 +4061,9 @@
       "P217.7",
       "P219.3",
       "P217.13-2b2",
-      "P217.14-2b2"
+      "P217.14-2b2",
+      "P221.4",
+      "P221.18"
     ],
     "plugins/audit/commands/usage.md": [
       "P26.2",
@@ -4683,7 +4707,9 @@
       "P214.9-f8y",
       "P218.25-jf5",
       "P218.30-jf5",
-      "P218.32-jf5"
+      "P218.32-jf5",
+      "P220.8",
+      "P221.16"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -6454,7 +6480,8 @@
       "P208.5-z1w",
       "P215.5",
       "P215.39-8u5",
-      "P216.25-5hk"
+      "P216.25-5hk",
+      "P221.13"
     ],
     "plugins/audit/scripts/governance/verify-invariants.py": [
       "P55.4",
@@ -7091,7 +7118,9 @@
       "P219.3",
       "P217.13-2b2",
       "P217.14-2b2",
-      "P217.12-2b2"
+      "P217.12-2b2",
+      "P221.4",
+      "P221.18"
     ],
     "plugins/audit/scripts/manifest/merge-manifest.py": [
       "P60.2",
@@ -7849,7 +7878,8 @@
       "P210.28-meb",
       "P215.8",
       "P216.7",
-      "P216.21-5hk"
+      "P216.21-5hk",
+      "P221.7"
     ],
     "plugins/audit/scripts/status/audit-doctor.py": [
       "P10.3",
@@ -8015,7 +8045,14 @@
       "P218.4",
       "P218.15-jf5",
       "P218.19-jf5",
-      "P218.25-jf5"
+      "P218.25-jf5",
+      "P220.1",
+      "P220.2",
+      "P220.3",
+      "P220.4",
+      "P220.5",
+      "P220.6",
+      "P220.8"
     ],
     "plugins/audit/scripts/status/audit-status.py": [
       "P3.2",
@@ -10895,7 +10932,8 @@
       "P218.3",
       "P218.4",
       "P218.12-jf5",
-      "P218.19-jf5"
+      "P218.19-jf5",
+      "P221.3"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -12450,7 +12488,8 @@
       "P131.2",
       "P211.15-nnq",
       "P215.24",
-      "P216.14"
+      "P216.14",
+      "P221.9"
     ],
     "plugins/audit/scripts/governance/propose-gates.py": [
       "P80.15-rtb",
@@ -13530,7 +13569,13 @@
       "P218.25-jf5",
       "P218.27-jf5",
       "P218.28-jf5",
-      "P218.31-jf5"
+      "P218.31-jf5",
+      "P220.8",
+      "P220.9",
+      "P221.5",
+      "P221.6",
+      "P221.14",
+      "P221.15"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -14360,7 +14405,9 @@
       "P156.22-3st",
       "P170.1",
       "P170.2-yl6",
-      "P209.15-9dw"
+      "P209.15-9dw",
+      "P221.1",
+      "P221.2"
     ],
     "plugins/audit/hooks/hold-handback.py": [
       "P128.6-0h5"
@@ -14679,7 +14726,8 @@
       "P216.9",
       "P216.23-5hk",
       "P218.23-jf5",
-      "P219.3"
+      "P219.3",
+      "P220.1"
     ],
     "tools/lints/_refs.py": [
       "P130.8",
@@ -15104,7 +15152,8 @@
       "P219.2",
       "P219.5",
       "P218.12-jf5",
-      "P219.13-hi8"
+      "P219.13-hi8",
+      "P221.17"
     ],
     "tests/test__demo_cast.py": [
       "P131.1",
@@ -15830,7 +15879,9 @@
       "P218.9-jf5",
       "P219.9-hi8",
       "P219.3",
-      "P219.8"
+      "P219.8",
+      "P220.5",
+      "P221.12"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -15974,7 +16025,8 @@
       "P210.28-meb",
       "P215.8",
       "P216.7",
-      "P216.21-5hk"
+      "P216.21-5hk",
+      "P221.7"
     ],
     "tests/test__surface_digest.py": [
       "P131.1",
@@ -16212,7 +16264,15 @@
       "P218.4",
       "P218.15-jf5",
       "P218.19-jf5",
-      "P218.25-jf5"
+      "P218.25-jf5",
+      "P220.1",
+      "P220.2",
+      "P220.3",
+      "P220.4",
+      "P220.5",
+      "P220.6",
+      "P220.8",
+      "P221.17"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -16364,7 +16424,10 @@
       "P217.13-2b2",
       "P217.14-2b2",
       "P217.12-2b2",
-      "P218.14-jf5"
+      "P218.14-jf5",
+      "P221.3",
+      "P221.4",
+      "P221.18"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
@@ -16380,7 +16443,8 @@
     ],
     "tests/test_audit_version.py": [
       "P131.1",
-      "P216.17"
+      "P216.17",
+      "P221.11"
     ],
     "tests/test_check_ado_item.py": [
       "P131.1",
@@ -16846,7 +16910,13 @@
       "P218.25-jf5",
       "P218.27-jf5",
       "P218.28-jf5",
-      "P218.31-jf5"
+      "P218.31-jf5",
+      "P220.8",
+      "P220.9",
+      "P221.5",
+      "P221.6",
+      "P221.14",
+      "P221.15"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -17095,7 +17165,8 @@
       "P211.13-nnq",
       "P211.15-nnq",
       "P215.23",
-      "P216.13"
+      "P216.13",
+      "P221.8"
     ],
     "tests/test_repair_commits.py": [
       "P131.1",
@@ -17231,7 +17302,8 @@
       "P216.16",
       "P216.4",
       "P217.3",
-      "P217.15-2b2"
+      "P217.15-2b2",
+      "P221.10"
     ],
     "tests/test_set_priority.py": [
       "P131.1"
@@ -17320,7 +17392,8 @@
       "P208.5-z1w",
       "P215.5",
       "P215.39-8u5",
-      "P216.25-5hk"
+      "P216.25-5hk",
+      "P221.13"
     ],
     "tests/test_usage_ledger.py": [
       "P131.1",
@@ -17346,7 +17419,8 @@
       "P219.11-hi8",
       "P219.12-hi8",
       "P219.13-hi8",
-      "P219.14-hi8"
+      "P219.14-hi8",
+      "P221.20"
     ],
     "tests/test_validate_manifest.py": [
       "P131.1",
@@ -17424,7 +17498,8 @@
       "P155.30-gfj",
       "P195.5-fj9",
       "P199.28-qq3",
-      "P219.7"
+      "P219.7",
+      "P221.3"
     ],
     "tools/lints/_ui_theme_lints.py": [
       "P131.2",
@@ -17454,7 +17529,8 @@
       "P201.10-zs2",
       "P211.3",
       "P211.7",
-      "P215.10"
+      "P215.10",
+      "P220.7"
     ],
     "tests/test_run_agent_session.py": [
       "P131.3",
@@ -17486,7 +17562,8 @@
       "P201.10-zs2",
       "P211.3",
       "P211.7",
-      "P215.10"
+      "P215.10",
+      "P220.7"
     ],
     "plugins/audit/scripts/governance/_clause_coverage.py": [
       "P131.7",
@@ -17499,7 +17576,9 @@
       "P218.7-jf5",
       "P218.16-jf5",
       "P218.25-jf5",
-      "P218.29-jf5"
+      "P218.29-jf5",
+      "P220.8",
+      "P221.19"
     ],
     "tests/test__clause_coverage.py": [
       "P131.7",
@@ -17517,7 +17596,8 @@
       "P218.22-jf5",
       "P218.25-jf5",
       "P218.26-jf5",
-      "P218.29-jf5"
+      "P218.29-jf5",
+      "P221.19"
     ],
     "tests/test__config_rules_lints.py": [
       "P131.2",
@@ -17551,7 +17631,8 @@
       "P212.15-wn7",
       "P215.25",
       "P219.7",
-      "P217.5"
+      "P217.5",
+      "P221.3"
     ],
     "tests/test__ui_theme_lints.py": [
       "P131.2",
@@ -17582,7 +17663,8 @@
       "P157.12-mwz",
       "P210.2",
       "P218.4",
-      "P218.19-jf5"
+      "P218.19-jf5",
+      "P220.3"
     ],
     "tests/test__impact.py": [
       "P131.18-dau",
@@ -17595,7 +17677,9 @@
       "P210.2",
       "P215.41-8u5",
       "P218.4",
-      "P218.19-jf5"
+      "P218.19-jf5",
+      "P220.3",
+      "P221.17"
     ],
     ".claude/audit.config.json": [
       "P132.4"
@@ -17836,7 +17920,8 @@
       "P209.1-9dw",
       "P215.8",
       "P216.5",
-      "P216.19-5hk"
+      "P216.19-5hk",
+      "P221.6"
     ],
     "tests/test__task_timing.py": [
       "P167.2",
@@ -17848,7 +17933,8 @@
       "P209.1-9dw",
       "P215.8",
       "P216.5",
-      "P216.19-5hk"
+      "P216.19-5hk",
+      "P221.6"
     ],
     "tools/replay-affected.py": [
       "P168.7"
@@ -18785,7 +18871,8 @@
     ],
     "tests/test__merge_bytes.py": [
       "P215.35",
-      "P216.15"
+      "P216.15",
+      "P221.11"
     ],
     "tools/ui-tests/csv-quote.test.mjs": [
       "P215.20"
@@ -18969,6 +19056,12 @@
     ],
     "changelog.d/P218.31-jf5.fixed.md": [
       "P218.31-jf5"
+    ],
+    "plugins/audit/scripts/status/_reuse.py": [
+      "P220.1"
+    ],
+    "tests/test__reuse.py": [
+      "P220.1"
     ]
   },
   "bugs": [

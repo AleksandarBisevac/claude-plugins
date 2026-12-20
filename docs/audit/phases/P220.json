@@ -1,0 +1,525 @@
+{
+  "id": "P220",
+  "title": "The writer brief asks for reuse and for tests that can fail",
+  "status": "pending",
+  "description": "Wave 2 of the 4.1 plan: writers re-derived existing readers and wrote tests that could not fail; the brief now names reuse candidates, the test-shape rules and the declared-files ceiling, and the reviewer asks the same question.",
+  "desiredOutcome": "A driven writer is shown the existing helpers that already answer its question and the test-shape rules, its reviewer is asked the same, and a scope request for a listed reuse candidate widens on its own",
+  "testGate": [
+    "selftests",
+    "validate",
+    "plugin-validate",
+    "gate",
+    "report",
+    "lint",
+    "shots",
+    "interactive",
+    "vitest"
+  ],
+  "blockedBy": [],
+  "baseRef": null,
+  "branch": null,
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": []
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P220.1",
+      "title": "A reader lists the existing helpers that already answer the question a task's code is about",
+      "status": "pending",
+      "description": "Writers re-derive a reading that already exists: a second workflow-job parser beside an existing one, a duplicate include parser, a third copy of a list a shared helper holds. The writer brief names who reads the declared files, never who already answers the same question. Add a module plugins/audit/scripts/status/_reuse.py with one reading, candidates(root, paths, title, description). Its subject terms are the identifier words (snake_case and camelCase split, lowercased, plural folded, a named stoplist and a named minimum length) of the backticked spans and identifiers in the task's title and description, plus the top-level def names of the declared .py files that the description names. A candidate is either a same-name reader (a top-level def, class or module constant in a tracked .py outside the declared files whose name shares a subject term) or an already-called helper (a function a declared file imports or calls from another tracked module, resolved by basename, whose name shares a subject term). Each candidate carries its kind, file:line and the first line of its docstring. Rank by shared terms, then already-called first, then by fewest files naming it. Bound the scan with git grep over tracked files and a timeout, and bound the result with named caps; a cut returns the shown and total counts. A failed git call is an error on the result, never an empty list. Build the git and name reading on _impact's existing helpers (run_git, _pathspec, _grep_error, defined_names, GIT_TIMEOUT) rather than a second copy; the backticked-span reader in audit-lookup.py (_text_names) lives in an entry point, so move it down into _reuse (and have audit-lookup import it) rather than copying it. Stdlib only, the path preamble, a layer in _deps.LAYERS above the row holding _impact (whose comment there should also stop calling audit-lookup its one consumer, since manifest/audit-task.py reads _impact.owed), a tree line and a section in PLUGIN-BUILD-GUIDE.md.\nAcceptance:\n1. In a fixture repo, a task whose description names workflow job blocks lists an existing _workflow_jobs in another module as a same-name reader.\n2. A helper a declared file already imports and that shares a subject term is listed as already-called and ranks above a same-name reader with the same shared terms.\n3. A def inside a declared file is never its own candidate.\n4. With no candidate, the result says which terms and which files were searched; an empty result never reads as nothing to reuse.\n5. Past the cap the result carries the shown and total counts.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/status/_reuse.py",
+        "tests/test__reuse.py",
+        "tools/lints/_deps.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "tests/test_audit_lookup.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__reuse.py: a task naming workflow job blocks lists _workflow_jobs from another module, with its file:line; red under a mutant that drops the same-name reading",
+          "tests/test__reuse.py: an imported helper sharing a term is kind already-called and ranks first; red under a mutant that ranks by name alone",
+          "tests/test__reuse.py: a declared file's own def is not listed; red under a mutant that drops the declared-file exclusion",
+          "tests/test__reuse.py: no match returns the searched terms and files, and a git failure returns an error, not an empty list",
+          "tests/test__reuse.py: past the named cap, shown and total are both reported"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__reuse.py tests/test_audit_lookup.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-20T21:44:46Z",
+          "reader": "tests/test_audit_lookup.py",
+          "reads": "plugins/audit/scripts/status/audit-lookup.py",
+          "text": "declared to answer a reading: tests/test_audit_lookup.py reads plugins/audit/scripts/status/audit-lookup.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P220.2",
+      "title": "The driven writer brief carries a reuse candidates section, bounded, with the command that lists the rest",
+      "status": "pending",
+      "description": "The reading from QB.1 reaches no writer until the brief carries it. compose_writer_prompt (audit-lookup.py) stays pure: it gains a `reuse` parameter, a list of lines, computed by write_brief from _reuse.candidates over the task's declared files the way dependant_lines is, and None (the default) leaves the section out. The section goes after the Who depends on this section and before Tests to add, titled by a constant. It says: before writing a reader, use or extend a listed helper that already answers the question. Each candidate is one line with its kind, name, file:line and docstring line. A cut ends with the command that lists them all, a new `reuse <taskId> --project` question registered beside the existing `dependants` question in audit-lookup.py's argument parser, which prints the unbounded list. The section is driven-only: the plain composition stays byte-identical to the measured baseline that tests/test_audit_lookup.py already holds as a literal. When nothing is found, the section prints what was searched.\nAcceptance:\n1. A driven writer brief for a task whose description names a subject an existing helper answers lists that helper with its file:line.\n2. The plain composition (driven False) is byte-identical to main's for the same plan.\n3. A cut section ends with the reuse command, and that command prints every candidate.\n4. An empty section names the terms and files searched.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "tests/test_audit_lookup.py",
+        "PLUGIN-BUILD-GUIDE.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_lookup.py: the driven brief for a fixture task lists the existing helper under the reuse section title, after the dependants section and before Tests to add; red at main",
+          "tests/test_audit_lookup.py: the existing literal-baseline case for the plain composition still passes with the section in place, and a compose call with reuse lines but driven False carries no reuse title; red under a mutant that adds the section to the plain arm",
+          "tests/test_audit_lookup.py: past the cap the last line is the reuse command, and running that question prints every candidate; red under a mutant that drops the cut line"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_lookup.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P220.1"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-20T21:44:47Z",
+          "reader": "tests/test_audit_lookup.py",
+          "reads": "plugins/audit/scripts/status/audit-lookup.py",
+          "text": "declared to answer a reading: tests/test_audit_lookup.py reads plugins/audit/scripts/status/audit-lookup.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P220.3",
+      "title": "A long dependants block keeps its callers and turns its sampled names and prose passages into counts with a command",
+      "status": "pending",
+      "description": "For a widely read file the Who depends on this block is noise: its names-used-elsewhere and named-in-prose lines show a few sampled names and prose files out of hundreds, chosen by fewest files, and those samples answer neither who calls the change nor what to reuse. Measure the block for drive-phase.py with `audit-lookup.py dependants` before and after rather than quoting a figure. Change the bounded form only: in _impact.section (not render), when a file's names-used-elsewhere or named-in-prose list would be cut, replace that line with one line giving the totals (names used elsewhere, prose files) and the dependants command that lists them; the dependant-files line keeps its import-kind callers. Make the command's promise true: the dependants listing (audit-lookup.py dependants_listing, through _impact.render and _impact.dependants) must print every dependant file, every name with every file naming it, and every prose file, with no cap - today it passes the default file cap and render shares the name and prose caps - so give _block its caps as parameters (the bounded section passes the named constants, render passes none) and have dependants_listing ask for no file cap. The bounds are named constants. dependant_lines feeds the writer brief and the reviewer brief, so both read the same block and the writer is still asked to answer each listed dependant. Update the PLUGIN-BUILD-GUIDE.md paragraphs on the section and on _impact to say what the bounded block keeps and that render is unbounded.\nAcceptance:\n1. For the checkout's own drive-phase.py, the rendered bounded block carries no sampled name and no sampled prose file, and states both totals and the command.\n2. A file whose names and prose fit under the caps renders them as today.\n3. The writer brief and the reviewer brief render the same dependants lines for the same task.\n4. The owed readers that task start demands are unchanged.\n5. The dependants command prints every name and every prose file the totals line counts.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "files": [
+        "plugins/audit/scripts/status/_impact.py",
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "tests/test__impact.py",
+        "tests/test_audit_lookup.py",
+        "PLUGIN-BUILD-GUIDE.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__impact.py: section() over the checkout's own plugins/audit/scripts/governance/drive-phase.py holds no names-used-elsewhere sample and no named-in-prose sample, and carries both totals and the command; red at main",
+          "tests/test__impact.py: a fixture file with names and prose under the caps renders the same lines as main; red under a mutant that always compacts",
+          "tests/test__impact.py: render() over a fixture with more names and prose files than the caps prints every one of them; red at main",
+          "tests/test__impact.py: owed() for the drive-phase.py fixture returns the same readers before and after",
+          "tests/test_audit_lookup.py: the writer brief and the per-task reviewer brief for one fixture task carry the same Who depends on this lines"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__impact.py tests/test_audit_lookup.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-20T21:44:48Z",
+          "reader": "tests/test__impact.py",
+          "reads": "plugins/audit/scripts/status/_impact.py",
+          "text": "declared to answer a reading: tests/test__impact.py reads plugins/audit/scripts/status/_impact.py - its own suite"
+        },
+        {
+          "at": "2026-12-20T21:44:48Z",
+          "reader": "tests/test_audit_lookup.py",
+          "reads": "plugins/audit/scripts/status/audit-lookup.py",
+          "text": "declared to answer a reading: tests/test_audit_lookup.py reads plugins/audit/scripts/status/audit-lookup.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P220.4",
+      "title": "The writer brief states the test-shape rules: one literal assertion per tests.add clause, an over-fire twin, fixtures that tell the versions apart",
+      "status": "pending",
+      "description": "The round-1 judges and the checklist found tests that assert near a clause rather than the clause, guards with no case proving they stay quiet when they should, and fixtures the old code also passes. The writer brief states no rule about the shape of a test. Add one constant, TEST_SHAPE_LINES, in audit-lookup.py, under the Tests to add list of the driven composition: each tests.add entry is asserted by at least one literal assertion on the value the clause names; a check that must fire has a twin case on a near input where it must stay quiet; fixture values are chosen so that the code before the change fails the case. The per-task reviewer's question in QB.5 is rendered from the same constant, so there is one wording. The plain composition is unchanged.\nAcceptance:\n1. The driven writer brief carries TEST_SHAPE_LINES once, after the Tests to add list.\n2. The plain composition is byte-identical to main's.\n3. A task with no tests.add entry still gets the lines only when its tests.mode is tdd or regression; a gate-only task gets none.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "tests/test_audit_lookup.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_lookup.py: the driven brief holds TEST_SHAPE_LINES exactly once, after the Tests to add list; red at main; red under a mutant that doubles it",
+          "tests/test_audit_lookup.py: the plain composition still equals the literal baseline; red under a mutant that adds the lines to the plain arm",
+          "tests/test_audit_lookup.py: a task whose tests.mode is gate-only gets no test-shape lines; red under a mutant that adds them unconditionally"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_lookup.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P220.2"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-20T21:44:49Z",
+          "reader": "tests/test_audit_lookup.py",
+          "reads": "plugins/audit/scripts/status/audit-lookup.py",
+          "text": "declared to answer a reading: tests/test_audit_lookup.py reads plugins/audit/scripts/status/audit-lookup.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P220.5",
+      "title": "The per-task reviewer is asked the test-shape question in the brief's own wording, and a missing literal assertion is a med finding",
+      "status": "pending",
+      "description": "The per-task reviewer checks whether an added test was ever seen red and whether it reaches a real side effect, but never whether each tests.add clause is asserted literally, whether a firing check has its quiet twin, or whether the fixtures tell the versions apart. Add a third question to the per-task reviewer's tests.add section (_tests_add_review_lines in audit-lookup.py, which compose_reviewer_brief renders), rendered from TEST_SHAPE_LINES (QB.4), so the writer and the reviewer read one wording; leave PER_TASK_QUESTIONS, which only the phase sign-off brief reads, unchanged. Add a short section under Can this test fail? in audit-reviewer.md that names the floor: a tests.add clause with no literal assertion, or a firing check with no quiet twin, is a med finding against the diff with the case's file:line, which sends the task back to its writer before close. The reviewer judges by reading, never by claiming a run it did not make.\nAcceptance:\n1. The per-task reviewer brief carries the question, and its text is TEST_SHAPE_LINES rendered, not a second copy.\n2. audit-reviewer.md names the med floor for an unasserted clause and for a missing quiet twin.\n3. The phase sign-off brief is unchanged.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "plugins/audit/agents/audit-reviewer.md",
+        "tests/test_audit_lookup.py",
+        "tests/test__refs.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_lookup.py: the per-task reviewer brief's tests.add section holds the test-shape question, and each TEST_SHAPE_LINES line occurs in both the writer brief and the reviewer brief; red at main; red under a mutant that rewords the reviewer copy",
+          "tests/test_audit_lookup.py: the agent file names the med floor for an unasserted tests.add clause and for a missing quiet twin; red at main",
+          "tests/test_audit_lookup.py: the phase sign-off brief (compose_phase_brief, review.perTask phase) carries no test-shape question; red under a mutant that appends it to PER_TASK_QUESTIONS"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_lookup.py tests/test__refs.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P220.4"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-20T21:44:55Z",
+          "reader": "tests/test_audit_lookup.py",
+          "reads": "plugins/audit/scripts/status/audit-lookup.py",
+          "text": "declared to answer a reading: tests/test_audit_lookup.py reads plugins/audit/scripts/status/audit-lookup.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P220.6",
+      "title": "The writer brief says a declared file is a ceiling, not a to-do",
+      "status": "pending",
+      "description": "A writer that is handed a list of files tends to edit every one of them; a document declared in case it needed a change was rewritten though the behaviour it describes did not change, and the judges counted it against the diff. Add one constant sentence to the driven writer composition, directly after the declared files list and before the Who depends on this section: the declared files are the most the task may change, not a list to change; edit a declared document only when the behaviour it describes changes, and say in your last message, before its JSON object, which declared files were left untouched and why. The plain composition is unchanged.\nAcceptance:\n1. The driven writer brief carries the sentence once, directly after the declared files.\n2. The plain composition is byte-identical to main's.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "tests/test_audit_lookup.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_lookup.py: the driven brief holds the ceiling sentence once, directly after the declared files; red at main; red under a mutant that moves it below the closing line",
+          "tests/test_audit_lookup.py: the plain composition still equals the literal baseline"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_lookup.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P220.4"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-20T21:44:56Z",
+          "reader": "tests/test_audit_lookup.py",
+          "reads": "plugins/audit/scripts/status/audit-lookup.py",
+          "text": "declared to answer a reading: tests/test_audit_lookup.py reads plugins/audit/scripts/status/audit-lookup.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P220.7",
+      "title": "The skill disclosure a headless session is handed says the task prompt outranks a skill",
+      "status": "pending",
+      "description": "On main, SKILLS_PREAMBLE in run-agent-session.py says only that the Skill tool loads a skill's full instructions. The headless writer is handed no agent body and a prompt with no rules, so a skill checklist that says to commit, to run the whole suite or to stop and ask is settled by nothing the plugin hands it. The skill-gates line fixed this in 22cf94c76 and it never reached main. Port that sentence: the skills are guidance for how to do the task, the task prompt outranks them, and where a skill conflicts with the prompt the session follows the prompt and names the conflict in its closing answer. Keep the existing rule that the file is written only when a skill is named. Port the cases under new ids, since the skill-gates ids are now used by other cases there, and the PLUGIN-BUILD-GUIDE paragraph the commit updated.\nAcceptance:\n1. A session with one declared skill gets the precedence sentence exactly once in its appended system prompt.\n2. A session naming no skill gets no skills file and no sentence.\n3. The PLUGIN-BUILD-GUIDE paragraph on the skills preamble states the precedence rule.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/run-agent-session.py",
+        "tests/test_run_agent_session.py",
+        "PLUGIN-BUILD-GUIDE.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_run_agent_session.py: skills_prompt for one skill holds the precedence sentence exactly once; red at main; red under a mutant that doubles it",
+          "tests/test_run_agent_session.py: a session with no declared skill writes no skills file and its argv carries no sentence; red under a mutant that writes the file unconditionally"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_run_agent_session.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-20T21:44:56Z",
+          "reader": "tests/test_run_agent_session.py",
+          "reads": "plugins/audit/scripts/governance/run-agent-session.py",
+          "text": "declared to answer a reading: tests/test_run_agent_session.py reads plugins/audit/scripts/governance/run-agent-session.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P220.8",
+      "title": "The writer brief tells the writer how to ask for a file outside its declared files, and that an unasked edit is judged",
+      "status": "pending",
+      "description": "The drive already answers a writer's scope request: a scope key in the JSON object its last message ends with, {\"files\": [...], \"reason\": \"...\"}, read by drive-phase.py scope_request_step and turned into the scope-gap decision (widen declares the files and resumes the session; block keeps the task), widened by the drive itself when the task's own text names every file. But the writer is never told: execute-task.md says the prompt audit-lookup.py brief --role writer composes does not state this rule yet. So writers either stay inside the list and re-derive a helper, or edit outside it and meet the undeclared-change judge after the fact. Move the key's spelling (SCOPE_REQUEST_KEY) down into _clause_coverage, which both drive-phase.py and audit-lookup.py already import, so the parser and the brief read one constant. Add a constant to the driven writer composition, after the reuse section: to extend a helper outside the declared files, do not edit it; finish what the declared files allow, answer the clauses that need the helper as not delivered, and add the scope key to the same closing JSON object with the files and the reason, printed as a literal example built from the shared key; the drive answers and records the answer; an edit outside the declared files without a request is judged as an undeclared change. Update the execute-task.md paragraph to say the prompt states it. The plain composition is unchanged.\nAcceptance:\n1. The driven writer brief states the scope key's exact shape, and it is the shape scope_request parses.\n2. A writer return carrying that shape, built from the brief's own text, reaches the scope-gap decision.\n3. The plain composition is byte-identical to main's.\n4. execute-task.md no longer says the prompt does not state the rule.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "plugins/audit/scripts/governance/_clause_coverage.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/reference/execute-task.md",
+        "tests/test_audit_lookup.py",
+        "tests/test_drive_phase.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_lookup.py: the driven brief carries the scope-request sentence with the scope key's shape; red at main",
+          "tests/test_drive_phase.py: the JSON example the brief prints, parsed by scope_request, yields its files and reason; red under a mutant that renames the key in the brief only",
+          "tests/test_audit_lookup.py: the plain composition still equals the literal baseline"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_lookup.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P220.2",
+        "P220.6"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-20T21:45:00Z",
+          "reader": "tests/test_audit_lookup.py",
+          "reads": "plugins/audit/scripts/status/audit-lookup.py",
+          "text": "declared to answer a reading: tests/test_audit_lookup.py reads plugins/audit/scripts/status/audit-lookup.py - its own suite"
+        },
+        {
+          "at": "2026-12-20T21:45:00Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P220.9",
+      "title": "The drive widens on its own a scope request for files the writer's brief listed as reuse candidates, and records why",
+      "status": "pending",
+      "description": "A scope request for a file the task's text does not name parks for a human, so the sanctioned widen past the declared files costs an owner answer each time, and the cheaper path is to re-derive. The brief has already named the helpers worth extending (QB.2). Extend scope_request_step in drive-phase.py: when every requested file holds a reuse candidate listed in the writer brief written for this start (the file audit-lookup.py brief_file names for the task's startedAt, which the asking session was handed), the drive answers widen itself through answered_by_drive, the journal row's reason naming the candidate and the brief. The candidates are read from that brief's reuse section, by the section title and line shape QB.2 defines in a module both scripts can import (not from audit-lookup.py, an entry point drive-phase.py may not load), not recomputed, so a later tree cannot widen what the writer was not shown. A request that includes any file not so listed parks as today. The resume cap and the note when no round is left are unchanged.\nAcceptance:\n1. A request for exactly the file of a listed candidate is widened by the drive, with a journal row naming the candidate.\n2. A request adding one file no candidate listed parks the scope-gap decision.\n3. A request at the resume cap is noted on the task and not widened, as today.\n4. A brief from an earlier start does not count.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a request for a listed candidate's file is answered widen by the drive and the journal reason names the candidate; red at main",
+          "tests/test_drive_phase.py: a request with one unlisted file parks; red under a mutant that widens when any file is listed",
+          "tests/test_drive_phase.py: a brief written for an earlier start widens nothing; red under a mutant that reads the newest brief regardless of start"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P220.8"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-20T21:45:03Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ]
+    }
+  ],
+  "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
+  "openChoices": []
+}
