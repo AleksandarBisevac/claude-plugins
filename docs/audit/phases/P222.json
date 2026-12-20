@@ -1,0 +1,542 @@
+{
+  "id": "P222",
+  "title": "Medium defects found in the 4.1 wave-1 reviews",
+  "status": "pending",
+  "description": "Wave 2 of the 4.1 plan: the medium-severity defects confirmed open on main after wave 1.",
+  "desiredOutcome": "A red suite files one fix task, a member's explain shows its own lines, work applied before start can be adopted, the clause judge reads the task's own commit, done refuses a commit the branch lacks, a conflicted landing is aborted cleanly, prove-gates shares the machine, and a task gate runs the suites nearest its change",
+  "testGate": [
+    "selftests",
+    "validate",
+    "plugin-validate",
+    "gate",
+    "report",
+    "lint",
+    "shots",
+    "interactive",
+    "vitest"
+  ],
+  "blockedBy": [],
+  "baseRef": null,
+  "branch": null,
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": []
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P222.1",
+      "title": "One red deferred suite files one finding and one fix task, whether its own scoped run, the bare run of a deferred widening, or both reported it",
+      "status": "pending",
+      "description": "Cause: drive-phase.py deferred_findings (~22255-22294) files one finding per key of red[\"failing\"]. fold_deferred (~21940) builds that dict from the launch's owners, and suite_owners (~21740) adds DEFERRED_WIDEN_OWNER (:21712) beside the real suites whenever a task deferred a widening. When suite X is red, X's own run and the bare widening run are both red, so two findings are filed: one for X, and one for the widening label whose file finding_suites (~22158-22180) resolves to X as well. deferred_red_answer `fix` then calls add_fix_tasks (~19313) with both ids, so two writers are sent to fix one red suite in overlapping scopes. Fix: deferred_findings files the widening label's finding only for the suites it would name (finding_suites) that are not already a failing key with a finding of their own. When every suite it names is covered, no widening finding is filed, and the tasks that deferred the widening are added to the 'deferred it' words of the findings that cover those suites, so no deferring task drops out of the record. When some are covered, the widening finding names only the uncovered suites. A widening that names no suite (finding_suites answers the label) keeps its finding exactly as today, with deferring_files as the scope. Keep the change inside deferred_findings, or one helper beside it. Do not change suite_owners, deferred_commands or the shape of red[\"failing\"]: deferred_red_decision, deferred_commands and the queued-fix path all read that dict. Dependants: file_deferred_findings matches held findings by _finding_key. A review filed before this change, which already holds both findings, must still resolve the ids it holds (findings_held), and must not file a third.\nAcceptance:\n1. A red record where X and the widening label are both failing, and the widening's run reported X failed, files exactly one finding, for X, whose words name the tasks of both owners. `fix` adds exactly one task.\n2. A widening whose run reported X and Y failed while only X is a failing key files X's finding plus one widening finding naming Y alone.\n3. A widening red with no suite named still files its label finding scoped by deferring_files.\n4. A review that already holds the two findings of the old shape is not filed again.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_drive_phase.py: deferred_findings over a red record failing X and the widening label (failed: [X]) returns one finding, file X, whose words name every deferring task; red at main",
+          "tests/test_drive_phase.py: a widening reporting X and Y with only X a failing key yields X's finding and a widening finding naming Y alone; red under a mutant that drops the widening finding whenever any suite is covered",
+          "tests/test_drive_phase.py: the deferred-red `fix` answer over that record adds exactly one fix task; red at main",
+          "tests/test_drive_phase.py: a widening naming no suite keeps its label finding scoped by deferring_files (passes at main, guards the unchanged arm)"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-20T21:50:26Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P222.2",
+      "title": "`next --explain <member>` over a wave prints that member's dispatch and run: line, and no other member's",
+      "status": "pending",
+      "description": "Cause: drive-phase.py explain() (~23704-23714) hands the kept wave text to explain_text(lines, member) (~23644-23675). explain_text returns the whole text whenever it fits EXPLAIN_BYTES, ignoring `member`. When it does not fit, it keeps every `run: ` line whole whatever member it names. So `--explain P1.2` over a two-member wave prints P1.1's run: line beside P1.2's, and an orchestrator following the printed lines launches a session for the wrong member, or a second one for a member already running. Fix: explain_text takes the other subjects of the kept text (explain passes kept[\"subjects\"] without the asked one). Given a member, a line that names another subject (names_subject) and does not name the member is dropped, run: lines included, in both the fitting and the clipped path. The first line (the wave head that names every member) and lines naming no subject (the wave's rules, SESSION_BUDGET_RULE) are kept as today. The closing count line says how many lines were left out as another member's, apart from those cut for the bound. A kept text with one subject, and every caller that passes no member (:24033, :24046, :24057), print exactly what they print today. Dependants: wave_said (~2503) writes the per-member lines this reads, unchanged. commands/phase.md and reference/orchestrator.md describe `--explain <subject>`, so state there that over a wave it prints only that member's lines.\nAcceptance:\n1. A two-member wave's kept text that fits EXPLAIN_BYTES, explained for P1.2, holds P1.2's run: line and not P1.1's.\n2. The same over a text past EXPLAIN_BYTES gives the same member filtering, and the count line separates other-member lines from bound cuts.\n3. A member id that is a prefix of another (P1.1 against P1.10) keeps only its own lines.\n4. explain_text without a member returns byte-identical output to main for the existing cases.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "plugins/audit/commands/phase.md",
+        "plugins/audit/reference/orchestrator.md"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_drive_phase.py: explain over a fitting two-member wave text for P1.2 prints P1.2's run: line and not P1.1's; red at main",
+          "tests/test_drive_phase.py: the same over a text past EXPLAIN_BYTES drops P1.1's run: line and counts it as another member's; red at main",
+          "tests/test_drive_phase.py: members P1.1 and P1.10 - explaining P1.1 keeps no P1.10 line; red under a mutant that matches by substring",
+          "tests/test_drive_phase.py: explain_text with no member is byte-identical to main on the existing explain fixtures"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P222.1"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-20T21:50:29Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P222.3",
+      "title": "A start can adopt a declared file's uncommitted change as the task's own work, on a recorded reason, so work applied before the first start is committed by the task without cancel and re-add",
+      "status": "pending",
+      "description": "Cause: _scoped_commit.take_start_snapshot (~1406-1440) records every path dirty at the first start as predating the attempt. On any re-start it keeps that first marker (start_snapshot(task) held), and block/unblock leave the marker on the task. commit-task-work.py attempt_refusal (~792-830) then refuses each declared file in the record as PREDATES. Its ways_past offers only 'finish the task that made it' or 'commit it on its own', and both leave the change out of the task's commit. So a patch applied before `start` (a saved patch, a hand edit, work carried from a cancelled attempt) can never be the task's commit. The only route today is cancel plus re-add, which spends a task id and loses the task's history. Keeping the first snapshot on a re-start is correct, because it keeps the first attempt's edits counted as the task's, so the snapshot rule is not changed. The missing piece is an explicit adoption. Fix: `audit-task.py start <id> --adopt <path>[,<path>] --reason \"<why>\"`. Each adopted path must be a file the task declares (plan spelling, the same matching start's scope check uses) that holds an uncommitted change now. The start writes a new start record (new record id, same startedAt and attempt) from the held one minus the adopted paths, drops the old record through drop_start_record, and the start's output and its journal row name the adopted paths and the reason. It works on a first start, on a re-start from pending/blocked, and on a retry of an in_progress task. Refused, with nothing written: a path the task does not declare; a path with no uncommitted change; a path another started task declares (the existing _held_reading answer); --adopt without --reason. Add the adoption as a third way in commit-task-work.py ways_past when the predating path is one of the committing task's declared files, spelled as a paste-ready command. Dependants: _scoped_commit.start_paths and attribute read the record by the marker; the rewritten record must satisfy start_paths' consistency check (dirtyPaths equals the record's path count, same startedAt). audit-task.py:6567 (_held_reading's release window) reads the same record. commands/task.md documents start's flags, and reference/verbs-in-full.md describes the start snapshot.\nAcceptance:\n1. A task started over a dirty declared file, then `start --adopt <file> --reason r`, commits that file through commit-task-work.py with no PREDATES refusal.\n2. The same after block, unblock and start works without cancel.\n3. Each refusal case writes nothing and names its reason.\n4. Without --adopt, a re-start keeps the first snapshot exactly as on main.\n5. The PREDATES refusal for a declared file names the --adopt command.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/governance/_scoped_commit.py",
+        "tests/test__scoped_commit.py",
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test_audit_task.py",
+        "plugins/audit/scripts/governance/commit-task-work.py",
+        "tests/test_commit_task_work.py",
+        "plugins/audit/commands/task.md",
+        "plugins/audit/reference/verbs-in-full.md"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_audit_task.py: start, block, unblock, start --adopt <declared dirty file> --reason r, then commit-task-work commits the file; red at main (no --adopt flag)",
+          "tests/test__scoped_commit.py: the adopted record drops the named paths, keeps startedAt, carries a new record id and passes start_paths' consistency check; red at main",
+          "tests/test_audit_task.py: --adopt of an undeclared path, a clean path, or without --reason is refused and the plan and record are unchanged; red under a mutant that skips the declared-path check",
+          "tests/test_commit_task_work.py: the PREDATES refusal over a declared file names `start <id> --adopt`; red at main",
+          "tests/test_audit_task.py: a re-start without --adopt keeps the first attempt's marker (passes at main)"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py tests/test__scoped_commit.py tests/test_commit_task_work.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-20T21:50:32Z",
+          "reader": "tests/test__scoped_commit.py",
+          "reads": "plugins/audit/scripts/governance/_scoped_commit.py",
+          "text": "declared to answer a reading: tests/test__scoped_commit.py reads plugins/audit/scripts/governance/_scoped_commit.py - its own suite"
+        },
+        {
+          "at": "2026-12-20T21:50:32Z",
+          "reader": "tests/test_audit_task.py",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        },
+        {
+          "at": "2026-12-20T21:50:32Z",
+          "reader": "tests/test_commit_task_work.py",
+          "reads": "plugins/audit/scripts/governance/commit-task-work.py",
+          "text": "declared to answer a reading: tests/test_commit_task_work.py reads plugins/audit/scripts/governance/commit-task-work.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P222.4",
+      "title": "The clause judge reads the commit the task already made this attempt as the task's work, so an override commit made before the close is not judged as an empty diff",
+      "status": "pending",
+      "description": "Cause: drive-phase.py answer_reading (~10467-10500) judges the writer's clauses (_cc.check) against diff_paths (~7674, `git status` against HEAD) plus carried_paths (~7710, commits carried across a re-open, read from task.reopen rows). aside_gap (~12104) judges the same pair. When the commit step lands the task's work, for example on a commit-refused `override` answer (~17883, executor_commit/writer_commit ~12952-12968), and the close is then refused or cut short, the work is in HEAD and the tree is clean. The next `next` reaches writer_answer again (~10564, ~13114), finds an empty diff and no carried commit, and sends every path-citing clause back to the writer as uncovered over work that is already committed. The drive already knows that commit: own_commit(ctx, task) finds it to close on, but the judge never reads it. Fix: answer_reading and aside_gap add the paths of own_commit(ctx, task), when it answers a sha, to the paths judged. Read them the way carried_paths reads a carried commit: same git_to_plan spelling, plan records left out, through the helper carried_paths uses rather than a second walk. own_commit's None ('no such commit found', including when unreadable) adds nothing, and the judge then behaves as on main. A wave member's tree is judged against ctx[\"gitRoot\"]'s commit: the serial close commits in the phase checkout, so read own_commit there and say so in the docstring. Dependants: writer_answer's answer[\"paths\"] feeds the filing (file_writer_return ~10564). Keep `paths` as the tree's diff and add the commit's paths only to what _cc.check reads, so the filing's record of what the tree changed stays truthful.\nAcceptance:\n1. A task whose work is committed by an override commit, with the close refused afterwards, is not sent back for uncovered clauses on the next `next`. Its clauses read as covered by the commit's paths.\n2. A task with no own commit is judged exactly as on main.\n3. A commit HEAD no longer holds (own_commit None) contributes nothing.\n4. answer[\"paths\"] is still the tree's diff alone.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_drive_phase.py: a fixture task whose declared file is committed by the commit step (override) with the close refused: answer_reading covers its clauses; red at main",
+          "tests/test_drive_phase.py: aside_gap over the same task reads the commit's paths; red at main",
+          "tests/test_drive_phase.py: own_commit answering None leaves answer_reading's result identical to main; red under a mutant that reads HEAD's last commit whatever own_commit says"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P222.2"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-20T21:50:35Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P222.5",
+      "title": "`audit-task.py done --commit <sha>` refuses a commit the phase branch does not hold, so a hand close cannot record work that lives only in a wave tree",
+      "status": "pending",
+      "description": "Cause: _locked_done (audit-task.py ~8890-8935, entered from cmd_done :13383) checks the sha's shape (_commit_shape_refusal), that git resolves it (_commit_git_note ~8016), the leftovers, and the evidence (_close_evidence_refusal ~8250). None of these asks whether the commit is reachable from the branch the phase lands. attempt_span reads ancestry only when the sha touches no declared file. A commit made in a wave member's detached task tree (manage-worktrees.py task-add) therefore closes the task. Once that tree is removed the recorded sha is reachable from nothing, the phase lands without the work, and /audit:doctor later reports the sha. The drive's own close commits in the phase checkout (drive-phase.py module docstring ~80-90: 'the close is the serial one'), so the guard costs the drive nothing. Fix: after _commit_git_note answers present, ask `git merge-base --is-ancestor <sha> <target>` in git_root. target is refs/heads/<phase.branch> when the phase records a branch that resolves, else HEAD. Exit 0 passes. Exit 1 refuses, writes nothing, and names the sha, the target, and the remedy: integrate the task's tree into the phase checkout (integrate-task.py), commit there, and close on that sha. Any other answer (no git, a shallow clone, a target git will not resolve) is written and said as not verified, the way _commit_git_note treats an unasked question; it never refuses. Run the check before _uncommitted_leftovers so the refusal names the real cause. Dependants: every --commit close passes here, including the drive's close_carrying (drive-phase.py ~12985), commit-task-work's printed close command, and bug-fix closes. Fixtures in tests/test_audit_task.py and tests/test_drive_phase.py that close on a commit made off the phase branch must be found and either rebuilt on it or, where the case is about something else, left as a case of the refusal. commands/task.md's `done` section names the new refusal.\nAcceptance:\n1. A sha committed on a branch the phase branch does not contain is refused, and the plan is byte-identical afterwards.\n2. A sha on the phase branch closes as on main.\n3. A phase with no branch asks HEAD.\n4. An unanswerable ancestry question closes with a 'not verified' note.\n5. The drive's own close of a fixture task still succeeds.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test_audit_task.py",
+        "plugins/audit/commands/task.md"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_audit_task.py: done --commit <sha of a commit on a side branch the phase branch lacks> is refused naming the branch and integrate-task, and writes nothing; red at main",
+          "tests/test_audit_task.py: done --commit on a phase-branch commit closes (passes at main)",
+          "tests/test_audit_task.py: a phase with no recorded branch asks HEAD; red under a mutant that always asks the phase branch",
+          "tests/test_audit_task.py: an ancestry question git cannot answer closes with a not-verified line; red under a mutant that refuses on any non-zero exit"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P222.3"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-20T21:50:37Z",
+          "reader": "tests/test_audit_task.py",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P222.6",
+      "title": "A landing whose `--no-ff` merge conflicts aborts the merge, leaves the parent checkout as it found it, and says which paths conflicted",
+      "status": "pending",
+      "description": "Cause: close-phase.py runs the planned merge (~565-580). With `--no-ff` in-parent-worktree (~339-343) that is a real `git merge` in the parent's checkout. On a conflict git exits non-zero and leaves MERGE_HEAD, conflict markers and a half-staged index. merged_into then answers not contained, and the run returns E_NOT_FF, the same exit a plain non-fast-forward gets. Nothing under scripts/ runs `merge --abort` (grep). drive-phase.py land (~21075) maps exit 3 to the not-fast-forward decision, whose answers are no-ff|leave (_decide.py:239). Answering no-ff again meets the same conflict, now in a parent checkout that is no longer clean, and phase-signoff.md's exit table (~590) offers --no-ff as the remedy for exit 3. Fix: in close-phase.py, when the merge step exits non-zero, the mode is in-parent-worktree, the merge was not a ff-only, and the parent checkout holds a MERGE_HEAD it did not hold before the step (read before and after, so a pre-existing state is never aborted), record the unmerged paths (`git diff --name-only --diff-filter=U`), run `git merge --abort` there, and verify that MERGE_HEAD is gone and HEAD is the sha it held before. Return E_FAIL (not E_NOT_FF) with a refusal naming the conflicting paths, that the merge was aborted and the parent restored to <sha>, and the next step (merge the parent into the phase branch on the phase's checkout and resolve there, then sign off again; never rebase, the rule phase-signoff.md already states). An abort that fails, or a HEAD that moved, is E_FAIL and names the state left, with the commands to inspect it. The drive's land() then relays the refusal through its existing `code != 0` path; check that it does and that no answer loops. Dependants: phase-signoff.md's exit table and orchestrator.md's merge-back line describe exit 3 and --no-ff, so add the conflict outcome. tests/test_close_phase.py builds real repositories, so cover it there with a real conflict.\nAcceptance:\n1. A real `--no-ff` conflict leaves the parent checkout with no MERGE_HEAD, no conflict markers, a clean status and HEAD unchanged; the exit is E_FAIL and the words name the conflicting path.\n2. A plain non-fast-forward without --no-ff still exits E_NOT_FF.\n3. A parent that already held a MERGE_HEAD before the run is never aborted by it.\n4. The drive's land relays the refusal as a stop, not the not-fast-forward decision.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/git/close-phase.py",
+        "tests/test_close_phase.py",
+        "plugins/audit/reference/phase-signoff.md",
+        "plugins/audit/reference/orchestrator.md"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_close_phase.py: a --no-ff landing with a real content conflict exits E_FAIL, names the path, and leaves the parent clean with HEAD unchanged and no MERGE_HEAD; red at main",
+          "tests/test_close_phase.py: a non-ff landing without --no-ff still exits E_NOT_FF (passes at main)",
+          "tests/test_close_phase.py: a parent holding a MERGE_HEAD before the run is not aborted; red under a mutant that aborts whenever MERGE_HEAD exists after the step"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_close_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P222.2"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-20T21:50:39Z",
+          "reader": "tests/test_close_phase.py",
+          "reads": "plugins/audit/scripts/git/close-phase.py",
+          "text": "declared to answer a reading: tests/test_close_phase.py reads plugins/audit/scripts/git/close-phase.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P222.7",
+      "title": "prove-gates hands each row a share of the sweep's slot budget, so the rows it runs at once and the block pools inside them never exceed the machine",
+      "status": "pending",
+      "description": "Cause: tools/prove-gates.py runs rows on a ThreadPoolExecutor sized by pool_size (~3028-3034), which is the sweep's default_jobs, all cores but two (every core on CI). It then runs every row's child with worker_env (~2675), which sets no SWEEP_STAGE_GRANT. A row whose suite is staged (_harness.staged_main) has no grant, so tests/_harness.py stage_workers (~940) sizes its block pool as max(2, min(STAGE_WORKERS, cpus)). Sign-off runs prove-gates, and at worst it starts rows x STAGE_WORKERS processes on cores sized for rows alone. That is the oversubscription the sweep's own grant (tools/sweep-selftests.py STAGE_GRANT_VAR :217, set at :1457) exists to prevent. Fix: one pure function in prove-gates.py answers (rows at once, grant per row) from the budget the sweep's default_jobs gives and the row count. Rows at once stays pool_size. The grant is max(1, budget // rows at once), so rows times grant never exceeds the budget. worker_env takes the grant and sets the sweep's STAGE_GRANT_VAR, read from the loaded sweep-selftests.py as pool_size already does for default_jobs, never retyped. A row whose command starts a pool through a flag of its own rather than the grant (a sweep-selftests.py invocation without --jobs, if a row has one) gets the grant through that flag; check the row table and name each such row in the commit. The run's opening line says rows at once, the grant and the budget they were cut from. Dependants: the prove-gates selftest (tools/prove-gates.py --selftest) pins worker_env's environment (~3874, _rf_env), so extend that case rather than weaken it. CLAUDE.md's sentence about rows running concurrently on the sweep's core count stays true and needs no edit.\nAcceptance:\n1. For any budget and row count, rows at once x grant <= budget, and the grant is >= 1.\n2. A row's child environment carries SWEEP_STAGE_GRANT equal to the grant.\n3. stage_workers in that environment returns the grant (capped at STAGE_WORKERS), not the core count.\n4. The run's first line names the three numbers.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "tools/prove-gates.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tools/prove-gates.py --selftest: the grant function over (budget, rows) pairs, including rows > budget and budget 1, keeps rows-at-once x grant <= budget and grant >= 1; red at main",
+          "tools/prove-gates.py --selftest: worker_env with a grant sets SWEEP_STAGE_GRANT to it; red at main",
+          "tools/prove-gates.py --selftest: the grant variable name is read from sweep-selftests.py; red under a mutant that spells a different name"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "selftests",
+          "validate",
+          "plugin-validate",
+          "gate",
+          "report",
+          "lint",
+          "shots",
+          "interactive",
+          "vitest"
+        ],
+        "gateBasis": "files-no-suite"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": []
+    },
+    {
+      "id": "P222.8",
+      "title": "A task gate that defers its affected suites still runs, in its own run, the suites of the modules it changed and of their direct importers, and defers only the rest",
+      "status": "pending",
+      "description": "Cause: _affected_tests.defer_to_signoff (~1419-1430), entered from run-test-gate.py affected_steps (~3455), defers EVERY selected suite and any widening to the phase gate as soon as the task's gate runs its own tests.add suite (defers_arms) and the plan records the subset spelling (defers_everything). The selection's own lines say why it exists: 'a change that moves or edits a file ANOTHER task's test imports breaks that test while the task's own gate stays green'. Under deferral exactly that suite is not run until the deferred run or sign-off, after the task has closed and the next task has started on top of it. A change to _clause_coverage.task_clauses that broke tests/test_drive_phase.py closed green this way, and the orchestrator had to gate that suite by hand. The deferral itself is a measured choice ('the arms' suites were most of a task gate's wall time') and stays for the wide fan-out. Design: split the selection by distance. A suite is NEAR when the python arm selected it and it is the named suite of a changed non-suite .py module, or the named suite of a module that imports such a module directly. 'Named suite' is the convention _impact.suite_stems already reads (test_<stem>, hyphens as underscores). _impact sits below _affected_tests in _deps.LAYERS, so import it, never copy it. 'Imports directly' is one edge of the graph _python_arm already builds: factor its importer map into one helper both read, so the graph has one construction. A deferring task's run keeps every near suite through the existing steps_for / entries_for / left_to_run path (no second spelling path) and defers the rest exactly as today; the run record's `deferred` lists only the deferred ones. Bound: the module's own suite is always kept. Importer suites are kept while their count over all changed modules is at most NEAR_IMPORTER_SUITES_MAX, a named constant of 8. Its comment records the basis measured on main 3c8d9f86a: governance leaf modules have 2-11 direct importers (_clause_coverage 3, _decide 3, _scoped_commit 6, _filed_returns 11), while the core modules have 32 (_evidence_io) and 70 (_manifest_io), where only the phase gate's wide run is affordable. Above the bound, the importer suites are deferred and a line says how many and why. The selection stays pure: no new gathering, since pySources already holds what the graph needs. Widenings are never near and still defer. A task whose gate does not defer is unchanged. Cost, stated as a fact for the changelog: a deferring task touching a leaf module now runs up to 1 + 8 extra suites, and the commit records the wall time one such run added on this tree. Dependants: run-test-gate.py's affected_steps and its record (_evidence_io.DEFERRED_KEY), the phase gate's deferred_owed/signoff_steps (they read only what was deferred, so a near suite is no longer owed), and the readers QF.9 updates. PLUGIN-BUILD-GUIDE.md (the _affected_tests tree line ~185 and its section ~5258, ~6842) and reference/execute-task.md (~266, ~323) describe deferral as 'every suite', so state the near rule there.\nAcceptance:\n1. A deferring task changing a module M with suite tests/test_M.py and a direct importer I with tests/test_I.py runs both in its own run; a suite two imports away is deferred and named in the record.\n2. More than 8 importer suites keep only M's own suite, and a line names the count deferred.\n3. A widening still defers whole.\n4. A non-deferring task's steps are identical to main.\n5. The phase gate's owed set no longer lists the near suites a task ran.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/_affected_tests.py",
+        "tests/test__affected_tests.py",
+        "plugins/audit/scripts/governance/run-test-gate.py",
+        "tests/test_run_test_gate.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "plugins/audit/reference/execute-task.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__affected_tests.py: over sources where tests/test_m.py loads m.py, i.py imports m and tests/test_i.py loads i.py, a deferring task changing m.py keeps test_m and test_i and defers a suite reaching m through two imports; red at main",
+          "tests/test__affected_tests.py: nine importer modules with suites keep only the changed module's own suite and a line counting the deferred importer suites; red under a mutant that keeps every importer suite",
+          "tests/test__affected_tests.py: a widening under deferral still defers whole (passes at main)",
+          "tests/test_run_test_gate.py: affected_steps for a deferring task returns steps running the near suites and a record whose deferred list omits them; red at main",
+          "tests/test__affected_tests.py: one importer-map helper is read by both _python_arm and the near split; a non-deferring selection is identical to main"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__affected_tests.py tests/test_run_test_gate.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-20T21:50:46Z",
+          "reader": "tests/test__affected_tests.py",
+          "reads": "plugins/audit/scripts/governance/_affected_tests.py",
+          "text": "declared to answer a reading: tests/test__affected_tests.py reads plugins/audit/scripts/governance/_affected_tests.py - its own suite"
+        },
+        {
+          "at": "2026-12-20T21:50:46Z",
+          "reader": "tests/test_run_test_gate.py",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "text": "declared to answer a reading: tests/test_run_test_gate.py reads plugins/audit/scripts/governance/run-test-gate.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P222.9",
+      "title": "The drive's background decision and the writer's affected-suite listing count the near suites a deferring task gate now runs",
+      "status": "pending",
+      "description": "Cause: two readers shortcut on 'a deferring task gate runs nothing beyond its own entries', which QF.8 makes false. drive-phase.py task_gate_steps (~13560-13580) returns the declared names with no joins reason when defers_arms and defers_everything hold, so gate_in_background never counts the near suites' unknown duration and may run a gate in the foreground that now runs extra suites. status/audit-lookup.py (~1090-1115) returns no affected listing for such a task, so the writer is never told which near suites its run will execute, although run-test-gate.py will run them. Fix: task_gate_steps gives its joins reason for a deferring task whenever the task declares a changed .py that is not a suite (near suites may join), and keeps today's answer otherwise, with no gathering added to the drive. audit-lookup.py gathers and selects as it already does for a non-deferring task, then reports only the near suites (QF.8's split, read from _affected_tests, never recomputed) under a line saying the rest is left to the phase gate. Update both docstrings, which state the old rule. Dependants: gate_in_background's foreground/background choice, and tests that pin task_gate_steps' answer or the lookup's listing for a deferring task. Note: another phase is concurrently editing drive-phase.py, tests/test_drive_phase.py and audit-lookup.py.\nAcceptance:\n1. A deferring task declaring a changed source .py gets a joins reason from task_gate_steps; one declaring only suites and docs does not.\n2. audit-lookup's listing for a deferring task names its near suites and says the rest is deferred.\n3. A non-deferring task's answers are identical to main.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "tests/test_audit_lookup.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: task_gate_steps for a deferring task declaring a source .py returns a joins reason; red at main",
+          "tests/test_audit_lookup.py: the affected listing for a deferring task names the near suite and the deferral line; red at main",
+          "tests/test_drive_phase.py: a deferring task declaring only a suite and a doc keeps main's answer (passes at main)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_audit_lookup.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P222.8",
+        "P222.4"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-20T21:50:49Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-20T21:50:49Z",
+          "reader": "tests/test_audit_lookup.py",
+          "reads": "plugins/audit/scripts/status/audit-lookup.py",
+          "text": "declared to answer a reading: tests/test_audit_lookup.py reads plugins/audit/scripts/status/audit-lookup.py - its own suite"
+        }
+      ]
+    }
+  ],
+  "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
+  "openChoices": []
+}
