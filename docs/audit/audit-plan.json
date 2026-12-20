@@ -4645,7 +4645,8 @@
       "P212.21-wn7",
       "P212.22-wn7",
       "P215.28",
-      "P214.9-f8y"
+      "P214.9-f8y",
+      "P218.25-jf5"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -7957,7 +7958,8 @@
       "P218.3",
       "P218.4",
       "P218.15-jf5",
-      "P218.19-jf5"
+      "P218.19-jf5",
+      "P218.25-jf5"
     ],
     "plugins/audit/scripts/status/audit-status.py": [
       "P3.2",
@@ -12421,7 +12423,8 @@
       "P218.8-jf5",
       "P218.17-jf5",
       "P218.20-jf5",
-      "P218.24-jf5"
+      "P218.24-jf5",
+      "P218.25-jf5"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -15239,7 +15242,8 @@
       "P218.7-jf5",
       "P218.8-jf5",
       "P218.20-jf5",
-      "P218.24-jf5"
+      "P218.24-jf5",
+      "P218.25-jf5"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -16034,7 +16038,8 @@
       "P218.3",
       "P218.4",
       "P218.15-jf5",
-      "P218.19-jf5"
+      "P218.19-jf5",
+      "P218.25-jf5"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -18673,6 +18678,9 @@
     ],
     "changelog.d/P218.26-jf5.fixed.md": [
       "P218.26-jf5"
+    ],
+    "changelog.d/P218.25-jf5.fixed.md": [
+      "P218.25-jf5"
     ]
   },
   "bugs": [

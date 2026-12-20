@@ -2492,7 +2492,7 @@ def _writer_prompt_cases(check):
           and "- python3 tools/sweep-selftests.py" in plain)
 
     forbidden = ("brief", "Skill", "skill", "submit", "AUDIT_RETURN",
-                 "drive-phase", "audit-executor", "casesAdded", "redFirst",
+                 "drive-phase", "audit-executor", "redFirst",
                  "Invoke each", "executor", "docs/refunds.md", "writing-python",
                  "Refunds", "desired outcome")
     hits = [w for w in forbidden if w in text]
@@ -2511,6 +2511,11 @@ def _writer_prompt_cases(check):
           and "reason" in closing)
     # Red before: the line asked only to finish with one JSON object, and a
     # writer that put a note after it was graded no-json three sessions running.
+    check("wp7c the closing line asks for the casesAdded list per tests.add "
+          "entry, and a task with no tests.add entry is not asked: %r" % (closing,),
+          "\"casesAdded\" list with one item per entry" in closing
+          and "casesAdded" not in M.writer_closing_line(
+              {"title": "T", "description": "Refuse the start."}))
     check("wp7b the closing line says the JSON object must be the last thing in "
           "the message and that a note goes before it: %r" % (closing,),
           "must be the last thing in your message" in closing

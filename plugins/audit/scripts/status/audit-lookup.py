@@ -900,11 +900,20 @@ def _quoted_clauses(group):
                             for c in group)
 
 
+CASES_ASK = ("When the task lists Tests to add entries, also give the object a "
+             "\"casesAdded\" list with one item per entry, in the order listed: "
+             "the id of the case your suite prints for that entry, or a list of "
+             "ids when one entry covers several cases. An entry with no item is "
+             "reported as having no case.")
+
+
 def writer_closing_line(task):
     """The one line that asks for an answer per clause, numbered by
     `task_clauses`; a task with no clause is told the empty object is the
     answer rather than asked for entries that do not exist. The clauses read
-    from the description's prose are quoted beside their numbers."""
+    from the description's prose are quoted beside their numbers, and a task
+    with `tests.add` entries is asked for the `casesAdded` list the drive binds
+    to them."""
     clauses = task_clauses(task)
     if not clauses:
         return ("The task numbers no acceptance clause, so finish your last "
@@ -924,6 +933,7 @@ def writer_closing_line(task):
         parts.append("%s %s %s%s" % (_clause_span(group[0]["n"], group[-1]["n"]),
                                      "is" if len(group) == 1 else "are", what,
                                      _quoted_clauses(group) if kind in _QUOTED_KINDS else ""))
+    asks = CASES_ASK if ((task.get("tests") or {}).get("add")) else None
     return ("Finish your last message with one JSON object holding one entry "
             "per acceptance clause, keyed by the clause's number: %s. Each entry "
             "is {\"delivered\": true, \"file\": \"<path>\", \"line\": <number>} "
@@ -932,7 +942,7 @@ def writer_closing_line(task):
             "The JSON object must be the last thing in your message - put any "
             "note before it, because text after the object makes the whole "
             "message unreadable as an answer."
-            % (", and ".join(parts),))
+            % (", and ".join(parts),) + (" " + asks if asks else ""))
 
 
 def _unique(items):

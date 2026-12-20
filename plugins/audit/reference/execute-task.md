@@ -369,8 +369,10 @@ verb writes and refuses, and what the run commands leave behind, is
         whose filing binds the green run.
      4. **At the green gate, the stamp and the filing**, `audit-task.py file-return`, with
         a return the drive builds: the diff's paths, the proof's block with its HEAD and
-        digest, every re-proof, the stamp, `casesAddedBasis` saying why no case is bound
-        to a `tests.add` entry, and the last session's final message in `writerClaim`, as
+        digest, every re-proof, the stamp, the `casesAdded` list the writer's answer names
+        (one case id, or list of ids, per `tests.add` entry; an entry it names nothing for,
+        or an id the gate did not print, stays a gap) with `casesAddedBasis` saying how it
+        was read, and the last session's final message in `writerClaim`, as
         the session wrote it apart from the machine paths `file-return` scrubs from every
         committed return. That message is the writer's claim; the gate and the reviewer
         grade the work, never the message. A proof whose fix leg is the gate's is

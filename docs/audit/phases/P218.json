@@ -11564,13 +11564,19 @@
     {
       "id": "P218.25-jf5",
       "title": "Bind a drive-run writer's tests.add entries to the cases it names",
-      "status": "pending",
+      "status": "in_progress",
       "description": "The drive files every headless writer return with case_binding_gaps(task, None, printed, cmd), so every tests.add entry of every drive-run tdd task is recorded as a gap whatever tests the writer added, and casesAddedBasis says the drive binds nothing. The phase reviewer reads those gaps as promised tests never shown to exist and raises a finding; the task is reopened and no writer session can clear it, so an operator must close it by hand. A client plan lost several paid writer sessions to this loop. Fix: the writer's final JSON answer (the object _clause_coverage.parse_answer reads) gains an optional casesAdded list, one item per tests.add index, each a case id or list of ids; the brief tells the writer so. file_writer_return passes that list to case_binding_gaps in place of None, so an id the gate printed binds its entry and an id it did not print stays a gap. CASES_BASIS is rewritten to state what the drive now does, and says absent only when the answer named no binding. Acceptance: a writer that names the case it added is filed with no gap for that entry; an unprinted or missing id remains a gap; a phase review over such a task raises no binding finding.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
         "plugins/audit/scripts/governance/_clause_coverage.py",
         "tests/test_drive_phase.py",
-        "tests/test__clause_coverage.py"
+        "tests/test__clause_coverage.py",
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "tests/test_audit_lookup.py",
+        "plugins/audit/reference/execute-task.md",
+        "changelog.d/P218.25-jf5.fixed.md",
+        "tests/test__evidence_io.py",
+        "tools/affected.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -11580,7 +11586,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__clause_coverage.py"
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__clause_coverage.py tests/test_audit_lookup.py tests/test__evidence_io.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -11589,21 +11595,208 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-20T13:27:52Z",
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-20T13:27:46Z",
+          "text": "it reads drive-phase.py only as a section heading by path; the task adds no file and renames none",
+          "waives": "PLUGIN-BUILD-GUIDE.md"
+        },
+        {
+          "at": "2026-12-20T13:27:46Z",
+          "text": "it quotes the jest/vitest sentence of execute-task.md, which this task leaves unchanged",
+          "waives": "tools/prove-gates.py"
+        },
+        {
+          "at": "2026-12-20T13:27:46Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-20T13:27:46Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        }
+      ],
+      "timing": {
+        "stages": [
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-20T13:28:01Z",
+            "ms": 30422,
+            "basis": "selectionMs in run 2026-12-20T13:33:10Z.94673e's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-20T13:33:10Z.94673e"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-20T13:28:32Z",
+            "ms": 277937,
+            "basis": "durationMs in run 2026-12-20T13:33:10Z.94673e's record (run-test-gate --record)",
+            "runId": "2026-12-20T13:33:10Z.94673e"
+          }
+        ],
+        "firstStartedAt": "2026-12-20T13:27:52Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-20T13:27:52Z",
+        "dirtyPaths": 3,
+        "record": "558847c4d2a0fcbd08615a398dfef27f"
+      },
+      "lastRun": {
+        "runId": "2026-12-20T13:33:10Z.94673e",
+        "status": "passed",
+        "durationMs": 277937,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate and 1 more), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test__clause_coverage.py",
+            "tests/test__evidence_io.py",
+            "tests/test_audit_lookup.py",
+            "tests/test_drive_phase.py"
+          ],
+          "coverageBasis": "the runner named 13 path(s); the work under test declares 10 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 9 more; declared but not named by the run: changelog.d/P218.25-jf5.fixed.md, plugins/audit/reference/execute-task.md, plugins/audit/scripts/governance/_clause_coverage.py and 3 more; breadth: the run named 7 suite path(s) and this task declares 10 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": true,
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:5042a08224a472029b36f7826803ac4a1b89a7c4925d2219190b6cec13a29854",
+        "deferred": [
+          ".claude/hooks/arm-release-bypass.py",
+          ".claude/hooks/guard-release.py",
+          ".claude/hooks/guard-uncommitted.py",
+          ".claude/hooks/require-claim-block.py",
+          "tests/test__ado_connect.py",
+          "tests/test__ado_conventions.py",
+          "tests/test__ado_drift.py",
+          "tests/test__ado_fetch.py",
+          "tests/test__ado_fields.py",
+          "tests/test__ado_parent.py",
+          "tests/test__ado_tracked.py",
+          "tests/test__affected_tests.py",
+          "tests/test__areas.py",
+          "tests/test__branch.py",
+          "tests/test__claude_home.py",
+          "tests/test__cli_fmt.py",
+          "tests/test__commit_trail.py",
+          "tests/test__config.py",
+          "tests/test__config_rules.py",
+          "tests/test__config_rules_lints.py",
+          "tests/test__decide.py",
+          "tests/test__demo_cast.py",
+          "tests/test__deps.py",
+          "tests/test__doctor_ado.py",
+          "tests/test__doctor_completions.py",
+          "tests/test__doctor_hygiene.py",
+          "tests/test__doctor_policy.py",
+          "tests/test__doctor_report.py",
+          "tests/test__doctor_setup.py",
+          "tests/test__doctor_trail.py",
+          "tests/test__evidence_view.py",
+          "tests/test__excerpt.py",
+          "tests/test__filed_returns.py",
+          "tests/test__fmt.py",
+          "tests/test__gate_derive.py",
+          "tests/test__gate_feed.py",
+          "tests/test__help.py",
+          "tests/test__help_lints.py",
+          "tests/test__id_refs.py",
+          "tests/test__id_shape.py"
+        ],
+        "deferredDropped": 155,
+        "reuseKey": "1:sha256:cab5fd15aad38a75d2d3b274567d17fd48345169e473771649fe38fe808b8763",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-20T13:28:32Z",
+        "selectionMs": 30422,
+        "at": "2026-12-20T13:33:10Z",
+        "testedState": {
+          "head": "adaa7aba1",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:bd1a5f5100bd46dce7d2c5b6cedee84895eed52fa4b01ad888543910f2541161",
+          "scopeBasis": "10 declared file(s); 10 read, 0 missing",
+          "scopeListDigest": "sha256:a066549cab763983dc856f62f320fa9eb0d25b42e1836de16109fa6786318dec",
+          "dirtyDigest": "sha256:705f6fb2f54369ae421dce2d38fbcfa0581dc57797cc99e8e3f8e2a5dd5859e3",
+          "dirtyBasis": "git described the tree before the run; 9 dirty path(s)"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 19560,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__clause_coverage.py tests/test_audit_lookup.py tests/test__evidence_io.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 258304,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 2583,
+              "files": [
+                {
+                  "path": "tests/test_drive_phase.py",
+                  "cases": 1577,
+                  "seconds": 1850.9
+                },
+                {
+                  "path": "tests/test__clause_coverage.py",
+                  "cases": 126,
+                  "seconds": 4.5
+                },
+                {
+                  "path": "tests/test__evidence_io.py",
+                  "cases": 651,
+                  "seconds": 136.1
+                },
+                {
+                  "path": "tests/test_audit_lookup.py",
+                  "cases": 229,
+                  "seconds": 14.7
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (4 timed); tests/test_drive_phase.py 1850.9s; tests/test__evidence_io.py 136.1s; tests/test_audit_lookup.py 14.7s",
+            "command": "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__clause_coverage.py tests/test_audit_lookup.py tests/test__evidence_io.py"
+          }
+        ],
+        "machine": "this run had the machine to itself"
+      },
+      "testEvidence": {
+        "runId": "2026-12-20T13:33:10Z.94673e",
+        "status": "passed",
+        "at": "2026-12-20T13:33:10Z"
+      }
     },
     {
       "id": "P218.26-jf5",
       "title": "The reading's timing case floors each time at the process clock's measured tick, so it holds on Windows",
-      "status": "in_progress",
+      "status": "done",
       "description": "Make cw8 in tests/test__clause_coverage.py pass on Windows CI, where it fails on every P218 run (selftests windows, plain 1): 'list numbers on one line grew 15.62x', 'mentions on one line grew 31.25x', each earlier time floored at 0.001s from '4 x the process clock's 1e-07s resolution'. time.get_clock_info('process_time').resolution reports 1e-07 on Windows while time.process_time() actually advances in steps of about 15.6 ms, so the short lengths read 0 or one tick and the ratio is the tick, not the reading's growth. Measure the clock's effective tick at run time - spin on time.process_time() until it changes, a few times, and take the largest step - and floor each earlier time at 4 x that measured tick, never below 0.001 s. Keep the case red for real super-linear growth: its existing red twin must still fail. Print the measured tick in the case's line so a CI log says which floor was used. Do not widen WIDE_POWER or the ceilings to make it pass.",
       "files": [
         "tests/test__clause_coverage.py",
@@ -11627,13 +11820,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "adaa7aba1",
       "outcome": {
         "technical": null,
         "descriptive": null
       },
       "startedAt": "2026-12-20T13:26:19Z",
-      "completedAt": null,
+      "completedAt": "2026-12-20T13:27:18Z",
       "verifiedBy": [],
       "timing": {
         "stages": [
@@ -11655,12 +11848,6 @@
         "firstStartedAt": "2026-12-20T13:26:19Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-20T13:26:19Z",
-        "dirtyPaths": 3,
-        "record": "ca3a0c5aa773892523fda3710c67eb8f"
-      },
       "lastRun": {
         "runId": "2026-12-20T13:27:05Z.4118fa",
         "status": "passed",
@@ -11779,6 +11966,12 @@
         "runId": "2026-12-20T13:27:05Z.4118fa",
         "status": "passed",
         "at": "2026-12-20T13:27:05Z"
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "adaa7aba1",
+        "at": "2026-12-20T13:27:18Z",
+        "basis": "hand close: written in a batch tree while the machine was shared; task gate run 2026-12-20T13:27:05Z.4118fa green; the Windows half is proven only by CI"
       }
     }
   ],

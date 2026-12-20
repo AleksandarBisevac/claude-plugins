@@ -6328,6 +6328,50 @@ def _writer_reading_cases(check):
           and "writer" in str(body_u.get("casesAddedBasis") or "")
           and len(body_u.get(_fr.GAPS_FIELD) or []) == 1)
 
+    # The writer's answer may name the case per tests.add entry (`casesAdded`).
+    # The fixture's one entry is bound to `new1`, which the suite prints.
+    def answered(cases):
+        answer = json.loads(_answer_json((1,)))
+        answer["casesAdded"] = cases
+        return "Done.\n" + json.dumps(answer, sort_keys=True)
+
+    def filed_with(prefix, cost, said):
+        root_c, mpath_c = _tdd_writer_repo(prefix, (_wf_gate(),))
+        _signal_next(M, root_c, mpath_c)
+        _writer_round(M, root_c, mpath_c, bindir, log, cost,
+                      edit={_WF_SRC: "v = 2\n", _WF_TEST: _WF_NEW_TEST},
+                      result=said)
+        return _filed_body(mpath_c, "P1.1") or {}
+
+    body_b = filed_with("wj-bound", "0.63", answered(["new1"]))
+    check("wj5 a drive-filed return whose answer names, for tests.add[0], a case "
+          "id the gate printed is filed with no gap for that entry, the list "
+          "recorded as named and the basis saying it was read: %r"
+          % ((body_b.get(_fr.CASES_FIELD), body_b.get(_fr.GAPS_FIELD),
+              body_b.get("casesAddedBasis")),),
+          body_b.get(_fr.CASES_FIELD) == ["new1"]
+          and body_b.get(_fr.GAPS_FIELD) == []
+          and not str(body_b.get("casesAddedBasis") or "").startswith("absent"))
+
+    body_w = filed_with("wj-wrong-id", "0.64", answered(["nope9"]))
+    gaps_w = body_w.get(_fr.GAPS_FIELD) or []
+    check("wj6 THE TWIN: an id the gate did not print keeps its entry among the "
+          "gaps: %r" % ((gaps_w, body_w.get(_fr.CASES_FIELD)),),
+          len(gaps_w) == 1 and "nope9" in gaps_w[0]
+          and "did not print" in gaps_w[0])
+    body_n = filed_with("wj-null-item", "0.65", answered([None]))
+    gaps_n = body_n.get(_fr.GAPS_FIELD) or []
+    check("wj7 an entry whose item is null stays a gap, and the return is still "
+          "filed: %r" % ((gaps_n, body_n.get(_fr.CASES_FIELD)),),
+          body_n.get(_fr.CASES_FIELD) == [None] and len(gaps_n) == 1
+          and "no case id bound" in gaps_n[0])
+    body_s = filed_with("wj-not-a-list", "0.66", answered("new1"))
+    check("wj8 a casesAdded that is not a list binds nothing, is not recorded, "
+          "and the basis says so: %r"
+          % ((body_s.get(_fr.GAPS_FIELD), body_s.get("casesAddedBasis")),),
+          _fr.CASES_FIELD not in body_s and len(body_s.get(_fr.GAPS_FIELD) or []) == 1
+          and "not a list" in str(body_s.get("casesAddedBasis") or ""))
+
 
 def _no_machine_path(text, root):
     """Whether `text` names no absolute path of the fixture or the machine: the
@@ -24964,7 +25008,8 @@ def _beside_stubs(M, plan_u, phase, src, rel):
     M.carried_paths = lambda ctx, phase_, task_, tree=None: ([], [], None)
     M._cc = types.SimpleNamespace(
         task_clauses=lambda task_: [],
-        check=lambda *a, **k: {"covered": True, "declined": []})
+        check=lambda *a, **k: {"covered": True, "declined": []},
+        parse_answer=lambda message: (None, "no answer object"))
     M.beside_fits = lambda cmd, environ=None, cpus=None: (True, None)
     # A proof made in the step writes a journal row saying why; these cases
     # have no project to keep one in, and the `rfa` cases read the rows.
@@ -26333,7 +26378,8 @@ def _fix_by_gate_moved_filings(check, M, proj, task_u, phase, plan_u):
     M.carried_paths = lambda ctx, phase_, task_, tree=None: ([], [], None)
     M._cc = types.SimpleNamespace(
         task_clauses=lambda task_: [],
-        check=lambda *a, **k: {"covered": True, "declined": []})
+        check=lambda *a, **k: {"covered": True, "declined": []},
+        parse_answer=lambda message: (None, "no answer object"))
     block = {"status": "proved", "basis": "new1 red; no fix run made here",
              "at": "y", "head": "abc1234", "source": _fr.HELPER_SOURCE,
              _fr.FIX_LEG_FIELD: _fr.FIX_LEG_BY_GATE,
@@ -26451,7 +26497,8 @@ def _fix_by_gate_filing_units(check, M, task_u, phase, plan_u, full):
     M.writer_test_text = lambda manifest, phase_, task_, project=None: ("true", None)
     M._cc = types.SimpleNamespace(
         task_clauses=lambda task_: [],
-        check=lambda *a, **k: {"covered": True, "declined": []})
+        check=lambda *a, **k: {"covered": True, "declined": []},
+        parse_answer=lambda message: (None, "no answer object"))
     # The proof's own step, passing over more checks than the task leg
     # collected (`fixLegOwes` below), so only the field a case changes decides.
     step = {"name": "true", "command": "true", "exit": 0, "ran": 3,

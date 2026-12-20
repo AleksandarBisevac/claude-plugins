@@ -284,8 +284,9 @@ or a re-proof that no longer proves what the held proof did, is
 `red-refused-writer`, whose `resume` sends the helper's words to the session;
 nothing is filed and the lock stays. At the green gate the stamp is taken and
 `audit-task.py file-return` files a return built here: the diff's paths, the
-proof's block with its HEAD and digest, every re-proof, the stamp, why no
-`casesAdded` is bound (`casesAddedBasis`), and the last session's final message
+proof's block with its HEAD and digest, every re-proof, the stamp, the
+`casesAdded` list the writer's answer names and how it was read
+(`casesAddedBasis`), and the last session's final message
 in `writerClaim` - kept as the session wrote it except that `file-return` scrubs
 machine paths from every committed return - a claim the gate and the reviewer
 grade. A `claims:` paragraph of that message is filed as `claims` too
@@ -7408,13 +7409,50 @@ def cap_note(ctx, held, session):
 WRITER_CLAIM_FIELD = _fr.SESSION_MESSAGE_FIELD
 DIFF_PATHS_FIELD = "diffPaths"
 REPROOFS_FIELD = "reproofs"
-# Why a drive-filed return binds no case to a `tests.add` entry: the binding is
-# a judgement by index the writer would make, and a printed label alone does
-# not say which entry it answers.
+# Which case carries each `tests.add` entry is a judgement by index only the
+# writer can make, so its answer may carry it: a `casesAdded` list beside the
+# clause entries, one item per entry, each a case id or a list of ids. The
+# drive grades that list as `_filed_returns.case_binding_gaps` does - an id the
+# gate printed binds its entry, an id it did not print and an entry with no item
+# stay gaps - and records the basis beside the return, saying which of the
+# readings held.
 CASES_BASIS_FIELD = "casesAddedBasis"
-CASES_BASIS = ("absent: a writer session names no case per tests.add entry, and "
-               "the drive binds no printed label to an entry by itself; every "
-               "entry is listed among the gaps")
+CASES_BASIS = ("absent: the writer's answer named no `casesAdded` list, and the "
+               "drive binds no printed label to an entry by itself; every entry "
+               "is listed among the gaps")
+CASES_BASIS_UNREAD = ("absent: the writer's `casesAdded` is not a list, so it "
+                      "binds nothing; every entry is listed among the gaps")
+CASES_BASIS_BOUND = ("the writer's answer named the case ids of `casesAdded`, one "
+                     "item per tests.add entry; the drive grades each id against "
+                     "the labels the gate printed, and an entry with no item or "
+                     "an id the gate did not print is listed among the gaps")
+
+
+def _case_item(item):
+    """`item` when it reads as a case binding - a non-empty word or a non-empty
+    list of them - or None, so one malformed item leaves its own entry a gap
+    instead of making the whole return unfileable."""
+    items = [item] if isinstance(item, str) else item
+    if (isinstance(items, list) and items
+            and all(isinstance(i, str) and i.strip() for i in items)):
+        return item
+    return None
+
+
+def writer_cases(claim):
+    """`(cases, basis)` for the writer's last message `claim`: `cases` the
+    `casesAdded` list its answer object names with each unreadable item set to
+    None, or None when the answer names no list - `basis` then says whether it
+    named none or named something that is not a list."""
+    answer = _cc.parse_answer(claim)[0]
+    if not isinstance(answer, dict) or _fr.CASES_FIELD not in answer:
+        return None, CASES_BASIS
+    named = answer[_fr.CASES_FIELD]
+    if not isinstance(named, list):
+        return None, CASES_BASIS_UNREAD
+    return [_case_item(item) for item in named], CASES_BASIS_BOUND
+
+
 CLAUSES_UNCOVERED_HEAD = ("The clause coverage the drive checked after your session "
                           "did not hold. What it found:")
 RED_REFUSED_HEAD = ("The red-first proof the drive ran after your session did not "
@@ -10492,10 +10530,13 @@ def file_writer_return(ctx, manifest, phase, task, tree=None, gate=True):
         body[_fr.FILED_OVER_FIELD] = over
     cmd, _basis = writer_test_command(manifest, phase, task, suite_project(ctx, tree))
     printed = proof.get("printed") if cmd else None
-    body[_fr.GAPS_FIELD] = case_binding_gaps(task, None, printed, cmd)
+    cases, basis = writer_cases(claim)
+    if cases is not None:
+        body[_fr.CASES_FIELD] = cases
+    body[_fr.GAPS_FIELD] = case_binding_gaps(task, cases, printed, cmd)
     body[_fr.UNCHECKED_FIELD] = (_fr.case_binding_unchecked(task, cmd)
                                  if cmd and printed is not None else [])
-    body[CASES_BASIS_FIELD] = CASES_BASIS
+    body[CASES_BASIS_FIELD] = basis
     out, stop = _verb_or_stop(ctx, "audit-task.py", [
         "file-return", task["id"], "--role", "executor", ctx["manifest"],
         "--project-dir", ctx["project"]], stdin=json.dumps(body, indent=2) + "\n")
