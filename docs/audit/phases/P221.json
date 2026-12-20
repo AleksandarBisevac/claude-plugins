@@ -513,6 +513,10 @@
           "reader": "tools/prove-gates.py",
           "reads": "plugins/audit/commands/status.md",
           "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/commands/status.md - quotes its text beside its path: '[--view active|archived|all]'"
+        },
+        {
+          "at": "2026-12-20T21:53:33Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-20T21:53:19Z over scope fa5c1e2c86b1"
         }
       ],
       "timing": {
@@ -530,7 +534,7 @@
     {
       "id": "P221.8",
       "title": "The sticky-header reader in test_render_report reads a rule that follows a statement at-rule as the rule it is",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Cause: tests/test_render_report.py _css_blocks takes all the text between the previous block's end and the next '{' as a block's prelude. A statement at-rule such as `@layer base, report;`, `@import ...;` or `@charset ...;` before a rule is therefore glued onto that rule's prelude. The prelude then starts with '@', so _sticky_fit_headers_outside reads the plain rule as an unread at-rule block (or as no rule at all) and never as top level. Change: _css_blocks drops statement at-rules, meaning an '@' up to the next ';' with no '{' before it, from a prelude, and its docstring says so. Callers are otherwise unchanged.\nAcceptance:\n1. A top-level sticky data-fits header rule placed after `@layer base, report;` is reported as 'top level'.\n2. The existing sticky-header cases and the real report CSS give the same result as before.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "tests/test_render_report.py"
@@ -555,17 +559,28 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-20T21:53:36Z",
       "completedAt": null,
       "verifiedBy": [],
-      "notes": []
+      "notes": [],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-20T21:53:36Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-20T21:53:36Z",
+        "dirtyPaths": 2,
+        "record": "e42f822eaabe06e6578b3d30dcee501d"
+      }
     },
     {
       "id": "P221.9",
@@ -1298,7 +1313,8 @@
       "held": [
         "P221.1",
         "P221.3",
-        "P221.5"
+        "P221.5",
+        "P221.7"
       ],
       "records": [
         "docs/audit/audit-plan.json",
