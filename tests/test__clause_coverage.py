@@ -1591,18 +1591,37 @@ def _conservation_check_cases(check):
 WIDE_UNITS = tuple(1250 * 2 ** k for k in range(4))
 WIDE_POWER = 1.5
 WIDE_FLOOR = 1e-3
-# A processor clock moves in steps of its resolution (a Windows tick is 15.625 ms),
-# so a time of zero ticks and one of a single tick differ by the clock, not by the
-# reading. The growth divisor is floored at this many resolutions, never below
-# WIDE_FLOOR; the resolution is read in the child that took the times.
+# A processor clock moves in steps (a Windows tick is 15.625 ms), so a time of zero
+# ticks and one of a single tick differ by the clock, not by the reading. The growth
+# divisor is floored at this many steps, never below WIDE_FLOOR. The step is measured
+# in the child that took the times, by spinning on the clock until it moves: the
+# resolution the clock reports is not its step - Windows reports 1e-07 s for a clock
+# that moves a tick at a time. Each spin gives up after WIDE_SPIN wall seconds; one
+# that saw no step adds nothing, so a clock seen never to move leaves WIDE_FLOOR.
 WIDE_TICKS = 4
+WIDE_SPINS = 5
+WIDE_SPIN = 0.25
+_TICK_SPIN = r'''
+def measure_tick(clock, wall, spins, budget):
+    largest = 0.0
+    for _spin in range(spins):
+        start = clock()
+        now = start
+        until = wall() + budget
+        while now == start and wall() < until:
+            now = clock()
+        largest = max(largest, now - start)
+    return largest
+'''
 WIDE_CEILING = 1.0
 WIDE_BYTES = 2000
 WIDE_DEADLINE = 60.0
-_WIDE_TIMER = r'''
+_WIDE_TIMER = _TICK_SPIN + r'''
 import json, sys, time, tracemalloc
 sys.path.insert(0, sys.argv[1])
 import _clause_coverage as M
+tick = measure_tick(time.process_time, time.perf_counter, int(sys.argv[3]),
+                    float(sys.argv[4]))
 KINDS = (
     ("list numbers on one line", lambda n: "Acceptance: (1) a" + " (1)" * n),
     ("line-start numbers after one line", lambda n: "Acceptance:\n(1) a" + " 3." * n),
@@ -1628,30 +1647,36 @@ for label, make in KINDS:
     peak = tracemalloc.get_traced_memory()[1]
     tracemalloc.stop()
     out.append({"kind": label, "seconds": best, "peak": peak, "chars": len(text),
-                "resolution": time.get_clock_info("process_time").resolution})
+                "tick": tick})
 print(json.dumps(out))
 '''
 
 
-def _growth_fault(kind, secs, resolution):
-    """The fault text for a time that grows faster than 2 ** WIDE_POWER per doubling,
-    or None. Each divisor is floored at WIDE_TICKS clock resolutions (never below
-    WIDE_FLOOR), because below that the clock cannot tell one length from the next."""
-    floor = max(WIDE_FLOOR, WIDE_TICKS * resolution)
+def _growth_floor(tick):
+    """The least divisor a growth ratio takes: WIDE_TICKS clock steps, never below
+    WIDE_FLOOR, because below that the clock cannot tell one length from the next."""
+    return max(WIDE_FLOOR, WIDE_TICKS * tick)
+
+
+def _growth_fault(kind, secs, tick):
+    """The fault text for per-length times that grow faster than 2 ** WIDE_POWER per
+    doubling, or None; each earlier time is floored at _growth_floor(tick), where
+    tick is the step the process clock was measured to move in."""
+    floor = _growth_floor(tick)
     growth = [b / max(a, floor) for a, b in zip(secs, secs[1:])]
     if max(growth) <= 2 ** WIDE_POWER:
         return None
     return "%s grew %s per doubling (each earlier time floored at %gs: %d x the " \
-           "process clock's %gs resolution, never below %gs)" % (
+           "process clock's measured %gs tick, never below %gs)" % (
                kind, ", ".join("%.2fx" % g for g in growth), floor, WIDE_TICKS,
-               resolution, WIDE_FLOOR)
+               tick, WIDE_FLOOR)
 
 
 def _wide_timing_cases(check):
     """The reading's time at doubling lengths, in a child killed at a deadline."""
     import subprocess
     argv = [sys.executable, "-c", _WIDE_TIMER, os.path.dirname(M.__file__),
-            json.dumps(list(WIDE_UNITS))]
+            json.dumps(list(WIDE_UNITS)), str(WIDE_SPINS), repr(WIDE_SPIN)]
     try:
         done = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE, timeout=WIDE_DEADLINE)
@@ -1663,15 +1688,18 @@ def _wide_timing_cases(check):
     except (ValueError, IndexError):
         runs = None
     faults = []
+    ticks = "unmeasured"
     if killed:
         faults.append("killed at the %gs deadline" % (WIDE_DEADLINE,))
     elif not isinstance(runs, list) or not runs:
         faults.append("no answer: %s" % (" ".join(err.decode("utf-8", "replace")
                                                     .split())[-300:],))
     else:
+        ticks = ", ".join(sorted(set("%gs (floor %gs)" % (
+            run["tick"], _growth_floor(run["tick"])) for run in runs)))
         for run in runs:
             secs = run["seconds"]
-            grew = _growth_fault(run["kind"], secs, run["resolution"])
+            grew = _growth_fault(run["kind"], secs, run["tick"])
             if grew:
                 faults.append(grew)
             if secs[-1] > WIDE_CEILING:
@@ -1682,8 +1710,9 @@ def _wide_timing_cases(check):
     check("cw8 the reading's processor time over list numbers, line-start numbers, mentions "
           "and markers on one line at %d doubling lengths grows by at most 2 ** "
           "WIDE_POWER per doubling, stays under WIDE_CEILING seconds and WIDE_BYTES "
-          "per character at the longest, in a child killed at WIDE_DEADLINE"
-          % (len(WIDE_UNITS),),
+          "per character at the longest, in a child killed at WIDE_DEADLINE; the "
+          "process clock's measured tick was %s"
+          % (len(WIDE_UNITS), ticks),
           not faults, "%s" % ("; ".join(faults),))
 
 
@@ -1909,16 +1938,46 @@ def _pointer_door_cases(check):
 
 
 def _wide_growth_cases(check):
-    """The growth judgement at a coarse clock and above it."""
+    """The growth judgement at a coarse clock and above it, and the tick measure."""
     tick = 0.015625
     stepped = _growth_fault("k", [0.0, tick, 2 * tick], tick)
-    check("cw17 the Windows tick shape (0.0, 0.015625, 0.03125 seconds at a 0.015625 s "
-          "resolution) reports no growth fault; at the fixed WIDE_FLOOR divisor it "
+    check("cw17 the Windows tick shape (0.0, 0.015625, 0.03125 seconds at a measured "
+          "0.015625 s tick) reports no growth fault; at the fixed WIDE_FLOOR divisor it "
           "read 15.62x", stepped is None, "%r" % (stepped,))
     quadratic = _growth_fault("k", [0.1, 0.4, 1.6], tick)
-    check("cw17b a quadratic shape well above the resolution (0.1, 0.4, 1.6 s) is still "
-          "reported, and the text names the resolution used",
-          bool(quadratic) and "0.015625s resolution" in quadratic, "%r" % (quadratic,))
+    check("cw17b a quadratic shape well above the tick (0.1, 0.4, 1.6 s) is still "
+          "reported, and the text names the measured tick used",
+          bool(quadratic) and "measured 0.015625s tick" in quadratic, "%r" % (quadratic,))
+    # The same per-length times under the floor the reported resolution gave: the
+    # Windows process clock reports 1e-07 s while it moves in 15.625 ms steps.
+    reported = _growth_fault("k", [0.0, tick, 2 * tick], 1e-07)
+    check("cw18 per-length times as a 15.625 ms process clock reports them (0, 0.015625, "
+          "0.03125 s) read no growth with that measured tick, and read growth under the "
+          "floor the clock's reported 1e-07 s resolution gave - so the case tells the "
+          "measured floor from the reported one",
+          stepped is None and bool(reported) and "15.62x" in reported,
+          "%r / %r" % (stepped, reported))
+    space = {}
+    exec(_TICK_SPIN, space)
+    measure = space["measure_tick"]
+    calls = {"n": 0}
+
+    def stepping():
+        calls["n"] += 1
+        return (calls["n"] // 7) * tick
+
+    walls = {"t": 0.0}
+
+    def wall():
+        walls["t"] += 1e-4
+        return walls["t"]
+
+    found = measure(stepping, wall, WIDE_SPINS, WIDE_SPIN)
+    frozen = measure(lambda: 0.5, wall, WIDE_SPINS, WIDE_SPIN)
+    check("cw19 the tick measure reads a clock stepping 0.015625 s at a time as that "
+          "step, and gives up on a clock that never moves within its wall budget, "
+          "answering the step it saw (none)",
+          abs(found - tick) < 1e-12 and frozen == 0.0, "%r / %r" % (found, frozen))
 
 
 def _cases(check):
