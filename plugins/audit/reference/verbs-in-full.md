@@ -930,11 +930,12 @@ What it writes — exactly the fields step 4 prescribes, and nothing besides:
   close that passes `--commit`, with or without
   `--from-return`, records **`intentCheck.answer = "deferred"`** itself and **refuses every
   `--intent` word**, `not-asked` included, writing nothing. `deferred` is a word only this
-  verb writes; `--intent` does not offer it. A task whose red-first did not come back `proved`
-  (or recorded none) is still reviewed before it closes, under this key as under every other:
-  the step driver dispatches that reviewer (`reviewer_due`), the close records `deferred` all
-  the same, and this verb does not refuse a close that no such review preceded. No other task
-  gets a reviewer of its own. The phase review answers every task at sign-off
+  verb writes; `--intent` does not offer it. Under this key, as under `always`, the step
+  driver dispatches a reviewer for every task before it closes (`reviewer_due`) - a task
+  whose red-first did not come back `proved` (or recorded none) included, as under every key -
+  and the close records `deferred` all the same; this verb does not refuse a close that no such
+  review preceded. Only a quiet `signals` task, one proved with no signal fired, goes
+  unreviewed. The phase review answers every task at sign-off
   (below), one already reviewed included, and `/audit:phase signoff` and `close-phase.py`
   refuse while it has not. The one
   exception is a **fix task the plan records as one**: a task `add --fixes` wrote `fixes` on,

@@ -592,7 +592,7 @@ verb writes and refuses, and what the run commands leave behind, is
      under `phase` or `always` is filed ahead of its gate with its reviewer beside it, as the
      paragraph on a reviewer beside the gate above says. Only a quiet `signals` task, one
      proved with no signal fired, goes unreviewed.
-     Under `phase` the close records `intentCheck.answer = "deferred"` itself, reviewed or not, refuses
+     Under `phase` the close records `intentCheck.answer = "deferred"` itself, whatever review preceded it, refuses
      every `--intent` word (a recorded fix task's `not-asked` excepted), and the phase review
      still answers every task at sign-off, which refuses until it has. A per-task review under
      `phase` is therefore additive. Under every key, a per-task review holding a finding above

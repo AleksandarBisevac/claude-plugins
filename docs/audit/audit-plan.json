@@ -4648,7 +4648,8 @@
       "P215.28",
       "P214.9-f8y",
       "P218.25-jf5",
-      "P218.30-jf5"
+      "P218.30-jf5",
+      "P218.32-jf5"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -4878,7 +4879,8 @@
       "P202.5-4cu",
       "P210.1",
       "P215.28",
-      "P217.5"
+      "P217.5",
+      "P218.32-jf5"
     ],
     "plugins/audit/schema/audit-config.schema.json": [
       "P41.1",
@@ -13728,7 +13730,8 @@
       "P197.4",
       "P197.36-m4f",
       "P200.3",
-      "P215.27"
+      "P215.27",
+      "P218.32-jf5"
     ],
     "docs/research/pipeline-cost-results.md": [
       "P118.19-v7t",
@@ -22068,6 +22071,22 @@
       "files": [],
       "taskId": "P216.25-5hk",
       "fixedIn": "b23748c0bab8",
+      "notes": null
+    },
+    {
+      "id": "BUG-160-jf5",
+      "title": "P218 review lows carried to the 4.1 low batch",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-20T16:55:42Z",
+      "reportedBy": null,
+      "description": "The P218 phase review and its per-task reviews left low findings: stale docstrings, a non-idempotent unread-return note, missing doc sections for reviewer-return-unread, weak non-zero-exit assertions, a resume keyed on the head recorded at ask time, scope bookkeeping of doc edits, and a missing changelog fragment. Each is recorded on the P218 finding that carries this bug.",
+      "repro": "Read the P218 review findings whose status is carried to this bug.",
+      "expected": "Each carried finding is fixed or answered in the 4.1 low batch.",
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
       "notes": null
     }
   ],
