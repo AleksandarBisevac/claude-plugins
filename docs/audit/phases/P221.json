@@ -353,6 +353,10 @@
           "reader": "PLUGIN-BUILD-GUIDE.md",
           "reads": "plugins/audit/scripts/governance/drive-phase.py",
           "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/drive-phase.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-20T21:53:15Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-20T21:52:58Z over scope a7148252f52b"
         }
       ],
       "timing": {
@@ -451,7 +455,7 @@
     {
       "id": "P221.7",
       "title": "A whitespace-only CI run id prints as no run id, and the status command page names the ci word and its --json field",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Cause: _status_facts.ci_word tests the run id with isinstance(run, str) and run, so a run id of spaces prints 'run    ' instead of 'no run id recorded'. The basis has the same shape: a whitespace-only basis is collapsed to empty and falls back, but no case pins it. No case pins either behaviour; cw4 covers only an absent runId. commands/status.md describes the phase head line's tests clause and never mentions the ci <conclusion> (run <id>) word, the 'ci unreadable - <why>' form, that a phase with no ci record prints nothing, or the ciWord key in --json. Change: strip the run id before testing it, so a blank one reads as not recorded. Add cases for a whitespace-only runId and a whitespace-only basis. Add one paragraph to commands/status.md beside the tests clause naming the word, its unreadable form, its absence without a ci record, and ciWord.\nAcceptance:\n1. runId '   ' prints 'no run id recorded'.\n2. A record with no conclusion and basis '  ' prints 'ci unreadable - no conclusion recorded'.\n3. commands/status.md names the ci word, its unreadable form, its absence and ciWord.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/status/_status_facts.py",
@@ -481,14 +485,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-20T21:53:19Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -510,7 +514,18 @@
           "reads": "plugins/audit/commands/status.md",
           "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/commands/status.md - quotes its text beside its path: '[--view active|archived|all]'"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-20T21:53:19Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-20T21:53:19Z",
+        "dirtyPaths": 2,
+        "record": "550405c10485ab35bb169ce94cd05775"
+      }
     },
     {
       "id": "P221.8",
@@ -1282,7 +1297,8 @@
       "widthBasis": "executor.waveWidth 5",
       "held": [
         "P221.1",
-        "P221.3"
+        "P221.3",
+        "P221.5"
       ],
       "records": [
         "docs/audit/audit-plan.json",
