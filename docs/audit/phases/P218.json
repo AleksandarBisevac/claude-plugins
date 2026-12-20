@@ -22,7 +22,7 @@
   "review": {
     "tool": null,
     "model": "sonnet",
-    "status": "pending",
+    "status": "passed",
     "findings": [
       {
         "id": "P218-R1",
@@ -39,315 +39,405 @@
         "severity": "low",
         "file": "tests/test__refs.py:4144-4156",
         "issue": "ed5 feeds `_ed_hits` two fixtures the case writes itself. The pre-fix sentence is hand-copied, not read from the retired text. It repeats what ed3 and ed1 already pin (the `submit` pattern, and the live `reference/` scan). It adds no lock on the live doc. If the live Acceptance sentence regressed, ed1 would go red and ed5 would not. The task asked for a case 'locking the behaviour at HEAD'. ed5 only documents why ed1 went red.",
-        "resolution": "Acceptable as a regression note. If kept, say in its title that ed1 is the live guard. No change is needed to close the task."
+        "resolution": "Acceptable as a regression note. If kept, say in its title that ed1 is the live guard. No change is needed to close the task.",
+        "status": "carried",
+        "carriedTo": "BUG-160-jf5"
       },
       {
         "id": "P218-R3",
         "severity": "high",
         "file": ".claude/hooks/arm-release-bypass.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": ".claude/hooks/arm-release-bypass.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of .claude/hooks/arm-release-bypass.py names a path at a line",
-        "resolution": "make .claude/hooks/arm-release-bypass.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make .claude/hooks/arm-release-bypass.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R4",
         "severity": "high",
         "file": ".claude/hooks/guard-release.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": ".claude/hooks/guard-release.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of .claude/hooks/guard-release.py names a path at a line",
-        "resolution": "make .claude/hooks/guard-release.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make .claude/hooks/guard-release.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R5",
         "severity": "high",
         "file": ".claude/hooks/guard-uncommitted.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": ".claude/hooks/guard-uncommitted.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of .claude/hooks/guard-uncommitted.py names a path at a line",
-        "resolution": "make .claude/hooks/guard-uncommitted.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make .claude/hooks/guard-uncommitted.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R6",
         "severity": "high",
         "file": ".claude/hooks/require-claim-block.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": ".claude/hooks/require-claim-block.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of .claude/hooks/require-claim-block.py names a path at a line",
-        "resolution": "make .claude/hooks/require-claim-block.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make .claude/hooks/require-claim-block.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R7",
         "severity": "high",
         "file": ".claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, tests/test__ado_connect.py, tests/test__ado_conventions.py, tests/test__ado_drift.py, tests/test__ado_fetch.py, tests/test__ado_fields.py, tests/test__ado_parent.py, tests/test__ado_tracked.py, tests/test__affected_tests.py, tests/test__areas.py, tests/test__branch.py, tests/test__claude_home.py, tests/test__clause_coverage.py, tests/test__cli_fmt.py, tests/test__commit_trail.py, tests/test__config.py, tests/test__config_rules.py, tests/test__config_rules_lints.py, tests/test__decide.py, tests/test__demo_cast.py, tests/test__deps.py, tests/test__doctor_ado.py, tests/test__doctor_completions.py, tests/test__doctor_hygiene.py, tests/test__doctor_policy.py, tests/test__doctor_report.py, tests/test__doctor_setup.py, tests/test__doctor_trail.py, tests/test__evidence_io.py, tests/test__evidence_view.py, tests/test__excerpt.py, tests/test__filed_returns.py, tests/test__fmt.py, tests/test__gate_derive.py, tests/test__gate_feed.py, tests/test__help.py, tests/test__help_lints.py, tests/test__id_refs.py",
         "issue": "every suite (a deferred widening) is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of every suite (a deferred widening) names a path at a line",
-        "resolution": "make every suite (a deferred widening) pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make every suite (a deferred widening) pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R8",
         "severity": "high",
         "file": "tests/test__ado_connect.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__ado_connect.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__ado_connect.py names a path at a line",
-        "resolution": "make tests/test__ado_connect.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__ado_connect.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R9",
         "severity": "high",
         "file": "tests/test__ado_conventions.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__ado_conventions.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__ado_conventions.py names a path at a line",
-        "resolution": "make tests/test__ado_conventions.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__ado_conventions.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R10",
         "severity": "high",
         "file": "tests/test__ado_drift.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__ado_drift.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__ado_drift.py names a path at a line",
-        "resolution": "make tests/test__ado_drift.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__ado_drift.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R11",
         "severity": "high",
         "file": "tests/test__ado_fetch.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__ado_fetch.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__ado_fetch.py names a path at a line",
-        "resolution": "make tests/test__ado_fetch.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__ado_fetch.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R12",
         "severity": "high",
         "file": "tests/test__ado_fields.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__ado_fields.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__ado_fields.py names a path at a line",
-        "resolution": "make tests/test__ado_fields.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__ado_fields.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R13",
         "severity": "high",
         "file": "tests/test__ado_parent.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__ado_parent.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__ado_parent.py names a path at a line",
-        "resolution": "make tests/test__ado_parent.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__ado_parent.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R14",
         "severity": "high",
         "file": "tests/test__ado_tracked.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__ado_tracked.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__ado_tracked.py names a path at a line",
-        "resolution": "make tests/test__ado_tracked.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__ado_tracked.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R15",
         "severity": "high",
         "file": "tests/test__affected_tests.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__affected_tests.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__affected_tests.py names a path at a line",
-        "resolution": "make tests/test__affected_tests.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__affected_tests.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R16",
         "severity": "high",
         "file": "tests/test__areas.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__areas.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__areas.py names a path at a line",
-        "resolution": "make tests/test__areas.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__areas.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R17",
         "severity": "high",
         "file": "tests/test__branch.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__branch.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__branch.py names a path at a line",
-        "resolution": "make tests/test__branch.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__branch.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R18",
         "severity": "high",
         "file": "tests/test__claude_home.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__claude_home.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__claude_home.py names a path at a line",
-        "resolution": "make tests/test__claude_home.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__claude_home.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R19",
         "severity": "high",
         "file": "tests/test__clause_coverage.py, tests/test__refs.py, plugins/audit/reference/manifest-conventions.md",
         "issue": "tests/test__clause_coverage.py is red at 67414a2; the task gate of P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__clause_coverage.py names a path at a line",
-        "resolution": "make tests/test__clause_coverage.py pass at the phase head; the cause is in what P218.9-jf5 changed"
+        "resolution": "make tests/test__clause_coverage.py pass at the phase head; the cause is in what P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R20",
         "severity": "high",
         "file": "tests/test__cli_fmt.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__cli_fmt.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__cli_fmt.py names a path at a line",
-        "resolution": "make tests/test__cli_fmt.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__cli_fmt.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R21",
         "severity": "high",
         "file": "tests/test__commit_trail.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__commit_trail.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__commit_trail.py names a path at a line",
-        "resolution": "make tests/test__commit_trail.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__commit_trail.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R22",
         "severity": "high",
         "file": "tests/test__config.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__config.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__config.py names a path at a line",
-        "resolution": "make tests/test__config.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__config.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R23",
         "severity": "high",
         "file": "tests/test__config_rules.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__config_rules.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__config_rules.py names a path at a line",
-        "resolution": "make tests/test__config_rules.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__config_rules.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R24",
         "severity": "high",
         "file": "tests/test__config_rules_lints.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__config_rules_lints.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__config_rules_lints.py names a path at a line",
-        "resolution": "make tests/test__config_rules_lints.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__config_rules_lints.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R25",
         "severity": "high",
         "file": "tests/test__decide.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__decide.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__decide.py names a path at a line",
-        "resolution": "make tests/test__decide.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__decide.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R26",
         "severity": "high",
         "file": "tests/test__demo_cast.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__demo_cast.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__demo_cast.py names a path at a line",
-        "resolution": "make tests/test__demo_cast.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__demo_cast.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R27",
         "severity": "high",
         "file": "tests/test__deps.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__deps.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__deps.py names a path at a line",
-        "resolution": "make tests/test__deps.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__deps.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R28",
         "severity": "high",
         "file": "tests/test__doctor_ado.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__doctor_ado.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__doctor_ado.py names a path at a line",
-        "resolution": "make tests/test__doctor_ado.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__doctor_ado.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R29",
         "severity": "high",
         "file": "tests/test__doctor_completions.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__doctor_completions.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__doctor_completions.py names a path at a line",
-        "resolution": "make tests/test__doctor_completions.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__doctor_completions.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R30",
         "severity": "high",
         "file": "tests/test__doctor_hygiene.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__doctor_hygiene.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__doctor_hygiene.py names a path at a line",
-        "resolution": "make tests/test__doctor_hygiene.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__doctor_hygiene.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R31",
         "severity": "high",
         "file": "tests/test__doctor_policy.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__doctor_policy.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__doctor_policy.py names a path at a line",
-        "resolution": "make tests/test__doctor_policy.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__doctor_policy.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R32",
         "severity": "high",
         "file": "tests/test__doctor_report.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__doctor_report.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__doctor_report.py names a path at a line",
-        "resolution": "make tests/test__doctor_report.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__doctor_report.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R33",
         "severity": "high",
         "file": "tests/test__doctor_setup.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__doctor_setup.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__doctor_setup.py names a path at a line",
-        "resolution": "make tests/test__doctor_setup.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__doctor_setup.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R34",
         "severity": "high",
         "file": "tests/test__doctor_trail.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__doctor_trail.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__doctor_trail.py names a path at a line",
-        "resolution": "make tests/test__doctor_trail.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__doctor_trail.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R35",
         "severity": "high",
         "file": "tests/test__evidence_io.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__evidence_io.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__evidence_io.py names a path at a line",
-        "resolution": "make tests/test__evidence_io.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__evidence_io.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R36",
         "severity": "high",
         "file": "tests/test__evidence_view.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__evidence_view.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__evidence_view.py names a path at a line",
-        "resolution": "make tests/test__evidence_view.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__evidence_view.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R37",
         "severity": "high",
         "file": "tests/test__excerpt.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__excerpt.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__excerpt.py names a path at a line",
-        "resolution": "make tests/test__excerpt.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__excerpt.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R38",
         "severity": "high",
         "file": "tests/test__filed_returns.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__filed_returns.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__filed_returns.py names a path at a line",
-        "resolution": "make tests/test__filed_returns.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__filed_returns.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R39",
         "severity": "high",
         "file": "tests/test__fmt.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__fmt.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__fmt.py names a path at a line",
-        "resolution": "make tests/test__fmt.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__fmt.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R40",
         "severity": "high",
         "file": "tests/test__gate_derive.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__gate_derive.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__gate_derive.py names a path at a line",
-        "resolution": "make tests/test__gate_derive.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__gate_derive.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R41",
         "severity": "high",
         "file": "tests/test__gate_feed.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__gate_feed.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__gate_feed.py names a path at a line",
-        "resolution": "make tests/test__gate_feed.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__gate_feed.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R42",
         "severity": "high",
         "file": "tests/test__help.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__help.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__help.py names a path at a line",
-        "resolution": "make tests/test__help.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__help.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R43",
         "severity": "high",
         "file": "tests/test__help_lints.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, tests/test__refs.py",
         "issue": "tests/test__help_lints.py is red at 67414a2; the task gate of P218.1, P218.9-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__help_lints.py names a path at a line",
-        "resolution": "make tests/test__help_lints.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed"
+        "resolution": "make tests/test__help_lints.py pass at the phase head; the cause is in what P218.1, P218.9-jf5 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R44",
         "severity": "high",
         "file": "tests/test__id_refs.py, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__clause_coverage.py, tests/test_audit_task.py, plugins/audit/reference/manifest-conventions.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py",
         "issue": "tests/test__id_refs.py is red at 67414a2; the task gate of P218.1 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__id_refs.py names a path at a line",
-        "resolution": "make tests/test__id_refs.py pass at the phase head; the cause is in what P218.1 changed"
+        "resolution": "make tests/test__id_refs.py pass at the phase head; the cause is in what P218.1 changed",
+        "status": "accepted-open",
+        "acceptedReason": "stale: one deferred run at 67414a2 went red over every suite at once; the deferred suites of P218.1 and P218.9-jf5 were re-run green at 2026-12-17T09:09:57Z.d6ee34, and every later deferred run at the phase head is green (latest 2026-12-20T16:38:13Z.2c5ed8)"
       },
       {
         "id": "P218-R45",
         "severity": "low",
         "file": "tests/test_audit_lookup.py:4061-4090 (fc2)",
         "issue": "Acceptance 2 is 'The task brief shows the task's title under ## Task'. The only case that reads the title is `fv1t`, which calls `claim_section` directly. No case in `test_audit_lookup.py` shows the title in a real composed task brief. `fc2` was loosened to tolerate a title line and does not assert one. If the brief's call site (`audit-lookup.py:2042`) stopped passing the task, `fv1t` would stay green.",
-        "resolution": "Give `_tn_brief`'s task a title and have `fc2`, or a new case, assert `Title: <title>` between `## Task` and the description in the composed brief."
+        "resolution": "Give `_tn_brief`'s task a title and have `fc2`, or a new case, assert `Title: <title>` between `## Task` and the description in the composed brief.",
+        "status": "carried",
+        "carriedTo": "BUG-160-jf5"
       },
       {
         "id": "P218-R46",
         "severity": "low",
         "file": "tests/test_drive_phase.py:9550 (dk2d)",
         "issue": "`dk2d` repeats what `dk2c` and `dk1m` already assert for `reviewer_due('phase'|'signals', ...)`. None of the three declared `tests.add` entries has a bound case id (`casesAdded` is absent), so the drive lists all three as gaps. This is bookkeeping and does not change what is covered.",
-        "resolution": "Bind the case ids `dk2d`, `tr1p` and `fv1t` to the three `tests.add` entries when filing."
+        "resolution": "Bind the case ids `dk2d`, `tr1p` and `fv1t` to the three `tests.add` entries when filing.",
+        "status": "carried",
+        "carriedTo": "BUG-160-jf5"
       },
       {
         "id": "P218-R47",
@@ -364,14 +454,18 @@
         "severity": "low",
         "file": "tests/test_drive_phase.py:7392-7405, 8089-8097",
         "issue": "`_pv_task_review` returns `(code, line)` unchanged when the step is not a reviewer dispatch. The new block in `_reopened_clause_steps` runs the reviewer only `if \".reviewer.\" in step or \"--role reviewer\" in step`. Where they are called, wl7, pv*, rw* and the reopened-clause cases pass whether or not the reviewer is dispatched, so those calls pin nothing about this behaviour. The behaviour is pinned elsewhere (dk2d, dk1m, tr1p, rbs4, rbs6c, pv1d), so this only weakens the helpers.",
-        "resolution": "Have the helper assert the dispatch where the fixture is `phase` and the red-first is proved. Keep the tolerant path only for callers that need it."
+        "resolution": "Have the helper assert the dispatch where the fixture is `phase` and the red-first is proved. Keep the tolerant path only for callers that need it.",
+        "status": "carried",
+        "carriedTo": "BUG-160-jf5"
       },
       {
         "id": "P218-R49",
         "severity": "low",
         "file": "tests/test_drive_phase.py:34087-34093 (lsw4)",
         "issue": "lsw4 now also accepts `wave resumed over P1.2...` (a truncated did-line) as well as `wave resumed over P1.2:`. That is a wider match on an existing pin, justified by a comment.",
-        "resolution": "Acceptable. If it recurs, assert on the full untruncated block rather than the cut line."
+        "resolution": "Acceptable. If it recurs, assert on the full untruncated block rather than the cut line.",
+        "status": "carried",
+        "carriedTo": "BUG-160-jf5"
       },
       {
         "id": "P218-R50",
@@ -388,21 +482,27 @@
         "severity": "low",
         "file": "plugins/audit/agents/audit-reviewer.md:59,90,100",
         "issue": "The byte cut came out of standing guidance, not out of anything P218.3 added. It dropped the instruction 'Never infer `proved` from how a test looks'. It also dropped the parenthetical '(the guard refuses only that)', which told the reviewer the git-stash guard is narrow. The third cut removed the examples '(a column, a response field, a generated type)'. Each weakens or removes a rule the reviewer follows, and the examples were what made the boundary rule concrete. The diff did not look for slack that restates a rule already stated elsewhere in the file.",
-        "resolution": "Next time the 7000-byte ceiling binds, cut text that duplicates another line, or the P218.3 additions. If one of these rules is meant to go, say so in the outcome. As filed, the outcome describes only a trim to fit the ceiling."
+        "resolution": "Next time the 7000-byte ceiling binds, cut text that duplicates another line, or the P218.3 additions. If one of these rules is meant to go, say so in the outcome. As filed, the outcome describes only a trim to fit the ceiling.",
+        "status": "carried",
+        "carriedTo": "BUG-160-jf5"
       },
       {
         "id": "P218-R52",
         "severity": "low",
         "file": "plugins/audit/agents/audit-reviewer.md:59-60",
         "issue": "The blank line between the `not-proved` bullet and 'The words: ...' was deleted. Markdown now reads 'The words:' as a lazy continuation of that list item, not a separate paragraph. The content is the same, but the structure the reviewer reads changed to save one byte.",
-        "resolution": "Keep the blank line and take the byte from elsewhere."
+        "resolution": "Keep the blank line and take the byte from elsewhere.",
+        "status": "carried",
+        "carriedTo": "BUG-160-jf5"
       },
       {
         "id": "P218-R53",
         "severity": "low",
         "file": "changelog.d/P218.14-jf5.fixed.md",
         "issue": "The brief lists this fragment in the diff scope, but the file does not exist in the tree. CLAUDE.md says a task writes a changelog fragment. The change is a prose trim to a shipped agent file, so a fragment may not be owed, but the scope names one and nothing was written.",
-        "resolution": "Either write the fragment or drop it from the task's declared scope."
+        "resolution": "Either write the fragment or drop it from the task's declared scope.",
+        "status": "carried",
+        "carriedTo": "BUG-160-jf5"
       },
       {
         "id": "P218-R54",
@@ -459,21 +559,27 @@
         "severity": "low",
         "file": "tests/test__impact.py:971-992",
         "issue": "The brief's callers section is now fed by `_config.declared_git_rels(..., also=[tid], only=tid, tree=tree)`. That change is the point of the task. The only case that reaches it, cb1, uses one task that declares one plain `.py` file. Dropping `only=tid` or `also=[tid]` would leave cb1 green. So would dropping the `tree=` argument. A changed file produced through a `declared_outputs` pattern is not exercised either. The new 'declares no path git can list' branch has no case.",
-        "resolution": "Add a cb case where a second task declares a different file, so `only=` is what keeps it out. Add one case for an outputs-half path, one for a wave `tree`/`base`, and one for the empty-declared message."
+        "resolution": "Add a cb case where a second task declares a different file, so `only=` is what keeps it out. Add one case for an outputs-half path, one for a wave `tree`/`base`, and one for the empty-declared message.",
+        "status": "carried",
+        "carriedTo": "BUG-160-jf5"
       },
       {
         "id": "P218-R60",
         "severity": "low",
         "file": "PLUGIN-BUILD-GUIDE.md:4156-4170",
         "issue": "The rewritten `changed_callers` paragraph nests a parenthetical inside a parenthetical. The `(hunk_ranges laid over …)` aside now follows the `(_deps.git_path_base_violations)` aside directly, which makes the sentence hard to read.",
-        "resolution": "Split it into two sentences: one for the new `diff` parameter and why the caller runs it, one for the `hunk_ranges` / `top_level_spans` reading."
+        "resolution": "Split it into two sentences: one for the new `diff` parameter and why the caller runs it, one for the `hunk_ranges` / `top_level_spans` reading.",
+        "status": "carried",
+        "carriedTo": "BUG-160-jf5"
       },
       {
         "id": "P218-R61",
         "severity": "low",
         "file": "plugins/audit/scripts/governance/drive-phase.py:2405-2409; tests/test__config_rules.py:794-844",
         "issue": "The clause 'the basis says so' is delivered by a note in `writer_said` that reads `setting['budgetBasis']`. The new cases (rb1, rb2) check that the setting carries `budgetBasis`. None of them checks that the dispatch note is printed, so removing the `notes=` addition in `writer_said` would leave every new case green.",
-        "resolution": "Add a case that calls `writer_said` or the `--explain` path for a per-task reviewer. It should assert the note names `review.budgetUsd` when the key is set, and `review.budgetUsd absent` when it is not."
+        "resolution": "Add a case that calls `writer_said` or the `--explain` path for a per-task reviewer. It should assert the note names `review.budgetUsd` when the key is set, and `review.budgetUsd absent` when it is not.",
+        "status": "carried",
+        "carriedTo": "BUG-160-jf5"
       },
       {
         "id": "P218-R62",
@@ -490,35 +596,45 @@
         "severity": "low",
         "file": "tests/test_drive_phase.py:28568-28592",
         "issue": "The new case fbp1 has no case id bound to its tests.add entry (casesAdded absent), and its red-first could not be shown (the whole-file run timed out), so nothing recorded shows it ever red.",
-        "resolution": "Bind fbp1 to the tests.add entry, and prove it red by putting the old 'Resolution asked:' format back in fix_description and running the uw-block stage only."
+        "resolution": "Bind fbp1 to the tests.add entry, and prove it red by putting the old 'Resolution asked:' format back in fix_description and running the uw-block stage only.",
+        "status": "carried",
+        "carriedTo": "BUG-160-jf5"
       },
       {
         "id": "P218-R64",
         "severity": "low",
         "file": "tests/test_drive_phase.py:24090-24125",
         "issue": "Acceptance 1 says 'on every reader' and acceptance 3 says a failed read carries the parser's reason. The new bip cases cover three readers: the per-task step (bip1, bip4, bip5), the phase step (bip2) and judge_review_session (bip3, bip5b). They do not cover the validation reader. `validation_step` now calls `parse_answer` and passes `unread_why` into `read_verdicts`, and the brace-in-prose case and the reason text on that path are never exercised. The only `read_verdicts` cases read (pv11 at line 7820) pass a dict, so the new `not isinstance(body, dict)` branch with the `unread_why` string is also unpinned. The phase step's reason `warn` is not asserted either; bip5 checks only the per-task did-line and the judge's line. Separately, every bip case stubs `session_outcome`, so the picker change in `session_outcome` (`lambda said: _cc.parse_answer(said)[0] is not None`) has no brace-in-prose case.",
-        "resolution": "Add a case that calls `read_verdicts(None, ids, 'some reason')` and expects the reason in the problems. Add a `validation_step` brace-in-prose case. Add a `session_outcome` case over a stream whose result has a brace in the prose before the fenced object, and assert the phase step's `warn` text."
+        "resolution": "Add a case that calls `read_verdicts(None, ids, 'some reason')` and expects the reason in the problems. Add a `validation_step` brace-in-prose case. Add a `session_outcome` case over a stream whose result has a brace in the prose before the fenced object, and assert the phase step's `warn` text.",
+        "status": "carried",
+        "carriedTo": "BUG-160-jf5"
       },
       {
         "id": "P218-R65",
         "severity": "low",
         "file": "plugins/audit/scripts/governance/drive-phase.py:4405-4411, 4585-4600 (reviewer_return_unread)",
         "issue": "reviewer_return_unread calls note_mark on every step that reaches it. Nothing guards against repeating it, unlike the refused path, which has the `kept` session check. While reviewer-return-unread is parked, each `next` recomputes the decision and appends another identical reviewerReturnUnread note to the start.",
-        "resolution": "Skip note_mark when the start already carries a mark for this session and seq, the way `refused_returns` and `kept` do."
+        "resolution": "Skip note_mark when the start already carries a mark for this session and seq, the way `refused_returns` and `kept` do.",
+        "status": "carried",
+        "carriedTo": "BUG-160-jf5"
       },
       {
         "id": "P218-R66",
         "severity": "low",
         "file": "plugins/audit/scripts/governance/drive-phase.py:19525-19550 (collective_return_unread)",
         "issue": "The task says 'Once that is spent, ask a decision' and 'apply the same arm to the phase reviewer step and the validation pass'. The phase and validation paths end in `_stopped`, which asks no decision. The mark is kept in held['unreadReturns'] on the dispatch record, not noted on the start. This is a scope difference from the clause.",
-        "resolution": "Ask the reviewer-return-unread decision at phase scope, or record on the task why a stop is the correct arm there."
+        "resolution": "Ask the reviewer-return-unread decision at phase scope, or record on the task why a stop is the correct arm there.",
+        "status": "carried",
+        "carriedTo": "BUG-160-jf5"
       },
       {
         "id": "P218-R67",
         "severity": "low",
         "file": "PLUGIN-BUILD-GUIDE.md:7206-7209; plugins/audit/reference/execute-task.md:633-635",
         "issue": "The guide says `no-reviewer-return` is asked when the reviewer 'ended on none the drive could file'. That is now stale, since an unreadable message resumes first and then asks reviewer-return-unread. The new decision, its options and the withheld rule are described nowhere. The brief lists PLUGIN-BUILD-GUIDE.md as a dependant, and the executor's own note admits the guide does not describe the new decision.",
-        "resolution": "Describe reviewer-return-unread and the redispatch and re-review withholding where reviewer-return-refused is described, and correct the no-reviewer-return sentence."
+        "resolution": "Describe reviewer-return-unread and the redispatch and re-review withholding where reviewer-return-refused is described, and correct the no-reviewer-return sentence.",
+        "status": "carried",
+        "carriedTo": "BUG-160-jf5"
       },
       {
         "id": "P218-R68",
@@ -535,21 +651,27 @@
         "severity": "low",
         "file": "plugins/audit/scripts/governance/drive-phase.py:10092-10099 (review_beside docstring), 10157-10161 (judge_review_session docstring)",
         "issue": "Two docstrings now state the opposite of the code. `review_beside` says 'E_OK otherwise, a session that left no readable return included, since the gate's verdict is then wanted as before'. `judge_review_session` says 'E_STOPPED when it sends the task back ... else E_OK'. The diff makes a session with no readable return E_STOPPED.",
-        "resolution": "Rewrite both docstrings to say a return that is not readable also halts the gate beside it, and why (the review is unknown, so the gate does not run on)."
+        "resolution": "Rewrite both docstrings to say a return that is not readable also halts the gate beside it, and why (the review is unknown, so the gate does not run on).",
+        "status": "carried",
+        "carriedTo": "BUG-160-jf5"
       },
       {
         "id": "P218-R70",
         "severity": "low",
         "file": "plugins/audit/scripts/governance/drive-phase.py:4416-4418, reviewer_return_unread (~4585-4610); collective_return_unread",
         "issue": "The unread path is not idempotent. The decision is recomputed on every `next`, and `reviewer_return_unread` calls `note_mark(REVIEWER_UNREAD)` each time the decision is re-asked, and `note_task` does not dedupe. The refused path guards against this with its `kept`/seq check. `collective_return_unread` likewise appends to `held['unreadReturns']` and warns on every `next` while its stop stands. A decision left waiting accumulates duplicate notes and marks.",
-        "resolution": "Skip the note when a mark for the same session and dispatch seq is already on the start, as `refused_returns` does. Do the same for `unreadReturns`."
+        "resolution": "Skip the note when a mark for the same session and dispatch seq is already on the start, as `refused_returns` does. Do the same for `unreadReturns`.",
+        "status": "carried",
+        "carriedTo": "BUG-160-jf5"
       },
       {
         "id": "P218-R71",
         "severity": "low",
         "file": "PLUGIN-BUILD-GUIDE.md:7209 and plugins/audit/reference/execute-task.md:635",
         "issue": "The sibling decision `reviewer-return-refused` is documented in both files, but the new `reviewer-return-unread` decision, its answers and the withheld rule are in neither. PLUGIN-BUILD-GUIDE.md is in the task's declared scope and is untouched.",
-        "resolution": "Add a short entry for the new decision and the JSON-only resume to PLUGIN-BUILD-GUIDE.md and execute-task.md."
+        "resolution": "Add a short entry for the new decision and the JSON-only resume to PLUGIN-BUILD-GUIDE.md and execute-task.md.",
+        "status": "carried",
+        "carriedTo": "BUG-160-jf5"
       },
       {
         "id": "P218-R72",
@@ -586,83 +708,106 @@
         "severity": "low",
         "file": "plugins/audit/scripts/governance/drive-phase.py:18489",
         "issue": "When a resumed round's session has an earlier round with no skillsInvoked reading, `session_reading` gives carried=None. `run.get(\"carried\", run.get(\"invoked\"))` then returns None, so `phase_review_body` leaves the body unchanged and the model's own self-reported skillsInvoked stands. Before the change, the runner's own-round reading (usually empty) replaced it and the return was refused. The rule in the `skipped_review_skill` docstring is that a headless session's word on its skills is its stream's. For this one case the stream's word is dropped, and no test covers it.",
-        "resolution": "Either add a case showing that the fallback to the return's own claim is intended when an earlier round has no reading, or keep the runner's own-round reading in that case. The docstring already states the fallback."
+        "resolution": "Either add a case showing that the fallback to the return's own claim is intended when an earlier round has no reading, or keep the runner's own-round reading in that case. The docstring already states the fallback.",
+        "status": "carried",
+        "carriedTo": "BUG-160-jf5"
       },
       {
         "id": "P218-R76",
         "severity": "low",
         "file": "changelog.d/ (no P218.28-jf5.*.md)",
         "issue": "This repository's rule is that a task writes a changelog fragment `changelog.d/<task-id>.<kind>.md`. The writer's return says it did not write one, and none is declared. The added `resume` answer is user-visible, since an owner is offered it at a prompt.",
-        "resolution": "Declare and add `changelog.d/P218.28-jf5.fixed.md` describing the new `resume` answer."
+        "resolution": "Declare and add `changelog.d/P218.28-jf5.fixed.md` describing the new `resume` answer.",
+        "status": "carried",
+        "carriedTo": "BUG-160-jf5"
       },
       {
         "id": "P218-R77",
         "severity": "low",
         "file": "tests/test_drive_phase.py:~6796 (rrr8)",
         "issue": "rrr8 asserts only `refused != 0` plus an unchanged hand-out count. Any non-zero exit satisfies it, including a crash or an unrelated refusal. It does not read the refusal's text (`offers resume|block, not 're-review'` and `WITHHELD_WHY`).",
-        "resolution": "Also assert that the printed refusal names `re-review` and the withheld-why words."
+        "resolution": "Also assert that the printed refusal names `re-review` and the withheld-why words.",
+        "status": "carried",
+        "carriedTo": "BUG-160-jf5"
       },
       {
         "id": "P218-R78",
         "severity": "low",
         "file": "PLUGIN-BUILD-GUIDE.md:7211-7218; plugins/audit/reference/execute-task.md:637-641",
         "issue": "Both documents were edited, but they are not in the task's declared `files`. The manifest lists `_decide.py`, `drive-phase.py`, `tests/test__decide.py`, `tests/test_drive_phase.py`, `tests/test__evidence_io.py` and `tools/affected.py`. The writer's own message admits it did not widen the list. The executor's outcome names these two files as touched, yet the diff the brief hands over omits them. This is an undeclared-change gap, not a code defect.",
-        "resolution": "Declare the two documents with `audit-task.py scope` before close, or have the drive's undeclared-change decision settle them."
+        "resolution": "Declare the two documents with `audit-task.py scope` before close, or have the drive's undeclared-change decision settle them.",
+        "status": "carried",
+        "carriedTo": "BUG-160-jf5"
       },
       {
         "id": "P218-R79",
         "severity": "low",
         "file": "PLUGIN-BUILD-GUIDE.md:7214",
         "issue": "The paragraph still says a second refused return 'asks again naming both sessions'. `refused_return_decision` now names a resumed session once (`dict.fromkeys`), so after a `resume` is refused again the why names a single session.",
-        "resolution": "Say 'naming each session'. Or say that a resumed session is named once."
+        "resolution": "Say 'naming each session'. Or say that a resumed session is named once.",
+        "status": "carried",
+        "carriedTo": "BUG-160-jf5"
       },
       {
         "id": "P218-R80",
         "severity": "low",
         "file": "tests/test_drive_phase.py:~6785 (rrr8)",
         "issue": "`refused != 0` accepts any non-zero exit. Alone, it would pass if `re-review` were refused for the wrong reason, or if something else failed. The `_tr_handouts == 2` conjunct only proves nothing was dispatched.",
-        "resolution": "Also assert the refusal text names the decision's offered answers, or that the exit is the usage code."
+        "resolution": "Also assert the refusal text names the decision's offered answers, or that the exit is the usage code.",
+        "status": "carried",
+        "carriedTo": "BUG-160-jf5"
       },
       {
         "id": "P218-R81",
         "severity": "low",
         "file": "plugins/audit/reference/verbs-in-full.md:936-938",
         "issue": "Another reader of the changed `reviewer_due` still says the opposite, and the diff does not touch it. It says \"A task whose red-first did not come back `proved` ... is still reviewed ... No other task gets a reviewer of its own.\" Per `reviewer_due` (drive-phase.py:2299-2315) a `proved` task is reviewed under `phase` too. I grepped P218.json and no task lists `verbs-in-full.md` in its `files`, so nothing in the plan will correct it. This task's own clause names only the two execute-task.md paragraphs, so this does not contradict a task clause.",
-        "resolution": "Add a small task (or extend one) that rewrites that sentence in `verbs-in-full.md` to match: `phase` and `always` review every task, and only a quiet `signals` task goes unreviewed. Also check `phase-signoff.md:64-67` and `execute-task.md:592` (\"reviewed or not\"), which are not false now but read as if review under `phase` were exceptional.",
-        "fixTask": "P218.32-jf5"
+        "resolution": "fixed in P218.32-jf5 (df7508b9256c): Add a small task (or extend one) that rewrites that sentence in `verbs-in-full.md` to match: `phase` and `always` review every task, and only a quiet `signals` task goes unreviewed. Also check `phase-signoff.md:64-67` and `execute-task.md:592` (\"reviewed or not\"), which are not false now but read as if review under `phase` were exceptional.",
+        "fixTask": "P218.32-jf5",
+        "commit": "df7508b9256c",
+        "status": "fixed"
       },
       {
         "id": "P218-R82",
         "severity": "low",
         "file": "PLUGIN-BUILD-GUIDE.md:7261-7270",
         "issue": "The task edits PLUGIN-BUILD-GUIDE.md, which is not among the declared files the stamp scope lists (changelog fragment, _decide.py, drive-phase.py, test__decide.py, test__evidence_io.py, test_drive_phase.py, affected.py). The edit is accurate and the repo does require a doc section for a new decision. But the file is outside the declared scope, so a gate or integration that keys on the declared set will not cover it.",
-        "resolution": "Declare PLUGIN-BUILD-GUIDE.md in the task's files, or record why the doc edit rides along."
+        "resolution": "Declare PLUGIN-BUILD-GUIDE.md in the task's files, or record why the doc edit rides along.",
+        "status": "carried",
+        "carriedTo": "BUG-160-jf5"
       },
       {
         "id": "P218-R83",
         "severity": "low",
         "file": "plugins/audit/scripts/governance/drive-phase.py:phase_return_unread_answer",
         "issue": "`resume` rebuilds the node and key from the head recorded in the decision. If the phase head moved between the ask and the answer, the resume goes to the old head's session record while the next `next` reviews the new head. No test covers a head that moved after the ask (pru4 and pru4b use a fixed head). `block` is keyed on the session id, so it is not affected.",
-        "resolution": "Either refuse `resume` when the pending head is not the review head, or add a case showing the stale-head resume is harmless."
+        "resolution": "Either refuse `resume` when the pending head is not the review head, or add a case showing the stale-head resume is harmless.",
+        "status": "carried",
+        "carriedTo": "BUG-160-jf5"
       },
       {
         "id": "P218-R84",
         "severity": "low",
         "file": "writerClaim (outcome)",
         "issue": "The executor's claim says `tests/test_drive_phase.py` fails `lsw4` deterministically in this checkout and the cause is unknown. The recorded gate run (2026-12-20T16:17:51Z) is `passed`, and the gate selects that file. The claim and the recorded evidence disagree, and the executor says it did not find the cause.",
-        "resolution": "Re-run the drive's gate over this tree to confirm `lsw4` is green, and treat the claim as environmental unless it reproduces."
+        "resolution": "Re-run the drive's gate over this tree to confirm `lsw4` is green, and treat the claim as environmental unless it reproduces.",
+        "status": "carried",
+        "carriedTo": "BUG-160-jf5"
       },
       {
         "id": "P218-R85",
         "severity": "low",
         "file": "plugins/audit/reference/execute-task.md:595; plugins/audit/reference/phase-signoff.md:65-68",
         "issue": "Both files are edited but are not among the task's declared files, and the brief's diff and stamp scope cover only verbs-in-full.md. Acceptance (1) says to 'check' them, so editing them is arguably within the clause. Those two edits reach the reviewer only through the working tree and are outside the stamped scope. The edit to execute-task.md also pushes line 595 to 115 characters. I found no lint on line length, and the file already has 22 lines over 110.",
-        "resolution": "Keep the edits; they are accurate. The task should declare both files, or the close should name them, so the stamp scope matches what changed."
+        "resolution": "Keep the edits; they are accurate. The task should declare both files, or the close should name them, so the stamp scope matches what changed.",
+        "status": "carried",
+        "carriedTo": "BUG-160-jf5"
       }
     ],
-    "outcome": "[findings: 85 - 53 high, 2 med, 30 low; 13 with a recorded fix commit]"
+    "outcome": "[findings: 85 - 53 high, 2 med, 30 low; 14 with a recorded fix commit]",
+    "readReturns": []
   },
-  "summary": null,
+  "summary": "P218: the reviewer judges the diff against the task's clauses; writer answers are read as the last JSON object; a reviewer return the drive cannot read resumes the same session for JSON and then asks a decision (resume/redispatch/block) at task and phase level; a drive-run writer binds tests.add entries to its cases (casesAdded); fix descriptions are issue-then-Acceptance; the Windows cw8 floor uses the measured process tick. Lows carried to BUG-160-jf5; 42 stale deferred-red findings left with the green re-runs as basis. Per-task reviewer answers continued over: P218.8-jf5 intent diverges: Partial delivery accepted for now: the per-task reviewer gets the JSON-only resume and the decision; the phase reviewer and the validation pass stop instead of asking. Its med finding stays open for the sign-off triage, and the three lows go to the low batch.",
   "tasks": [
     {
       "id": "P218.1",
@@ -15132,7 +15277,7 @@
     {
       "id": "P218.32-jf5",
       "title": "fix P218-R81: Another reader of the changed `reviewer_due` still says the opp...",
-      "status": "in_progress",
+      "status": "done",
       "description": "Another reader of the changed `reviewer_due` still says the opposite, and the diff does not touch it. It says \"A task whose red-first did not come back `proved` ... is still reviewed ... No other task gets a reviewer of its own.\" Per `reviewer_due` (drive-phase.py:2299-2315) a `proved` task is reviewed under `phase` too. I grepped P218.json and no task lists `verbs-in-full.md` in its `files`, so nothing in the plan will correct it. This task's own clause names only the two execute-task.md paragraphs, so this does not contradict a task clause.\n\nAcceptance:\n(1) Add a small task (or extend one) that rewrites that sentence in `verbs-in-full.md` to match: `phase` and `always` review every task, and only a quiet `signals` task goes unreviewed. Also check `phase-signoff.md:64-67` and `execute-task.md:592` (\"reviewed or not\"), which are not false now but read as if review under `phase` were exceptional.",
       "files": [
         "plugins/audit/reference/verbs-in-full.md",
@@ -15163,13 +15308,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "df7508b9256c",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches plugins/audit/reference/execute-task.md, plugins/audit/reference/phase-signoff.md, plugins/audit/reference/verbs-in-full.md; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P218.32-jf5 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-20T17:05:34Z",
-      "completedAt": null,
+      "completedAt": "2026-12-20T17:31:21Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -15325,17 +15470,23 @@
             "ms": 30514,
             "basis": "durationMs in run 2026-12-20T17:31:00Z.bad2c9's record (run-test-gate --record)",
             "runId": "2026-12-20T17:31:00Z.bad2c9"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-20T17:30:06Z.cfb75f",
+            "kind": "wait",
+            "ms": 4000,
+            "startedAt": "2026-12-20T17:20:03Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit df7508b9256c",
+            "kind": "commit",
+            "ms": 3242,
+            "startedAt": "2026-12-20T17:31:14Z"
           }
         ],
         "firstStartedAt": "2026-12-20T17:05:34Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-20T17:05:34Z",
-        "dirtyPaths": 3,
-        "record": "03e584ed03fd7cb6f1a398955bed2625"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -16130,34 +16281,45 @@
             "returnDigest": "sha256:318318440d33412fe026889467052762f3d5588d5f8954688209791cb81fc129"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "df7508b9256c",
+        "at": "2026-12-20T17:31:21Z",
+        "return": "P218.32-jf5 `reviewerRecord` (start 2026-12-20T17:05:34Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-20T17:06:37Z",
+        "basis": "tests.mode gate-only: only a tdd task owes a red-first proof",
+        "head": "246c1bb9791697538f566dcad5ae13ee868d6d72",
+        "status": "not-attempted"
       }
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
   "openChoices": [],
   "reviewPerTask": "signals",
-  "claim": {
-    "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
-    "branch": "audit/p218-the-reviewer-judges-the-diff-a",
-    "at": "2026-12-17T03:04:57Z"
-  },
   "startedAt": "2026-12-17T03:04:57Z",
   "drive": {
     "stop": {
-      "at": "2026-12-20T17:19:12Z",
-      "decision": "undeclared-change",
-      "subject": "P218.32-jf5",
-      "basis": "plugins/audit/reference/execute-task.md, plugins/audit/reference/phase-signoff.md (changed during the attempt in the tree its green gate measured; the commit...",
+      "at": "2026-12-20T17:32:25Z",
+      "decision": "triage",
+      "subject": "P218",
+      "basis": "no phase review is due; no finding open",
       "options": [
-        "widen",
-        "discard",
-        "block"
+        "sign-off",
+        "fix",
+        "carry",
+        "leave",
+        "accept",
+        "decline",
+        "re-review"
       ]
     },
     "answer": {
-      "word": "widen",
-      "reason": "the two references carried the same false sentence about review under phase; the task's acceptance asks them checked",
-      "at": "2026-12-20T17:19:34Z"
+      "word": "sign-off",
+      "reason": "P218: the reviewer judges the diff against the task's clauses; writer answers are read as the last JSON object; a reviewer return the drive cannot read resumes the same session for JSON and then asks a decision (resume/redispatch/block) at task and phase level; a drive-run writer binds tests.add entries to its cases (casesAdded); fix descriptions are issue-then-Acceptance; the Windows cw8 floor uses the measured process tick. Lows carried to BUG-160-jf5; 42 stale deferred-red findings left with the green re-runs as basis.",
+      "at": "2026-12-20T17:47:06Z"
     },
     "deferredRun": {
       "checked": {
@@ -16185,19 +16347,14 @@
         "P218.31-jf5": "2026-12-20T16:38:13Z.2c5ed8"
       }
     },
-    "waves": 7,
-    "signOff": {
-      "continued": [
-        "P218.8-jf5 intent diverges: Partial delivery accepted for now: the per-task reviewer gets the JSON-only resume and the decision; the phase reviewer and the validation pass stop instead of asking. Its med finding stays open for the sign-off triage, and the three lows go to the low batch."
-      ]
-    }
+    "waves": 7
   },
   "ci": {
-    "runId": "50651514120",
-    "sha": "246c1bb9791697538f566dcad5ae13ee868d6d72",
-    "at": "2026-12-20T16:54:51Z",
+    "runId": "50657150011",
+    "sha": "df7508b9256c55105ef91d3dfe98480a554b6507",
+    "at": "2026-12-20T17:47:01Z",
     "conclusion": "success",
-    "supersedes": "50646848774",
+    "supersedes": "50651514120",
     "history": [
       {
         "runId": "50003394831",
@@ -16884,6 +17041,12 @@
         "sha": "246c1bb9791697538f566dcad5ae13ee868d6d72",
         "conclusion": "success",
         "at": "2026-12-20T16:54:51Z"
+      },
+      {
+        "runId": "50657150011",
+        "sha": "df7508b9256c55105ef91d3dfe98480a554b6507",
+        "conclusion": "success",
+        "at": "2026-12-20T17:47:01Z"
       }
     ],
     "red": {
@@ -16904,5 +17067,713 @@
       "closedSha": "246c1bb9791697538f566dcad5ae13ee868d6d72",
       "closedAt": "2026-12-20T16:54:51Z"
     }
+  },
+  "lastRun": {
+    "runId": "2026-12-20T18:05:09Z.a0256a",
+    "status": "passed",
+    "durationMs": 11491,
+    "failed": [],
+    "observations": {
+      "ranTotal": null,
+      "countsBasis": "no step printed a summary this reader can count (validate, gate, report), so the size of this gate is not knowable from its output; counted over the step(s) measured here only - the repeated step(s) selftests, plugin-validate, lint, shots, interactive, vitest ran no check in this run",
+      "treeMutated": [],
+      "treeBasis": "git described the tree before and after",
+      "coverageBasis": "the runner named 3 path(s); the work under test declares 66 file(s); among them: <outside-repo>, <outside-repo>, docs/audit/audit-plan.json; declared but not named by the run: COMPATIBILITY.md, PLUGIN-BUILD-GUIDE.md, changelog.d/P218.1.changed.md, changelog.d/P218.10-jf5.fixed.md, changelog.d/P218.11-jf5.fixed.md and 61 more; joined with the paths run 2026-12-20T18:04:44Z.7fc6b2's repeated step(s) selftests, plugin-validate, lint, shots, interactive, vitest named"
+    },
+    "banners": [],
+    "recorderHeld": true,
+    "gateSource": "phase",
+    "gateDigest": "sha256:e8312fb8f9c94dbe9df9bce082512eec91a04ad94b9a2938a23f7d6bd7005252",
+    "reuseKey": "1:sha256:8f564ed25e3c2c383afcc04dc4b53ba64549298995e5ad65a226f84227fa2417",
+    "verdictSource": "part-reused",
+    "reusedFrom": {
+      "runId": "2026-12-20T18:04:44Z.7fc6b2",
+      "ts": "2026-12-20T18:04:44Z",
+      "status": "passed"
+    },
+    "via": "cli",
+    "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+    "startedAt": "2026-12-20T18:04:58Z",
+    "selectionMs": 1314,
+    "at": "2026-12-20T18:05:09Z",
+    "testedState": {
+      "head": "df7508b92",
+      "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+      "scopeDigest": "sha256:81a2de8b4b7d94088b9e6c9cc002f8ead9f173656488517d7c036d372ac22198",
+      "scopeBasis": "90 declared file(s); 86 read, 4 missing",
+      "scopeListDigest": "sha256:d4a6f769c49ca42610e37edcd0971e5ab24651e500aee0931b081f8cd8db5ec3",
+      "dirtyDigest": "sha256:80732d430d7368ee4321f54fd53c01e20e3153f4696e411701c119c4fa3044bd",
+      "dirtyBasis": "git described the tree before the run; 3 dirty path(s)"
+    },
+    "steps": [
+      {
+        "name": "selftests",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-12-20T18:04:44Z.7fc6b2",
+          "ts": "2026-12-20T18:04:44Z"
+        },
+        "sweepCases": {
+          "total": 22137,
+          "files": [
+            {
+              "path": ".claude/hooks/arm-release-bypass.py",
+              "cases": 22,
+              "seconds": 0.2
+            },
+            {
+              "path": ".claude/hooks/guard-release.py",
+              "cases": 119,
+              "seconds": 1.0
+            },
+            {
+              "path": ".claude/hooks/guard-uncommitted.py",
+              "cases": 43,
+              "seconds": 0.4
+            },
+            {
+              "path": ".claude/hooks/require-claim-block.py",
+              "cases": 34,
+              "seconds": 0.4
+            },
+            {
+              "path": "tests/_harness.py",
+              "cases": 110,
+              "seconds": 9.2
+            },
+            {
+              "path": "tests/test__ado_connect.py",
+              "cases": 49,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_conventions.py",
+              "cases": 83,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_drift.py",
+              "cases": 30,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_fetch.py",
+              "cases": 40,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_fields.py",
+              "cases": 41,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_parent.py",
+              "cases": 85,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_tracked.py",
+              "cases": 46,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__affected_tests.py",
+              "cases": 96,
+              "seconds": 36.9
+            },
+            {
+              "path": "tests/test__areas.py",
+              "cases": 130,
+              "seconds": 0.7
+            },
+            {
+              "path": "tests/test__branch.py",
+              "cases": 39,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__claude_home.py",
+              "cases": 27,
+              "seconds": 0.4
+            },
+            {
+              "path": "tests/test__clause_coverage.py",
+              "cases": 127,
+              "seconds": 4.4
+            },
+            {
+              "path": "tests/test__cli_fmt.py",
+              "cases": 16,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__commit_trail.py",
+              "cases": 64,
+              "seconds": 2.9
+            },
+            {
+              "path": "tests/test__config.py",
+              "cases": 454,
+              "seconds": 15.1
+            },
+            {
+              "path": "tests/test__config_rules.py",
+              "cases": 246,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__config_rules_lints.py",
+              "cases": 20,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__decide.py",
+              "cases": 25,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__demo_cast.py",
+              "cases": 6,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__deps.py",
+              "cases": 329,
+              "seconds": 162.6
+            },
+            {
+              "path": "tests/test__doctor_ado.py",
+              "cases": 45,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__doctor_completions.py",
+              "cases": 48,
+              "seconds": 1.3
+            },
+            {
+              "path": "tests/test__doctor_hygiene.py",
+              "cases": 48,
+              "seconds": 1.3
+            },
+            {
+              "path": "tests/test__doctor_policy.py",
+              "cases": 62,
+              "seconds": 0.3
+            },
+            {
+              "path": "tests/test__doctor_report.py",
+              "cases": 24,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__doctor_setup.py",
+              "cases": 124,
+              "seconds": 2.1
+            },
+            {
+              "path": "tests/test__doctor_trail.py",
+              "cases": 192,
+              "seconds": 5.6
+            },
+            {
+              "path": "tests/test__evidence_io.py",
+              "cases": 651,
+              "seconds": 153.1
+            },
+            {
+              "path": "tests/test__evidence_view.py",
+              "cases": 89,
+              "seconds": 0.3
+            },
+            {
+              "path": "tests/test__excerpt.py",
+              "cases": 9,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__filed_returns.py",
+              "cases": 167,
+              "seconds": 4.6
+            },
+            {
+              "path": "tests/test__fmt.py",
+              "cases": 83,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__gate_derive.py",
+              "cases": 67,
+              "seconds": 1.7
+            },
+            {
+              "path": "tests/test__gate_feed.py",
+              "cases": 40,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__help.py",
+              "cases": 86,
+              "seconds": 0.2
+            }
+          ],
+          "filesDropped": 160
+        },
+        "sweepBasis": "longest files by the seconds the sweep printed (200 timed); tests/test_drive_phase.py 2122.3s; tests/test_stamp_verification.py 256.2s; tests/test_audit_task.py 201.2s",
+        "command": "python3 tools/sweep-selftests.py"
+      },
+      {
+        "name": "validate",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "durationMs": 1848,
+        "suiteReader": "none",
+        "command": "python3 plugins/audit/scripts/manifest/validate-manifest.py docs/audit/audit-plan.json"
+      },
+      {
+        "name": "plugin-validate",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-12-20T18:04:44Z.7fc6b2",
+          "ts": "2026-12-20T18:04:44Z"
+        },
+        "command": "claude plugin validate . && claude plugin validate plugins/audit"
+      },
+      {
+        "name": "gate",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "durationMs": 3921,
+        "suiteReader": "none",
+        "command": "python3 plugins/audit/scripts/status/audit-status.py docs/audit/audit-plan.json --gate"
+      },
+      {
+        "name": "report",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "durationMs": 5679,
+        "suiteReader": "none",
+        "command": "python3 plugins/audit/scripts/report/render-report.py docs/audit/audit-plan.json --out-dir /tmp/audit-report"
+      },
+      {
+        "name": "lint",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-12-20T18:04:44Z.7fc6b2",
+          "ts": "2026-12-20T18:04:44Z"
+        },
+        "command": "ruff check plugins/audit tools tests .claude/hooks && vermin -t=3.8- --no-tips --violations plugins/audit/scripts plugins/audit/hooks tests tools/lints"
+      },
+      {
+        "name": "shots",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-12-20T18:04:44Z.7fc6b2",
+          "ts": "2026-12-20T18:04:44Z"
+        },
+        "command": "node tools/capture-screenshots.mjs --check"
+      },
+      {
+        "name": "interactive",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-12-20T18:04:44Z.7fc6b2",
+          "ts": "2026-12-20T18:04:44Z"
+        },
+        "command": "node tools/check-report-interactive.mjs examples/acme-store/acme-store-audit.html"
+      },
+      {
+        "name": "vitest",
+        "exit": 0,
+        "ran": 892,
+        "measured": "checks",
+        "suiteReader": "vitest",
+        "reusedFrom": {
+          "runId": "2026-12-20T18:04:44Z.7fc6b2",
+          "ts": "2026-12-20T18:04:44Z"
+        },
+        "command": "npx vitest run"
+      }
+    ],
+    "machine": "this run had the machine to itself",
+    "repeatedRun": {
+      "runId": "2026-12-20T18:04:44Z.7fc6b2",
+      "startedAt": "2026-12-20T17:47:19Z",
+      "durationMs": 1044946,
+      "selectionMs": 1312,
+      "status": "passed",
+      "failed": [],
+      "reuseKey": "1:sha256:8f564ed25e3c2c383afcc04dc4b53ba64549298995e5ad65a226f84227fa2417",
+      "gateDigest": "sha256:e8312fb8f9c94dbe9df9bce082512eec91a04ad94b9a2938a23f7d6bd7005252",
+      "gateSource": "phase",
+      "banners": [],
+      "machine": "this run had the machine to itself",
+      "launch": "2026-12-20T17:47:12Z-cea0bdf9",
+      "observations": {
+        "ranTotal": 892,
+        "countsBasis": "1 of 9 step(s) printed a summary this reader counted; selftests, validate, plugin-validate, gate, report, lint, shots, interactive did not, so this total is a floor and not a size",
+        "treeMutated": [],
+        "treeBasis": "git described the tree before and after",
+        "coverage": [
+          "plugins/audit/README.md",
+          "plugins/audit/schema/audit-config.schema.json",
+          "tests/test__clause_coverage.py",
+          "tests/test__config_rules.py",
+          "tests/test__decide.py",
+          "tests/test__deps.py",
+          "tests/test__evidence_io.py",
+          "tests/test__filed_returns.py",
+          "tests/test__impact.py",
+          "tests/test__manifest_phases.py",
+          "tests/test__panel_settings.py",
+          "tests/test__refs.py",
+          "tests/test_audit_lookup.py",
+          "tests/test_audit_task.py",
+          "tests/test_drive_phase.py",
+          "tests/test_drive_without_model.py",
+          "tools/affected.py",
+          "tools/measure-context.py",
+          "tools/prove-gates.py",
+          "tools/sweep-selftests.py"
+        ],
+        "coverageBasis": "the runner named 350 path(s); the work under test declares 66 file(s); 60 of them are test paths, matched to the files they are named after; among them: .claude-plugin/icon.png, .claude-plugin/plugin.json, .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py and 345 more; declared but not named by the run: COMPATIBILITY.md, PLUGIN-BUILD-GUIDE.md, changelog.d/P218.1.changed.md, changelog.d/P218.10-jf5.fixed.md, changelog.d/P218.11-jf5.fixed.md and 41 more"
+      },
+      "recorderHeld": true,
+      "via": "cli",
+      "at": "2026-12-20T18:04:44Z",
+      "testedState": {
+        "head": "df7508b92",
+        "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+        "scopeDigest": "sha256:81a2de8b4b7d94088b9e6c9cc002f8ead9f173656488517d7c036d372ac22198",
+        "scopeBasis": "90 declared file(s); 86 read, 4 missing",
+        "scopeListDigest": "sha256:d4a6f769c49ca42610e37edcd0971e5ab24651e500aee0931b081f8cd8db5ec3",
+        "dirtyDigest": "sha256:d2900e2a409733a7336a550594880ff909ac6823b4486a54d4c4df7b076a7ca3",
+        "dirtyBasis": "git described the tree before the run; 2 dirty path(s)"
+      },
+      "steps": [
+        {
+          "name": "selftests",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 552198,
+          "suiteReader": "none",
+          "sweepCases": {
+            "total": 22137,
+            "files": [
+              {
+                "path": ".claude/hooks/arm-release-bypass.py",
+                "cases": 22,
+                "seconds": 0.2
+              },
+              {
+                "path": ".claude/hooks/guard-release.py",
+                "cases": 119,
+                "seconds": 1.0
+              },
+              {
+                "path": ".claude/hooks/guard-uncommitted.py",
+                "cases": 43,
+                "seconds": 0.4
+              },
+              {
+                "path": ".claude/hooks/require-claim-block.py",
+                "cases": 34,
+                "seconds": 0.4
+              },
+              {
+                "path": "tests/_harness.py",
+                "cases": 110,
+                "seconds": 9.2
+              },
+              {
+                "path": "tests/test__ado_connect.py",
+                "cases": 49,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_conventions.py",
+                "cases": 83,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_drift.py",
+                "cases": 30,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_fetch.py",
+                "cases": 40,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_fields.py",
+                "cases": 41,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_parent.py",
+                "cases": 85,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_tracked.py",
+                "cases": 46,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__affected_tests.py",
+                "cases": 96,
+                "seconds": 36.9
+              },
+              {
+                "path": "tests/test__areas.py",
+                "cases": 130,
+                "seconds": 0.7
+              },
+              {
+                "path": "tests/test__branch.py",
+                "cases": 39,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__claude_home.py",
+                "cases": 27,
+                "seconds": 0.4
+              },
+              {
+                "path": "tests/test__clause_coverage.py",
+                "cases": 127,
+                "seconds": 4.4
+              },
+              {
+                "path": "tests/test__cli_fmt.py",
+                "cases": 16,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__commit_trail.py",
+                "cases": 64,
+                "seconds": 2.9
+              },
+              {
+                "path": "tests/test__config.py",
+                "cases": 454,
+                "seconds": 15.1
+              },
+              {
+                "path": "tests/test__config_rules.py",
+                "cases": 246,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__config_rules_lints.py",
+                "cases": 20,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__decide.py",
+                "cases": 25,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__demo_cast.py",
+                "cases": 6,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__deps.py",
+                "cases": 329,
+                "seconds": 162.6
+              },
+              {
+                "path": "tests/test__doctor_ado.py",
+                "cases": 45,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__doctor_completions.py",
+                "cases": 48,
+                "seconds": 1.3
+              },
+              {
+                "path": "tests/test__doctor_hygiene.py",
+                "cases": 48,
+                "seconds": 1.3
+              },
+              {
+                "path": "tests/test__doctor_policy.py",
+                "cases": 62,
+                "seconds": 0.3
+              },
+              {
+                "path": "tests/test__doctor_report.py",
+                "cases": 24,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__doctor_setup.py",
+                "cases": 124,
+                "seconds": 2.1
+              },
+              {
+                "path": "tests/test__doctor_trail.py",
+                "cases": 192,
+                "seconds": 5.6
+              },
+              {
+                "path": "tests/test__evidence_io.py",
+                "cases": 651,
+                "seconds": 153.1
+              },
+              {
+                "path": "tests/test__evidence_view.py",
+                "cases": 89,
+                "seconds": 0.3
+              },
+              {
+                "path": "tests/test__excerpt.py",
+                "cases": 9,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__filed_returns.py",
+                "cases": 167,
+                "seconds": 4.6
+              },
+              {
+                "path": "tests/test__fmt.py",
+                "cases": 83,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__gate_derive.py",
+                "cases": 67,
+                "seconds": 1.7
+              },
+              {
+                "path": "tests/test__gate_feed.py",
+                "cases": 40,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__help.py",
+                "cases": 86,
+                "seconds": 0.2
+              }
+            ],
+            "filesDropped": 160
+          },
+          "sweepBasis": "longest files by the seconds the sweep printed (200 timed); tests/test_drive_phase.py 2122.3s; tests/test_stamp_verification.py 256.2s; tests/test_audit_task.py 201.2s",
+          "command": "python3 tools/sweep-selftests.py"
+        },
+        {
+          "name": "validate",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 1839,
+          "suiteReader": "none",
+          "command": "python3 plugins/audit/scripts/manifest/validate-manifest.py docs/audit/audit-plan.json"
+        },
+        {
+          "name": "plugin-validate",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 1214,
+          "suiteReader": "none",
+          "command": "claude plugin validate . && claude plugin validate plugins/audit"
+        },
+        {
+          "name": "gate",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 3816,
+          "suiteReader": "none",
+          "command": "python3 plugins/audit/scripts/status/audit-status.py docs/audit/audit-plan.json --gate"
+        },
+        {
+          "name": "report",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 5496,
+          "suiteReader": "none",
+          "command": "python3 plugins/audit/scripts/report/render-report.py docs/audit/audit-plan.json --out-dir /tmp/audit-report"
+        },
+        {
+          "name": "lint",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 4097,
+          "suiteReader": "none",
+          "command": "ruff check plugins/audit tools tests .claude/hooks && vermin -t=3.8- --no-tips --violations plugins/audit/scripts plugins/audit/hooks tests tools/lints"
+        },
+        {
+          "name": "shots",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 298499,
+          "suiteReader": "none",
+          "command": "node tools/capture-screenshots.mjs --check"
+        },
+        {
+          "name": "interactive",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 173980,
+          "suiteReader": "none",
+          "command": "node tools/check-report-interactive.mjs examples/acme-store/acme-store-audit.html"
+        },
+        {
+          "name": "vitest",
+          "exit": 0,
+          "ran": 892,
+          "measured": "checks",
+          "durationMs": 3703,
+          "suiteReader": "vitest",
+          "command": "npx vitest run"
+        }
+      ]
+    },
+    "sharedWithRepeated": [
+      "observations.coverage"
+    ],
+    "replacedLaunches": [
+      {
+        "runId": "2026-12-20T18:04:44Z.7fc6b2",
+        "launch": "2026-12-20T17:47:12Z-cea0bdf9",
+        "status": "passed",
+        "at": "2026-12-20T18:04:44Z"
+      }
+    ]
+  },
+  "testEvidence": {
+    "runId": "2026-12-20T18:05:09Z.a0256a",
+    "status": "passed",
+    "at": "2026-12-20T18:05:09Z"
   }
 }
