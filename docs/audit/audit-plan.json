@@ -1396,7 +1396,7 @@
     {
       "id": "P221",
       "title": "The 4.1 low batch",
-      "status": "pending",
+      "status": "in_progress",
       "shard": "phases/P221.json"
     }
   ],
