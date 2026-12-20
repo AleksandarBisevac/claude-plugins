@@ -295,6 +295,39 @@ def _cases(check):
           and M.withheld_why({"decision": "review-high"}, "resume")
           == M.WITHHELD_WHY["resume"])
 
+    # An unreadable phase-reviewer or validation return, its resume spent, is
+    # a phase decision answered resume, redispatch or block. `redispatch` is
+    # open only over a phase review whose record says it stated nothing - the
+    # allow case a guard withholding it everywhere fails - and a record that
+    # names no scope or no findings fails closed, as the answer cannot be
+    # honoured for a validation pass at all.
+    pru = "phase-return-unread"
+    offered = dict((label, tuple(a for a in M.DECISIONS[pru][0]
+                                 if a not in M.withheld(p)))
+                   for label, p in (
+        ("review-none", {"decision": pru, "scope": "review",
+                         "statedFindings": False}),
+        ("review-stated", {"decision": pru, "scope": "review",
+                           "statedFindings": True}),
+        ("validation", {"decision": pru, "scope": "validation",
+                        "statedFindings": False}),
+        ("unsaid", {"decision": pru})))
+    check("dc23c phase-return-unread offers resume and block always and "
+          "redispatch only over a phase review that stated none; it is a "
+          "phase decision a judge answers, and block alone needs a reason: "
+          "%r" % (offered,),
+          offered == {"review-none": ("resume", "redispatch", "block"),
+                      "review-stated": ("resume", "block"),
+                      "validation": ("resume", "block"),
+                      "unsaid": ("resume", "block")}
+          and pru in M.PHASE_DECISIONS
+          and M.DECISIONS[pru][1] == ("block",)
+          and M.verb_of("decide-" + pru) == "judge"
+          and M.withheld_why({"decision": pru, "scope": "validation"},
+                             "redispatch") == M.VALIDATION_REDISPATCH_WHY
+          and M.withheld_why({"decision": pru, "scope": "review"},
+                             "redispatch") == M.WITHHELD_WHY["redispatch"])
+
     # A review past its send-back holding a high finding: its `resume` is a
     # writer round, open only while the record says one is left. The allow
     # case (`resumable` true) is the one a guard withholding it always fails;

@@ -23793,6 +23793,7 @@ def _review_applied_units(check):
     _ra_fix_labels(check)
     _ra_machine_path(check)
     _ra_brace_in_prose(check)
+    _ra_phase_return_unread(check)
     _ra_deferred_answers(check)
     _ra_member_block(check)
     _ra_member_block_tree(check)
@@ -24390,20 +24391,163 @@ def _ra_brace_in_prose(check):
           and reason in str(judged_said)
           and "the gate's run is stopped" in str(judged_said))
     # The phase reviewer takes the same arm: the same session resumed once,
-    # and - the second direction - a spent resume is a stop that starts no
-    # fresh session, rather than a third dispatch.
+    # and - the second direction - a spent resume is the phase-return-unread
+    # decision that starts no fresh session, rather than a third dispatch.
     filed, asked, result = _rb_phase_unread("bip6", "I reviewed it; all fine.",
                                             False)
     filed2, asked2, result2 = _rb_phase_unread("bip6b", "I reviewed it; all fine.",
                                                True)
     check("bip6 the phase reviewer step resumes the same session once for its "
-          "JSON with the parser's reason, and once that is spent stops with no "
-          "fresh session: %r" % ((filed, asked, result, filed2, asked2, result2),),
+          "JSON with the parser's reason, and once that is spent asks the "
+          "phase-return-unread decision with no fresh session: %r"
+          % ((filed, asked, result, filed2, asked2, result2),),
           filed == [] and len(asked) == 1 and asked[0][0] == "S1"
           and reason in asked[0][1] and "as JSON only" in asked[0][1]
           and "resumed" in str(result)
           and filed2 == [] and asked2 == []
-          and "no fresh session replaces it" in str(result2))
+          and "decide phase-return-unread" in str(result2))
+
+
+def _pru_spent(case, text, validation=False):
+    """`(M, ctx, pending)`: `collective_return_unread` over a session that
+    ended normally on `text` with its JSON-only resume already spent, at the
+    phase review (or, when `validation`, the validation pass) of head `abc`;
+    `pending` is the decision it computed, None when it computed none."""
+    M, _w = _unit_driver("drive_phase_%s" % (case,))
+    M.keep_writer = lambda *a: None
+    M.unread_return_mark = lambda ctx, run, said, why: {"stream": "s.jsonl"}
+    M.warn = lambda ctx, said: None
+    held = {"dispatches": [{"seq": 2, "argv": ["x"],
+                            "kind": M.REVIEWER_NO_JSON_KIND}]}
+    run = {"session": "S1", "subtype": "success", "isError": "false"}
+    where = {"scope": "validation" if validation else "review", "head": "abc",
+             "part": None}
+    ctx = _step_ctx(project="/nowhere")
+    stop = _caught(M.collective_return_unread, ctx, {"id": "P1"}, "k", held,
+                   run, text, "no JSON object", "the session", "P1", where)
+    return M, ctx, stop
+
+
+def _pru_answer(case, pending, answer, reason=""):
+    """`(M, ctx, asked, said)`: `phase_return_unread_answer` of `answer` to
+    `pending` - `asked` the `(node, key, session, prompt)` of the JSON-only
+    resume it handed out, `said` what it returned."""
+    M, _w = _unit_driver("drive_phase_%s" % (case,))
+    asked = []
+    M.phase_review_held = lambda ctx, phase, head, part: (
+        {"id": "P1", "part": part}, "reviewKey", {})
+    M.unsettled_stop = lambda ctx, node, tree: None
+    M.resume_for_json = lambda ctx, node, key, session, said, tree=None: (
+        asked.append((node, key, session, said))
+        or ("p", ["x"], {"model": "m", "basis": "b"}))
+    M.writer_said = lambda *a, **k: "resumed"
+    M.dispatch_phase_review = lambda ctx, phase: "redispatched"
+    ctx = _step_ctx(project="/nowhere")
+    said = _caught(M.phase_return_unread_answer, ctx, {"id": "P1"}, pending,
+                   answer, reason)
+    return M, ctx, asked, said
+
+
+def _ra_phase_return_unread(check):
+    """`pru1`-`pru6`: an unreadable phase-reviewer or validation return, its
+    JSON-only resume spent, is the phase-return-unread decision - answered
+    `resume` (the same session, the node and key rebuilt from the decision),
+    `redispatch` (the phase review only, and not while findings were stated)
+    or `block` (a reason, kept so the next `next` stops rather than asks
+    again) - and never a stop that leaves a human to file by hand unasked."""
+    stated = '{"findings": [{"severity": "high", "title": "x"}]'
+    M, _ctx, said = _pru_spent("pru1", stated)
+    got = (M.computed or [{}])[-1]
+    check("pru1 a phase review's spent resume asks phase-return-unread, naming "
+          "the session, its scope and head, and that it stated findings: %r"
+          % ((got, said),),
+          got.get("decision") == "phase-return-unread"
+          and got.get("task") is None and got.get("session") == "S1"
+          and got.get("scope") == "review" and got.get("head") == "abc"
+          and got.get("statedFindings") is True
+          and "decide phase-return-unread" in str(said))
+    M2, _c, _s = _pru_spent("pru2", "I reviewed it; all fine.")
+    M3, _c, _s = _pru_spent("pru2b", "I reviewed it; all fine.",
+                            validation=True)
+    quiet = (M2.computed or [{}])[-1]
+    valid = (M3.computed or [{}])[-1]
+    offers = [tuple(a for a in M.DECISIONS["phase-return-unread"][0]
+                    if a not in M._decide.withheld(p))
+              for p in (got, quiet, valid, {"decision": "phase-return-unread"})]
+    check("pru2 redispatch is withheld over stated findings, over a validation "
+          "pass and over a record that says neither, and offered over a phase "
+          "review that stated none (the allow case a guard withholding "
+          "everywhere fails): %r" % ((offers, quiet, valid),),
+          offers == [("resume", "block"), ("resume", "redispatch", "block"),
+                     ("resume", "block"), ("resume", "block")]
+          and quiet.get("statedFindings") is False
+          and valid.get("scope") == "validation")
+    refusals = [M._decide.withheld_why(p, "redispatch") for p in (got, valid)]
+    check("pru3 an answer refused for a withheld redispatch says why, and a "
+          "block with no reason is refused: %r" % ((refusals,),),
+          "stated findings" in refusals[0]
+          and "validation pass" in refusals[1]
+          and "needs --reason" in str(M.answer_refusal(
+              _step_ctx(), quiet, "block", "  "))
+          and "offers resume|block" in str(M.answer_refusal(
+              _step_ctx(), got, "redispatch", ""))
+          and M.answer_refusal(_step_ctx(), quiet, "redispatch", "") is None)
+    review = dict(quiet, part=[2, 3])
+    _m, _c, asked, said = _pru_answer("pru4", review, "resume")
+    _m, _c, asked_v, _s = _pru_answer("pru4b", valid, "resume")
+    check("pru4 resume sends the same session the JSON-only prompt - over the "
+          "slice's own node for a sliced review, over the validation node and "
+          "key for a validation pass: %r" % ((asked, asked_v, said),),
+          said == "resumed" and len(asked) == 1
+          and asked[0][0] == {"id": "P1", "part": (2, 3)}
+          and asked[0][1:3] == ("reviewKey", "S1")
+          and "as JSON only" in asked[0][3] and "no JSON object" in asked[0][3]
+          and len(asked_v) == 1
+          and asked_v[0][0] == M.validation_node({"id": "P1"}, "abc")
+          and asked_v[0][1:3] == (M.VALIDATE_KEY, "S1"))
+    _m, _c, asked_r, said_r = _pru_answer("pru5", quiet, "redispatch")
+    check("pru5 redispatch starts the phase review afresh and resumes nothing: "
+          "%r" % ((asked_r, said_r),),
+          said_r == "redispatched" and asked_r == [])
+    M6, ctx6, asked_b, said_b = _pru_answer("pru6", quiet, "block",
+                                            " no time to read it ")
+    held6 = M6.drive_held(ctx6).get(M6.SIGNOFF_FIELD) or {}
+    blocked = held6.get(M6.RETURNS_BLOCKED_FIELD)
+    check("pru6 block keeps the human's reason against the session and stops, "
+          "asking nothing of the session: %r" % ((blocked, asked_b, said_b),),
+          blocked == {"S1": "no time to read it"} and asked_b == []
+          and "blocked on session S1" in str(said_b))
+    # The second direction: once blocked, the next unreadable answer of that
+    # session stops on the reason and computes no decision to ask again.
+    M7, _w = _unit_driver("drive_phase_pru7")
+    M7.keep_writer = lambda *a: None
+    M7.unread_return_mark = lambda ctx, run, said, why: {"stream": "s.jsonl"}
+    M7.warn = lambda ctx, said: None
+    M7.signoff_held = lambda ctx: {M7.RETURNS_BLOCKED_FIELD: {
+        "S1": "no time to read it"}}
+    held = {"dispatches": [{"seq": 2, "kind": M7.REVIEWER_NO_JSON_KIND}]}
+    run = {"session": "S1", "subtype": "success", "isError": "false"}
+    stop = _caught(M7.collective_return_unread, _step_ctx(project="/nowhere"),
+                   {"id": "P1"}, "k", held, run, "no json", "no JSON object",
+                   "the session", "P1", {"scope": "review", "head": "abc",
+                                         "part": None})
+    check("pru7 a session a human blocked is stopped on their reason, not "
+          "asked again: %r" % ((stop, M7.computed),),
+          "no time to read it" in str(stop) and not M7.computed)
+    # The route an answer takes: the decision is one of sign-off's, so
+    # `apply_phase_answer` hands it to this answer rather than to the generic
+    # redispatch of a phase review or the task block it never had a task for.
+    M8, _w = _unit_driver("drive_phase_pru8")
+    sent = []
+    M8.phase_return_unread_answer = lambda *a: sent.append(a[3:]) or "routed"
+    routed = _caught(M8.apply_phase_answer, _step_ctx(project="/nowhere"), {},
+                     {"id": "P1"}, quiet, "resume", "", [])
+    check("pru8 the decision is a phase decision and apply_phase_answer routes "
+          "its answers to the unread-return answer: %r" % ((routed, sent),),
+          "phase-return-unread" in M8.PHASE_DECISIONS and routed == "routed"
+          and sent == [("resume", "")]
+          and set(M8.DECISIONS["phase-return-unread"][0]) == {
+              "resume", "redispatch", "block"})
 
 
 def _ra_member_tree_state(M, ctx, task, tree, word):

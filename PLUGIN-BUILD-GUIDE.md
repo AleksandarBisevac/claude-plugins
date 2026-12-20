@@ -7261,7 +7261,13 @@ runner's reading of the stream where it has one (`phase_review_body`); a session
 file is dispatched once more, a second one is a stop. A return the filing refuses is recorded
 against its dispatch and handed to one more session's prompt (`phase_review_redispatch`), and a
 second refusal is the `no-phase-review-return` decision (`refused_review_decision`) - a session
-that has ended cannot file again. The dispatches are read back from disk on every reading
+that has ended cannot file again. A phase reviewer's or
+validation pass's last message holding no return the drive can read is resumed once, the same
+session, for the JSON alone; once that is spent it is the `phase-return-unread` decision
+(`collective_return_unread`), answered `resume` (the same session once more), `redispatch` (the
+phase review afresh - withheld while the session stated findings, and always for a validation
+pass) or `block` (a reason, kept against the session so the next `next` stops on it rather than
+asking again; `phase_return_unread_answer`). The dispatches are read back from disk on every reading
 (`writer_state`, and `phase_review_resumed` in the triage), so a lost state never
 starts a second session beside one still out nor hands a new one an old record; a slice's record
 is named by its number and the slice total. `session_outcome` is the one reading of a

@@ -876,6 +876,13 @@ STEPS = {
                  "return as JSON only; redispatch hands the review to a fresh "
                  "session and is not offered while the session stated findings; "
                  "block needs a reason.",)},
+    "decide-phase-return-unread": {
+        "line": "decide phase-return-unread %(phase)s: %(why)s",
+        "rule": ("resume asks the same session once more for its return as "
+                 "JSON only; redispatch hands the phase review to a fresh "
+                 "session and is not offered while the session stated "
+                 "findings, nor over a validation pass; block stops the phase "
+                 "on --reason, and the return is then filed by hand.",)},
     "decide-reviewer-return-refused": {
         "line": "decide reviewer-return-refused %(task)s: %(why)s",
         "rule": ("re-review dispatches a fresh reviewer session handed the "
@@ -18594,7 +18601,8 @@ def phase_review_session_step(ctx, manifest, phase, head):
         if body is None:
             return None, collective_return_unread(
                 ctx, node, key, held, run, text, unread_why,
-                "%s's phase reviewer session" % (named,), phase["id"])
+                "%s's phase reviewer session" % (named,), phase["id"],
+                {"scope": "review", "head": head, "part": part})
         code, said = submit(ctx, manifest, argparse.Namespace(
             id=phase["id"], role="reviewer", head=head,
             slice=None if part is None else "%d/%d" % part,
@@ -19621,20 +19629,27 @@ def unread_demotions(candidates, verdicts, reads):
     return out
 
 
+RETURNS_BLOCKED_FIELD = "returnsBlocked"
+
+
 def collective_return_unread(ctx, node, key, held, run, text, reason, named,
-                             phase_id):
+                             phase_id, where):
     """An unreadable phase reviewer or validation return: the mark kept on the
     dispatch (`keep_writer`) and warned, then the one JSON-only resume of the
-    same session (`_decide._reviewer_return_turn`), else a stop naming the
-    session and the reason - never a fresh session in its place."""
+    same session (`_decide._reviewer_return_turn`), else the phase-return-unread
+    decision - or, once a human answered it `block`, the stop that answer
+    recorded. Never a fresh session in its place. `where` says what was read:
+    `scope` (`review` or `validation`), the `head` it was at and, for a
+    sliced review, its `part`."""
     mark = unread_return_mark(ctx, run, text, reason)
     held["unreadReturns"] = list(held.get("unreadReturns") or []) + [mark]
     keep_writer(ctx, node, key, held)
     warn(ctx, "%s %s left a return the drive cannot read: %s" % (
         named, run["session"], reason))
+    stated = states_findings(text)
     arm = _decide.decide({"point": "reviewer-return", "cause": "no-json",
                           "endedNormally": ended_normally(run),
-                          "statedFindings": states_findings(text),
+                          "statedFindings": stated,
                           "autoSpent": json_resume_spent(held)})["arm"]
     if arm == "auto-resume":
         stop = unsettled_stop(ctx, node, None)
@@ -19644,11 +19659,58 @@ def collective_return_unread(ctx, node, key, held, run, text, reason, named,
                                                 JSON_ONLY_PROMPT % (reason,))
         return writer_said(ctx, phase_id, setting, project_relative(ctx, prompt),
                            argv, role="reviewer")
-    return _stopped(ctx, "%s %s left a return the drive cannot read (%s), and "
-                    "its JSON-only resume is spent or was not open; no fresh "
-                    "session replaces it - read its stream %s and file the "
-                    "return by hand" % (named, run["session"], reason,
-                                        mark["stream"]))
+    blocked = (signoff_held(ctx).get(RETURNS_BLOCKED_FIELD) or {}).get(
+        run["session"])
+    if blocked:
+        return _stopped(ctx, "%s %s left a return the drive cannot read (%s), "
+                        "and a human blocked the phase on it: %s. Read its "
+                        "stream %s and file the return by hand" % (
+                            named, run["session"], reason, blocked,
+                            mark["stream"]))
+    return decision(ctx, "phase-return-unread", None, _clip(
+        "%s %s left a return the drive cannot read%s: %s" % (
+            named, run["session"], " after stating findings" if stated else "",
+            reason), 160), extra={
+        "session": run["session"], "reason": reason, "statedFindings": stated,
+        "scope": where["scope"], "head": where["head"],
+        "part": list(where["part"]) if where.get("part") else None})
+
+
+def phase_return_unread_answer(ctx, phase, pending, answer, reason):
+    """An answer to the phase-return-unread decision: `resume` sends the same
+    session the JSON-only prompt again (the node and key its record sits under
+    are rebuilt from the decision's `scope`, `head` and `part`); `block` keeps
+    the human's reason against the session so the next `next` stops on it
+    rather than asking again; `redispatch` is the phase review dispatched
+    afresh by the caller, and is withheld for a validation pass."""
+    if answer == "redispatch":
+        return dispatch_phase_review(ctx, phase)
+    session = pending.get("session")
+    if answer == "block":
+        held = dict(signoff_held(ctx).get(RETURNS_BLOCKED_FIELD) or {})
+        held[session] = reason.strip()
+        hold_signoff(ctx, "the block answer", **{RETURNS_BLOCKED_FIELD: held})
+        ctx["did"].append("%s blocked on the unreadable return of session %s"
+                          % (phase["id"], session))
+        return _stopped(ctx, "%s is blocked on session %s's unreadable return: "
+                        "%s. Read its stream and file the return by hand"
+                        % (phase["id"], session, _clip(reason.strip(), 200)))
+    head, part = pending.get("head"), pending.get("part")
+    if pending.get("scope") == "validation":
+        node, key = validation_node(phase, head), VALIDATE_KEY
+    else:
+        node, key, _held = phase_review_held(
+            ctx, phase, head, tuple(part) if part else None)
+    stop = unsettled_stop(ctx, node, None)
+    if stop is not None:
+        return stop
+    prompt, argv, setting = resume_for_json(ctx, node, key, session,
+                                            JSON_ONLY_PROMPT % (
+                                                pending.get("reason") or "",))
+    ctx["did"].append("%s: session %s resumed for its return as JSON only"
+                      % (phase["id"], session))
+    return writer_said(ctx, phase["id"], setting, project_relative(ctx, prompt),
+                       argv, role="reviewer")
 
 
 def validation_node(phase, head):
@@ -19753,7 +19815,8 @@ def validation_step(ctx, phase, head, candidates):
     if answer is None:
         return None, collective_return_unread(
             ctx, node, VALIDATE_KEY, held, run, text, unread_why,
-            "the validation session for %s" % (finding_list(ids),), phase["id"])
+            "the validation session for %s" % (finding_list(ids),), phase["id"],
+            {"scope": "validation", "head": head, "part": None})
     got, problems = read_verdicts(answer, ids, unread_why)
     if problems:
         return None, _stopped(ctx, "validation session %s validated nothing: %s"
@@ -21041,6 +21104,8 @@ def apply_phase_answer(ctx, manifest, phase, pending, answer, reason,
         if not pending.get("fixesAfter"):
             return None
         answer = "re-review"
+    if name == "phase-return-unread":
+        return phase_return_unread_answer(ctx, phase, pending, answer, reason)
     if answer in ("redispatch", "re-review"):
         return dispatch_phase_review(ctx, phase)
     if answer == "not-reachable":

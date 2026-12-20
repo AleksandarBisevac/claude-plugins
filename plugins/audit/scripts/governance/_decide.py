@@ -219,6 +219,14 @@ DECISIONS = {
     # open findings open, as the triage's does.
     "round-cap": (("carry", "one-more-round", "sign-off"), ("carry", "sign-off")),
     "no-phase-review-return": (("redispatch",), ()),
+    # A phase reviewer's, or a validation pass's, last message holding no
+    # return the drive can read, once its one JSON-only resume is spent
+    # (`_reviewer_return_turn`): `resume` asks that same session once more for
+    # the JSON alone, `redispatch` hands the phase review to a fresh session -
+    # withheld while the session stated findings, and always for a validation
+    # pass, which no fresh session may replace (`withheld`) - and `block` stops
+    # the phase on the human's reason.
+    "phase-return-unread": (("resume", "redispatch", "block"), ("block",)),
     "invariant-breach": (("accept", "decline"), ("accept", "decline")),
     "gate-coverage": (("accept", "decline"), ("accept", "decline")),
     "runtime-boot": (("booted", "not-reachable", "decline"),
@@ -227,6 +235,7 @@ DECISIONS = {
 }
 # The decisions sign-off owns, answered by `apply_phase_answer`.
 PHASE_DECISIONS = ("triage", "round-cap", "no-phase-review-return",
+                   "phase-return-unread",
                    "invariant-breach", "gate-coverage", "runtime-boot",
                    "not-fast-forward", "phase-gate-cancelled")
 
@@ -264,6 +273,7 @@ SIGNAL_VERBS = {
     "decide-no-reviewer-return": "judge", "decide-no-change": "judge",
     "decide-reviewer-return-refused": "judge",
     "decide-reviewer-return-unread": "judge",
+    "decide-phase-return-unread": "judge",
     "decide-no-phase-review-return": "judge", "decide-runtime-boot": "judge",
     "decide-high-risk": "ask", "decide-review-answer": "ask",
     "decide-review-high": "judge",
@@ -308,6 +318,12 @@ WITHHELD_WHY = {
                   "unresolved, and a fresh session would replace them unread",
     "re-review": "the reviewer session it names stated findings and is "
                  "unresolved, and a fresh session would replace them unread"}
+# The `redispatch` of a `phase-return-unread` over a validation pass is
+# withheld for a different cause than a session that stated findings: no fresh
+# session replaces a validation pass's.
+VALIDATION_REDISPATCH_WHY = ("the return is a validation pass's, and no fresh "
+                             "session replaces one: `resume` asks the same "
+                             "session again, `block` stops the phase")
 # The `resume` of a `reviewer-return-refused` is withheld for a different cause
 # than a `review-high`'s, so its words are not `WITHHELD_WHY["resume"]`'s.
 REFUSED_RESUME_WHY = ("the reviewer session it names stated no findings, so a "
@@ -322,6 +338,9 @@ def withheld_why(pending, answer):
     if (pending or {}).get("decision") == "reviewer-return-refused" \
             and answer == "resume":
         return REFUSED_RESUME_WHY
+    if (pending or {}).get("decision") == "phase-return-unread" \
+            and answer == "redispatch" and pending.get("scope") == "validation":
+        return VALIDATION_REDISPATCH_WHY
     return WITHHELD_WHY[answer]
 
 
@@ -332,7 +351,9 @@ def withheld(pending):
     `review-high`, `resume` when the record does not say a writer session is
     there with a round left (`resumable` false or absent); of a
     `reviewer-return-refused`, `re-review` when the session stated findings
-    (`statedFindings`) and `resume` when it did not. A record that does
+    (`statedFindings`) and `resume` when it did not; of a
+    `phase-return-unread`, `redispatch` unless the record says its `scope` is
+    the phase `review` and `statedFindings` is false. A record that does
     not say is read as the answer not open, so it fails closed; any other
     decision withholds nothing. Pure: the one reading both the printed offer
     and the refusal of an answer ask."""
@@ -349,6 +370,12 @@ def withheld(pending):
         return ("redispatch",) if pending.get("statedFindings") else ()
     if decision == "reviewer-return-refused":
         return ("re-review",) if pending.get("statedFindings") else ("resume",)
+    # The phase's own: a fresh session is offered only over a phase review that
+    # says it stated none, so a record that names neither fails closed.
+    if decision == "phase-return-unread":
+        open_over = (pending.get("scope") == "review"
+                     and pending.get("statedFindings") is False)
+        return () if open_over else ("redispatch",)
     return ()
 
 
