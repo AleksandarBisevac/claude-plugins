@@ -342,9 +342,9 @@ verb writes and refuses, and what the run commands leave behind, is
         next task starts*.
         **Under `auto` a reviewer due for the round runs beside this gate, not after it.**
         When `reviewer_due` makes a reviewer due over the held red-first - anything but
-        `proved` under every `review.perTask` key, and a `proved` one too under `always`, or
-        under `signals` when `signals_fired` names a signal; never a `proved` one under
-        `phase` - or a send-back owes the review again, the round is filed first
+        `proved` under every `review.perTask` key, and a `proved` one too under `phase` and
+        `always`, or under `signals` when `signals_fired` names a signal; only a quiet
+        `signals` task goes without - or a send-back owes the review again, the round is filed first
         (step 4, with no gate ahead of it, since the reviewer's brief carries the filed
         return) and one `dispatch-gate` step launches the gate with the reviewer's session as
         its second `run:` line (`drive-phase.py review-beside`), over the same tree. When the
@@ -587,11 +587,12 @@ verb writes and refuses, and what the run commands leave behind, is
    - **Which task gets a reviewer of its own is `review.perTask`'s answer, read by the driver's
      `reviewer_due` and nowhere else.** Under every key, a task whose red-first did not come back
      `proved` (`could-not-prove`, `not-attempted`, `failed`, or none recorded) is reviewed before
-     it closes. A `proved` one is reviewed too under `always`, and under `signals` when
-     `signals_fired` names a signal - and a round proved under `always` is filed ahead of its
-     gate with its reviewer beside it, as the paragraph on a reviewer beside the gate above
-     says. Under `phase` - the shipped default - no other task gets a reviewer of its own.
-     There the close records `intentCheck.answer = "deferred"` itself, reviewed or not, refuses
+     it closes. A `proved` one is reviewed too under `phase` - the shipped default - and under
+     `always`, and under `signals` when `signals_fired` names a signal - and a round proved
+     under `phase` or `always` is filed ahead of its gate with its reviewer beside it, as the
+     paragraph on a reviewer beside the gate above says. Only a quiet `signals` task, one
+     proved with no signal fired, goes unreviewed.
+     Under `phase` the close records `intentCheck.answer = "deferred"` itself, reviewed or not, refuses
      every `--intent` word (a recorded fix task's `not-asked` excepted), and the phase review
      still answers every task at sign-off, which refuses until it has. A per-task review under
      `phase` is therefore additive. Under every key, a per-task review holding a finding above
