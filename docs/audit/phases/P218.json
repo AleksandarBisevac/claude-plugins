@@ -570,10 +570,13 @@
         "severity": "high",
         "file": "tests/test__worktrees.py",
         "issue": "every suite (a deferred widening) is red at 2dd98bc; the task gate of P218.23-jf5, P218.8-jf5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of every suite (a deferred widening) names a path at a line",
-        "resolution": "make every suite (a deferred widening) pass at the phase head; the cause is in what P218.23-jf5, P218.8-jf5 changed"
+        "resolution": "fixed in P218.24-jf5 (0d8596192): make every suite (a deferred widening) pass at the phase head; the cause is in what P218.23-jf5, P218.8-jf5 changed",
+        "fixTask": "P218.24-jf5",
+        "commit": "0d8596192",
+        "status": "fixed"
       }
     ],
-    "outcome": "[findings: 74 - 53 high, 2 med, 19 low; 10 with a recorded fix commit]"
+    "outcome": "[findings: 74 - 53 high, 2 med, 19 low; 11 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -11564,7 +11567,7 @@
     {
       "id": "P218.25-jf5",
       "title": "Bind a drive-run writer's tests.add entries to the cases it names",
-      "status": "in_progress",
+      "status": "done",
       "description": "The drive files every headless writer return with case_binding_gaps(task, None, printed, cmd), so every tests.add entry of every drive-run tdd task is recorded as a gap whatever tests the writer added, and casesAddedBasis says the drive binds nothing. The phase reviewer reads those gaps as promised tests never shown to exist and raises a finding; the task is reopened and no writer session can clear it, so an operator must close it by hand. A client plan lost several paid writer sessions to this loop. Fix: the writer's final JSON answer (the object _clause_coverage.parse_answer reads) gains an optional casesAdded list, one item per tests.add index, each a case id or list of ids; the brief tells the writer so. file_writer_return passes that list to case_binding_gaps in place of None, so an id the gate printed binds its entry and an id it did not print stays a gap. CASES_BASIS is rewritten to state what the drive now does, and says absent only when the answer named no binding. Acceptance: a writer that names the case it added is filed with no gap for that entry; an unprinted or missing id remains a gap; a phase review over such a task raises no binding finding.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -11597,13 +11600,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "166c84754",
       "outcome": {
         "technical": null,
         "descriptive": null
       },
       "startedAt": "2026-12-20T13:27:52Z",
-      "completedAt": null,
+      "completedAt": "2026-12-20T13:33:28Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -11649,12 +11652,6 @@
         "firstStartedAt": "2026-12-20T13:27:52Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-20T13:27:52Z",
-        "dirtyPaths": 3,
-        "record": "558847c4d2a0fcbd08615a398dfef27f"
-      },
       "lastRun": {
         "runId": "2026-12-20T13:33:10Z.94673e",
         "status": "passed",
@@ -11791,6 +11788,12 @@
         "runId": "2026-12-20T13:33:10Z.94673e",
         "status": "passed",
         "at": "2026-12-20T13:33:10Z"
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "166c84754",
+        "at": "2026-12-20T13:33:28Z",
+        "basis": "hand close: written in a batch tree while the machine was shared; red-first shown by hand (wj5-wj8 red on the unfixed drive, 4/8); task gate run 2026-12-20T13:33:10Z.94673e green"
       }
     },
     {
@@ -11973,6 +11976,178 @@
         "at": "2026-12-20T13:27:18Z",
         "basis": "hand close: written in a batch tree while the machine was shared; task gate run 2026-12-20T13:27:05Z.4118fa green; the Windows half is proven only by CI"
       }
+    },
+    {
+      "id": "P218.27-jf5",
+      "title": "Judge a resumed reviewer round over its whole session: skills and reads",
+      "status": "in_progress",
+      "description": "When the drive resumes a phase reviewer or a validation session for its JSON only (collective_return_unread, resume_for_json), it judges the resumed round as if it were the whole session. phase_review_body overwrites skillsInvoked with the resumed round's own reading, which is empty because the skill was called in the first round, so submit refuses the return for a skipped review skill and phase_review_redispatch dispatches a fresh reviewer, losing the findings the first round stated. validation_step reads stream_reads(run['stream']) of the resumed round only, so every withdrawal or non-blocking verdict stops the drive with 'it read: nothing' although the first round read the cited files. Judge both over the session's whole context, the way the per-task path does through session_reading: the skills invoked and the files read are joined across the rounds of the same session id, and a fresh dispatch still starts empty. Acceptance: a resumed phase reviewer that invoked the skill in its first round is filed; a resumed validation session that read the cited files in its first round has its demotion taken; a session that never invoked the skill or never read the file is still refused or stopped.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "tests/test__evidence_io.py",
+        "tools/affected.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a phase reviewer that invoked the review skill and is resumed for its JSON only is filed with that skill among skillsInvoked, so the return is not refused and no fresh reviewer is dispatched",
+          "tests/test_drive_phase.py: a validation session that read a finding's cited file, then was resumed for its JSON only, has its withdrawal taken; the stop naming an unread demotion still fires for a session that read nothing in any round"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-20T13:52:49Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-20T13:52:25Z",
+          "text": "it reads the module only as a section heading by path; the task adds no file and renames none",
+          "waives": "PLUGIN-BUILD-GUIDE.md"
+        },
+        {
+          "at": "2026-12-20T13:52:25Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-20T13:52:25Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        }
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-20T13:52:49Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-20T13:52:49Z",
+        "dirtyPaths": 3,
+        "record": "46687cb09b70c138511e4de4898d4c36"
+      }
+    },
+    {
+      "id": "P218.28-jf5",
+      "title": "Offer resume on a refused reviewer return that stated findings",
+      "status": "pending",
+      "description": "A reviewer-return-refused decision whose pending holds statedFindings withholds re-review (so a fresh reviewer never replaces one that stated findings) but adds nothing in its place, so once the one automatic shape resume is spent, or the resumed reply is refused again, the only answer offered is block. Before this phase re-review was always offered, so a human could go on without blocking the task. Add a resume answer to reviewer-return-refused, as reviewer-return-unread has: it resumes the same session through resume_for_json with the refusal's words attached, and is offered when statedFindings is set. Keep re-review withheld in that case. Acceptance: the decision offers resume and block when the reviewer stated findings; resume reaches the same session with the refusal; no fresh reviewer is dispatched by it.",
+      "files": [
+        "plugins/audit/scripts/governance/_decide.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test__decide.py",
+        "tests/test_drive_phase.py",
+        "tests/test__evidence_io.py",
+        "tools/affected.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__decide.py: a reviewer-return-refused decision whose pending names statedFindings offers resume and block, never block alone",
+          "tests/test_drive_phase.py: answering resume to a refused reviewer return that stated findings resumes the same session with the refusal attached, and dispatches no fresh reviewer"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__decide.py tests/test_drive_phase.py tests/test__evidence_io.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-20T13:52:31Z",
+          "text": "it reads the module only as a section heading by path; the task adds no file and renames none",
+          "waives": "PLUGIN-BUILD-GUIDE.md"
+        },
+        {
+          "at": "2026-12-20T13:52:31Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-20T13:52:31Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        }
+      ]
+    },
+    {
+      "id": "P218.29-jf5",
+      "title": "Say the derived clauses when a description has no Acceptance marker",
+      "status": "pending",
+      "description": "describe_reading says 'no clause was read; ... the writer is held to no acceptance clause' for a description with no Acceptance marker, although task_clauses derives clauses for it (the title and the stated sentences), and the writer's closing line then asks for one entry per clause. /audit:task add and scope print this false sentence. Make the reading line say what task_clauses holds the writer to in that case, and keep the no-clause sentence only for a marker that reads no item. Acceptance: for a description with no marker the line names the derived clauses; for a marker with no item it still says none is held.",
+      "files": [
+        "plugins/audit/scripts/governance/_clause_coverage.py",
+        "tests/test__clause_coverage.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__clause_coverage.py: the reading line of a description with no Acceptance marker names the clauses task_clauses derives for it and never says the writer is held to no acceptance clause"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__clause_coverage.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-20T13:52:42Z",
+          "text": "it reads the module only as a section heading by path; the task adds no file and renames none",
+          "waives": "PLUGIN-BUILD-GUIDE.md"
+        }
+      ]
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
@@ -12015,117 +12190,46 @@
         "P218.6": "2026-12-18T21:49:33Z.138083",
         "P218.16-jf5": "2026-12-19T00:45:03Z.fc3d06",
         "P218.20-jf5": "2026-12-19T02:11:39Z.5378be",
-        "P218.7-jf5": "2026-12-19T03:52:47Z.017d81"
-      },
-      "red": {
-        "head": "2dd98bc530ac0ee90e69456a04a4429ccda97887",
-        "records": {
-          "P218.23-jf5": "2026-12-19T07:35:39Z.76efa4",
-          "P218.8-jf5": "2026-12-19T06:04:55Z.678d52"
-        },
-        "failing": {
-          "every suite (a deferred widening)": [
-            "P218.23-jf5",
-            "P218.8-jf5"
-          ]
-        },
-        "tails": {
-          "every suite (a deferred widening)": "s default path, two candidates choose none - the key is no tree's and both are named, the same either order - while a key one tree carries is that tree's wherever it stands\nPASS tt6 with `executor.worktreeRoot` set, the key's tree is the one at the path the drive cuts it at (`<root>/<repo>-<key>`), not the default path\n\nSELFTEST FAILED: 187/188 cases passed\n\nFAIL  tests/test__worktrees.py: exited 1\nskipped: 10 cases in 6 files, each counted as passed in the total below\n199/200 files ok, 21923 cases\ncoverage: 167 shipped and development modules, each with a suite in tests/ or a named exemption\n"
-        },
-        "failed": {
-          "every suite (a deferred widening)": [
-            "tests/test__worktrees.py"
-          ]
-        },
-        "at": "2026-12-19T08:47:58Z",
-        "held": [
-          ".claude/hooks/arm-release-bypass.py",
-          ".claude/hooks/guard-release.py",
-          ".claude/hooks/guard-uncommitted.py",
-          ".claude/hooks/require-claim-block.py",
-          "tests/test__ado_connect.py",
-          "tests/test__ado_conventions.py",
-          "tests/test__ado_drift.py",
-          "tests/test__ado_fetch.py",
-          "tests/test__ado_fields.py",
-          "tests/test__ado_parent.py",
-          "tests/test__ado_tracked.py",
-          "tests/test__affected_tests.py",
-          "tests/test__areas.py",
-          "tests/test__branch.py",
-          "tests/test__claude_home.py",
-          "tests/test__clause_coverage.py",
-          "tests/test__cli_fmt.py",
-          "tests/test__commit_trail.py",
-          "tests/test__config.py",
-          "tests/test__config_rules.py",
-          "tests/test__config_rules_lints.py",
-          "tests/test__decide.py",
-          "tests/test__demo_cast.py",
-          "tests/test__deps.py",
-          "tests/test__doctor_ado.py",
-          "tests/test__doctor_completions.py",
-          "tests/test__doctor_hygiene.py",
-          "tests/test__doctor_policy.py",
-          "tests/test__doctor_report.py",
-          "tests/test__doctor_setup.py",
-          "tests/test__doctor_trail.py",
-          "tests/test__evidence_io.py",
-          "tests/test__evidence_view.py",
-          "tests/test__excerpt.py",
-          "tests/test__filed_returns.py",
-          "tests/test__fmt.py",
-          "tests/test__gate_derive.py",
-          "tests/test__gate_feed.py",
-          "tests/test__help.py",
-          "tests/test__help_lints.py",
-          "tests/test__id_refs.py",
-          "tests/test__id_shape.py",
-          "tests/test__impact.py"
-        ],
-        "introducers": {
-          "every suite (a deferred widening)": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of every suite (a deferred widening) names a path at a line",
-            "fallback": []
-          }
-        },
-        "findings": [
-          "P218-R74"
-        ],
-        "queued": "P218.24-jf5"
+        "P218.7-jf5": "2026-12-19T03:52:47Z.017d81",
+        "P218.23-jf5": "2026-12-19T07:35:39Z.76efa4",
+        "P218.24-jf5": "2026-12-20T13:23:16Z.56bcf9",
+        "P218.25-jf5": "2026-12-20T13:33:10Z.94673e",
+        "P218.26-jf5": "2026-12-20T13:27:05Z.4118fa",
+        "P218.8-jf5": "2026-12-19T06:04:55Z.678d52"
       }
     },
-    "waves": 5,
+    "waves": 6,
     "signOff": {
       "continued": [
         "P218.8-jf5 intent diverges: Partial delivery accepted for now: the per-task reviewer gets the JSON-only resume and the decision; the phase reviewer and the validation pass stop instead of asking. Its med finding stays open for the sign-off triage, and the three lows go to the low batch."
       ]
+    },
+    "wave": {
+      "id": "P218-w6",
+      "base": "166c84754bc06a80bd62c54bb408b46be9637943",
+      "tasks": [
+        "P218.27-jf5",
+        "P218.29-jf5"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "ci": {
-    "runId": "50452623528",
-    "sha": "2002cccf718c1ca7c12e98fe694e0bd2dfdf8b04",
-    "at": "2026-12-19T07:35:55Z",
+    "runId": "50460638661",
+    "sha": "2dd98bc530ac0ee90e69456a04a4429ccda97887",
+    "at": "2026-12-20T13:33:34Z",
     "conclusion": "failure",
     "failing": [
       {
+        "job": "selftests (windows, plain 1)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
         "job": "selftests (windows, plain 2)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, plain 2)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, plain 4)",
         "steps": [
           "verify slice"
         ]
@@ -12137,19 +12241,19 @@
         ]
       },
       {
-        "job": "selftests (windows, plain 1)",
+        "job": "selftests (linux, floor 2)",
         "steps": [
           "verify slice"
         ]
       },
       {
-        "job": "selftests (linux, floor 2)",
+        "job": "selftests (linux, plain 2)",
         "steps": [
           "verify slice"
         ]
       }
     ],
-    "supersedes": "50440448223",
+    "supersedes": "50452623528",
     "history": [
       {
         "runId": "50003394831",
@@ -12754,28 +12858,60 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "50460638661",
+        "sha": "2dd98bc530ac0ee90e69456a04a4429ccda97887",
+        "conclusion": "failure",
+        "at": "2026-12-20T13:33:34Z",
+        "failing": [
+          {
+            "job": "selftests (windows, plain 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, stress 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, floor 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, plain 2)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "50452623528",
-      "sha": "2002cccf718c1ca7c12e98fe694e0bd2dfdf8b04",
+      "runId": "50460638661",
+      "sha": "2dd98bc530ac0ee90e69456a04a4429ccda97887",
       "conclusion": "failure",
-      "at": "2026-12-19T07:35:55Z",
+      "at": "2026-12-20T13:33:34Z",
       "failing": [
         {
+          "job": "selftests (windows, plain 1)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
           "job": "selftests (windows, plain 2)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (linux, plain 2)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (windows, plain 4)",
           "steps": [
             "verify slice"
           ]
@@ -12787,13 +12923,13 @@
           ]
         },
         {
-          "job": "selftests (windows, plain 1)",
+          "job": "selftests (linux, floor 2)",
           "steps": [
             "verify slice"
           ]
         },
         {
-          "job": "selftests (linux, floor 2)",
+          "job": "selftests (linux, plain 2)",
           "steps": [
             "verify slice"
           ]
