@@ -1,7 +1,7 @@
 {
   "id": "P218",
   "title": "The reviewer judges the diff against what the task asked",
-  "status": "in_progress",
+  "status": "done",
   "description": "The v4.0.0 quality baseline (plugin vs bare Claude Code) found no quality added: the judges' top loss class for the plugin was a call site or requirement the change should have reached and did not, and the pipeline's own quality steps never acted on the judged diff (reviewer skipped when red-first is proved; clauses only from tests.add).",
   "desiredOutcome": "Every stated requirement - title, description sentence or Acceptance item - is a numbered clause, the task reviewer judges intent and every other caller of a changed reading even when red-first is proved, and a med+ finding sends the task back before close.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "de495a702c6727a8895716b0963e128d3d53ea20",
   "branch": "audit/p218-the-reviewer-judges-the-diff-a",
-  "mergedAt": null,
+  "mergedAt": "2026-12-20T19:23:50Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -17420,5 +17420,6 @@
     "runId": "2026-12-20T19:23:18Z.67feeb",
     "status": "passed",
     "at": "2026-12-20T19:23:18Z"
-  }
+  },
+  "mergedHead": "dd2de68359b90b1e6c79a4eb80325876431a6174"
 }

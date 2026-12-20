@@ -1378,7 +1378,7 @@
     {
       "id": "P218",
       "title": "The reviewer judges the diff against what the task asked",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P218.json"
     },
     {
