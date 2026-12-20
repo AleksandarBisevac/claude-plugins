@@ -870,7 +870,8 @@ def _review_budget_cases(check):
            "gitRoot": "/p"}
     task = {"id": "T1"}
     session = {"model": "claude-opus-5-5", "budget": "2.5",
-               "basis": "executor.writerModel"}
+               "basis": "executor.writerModel", "effort": "high",
+               "effortBasis": "executor.writerEffort unset: documented default high"}
 
     def budget_of(config, role):
         setting, problem = driver.reviewer_session_setting({}, session, config)

@@ -4636,8 +4636,10 @@ def resume_for_json(ctx, node, key, session, text, tree=None):
     never into a tree a move's copy stands beside - the last dispatch under `key` on `node` again, its prompt
     `text`, handed out as `REVIEWER_NO_JSON_KIND` with the HEAD of `tree`, the
     tree the session runs in (a wave member's own, else the project). The
-    setting is the model the resumed command runs on, since the session is the
-    one it ran."""
+    setting is the model and the effort the resumed command runs on, each read
+    off that command with the resume as its basis, since the session is the one
+    it ran: the effort is the `--effort` it was dispatched at, not whatever
+    `executor.writerEffort` reads now."""
     last = writer_state(ctx, node, key)["dispatches"][-1]
     prompt = last["record"][:-len(".jsonl")] + ".json-only.prompt"
     with open(prompt, "w", encoding="utf-8", newline="\n") as fh:
@@ -4645,10 +4647,16 @@ def resume_for_json(ctx, node, key, session, text, tree=None):
     _record, argv = open_dispatch(ctx, node, 0, lambda record: _resumed_argv(
         last.get("argv") or [], prompt, record, session), tree, key,
         kind=REVIEWER_NO_JSON_KIND)
-    model = next((argv[i + 1] for i, a in enumerate(argv[:-1])
-                  if a == "--model"), "unknown")
-    return prompt, argv, {"model": model, "basis": "the model reviewer session "
-                          "%s ran on, resumed" % (session,)}
+    model = _argv_after(argv, "--model") or "unknown"
+    effort = _argv_after(argv, "--effort")
+    return prompt, argv, {
+        "model": model,
+        "basis": "the model reviewer session %s ran on, resumed" % (session,),
+        "effort": effort,
+        # Read after `basis` on one dispatch line (`dispatch_why`), so the
+        # session is not named twice.
+        "effortBasis": ("the effort it ran at, resumed" if effort else
+                        "the command it ran under names no --effort")}
 
 
 def reviewer_json_resume(ctx, task, session, text):

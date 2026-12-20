@@ -6856,6 +6856,14 @@ def _reviewer_unread_cases(check):
           and "as JSON only; do not re-review" in prompt
           and len(marks) == 1 and RV_SESSIONS[0] in marks[0]
           and '"present":true' in marks[0] and _tr_handouts(root)[1] == 2)
+    head = _dispatch_head(block) or ""
+    check("rnj1b the resumed command keeps the --effort its session was "
+          "dispatched at, and the dispatch line's why names the resume as the "
+          "basis of that effort, not the config's reading: %r"
+          % ((_flag(argv, "--effort"), head),),
+          _flag(argv, "--effort") == "high"
+          and "ran on, resumed; the effort it ran at, resumed) prompt=" in head
+          and "executor.writerEffort" not in head)
 
     _play_session(root, argv, bindir, log, "0.31", session=RV_SESSIONS[0],
                   result=_RNJ_TRUNCATED + " and more prose", tools=0)
@@ -31805,7 +31813,7 @@ def _phase_review_resumed_units(check, M):
     root = _harness.fixture_root("drive-prs-resumed-")
     try:
         same = _prs_resumed_step(M, root, [PRS_SKILL], PRS_SESSIONS[0])
-        check("prs14 a phase reviewer that invoked the review skill in its first "
+        check("prs15 a phase reviewer that invoked the review skill in its first "
               "round and is resumed for its JSON only is filed with the skill "
               "among skillsInvoked - not refused, and no fresh reviewer is "
               "dispatched in its place: %r" % ((same[0], same[1], same[2][0]),),
@@ -31820,7 +31828,7 @@ def _phase_review_resumed_units(check, M):
         # neither, so carrying the first round's reading forward must not
         # invent one - the filing still refuses and the reviewer is redone.
         never = _prs_resumed_step(M, root, [], PRS_SESSIONS[0])
-        check("prs14b ...and a session that invoked the skill in no round is "
+        check("prs15b ...and a session that invoked the skill in no round is "
               "still refused, its return filed with no skill named and a fresh "
               "reviewer dispatched in its place: %r" % ((never[0], never[1]),),
               len(never[0]) == 1 and never[0][0].get(M.INVOKED_FIELD) == []
@@ -31834,7 +31842,7 @@ def _phase_review_resumed_units(check, M):
         # rounds: the first round's skill belongs to a session this one never
         # resumed, so it is not carried across.
         other = _prs_resumed_step(M, root, [PRS_SKILL], PRS_SESSIONS[1])
-        check("prs14c ...and the rounds joined are those of the session resumed, "
+        check("prs15c ...and the rounds joined are those of the session resumed, "
               "never another session's: a resume of a different session id does "
               "not take the first session's skill: %r" % ((other[0],),),
               len(other[0]) == 1
