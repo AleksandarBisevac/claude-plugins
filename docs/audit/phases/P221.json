@@ -67,7 +67,12 @@
       "startedAt": "2026-12-20T21:47:01Z",
       "completedAt": null,
       "verifiedBy": [],
-      "notes": [],
+      "notes": [
+        {
+          "at": "2026-12-20T21:47:30Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-20T21:47:01Z over scope f8b2d3ef714e"
+        }
+      ],
       "timing": {
         "stages": [],
         "firstStartedAt": "2026-12-20T21:47:01Z"
@@ -133,7 +138,10 @@
         "tools/lints/_output_lints.py",
         "tests/test__output_lints.py",
         "tests/test_audit_task.py",
-        "tools/prove-gates.py"
+        "tools/prove-gates.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/_harness.py",
+        "tools/affected.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -145,7 +153,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test__output_lints.py tests/test_audit_task.py"
+          "python3 tools/sweep-selftests.py tests/test__output_lints.py tests/test_audit_task.py tests/_harness.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -174,6 +182,24 @@
           "reader": "tests/test__output_lints.py",
           "reads": "tools/lints/_output_lints.py",
           "text": "declared to answer a reading: tests/test__output_lints.py reads tools/lints/_output_lints.py - its own suite"
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "tools/lints/_output_lints.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads tools/lints/_output_lints.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "tests/_harness.py",
+          "reads": "tools/prove-gates.py",
+          "text": "declared to answer a reading: tests/_harness.py reads tools/prove-gates.py - quotes its text beside its path: 'RED, WRONG CASE'"
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "tools/affected.py",
+          "reads": "tools/prove-gates.py",
+          "text": "declared to answer a reading: tools/affected.py reads tools/prove-gates.py - names its path and parses source in `_cases()`"
         }
       ]
     },
@@ -185,7 +211,9 @@
       "files": [
         "plugins/audit/scripts/manifest/audit-task.py",
         "tests/test_audit_task.py",
-        "plugins/audit/commands/task.md"
+        "plugins/audit/commands/task.md",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tools/prove-gates.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -227,6 +255,18 @@
           "reader": "tests/test_audit_task.py",
           "reads": "plugins/audit/scripts/manifest/audit-task.py",
           "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/manifest/audit-task.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "plugins/audit/commands/task.md",
+          "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/commands/task.md - quotes its text beside its path: \"**The operator's words go in VERBATIM**\""
         }
       ]
     },
@@ -237,7 +277,10 @@
       "description": "Cause: drive-phase.py wait_said prints 'wait for the session to exit, then next <target> --signal' whenever a writer or reviewer dispatch has no record yet. It also prints a run: line, so a session that was never started reads as one that is running. The --explain rule covers both cases, but the signal line names only the first. The drive has evidence it does not read. run-agent-session.py names its stream sessions/<task>.<role>.<stamp>.<pid>.jsonl under the state directory as it starts, so a stream for the dispatched task and role, stamped at or after the dispatch, is a launch receipt and carries the pid to ask about. Change: wait_said and its callers (the writer wait, the per-task reviewer wait, the phase reviewer wait and the validation-pass wait, step wait-validation) read that evidence. A matching stream with a live pid is 'started (pid N, stream S): wait for it to exit'. No matching stream is 'not started: run the run: line'. Anything else (a stream whose pid has ended with no record, a sessions directory that cannot be read) says it cannot tell, names what it read, and gives both actions. Read pid liveness through the helper the drive already uses for gate runs, not a new one. The base and gate waits (base_wait_said, gate_wait_said) and deferred_wait_said print the same kind of 'wait for the ... to exit' sentence while their docstrings say it is printed from the hand-out, never a process the drive saw start; give them the same launch-evidence reading where their launch leaves a pid-bearing record, and otherwise make their signal line say the launch is not observed. The signal line must stay within INSTRUCTION_BYTES (the size cases in tests/test_drive_phase.py print every wait kind). auto_answer's choice between a stop and a model wait is unchanged.\nAcceptance:\n1. A dispatch with no stream prints 'not started' on its signal line and keeps the run: line.\n2. A dispatch whose stream names a live pid prints 'started' with that pid and stream.\n3. A stream whose pid is gone and no record prints that the drive cannot tell, and names the stream.\n4. The step chosen and the exit code are the same as before in each case.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
-        "tests/test_drive_phase.py"
+        "tests/test_drive_phase.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__evidence_io.py",
+        "tools/affected.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -248,7 +291,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -277,6 +320,24 @@
           "reader": "tests/test_drive_phase.py",
           "reads": "plugins/audit/scripts/governance/drive-phase.py",
           "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/drive-phase.py - a section headed by its path"
         }
       ]
     },
@@ -289,7 +350,10 @@
         "plugins/audit/scripts/governance/drive-phase.py",
         "plugins/audit/scripts/manifest/_task_timing.py",
         "tests/test_drive_phase.py",
-        "tests/test__task_timing.py"
+        "tests/test__task_timing.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__evidence_io.py",
+        "tools/affected.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -300,7 +364,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__task_timing.py"
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__task_timing.py tests/test__evidence_io.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -337,6 +401,24 @@
           "reader": "tests/test__task_timing.py",
           "reads": "plugins/audit/scripts/manifest/_task_timing.py",
           "text": "declared to answer a reading: tests/test__task_timing.py reads plugins/audit/scripts/manifest/_task_timing.py - its own suite"
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/drive-phase.py - a section headed by its path"
         }
       ]
     },
@@ -348,7 +430,9 @@
       "files": [
         "plugins/audit/scripts/status/_status_facts.py",
         "tests/test__status_facts.py",
-        "plugins/audit/commands/status.md"
+        "plugins/audit/commands/status.md",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tools/prove-gates.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -387,6 +471,18 @@
           "reader": "tests/test__status_facts.py",
           "reads": "plugins/audit/scripts/status/_status_facts.py",
           "text": "declared to answer a reading: tests/test__status_facts.py reads plugins/audit/scripts/status/_status_facts.py - its own suite"
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/status/_status_facts.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/status/_status_facts.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "plugins/audit/commands/status.md",
+          "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/commands/status.md - quotes its text beside its path: '[--view active|archived|all]'"
         }
       ]
     },
@@ -436,7 +532,8 @@
       "status": "pending",
       "description": "Cause: in tools/check-rendered-artifacts.py, ra37 drives generated_precheck() directly with an injected build, and ra5b hands drifted() a clean row. So the wiring inside drifted() is untested: out.extend((rel, detail) for detail in details) could be dropped, or the generated_precheck call replaced, and every case would stay green. Change: add a case that calls drifted(artifacts=[], generated=[row]) where row names a scratch committed page by absolute path inside a mkdtemp directory, and asserts that the precheck's finding comes back from drifted() under that row's name. drifted() takes no build hook, so use a page whose precheck answers before the fixture is built (a page with no generation stamp gives 'carries no generation stamp'), or, if the foreign-address finding is wanted, a stamped page carrying an address the generated demo fixture does not hold, accepting the generator's run time.\nAcceptance:\n1. The new case is green on the current code.\n2. Deleting the out.extend line in drifted() turns it red.\n3. The case leaves no file outside its mkdtemp directory.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
-        "tools/check-rendered-artifacts.py"
+        "tools/check-rendered-artifacts.py",
+        "tools/affected.py"
       ],
       "tests": {
         "mode": "regression",
@@ -476,7 +573,14 @@
       "startedAt": null,
       "completedAt": null,
       "verifiedBy": [],
-      "notes": []
+      "notes": [
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "tools/affected.py",
+          "reads": "tools/check-rendered-artifacts.py",
+          "text": "declared to answer a reading: tools/affected.py reads tools/check-rendered-artifacts.py - names its path and parses source in `_cases()`"
+        }
+      ]
     },
     {
       "id": "P221.10",
@@ -568,7 +672,8 @@
       "description": "Cause: two trims of plugins/audit/agents/audit-reviewer.md made to keep the card under its context ceiling removed standing rules rather than repeated text. The first removed the hard rule 'Each finding: file:line, the issue, a concrete resolution.' The second removed 'Never infer `proved` from how a test looks', the parenthetical saying the guard refuses only `git stash`, and the examples '(a column, a response field, a generated type)' that make the boundary rule concrete, and it deleted the blank line between the `not-proved` bullet and 'The words:', so Markdown now reads that sentence as part of the list item. The return format still shows file, issue and resolution keys, but nothing says the file carries a line or that the resolution is concrete. Change: restore one sentence under Hard rules: each finding names file:line and a concrete resolution. Restore the never-infer-proved rule, the boundary examples and the blank line; restore the guard parenthetical only if bytes allow, and say in the outcome if it stays out. The card's ceiling is in tools/measure-context.py's AGENT_CEILINGS and the card sits just under it, so pay for every restored byte by removing text that repeats a rule stated elsewhere in the card, never by dropping a rule. python3 tools/measure-context.py --gate must stay green. Pin the restored sentences with cases beside the ones in tests/test__refs.py that already read this card. Two more items in the same suite: (a) ed5 feeds _ed_hits two fixtures it writes itself and repeats what ed1 and ed3 pin, so its title must say that ed1 is the live guard and ed5 only records why ed1 once went red. (b) sc2b recomputes the panel digest through the same surface_texts, without_version and digest_of path sc2 already uses, so its comment's claim of independence is false, and its one new pin ties the screenshot suite to one setting's name; reword the comment to say it is the panel slice of sc2, and drop the setting-name conjunct or move it to a case about the settings row.\nAcceptance:\n1. The Hard rules list states that each finding names file:line and a concrete resolution.\n2. The card says never to infer `proved` from how a test looks, and the boundary rule carries its examples.\n3. 'The words:' is a paragraph of its own, not part of the preceding list item.\n4. measure-context --gate is green.\n5. No other rule is removed; the outcome names the repeated text that was cut.\n6. ed5's title names ed1 as the live guard, and sc2b's comment claims no independence it does not have.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/agents/audit-reviewer.md",
-        "tests/test__refs.py"
+        "tests/test__refs.py",
+        "tools/prove-gates.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -602,7 +707,14 @@
       "startedAt": null,
       "completedAt": null,
       "verifiedBy": [],
-      "notes": []
+      "notes": [
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "plugins/audit/agents/audit-reviewer.md",
+          "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/agents/audit-reviewer.md - quotes its text beside its path: '\"redFirst\": \"proved|not-proved|could-not-prove|not-attemp...'"
+        }
+      ]
     },
     {
       "id": "P221.13",
@@ -611,7 +723,8 @@
       "description": "Cause: stamp-verification.py _release_throwaway reaps and waits on every throwaway whose runs spawned a process, including runs that ended normally before the deadline. On POSIX a surviving member of a finished run's session group keeps _tree_gone false until the window closes. Each of the two throwaways can then wait up to TEARDOWN_SECONDS past now, so up to twice that in total, while the deadline is still ahead. Separately, sr227 proves the ordering (reap, then remove) with a stubbed shutil.rmtree, _git and gone, so no case shows that a real killed tree frees a real directory. Change: reap and extend the wait only for the runs killed on their deadline. If the run records do not say which runs were killed, record it where the deadline kill happens. A throwaway whose runs all ended on their own is removed with the shared sharing wait, as one with no process is. Add a POSIX case where a real child process with its cwd in a scratch throwaway is killed as a deadline run, and assert the directory is removed once the tree is reaped. The Windows behaviour stays unmeasured, and the case says so.\nAcceptance:\n1. A throwaway whose runs all finished before the deadline is removed without waiting for TEARDOWN_SECONDS.\n2. A throwaway holding a deadline-killed run still reaps before removal.\n3. On POSIX a real killed tree's throwaway is gone after release, and nothing is left running.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/stamp-verification.py",
-        "tests/test_stamp_verification.py"
+        "tests/test_stamp_verification.py",
+        "PLUGIN-BUILD-GUIDE.md"
       ],
       "tests": {
         "mode": "tdd",
@@ -650,6 +763,12 @@
           "reader": "tests/test_stamp_verification.py",
           "reads": "plugins/audit/scripts/governance/stamp-verification.py",
           "text": "declared to answer a reading: tests/test_stamp_verification.py reads plugins/audit/scripts/governance/stamp-verification.py - its own suite"
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/governance/stamp-verification.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/stamp-verification.py - a section headed by its path"
         }
       ]
     },
@@ -660,7 +779,10 @@
       "description": "Cause: in drive-phase.py, reviewer_return_unread calls note_mark on every step that reaches it, and note_mark does not dedupe, so while the reviewer-return-unread decision is parked each `next` appends another identical mark to the start; collective_return_unread likewise appends to held['unreadReturns'] and warns on every call. The refused path already guards this by session. phase_return_unread_answer rebuilds the node and key for `resume` from the head recorded at ask time, so after the phase head moves a resume goes to the old head's record while the next review reads the new head. The docstrings of review_beside and judge_review_session still say a session with no readable return gives E_OK, while the code returns E_STOPPED. phase_review_body falls back to the return's own skillsInvoked when an earlier round has no reading (run.get('carried', ...) is None), and no case shows that fallback is intended. On the test side, rrr8 accepts any non-zero exit; _pv_task_review passes a non-dispatch step through unchanged, so its callers pin nothing about a phase-review dispatch; read_verdicts with no body and a reason, validation_step over a brace in prose, and session_outcome over a stream whose result has a brace before the fenced object have no case. Change: skip the note and the unreadReturns append when a mark for the same session and dispatch seq is already held, the way the refused path does. Refuse `resume` when the decision's head is not the current review head, naming both heads. Rewrite the two docstrings to say an unreadable return halts the gate beside it, and why. Pin the carried=None fallback with a case. Make rrr8 assert the refusal names the offered answers; make _pv_task_review assert the dispatch where the fixture is a phase review with red-first proved, keeping the tolerant path for callers that need it; add the three reader cases. Write the changelog fragment so it also names the `resume` answer of the refused-return decision, which shipped without one.\nAcceptance:\n1. Two `next` calls over a parked reviewer-return-unread decision leave one mark on the start and one unreadReturns entry.\n2. `resume` after the head moved is refused and names both heads; at the same head it resumes as before.\n3. review_beside and judge_review_session docstrings state the E_STOPPED path for an unreadable return.\n4. rrr8 fails on a refusal for any other reason.\n5. read_verdicts(None, ids, reason) reports the reason; validation_step and session_outcome each have a brace-in-prose case.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
-        "tests/test_drive_phase.py"
+        "tests/test_drive_phase.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__evidence_io.py",
+        "tools/affected.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -673,7 +795,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -704,6 +826,24 @@
           "reader": "tests/test_drive_phase.py",
           "reads": "plugins/audit/scripts/governance/drive-phase.py",
           "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/drive-phase.py - a section headed by its path"
         }
       ]
     },
@@ -714,7 +854,10 @@
       "description": "Cause: four small items in drive-phase.py's deferred-run path. (1) output_failed_cases clips each case label to DEFERRED_LINE_BYTES, and real harness titles are often longer, but every case uses titles under the bound, so the clip (and that the case id survives it) is unpinned. (2) output_failed_cases caps each line but not their number, and deferred_red_decision leaves the reported clause outside its 240-byte clip, so a red with hundreds of failing cases puts every line into the decision's why, the finding's issue and its reported field. (3) finding_suites' docstring says the widening's finding names the red suites, 'else' the suites the bare run reports failed, 'else' the held ones, but the code takes the union of the first two (both = failed + reported). (4) The row of inconclusive runs on the deferred record is kept until a green fold, a red fold or a rerun answer, and is not scoped to a head or to the owed records, so two inconclusive runs at different heads read as two in a row. Change: (1) add a case with a label longer than the bound asserting the id survives and the line ends at the bound. (2) Show at most a named number of case lines in the why and the finding's issue, followed by how many more there are; the full list stays on the red record. (3) Rewrite the docstring to say union, then held, then the label. (4) Start a new row when the run's head or owed records differ from the last inconclusive run's, and record the records on the entry if it does not carry them.\nAcceptance:\n1. A case label longer than DEFERRED_LINE_BYTES keeps its id and is cut at the bound.\n2. A red with more failing cases than the shown bound prints that many lines and the count of the rest; the red record still holds them all.\n3. finding_suites' docstring states the union.\n4. An inconclusive run at a new head starts a row of one; two at the same head and records still ask deferred-inconclusive.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
-        "tests/test_drive_phase.py"
+        "tests/test_drive_phase.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__evidence_io.py",
+        "tools/affected.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -725,7 +868,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -756,6 +899,24 @@
           "reader": "tests/test_drive_phase.py",
           "reads": "plugins/audit/scripts/governance/drive-phase.py",
           "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/drive-phase.py - a section headed by its path"
         }
       ]
     },
@@ -767,7 +928,12 @@
       "files": [
         "PLUGIN-BUILD-GUIDE.md",
         "plugins/audit/reference/execute-task.md",
-        "plugins/audit/README.md"
+        "plugins/audit/README.md",
+        "tests/test__affected_tests.py",
+        "tests/test__doctor_trail.py",
+        "tests/test__refs.py",
+        "tests/test_drive_phase.py",
+        "tools/prove-gates.py"
       ],
       "tests": {
         "mode": "gate-only",
@@ -798,7 +964,38 @@
       "startedAt": null,
       "completedAt": null,
       "verifiedBy": [],
-      "notes": []
+      "notes": [
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "tests/test__affected_tests.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test__affected_tests.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: 'related listing'"
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "tests/test__doctor_trail.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test__doctor_trail.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: \"**It grades each copy's own age\""
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "tests/test__refs.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test__refs.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: 'Registration stays optional'"
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: '# --- deciding a step on facts'"
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tools/prove-gates.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: '**Its spelling is a fixed literal in the scope position**...'"
+        }
+      ]
     },
     {
       "id": "P221.17",
@@ -853,7 +1050,9 @@
       "files": [
         "plugins/audit/scripts/manifest/audit-task.py",
         "tests/test_audit_task.py",
-        "plugins/audit/commands/task.md"
+        "plugins/audit/commands/task.md",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tools/prove-gates.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -895,6 +1094,18 @@
           "reader": "tests/test_audit_task.py",
           "reads": "plugins/audit/scripts/manifest/audit-task.py",
           "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/manifest/audit-task.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "plugins/audit/commands/task.md",
+          "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/commands/task.md - quotes its text beside its path: \"**The operator's words go in VERBATIM**\""
         }
       ]
     },
@@ -906,7 +1117,12 @@
       "files": [
         "plugins/audit/scripts/governance/_clause_coverage.py",
         "tests/test__clause_coverage.py",
-        "PLUGIN-BUILD-GUIDE.md"
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__affected_tests.py",
+        "tests/test__doctor_trail.py",
+        "tests/test__refs.py",
+        "tests/test_drive_phase.py",
+        "tools/prove-gates.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -917,7 +1133,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test__clause_coverage.py"
+          "python3 tools/sweep-selftests.py tests/test__clause_coverage.py tests/test__affected_tests.py tests/test__doctor_trail.py tests/test__refs.py tests/test_drive_phase.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -948,6 +1164,36 @@
           "reader": "tests/test__clause_coverage.py",
           "reads": "plugins/audit/scripts/governance/_clause_coverage.py",
           "text": "declared to answer a reading: tests/test__clause_coverage.py reads plugins/audit/scripts/governance/_clause_coverage.py - its own suite"
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "tests/test__affected_tests.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test__affected_tests.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: 'related listing'"
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "tests/test__doctor_trail.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test__doctor_trail.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: \"**It grades each copy's own age\""
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "tests/test__refs.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test__refs.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: 'Registration stays optional'"
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: '# --- deciding a step on facts'"
+        },
+        {
+          "at": "2026-12-20T21:48:47Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tools/prove-gates.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: '**Its spelling is a fixed literal in the scope position**...'"
         }
       ]
     },
@@ -995,6 +1241,7 @@
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
   "openChoices": [],
   "drive": {
+    "waves": 1,
     "wave": {
       "id": "P221-w1",
       "base": "a40fa67fe76323e642004af6606ba119c8c17ace",
@@ -1007,9 +1254,239 @@
       ],
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
-      "held": []
-    },
-    "waves": 1
+      "held": [
+        "P221.1"
+      ],
+      "records": [
+        "docs/audit/audit-plan.json",
+        "docs/audit/phases/P221.json",
+        "docs/audit/phases/P1.json",
+        "docs/audit/phases/P2.json",
+        "docs/audit/phases/P3.json",
+        "docs/audit/phases/P4.json",
+        "docs/audit/phases/P5.json",
+        "docs/audit/phases/P6.json",
+        "docs/audit/phases/P7.json",
+        "docs/audit/phases/P8.json",
+        "docs/audit/phases/P9.json",
+        "docs/audit/phases/P10.json",
+        "docs/audit/phases/P11.json",
+        "docs/audit/phases/P12.json",
+        "docs/audit/phases/P13.json",
+        "docs/audit/phases/P14.json",
+        "docs/audit/phases/BF1.json",
+        "docs/audit/phases/BF2.json",
+        "docs/audit/phases/P15.json",
+        "docs/audit/phases/P16.json",
+        "docs/audit/phases/P17.json",
+        "docs/audit/phases/P18.json",
+        "docs/audit/phases/P19.json",
+        "docs/audit/phases/P20.json",
+        "docs/audit/phases/P21.json",
+        "docs/audit/phases/P22.json",
+        "docs/audit/phases/P23.json",
+        "docs/audit/phases/P24.json",
+        "docs/audit/phases/P25.json",
+        "docs/audit/phases/P26.json",
+        "docs/audit/phases/P27.json",
+        "docs/audit/phases/P28.json",
+        "docs/audit/phases/P29.json",
+        "docs/audit/phases/P31.json",
+        "docs/audit/phases/P32.json",
+        "docs/audit/phases/P33.json",
+        "docs/audit/phases/P34.json",
+        "docs/audit/phases/P35.json",
+        "docs/audit/phases/P36.json",
+        "docs/audit/phases/P37.json",
+        "docs/audit/phases/P38.json",
+        "docs/audit/phases/P39.json",
+        "docs/audit/phases/P40.json",
+        "docs/audit/phases/P41.json",
+        "docs/audit/phases/P42.json",
+        "docs/audit/phases/P43.json",
+        "docs/audit/phases/P44.json",
+        "docs/audit/phases/P45.json",
+        "docs/audit/phases/P46.json",
+        "docs/audit/phases/P47.json",
+        "docs/audit/phases/P48.json",
+        "docs/audit/phases/P49.json",
+        "docs/audit/phases/P50.json",
+        "docs/audit/phases/P51.json",
+        "docs/audit/phases/P52.json",
+        "docs/audit/phases/P53.json",
+        "docs/audit/phases/P54.json",
+        "docs/audit/phases/P55.json",
+        "docs/audit/phases/P56.json",
+        "docs/audit/phases/P57.json",
+        "docs/audit/phases/P58.json",
+        "docs/audit/phases/P59.json",
+        "docs/audit/phases/P60.json",
+        "docs/audit/phases/P61.json",
+        "docs/audit/phases/P62.json",
+        "docs/audit/phases/P63.json",
+        "docs/audit/phases/P64.json",
+        "docs/audit/phases/P65.json",
+        "docs/audit/phases/P66.json",
+        "docs/audit/phases/P67.json",
+        "docs/audit/phases/P68.json",
+        "docs/audit/phases/P69.json",
+        "docs/audit/phases/P70.json",
+        "docs/audit/phases/P71.json",
+        "docs/audit/phases/P72.json",
+        "docs/audit/phases/P73.json",
+        "docs/audit/phases/P74.json",
+        "docs/audit/phases/P75.json",
+        "docs/audit/phases/P76.json",
+        "docs/audit/phases/P77.json",
+        "docs/audit/phases/P78.json",
+        "docs/audit/phases/P79.json",
+        "docs/audit/phases/P80.json",
+        "docs/audit/phases/P81.json",
+        "docs/audit/phases/P82.json",
+        "docs/audit/phases/P83.json",
+        "docs/audit/phases/P85.json",
+        "docs/audit/phases/P86.json",
+        "docs/audit/phases/P84.json",
+        "docs/audit/phases/P87.json",
+        "docs/audit/phases/P88.json",
+        "docs/audit/phases/P89.json",
+        "docs/audit/phases/P90.json",
+        "docs/audit/phases/P91.json",
+        "docs/audit/phases/P92.json",
+        "docs/audit/phases/P93.json",
+        "docs/audit/phases/P94.json",
+        "docs/audit/phases/P95.json",
+        "docs/audit/phases/P96.json",
+        "docs/audit/phases/P97.json",
+        "docs/audit/phases/P98.json",
+        "docs/audit/phases/P99.json",
+        "docs/audit/phases/P100.json",
+        "docs/audit/phases/P101.json",
+        "docs/audit/phases/P102.json",
+        "docs/audit/phases/P103.json",
+        "docs/audit/phases/P104.json",
+        "docs/audit/phases/P105.json",
+        "docs/audit/phases/P106.json",
+        "docs/audit/phases/P107.json",
+        "docs/audit/phases/P108.json",
+        "docs/audit/phases/P109.json",
+        "docs/audit/phases/P110.json",
+        "docs/audit/phases/P111.json",
+        "docs/audit/phases/P112.json",
+        "docs/audit/phases/P113.json",
+        "docs/audit/phases/P114.json",
+        "docs/audit/phases/P115.json",
+        "docs/audit/phases/P116.json",
+        "docs/audit/phases/P117.json",
+        "docs/audit/phases/P118.json",
+        "docs/audit/phases/P119.json",
+        "docs/audit/phases/P120.json",
+        "docs/audit/phases/P121.json",
+        "docs/audit/phases/P122.json",
+        "docs/audit/phases/P123.json",
+        "docs/audit/phases/P124.json",
+        "docs/audit/phases/P126.json",
+        "docs/audit/phases/P127.json",
+        "docs/audit/phases/P125.json",
+        "docs/audit/phases/P128.json",
+        "docs/audit/phases/P129.json",
+        "docs/audit/phases/P130.json",
+        "docs/audit/phases/BF3.json",
+        "docs/audit/phases/BF4.json",
+        "docs/audit/phases/P131.json",
+        "docs/audit/phases/P132.json",
+        "docs/audit/phases/P133.json",
+        "docs/audit/phases/P134.json",
+        "docs/audit/phases/P135.json",
+        "docs/audit/phases/P136.json",
+        "docs/audit/phases/P137.json",
+        "docs/audit/phases/P138.json",
+        "docs/audit/phases/P139.json",
+        "docs/audit/phases/P140.json",
+        "docs/audit/phases/P141.json",
+        "docs/audit/phases/P142.json",
+        "docs/audit/phases/P143.json",
+        "docs/audit/phases/P144.json",
+        "docs/audit/phases/P145.json",
+        "docs/audit/phases/P146.json",
+        "docs/audit/phases/P147.json",
+        "docs/audit/phases/P148.json",
+        "docs/audit/phases/P149.json",
+        "docs/audit/phases/P150.json",
+        "docs/audit/phases/P151.json",
+        "docs/audit/phases/P152.json",
+        "docs/audit/phases/P153.json",
+        "docs/audit/phases/P154.json",
+        "docs/audit/phases/P155.json",
+        "docs/audit/phases/P156.json",
+        "docs/audit/phases/P157.json",
+        "docs/audit/phases/P158.json",
+        "docs/audit/phases/P159.json",
+        "docs/audit/phases/P160.json",
+        "docs/audit/phases/P161.json",
+        "docs/audit/phases/P162.json",
+        "docs/audit/phases/P163.json",
+        "docs/audit/phases/P164.json",
+        "docs/audit/phases/P165.json",
+        "docs/audit/phases/P166.json",
+        "docs/audit/phases/P167.json",
+        "docs/audit/phases/P168.json",
+        "docs/audit/phases/P169.json",
+        "docs/audit/phases/P170.json",
+        "docs/audit/phases/P171.json",
+        "docs/audit/phases/P172.json",
+        "docs/audit/phases/P173.json",
+        "docs/audit/phases/P174.json",
+        "docs/audit/phases/P175.json",
+        "docs/audit/phases/P176.json",
+        "docs/audit/phases/P177.json",
+        "docs/audit/phases/P178.json",
+        "docs/audit/phases/P179.json",
+        "docs/audit/phases/P180.json",
+        "docs/audit/phases/P181.json",
+        "docs/audit/phases/P182.json",
+        "docs/audit/phases/P183.json",
+        "docs/audit/phases/P184.json",
+        "docs/audit/phases/P185.json",
+        "docs/audit/phases/P186.json",
+        "docs/audit/phases/P187.json",
+        "docs/audit/phases/P188.json",
+        "docs/audit/phases/P189.json",
+        "docs/audit/phases/P190.json",
+        "docs/audit/phases/P191.json",
+        "docs/audit/phases/P192.json",
+        "docs/audit/phases/P193.json",
+        "docs/audit/phases/P194.json",
+        "docs/audit/phases/P195.json",
+        "docs/audit/phases/P196.json",
+        "docs/audit/phases/P197.json",
+        "docs/audit/phases/P198.json",
+        "docs/audit/phases/P199.json",
+        "docs/audit/phases/P200.json",
+        "docs/audit/phases/P201.json",
+        "docs/audit/phases/P202.json",
+        "docs/audit/phases/P203.json",
+        "docs/audit/phases/P204.json",
+        "docs/audit/phases/P205.json",
+        "docs/audit/phases/P206.json",
+        "docs/audit/phases/P207.json",
+        "docs/audit/phases/P208.json",
+        "docs/audit/phases/P209.json",
+        "docs/audit/phases/P211.json",
+        "docs/audit/phases/P210.json",
+        "docs/audit/phases/P212.json",
+        "docs/audit/phases/P213.json",
+        "docs/audit/phases/P214.json",
+        "docs/audit/phases/P215.json",
+        "docs/audit/phases/P216.json",
+        "docs/audit/phases/P217.json",
+        "docs/audit/phases/P218.json",
+        "docs/audit/phases/P219.json",
+        "docs/audit/phases/P220.json",
+        "docs/audit/journal",
+        "docs/audit/evidence/returns"
+      ]
+    }
   },
   "reviewPerTask": "signals",
   "startedAt": "2026-12-20T21:47:01Z"
