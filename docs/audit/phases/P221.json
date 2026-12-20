@@ -200,6 +200,10 @@
           "reader": "tools/affected.py",
           "reads": "tools/prove-gates.py",
           "text": "declared to answer a reading: tools/affected.py reads tools/prove-gates.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-20T21:52:53Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-20T21:52:38Z over scope 3418143de1ba"
         }
       ],
       "timing": {
@@ -284,7 +288,7 @@
     {
       "id": "P221.5",
       "title": "The drive's wait on a session says whether the session was started, from the launch evidence it has, and says when it cannot tell",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Cause: drive-phase.py wait_said prints 'wait for the session to exit, then next <target> --signal' whenever a writer or reviewer dispatch has no record yet. It also prints a run: line, so a session that was never started reads as one that is running. The --explain rule covers both cases, but the signal line names only the first. The drive has evidence it does not read. run-agent-session.py names its stream sessions/<task>.<role>.<stamp>.<pid>.jsonl under the state directory as it starts, so a stream for the dispatched task and role, stamped at or after the dispatch, is a launch receipt and carries the pid to ask about. Change: wait_said and its callers (the writer wait, the per-task reviewer wait, the phase reviewer wait and the validation-pass wait, step wait-validation) read that evidence. A matching stream with a live pid is 'started (pid N, stream S): wait for it to exit'. No matching stream is 'not started: run the run: line'. Anything else (a stream whose pid has ended with no record, a sessions directory that cannot be read) says it cannot tell, names what it read, and gives both actions. Read pid liveness through the helper the drive already uses for gate runs, not a new one. The base and gate waits (base_wait_said, gate_wait_said) and deferred_wait_said print the same kind of 'wait for the ... to exit' sentence while their docstrings say it is printed from the hand-out, never a process the drive saw start; give them the same launch-evidence reading where their launch leaves a pid-bearing record, and otherwise make their signal line say the launch is not observed. The signal line must stay within INSTRUCTION_BYTES (the size cases in tests/test_drive_phase.py print every wait kind). auto_answer's choice between a stop and a model wait is unchanged.\nAcceptance:\n1. A dispatch with no stream prints 'not started' on its signal line and keeps the run: line.\n2. A dispatch whose stream names a live pid prints 'started' with that pid and stream.\n3. A stream whose pid is gone and no record prints that the drive cannot tell, and names the stream.\n4. The step chosen and the exit code are the same as before in each case.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -315,14 +319,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-20T21:52:58Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -350,7 +354,18 @@
           "reads": "plugins/audit/scripts/governance/drive-phase.py",
           "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/drive-phase.py - a section headed by its path"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-20T21:52:58Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-20T21:52:58Z",
+        "dirtyPaths": 2,
+        "record": "bc59a953aa91ae2d615c12c05a979ba2"
+      }
     },
     {
       "id": "P221.6",
@@ -1266,7 +1281,8 @@
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
       "held": [
-        "P221.1"
+        "P221.1",
+        "P221.3"
       ],
       "records": [
         "docs/audit/audit-plan.json",
