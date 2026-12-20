@@ -258,7 +258,7 @@ def _cases(check):
           "shape refusal over stated findings resumes the session once, a "
           "no-JSON message resumes one that ended normally once, and a spent "
           "resume asks: %r" % ((got, turn, options, needs),),
-          got == [("redispatch",), (), ("re-review",), ()]
+          got == [("redispatch",), (), ("re-review",), ("resume",)]
           and turn[("shape", True, True, False)] == "auto-resume"
           and turn[("shape", False, True, False)] == "auto-resume"
           and turn[("shape", True, False, False)] == "ask"
@@ -269,6 +269,31 @@ def _cases(check):
           and tuple(options) == ("resume", "redispatch", "block")
           and tuple(needs) == ("block",)
           and M.verb_of("decide-reviewer-return-unread") == "judge")
+
+    # A refused reviewer return that stated findings offers `resume` and
+    # `block` - never `block` alone. The allow case (nothing stated) keeps
+    # `re-review` and withholds `resume`, so a guard offering it everywhere
+    # fails; a record that does not say is read as nothing stated.
+    refused = M.DECISIONS["reviewer-return-refused"][0]
+    offers = dict((label, tuple(a for a in refused if a not in M.withheld(p)))
+                  for label, p in (
+        ("stated", {"decision": "reviewer-return-refused",
+                    "statedFindings": True}),
+        ("none", {"decision": "reviewer-return-refused",
+                  "statedFindings": False}),
+        ("unsaid", {"decision": "reviewer-return-refused"})))
+    check("dc23b a reviewer-return-refused decision whose pending names "
+          "statedFindings offers resume and block, never block alone, and "
+          "re-review is the answer it withholds; one that stated nothing "
+          "offers re-review and block, with resume refused in its own words: "
+          "%r" % (offers,),
+          offers == {"stated": ("resume", "block"),
+                     "none": ("re-review", "block"),
+                     "unsaid": ("re-review", "block")}
+          and "stated no findings" in M.withheld_why(
+              {"decision": "reviewer-return-refused"}, "resume")
+          and M.withheld_why({"decision": "review-high"}, "resume")
+          == M.WITHHELD_WHY["resume"])
 
     # A review past its send-back holding a high finding: its `resume` is a
     # writer round, open only while the record says one is left. The allow

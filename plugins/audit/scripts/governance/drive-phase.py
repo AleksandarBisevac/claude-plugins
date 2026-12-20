@@ -879,8 +879,11 @@ STEPS = {
     "decide-reviewer-return-refused": {
         "line": "decide reviewer-return-refused %(task)s: %(why)s",
         "rule": ("re-review dispatches a fresh reviewer session handed the "
-                 "refusal after its brief, no attempt spent; block blocks the "
-                 "task with the refusal as its reason.",)},
+                 "refusal after its brief, no attempt spent, and is not offered "
+                 "while the session stated findings; resume asks that same "
+                 "session once more with the refusal attached and is offered "
+                 "only then; block blocks the task with the refusal as its "
+                 "reason.",)},
     "decide-review-high": {
         "line": "decide review-high %(task)s: its review past the send-back "
                 "round still holds %(why)s, so no confirm and no commit is "
@@ -4508,7 +4511,8 @@ def refused_return_decision(ctx, task, kept, stated=False):
     """The reviewer-return-refused decision over `kept` (`refused_returns`):
     its why names every refused session of the start and carries the newest
     refusal's words, which `block` records and `re-review` hands on."""
-    sessions = [k["session"] for k in kept]
+    # A resumed session is refused under its own id again: it is named once.
+    sessions = list(dict.fromkeys(k["session"] for k in kept))
     newest = kept[-1]
     head = ("reviewer session %s returned an object its role's shape refuses"
             % (sessions[0],) if len(sessions) == 1 else
@@ -4517,7 +4521,8 @@ def refused_return_decision(ctx, task, kept, stated=False):
     return decision(ctx, "reviewer-return-refused", task,
                     "%s, so nothing was filed: %s" % (head, newest["refusal"]),
                     extra={"sessions": sessions, "refusal": newest["refusal"],
-                           "statedFindings": bool(stated)})
+                           "statedFindings": bool(stated),
+                           "session": newest["session"]})
 
 
 # --- a reviewer return the drive cannot read ---------------------------------------
@@ -17610,7 +17615,7 @@ def answer_refusal(ctx, pending, answer, reason, fixes=()):
         return ("decision %s offers %s here, not %r: %s"
                 % (pending["decision"], "|".join(
                     o for o in options if o not in _decide.withheld(pending)),
-                   answer, _decide.WITHHELD_WHY[answer]))
+                   answer, _decide.withheld_why(pending, answer)))
     if answer in needs and not (reason or "").strip():
         return "--answer %s needs --reason: it is recorded with the %s" % (
             answer, "phase" if pending.get("task") is None else "task")
@@ -17874,6 +17879,11 @@ def apply_answer(ctx, manifest, phase, pending, answer, reason,
                 if (reason or "").strip() else "")
     if pending["decision"] == "reviewer-return-refused":
         refusal = pending.get("refusal") or ""
+        if answer == "resume":
+            # The session that stated findings, asked once more with the
+            # refusal's words attached; no fresh reviewer is dispatched.
+            return reviewer_json_resume(ctx, task, pending.get("session"),
+                                        REFUSED_JSON_PROMPT % (refusal,))
         if answer == "re-review":
             # A fresh session in the tree the first ran in, handed the refusal
             # after its brief; the refused session stays kept, never refiled.

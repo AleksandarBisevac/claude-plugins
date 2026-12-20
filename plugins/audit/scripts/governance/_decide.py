@@ -154,8 +154,12 @@ DECISIONS = {
     # shape: the refusal is kept on the start, so the session is never filed
     # again. `re-review` dispatches a fresh session handed the refusal's words
     # after its brief; `block` blocks the task with the refusal as its reason,
-    # which is why it needs no `--reason` of its own.
-    "reviewer-return-refused": (("re-review", "block"), ()),
+    # which is why it needs no `--reason` of its own. `resume` asks that same
+    # session once more with the refusal's words attached, and is offered only
+    # when the session stated findings - the one case `re-review` is withheld,
+    # so a human is never left with `block` alone once the automatic resume is
+    # spent or its reply is refused again.
+    "reviewer-return-refused": (("resume", "re-review", "block"), ()),
     # A reviewer session's last message holding no return the drive can read,
     # once its one JSON-only resume is spent (`_reviewer_return_turn`):
     # `resume` asks that same session once more for the JSON alone,
@@ -304,6 +308,21 @@ WITHHELD_WHY = {
                   "unresolved, and a fresh session would replace them unread",
     "re-review": "the reviewer session it names stated findings and is "
                  "unresolved, and a fresh session would replace them unread"}
+# The `resume` of a `reviewer-return-refused` is withheld for a different cause
+# than a `review-high`'s, so its words are not `WITHHELD_WHY["resume"]`'s.
+REFUSED_RESUME_WHY = ("the reviewer session it names stated no findings, so a "
+                      "fresh session replaces nothing: `re-review` is offered "
+                      "in its place")
+
+
+def withheld_why(pending, answer):
+    """The words `answer` is refused with for the withheld answer of `pending`:
+    `WITHHELD_WHY`'s, except a refused reviewer return's `resume`
+    (`REFUSED_RESUME_WHY`)."""
+    if (pending or {}).get("decision") == "reviewer-return-refused" \
+            and answer == "resume":
+        return REFUSED_RESUME_WHY
+    return WITHHELD_WHY[answer]
 
 
 def withheld(pending):
@@ -311,7 +330,9 @@ def withheld(pending):
     in `WITHHELD_WHY`'s order: of a `commit-refused`, `override` when its
     refusal did not carry the gate verdict (`verdict` false or absent); of a
     `review-high`, `resume` when the record does not say a writer session is
-    there with a round left (`resumable` false or absent). A record that does
+    there with a round left (`resumable` false or absent); of a
+    `reviewer-return-refused`, `re-review` when the session stated findings
+    (`statedFindings`) and `resume` when it did not. A record that does
     not say is read as the answer not open, so it fails closed; any other
     decision withholds nothing. Pure: the one reading both the printed offer
     and the refusal of an answer ask."""
@@ -327,7 +348,7 @@ def withheld(pending):
     if decision == "reviewer-return-unread":
         return ("redispatch",) if pending.get("statedFindings") else ()
     if decision == "reviewer-return-refused":
-        return ("re-review",) if pending.get("statedFindings") else ()
+        return ("re-review",) if pending.get("statedFindings") else ("resume",)
     return ()
 
 

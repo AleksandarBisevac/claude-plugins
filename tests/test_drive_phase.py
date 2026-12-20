@@ -6746,6 +6746,53 @@ def _reviewer_refused_cases(check):
           and not [n for n in _notes(mpath6, "P1.1")
                    if mark in n])
 
+    # A session that stated findings is never replaced by a fresh one: its one
+    # automatic resume is spent when its reply is refused again, and the
+    # decision then offers `resume` beside `block` - `re-review` withheld.
+    def stated_unquoted(_mpath):
+        return json.dumps({"findings": [_TR_MED], "verdict": "findings",
+                           "intent": {"answer": "matches",
+                                      "note": "rr: it looks right to me"}})
+    root7, mpath7, _h, code7, line7 = _tr_reviewed(
+        M, bindir, log, stated_unquoted, 0)
+    _c, block7 = _explain_of(M, root7, mpath7, "P1.1")
+    argv7 = _run_argv(block7) or []
+    _play_session(root7, argv7, bindir, log, "0.25", session=RV_SESSIONS[0],
+                  result=stated_unquoted(mpath7), tools=3)
+    code8, line8 = _signal_next(M, root7, mpath7)
+    _c, text8 = _explain_raw(M, root7, mpath7, "P1.1")
+    check("rrr7 a second refusal of a session that stated findings, its one "
+          "automatic resume spent, is the decision offering resume and block, "
+          "never block alone, re-review withheld: %r"
+          % ((code7, line7, code8, line8, text8),),
+          _flag(argv7, "--resume") == RV_SESSIONS[0]
+          and "reviewer-return-refused" in line8
+          and text8.rstrip().endswith("--answer resume|block")
+          and "sessions" not in text8 and _tr_handouts(root7)[1] == 2)
+
+    refused, said = _signal_next(M, root7, mpath7, "--answer", "re-review")
+    check("rrr8 --answer re-review is refused for that decision, and no "
+          "reviewer is dispatched by asking: %r" % ((refused, said,
+                                                     _tr_handouts(root7)),),
+          refused != 0 and _tr_handouts(root7)[1] == 2)
+
+    code9, line9 = _signal_next(M, root7, mpath7, "--answer", "resume")
+    _c, block9 = _explain_of(M, root7, mpath7, "P1.1")
+    argv9 = _run_argv(block9) or []
+    fed9 = _flag(argv9, "--prompt-file")
+    prompt9 = (_read(fed9).decode("utf-8", "replace")
+               if fed9 and os.path.isfile(fed9) else "")
+    check("rrr9 --answer resume goes to the SAME session under --resume with "
+          "the refusal's words attached, and hands out no fresh reviewer - "
+          "the one extra dispatch is the resume itself: %r"
+          % ((code9, line9, argv9, prompt9, _tr_handouts(root7)),),
+          code9 == 0 and "run-agent-session.py --role reviewer" in line9
+          and _flag(argv9, "--resume") == RV_SESSIONS[0]
+          and argv9.count("--resume") == 1
+          and "refused for its shape" in prompt9
+          and "quotes no clause" in prompt9
+          and _tr_handouts(root7)[1] == 3)
+
 
 # --- a task review's findings go back to the writer before the commit ---------
 _TR_MED = {"severity": "med", "file": "src/mine.py:1",
