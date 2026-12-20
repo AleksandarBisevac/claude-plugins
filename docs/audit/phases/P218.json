@@ -16309,12 +16309,7 @@
       "options": [
         "no-ff",
         "leave"
-      ],
-      "parked": {
-        "decision": "not-fast-forward",
-        "task": null,
-        "start": null
-      }
+      ]
     },
     "answer": {
       "word": "sign-off",
