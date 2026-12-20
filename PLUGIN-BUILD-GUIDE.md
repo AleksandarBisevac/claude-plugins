@@ -4017,6 +4017,17 @@ declared file's dependants unbounded. A task whose files nothing names gets the 
 line saying what was searched, and no ask. Nothing grades the answers mechanically; the
 reviewer's verdict is the check.
 
+The driven writer prompt alone carries, after that section and before `Tests to add`, the
+`REUSE_TITLE` section (`reuse_lines`): `_reuse.candidates` over the task's title, description
+and declared files inside the checkout, opening with `REUSE_ASK` — use or extend a listed helper
+that already answers the question before writing a reader — then one line per candidate with
+its kind, name, `file:line` and docstring line. It is bounded by `_reuse.CAP`; a cut ends with
+the command that lists them all, `reuse <taskId>`, which prints every candidate unbounded and
+exits `E_SEARCH` rather than 0 when the search could not run. Nothing found is `_reuse`'s note,
+naming the terms and the files searched. `compose_writer_prompt` takes the lines as `reuse`
+and places them only when `driven` is true, so the plain composition stays the measured
+baseline's bytes.
+
 The task reviewer's brief opens, after the desired outcome and ahead of the intent question and
 every provenance section, with `Names the task text spells`: `named_split` takes the backticked
 identifiers and paths of the task's text (a span holding whitespace is not one) and splits them

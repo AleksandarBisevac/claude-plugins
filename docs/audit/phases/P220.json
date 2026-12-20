@@ -30,7 +30,7 @@
     {
       "id": "P220.1",
       "title": "A reader lists the existing helpers that already answer the question a task's code is about",
-      "status": "in_progress",
+      "status": "done",
       "description": "Writers re-derive a reading that already exists: a second workflow-job parser beside an existing one, a duplicate include parser, a third copy of a list a shared helper holds. The writer brief names who reads the declared files, never who already answers the same question. Add a module plugins/audit/scripts/status/_reuse.py with one reading, candidates(root, paths, title, description). Its subject terms are the identifier words (snake_case and camelCase split, lowercased, plural folded, a named stoplist and a named minimum length) of the backticked spans and identifiers in the task's title and description, plus the top-level def names of the declared .py files that the description names. A candidate is either a same-name reader (a top-level def, class or module constant in a tracked .py outside the declared files whose name shares a subject term) or an already-called helper (a function a declared file imports or calls from another tracked module, resolved by basename, whose name shares a subject term). Each candidate carries its kind, file:line and the first line of its docstring. Rank by shared terms, then already-called first, then by fewest files naming it. Bound the scan with git grep over tracked files and a timeout, and bound the result with named caps; a cut returns the shown and total counts. A failed git call is an error on the result, never an empty list. Build the git and name reading on _impact's existing helpers (run_git, _pathspec, _grep_error, defined_names, GIT_TIMEOUT) rather than a second copy; the backticked-span reader in audit-lookup.py (_text_names) lives in an entry point, so move it down into _reuse (and have audit-lookup import it) rather than copying it. Stdlib only, the path preamble, a layer in _deps.LAYERS above the row holding _impact (whose comment there should also stop calling audit-lookup its one consumer, since manifest/audit-task.py reads _impact.owed), a tree line and a section in PLUGIN-BUILD-GUIDE.md.\nAcceptance:\n1. In a fixture repo, a task whose description names workflow job blocks lists an existing _workflow_jobs in another module as a same-name reader.\n2. A helper a declared file already imports and that shares a subject term is listed as already-called and ranks above a same-name reader with the same shared terms.\n3. A def inside a declared file is never its own candidate.\n4. With no candidate, the result says which terms and which files were searched; an empty result never reads as nothing to reuse.\n5. Past the cap the result carries the shown and total counts.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "plugins/audit/scripts/status/_reuse.py",
@@ -74,14 +74,20 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "a1cc74ff6710",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P220.1.added.md, plugins/audit/scripts/status/_reuse.py, plugins/audit/scripts/status/audit-lookup.py, tests/test__reuse.py, tools/lints/_deps.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P220.1 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-20T21:52:12Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-20T22:25:10Z",
+      "verifiedBy": [
+        "tests/test__reuse.py: a task naming workflow job blocks lists _workflow_jobs from another module, with its file:line; red under a mutant that drops the same-name reading",
+        "tests/test__reuse.py: an imported helper sharing a term is kind already-called and ranks first; red under a mutant that ranks by name alone",
+        "tests/test__reuse.py: a declared file's own def is not listed; red under a mutant that drops the declared-file exclusion",
+        "tests/test__reuse.py: no match returns the searched terms and files, and a git failure returns an error, not an empty list",
+        "tests/test__reuse.py: past the named cap, shown and total are both reported"
+      ],
       "notes": [
         {
           "at": "2026-12-20T21:44:46Z",
@@ -259,17 +265,42 @@
             "ms": 267663,
             "basis": "durationMs in run 2026-12-20T22:24:35Z.485d77's record (run-test-gate --record)",
             "runId": "2026-12-20T22:24:35Z.485d77"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 0.31 s, task 0.45 s, second 0.58 s, fix not run (not owed: it follows a task run that showed a red over a sound baseline, and this one did not) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 17597,
+            "startedAt": "2026-12-20T22:12:37Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-20T22:24:35Z.485d77",
+            "kind": "wait",
+            "ms": 6000,
+            "startedAt": "2026-12-20T22:19:33Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit a1cc74ff6710",
+            "kind": "commit",
+            "ms": 3329,
+            "startedAt": "2026-12-20T22:25:03Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-20T22:10:10Z.12e835",
+            "kind": "wait",
+            "ms": 13000,
+            "startedAt": "2026-12-20T22:09:57Z"
+          },
+          {
+            "basis": "durationMs in run 2026-12-20T22:10:10Z.12e835",
+            "kind": "base",
+            "ms": 318,
+            "runId": "2026-12-20T22:10:10Z.12e835",
+            "startedAt": "2026-12-20T22:10:10Z"
           }
         ],
         "firstStartedAt": "2026-12-20T21:52:12Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-20T21:52:12Z",
-        "dirtyPaths": 0,
-        "record": "0ff5b99bf8821ee7ab294b96ec8acb34"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -653,12 +684,87 @@
             "why": "the drive moved the declared-work digest, not the writer: the files the claim was filed over still hash to its digest in the tree the writer wrote"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "a1cc74ff6710",
+        "at": "2026-12-20T22:25:10Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-20T22:12:51Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test__reuse.py` in a throwaway tree at HEAD exited 1 on \"ModuleNotFoundError: No module named '_reuse'\" (read as python), and the task introduces '_reuse': absent from HEAD's plugins/audit/scripts/status/_reuse.py, tools/lints/_deps.py, PLUGIN-BUILD-GUIDE.md, plugins/audit/scripts/status/audit-lookup.py, tools/affected.py, tools/prove-gates.py and present in the working tree's plugins/audit/scripts/status/_reuse.py, tools/lints/_deps.py, PLUGIN-BUILD-GUIDE.md, plugins/audit/scripts/status/audit-lookup.py; a second run with the working tree's implementation copied in exited 0 without that error, its tests reaching their assertions; run without CLAUDE_PROJECT_DIR, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__reuse.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:98035f7637059b49cd0bea5172a2f36041af5f7431f71a6a9f720bba95322986; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "26b759e90ba8646405b484c07a0a36f374f03235",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "sha256": "sha256:018ff892c29309b5ae3ab54c99ead7d0286582512d09153e492ecbbd27211403"
+            },
+            {
+              "path": "plugins/audit/scripts/status/_reuse.py",
+              "sha256": "sha256:e333053d0909cac162cab9c1f2f96126a4cfa145d968113f82445d26be60cfa2"
+            },
+            {
+              "path": "plugins/audit/scripts/status/audit-lookup.py",
+              "sha256": "sha256:638859beab72b920c9900428b513eb94ae44150f860cdb23e6e7270e8419a110"
+            },
+            {
+              "path": "tools/affected.py",
+              "sha256": "sha256:e85dd36912d03dba0578bd722e509068f326b219137740e63f4b5bd9529c3ce3"
+            },
+            {
+              "path": "tools/lints/_deps.py",
+              "sha256": "sha256:a2b8209cd110b6021adf3742ec516473150165df76f73b6ac2f111c70033e420"
+            },
+            {
+              "path": "tools/prove-gates.py",
+              "sha256": "sha256:81a646a0465b53f2685800f214216f5afd686a896b25095f7164583452fd0bd6"
+            }
+          ],
+          "sha256": "sha256:2995867ffa2e84d4460453179a24b9884a9d5da3432d2b2b7253bf89031b90a1"
+        },
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__affected_tests.py",
+              "sha256": "sha256:e38a2280312da3806b781cbb173e55293ae9adc084d78d47ac505240d13bec5b"
+            },
+            {
+              "path": "tests/test__deps.py",
+              "sha256": "sha256:0028a284cab3620c25e09f5aab935598a9c1427a140285595f7bdc3faa7b89f2"
+            },
+            {
+              "path": "tests/test__doctor_trail.py",
+              "sha256": "sha256:0cc075039daebb8bf08d85f7b7ee5561e6a692c34e0a5cf568030a316b658668"
+            },
+            {
+              "path": "tests/test__refs.py",
+              "sha256": "sha256:3f56caa3f487a20d6b5d81894e5275a1cd9e6e6ae75c7ce936e21829e2328acc"
+            },
+            {
+              "path": "tests/test__reuse.py",
+              "sha256": "sha256:ded85309d86d66ad66a49d42d2fe9b18481eac7f6d13f1a0dbe210c5f501b976"
+            },
+            {
+              "path": "tests/test_audit_lookup.py",
+              "sha256": "sha256:41162727f6bbb32fbe888f8772a0dc773116f5894825805482e860ab40d316eb"
+            },
+            {
+              "path": "tests/test_drive_phase.py",
+              "sha256": "sha256:fdd6a24dd9ceb3576c1d0c09f2482b987d7b3f4e3f8f7fca0aaa4ba433c43917"
+            }
+          ],
+          "sha256": "sha256:04389f2bea50c5480f4f3938ddae5ab92769ce47277c6e4d64032c2325c268c0"
+        }
       }
     },
     {
       "id": "P220.2",
       "title": "The driven writer brief carries a reuse candidates section, bounded, with the command that lists the rest",
-      "status": "pending",
+      "status": "in_progress",
       "description": "The reading from QB.1 reaches no writer until the brief carries it. compose_writer_prompt (audit-lookup.py) stays pure: it gains a `reuse` parameter, a list of lines, computed by write_brief from _reuse.candidates over the task's declared files the way dependant_lines is, and None (the default) leaves the section out. The section goes after the Who depends on this section and before Tests to add, titled by a constant. It says: before writing a reader, use or extend a listed helper that already answers the question. Each candidate is one line with its kind, name, file:line and docstring line. A cut ends with the command that lists them all, a new `reuse <taskId> --project` question registered beside the existing `dependants` question in audit-lookup.py's argument parser, which prints the unbounded list. The section is driven-only: the plain composition stays byte-identical to the measured baseline that tests/test_audit_lookup.py already holds as a literal. When nothing is found, the section prints what was searched.\nAcceptance:\n1. A driven writer brief for a task whose description names a subject an existing helper answers lists that helper with its file:line.\n2. The plain composition (driven False) is byte-identical to main's for the same plan.\n3. A cut section ends with the reuse command, and that command prints every candidate.\n4. An empty section names the terms and files searched.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "plugins/audit/scripts/status/audit-lookup.py",
@@ -690,14 +796,14 @@
       "dependsOn": [
         "P220.1"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-20T22:40:20Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -706,8 +812,295 @@
           "reader": "tests/test_audit_lookup.py",
           "reads": "plugins/audit/scripts/status/audit-lookup.py",
           "text": "declared to answer a reading: tests/test_audit_lookup.py reads plugins/audit/scripts/status/audit-lookup.py - its own suite"
+        },
+        {
+          "at": "2026-12-20T22:40:27Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-20T22:40:20Z over scope 92a834325618"
+        },
+        {
+          "at": "2026-12-20T22:44:54Z",
+          "text": "writer session 2ddd22e6-2cf2-4372-ac84-22fba863146d round 0: total_cost_usd=1.4719201999999998 (from its own result; stream P220.2.writer.20261220T224032Z.35667.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-20T22:47:34Z",
+          "text": "drive mark: measured for the start of 2026-12-20T22:40:20Z: \"2026-12-20T22:47:30Z.2d7bfe:sha256-63a0bb3c462ae718a57ae3b71ae95739\""
         }
-      ]
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P220.2.20261220T224020Z.0.jsonl",
+            "kind": "wait",
+            "ms": 4000,
+            "startedAt": "2026-12-20T22:40:28Z"
+          },
+          {
+            "basis": "durationMs in session record P220.2.20261220T224020Z.0.jsonl",
+            "kind": "writer",
+            "ms": 248719,
+            "round": 1,
+            "startedAt": "2026-12-20T22:40:32Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-20T22:46:09Z",
+            "ms": 27042,
+            "basis": "selectionMs in run 2026-12-20T22:46:38Z.c6ea24's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-20T22:46:38Z.c6ea24"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-20T22:46:37Z",
+            "ms": 826,
+            "basis": "durationMs in run 2026-12-20T22:46:38Z.c6ea24's record (run-test-gate --record)",
+            "runId": "2026-12-20T22:46:38Z.c6ea24"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-20T22:46:53Z",
+            "ms": 2656,
+            "basis": "selectionMs in run 2026-12-20T22:47:30Z.2d7bfe's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-20T22:47:30Z.2d7bfe"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-20T22:46:56Z",
+            "ms": 34856,
+            "basis": "durationMs in run 2026-12-20T22:47:30Z.2d7bfe's record (run-test-gate --record)",
+            "runId": "2026-12-20T22:47:30Z.2d7bfe"
+          }
+        ],
+        "firstStartedAt": "2026-12-20T22:40:20Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-20T22:40:20Z",
+        "dirtyPaths": 2,
+        "record": "34776ebd6da38ba50fdd0e10a999941c"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261220T224020Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "2ddd22e6-2cf2-4372-ac84-22fba863146d",
+          "record": ".claude/state/sessions/drive/P220.2.20261220T224020Z.0.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 1.4719201999999998,
+          "stream": ".claude/state/sessions/P220.2.writer.20261220T224032Z.35667.jsonl",
+          "head": "a1cc74ff67101a86eb7cd4c4d6949f3b2869b782",
+          "startedAt": "2026-12-20T22:40:32Z",
+          "ms": 248719
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-20T22:47:30Z.2d7bfe",
+        "status": "passed",
+        "durationMs": 34856,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test_audit_lookup.py), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test_audit_lookup.py"
+          ],
+          "coverageBasis": "the runner named 8 path(s); the work under test declares 4 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 4 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, changelog.d/P220.2.added.md, plugins/audit/scripts/status/audit-lookup.py; breadth: the run named 2 suite path(s) and this task declares 4 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": true,
+        "gateReach": {
+          "gaps": [
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__deps.py",
+                "tests/test__refs.py"
+              ]
+            }
+          ]
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:9b6aac4871a28d931b7aee7cc25ea05d855515b34084175eef867926ca828ed7",
+        "deferred": [
+          ".claude/hooks/arm-release-bypass.py",
+          ".claude/hooks/guard-release.py",
+          ".claude/hooks/guard-uncommitted.py",
+          ".claude/hooks/require-claim-block.py",
+          "tests/test__ado_connect.py",
+          "tests/test__ado_conventions.py",
+          "tests/test__ado_drift.py",
+          "tests/test__ado_fetch.py",
+          "tests/test__ado_fields.py",
+          "tests/test__ado_parent.py",
+          "tests/test__ado_tracked.py",
+          "tests/test__affected_tests.py",
+          "tests/test__areas.py",
+          "tests/test__branch.py",
+          "tests/test__claude_home.py",
+          "tests/test__clause_coverage.py",
+          "tests/test__cli_fmt.py",
+          "tests/test__commit_trail.py",
+          "tests/test__config.py",
+          "tests/test__config_rules.py",
+          "tests/test__config_rules_lints.py",
+          "tests/test__decide.py",
+          "tests/test__demo_cast.py",
+          "tests/test__deps.py",
+          "tests/test__doctor_ado.py",
+          "tests/test__doctor_completions.py",
+          "tests/test__doctor_hygiene.py",
+          "tests/test__doctor_policy.py",
+          "tests/test__doctor_report.py",
+          "tests/test__doctor_setup.py",
+          "tests/test__doctor_trail.py",
+          "tests/test__evidence_io.py",
+          "tests/test__evidence_view.py",
+          "tests/test__excerpt.py",
+          "tests/test__filed_returns.py",
+          "tests/test__fmt.py",
+          "tests/test__gate_derive.py",
+          "tests/test__gate_feed.py",
+          "tests/test__help.py",
+          "tests/test__help_lints.py"
+        ],
+        "deferredDropped": 160,
+        "reuseKey": "1:sha256:1dfc39164b6f70ed59c4897dcd12604c05ef2ed7b57648552e6b2fa8fd2c9b57",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-20T22:46:56Z",
+        "selectionMs": 2656,
+        "at": "2026-12-20T22:47:30Z",
+        "testedState": {
+          "head": "a1cc74ff6",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:d640015db48837aae9f2513340a82012df9b00fa83831832a0bc2e6b59bd17b5",
+          "scopeBasis": "4 declared file(s); 4 read, 0 missing",
+          "scopeListDigest": "sha256:85adba75a6594dc7d600b5b56470b172faec87dbd3b1893428af70c0b40273bd",
+          "dirtyDigest": "sha256:385327963e5a86628923b7855e96ea999c9faec4f08b2aedfa82a63f26da00ea",
+          "dirtyBasis": "git described the tree before the run; 7 dirty path(s)"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 19880,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test_audit_lookup.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 14929,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 233,
+              "files": [
+                {
+                  "path": "tests/test_audit_lookup.py",
+                  "cases": 233,
+                  "seconds": 14.8
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test_audit_lookup.py 14.8s",
+            "command": "python3 tools/sweep-selftests.py tests/test_audit_lookup.py"
+          }
+        ],
+        "machine": "this run had the machine to itself"
+      },
+      "testEvidence": {
+        "runId": "2026-12-20T22:47:30Z.2d7bfe",
+        "status": "passed",
+        "at": "2026-12-20T22:47:30Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-20T22:40:20Z",
+        "round": 1,
+        "at": "2026-12-20T22:47:50Z",
+        "scopeDigest": "sha256:d640015db48837aae9f2513340a82012df9b00fa83831832a0bc2e6b59bd17b5",
+        "scope": [
+          "plugins/audit/scripts/status/audit-lookup.py",
+          "tests/test_audit_lookup.py",
+          "PLUGIN-BUILD-GUIDE.md",
+          "changelog.d/P220.2.added.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P220.2.added.md, plugins/audit/scripts/status/audit-lookup.py, tests/test_audit_lookup.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P220.2 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_audit_lookup.py: the driven brief for a fixture task lists the existing helper under the reuse section title, after the dependants section and before Tests to add; red at main",
+            "tests/test_audit_lookup.py: the existing literal-baseline case for the plain composition still passes with the section in place, and a compose call with reuse lines but driven False carries no reuse title; red under a mutant that adds the section to the plain arm",
+            "tests/test_audit_lookup.py: past the cap the last line is the reuse command, and running that question prints every candidate; red under a mutant that drops the cut line"
+          ],
+          "redFirst": {
+            "at": "2026-12-20T22:46:04Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test_audit_lookup.py` in a throwaway tree at HEAD exited 1 on \"AttributeError: module 'audit_lookup' has no attribute 'REUSE_TITLE'\" (read as house abort), and the task introduces 'REUSE_TITLE': absent from HEAD's module-level bindings of plugins/audit/scripts/status/audit-lookup.py and bound in the working tree's; a second run with the working tree's implementation copied in exited 0 without that error, its tests reaching their assertions; run without CLAUDE_PROJECT_DIR, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test_audit_lookup.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:417901de72d30a6bcff24028c78aee90ade03d99b4d8b049bcb347b2228340ee; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+            "head": "a1cc74ff67101a86eb7cd4c4d6949f3b2869b782",
+            "implementationDigest": {
+              "files": [
+                {
+                  "path": "PLUGIN-BUILD-GUIDE.md",
+                  "sha256": "sha256:eddb7581b3e7bf738ca8b0ab8e14813aa4dae97920e6080fac01625622443003"
+                },
+                {
+                  "path": "changelog.d/P220.2.added.md",
+                  "sha256": "sha256:1aec293a028e86816fced30b4aea945c129f99baf2306518eb80ef0b813e0e31"
+                },
+                {
+                  "path": "plugins/audit/scripts/status/audit-lookup.py",
+                  "sha256": "sha256:0cc5ff277c5341b2b05f78065af124ffdf4abe9672933416dcff0bfc7965255c"
+                }
+              ],
+              "sha256": "sha256:5ea902c64e6e01ffa79c7893d91c84d4474f5313fdae11052c9f08dada5e8cf8"
+            },
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test_audit_lookup.py",
+                  "sha256": "sha256:18e7fe93e86a677203056038286dbd480b6309f56bd5e23c17404b69e47ecebe"
+                }
+              ],
+              "sha256": "sha256:17649a9ecadbacb2529313af6626eb1219b76e490f46edc2c56f44b8c8a3319f"
+            }
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:317225b016a08267fc732eb236334e75198dac02fe5a9f2649e751a8438e831b\",\"dirtyDigest\":\"sha256:f69eac4fb156004b969522047de86c485481e27ef144fafdc12314fff8a2a5e0\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"eddb7581b3e7bf73\",\"changelog.d/P220.2.added.md\":\"1aec293a028e8681\",\"plugins/audit/scripts/status/audit-lookup.py\":\"0cc5ff277c5341b2\",\"tests/test_audit_lookup.py\":\"18e7fe93e86a6772\"},\"head\":\"a1cc74ff6\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P220.2.added.md\",\"plugins/audit/scripts/status/audit-lookup.py\",\"tests/test_audit_lookup.py\"],\"scopeDigest\":\"sha256:d640015db48837aae9f2513340a82012df9b00fa83831832a0bc2e6b59bd17b5\",\"v\":2}",
+          "writerClaim": "The driven writer brief now has a reuse section, and all 233 cases in `tests/test_audit_lookup.py` pass. The sweep still exits 1 on that file, though, because it flags a file the suite did not write (see below). The changes are uncommitted for the drive to commit.\n\n**Changes:**\n- **The section** (`plugins/audit/scripts/status/audit-lookup.py`, around line 765): it is titled `Code that may already answer this` and sits after \"Who depends on this\" and before \"Tests to add\".\n  - It opens with the instruction to use or extend a listed helper before writing a reader.\n  - Each candidate is one line: kind, name, `file:line` and the docstring line.\n  - It stops after `_reuse.CAP` candidates; a cut line then gives the shown and total counts and ends with the `reuse` command.\n  - When nothing is found, it prints `_reuse`'s note, which names the terms and files searched.\n  - When the search can't run, it says so instead of showing an empty list.\n- **Driven only:** `compose_writer_prompt` adds the section only when `driven` is true, so the plain prompt is unchanged. `write_brief` passes the lines in.\n- **The `reuse <taskId> --project` question:** it sits beside `dependants` in the argument parser and prints every candidate with no limit. If the search can't run, it exits with a new code, `E_SEARCH = 5`, instead of 0.\n- **Tests:** four new cases, `rs1` to `rs4`, in their own `rs-block`. I also updated the existing `wp12`: it compares the whole written writer brief byte for byte, so it now expects the reuse section.\n- **Docs:** I added a paragraph to `PLUGIN-BUILD-GUIDE.md` and wrote `changelog.d/P220.2.added.md`.\n\n**Checks:**\n- **Mutants:** I ran the two the task names, each restored in the same command. Adding the section to the plain prompt turned `rs2` red; dropping the cut line turned `rs3` red. All other cases stayed green.\n- **Pre-gate:** passes (0 register citations, 0 prose numbers). `release.py changelog-check` and ruff also pass.\n- **Sweep:** all cases pass, but it reports \"REWROTE `.claude/state/sessions/P220.2.writer.20261220T224032Z.35667.jsonl`\". That is this writer session's own log, not something the suite wrote: with no suite running, it grew by about 600 bytes in 20 seconds. The sweep leaves out the files the live session writes under `state/`, but that list doesn't include `state/sessions/`. So any sweep run inside a driven writer session will go red this way. That is a process stall, and it needs a manifest bug for `tools/sweep-selftests.py`, which this task doesn't declare. I haven't filed it or changed the sweep. The drive's own gate run happens after my session ends, so it shouldn't see this.\n\n**Dependants:**\n- **`plugins/audit/scripts/status/audit-lookup.py`, its importers** (`test__clause_coverage`, `test__evidence_io`, `test__filed_returns`, `test__impact`, `test__suite_command`, `test_drive_phase`): still correct. No existing name was renamed or removed. The new `reuse` parameter is keyword-only with a default of None, so every existing positional call reads as before. `test_drive_phase` gets briefs through `write_brief` and only gains the extra section.\n- **`tests/test_audit_lookup.py`:** changed. `wp12` now expects the reuse section, and the four new cases were added. `wpb1` (the plain prompt against the stored baseline) is unchanged and passes.\n- **`_attribute_marked` and `_diff_sizes` in `tools/lints/_deps.py`; `_diff_lines` and `_diff_read`:** still correct; none of them was touched.\n- **Prose naming the config keys** (`executor.runsGate`, `executor.phaseGateOnly`, `review.perTask`) in the guide, the plugin README, `COMPATIBILITY.md` and the tests: still correct. This task reads no config key.\n- **`tests/test_audit_lookup.py`'s own dependants:**\n  - `.github/sweep-costs.json`: still correct. A new block with no recorded cost gets its suite's figure divided over its blocks.\n  - `tools/affected.py`, `plugins/audit/reference/execute-task.md`, `PLUGIN-BUILD-GUIDE.md`: still correct; they name the file by path, and the path hasn't changed.\n  - `tests/test__suite_command.py`, `tests/test_audit_task.py`: still correct. `_cases`, `_cli`, `_selftest` and `_success_line_cases` were not changed.\n- **`PLUGIN-BUILD-GUIDE.md`:** changed. I added a paragraph after the dependants paragraph. Its other dependants (`run-test-gate.py`, `_doctor_hygiene.py` and the tests and evals that name it) name the file, not this section, so they still hold.\n- **`changelog.d/P220.2.added.md`:** new file; nothing tracked names it.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_audit_lookup.py\", \"line\": 3819}, \"2\": {\"delivered\": true, \"file\": \"tests/test_audit_lookup.py\", \"line\": 3839}, \"3\": {\"delivered\": true, \"file\": \"tests/test_audit_lookup.py\", \"line\": 3867}, \"4\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/status/audit-lookup.py\", \"line\": 792}, \"5\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/status/audit-lookup.py\", \"line\": 1305}, \"6\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/status/audit-lookup.py\", \"line\": 794}, \"7\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/status/audit-lookup.py\", \"line\": 791}, \"casesAdded\": [\"rs1\", [\"rs2\", \"wpb1\"], \"rs3\"]}",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "changelog.d/P220.2.added.md",
+            "plugins/audit/scripts/status/audit-lookup.py",
+            "tests/test_audit_lookup.py"
+          ],
+          "reproofs": [],
+          "casesAdded": [
+            "rs1",
+            [
+              "rs2",
+              "wpb1"
+            ],
+            "rs3"
+          ],
+          "testsAddGaps": [],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
+        }
+      }
     },
     {
       "id": "P220.3",
@@ -1244,6 +1637,11 @@
       "word": "widen",
       "reason": "the task's description asks for its changelog fragment changelog.d/<task id>.added.md; the fragment belongs to the task",
       "at": "2026-12-20T22:19:04Z"
+    },
+    "deferredRun": {
+      "checked": {
+        "P220.1": "2026-12-20T22:24:51Z.803aed"
+      }
     }
   }
 }

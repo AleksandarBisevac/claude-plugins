@@ -159,6 +159,9 @@ E_CONFIG = 3
 # A brief whose inputs are not on the record yet: the reviewer's before the
 # executor's return is filed, the phase's before every task has a commit.
 E_REFUSED = 4
+# A search that could not run (a git call failing), so its answer is a reason
+# rather than a list: never exit 0 over an unlisted search.
+E_SEARCH = 5
 
 
 # --- shared resolution ----------------------------------------------------------
@@ -738,6 +741,72 @@ def dependants_listing(ctx, task):
         "The task declares no files, so nothing is searched for."]
 
 
+# --- what the task's code may reuse -----------------------------------------------
+# The writer's prompt names who READS the declared files; this names the
+# existing code that already ANSWERS what the task is about (`_reuse.candidates`
+# over the task's title, description and declared files), so a writer extends a
+# reader rather than writing a second one. Bounded by `_reuse.CAP`; a cut closes
+# with the command that lists every candidate, and an empty answer is
+# `_reuse`'s note naming the terms and files searched, never a bare nothing.
+REUSE_TITLE = "Code that may already answer this"
+REUSE_ASK = ("Before writing a reader, use or extend a listed helper that "
+             "already answers the question; write a new one only where none "
+             "listed does.")
+
+
+def reuse_command(ctx, task_id):
+    """The command that lists every reuse candidate, unbounded."""
+    return "%s %s reuse %s --project %s" % (
+        _script(ctx, "status/audit-lookup.py"),
+        shlex.quote(absolute_manifest(ctx["project"], ctx["manifest"])),
+        task_id, shlex.quote(ctx["project"]))
+
+
+def _reuse_found(ctx, task, cap):
+    """`_reuse.candidates` for the task, over the declared entries inside the
+    checkout - those outside it are named by the dependants section."""
+    top, inside, _outside, _exclude = _dependant_scope(ctx, task)
+    return _reuse.candidates(top, inside, task.get("title") or "",
+                             task.get("description") or "", cap=cap)
+
+
+def _reuse_row(row):
+    return "- %s %s, %s:%s - %s" % (row["kind"], row["name"], row["file"],
+                                    row["line"], row["doc"] or "(no docstring)")
+
+
+def _reuse_failed(got):
+    return ["The reuse search could not run, so no candidate is listed: %s"
+            % (got["error"],)]
+
+
+def reuse_lines(ctx, task):
+    """The section's lines: `REUSE_ASK`, then one line per candidate up to
+    `_reuse.CAP`, a cut closing with `reuse_command`; `_reuse`'s note when
+    nothing is found, and the failure when the search could not run."""
+    got = _reuse_found(ctx, task, None)
+    if got["error"]:
+        return _reuse_failed(got)
+    if not got["candidates"]:
+        return [got["note"]]
+    lines = [REUSE_ASK] + [_reuse_row(row) for row in got["candidates"]]
+    if got["total"] > got["shown"]:
+        lines.append("%d of %d candidates shown; every one: %s"
+                     % (got["shown"], got["total"],
+                        reuse_command(ctx, task.get("id"))))
+    return lines
+
+
+def reuse_listing(ctx, task):
+    """`(failed, lines)`: every candidate with no cap - what the cut line of
+    the bounded section points at."""
+    got = _reuse_found(ctx, task, sys.maxsize)
+    if got["error"]:
+        return True, _reuse_failed(got)
+    return False, ([_reuse_row(row) for row in got["candidates"]]
+                   or [got["note"]])
+
+
 # --- where the declared files are documented ---------------------------------------
 # The section of a document that describes a declared module is the edit an
 # executor most often makes outside its files: the change alters what the
@@ -1123,7 +1192,7 @@ def affected_commands(ctx, manifest, phase, task):
 
 def compose_writer_prompt(manifest, phase, task, dependants=None,
                           phase_gate_only=(), slow=(), driven=False, affected=(),
-                          affected_unread=None, project=None):
+                          affected_unread=None, project=None, reuse=None):
     """The writer session's whole prompt, as lines: plain's own text for the
     task - no brief path, no rules, no skills, no submit - composed from the
     task, its phase's `testGate` when the task declares no gate, the plan's
@@ -1136,6 +1205,10 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     declared files; `write_brief` always passes it, and None leaves the section
     out - the composition the measured baseline the selftests compare against
     holds.
+
+    `reuse` is `reuse_lines`' answer, placed after the dependants and before
+    Tests to add under `REUSE_TITLE` - in the driven prompt only, so the plain
+    composition stays the measured baseline's bytes; None leaves it out.
 
     `phase_gate_only` is the project's `executor.phaseGateOnly` (empty when it
     sets none, which is the default).
@@ -1229,6 +1302,8 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     lines += ["- %s" % (f,) for f in files] or ["- none declared"]
     if dependants is not None:
         lines += ["", "%s:" % (DEPENDANTS_TITLE,)] + list(dependants)
+    if driven and reuse is not None:
+        lines += ["", "%s:" % (REUSE_TITLE,)] + list(reuse)
     lines += ["", "Tests to add:"]
     lines += ["- %s" % (a,) for a in added] or ["- none"]
     pre_command, pre_problem = pre_gate_reading(manifest)
@@ -2747,7 +2822,8 @@ def write_brief(manifest, manifest_path, project_arg, node_id, role,
             dependant_lines(ctx, task, DEPENDANTS_ASK_WRITER),
             phase_gate_only=left,
             slow=gate_step_readings(rows, entries), driven=True,
-            affected=affected, affected_unread=unread, project=ctx["project"])
+            affected=affected, affected_unread=unread, project=ctx["project"],
+            reuse=reuse_lines(ctx, task))
     path = brief_file(ctx, node_id, role, (task or {}).get("startedAt"))
     writes = [(path, "\n".join(lines) + "\n")] + extra
     if record is not None:
@@ -3066,6 +3142,12 @@ def build_parser():
         help="every tracked file that reads each file this task declares, "
              "unbounded - the list a brief's bounded section points at")
     deps_p.add_argument("id")
+    reuse_p = sub.add_parser(
+        "reuse", parents=[common],
+        help="every existing definition that may already answer what this "
+             "task is about, unbounded - the list a writer brief's bounded "
+             "reuse section points at")
+    reuse_p.add_argument("id")
     run_p = sub.add_parser(
         "run", parents=[common],
         help="the evidence ledger row a background gate is read from")
@@ -3121,6 +3203,17 @@ def main(argv):
         for line in dependants_listing(ctx, target[1]):
             print(line)
         return E_OK
+    elif args.question == "reuse":
+        target = brief_target(manifest, args.id, "writer")
+        if target is None:
+            print("no task %r in this manifest" % (args.id,))
+            return E_NOMATCH
+        ctx = _brief_context(args.manifest, args.project)
+        failed, lines = reuse_listing(ctx, _fr.described(target[1], target[0],
+                                                         manifest))
+        for line in lines:
+            print(line)
+        return E_SEARCH if failed else E_OK
     elif args.question == "brief" and args.read:
         code, said = read_brief(manifest, args.manifest, args.project, args.id,
                                 args.role, args.slice)

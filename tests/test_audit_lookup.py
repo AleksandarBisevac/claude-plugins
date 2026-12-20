@@ -16,6 +16,7 @@ import contextlib
 import io
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -2645,10 +2646,14 @@ def _writer_prompt_cases(check):
     # task is still the measured baseline once the unmeasured notes go.
     affected, affected_why = M.affected_commands(M._brief_context(mpath, proj), man,
                                            phase_one, phase_one["tasks"][0])
+    # The driven brief also carries the reuse section, read off the same
+    # described task the command reads.
+    reuse = M.reuse_lines(M._brief_context(mpath, proj),
+                          _fr.described(phase_one["tasks"][0], phase_one, man))
     expected = "\n".join(M.compose_writer_prompt(
         man, phase_one, phase_one["tasks"][0], deps,
         phase_gate_only=_WP_LEFT, slow=unread, driven=True,
-        affected=affected, affected_unread=affected_why)) + "\n"
+        affected=affected, affected_unread=affected_why, reuse=reuse)) + "\n"
     no_deps = "\n".join(M.compose_writer_prompt(
         man, phase_one, phase_one["tasks"][0],
         phase_gate_only=_WP_LEFT, slow=unread, driven=True,
@@ -2657,12 +2662,13 @@ def _writer_prompt_cases(check):
         man, phase_one, phase_one["tasks"][0],
         phase_gate_only=_WP_LEFT, slow=unread)) + "\n"
     check("wp12 `brief P1.1 --role writer` exits 0 and writes exactly the "
-          "driven prompt, with the dependants section, to a file of its own "
-          "beside the executor's: code=%r file=%s"
+          "driven prompt, with the dependants and reuse sections, to a file "
+          "of its own beside the executor's: code=%r file=%s"
           % (code, "found" if on_disk is not None else "missing"),
           code == M.E_OK and on_disk == expected
           and on_disk.replace("\n\nWho depends on this:\n%s" % (
-              "\n".join(deps),), "") == no_deps
+              "\n".join(deps),), "").replace("\n\n%s:\n%s" % (
+              M.REUSE_TITLE, "\n".join(reuse)), "") == no_deps
           and plain.replace(" (%s)" % (M.UNMEASURED_NOTE,), "") == text
           and written in out.getvalue())
     # A key the reader cannot use stops the brief by name; it is not read as the
@@ -3775,12 +3781,121 @@ def _retired_executor_cases(check):
           "retired" not in kept_said and "invalid choice" not in kept_said)
 
 
+# The section a driven writer brief lists reusable code under, read by its
+# title the way `_di_section` reads the dependants.
+def _rs_section(text):
+    lines = text.split("\n")
+    heads = [i for i, ln in enumerate(lines)
+             if ln.rstrip(":") == M.REUSE_TITLE]
+    if len(heads) != 1:
+        return None, -1
+    body = []
+    for ln in lines[heads[0] + 1:]:
+        if not ln.strip():
+            break
+        body.append(ln)
+    return body, heads[0]
+
+
+_RS_HELPER = ('def remainder_share(total, count):\n'
+              '    """The part of a total the last of `count` lines carries."""\n'
+              '    return total % count\n')
+
+
+def _reuse_section_cases(check):
+    """The driven writer brief lists the existing code that already answers
+    what the task is about, bounded, a cut closing with the command that lists
+    every candidate; the plain composition never carries it."""
+    root = _harness.fixture_root("audit-lookup-rs-")
+    files = dict(_DI_FILES)
+    files["src/money.py"] = _RS_HELPER
+    proj, mpath = _di_project(root, "rs", _bf_manifest(), files)
+    code, text = _di_brief(proj, mpath, "writer")
+    body, at = _rs_section(text)
+    lines = text.split("\n")
+    deps_at = [i for i, ln in enumerate(lines) if ln == "%s:" % (M.DEPENDANTS_TITLE,)]
+    tests_at = [i for i, ln in enumerate(lines) if ln == "Tests to add:"]
+    listed = [ln for ln in body or [] if "remainder_share" in ln]
+    check("rs1 the driven writer brief lists the existing helper whose name "
+          "shares the task's subject, with its file:line and docstring line, "
+          "under the reuse title after the dependants and before Tests to add: "
+          "code=%r at=%r deps=%r tests=%r body=%r"
+          % (code, at, deps_at, tests_at, body),
+          code == M.E_OK and body is not None
+          and len(listed) == 1 and "src/money.py:1" in listed[0]
+          and "The part of a total" in listed[0]
+          and body[0] == M.REUSE_ASK
+          and len(deps_at) == 1 and len(tests_at) == 1
+          and deps_at[0] < at < tests_at[0])
+
+    man = _wp_manifest()
+    phase, task = man["phases"][0], man["phases"][0]["tasks"][0]
+    plain = M.compose_writer_prompt(man, phase, task)
+    plain_reuse = M.compose_writer_prompt(man, phase, task,
+                                          reuse=["- same-name x, a.py:1 - y"])
+    driven = M.compose_writer_prompt(man, phase, task, driven=True,
+                                     reuse=["- same-name x, a.py:1 - y"])
+    title = "%s:" % (M.REUSE_TITLE,)
+    check("rs2 the plain composition is byte-identical with reuse lines or "
+          "without, and carries no reuse title; the driven one carries it "
+          "once: plain=%d driven=%d"
+          % (plain_reuse.count(title), driven.count(title)),
+          plain_reuse == plain and title not in plain_reuse
+          and driven.count(title) == 1)
+
+    many = dict(_DI_FILES)
+    names = ["remainder_share_%02d" % (n,) for n in range(M._reuse.CAP + 4)]
+    many["src/money.py"] = "".join(
+        'def %s(total):\n    """Share %d of a remainder."""\n    return total\n'
+        % (name, n) for n, name in enumerate(names))
+    proj_m, mpath_m = _di_project(root, "rs-many", _bf_manifest(), many)
+    mcode, mtext = _di_brief(proj_m, mpath_m, "writer")
+    mbody, _at = _rs_section(mtext)
+    mbody = mbody or [""]
+    shown = [ln for ln in mbody if ln.startswith("- ")]
+    cut = mbody[-1]
+    tail = cut.split("every one: ", 1)[-1]
+    argv = shlex.split(tail) if "every one: " in cut else []
+    ran = (subprocess.run(
+        [sys.executable] + argv[1:], stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, universal_newlines=True, encoding="utf-8")
+        if argv else None)
+    out = ran.stdout if ran is not None else ""
+    printed = [name for name in names
+               if sum(1 for ln in out.splitlines()
+                      if (" %s," % (name,)) in ln) == 1]
+    check("rs3 past the cap the section's last line is the reuse command, and "
+          "running it prints every candidate exactly once: code=%r shown=%d "
+          "cut=%r exit=%r printed=%d of %d"
+          % (mcode, len(shown), cut, ran and ran.returncode, len(printed),
+             len(names)),
+          mcode == M.E_OK and len(shown) == M._reuse.CAP
+          and "%d of %d" % (M._reuse.CAP, len(names)) in cut
+          and argv[-4:] == ["reuse", "P1.1", "--project", proj_m]
+          and ran is not None and ran.returncode == M.E_OK
+          and printed == names)
+
+    proj_n, mpath_n = _di_project(root, "rs-none", _bf_manifest(), {
+        "src/refund.py": "def split_refund(total):\n    return total\n",
+        "tests/test_refund.py": "import refund\n"})
+    ncode, ntext = _di_brief(proj_n, mpath_n, "writer")
+    nbody, _nat = _rs_section(ntext)
+    nbody = nbody or [""]
+    check("rs4 when nothing is found the section names the terms and the "
+          "files it searched rather than reading as nothing to reuse: "
+          "code=%r %r" % (ncode, nbody),
+          ncode == M.E_OK and len(nbody) == 1
+          and "refund" in nbody[0] and "remainder" in nbody[0]
+          and "src/refund.py" in nbody[0] and M.REUSE_ASK not in nbody[0])
+
+
 def _selftest():
     def body(check):
         # Each block staged, so one that raises still lets the other run.
         _harness.stage(check, "rx-block", _retired_executor_cases)
         _harness.stage(check, "gd-block", _guide_section_cases)
         _harness.stage(check, "di-block", _dependants_cases)
+        _harness.stage(check, "rs-block", _reuse_section_cases)
         _harness.stage(check, "al-block", _cases)
         _harness.stage(check, "sl-block", _success_line_cases)
         _harness.stage(check, "bf-block", _brief_cases)
