@@ -26705,18 +26705,14 @@ def _red_run_surface_cases(check):
              if phrase in read(rel)]
     check("rrs1 RED-FIRST: no reference page, command page or README says a "
           "red CI run files a bug: %r" % (stale,), stale == [])
-    # A release folds every fragment into CHANGELOG.md and removes the
-    # directory, so the entry is either still a fragment or already released.
-    frag_dir = os.path.join(_output.REPO_ROOT, "changelog.d")
-    fragments = ([name for name in os.listdir(frag_dir)
-                  if name.startswith("P210.19") and name.endswith(".md")]
-                 if os.path.isdir(frag_dir) else [])
+    # The entry has shipped, so the released line is the only thing to assert:
+    # a release folds a fragment into CHANGELOG.md and deletes the file, and a
+    # suite reading the repository's own changelog.d goes red on that commit
+    # (`_output_lints.changelog_reader_violations()` refuses the read).
     released = ("A red CI run now opens one phase-level record instead of "
                 "filing a high bug") in read("CHANGELOG.md")
     check("rrs2 RED-FIRST: the change to what a red CI run does has its "
-          "changelog entry, as one fragment or as a released CHANGELOG.md "
-          "line: fragments=%r released=%r" % (fragments, released),
-          len(fragments) == 1 or released)
+          "released CHANGELOG.md line: released=%r" % (released,), released)
     said = [rel for rel in ("plugins/audit/reference/config.md",
                             "plugins/audit/commands/status.md",
                             "plugins/audit/README.md")

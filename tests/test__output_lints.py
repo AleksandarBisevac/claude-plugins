@@ -2371,6 +2371,95 @@ def _encoding_cases(check):
           and (project_hooks in L.ENCODING_DIRS) == os.path.isdir(project_hooks))
 
 
+# One source per verdict. The reported one holds each spelling of "the real root
+# joined with the fragment directory" the lint reads, one per line, after a line
+# that binds a name to the root (which is itself not a read).
+_CHANGELOG_REPORTED = (
+    "import os\n"
+    "root = _output.REPO_ROOT\n"
+    "a = os.path.join(REPO_ROOT, 'changelog.d')\n"
+    "b = os.path.join(M.REPO_ROOT, 'changelog.d', 'P1.1.fixed.md')\n"
+    "c = os.path.join(root, 'changelog.d')\n"
+    "d = REPO_ROOT / 'changelog.d'\n"
+    "e = REPO_ROOT + '/changelog.d'\n"
+    "f = '%s/changelog.d' % REPO_ROOT\n"
+    "g = os.path.join(_output.REPO_ROOT, 'changelog.d\\\\P1.1.fixed.md')\n")
+# Fixture data a suite keeps in a scratch project, and the neighbours of the
+# shape that must stay quiet: the same join under a scratch directory, the bare
+# directory name, a fragment path no real file has, a different directory under
+# the root, and the released file.
+_CHANGELOG_ALLOWED = (
+    "import os\n"
+    "import tempfile\n"
+    "proj = tempfile.mkdtemp()\n"
+    "a = os.path.join(proj, 'changelog.d')\n"
+    "b = os.path.join(proj, 'changelog.d', 'P1.1.fixed.md')\n"
+    "c = ['changelog.d/P1.1.fixed.md']\n"
+    "d = 'changelog.d'\n"
+    "e = os.path.join(REPO_ROOT, 'docs', 'changelog.d')\n"
+    "f = os.path.join(REPO_ROOT, 'CHANGELOG.md')\n")
+
+
+def _changelog_reader_cases(check):
+    """`changelog_reader_violations`: a suite that joins the real root with
+    `changelog.d`, or names a fragment file the real tree holds, is reported by
+    file and line; the same shapes inside a scratch project are not."""
+    import shutil
+    import tempfile
+    cr = tempfile.mkdtemp(prefix="audit-changelog-reader-")
+    try:
+        tests = os.path.join(cr, "tests")
+        frag_dir = os.path.join(cr, "root", "changelog.d")
+        os.makedirs(tests)
+        os.makedirs(frag_dir)
+        with open(os.path.join(frag_dir, "P9.9.fixed.md"), "w",
+                  encoding="utf-8", newline="\n") as fh:
+            fh.write("A fragment the fixture root holds.\n")
+        for name, text in (("reader.py", _CHANGELOG_REPORTED),
+                           ("scratch.py", _CHANGELOG_ALLOWED),
+                           ("names.py", "x = ['changelog.d/P9.9.fixed.md']\n"
+                                        "y = ['changelog.d/P1.1.fixed.md']\n"),
+                           ("broken.py", "def (:\n")):
+            with open(os.path.join(tests, name), "w", encoding="utf-8",
+                      newline="\n") as fh:
+                fh.write(text)
+        found = L.changelog_reader_violations((tests,), os.path.join(cr, "root"))
+        by_file = {}
+        for name, line, _what in found:
+            by_file.setdefault(name, []).append(line)
+        check("cr1 a suite joining the real repository root with changelog.d "
+              "is reported by file and line, in every spelling the lint reads "
+              "(a join through REPO_ROOT, a module-prefixed REPO_ROOT or a "
+              "name bound to one, a / or + on the root, a %%-format, either "
+              "separator), and the line that only binds the alias is not: %r"
+              % (by_file,),
+              by_file.get("reader.py") == list(range(3, 10)))
+        # Mutation this case is for: a version matching the bare string
+        # 'changelog.d' wherever it appears, or one that skips the root test.
+        check("cr2 ALLOW: the same joins under a scratch directory, the bare "
+              "directory name, a fragment path no real file has, a sibling "
+              "directory named changelog.d under the root, and the released "
+              "CHANGELOG.md are not reported - a fixture project's own "
+              "fragment is data, and convicting it would teach authors to "
+              "route around the lint: %r" % (by_file,),
+              "scratch.py" not in by_file)
+        check("cr3 a literal naming a fragment file the walked root holds is "
+              "reported at its line, and one naming a file it does not hold "
+              "(line 2) is not: %r" % (by_file.get("names.py"),),
+              by_file.get("names.py") == [1])
+        check("cr4 a file that cannot be parsed is reported at line 0 rather "
+              "than read as clean: %r" % (by_file.get("broken.py"),),
+              by_file.get("broken.py") == [0])
+    finally:
+        shutil.rmtree(cr, ignore_errors=True)
+    real = L.changelog_reader_violations()
+    walked = [rel for rel, _p, _s, _t in L.parsed_sources((M.TESTS_DIR,))]
+    check("cr5 the real tests/ tree reads no changelog.d of the repository's "
+          "own and the walk is not empty (test_audit_task.py is in it): "
+          "%d files, %r found" % (len(walked), real),
+          real == [] and "test_audit_task.py" in walked)
+
+
 def _line_end_cases(check):
     """`runner_line_end_violations`: a multiline pattern anchored at `$`,
     applied to a run's text that did not pass through `plain_text`, is
@@ -2735,6 +2824,7 @@ def _selftest():
         _cases(check)
         _ts_order_cases(check)
         _encoding_cases(check)
+        _changelog_reader_cases(check)
         _line_end_cases(check)
         _parse_memo_cases(check)
         _optional_positional_cases(check)

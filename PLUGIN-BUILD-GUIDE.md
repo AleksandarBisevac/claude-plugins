@@ -1591,6 +1591,15 @@ or write, a subprocess run with `text=`, `universal_newlines=` or `errors=`, and
 each name their encoding, because the locale's is cp1252 on Windows and ASCII under
 `LC_ALL=C`, and neither spells what this plugin writes.
 
+**`changelog_reader_violations()` holds the release rule for suites**: no file under `tests/`
+joins the repository root (`REPO_ROOT`, with or without a module prefix, or a name bound to
+it) with `changelog.d`, and none names a fragment file the real tree holds. A release folds
+every fragment into `CHANGELOG.md` and deletes the files, so a suite asserting a fragment of
+this repository goes red on the release commit, which is the one commit that cannot be
+patched afterwards; a suite asserts the released `CHANGELOG.md` line instead. A path built
+inside a scratch project is fixture data and is quiet, and its docstring lists what it cannot
+see (a root handed in as a parameter, a directory name assembled from pieces).
+
 It is also **the anchor**, and that is why it is the one file that never moves.
 `SCRIPTS_DIR`, `PLUGIN_ROOT`, `HOOKS_DIR`, `TESTS_DIR` and `REPO_ROOT` are the single
 written-down statement of where the tree's directories are; seventeen sites used to derive

@@ -2156,6 +2156,119 @@ def text_encoding_violations(dirs=None, pending=None):
     return sorted(violations)
 
 
+# --- no suite reads the repository's own changelog.d ------------------------------
+# A release folds every fragment under `changelog.d/` into `CHANGELOG.md` and deletes
+# the files, so a suite asserting that a fragment of THIS repository exists goes red
+# on the release commit itself - the one commit that cannot be patched afterwards.
+# A scratch project a suite builds is its own tree, and a fragment path there is
+# fixture data, which no release touches.
+_FRAGMENT_DIR = "changelog.d"
+_FRAGMENT_READ = ("reads the repository's own changelog.d - a release folds every "
+                  "fragment into CHANGELOG.md and deletes the files, so this goes "
+                  "red on the release commit; assert the released CHANGELOG.md "
+                  "line instead")
+_FRAGMENT_NAMED = ("names a fragment file of the repository's own changelog.d - "
+                   "a release deletes it; build the path inside a scratch project")
+
+
+def _is_root_expr(node, aliases):
+    """True for `REPO_ROOT`, `<module>.REPO_ROOT` and a name bound to one of them
+    in the same file."""
+    if isinstance(node, ast.Name):
+        return node.id == "REPO_ROOT" or node.id in aliases
+    return isinstance(node, ast.Attribute) and node.attr == "REPO_ROOT"
+
+
+def _starts_in_fragment_dir(node):
+    """True when `node` is a string literal whose first path component is
+    `changelog.d`, in either separator, after a `%s` the author put in front of
+    it or a leading separator."""
+    if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
+        return False
+    text = node.value.replace("\\", "/")
+    text = text[2:] if text.startswith("%s") else text
+    return text.lstrip("/").split("/")[0] == _FRAGMENT_DIR
+
+
+def _root_aliases(tree):
+    """Names the file binds directly to a repository-root expression."""
+    return frozenset(node.targets[0].id for node in ast.walk(tree)
+                     if isinstance(node, ast.Assign) and len(node.targets) == 1
+                     and isinstance(node.targets[0], ast.Name)
+                     and _is_root_expr(node.value, ()))
+
+
+def _real_fragment_named(node, fragment_root):
+    """True when `node` is a string literal `changelog.d/<name>` whose `<name>`
+    is a file the real tree holds right now."""
+    if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
+        return False
+    parts = node.value.replace("\\", "/").split("/", 1)
+    return (len(parts) == 2 and parts[0] == _FRAGMENT_DIR and parts[1] != ""
+            and os.path.isfile(os.path.join(fragment_root, *parts[1].split("/"))))
+
+
+def _fragment_dir_reads(tree, fragment_root):
+    """Sorted `(line, what)` for a join of the repository root with the
+    fragment directory, and for a literal naming a fragment the tree holds."""
+    aliases = _root_aliases(tree)
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and _call_name(node) == "join" \
+                and len(node.args) > 1 and _is_root_expr(node.args[0], aliases) \
+                and _starts_in_fragment_dir(node.args[1]):
+            found.append((node.lineno, _FRAGMENT_READ))
+        elif isinstance(node, ast.BinOp) \
+                and isinstance(node.op, (ast.Add, ast.Div)) \
+                and _is_root_expr(node.left, aliases) \
+                and _starts_in_fragment_dir(node.right):
+            found.append((node.lineno, _FRAGMENT_READ))
+        elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mod) \
+                and _starts_in_fragment_dir(node.left) \
+                and (_is_root_expr(node.right, aliases)
+                     or (isinstance(node.right, ast.Tuple) and node.right.elts
+                         and _is_root_expr(node.right.elts[0], aliases))):
+            found.append((node.lineno, _FRAGMENT_READ))
+        elif _real_fragment_named(node, fragment_root):
+            found.append((node.lineno, _FRAGMENT_NAMED))
+    return sorted(set(found))
+
+
+def changelog_reader_violations(dirs=None, root=None):
+    """(filename, line, what) for every suite that reads the repository's own
+    `changelog.d`, or names one of the fragment files it holds.
+
+    THE SHAPE, ONLY WHERE THE ROOT IS THE REAL ONE: `join(REPO_ROOT,
+    "changelog.d"...)` (any module prefix on `REPO_ROOT`, or a name the file binds
+    to one), `REPO_ROOT / "changelog.d"`, `REPO_ROOT + "/changelog.d"` and
+    `"%s/changelog.d" % REPO_ROOT`; and a string literal `changelog.d/<name>`
+    where `<name>` is a file `root` holds at the moment of the walk. A path built
+    under a scratch directory, and a literal naming a fragment no real file has,
+    are fixture data and are not reported. `dirs` defaults to `tests/`; a file
+    that cannot be read or parsed is reported, not skipped.
+
+    WHAT IT CANNOT SEE: a root passed in as a parameter or reached through a
+    function call, a directory name assembled from pieces, a listing of the root
+    that picks `changelog.d` out of its entries by name at run time, and a
+    fragment literal naming a file the tree no longer
+    holds (a release has removed it, and a suite asserting it is red on its own).
+    So a clean result means "none of this shape here", not "no suite depends on a
+    fragment".
+    """
+    dirs = dirs if dirs is not None else (TESTS_DIR,)
+    root = root if root is not None else REPO_ROOT
+    fragment_root = os.path.join(root, _FRAGMENT_DIR)
+    violations = []
+    for rel, _path, _src, tree in parsed_sources(dirs):
+        if _src is None:
+            violations.append((rel, 0, "cannot be read or parsed (%s), so it was "
+                               "not checked" % (tree,)))
+            continue
+        violations.extend((rel, line, what)
+                          for line, what in _fragment_dir_reads(tree, fragment_root))
+    return sorted(violations)
+
+
 # --- a shell script finds its own directory on any spelling of $0 -------------
 # `case "$0" in */*)` reads a Windows caller's backslash-only `$0` as "no
 # directory", and `dirname "$0"` is handed the same string unchecked. The one
