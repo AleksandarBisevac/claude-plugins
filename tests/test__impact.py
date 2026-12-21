@@ -994,6 +994,93 @@ def _brief_caller_cases(check):
         _harness.remove_tree(os.path.dirname(root))
 
 
+_SCOPED = dict(_CALLED, **{
+    "d.py": "def lonely():\n    return 1\n",
+    "gen/g.py": "def made():\n    return 1\n",
+    ".claude/audit.config.json": '{"manifestPath": "docs/audit/audit-plan.json"}\n',
+    "docs/audit/audit-plan.json": "{}\n"})
+
+
+def _scoped_lines(root, tasks, tid, **where):
+    """`audit-lookup.caller_lines` for task `tid` of a plan holding `tasks`, as
+    the task brief calls it."""
+    import _loader
+    L = _loader.load_script("audit-lookup.py", modname="audit_lookup_scope")
+    ctx = L._brief_context(os.path.join(root, "docs", "audit", "audit-plan.json"),
+                           root)
+    plan = {"phases": [{"id": "P1", "tasks": tasks}]}
+    task = [t for t in tasks if t["id"] == tid][0]
+    return L, L.caller_lines(plan, ctx, task, **where)
+
+
+def _brief_scope_cases(check):
+    """(cb3-cb7) What the brief's callers section reads as the task's own: the
+    id it narrows to, the output patterns, a wave member's tree and base, and
+    the sentence a task with nothing git can list gets."""
+    root = _caller_repo(_SCOPED)
+    try:
+        # P1.1 is not running, so only `also=` counts it; P1.2 is running and
+        # declares d.py, which `only=` keeps out of P1.1's section.
+        _write(root, {"a.py": _CALLED["a.py"].replace("x + LIMIT", "x - LIMIT"),
+                      "d.py": "def lonely():\n    return 2\n"})
+        tasks = [{"id": "P1.1", "files": ["a.py"], "status": "done"},
+                 {"id": "P1.2", "files": ["d.py"], "status": "in_progress"}]
+        _L, lines = _scoped_lines(root, tasks, "P1.1")
+        check("cb3 a second running task's declared file is kept out of the "
+              "section, and the task itself is counted though it is not "
+              "running: %r" % (lines,),
+              any("`f` (def in a.py)" in l for l in lines)
+              and not any("lonely" in l for l in lines))
+        _write(root, {"a.py": _CALLED["a.py"], "d.py": _SCOPED["d.py"]})
+        _write(root, {"gen/g.py": "def made():\n    return 2\n"})
+        out = [{"id": "P1.3", "files": [], "outputs": ["gen/*.py"],
+                "status": "in_progress"}]
+        _L, lines = _scoped_lines(root, out, "P1.3")
+        check("cb4 a path only a declared output pattern covers is searched: %r"
+              % (lines,), any("`made` (def in gen/g.py)" in l for l in lines))
+        _L, bare = _scoped_lines(root, [{"id": "P1.4", "files": [],
+                                         "status": "in_progress"}], "P1.4")
+        check("cb5 a task declaring no path git can list is told so, with no "
+              "caller question asked: %r" % (bare,),
+              len(bare) == 1 and bare[0].startswith("The task declares no path "
+                                                    "git can list")
+              and "no caller was searched" in bare[0])
+    finally:
+        _harness.remove_tree(os.path.dirname(root))
+    _wave_scope_cases(check)
+
+
+def _wave_scope_cases(check):
+    """(cb6, cb7) A wave member's section reads the member's tree against the
+    wave's base, not the phase checkout against HEAD."""
+    root = _caller_repo(_SCOPED)
+    try:
+        base = _harness.git(root, "rev-parse", "HEAD").strip()
+        member = os.path.join(os.path.dirname(root), "member")
+        _harness.git(root, "worktree", "add", "-q", member, "-b", "member")
+        _write(member, {"gen/g.py": "def made():\n    return 2\n"})
+        out = [{"id": "P1.3", "files": [], "outputs": ["gen/*.py"],
+                "status": "in_progress"}]
+        # The member's change is uncommitted and the phase checkout is clean:
+        # the output pattern covers a path only the member's tree lists.
+        _L, lines = _scoped_lines(root, out, "P1.3", tree=member, base=base)
+        check("cb6 a wave member's output-pattern path is read from the member's "
+              "tree, where the phase checkout lists nothing: %r" % (lines,),
+              any("`made` (def in gen/g.py)" in l for l in lines))
+        _harness.git(member, "commit", "-q", "-am", "member")
+        files = [{"id": "P1.5", "files": ["gen/g.py"], "status": "in_progress"}]
+        _L, lines = _scoped_lines(root, files, "P1.5", tree=member, base=base)
+        _L, phase = _scoped_lines(root, files, "P1.5")
+        # The member's work is committed on its branch, so only the base the
+        # wave names still shows it; HEAD of the phase checkout shows nothing.
+        check("cb7 the diff is the member's tree against the wave's base: %r"
+              % ((lines, phase),),
+              any("`made` (def in gen/g.py)" in l for l in lines)
+              and not any("`made`" in l for l in phase))
+    finally:
+        _harness.remove_tree(os.path.dirname(root))
+
+
 def _selftest():
     def body(check):
         _harness.stage(check, "im-block", _cases)
@@ -1006,6 +1093,7 @@ def _selftest():
         _harness.stage(check, "pr-block", _prose_cases)
         _harness.stage(check, "cl-block", _caller_cases)
         _harness.stage(check, "cb-block", _brief_caller_cases)
+        _harness.stage(check, "cs-block", _brief_scope_cases)
     return _harness.run(body)
 
 

@@ -3017,7 +3017,7 @@
     {
       "id": "P221.6",
       "title": "The drive and the timing writer tell stages apart by one identity, and four comments and bounds in the drive say what the code does",
-      "status": "in_progress",
+      "status": "done",
       "description": "Five small items in drive-phase.py and its neighbours. (1) drive-phase.py has its own _stage_identity (kind, startedAt, ms, runId) for stage_args, and _task_timing.py has another (kind, startedAt, ms, runId, round) for append_stage. A stage differing only in round is therefore dropped by the drive as already held, although the writer would append it. Make _task_timing's the one identity (public if a second module reads it), delete the drive's copy, and make the comment above TIMING_KEY name the five fields. (2) _task_timing.append_stage's docstring has a line past the file's width, left from a joined sentence; reflow it. (3) INSTRUCTION_BYTES was raised for every non-stop print so that one dispatch line could carry the writer-effort basis. Restore the earlier bound and shorten that clause, or give the dispatch line its own named bound with a comment saying why. Do not widen every print. (4) The comment above HELD_PHASE does not say that a held record written before names were kept hands out none, so the first sign-off after an upgrade measures once; say so. If the sign-off held record is already scoped to one phase where it is stored, remove HELD_PHASE and its check; otherwise say in the comment what it adds. (5) tests/test_drive_phase.py lsw1 maps the fixture form through {\"plain\": 0, \"session\": ...}, but _wave_repo always builds the session form, so the plain arm is never taken. Either build a plain fixture that reaches it or drop the arm and assert the form is session. Items (3) and (4) exist once the sign-off-reuse and writer-effort phases have landed; read them on main at the start.\nAcceptance:\n1. Two stages equal in kind, startedAt, ms and runId but differing in round are both carried by stage_args and both written.\n2. Exactly one stage identity function exists across drive-phase.py and _task_timing.py.\n3. No print that is not a stop exceeds the restored INSTRUCTION_BYTES, or the dispatch line's own bound is named with its basis.\n4. lsw1 has no arm its fixtures never reach.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -3055,14 +3055,18 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "5af9a2b06819",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P221.6.fixed.md, plugins/audit/scripts/governance/drive-phase.py, plugins/audit/scripts/manifest/_task_timing.py, tests/test__task_timing.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P221.6 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-21T03:18:41Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-21T04:06:20Z",
+      "verifiedBy": [
+        "tests/test_drive_phase.py: two queued stages differing only in round both reach the --stage arguments; red at main",
+        "tests/test__task_timing.py: append_stage keeps a stage differing only in round and drops an exact repeat",
+        "tests/test_drive_phase.py: every non-stop instruction the dispatch cases print is within INSTRUCTION_BYTES at its restored value, or within the dispatch line's own named bound"
+      ],
       "notes": [
         {
           "at": "2026-12-20T21:45:19Z",
@@ -3176,17 +3180,17 @@
             "ms": 53181,
             "round": 1,
             "startedAt": "2026-12-21T04:02:35Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 5af9a2b06819",
+            "kind": "commit",
+            "ms": 3469,
+            "startedAt": "2026-12-21T04:06:12Z"
           }
         ],
         "firstStartedAt": "2026-12-21T03:18:41Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-21T03:18:41Z",
-        "dirtyPaths": 2,
-        "record": "21bc8d56fba59ff712d3d3f54bf0c4e7"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -3550,6 +3554,61 @@
             "tag": "2026-12-21T03:18:41Z round 1 sha256:663a01e8df6073de384d65e592be3939740a556e8fe8293afa6a1ba24d702a4a",
             "returnDigest": "sha256:62b687c04a7a92ec543a63d39acfb15b41a6a287715397aa1af31892a58844da"
           }
+        }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "5af9a2b06819",
+        "at": "2026-12-21T04:06:20Z",
+        "return": "P221.6 `reviewerRecord` (start 2026-12-21T03:18:41Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-21T03:49:26Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__task_timing.py` in a throwaway tree at HEAD: the run timed out after 465 s and its process group was torn down; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: case sp7 sits in _dispatch_bound_case, which no STAGES row names, so it could not be placed in one block (in tests/test_drive_phase.py); deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:f1002cf897f97ec8f5dc710b3e380de09152b6836818f764ae1ac099fc8b12df; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "b2004f93305304fe3466d3d34bfb79984ddfe73b",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "sha256": "sha256:9f77a141268f0013357555fd0032b5eb9f19a1e61b87dd56ca412b9c36cad103"
+            },
+            {
+              "path": "changelog.d/P221.6.fixed.md",
+              "sha256": "sha256:d759842f2d3f85f21fe74f3bf37db5835c8669950f708bfc00519a15ea43ecb7"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/drive-phase.py",
+              "sha256": "sha256:ab11a00951cdbd659360bd1ec2ca71938dc1191b3cbd6898adf66eb2b4555d7e"
+            },
+            {
+              "path": "plugins/audit/scripts/manifest/_task_timing.py",
+              "sha256": "sha256:e3354064d78c96a50c2db367203d4fa45087837ad2b73401d48179b43ea2a850"
+            },
+            {
+              "path": "tools/affected.py",
+              "sha256": "sha256:e85dd36912d03dba0578bd722e509068f326b219137740e63f4b5bd9529c3ce3"
+            }
+          ],
+          "sha256": "sha256:dc1d7ead12196d4e0a1022e898d51dd3038855ea51be4d53f98684e6f5b0fb4d"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__evidence_io.py",
+              "sha256": "sha256:347f0679b026d5a1c56e770a2b06400e6d60e24b327cea362a38bc4a790a8029"
+            },
+            {
+              "path": "tests/test__task_timing.py",
+              "sha256": "sha256:b3b1c6c022b97e9de7f903c371c16ffa81c76c99075154b00bb2305404f65459"
+            },
+            {
+              "path": "tests/test_drive_phase.py",
+              "sha256": "sha256:353dde7de2f4ba554bdf6549b9ff645851f36557f0fb66e45b34a48b55b5570a"
+            }
+          ],
+          "sha256": "sha256:05be4df9f5f77400b5f6dc7a6162095e7e2c6e31a7271fad5a67d6b9875e95a4"
         }
       }
     },
@@ -6223,6 +6282,14 @@
         {
           "at": "2026-12-21T04:01:13Z",
           "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-21T03:19:35Z over round {\"at\":\"2026-12-21T04:01:03Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-21T04:06:38Z",
+          "text": "reviewer session d2398405-4492-4e10-aa81-6872b8925340 round 0: total_cost_usd=0.2505046 (from its own result; stream P221.17.reviewer.20261221T040243Z.26283.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-21T04:06:50Z",
+          "text": "drive mark: integrated for the start of 2026-12-21T03:19:35Z: {\"followers\":[],\"head\":\"5af9a2b068193d6b30d313db370ad8c90ea0d3c9\",\"over\":\"2026-12-21T04:00:43Z.4c7a20\",\"paths\":[\"changelog.d/P221.17.fixed.md\",\"tests/test__config_rules.py\",\"tests/test__impact.py\",\"tests/test_audit_lookup.py\"],\"regate\":false}"
         }
       ],
       "timing": {
@@ -6259,6 +6326,19 @@
             "kind": "wait",
             "ms": 111000,
             "startedAt": "2026-12-21T03:50:45Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P221.17.20261221T031935Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 88000,
+            "startedAt": "2026-12-21T04:01:15Z"
+          },
+          {
+            "basis": "durationMs in session record P221.17.20261221T031935Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 40940,
+            "round": 1,
+            "startedAt": "2026-12-21T04:02:43Z"
           }
         ],
         "firstStartedAt": "2026-12-21T03:19:35Z"
@@ -6284,6 +6364,20 @@
           "head": "b2004f93305304fe3466d3d34bfb79984ddfe73b",
           "startedAt": "2026-12-21T03:20:35Z",
           "ms": 395576
+        },
+        {
+          "role": "reviewer",
+          "start": "20261221T031935Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "d2398405-4492-4e10-aa81-6872b8925340",
+          "record": ".claude/state/sessions/drive/P221.17.20261221T031935Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.2505046,
+          "stream": ".claude/state/sessions/P221.17.reviewer.20261221T040243Z.26283.jsonl",
+          "head": "b2004f93305304fe3466d3d34bfb79984ddfe73b",
+          "startedAt": "2026-12-21T04:02:43Z",
+          "ms": 40940
         }
       ],
       "lastRun": {
@@ -6522,6 +6616,39 @@
           "testsAddGaps": [],
           "testsAddUnchecked": [],
           "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-21T03:19:35Z",
+        "at": "2026-12-21T04:06:41Z",
+        "return": {
+          "findings": [],
+          "preExisting": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "plugins/audit/scripts/status/audit-lookup.py:1445",
+              "issue": "The brief's own `where, against = (tree, base) if tree else (top, \"HEAD\")` copy duplicates the one in caller_lines (line 718); the executor noted it and left it out of this task's scope.",
+              "resolution": "Share one helper if a later task touches either site."
+            }
+          ],
+          "intent": {
+            "answer": "matches",
+            "note": "Task clause 'give _tn_brief's task a title and assert Title: <title> between ## Task and the description in a composed brief' is met by fc2t (tests/test_audit_lookup.py), which counts one 'Title: split' line directly under '## Task' and above the description; the title is printed by _filed_returns.claim_section(task, ...) at audit-lookup.py:2110, so dropping the task at that call site turns it red. Clause 'add cb cases for a second task (only=), an output-pattern path, a wave tree/base, and the empty-declared message' is met by cb3, cb4, cb6, cb7 and cb5 in tests/test__impact.py, against caller_lines at audit-lookup.py:706-727. Clause 'a case calling writer_said for a per-task reviewer asserting the note names review.budgetUsd when set and is absent when not' is met by rb6, with rb7 as the opposite direction, against drive-phase.py:2433-2436. The fragment changelog.d/P221.17.fixed.md is written. The executor's filed claim (cases fc2t, cb3, cb5, rb6/rb7, mutation table) describes the diff in front of me; its note that fc2 also went red under the blanked-title mutant is plausible and harmless.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "tests.mode regression: only a tdd task owes a red-first proof (filed redFirst.status not-attempted). The executor's writerClaim records mutants applied to the call sites with the new cases going red, and the source restored; I did not repeat them.",
+            "inheritedTests": "not-asked",
+            "inheritedTestsBasis": "The gate (python3 tools/sweep-selftests.py tests/test_audit_lookup.py tests/test__impact.py tests/test__config_rules.py) selects three whole suite files, and this task only adds cases. I did not read their existing cases for assertions that would survive deleting the behaviour."
+          },
+          "verdict": "clean",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-21T03:19:35Z",
+            "round": 1,
+            "tag": "2026-12-21T03:19:35Z round 1 sha256:9765655777e1290ef25981ed8051bd59795301897dd3de8de54e55c1f5b372e5",
+            "returnDigest": "sha256:31af0a06c8c368b2a54ed53b539d262fe1d335fd2f215e6c2c940812f2438b0f"
+          }
         }
       }
     },
@@ -7830,7 +7957,8 @@
         "docs/audit/evidence/returns"
       ],
       "retired": [
-        "P221.20"
+        "P221.20",
+        "P221.6"
       ]
     }
   },
