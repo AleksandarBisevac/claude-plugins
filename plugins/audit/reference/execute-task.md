@@ -337,7 +337,12 @@ verb writes and refuses, and what the run commands leave behind, is
         finding, scoped over the paths it names, started alone and ahead of every other
         ready task; `queued`, answered with `next --to <task>`, takes a pending or running
         task of the phase as the fix, adding and blocking nothing; `block` blocks the ready
-        tasks with the reason. The mechanism and its
+        tasks with the reason. A run of all the
+        deferred suites that was killed rather than failed, with every suite green alone,
+        charges no suite and files nothing: it is launched again, and once
+        `DEFERRED_INCONCLUSIVE_BOUND` such runs stand in a row at one head the drive asks
+        `deferred-inconclusive` as `decide-deferred-inconclusive`: `rerun` drops the row and
+        launches again, `block` blocks the ready tasks with the reason. The mechanism and its
         cases are in `PLUGIN-BUILD-GUIDE.md` under *What a task gate deferred runs before the
         next task starts*.
         **Under `auto` a reviewer due for the round runs beside this gate, not after it.**
@@ -633,12 +638,23 @@ verb writes and refuses, and what the run commands leave behind, is
      by every reader (`_filed_returns.reviewer_return`): `done` and the commit bind no review of an
      older round. The drive dispatches the reviewer again for the round the task holds before it
      asks the commit, and that review replaces the older one (`_filed_returns.task_reviewer_record`);
-     a reviewer that files nothing for the new round is the no-reviewer-return decision, whose
-     `not-asked` closes with no review bound. A reviewer session whose last message the drive's
+     a reviewer session that ended with no result for the new round is the no-reviewer-return
+     decision, whose `not-asked` closes with no review bound. A reviewer session whose last
+     message holds no return object the drive can read is not that decision: the drive notes the
+     unreadable message once on the start and resumes the same session once, for the JSON alone
+     (only when it ended normally), and when that is spent or does not apply asks
+     reviewer-return-unread - `resume` asks the same session once more, `redispatch` hands the
+     review to a fresh session, and `block` takes a reason. `redispatch` is withheld while the
+     session stated findings, since a fresh session is handed none of them. Its phase twin is phase-return-unread, asked of
+     the phase reviewer's and the validation pass's last message after the same one resume, with the same
+     three answers: `redispatch` is withheld while the session stated findings and always for a
+     validation pass, and `resume` is refused once the phase is no longer at the head the decision
+     was asked at. A reviewer session whose last message the drive's
      filing refuses for its shape is the reviewer-return-refused decision: the refusal is kept on
      the start naming the session, which is never filed again; `re-review` dispatches a fresh
      session handed the refusal after its brief, and `block` blocks the task with the refusal as
-     its reason. The `vc` cases of `tests/test_drive_phase.py` hold it.
+     its reason. A session refused again under its own id is named once; sessions that were each
+     refused are each named. The `vc` cases of `tests/test_drive_phase.py` hold it.
      The brief holds each of these, naming it, so the reviewer can report which input it did
      NOT get instead of assuming one:
      - the diff you are about to commit (`git diff -- <task.files>`), and `task.description`

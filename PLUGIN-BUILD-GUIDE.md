@@ -4173,11 +4173,12 @@ declared path; a declared file in `readers` answers a reading and is not scanned
 its own. A path in `removed` (a delete or a rename) owes its importers too, code files only.
 `audit-task.py start` refuses over what `owed` returns. `changed_callers(root, paths, diff,
 against, exclude)` reads one name further: the top-level defs, classes and module constants whose
-lines a hunk of `diff` changes - `git diff -U0` over `python_paths(paths)`, run by the caller,
-since this module sits below `_config`'s path pair and a git listing of a task's paths goes
-through it (`_deps.git_path_base_violations`) (`hunk_ranges` laid over `top_level_spans`, `ast` on the base
-and the working side), and for each the whole-word `git grep` sites in tracked files outside the
-changed lines and outside the name's own span, as `file:line`. `CALLER_NAME_CAP` bounds the
+lines a hunk of `diff` changes. `diff` is `git diff -U0` over `python_paths(paths)`, run by the
+caller, since this module sits below `_config`'s path pair and a git listing of a task's paths
+goes through it (`_deps.git_path_base_violations`). The hunks are read by `hunk_ranges` laid over
+`top_level_spans`, `ast` on the base and the working side, and each name found is given the
+whole-word `git grep` sites in tracked files outside the changed lines and outside the name's own
+span, as `file:line`. `CALLER_NAME_CAP` bounds the
 names and `CALLER_SITE_CAP` the sites per name; each cut ends with the `git grep` that lists the
 rest (`grep_command`). `caller_lines` renders it, and every outcome — no `.py` changed, no
 top-level name touched, a side that did not parse, a name with no site — says what was searched,
@@ -7288,15 +7289,29 @@ and the decisions sign-off adds, below.
 
 **A reviewer that filed nothing is a stop with no command in it.** The reviewer runs as a
 headless session and the drive reads the session's last message itself, filing the return
-object it ends on; `no-reviewer-return` is asked when it ended on none the drive could file, and
+object it ends on; `no-reviewer-return` is asked when the session ended with no result to read, and
 `no-phase-review-return` is the same absence for the phase reviewer at the head it was
-dispatched for. An object the drive's own filing refuses for its shape (`submitted_shape` - a
+dispatched for. A last message holding no return the drive can read is neither. An object the drive's own filing refuses for its shape (`submitted_shape` - a
 `matches` whose note quotes no clause of the task, say) is `reviewer-return-refused`, never a stop
 every later `next` re-reads: the refusal is kept on the task's start as a mark naming the session
 and the refusal's words (`REVIEWER_REFUSED`), so that session is never filed again; `re-review`
 dispatches a fresh reviewer session whose prompt carries the refusal after its brief, `block`
 blocks the task with the refusal as its reason, and a second refused return under the same start
-asks again naming both sessions (the `rrr` cases). A shape refusal of a return typed into
+asks again naming each session that was refused - one the drive resumed is refused under its own
+id again, so it is named once (the `rrr` cases). Which of the three answers is open is read off the
+decision's own record (`_decide.withheld`): `re-review` is withheld while the refused session stated
+findings, since a fresh session would replace them unread, and `resume` - the same session asked once
+more with the refusal's words attached (`REFUSED_JSON_PROMPT`) - is withheld when it stated none.
+A last message holding no return object at all is not a refusal and not an absence: the drive notes it
+once on the task's start (`REVIEWER_UNREAD`: the session, the parser's reason, the message clipped or
+its digest) and resumes the same session once, for the JSON alone (`JSON_ONLY_PROMPT`), when it ended
+normally - a session stopped at its cap is not resumed - since a fresh reviewer is handed nothing of
+the first. Once that resume is spent, or does not apply, it is the `reviewer-return-unread` decision
+(`reviewer_return_unread`) with the reason in its words: `resume` asks the same session once more,
+`redispatch` hands the review to a fresh session, withheld while the session stated findings
+(`states_findings`) for the same reason as `re-review`, and `block` blocks the task with the reason
+given and the unreadable return's own. The mark is noted once per session and dispatch however often
+the parked decision is computed again, and the `rum` cases hold it. A shape refusal of a return typed into
 `submit` by hand stays a stop, as do a malformed or machine-path one. Neither stop prints a submit block or reads a brief to find one: the verb such a
 block named is gone from the parser (`nag3`), so a block printed there would exit 2 when
 followed (`ur1`, `ur2`, `rv9b`). A refusal of a return is worded as what the session ends its
@@ -10551,7 +10566,8 @@ valid / 1 findings / 2 usage-or-unreadable. It re-exports exactly one name
 "validate-config")` so the validation, the atomic write and the `config.write` journal row are the
 panel's own. `set_request` judges it purely - the writer/reviewer environment mark first (any
 non-blank `AUDIT_WRITER_SESSION`), then the allow-list, then the JSON - and the config must be
-`<project>/.claude/audit.config.json`. The route SECURITY.md's config-hold residual names.
+`<project>/.claude/audit.config.json`. A missing config is created holding only the key set
+(`_set`: `read_config` reads an absent file as `{}`). The route SECURITY.md's config-hold residual names.
 
 ### `plugins/audit/schema/audit-plan.schema.json`
 JSON Schema (draft 2020-12) for the manifest. Back-compatible: only `meta`/`phases` (and per-item
