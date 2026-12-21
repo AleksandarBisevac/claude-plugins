@@ -7856,6 +7856,17 @@ def carried_paths(ctx, phase, task, tree=None):
     if why is not None:
         return None, None, why
     shas = sorted(sha for sha, tid in carried.items() if tid == task["id"])
+    return commit_paths(ctx, phase, shas, tree)
+
+
+def commit_paths(ctx, phase, shas, tree=None):
+    """`(paths, left, None)` - the paths each of `shas` changed, spelled as
+    `diff_paths` spells them, the plan's own records left out - or `(None,
+    None, why)` when git cannot be run; `([], [], None)` for no sha. The one
+    reader of a commit's paths for the clause judge: `carried_paths` reads the
+    commits a re-open carried through it, `own_commit_paths` the commit this
+    attempt already made. A sha HEAD's history does not hold is named in
+    `left` and delivers nothing."""
     if not shas:
         return [], [], None
     where = tree or ctx["gitRoot"]
@@ -7887,6 +7898,22 @@ def carried_paths(ctx, phase, task, tree=None):
                      for p in out.decode("utf-8", "replace").split("\0")
                      if p and not _invariants.is_record_path(p, records))
     return sorted(paths), left, None
+
+
+def own_commit_paths(ctx, phase, task):
+    """`(paths, left, None)` - the paths of the commit the drive already made
+    of `task`'s work this attempt (`own_commit`), read by `commit_paths` - or
+    `([], [], None)` when `own_commit` names none, so a task with no own commit
+    is judged on the tree and its carried commits alone; `(None, None, why)`
+    when git cannot be run. A commit step that landed the work (an `override`
+    answer, say) and a close refused after it leave the tree clean, and the
+    work is then only in this commit. Read at `ctx["gitRoot"]` even for a wave
+    member: the serial close commits in the phase checkout, which is where
+    `own_commit` looks for it."""
+    sha = own_commit(ctx, task)
+    if not sha:
+        return [], [], None
+    return commit_paths(ctx, phase, [sha])
 
 
 def locked_paths_now(ctx, lock, tree=None):
@@ -10678,8 +10705,17 @@ def answer_reading(ctx, manifest, phase, task, tree=None):
         return None, None, ("%s, so the clauses of %s cannot be read against "
                             "the commit it carried, and nothing was filed"
                             % (why_carried, task["id"]))
+    own, own_left, why_own = own_commit_paths(ctx, phase, task)
+    if own is None:
+        return None, None, ("%s, so the clauses of %s cannot be read against "
+                            "the commit this attempt made, and nothing was "
+                            "filed" % (why_own, task["id"]))
+    left = left + own_left
     clauses = _cc.task_clauses(_fr.described(task, phase, manifest))
-    covered = _cc.check(clauses, claim, sorted(set(paths) | set(carried)),
+    # `paths` stays the tree's diff alone: it is what the filing records the
+    # tree changed. The attempt's own commit is read only by the judge.
+    covered = _cc.check(clauses, claim,
+                        sorted(set(paths) | set(carried) | set(own)),
                         root=member_project(ctx, tree) or ctx["project"])
     if not covered["covered"]:
         return None, (covered, clauses, left, short), None
@@ -12300,13 +12336,16 @@ def aside_gap(ctx, phase, task, plan_paths):
     claim, _why = writer_claim(ctx, task)
     now = diff_paths(ctx, phase)
     carried, _left, why = carried_paths(ctx, phase, task)
-    if now is None or carried is None:
-        return ("what the tree changed, or the commits %s carried, could not be "
-                "read (%s), so whether a clause cites them is not established"
-                % (task["id"], why or "git could not list the diff"))
+    own, _own_left, why_own = own_commit_paths(ctx, phase, task)
+    if now is None or carried is None or own is None:
+        return ("what the tree changed, or the commits %s carried or made this "
+                "attempt, could not be read (%s), so whether a clause cites "
+                "them is not established"
+                % (task["id"], why or why_own or "git could not list the diff"))
     read = _fr.described(task, phase, _mio.load_manifest(ctx["manifest"]))
     result = _cc.check(_cc.task_clauses(read), claim,
-                       sorted((set(now) - set(plan_paths)) | set(carried)),
+                       sorted((set(now) - set(plan_paths)) | set(carried)
+                              | set(own)),
                        root=ctx["project"])
     if result["covered"]:
         return None

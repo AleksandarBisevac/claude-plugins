@@ -36924,6 +36924,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("lc-block", "_base_claim_cases"),
           ("tcc-block", "_committed_close_cases"),
           ("oc-block", "_own_commit_cases"),
+          ("ocp-block", "_own_commit_judge_cases"),
           ("up-block", "_advance_plan_cases"),
           ("ut-block", "_triage_plan_cases"),
           ("uq-block", "_pending_turn_cases"),
@@ -43128,6 +43129,77 @@ def _own_ask(M, root, task, rows):
 def _own_repo(prefix):
     root, _mpath = _repo(prefix, task_ids=TASKS[:1])
     return root, _head_of(root)
+
+
+def _own_judge(M, root, mpath, rows, judged):
+    """Stub every reading of the clause judge but the commit's own paths: a
+    clean tree (the commit step landed the work, the close was then refused),
+    no carried commit, the journal `rows`, and a `_cc.check` that records the
+    paths it is handed into `judged` and covers only when the declared file is
+    among them. The ctx the judge reads, and the plan's phase."""
+    M._journal_io.read_all = lambda project, config=None: list(rows)
+    M.diff_paths = lambda ctx, phase_, tree=None: []
+    M.carried_paths = lambda ctx, phase_, task_, tree=None: ([], [], None)
+    M.writer_claim = lambda ctx, task_: ("claim", None)
+    M.writer_ended_short = lambda ctx, task_: None
+    M._fr = types.SimpleNamespace(described=lambda task_, phase_, plan_: task_)
+
+    def check_paths(clauses, claim, paths, root=None):
+        judged.append(list(paths))
+        return {"covered": "src/f1.txt" in paths, "declined": []}
+
+    M._cc = types.SimpleNamespace(
+        task_clauses=lambda task_: ["1"], check=check_paths,
+        gap_summary=lambda result: "clause 1 uncovered")
+    plan = json.loads(_read(mpath).decode("utf-8"))
+    ctx = {"project": root, "gitRoot": root, "config": None, "manifest": mpath}
+    return ctx, plan, plan["phases"][0]
+
+
+def _own_commit_judge_cases(check):
+    """The clause judge reads the commit the attempt already made. `ocp1`/`ocp2`
+    are the override-then-refused-close case for `answer_reading` and
+    `aside_gap`; `ocp3` is their twin with no own commit, where the judge sees
+    the tree alone even though HEAD's last commit changed the declared file -
+    which is what a reader of HEAD in place of `own_commit` would turn red."""
+    M, why = _load("drive_phase_own_judge")
+    if M is None:
+        check("ocp0 the driver loads", False, why)
+        return
+
+    root, mpath = _repo("ocp1", task_ids=TASKS[:1])
+    base = _head_of(root)
+    sha = _own_made(root, "n1", "v1\n")
+    judged = []
+    ctx, plan, phase = _own_judge(
+        M, root, mpath, [_own_start(0, base), _own_nonce(5, "n1")], judged)
+    answer, gap, why = M.answer_reading(ctx, plan, phase, _own_task())
+    check("ocp1 a task whose declared file the commit step committed, the close "
+          "refused after it, has its clauses read against that commit's paths, "
+          "and the answer's paths stay the tree's diff: %r"
+          % ((sha, judged, answer, gap, why),),
+          gap is None and why is None and answer is not None
+          and judged == [["src/f1.txt"]] and answer["paths"] == [])
+
+    del judged[:]
+    said = M.aside_gap(ctx, phase, _own_task(), [])
+    check("ocp2 aside_gap over the same task reads the commit's paths: %r"
+          % ((said, judged),),
+          said is None and judged == [["src/f1.txt"]])
+
+    # TWIN: the same committed file in HEAD, but no journal row of this
+    # attempt, so `own_commit` answers None.
+    root, mpath = _repo("ocp3", task_ids=TASKS[:1])
+    _own_made(root, "n1", "v1\n")
+    judged = []
+    ctx, plan, phase = _own_judge(M, root, mpath, [], judged)
+    answer, gap, why = M.answer_reading(ctx, plan, phase, _own_task())
+    said = M.aside_gap(ctx, phase, _own_task(), [])
+    check("ocp3 with no own commit the judge reads the tree alone, as before, "
+          "though HEAD's last commit changed the declared file: %r"
+          % ((judged, answer, gap, why, said),),
+          answer is None and why is None and gap is not None
+          and judged == [[], []] and said is not None)
 
 
 def _own_commit_cases(check):
