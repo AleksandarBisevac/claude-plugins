@@ -1404,6 +1404,12 @@
       "title": "Medium defects found in the 4.1 wave-1 reviews",
       "status": "done",
       "shard": "phases/P222.json"
+    },
+    {
+      "id": "P223",
+      "title": "A fix task stuck on its own base red goes back to its writer",
+      "status": "pending",
+      "shard": "phases/P223.json"
     }
   ],
   "fileIndex": {
@@ -2918,7 +2924,8 @@
       "P222.10-zia",
       "P222.11-zia",
       "P222.13-zia",
-      "P222.16-zia"
+      "P222.16-zia",
+      "P223.1"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -12688,7 +12695,8 @@
       "P222.7",
       "P222.8",
       "P222.9",
-      "P222.10-zia"
+      "P222.10-zia",
+      "P223.1"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -13700,7 +13708,8 @@
       "P222.2",
       "P222.4",
       "P222.9",
-      "P220.14-y84"
+      "P220.14-y84",
+      "P223.1"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -15623,7 +15632,8 @@
       "P222.1",
       "P222.2",
       "P222.4",
-      "P222.9"
+      "P222.9",
+      "P223.1"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -16073,7 +16083,8 @@
       "P222.9",
       "P222.10-zia",
       "P222.11-zia",
-      "P222.13-zia"
+      "P222.13-zia",
+      "P223.1"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -17137,7 +17148,8 @@
       "P220.1",
       "P220.3",
       "P220.14-y84",
-      "P220.15-y84"
+      "P220.15-y84",
+      "P223.1"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -19442,6 +19454,9 @@
     ],
     "changelog.d/P222.16-zia.fixed.md": [
       "P222.16-zia"
+    ],
+    "changelog.d/P223.1.fixed.md": [
+      "P223.1"
     ]
   },
   "bugs": [

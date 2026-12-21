@@ -1,0 +1,105 @@
+{
+  "id": "P223",
+  "title": "A fix task stuck on its own base red goes back to its writer",
+  "status": "pending",
+  "description": "The 4.1 process-stall fix: a fix task's gate red at base on the cases it exists to fix was answered gate-red-base with no writer, stalling the drive.",
+  "desiredOutcome": "A fix task whose writer fixed only part of the base-red cases it was filed for is sent back to that writer, not parked as someone else's red.",
+  "testGate": [
+    "selftests",
+    "validate",
+    "plugin-validate",
+    "gate",
+    "report",
+    "lint",
+    "shots",
+    "interactive",
+    "vitest"
+  ],
+  "blockedBy": [],
+  "baseRef": null,
+  "branch": null,
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": []
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P223.1",
+      "title": "A fix task whose gate is still red at base on what it was filed to fix goes back to its writer",
+      "status": "pending",
+      "description": "Cause: drive-phase.py red_decision_name (near 5633-5646) answers `gate-red-base` whenever the base reading's verdict is `base-only`, and that decision sends no writer (\"No writer session is sent: the base commit fails the same cases\"; the answers are only block|rerun). A fix task - one filed or queued as the fix of a finding (the drive's fix/queued link from a finding to the task) - exists to turn a base-red case green, so a red that is also red at base is the expected starting point of its work, not proof the red is someone else's. Seen live: a fix task filed for two base reds (a path lint and a doc over its size ceiling) had its writer fix one; the gate stayed red on the other, the drive answered gate-red-base, and the task could only be blocked or rerun - a stall broken by editing the task's tree by hand. Fix: when the task is the fix of at least one finding and a failing case of the red gate is one that finding names (the finding's suite or case; read it off the same record the fix link uses), the decision is the one a task-introduced red gets (`gate-red-writer` while a resume round is left, else `gate-red`), its words naming the finding the case belongs to. A base-red case no finding of the task names keeps `gate-red-base` as now. State the rule once beside red_decision_name with its reason.\nAcceptance:\n1. A fix task red at base on a case its finding names is offered resume (gate-red-writer).\n2. A fix task red at base only on a case none of its findings names is still gate-red-base.\n3. A task that is no fix keeps gate-red-base on a base-only red.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "changelog.d/P223.1.fixed.md",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "tests/test__refs.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a fix task whose gate is red at base on a case its finding names is decided gate-red-writer, red at the phase head",
+          "tests/test_drive_phase.py: a fix task red at base only on a case no finding of it names stays gate-red-base, and a task that is no fix stays gate-red-base"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py tests/test__refs.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-21T22:04:38Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-21T22:05:05Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-21T22:05:05Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-21T22:05:05Z",
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
+        }
+      ]
+    }
+  ],
+  "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
+  "openChoices": []
+}
