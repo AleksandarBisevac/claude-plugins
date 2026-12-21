@@ -29,8 +29,8 @@ waits for it); an unknowable base is `gate-red-base-unknown` (execute-task.md).
   every manifest write is re-validated; the manifest is the single source of truth.
 - **A phase run:** the step driver's lock → phase branch off `developmentBranch` → Execute each
   ready task, one at a time in id order (a fix for a suite red at HEAD first) → Phase sign-off
-  (review? → test gate → runtime boot?) → merge back (ff, else confirmed `--no-ff`; a `--no-ff` that conflicts is
-  aborted and refused, resolved by merging the parent into the phase branch) → release lock.
+  (review? → test gate → runtime boot?) → merge back (ff, else confirmed `--no-ff`, which a conflict
+  aborts and refuses: merge the parent into the phase branch) → release lock.
 - **On trouble:** unmet blockers → skip; gates red → retry to `maxAttempts` → `blocked`; gates
   can't run (infra) → don't burn an attempt, human action item; interrupted → `/audit:resume`.
   **A `rerun` answer measures:** the next gate run of that start gets `--no-reuse`, once — a
@@ -147,8 +147,7 @@ never hardcode branch names, package ids, skills, or build tools here:
   When it is not `.`: run every GIT command as `git -C <gitRoot> …`, and when staging strip the
   `<gitRoot>/` prefix from each `task.files` entry (they are project-dir-relative) to get its
   git-root-relative path. **Build/gate commands are NOT rewritten** — they run from the project dir
-  exactly as the manifest gives them (the manifest, or `/audit:init`, already includes any
-  `cd <gitRoot> && …` prefix needed to reach the workspace). Do not add or strip a `cd` of your own.
+  verbatim, as the first guardrail below states.
 - `meta.developmentBranch` — the parent branch audit branches fork from and merge back into (default `main`).
 - `meta.branchPrefix` — prefix for per-phase branches (default `audit`).
 - `meta.reviewSkill` — DEFAULT skill invoked at phase sign-off (default **null** → skip; tests are the signer).

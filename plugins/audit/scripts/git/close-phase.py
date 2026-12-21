@@ -502,7 +502,12 @@ def _conflict_refusal(where, branch, parent, before, fn, steps):
                                "--diff-filter=U"])
     steps.append(_step(["-C", where, "diff", "--name-only", "--diff-filter=U"],
                        code, out, err))
-    paths = sorted(ln.strip() for ln in (out or "").splitlines() if ln.strip()) \
+    # The listing is read from the parent checkout's top and named from that same
+    # top, so `where` is both the checkout and the project the pair spells it for:
+    # the base is stated through the one door rather than assumed beside it.
+    hc = _loader.load_hooks_config(modname="audit__config")
+    paths = sorted(hc.git_to_plan(ln.strip(), where, where)
+                   for ln in (out or "").splitlines() if ln.strip()) \
         if code == 0 else []
     named = ", ".join(paths) if paths else "(git did not list them: %s)" % (
         (err or "").strip() or "exit %r" % (code,))

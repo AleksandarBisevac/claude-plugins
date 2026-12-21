@@ -1432,7 +1432,8 @@
       "P156.8-3st",
       "P215.28",
       "P219.6",
-      "P222.11-zia"
+      "P222.11-zia",
+      "P222.13-zia"
     ],
     ".claude/hooks/require-claim-block.py": [
       "P37.2",
@@ -2915,7 +2916,8 @@
       "P222.6",
       "P222.9",
       "P222.10-zia",
-      "P222.11-zia"
+      "P222.11-zia",
+      "P222.13-zia"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -4921,7 +4923,8 @@
       "P219.6",
       "P222.2",
       "P222.6",
-      "P222.11-zia"
+      "P222.11-zia",
+      "P222.13-zia"
     ],
     "plugins/audit/reference/phase-signoff.md": [
       "P61.5",
@@ -4992,7 +4995,8 @@
       "P215.28",
       "P217.5",
       "P218.32-jf5",
-      "P222.6"
+      "P222.6",
+      "P222.13-zia"
     ],
     "plugins/audit/schema/audit-config.schema.json": [
       "P41.1",
@@ -5616,7 +5620,8 @@
       "P197.35-m4f",
       "P210.23-meb",
       "P215.26",
-      "P222.6"
+      "P222.6",
+      "P222.13-zia"
     ],
     "plugins/audit/scripts/git/manage-worktrees.py": [
       "P18.4",
@@ -11016,7 +11021,8 @@
       "P222.5",
       "P222.6",
       "P222.8",
-      "P222.11-zia"
+      "P222.11-zia",
+      "P222.13-zia"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -11385,7 +11391,8 @@
       "P215.19",
       "P215.26",
       "P215.41-8u5",
-      "P222.6"
+      "P222.6",
+      "P222.13-zia"
     ],
     ".claude/hooks/arm-release-bypass.py": [
       "P80.11",
@@ -13244,7 +13251,8 @@
       "P197.3",
       "P218.14-jf5",
       "P220.12-y84",
-      "P222.11-zia"
+      "P222.11-zia",
+      "P222.12-zia"
     ],
     "tools/stream-cost.py": [
       "P117.1",
@@ -15382,7 +15390,8 @@
       "P220.1",
       "P221.21-sgf",
       "P221.22-sgf",
-      "P222.10-zia"
+      "P222.10-zia",
+      "P222.13-zia"
     ],
     "tests/test__doctor_ado.py": [
       "P131.1",
@@ -16058,7 +16067,8 @@
       "P222.8",
       "P222.9",
       "P222.10-zia",
-      "P222.11-zia"
+      "P222.11-zia",
+      "P222.13-zia"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -16615,7 +16625,9 @@
       "P222.3",
       "P222.5",
       "P220.12-y84",
-      "P222.11-zia"
+      "P222.11-zia",
+      "P222.12-zia",
+      "P222.13-zia"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
@@ -16660,7 +16672,8 @@
       "P199.7",
       "P210.23-meb",
       "P215.26",
-      "P222.6"
+      "P222.6",
+      "P222.13-zia"
     ],
     "tests/test_commit_audit_state.py": [
       "P131.1",
@@ -19409,6 +19422,9 @@
     ],
     "changelog.d/P222.11-zia.fixed.md": [
       "P222.11-zia"
+    ],
+    "changelog.d/P222.13-zia.fixed.md": [
+      "P222.13-zia"
     ]
   },
   "bugs": [
