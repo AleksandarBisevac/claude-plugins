@@ -22533,7 +22533,28 @@ def reported_clause(suite, red, named=False):
         if parts else ""
 
 
-def deferred_findings(red):
+def widening_cover(red):
+    """`(uncovered, folded)` for the widening's owner label in `red`: the
+    suites its finding still names, and `{suite: deferring tasks}` to add to
+    the words of the findings covering it. A suite with a finding of its own
+    (a failing key) is red in its own run and in the bare run alike, so a
+    second finding for it sends two writers to one red suite; the label's
+    finding keeps only the suites nothing else names, and when none is left
+    it is not filed and its deferring tasks are named in the covering
+    findings instead, so none drops out of the record. `(None, {})` - the
+    finding stays as it was - when the label is not failing, or names no
+    suite (`finding_suites` answers the label itself)."""
+    failing = red.get("failing") or {}
+    named = finding_suites(DEFERRED_WIDEN_OWNER, red)
+    if DEFERRED_WIDEN_OWNER not in failing or named == [DEFERRED_WIDEN_OWNER]:
+        return None, {}
+    uncovered = [s for s in named if s not in failing]
+    if uncovered:
+        return uncovered, {}
+    return [], dict((s, list(failing[DEFERRED_WIDEN_OWNER])) for s in named)
+
+
+def deferred_findings(red, merged=True):
     """The findings the red record `red` files: one per failing suite, its
     file the suite (`finding_suites`), every path its failing lines name and
     its introducers' work files (`deferred_introducers`) - the scope a fix
@@ -22541,13 +22562,22 @@ def deferred_findings(red):
     writer can edit (a finding with nothing else to name takes the deferring
     tasks' work files, `deferring_files`) - and its words the
     introducer with the basis, or the tasks that deferred it and why no
-    introducer was read."""
+    introducer was read. The widening's owner label is folded into the
+    findings of the suites it shares with them (`widening_cover`); `merged`
+    False gives the shape filed before that fold, which a review may already
+    hold."""
     head = str(red.get("head") or "?")[:7]
     intro = red.get("introducers") or {}
+    uncovered, folded = widening_cover(red) if merged else (None, {})
     found = []
     for suite, tids in sorted((red.get("failing") or {}).items()):
+        if suite == DEFERRED_WIDEN_OWNER and uncovered == []:
+            continue
+        tids = list(dict.fromkeys(list(tids) + folded.get(suite, [])))
         mine = intro.get(suite) or {}
-        paths = list(dict.fromkeys(finding_suites(suite, red)
+        names = (uncovered if suite == DEFERRED_WIDEN_OWNER and uncovered
+                 else finding_suites(suite, red))
+        paths = list(dict.fromkeys(names
                                    + list(mine.get("named") or [])
                                    + list(mine.get("files") or [])
                                    + list(mine.get("fallback") or [])))
@@ -22580,7 +22610,13 @@ def file_deferred_findings(ctx, phase, red):
     already holds them is not written again - and answer the ids the open
     findings carry for them."""
     found = deferred_findings(red)
-    if not findings_held(load_phase(ctx)[1], found):
+    # A review filed before the widening was folded holds the old shape; its
+    # ids are the answer, and the new shape would be a further filing.
+    held = load_phase(ctx)[1]
+    if not findings_held(held, found) and findings_held(
+            held, deferred_findings(red, merged=False)):
+        found = deferred_findings(red, merged=False)
+    if not findings_held(held, found):
         _out, stop = _verb_or_stop(ctx, "audit-task.py", [
             "finding", phase["id"], ctx["manifest"], "--project-dir",
             ctx["project"], "--findings-file", "-"], stdin=json.dumps(found))

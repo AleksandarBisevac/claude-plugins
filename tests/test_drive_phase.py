@@ -28703,13 +28703,96 @@ def _deferred_run_units(check):
                      (asked, filed, fixed, added, refusal),),
                   asked.startswith("decide deferred-red")
                   and refusal is None
-                  and len(of_label) == 1
-                  and task_mod._finding_paths(of_label[0]["file"]) == [suite]
-                  and M.DEFERRED_WIDEN_OWNER not in of_label[0]["file"]
+                  and len(of_label) == (0 if alone_red else 1)
+                  and all(task_mod._finding_paths(f["file"]) == [suite]
+                          for f in of_label)
+                  and all(M.DEFERRED_WIDEN_OWNER not in f["file"]
+                          for f in filed)
                   and all(task_mod._finding_paths(f["file"]) for f in filed)
-                  and len(filed) == (2 if alone_red else 1)
+                  and len(filed) == 1
                   and fixed is None and len(added) == 1
                   and len(added[0]["tasks"]) == len(filed))
+            # The suite red alone AND in the bare run is one red suite: one
+            # finding, so `fix` sends one writer. The held arm, where only
+            # the bare run was red, is the twin that already filed one.
+            check("dfr16 a suite red in its own run and in the bare run of a "
+                  "deferred widening (%s, %s): `fix` adds exactly one task: %r"
+                  % ("red alone too" if alone_red else "green alone",
+                     tail_name, (filed, added)),
+                  len(added) == 1 and len(added[0]["tasks"]) == 1
+                  and len(filed) == 1)
+
+        # WIDEN FOLD: the widening's finding names only the suites no
+        # finding of their own covers. Pure over a hand-built red record, so
+        # the words and files are read as `deferred_findings` returns them.
+        label = M.DEFERRED_WIDEN_OWNER
+        late = "tests/test_zz_late.py"
+
+        def fold_red(failed):
+            return {"head": _DEFERRED_HEAD,
+                    "failing": {suite: ["P1.2"], label: ["P1.1"]},
+                    "failed": {label: list(failed)}, "tails": {}}
+        one = M.deferred_findings(fold_red([suite]))
+        check("dfr17 a suite failing beside the widening label, the bare run "
+              "reporting only it: one finding, its file the suite, its words "
+              "naming the tasks of both owners: %r" % (one,),
+              len(one) == 1 and one[0]["file"] == suite
+              and "deferred it to the phase gate" in one[0]["issue"]
+              and "of P1.2, P1.1 deferred it" in one[0]["issue"]
+              and "what P1.2, P1.1 changed" in one[0]["resolution"])
+        two = M.deferred_findings(fold_red([suite, late]))
+        of_w = [f for f in two if f["issue"].startswith(label)]
+        mine = [f for f in two if f["issue"].startswith(suite)]
+        check("dfr18 the bare run reporting the failing suite and one more: "
+              "the suite's finding, words naming its own deferrer alone, and "
+              "one widening finding naming only the other suite: %r" % (two,),
+              len(two) == 2 and len(of_w) == 1 and len(mine) == 1
+              and of_w[0]["file"] == late
+              and mine[0]["file"] == suite
+              and "P1.1" not in mine[0]["issue"])
+        bare_red = {"head": _DEFERRED_HEAD, "failing": {label: ["P1.1"]},
+                    "failed": {label: []}, "tails": {},
+                    "introducers": {label: {"fallback": ["src/f1.txt"]}}}
+        lone = M.deferred_findings(bare_red)
+        check("dfr19 a widening red with no suite named keeps its label "
+              "finding, scoped by the deferring tasks' work files: %r"
+              % (lone,),
+              len(lone) == 1 and lone[0]["issue"].startswith(label)
+              and lone[0]["file"] == "%s, src/f1.txt" % (label,)
+              and lone == M.deferred_findings(bare_red, merged=False))
+
+        # WIDEN HELD: a review filed before the fold holds the two findings
+        # of the old shape; it answers their ids and files nothing. The
+        # twin, an empty review, files the one finding of the new shape.
+        red = fold_red([suite])
+        old = M.deferred_findings(red, merged=False)
+        for arm, review in (("the old shape held",
+                             [dict(f, id="P1-R%d" % (i + 1))
+                              for i, f in enumerate(old)]),
+                            ("nothing held", [])):
+            M, _w = _unit_driver("drive_phase_deferred_fold_held_%d"
+                                 % (len(review),))
+            was_held = bool(review)
+            held_phase = {"id": PHASE, "review": {"findings": list(review)}}
+            filings = []
+
+            def verb(ctx, script, args, stdin=None, _h=held_phase,
+                     _f=filings):
+                _f.append(json.loads(stdin))
+                _h["review"]["findings"].extend(
+                    dict(f, id="P1-N%d" % (i + 1))
+                    for i, f in enumerate(json.loads(stdin)))
+                return "", None
+            M._verb_or_stop = verb
+            M.load_phase = lambda ctx, _h=held_phase: ({}, _h)
+            ids = M.file_deferred_findings(
+                {"did": [], "manifest": "/nowhere/audit-plan.json",
+                 "project": state}, held_phase, red)
+            want = ((["P1-R1", "P1-R2"], []) if was_held
+                    else (["P1-N1"], [M.deferred_findings(red)]))
+            check("dfr20 the fold over a review (%s): answers %r and files "
+                  "%r: %r" % (arm, want[0], want[1], (ids, filings)),
+                  len(old) == 2 and ids == want[0] and filings == want[1])
 
         # WIDEN TAIL: two suites held beside a widening, the bare run red with
         # no suite red alone, its tail reporting ONE of them failed. The

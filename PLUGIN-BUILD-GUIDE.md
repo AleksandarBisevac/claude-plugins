@@ -7049,6 +7049,13 @@ to a tail and kept on the red record as `failed` - a record written before that 
 its clipped tail - else the suites the bare run held (`held` on the red record) - only an output
 naming no suite falls back to the held list - and the label stays in its words; `dfr7` holds the
 held list and `dfr9` the output's suites, one of them past the clip, and the fallback past them.
+A suite red in its own run is red in the bare run too, so the label's finding keeps only the
+suites no failing key's own finding covers (`widening_cover`): when none is left it is not filed,
+and the tasks that deferred the widening are named in the covering findings' words instead, so
+`fix` sends one writer to one red suite; a widening naming no suite keeps its finding as before.
+A review filed under the earlier shape, holding both findings, answers its ids unchanged and is
+not filed again. `dfr16` holds the one fix task, `dfr17` the fold, `dfr18` the uncovered suite
+kept alone, `dfr19` the widening naming no suite, and `dfr20` the review of the earlier shape.
 Every finding's words, and so the description of the fix task added for it, also name the suites
 and the failing case lines - the harness's `FAIL <id> <title>`, its first line, under the suite
 whose `--- <path>: <why> ---` block printed it (`output_failed_cases`, kept as `cases`) - the
