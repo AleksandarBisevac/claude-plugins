@@ -5706,7 +5706,12 @@
       "startedAt": "2026-12-21T03:19:35Z",
       "completedAt": null,
       "verifiedBy": [],
-      "notes": [],
+      "notes": [
+        {
+          "at": "2026-12-21T03:19:52Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-21T03:19:35Z over scope c1f722ed8065"
+        }
+      ],
       "timing": {
         "stages": [],
         "firstStartedAt": "2026-12-21T03:19:35Z"
@@ -5879,7 +5884,7 @@
     {
       "id": "P221.20",
       "title": "The validate-config suite fails when --set stops showing a path in the host's spelling at either call site",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Cause: tests/test_validate_config.py sv9 pins _shown in isolation. On a POSIX host normpath leaves the paths unchanged, so reverting either call site in validate-config.py _set (the refusal naming the expected config, or the 'OK: ... written to' line) leaves every case green; only sv8d on the Windows leg would see the refusal revert, and no case asserts the OK line's path at all. Change: add a case that replaces the module's _shown with a marker function (restored in finally) and drives _set through both the refusal and a successful write in a scratch project, asserting the marker appears on each line. No change to validate-config.py.\nAcceptance:\n1. With either _shown call in _set reverted, the new case is red on POSIX.\n2. The case leaves nothing outside its mkdtemp directory.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "tests/test_validate_config.py",
@@ -5905,17 +5910,28 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-21T03:19:56Z",
       "completedAt": null,
       "verifiedBy": [],
-      "notes": []
+      "notes": [],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-21T03:19:56Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-21T03:19:56Z",
+        "dirtyPaths": 2,
+        "record": "2396c23c96cb2258f811e5fc3d6614a3"
+      }
     },
     {
       "id": "P221.21-sgf",
@@ -6479,7 +6495,8 @@
       "widthBasis": "executor.waveWidth 5",
       "held": [
         "P221.6",
-        "P221.12"
+        "P221.12",
+        "P221.17"
       ],
       "records": [
         "docs/audit/audit-plan.json",
