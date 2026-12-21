@@ -1,7 +1,7 @@
 {
   "id": "P222",
   "title": "Medium defects found in the 4.1 wave-1 reviews",
-  "status": "in_progress",
+  "status": "done",
   "description": "Wave 2 of the 4.1 plan: the medium-severity defects confirmed open on main after wave 1.",
   "desiredOutcome": "A red suite files one fix task, a member's explain shows its own lines, work applied before start can be adopted, the clause judge reads the task's own commit, done refuses a commit the branch lacks, a conflicted landing is aborted cleanly, prove-gates shares the machine, and a task gate runs the suites nearest its change",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "761ba9a3a84d07cb1d90dacbaf094363a7c5a091",
   "branch": "audit/p222-medium-defects-found-in-the-4",
-  "mergedAt": null,
+  "mergedAt": "2026-12-21T21:30:06Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -9948,5 +9948,6 @@
     "runId": "2026-12-21T21:05:37Z.cf67fd",
     "status": "passed",
     "at": "2026-12-21T21:05:37Z"
-  }
+  },
+  "mergedHead": "e4b9b8a71b1d3d4763e48e044a7bd1c34c21ad65"
 }

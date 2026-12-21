@@ -1402,7 +1402,7 @@
     {
       "id": "P222",
       "title": "Medium defects found in the 4.1 wave-1 reviews",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P222.json"
     }
   ],
