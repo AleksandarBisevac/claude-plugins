@@ -5359,6 +5359,10 @@
           "reader": "tools/prove-gates.py",
           "reads": "plugins/audit/agents/audit-reviewer.md",
           "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/agents/audit-reviewer.md - quotes its text beside its path: '\"redFirst\": \"proved|not-proved|could-not-prove|not-attemp...'"
+        },
+        {
+          "at": "2026-12-21T03:19:30Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-21T03:19:12Z over scope 71d52c5be6db"
         }
       ],
       "timing": {
@@ -5661,7 +5665,7 @@
     {
       "id": "P221.17",
       "title": "The brief's title, its callers section's task filter and the reviewer budget note each have a case that fails when the call site drops them",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Cause: three behaviours are pinned only below their call site. (1) The task brief shows the task's title under ## Task, but the only case reading the title calls claim_section directly; tests/test_audit_lookup.py fc2 tolerates a title line and asserts none, so a brief that stopped passing the task stays green. (2) audit-lookup.py builds the brief's callers section from declared_git_rels(..., also=[tid], only=tid, tree=tree); the one case, cb1 in tests/test__impact.py, uses one task declaring one plain .py file, so dropping only=, also= or tree= stays green, a path from a declared output pattern is never exercised, and the 'declares no path git can list' branch has no case. (3) drive-phase.py writer_said appends 'The --budget-usd is read from <basis>.' when the setting carries budgetBasis; tests/test__config_rules.py checks the setting carries the key but never the printed note. Change: give _tn_brief's task a title and assert 'Title: <title>' between ## Task and the description in a composed brief; add cb cases for a second task declaring another file (kept out by only=), an output-pattern path, a wave tree/base, and the empty-declared message; add a case that calls writer_said (or the --explain path) for a per-task reviewer and asserts the note names review.budgetUsd when set and is absent when not.\nAcceptance:\n1. Removing the task argument at the brief's call site turns the new lookup case red.\n2. Dropping only= in the callers call turns a new cb case red.\n3. Removing the budget note in writer_said turns the new config case red.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "tests/test_audit_lookup.py",
@@ -5692,17 +5696,28 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-21T03:19:35Z",
       "completedAt": null,
       "verifiedBy": [],
-      "notes": []
+      "notes": [],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-21T03:19:35Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-21T03:19:35Z",
+        "dirtyPaths": 2,
+        "record": "be7dded538a26d8d663c2c579f89ef05"
+      }
     },
     {
       "id": "P221.18",
@@ -6463,7 +6478,8 @@
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
       "held": [
-        "P221.6"
+        "P221.6",
+        "P221.12"
       ],
       "records": [
         "docs/audit/audit-plan.json",
