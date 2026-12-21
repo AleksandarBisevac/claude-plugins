@@ -21870,6 +21870,9 @@ QUEUED_STATUSES = ("pending", "in_progress")
 CHANGELOG_FRAGMENTS = "changelog.d"
 # How much of the failing line the decision quotes; the red record keeps it whole.
 DEFERRED_LINE_BYTES = 60
+# How many failing case lines the decision's words and a finding's issue show;
+# the rest are counted ("and N more"), and the red record keeps every one.
+DEFERRED_CASES_SHOWN = 5
 # A failing suite's output kept on the red record, its tail, for the decision's
 # reader; the run's own output is what a hand rerun of the suite prints.
 DEFERRED_TAIL_BYTES = 600
@@ -22353,12 +22356,14 @@ def finding_suites(suite, red):
     """The suites that stand for `suite` in a finding's `file`: itself, except
     `DEFERRED_WIDEN_OWNER`, which is an owner and no path - a finding naming
     it alone is refused by `--fixes`, which scopes a task onto paths. That
-    label's finding names the suites of the run that were red (every one
-    charged, when the run was red only together), else the suites the bare
-    run reports failed - read off its whole output before the clip
+    label's finding names the union of the suites of the run that were red
+    (every one charged, when the run was red only together) and the suites the
+    bare run reports failed - read off its whole output before the clip
     (`red["failed"]`), or, for a record written before that field, off its
-    clipped tail (`tail_failed_suites`) - else the suites it
-    held (`red["held"]`); the label stays in the finding's words. All empty
+    clipped tail (`tail_failed_suites`) - the red ones first, without
+    repeats; when that union is empty, the suites it held (`red["held"]`),
+    and when those are empty too, the label itself; the label stays in the
+    finding's words. All empty
     - a widening with no listed suite - leaves the label, the one finding whose
     file then rests on the paths its failing lines name, else on the work files
     of the tasks that deferred it (`deferring_files`)."""
@@ -22417,6 +22422,14 @@ def output_failed_cases(text):
     return out
 
 
+def shown_cases(cases):
+    """`(shown, more)`: the first `DEFERRED_CASES_SHOWN` of the case lines
+    `cases` and how many of them are left out - what a decision's words and a
+    finding's issue carry, while the red record keeps the whole list."""
+    return list(cases[:DEFERRED_CASES_SHOWN]), max(len(cases)
+                                                   - DEFERRED_CASES_SHOWN, 0)
+
+
 def reported_failures(suite, red):
     """`(suites, cases)` the output of `suite`'s run in the red record `red`
     reported failing: the suite files (`tail_failed_suites`) and the case
@@ -22433,14 +22446,30 @@ def reported_failures(suite, red):
             else output_failed_cases(tail))
 
 
+def reported_shown(suite, red):
+    """`{"suites": ..., "cases": ...}` of `reported_failures` for a decision's
+    extra, its cases bounded as the words are (`shown_cases`), with `"more"`
+    - how many it left out - only when some were."""
+    suites, cases = reported_failures(suite, red)
+    shown, more = shown_cases(cases)
+    out = {"suites": suites, "cases": shown}
+    if more:
+        out["more"] = more
+    return out
+
+
 def reported_clause(suite, red, named=False):
     """`; the run reported failing <suites>, cases <lines>` for `suite`'s red
     output - `the run of <suite>` when `named`, for words that hold several
     suites - `""` when it printed no failing suite or case line a reader
-    knows, so the words then say only why no introducer was read."""
+    knows, so the words then say only why no introducer was read. At most
+    `DEFERRED_CASES_SHOWN` case lines are shown, then how many more there are."""
     suites, cases = reported_failures(suite, red)
+    shown, more = shown_cases(cases)
     parts = ([", ".join(suites)] if suites else []) + (
-        ["cases %s" % ("; ".join(cases),)] if cases else [])
+        ["cases %s%s" % ("; ".join(shown),
+                         "; and %d more failing case line(s)" % (more,)
+                         if more else "")] if shown else [])
     run = "the run of %s" % (suite,) if named else "the run"
     return "; %s reported failing %s" % (run, ", ".join(parts)) \
         if parts else ""
@@ -22560,8 +22589,7 @@ def deferred_red_decision(ctx, manifest, phase, red):
         "deferrers": sorted(set(t for ts in failing.values() for t in ts),
                             key=_id_key),
         "findings": list(red.get("findings") or []),
-        "reported": dict((s, dict(zip(("suites", "cases"),
-                                      reported_failures(s, red))))
+        "reported": dict((s, reported_shown(s, red))
                          for s in sorted(failing))})
 
 
@@ -22650,14 +22678,23 @@ def fold_inconclusive(ctx, launch, run):
     deferred record beside the ones before it in a row, dropping the launch
     and its result: no finding is filed and no record is checked, so the
     next step launches the run again or, at
-    `DEFERRED_INCONCLUSIVE_BOUND`, asks."""
+    `DEFERRED_INCONCLUSIVE_BOUND`, asks. A row is the runs at one head over
+    the same owed records: a run at another head, or over other records, or
+    after a run that recorded none, starts a row of one - two kills that
+    measured different code say nothing about each other."""
     entry = dict(run, head=launch.get("head"), token=launch.get("token"),
                  at=_utc_stamp())
+    if "records" not in entry:
+        entry["records"] = launch.get("records")
 
     def change(held):
         held.pop("launch", None)
         held.pop("result", None)
-        held["inconclusive"] = list(held.get("inconclusive") or []) + [entry]
+        row = list(held.get("inconclusive") or [])
+        if row and (row[-1].get("head"), row[-1].get("records")) != (
+                entry["head"], entry["records"]):
+            row = []
+        held["inconclusive"] = row + [entry]
         return held
     put_deferred(ctx, change, "the deferred suites' inconclusive run")
     ctx["did"].append("deferred run inconclusive: %s" % (

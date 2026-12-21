@@ -28615,6 +28615,71 @@ def _deferred_run_units(check):
                   asked.startswith("decide deferred-red") and ok
                   and fixed is None and len(added) == 1)
 
+        # LONG LABEL: a harness title longer than the quote bound is cut at it,
+        # and the case id the label opens with survives the cut. The twin is
+        # a label that fits, which is quoted whole - the case that goes red if
+        # the clip were applied to every label or to none.
+        M, _w = _unit_driver("drive_phase_deferred_long_label")
+        bound = M.DEFERRED_LINE_BYTES
+        long_label = "ed77 " + "a title that goes on " * 12
+        short_label = "ed78 a title that fits"
+        cut = M.output_failed_cases("FAIL %s\nFAIL %s\n" % (long_label,
+                                                              short_label))
+        check("dfr14 a failing case whose label is longer than "
+              "DEFERRED_LINE_BYTES keeps its id and is cut at the bound, "
+              "while a label that fits is quoted whole: %r" % (cut,),
+              len(long_label.encode("utf-8")) > bound and len(cut) == 2
+              and cut[0].startswith("FAIL ed77 ")
+              and len(cut[0][len("FAIL "):].encode("utf-8")) == bound
+              and cut[0].endswith("...")
+              and cut[1] == "FAIL " + short_label)
+
+        # MANY CASES: a red whose output printed more failing cases than the
+        # decision shows names that many in its words and in the finding's
+        # issue, then how many more there are; the red record still holds
+        # every line. The twin is dfr11-13, whose few cases are all shown.
+        M, _w = _unit_driver("drive_phase_deferred_many_cases")
+        shown = M.DEFERRED_CASES_SHOWN
+        total = shown + 4
+        names = ["ed%d a case named %d" % (n, n) for n in range(total)]
+        lines = ["%s: FAIL %s" % (refs, nm) for nm in names]
+        many = sweep_out % (
+            1, "  FAILED  %s   exit 1" % (refs,),
+            "--- %s: exit 1 ---\n%s" % (refs, "\n".join(
+                "FAIL " + nm for nm in names)), 0, 1, total)
+        held_task = _deferring_task("P1.1", "R-A", [],
+                                    deferredWiden="no arm reads x.svg")
+        held_task["files"] = ["src/f1.txt"]
+        phase = _step_phase([held_task, _step_task("P1.3", status="pending")])
+        phase["review"] = {"findings": []}
+        calls, ran = _deferred_rig(M, phase, state, lambda c: (
+            (1, many) if c == bare else (0, "")))
+        _file_findings_onto(M, phase)
+        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+        _caught(M.deferred_run, _step_ctx(stateDir=state))
+        asked = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
+                                    phase))
+        pending = _computed(M)
+        issue = (phase["review"]["findings"] or [{}])[0].get("issue", "")
+        kept = ((M.deferred_held(_step_ctx(stateDir=state)).get("red") or {})
+                .get("cases") or {}).get(M.DEFERRED_WIDEN_OWNER)
+        said = (pending.get("reported") or {}).get(M.DEFERRED_WIDEN_OWNER) or {}
+        more = "; and %d more failing case line(s)" % (total - shown,)
+        check("dfr15 a red with %d failing cases, %d shown at most: the "
+              "decision's words and the finding's issue each carry the first "
+              "%d lines once and then the count of the rest, the decision's "
+              "reported field holds as many, and the red record keeps all %d: "
+              "%r" % (total, shown, shown, total, (asked, issue, said, kept)),
+              asked.startswith("decide deferred-red")
+              and all(asked.count(ln) == 1 and issue.count(ln) == 1
+                      for ln in lines[:shown])
+              and not any(ln in asked or ln in issue for ln in lines[shown:])
+              and asked.count(more) == 1 and issue.count(more) == 1
+              and said.get("cases") == lines[:shown]
+              and said.get("more") == total - shown
+              and kept == lines
+              and "the next task is not started over it" in asked)
+
         # TOGETHER: the run of both suites red, each green alone - the combined
         # exit is charged to both, never folded as green. The allow case is
         # dfr2: every run green stays green.
@@ -28730,6 +28795,39 @@ def _deferred_run_units(check):
               and not M.deferred_held(_step_ctx(stateDir=state)).get(
                   "inconclusive")
               and filed == [])
+
+        # DIFFERENT HEAD: an inconclusive run is counted with the ones before
+        # it only at the same head over the same owed records. Killed once at
+        # one head and once at another, the second starts a row of one and the
+        # drive dispatches the run again; it does not ask. The twin is dfk2,
+        # two kills at one head, which asks - the case that goes red if a row
+        # were never told apart by its head.
+        other_head = "b" * 40
+        M, _w = _unit_driver("drive_phase_deferred_killed_heads")
+        phase = _step_phase([_deferring_task("P1.1", "R-A", [suite]),
+                             _deferring_task("P1.2", "R-B", [other]),
+                             _step_task("P1.3", status="pending")])
+        calls, ran = _deferred_rig(M, phase, state, lambda c: (
+            (-15, "%s\nrunning...\n" % (budget,)) if suite in c and other in c
+            else (0, "")))
+        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+        _caught(M.deferred_run, _step_ctx(stateDir=state))
+        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+        M.git_head = lambda ctx: other_head
+        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+        _caught(M.deferred_run, _step_ctx(stateDir=state))
+        later = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
+                                    phase))
+        rows = M.deferred_held(_step_ctx(stateDir=state)).get(
+            "inconclusive") or []
+        check("dfk4 a run killed at one head and again at another: the second "
+              "starts a row of one carrying its own head and the owed "
+              "records, and the next step dispatches the run again instead of "
+              "asking deferred-inconclusive: %r" % ((later, rows),),
+              len(rows) == 1 and rows[0].get("head") == other_head
+              and rows[0].get("records") == {"P1.1": "R-A", "P1.2": "R-B"}
+              and "deferred-inconclusive" not in later
+              and later.startswith("dispatch drive-phase.py deferred-run"))
 
         # ORDINARY EXIT (the allow twin of dfk1): the run of both suites exits
         # 1 while each is green alone - a real failure in company, not a kill,

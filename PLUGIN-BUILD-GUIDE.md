@@ -6993,9 +6993,11 @@ Every finding's words, and so the description of the fix task added for it, also
 and the failing case lines - the harness's `FAIL <id> <title>`, its first line, under the suite
 whose `--- <path>: <why> ---` block printed it (`output_failed_cases`, kept as `cases`) - the
 run reported (`reported_clause`); the decision's words carry them past the bound its other
-clauses are clipped to, with the closing instruction after them, and as `reported`; an output with
+clauses are clipped to, with the closing instruction after them, and as `reported` - at most
+`DEFERRED_CASES_SHOWN` lines, each label cut at `DEFERRED_LINE_BYTES` with its id kept, then
+how many more there are (`shown_cases`), the red record keeping the whole list; an output with
 none keeps the words saying why no introducer was read - `dfr11` and `dfr12` hold one and two
-suites, `dfr13` the twin with none. When no failing
+suites, `dfr13` the twin with none, `dfr14` the cut label and `dfr15` the bound. When no failing
 line names a path and no introducer was read, the finding's `file` takes the work files of the
 tasks that deferred the suite beside it (`deferring_files`), since they are the candidate
 cause - `dfr3s` holds that for an ordinary suite. The widening's label takes them only when
@@ -7025,11 +7027,12 @@ alone, the kill is the machine's, not evidence about the code: `deferred_run` le
 `inconclusive` with the cause and the last `machine budget:` line the sweep printed
 (`machine_budget_line`), `deferred_step` files nothing, checks nothing and launches the run again
 with that cause leading the dispatch's basis, and the run's row of inconclusive results is
-kept on the deferred record until a green or red fold ends it. At
+kept on the deferred record until a green or red fold ends it, and is one head's: a run at
+another head, or over other owed records, starts a row of one (`fold_inconclusive`). At
 `DEFERRED_INCONCLUSIVE_BOUND` in a row the drive asks `deferred-inconclusive`, naming each run:
 `rerun` drops the row and launches again, `block` blocks the ready tasks with the reason. `dfk1`
-holds the killed arm, `dfk2` the decision, and `dfk3` the allow twin - a together-only exit of 1
-still charged to every suite.
+holds the killed arm, `dfk2` the decision, `dfk3` the allow twin - a together-only exit of 1
+still charged to every suite - and `dfk4` a second kill at another head, which asks nothing.
 
 **Deciding on facts: named planners, and no single `decide()`.** The drive's planners sit
 under `# --- deciding a step on facts ---`: `_advance_plan`
