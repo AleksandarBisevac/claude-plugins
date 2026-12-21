@@ -7349,7 +7349,12 @@ session, for the JSON alone; once that is spent it is the `phase-return-unread` 
 (`collective_return_unread`), answered `resume` (the same session once more), `redispatch` (the
 phase review afresh - withheld while the session stated findings, and always for a validation
 pass) or `block` (a reason, kept against the session so the next `next` stops on it rather than
-asking again; `phase_return_unread_answer`). The dispatches are read back from disk on every reading
+asking again; `phase_return_unread_answer`). `resume` is refused, naming both heads, once the phase
+is no longer at the head the decision was asked at (`unread_head_refusal`: the review's marked head,
+the validation pass's git HEAD), since it would send the session to a record the next review never
+reads. An unreadable return is noted once per session and dispatch however often its parked decision
+is computed again - the per-task reviewer's mark on the start (`REVIEWER_UNREAD`), the phase
+reviewer's and the validation pass's `unreadReturns` on the dispatch (the `rum` cases). The dispatches are read back from disk on every reading
 (`writer_state`, and `phase_review_resumed` in the triage), so a lost state never
 starts a second session beside one still out nor hands a new one an old record; a slice's record
 is named by its number and the slice total. `session_outcome` is the one reading of a
@@ -8139,7 +8144,8 @@ review-beside`), where `review_beside_due` allows it - the proof's conditions: a
 already running beside the gate gets there from its child: once `prove_beside` holds a proof that
 makes the reviewer due (`review_owed_by_proof`), `review_after_proof` files the return, hands the
 reviewer out, marks the gate's launch with it and runs it, the gate still running, and exits
-non-zero on a send-back exactly as `review-beside` does; anything that does not go through is left
+non-zero on a send-back, or on a session that left no return the drive can read (what it said is
+unknown, so the gate beside it does not run on), exactly as `review-beside` does; anything that does not go through is left
 to the next step, which files and reviews in order. That filing is made while the gate's launch is
 out, and the gate may already have ended: it names the run carrying the launch's token as the run it
 is filed over, green or red (`filed_over_run`), so the record outdates no run that measured the

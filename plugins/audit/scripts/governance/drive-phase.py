@@ -4772,17 +4772,30 @@ def reviewer_json_resume(ctx, task, session, text):
                        argv, role="reviewer")
 
 
+def unread_marks(ctx, task):
+    """Every unreadable-return mark (`REVIEWER_UNREAD`) kept on `task`'s current
+    start, oldest first, each a dict naming its session."""
+    return [k for k in _fr.start_marks(plan_task(ctx, task), REVIEWER_UNREAD)
+            if isinstance(k, dict) and k.get("session")]
+
+
 def reviewer_return_unread(ctx, task, held, run, text, reason):
     """What an unreadable per-task reviewer return leads to: the mark
     (`REVIEWER_UNREAD`) noted on the start first, then the one JSON-only resume
     of the same session when it ended normally and none was spent, else the
     reviewer-return-unread decision, the reason in its basis."""
     stated = states_findings(text)
-    mark = unread_return_mark(ctx, run, text, reason)
-    mark["statedFindings"] = stated
-    stop = note_mark(ctx, task, REVIEWER_UNREAD, mark)
-    if stop is not None:
-        return stop
+    seq = held["dispatches"][-1]["seq"]
+    # A parked decision is computed again on every `next`; the mark of that
+    # session and dispatch is noted once, the way the refused path keeps one.
+    if not any(k.get("session") == run["session"] and k.get("seq", seq) == seq
+               for k in unread_marks(ctx, task)):
+        mark = unread_return_mark(ctx, run, text, reason)
+        mark["statedFindings"] = stated
+        mark["seq"] = seq
+        stop = note_mark(ctx, task, REVIEWER_UNREAD, mark)
+        if stop is not None:
+            return stop
     arm = _decide.decide({"point": "reviewer-return", "cause": "no-json",
                           "endedNormally": ended_normally(run),
                           "statedFindings": stated,
@@ -10373,10 +10386,10 @@ def review_beside(ctx, task_id, token):
     run to its end, then its return judged as `advance` judges a filed one
     (`review_sends_back`). It files and decides nothing - the next step reads
     the session's record as any reviewer's (`reviewer_session_step`).
-    E_STOPPED only when the return sends the task back, which is what makes
-    `auto` stop the gate; E_OK otherwise, a session that left no readable
-    return included, since the gate's verdict is then wanted as before;
-    E_USAGE when no gate is launched beside a reviewer under `token`, or the
+    E_STOPPED when the return sends the task back, or when the session left
+    no return the drive can read - what it said is then unknown, so the gate
+    beside it does not run on, which is what makes `auto` stop it; E_OK only
+    for a readable return that sends nothing back; E_USAGE when no gate is launched beside a reviewer under `token`, or the
     reviewer was never handed out."""
     manifest, _phase = load_phase(ctx)
     task = _mio.tasks_by_id(manifest).get(task_id)
@@ -10397,9 +10410,11 @@ def review_beside(ctx, task_id, token):
 def judge_review_session(ctx, task):
     """`(code, text)`: run the reviewer session last handed out for `task` to
     its end, then judge the return it left (`review_sends_back`) - E_STOPPED
-    when it sends the task back, which is what halts the gate beside it, else
-    E_OK. Files and decides nothing: the next step reads the session's record
-    as any reviewer's."""
+    when it sends the task back or left no return the drive can read (an
+    unknown answer is not an answer that sends nothing back), which is what
+    halts the gate beside it, else E_OK for a readable return that sends
+    nothing back. Files and decides nothing: the next step reads the
+    session's record as any reviewer's."""
     held = writer_state(ctx, task, REVIEWER_KEY)
     command = session_command(ctx, held["dispatches"][-1].get("argv") or [])
     code = subprocess.call(auto_argv(command), cwd=ctx["project"])
@@ -10417,11 +10432,9 @@ def judge_review_session(ctx, task):
                            "return the drive can read (%s; session exit %s, "
                            "%s); the gate's run is stopped" % (
                                PREFIX, ctx["phase"], task["id"], why, code, kind))
-    return E_OK, ("%s %s: the review of %s beside its gate %s (session exit "
-                  "%s, %s); the gate runs on" % (
-                      PREFIX, ctx["phase"], task["id"],
-                      "sends nothing back" if body is not None
-                      else "left no return to judge (%s)" % (why,), code, kind))
+    return E_OK, ("%s %s: the review of %s beside its gate sends nothing back "
+                  "(session exit %s, %s); the gate runs on" % (
+                      PREFIX, ctx["phase"], task["id"], code, kind))
 
 
 def review_after_proof(ctx, manifest, phase, task, token):
@@ -17809,6 +17822,10 @@ def answer_refusal(ctx, pending, answer, reason, fixes=()):
                 "so --answer resume has none to send to; answer %s" % (
                     "|".join(answers_open(decision_mark(ctx, pending),
                                           pending)),))
+    if answer == "resume" and pending["decision"] == "phase-return-unread":
+        moved = unread_head_refusal(ctx, pending)
+        if moved:
+            return moved
     if pending["decision"] == "scope-gap" and answer == "widen" \
             and not pending.get("config") and not pending.get("request"):
         return ("no runner config file exists to widen, so --answer widen has "
@@ -19827,10 +19844,16 @@ def collective_return_unread(ctx, node, key, held, run, text, reason, named,
     `scope` (`review` or `validation`), the `head` it was at and, for a
     sliced review, its `part`."""
     mark = unread_return_mark(ctx, run, text, reason)
-    held["unreadReturns"] = list(held.get("unreadReturns") or []) + [mark]
-    keep_writer(ctx, node, key, held)
-    warn(ctx, "%s %s left a return the drive cannot read: %s" % (
-        named, run["session"], reason))
+    seq = held["dispatches"][-1]["seq"]
+    mark["seq"] = seq
+    # A parked decision is computed again on every `next`: the mark of that
+    # session and dispatch is kept and warned once.
+    if not any(k.get("session") == run["session"] and k.get("seq", seq) == seq
+               for k in held.get("unreadReturns") or []):
+        held["unreadReturns"] = list(held.get("unreadReturns") or []) + [mark]
+        keep_writer(ctx, node, key, held)
+        warn(ctx, "%s %s left a return the drive cannot read: %s" % (
+            named, run["session"], reason))
     stated = states_findings(text)
     arm = _decide.decide({"point": "reviewer-return", "cause": "no-json",
                           "endedNormally": ended_normally(run),
@@ -19859,6 +19882,28 @@ def collective_return_unread(ctx, node, key, held, run, text, reason, named,
         "session": run["session"], "reason": reason, "statedFindings": stated,
         "scope": where["scope"], "head": where["head"],
         "part": list(where["part"]) if where.get("part") else None})
+
+
+def unread_head_refusal(ctx, pending):
+    """The refusal of `resume` for a phase-return-unread decision asked at a
+    head that is no longer the one read now, naming both, or None. The resume
+    rebuilds its node and key from the head the decision recorded, so once the
+    phase moved on it would send the session to a record the next review never
+    reads. The head read now is the phase review's marked head
+    (`REVIEW_HEAD_FIELD`) for a review and git's HEAD for a validation pass,
+    the head each of them was dispatched at."""
+    asked = pending.get("head")
+    now = (git_head(ctx) if pending.get("scope") == "validation"
+           else signoff_held(ctx).get(REVIEW_HEAD_FIELD))
+    if asked == now:
+        return None
+    return ("the unreadable return was asked at head %s, and the phase is at "
+            "head %s now, so --answer resume would send session %s to a record "
+            "the next %s never reads; answer block, or redispatch where it is "
+            "offered" % ((asked or "none")[:12], (now or "none")[:12],
+                         pending.get("session"),
+                         "validation pass" if pending.get("scope") == "validation"
+                         else "review"))
 
 
 def phase_return_unread_answer(ctx, phase, pending, answer, reason):

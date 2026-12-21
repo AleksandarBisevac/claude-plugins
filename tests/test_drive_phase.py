@@ -5389,7 +5389,7 @@ def _writer_lock_cases(check):
     # Under `phase` the proved round's own reviewer is due before the
     # high-risk decision: played clean, as this case is about the gate.
     code_1, line_1 = _pv_task_review(M, root_h, mpath_h, bindir, log,
-                                     code_1, line_1, 0)
+                                     code_1, line_1, 0, owed=True)
     round_1 = dict((tasks_of(mpath_h).get("P1.1") or {}).get("writerClaim") or {})
     # Under the decision the bytes move and the gate is re-declared (the same
     # suite, spelled otherwise), so the stored green no longer answers it and
@@ -6802,7 +6802,10 @@ def _reviewer_refused_cases(check):
     check("rrr8 --answer re-review is refused for that decision, and no "
           "reviewer is dispatched by asking: %r" % ((refused, said,
                                                      _tr_handouts(root7)),),
-          refused != 0 and _tr_handouts(root7)[1] == 2)
+          refused == 2 and _tr_handouts(root7)[1] == 2
+          and "decision reviewer-return-refused offers resume|block here, not "
+              "'re-review'" in said
+          and "stated findings" in said)
 
     code9, line9 = _signal_next(M, root7, mpath7, "--answer", "resume")
     _c, block9 = _explain_of(M, root7, mpath7, "P1.1")
@@ -7609,21 +7612,28 @@ def _pv_to_review(M, root, mpath, bindir, log):
                                edit={_WF_SRC: "v = 2\n", _WF_TEST: _WF_NEW_TEST},
                                result=_WF_CLAIM)
     code, line = _signal_next(M, root, mpath)
-    code, line = _pv_task_review(M, root, mpath, bindir, log, code, line, 0)
+    code, line = _pv_task_review(M, root, mpath, bindir, log, code, line, 0,
+                                 owed=True)
     _c, review = _explain_of(M, root, mpath, PHASE)
     return (_streams(said) or [None])[0], code, line, review
 
 
-def _pv_task_review(M, root, mpath, bindir, log, code, line, seed):
+def _pv_task_review(M, root, mpath, bindir, log, code, line, seed, owed=False):
     """`(code, line)` past P1.1's own reviewer: under `phase` a proved task
     still has it dispatched before its close, so when the step printed is
     that dispatch, a clean review (`matches`, no finding) is played and the
-    next step taken; any other step is returned as it came."""
-    if "run-agent-session.py --role reviewer" not in line:
-        return code, line
-    _c, block = _explain_of(M, root, mpath, "P1.1")
-    argv = _run_argv(block) or []
-    if _flag(argv, "--task") != "P1.1":
+    next step taken; any other step is returned as it came - unless `owed`,
+    which a fixture whose task is a phase review with its red proved passes:
+    the dispatch is then certain, and a step that is not it raises, naming
+    the step, instead of leaving every later case to read a tree the
+    reviewer never saw."""
+    dispatch = "run-agent-session.py --role reviewer" in line
+    argv = _run_argv(_explain_of(M, root, mpath, "P1.1")[1]) or [] \
+        if dispatch else []
+    if not dispatch or _flag(argv, "--task") != "P1.1":
+        if owed:
+            raise AssertionError("P1.1's own reviewer was owed a dispatch and "
+                                 "the step printed is %r" % (line,))
         return code, line
     _play_session(root, argv, bindir, log, "0.3%d" % (seed,),
                   session=RV_SESSIONS[seed % len(RV_SESSIONS)],
@@ -7640,7 +7650,8 @@ def _pv_fix_round(M, root, mpath, bindir, log, cost):
                   edit={_WF_SRC: "v = 3\n", _WF_TEST: _PV_THREE_TEST},
                   result=_WF_CLAIM)
     code, line = _signal_next(M, root, mpath)
-    code, line = _pv_task_review(M, root, mpath, bindir, log, code, line, 1)
+    code, line = _pv_task_review(M, root, mpath, bindir, log, code, line, 1,
+                                 owed=True)
     _c, after = _explain_of(M, root, mpath, PHASE)
     return code, line, after
 
@@ -7911,6 +7922,20 @@ def _pv_unit_cases(check):
     spelling; a finding the drive cannot place is validated, never noted; a
     re-open is recorded only once the verb took it, and re-opens every task a
     finding spans; and a validation answer naming a finding twice is refused."""
+    # `_pv_task_review` is the one door past P1.1's own reviewer: a fixture
+    # whose reviewer is owed must not pass a step that is not its dispatch.
+    stepped = _pv_task_review(None, None, None, None, None, 0, "wait P1: x", 0)
+    try:
+        _pv_task_review(None, None, None, None, None, 0, "wait P1: x", 0,
+                        owed=True)
+        raised = None
+    except AssertionError as exc:
+        raised = str(exc)
+    check("pvt1 a step that is not the reviewer's dispatch is returned as it "
+          "came, and raises when the fixture owes the dispatch: %r"
+          % ((stepped, raised),),
+          stepped == (0, "wait P1: x") and raised is not None
+          and "wait P1: x" in raised)
     M, why = _load("drive_phase_validation_unit")
     if M is None:
         check("pv7 the driver loads", False, why)
@@ -8023,6 +8048,13 @@ def _pv_unit_cases(check):
           % ((twice, once),),
           twice[1] != [] and any("P1-R1" in p for p in twice[1])
           and once[1] == [] and once[0]["P1-R1"]["verdict"] == "withdrawn")
+    unreadable = M.read_verdicts(None, ["P1-R1"], "no JSON object that ends it")
+    check("pv11b a validation return with no object reports the parser's reason "
+          "and no verdict, and says so when no reason was given: %r"
+          % ((unreadable, M.read_verdicts(None, ["P1-R1"])),),
+          unreadable[0] == {} and len(unreadable[1]) == 1
+          and "no JSON object that ends it" in unreadable[1][0]
+          and "no reason given" in M.read_verdicts(None, ["P1-R1"])[1][0])
     high = dict(findings[0], file="x.py:5", severity="high")
     runs = dict((name, _pv_validation_run(M, root, head, phase, high, reads, answer))
                 for name, reads, answer in (
@@ -8048,6 +8080,13 @@ def _pv_unit_cases(check):
           and shape["confirmed"] == (True, None, "confirmed")
           and M.unread_demotions([low], {low["id"]: {"verdict": "withdrawn"}},
                                  set()) == [])
+    braced = _pv_validation_run(M, root, head, phase, high, ["y.py"],
+                                ("confirmed", "correctness"),
+                                lead="`if (ok) { return; }` reads fine.\n")
+    check("pv13d a validation return whose prose holds a code brace before the "
+          "object is read: the pass's confirmation is held, not a stop that "
+          "says no object ends the message: %r" % ((braced,),),
+          braced[0] is True and braced[1] is None and braced[2] == "confirmed")
     taken = _pv_two_round_run(M, root, head, phase, high, ["x.py"], True)
     check("pv13b a validation session that read the finding's cited file in its "
           "first round and was resumed for its JSON only has its withdrawal "
@@ -8141,11 +8180,11 @@ def _pv_keep_verdicts(M, ctx, phase, head, verdicts):
                    M.KEPT_FIELD: {M.VERDICTS_FIELD: verdicts}}, fh)
 
 
-def _pv_validation_run(M, root, head, phase, finding, reads, answer):
+def _pv_validation_run(M, root, head, phase, finding, reads, answer, lead=""):
     """`validation_step` over one finding, its session already run: a record
     and a saved stream made here - one Read of each of `reads`, and a last
-    message answering `answer` `(verdict, kind)`. Returns `(done, said,
-    verdict held)`."""
+    message answering `answer` `(verdict, kind)`, `lead` the prose written
+    before the object. Returns `(done, said, verdict held)`."""
     where = os.path.realpath(_harness.fixture_root("drive-pv-vrun-"))
     stream = os.path.join(where, "stream.jsonl")
     body = json.dumps({"findings": [{"id": finding["id"], "verdict": answer[0],
@@ -8155,7 +8194,7 @@ def _pv_validation_run(M, root, head, phase, finding, reads, answer):
                           {"type": "tool_use", "id": "t%d" % n, "name": "Read",
                            "input": {"file_path": path}}
                           for n, path in enumerate(reads)]}},
-                      {"type": "result", "result": body}):
+                      {"type": "result", "result": lead + body}):
             fh.write(json.dumps(event) + "\n")
     ctx = {"project": root, "gitRoot": root, "phase": PHASE, "did": [],
            "stateDir": os.path.join(where, "state")}
@@ -8221,7 +8260,7 @@ def _rw_handed_back(M, prefix, gate, bindir, log):
                         _RW_NOTES: "v is two\n"},
                   result=_rw_answer({1: _WF_SRC, 2: _RW_NOTES, 3: _WF_SRC}))
     code, line = _signal_next(M, root, mpath)
-    _pv_task_review(M, root, mpath, bindir, log, code, line, 2)
+    _pv_task_review(M, root, mpath, bindir, log, code, line, 2, owed=True)
     _c, review = _explain_of(M, root, mpath, PHASE)
     first = tasks_of(mpath)["P1.1"].get("commit")
     _filed_phase_review(root, mpath, review, _RW_FINDING, _PV_ENTRY)
@@ -16606,6 +16645,17 @@ def _writer_answer_cases(check):
           "notice's reply reads as its review: %r" % ((kind, text),),
           kind == "read" and text == review
           and M._cc.parse_answer(text)[0] == json.loads(review))
+    # A result whose prose holds a brace before the fenced object is the
+    # answer: the stream's newest result a reader can parse is kept, whole.
+    _ctx, held_task = _wan_rig(M, [[_RB_TEXT]], role="reviewer")
+    entry = held_task[M.SESSIONS_KEY][0]
+    kind, what = M.session_outcome({"dispatches": [{"record": entry["record"]}]})
+    text = what[1] if kind == "read" else None
+    check("wan6 a reviewer session whose result holds a brace in prose before "
+          "the fenced object reads as that return, the whole message kept: %r"
+          % ((kind, text),),
+          kind == "read" and text == _RB_TEXT
+          and M._cc.parse_answer(text)[0] == _RB_BODY)
 
 
 def _writer_claim_round_cases(check):
@@ -23997,6 +24047,7 @@ def _review_applied_units(check):
     _ra_machine_path(check)
     _ra_brace_in_prose(check)
     _ra_phase_return_unread(check)
+    _ra_unread_once(check)
     _ra_deferred_answers(check)
     _ra_member_block(check)
     _ra_member_block_tree(check)
@@ -24463,6 +24514,7 @@ def _rb_task_step(case, text):
     M.session_outcome = lambda held: ("read", ({
         "session": "S1", "subtype": "success", "isError": "false"}, text))
     M.refused_returns = lambda c, t: []
+    M.unread_marks = lambda c, t: []
     # An unreadable return marks the start and resumes the session: both are
     # recorded on `did`, so a case reads what each was handed.
     M.note_mark = lambda c, t, kind, value=None: c["did"].append(
@@ -24823,6 +24875,144 @@ def _ra_member_block_tree(check):
               and "decide tree-behind P1.1" in " ".join(got[w][1]["lines"])
               and "--answer %s not applied" % (w,) in got[w][2]
               and got[w][3] == cut for w in ("retry", "resume")))
+
+
+def _rum_task_steps(case, last_seqs):
+    """`(marks, results)`: `reviewer_session_step` taken once per entry of
+    `last_seqs` over a reviewer session that ended normally on a message with
+    no return object, its JSON-only resume already spent, the newest dispatch
+    of each call at that seq - `marks` every mark noted on the start, kept as
+    the plan keeps them, `results` what each step returned."""
+    M, _w = _unit_driver("drive_phase_%s" % (case,))
+    task_u = _step_task()
+    phase = _step_phase([task_u], key="phase")
+    _step_rig(M, phase)
+    kept = _memory_writer(M)
+    M.session_outcome = lambda held: ("read", ({
+        "session": "S1", "subtype": "success", "isError": "false"},
+        "I reviewed it; all fine."))
+    M.refused_returns = lambda c, t: []
+    marks = []
+    M.note_mark = lambda c, t, kind, value=None: marks.append(
+        (kind, value)) and None
+    M.unread_marks = lambda c, t: [v for kind, v in marks
+                                   if kind == M.REVIEWER_UNREAD]
+    project = tempfile.mkdtemp(prefix="%s-" % (case,))
+    results = []
+    try:
+        ctx = _step_ctx(project=project)
+        for seq in last_seqs:
+            kept[("P1.1", M.REVIEWER_KEY)] = {"dispatches": [
+                {"seq": 1, "argv": ["x"]},
+                {"seq": seq, "argv": ["x"], "kind": M.REVIEWER_NO_JSON_KIND}]}
+            results.append(_caught(M.reviewer_session_step, ctx,
+                                   _step_plan(phase), task_u))
+    finally:
+        _harness.remove_tree(project)
+    return [v for kind, v in marks if kind == M.REVIEWER_UNREAD], results
+
+
+def _rum_collective(case, last_seqs):
+    """`(held, warned, kept)`: `collective_return_unread` once per entry of
+    `last_seqs` over one `held`, a session whose JSON-only resume is spent -
+    the newest dispatch at that seq on each call - `warned` the warnings it
+    gave and `kept` how often it kept the record."""
+    M, _w = _unit_driver("drive_phase_%s" % (case,))
+    kept, warned = [], []
+    M.keep_writer = lambda *a: kept.append(1)
+    M.unread_return_mark = lambda ctx, run, said, why: {
+        "session": run["session"], "stream": "s.jsonl"}
+    M.warn = lambda ctx, said: warned.append(said)
+    held = {}
+    run = {"session": "S1", "subtype": "success", "isError": "false"}
+    for seq in last_seqs:
+        held["dispatches"] = [{"seq": seq, "argv": ["x"],
+                               "kind": M.REVIEWER_NO_JSON_KIND}]
+        _caught(M.collective_return_unread, _step_ctx(project="/nowhere"),
+                {"id": "P1"}, "k", held, run, "no json", "no JSON object",
+                "the session", "P1", {"scope": "review", "head": "abc",
+                                      "part": None})
+    return held, warned, kept
+
+
+def _ra_unread_once(check):
+    """`rum1`-`rum5`: an unreadable return is noted once per session and
+    dispatch however often the parked decision is computed again - the
+    per-task reviewer's mark on the start, the phase reviewer's and the
+    validation pass's record on the dispatch - and noted again for a newer
+    dispatch (the twin a guard that never notes fails); `resume` of the
+    phase-return-unread decision is refused once the head moved; the skills a
+    phase review's return names are its own when the record holds no reading
+    of every round."""
+    marks, results = _rum_task_steps("rum1", [2, 2])
+    twice = [r for r in results if "decide reviewer-return-unread" in str(r)]
+    check("rum1 two next calls over a parked reviewer-return-unread decision "
+          "leave ONE mark on the start, and both ask the decision: %r"
+          % ((marks, results),),
+          len(marks) == 1 and marks[0].get("seq") == 2 and len(twice) == 2)
+    marks_n, results_n = _rum_task_steps("rum1b", [2, 3])
+    check("rum1b the twin: a newer dispatch of the same session is noted "
+          "again, so the mark is kept per dispatch and not once for ever: %r"
+          % ((marks_n, results_n),),
+          [m.get("seq") for m in marks_n] == [2, 3])
+    held, warned, kept = _rum_collective("rum2", [2, 2])
+    check("rum2 two calls of a phase reviewer's parked unreadable return keep "
+          "ONE unreadReturns entry, keep the record once and warn once: %r"
+          % ((held, warned, kept),),
+          len(held.get("unreadReturns") or []) == 1
+          and held["unreadReturns"][0].get("seq") == 2
+          and len(kept) == 1 and len(warned) == 1)
+    held_n, warned_n, _kept_n = _rum_collective("rum2b", [2, 3])
+    check("rum2b the twin: a newer dispatch of the same session is kept and "
+          "warned again: %r" % ((held_n, warned_n),),
+          [m.get("seq") for m in held_n.get("unreadReturns") or []] == [2, 3]
+          and len(warned_n) == 2)
+
+    M, _w = _unit_driver("drive_phase_rum3")
+    M.signoff_held = lambda ctx: {M.REVIEW_HEAD_FIELD: "def5678"}
+    M.git_head = lambda ctx: "fed8765"
+    ctx = _step_ctx(project="/nowhere")
+
+    def pending(scope, head):
+        return {"decision": "phase-return-unread", "session": "S1",
+                "scope": scope, "head": head, "part": None,
+                "statedFindings": False}
+    moved = M.answer_refusal(ctx, pending("review", "abc1234"), "resume", "")
+    moved_v = M.answer_refusal(ctx, pending("validation", "abc1234"), "resume",
+                               "")
+    same = M.answer_refusal(ctx, pending("review", "def5678"), "resume", "")
+    same_v = M.answer_refusal(ctx, pending("validation", "fed8765"), "resume",
+                              "")
+    blocked = M.answer_refusal(ctx, pending("review", "abc1234"), "block",
+                               "no time")
+    check("rum3 resume at a head the phase has left is refused, naming the "
+          "head it was asked at and the head the phase is at - the review's "
+          "marked head, the validation pass's git HEAD: %r" % ((moved, moved_v),),
+          moved is not None and "abc1234" in moved and "def5678" in moved
+          and moved_v is not None and "abc1234" in moved_v
+          and "fed8765" in moved_v)
+    check("rum3b the twin: resume at the head the phase is at resumes as "
+          "before, and block at a moved head is not refused: %r"
+          % ((same, same_v, blocked),),
+          same is None and same_v is None and blocked is None)
+
+    # The drive reads a phase reviewer's skills off the runner's record of the
+    # session. A resumed round whose earlier rounds hold no reading is
+    # `carried` None: the runner's reading of this round alone is not the
+    # session's, so the return's own `skillsInvoked` stands.
+    body = {"verdict": "clean", M.INVOKED_FIELD: ["phase-house-review"]}
+    resumed = M.phase_review_body({"invoked": ["writing-python"],
+                                   "carried": None}, body)
+    carried = M.phase_review_body({"invoked": ["writing-python"],
+                                   "carried": ["phase-house-review",
+                                               "writing-python"]}, body)
+    check("rum4 a resumed round with no reading of every earlier round keeps "
+          "the return's own skillsInvoked, not its own round's partial "
+          "reading; with one it is the whole session's: %r"
+          % ((resumed, carried),),
+          resumed == body
+          and carried.get(M.INVOKED_FIELD) == ["phase-house-review",
+                                               "writing-python"])
 
 
 def _ra_deferred_answers(check):
