@@ -59,6 +59,14 @@ basis): the verb fills it, records an override, refuses other disagreement; re-r
 - `not-proved` is **yours alone**: nothing handed shows a red.
 The words: the schema's enum plus `not-proved` (`red_first_vocabulary_drift()`).
 
+### The shape of an added test
+
+The brief's `tests.add` section asks (3) in the writer's own shape lines. The floor:
+a `tests.add` clause with no literal assertion on the value it names, or a firing check
+with no quiet twin, is a **med** finding against the diff with the case's `file:line`,
+which sends the task back to its writer before close. Judge by reading, never by
+claiming a run you did not make.
+
 ### The tests this task did not write
 
 > **Of the tests this task's own gate command selects — would any of them still pass if

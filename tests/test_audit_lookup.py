@@ -1032,6 +1032,18 @@ def _brief_cases(check):
           and "--head %s" % (head,) in ptext6 and "file-return" not in ptext6
           and asked6 == list(M.PER_TASK_QUESTIONS)
           and "recorded by returns/P1/" in ptext6)
+    shape6 = list(getattr(M, "TEST_SHAPE_LINES", None) or ())
+    ask6 = getattr(M, "TEST_SHAPE_ASK", "no TEST_SHAPE_ASK")
+    plines6 = ptext6.split("\n")
+    # The questions the phase brief does ask are read off the same text, so a
+    # brief that rendered nothing cannot pass for one carrying no shape line.
+    check("bf13s the phase sign-off brief under `review.perTask: phase` asks "
+          "PER_TASK_QUESTIONS and carries no test-shape question or line: "
+          "asked=%r shape=%r ask=%r"
+          % (asked6, _shape_counts(plines6, shape6), plines6.count(ask6)),
+          len(shape6) >= 3 and asked6 == list(M.PER_TASK_QUESTIONS)
+          and _shape_counts(plines6, shape6) == [0] * len(shape6)
+          and ask6 not in ptext6)
 
     unowed = _bf_signed_phase()
     for task in unowed["phases"][0]["tasks"]:
@@ -3954,6 +3966,100 @@ def _test_shape_cases(check):
           and told["regression"] == [1] * len(shape))
 
 
+_REVIEWER_MD = os.path.join(_output.PLUGIN_ROOT, "agents", "audit-reviewer.md")
+
+
+def _md_section(text, heading):
+    """The lines under `heading` up to the next heading of any level - None
+    when the heading is absent, so a missing section and an empty one differ."""
+    lines = text.split("\n")
+    if heading not in lines:
+        return None
+    body = []
+    for ln in lines[lines.index(heading) + 1:]:
+        if ln.startswith("#"):
+            break
+        body.append(ln)
+    return body
+
+
+def _review_shape_cases(check):
+    """The per-task reviewer is asked the test-shape question in the writer
+    brief's own lines, a task owing no test is asked none of it, the phase
+    path's call stays without it, and the agent file names the med floor."""
+    shape = list(getattr(M, "TEST_SHAPE_LINES", None) or ())
+    ask = getattr(M, "TEST_SHAPE_ASK", "no TEST_SHAPE_ASK")
+    root = _harness.fixture_root("audit-lookup-rv-")
+    seen = {}
+    for mode in ("tdd", "gate-only"):
+        man = _wp_manifest(add=("tests/test_refund.py: sums exactly",))
+        man["phases"][0]["tasks"][0]["tests"].update(
+            mode=mode, expectRedFirst=mode == "tdd")
+        proj, mpath = _di_project(root, "rv-%s" % (mode,), man, _DI_FILES)
+        rpath = os.path.join(proj, "docs", "audit", "evidence", "returns",
+                             "P1.1", "20260101T000000Z.executor.json")
+        os.makedirs(os.path.dirname(rpath))
+        with open(rpath, "w", encoding="utf-8", newline="") as fh:
+            fh.write(_BF_EXEC)
+        code, text = _di_brief(proj, mpath, "reviewer")
+        section = _md_section(text, "## tests.add") or []
+        seen[mode] = (code, section, _shape_counts(text.split("\n"), shape),
+                      _driven(man))
+    code, section, counts, writer = seen["tdd"]
+    at = section.index(ask) if ask in section else -1
+    check("rv1 the per-task reviewer brief's tests.add section asks the "
+          "test-shape question once, followed by every TEST_SHAPE_LINES line, "
+          "and each line occurs once in the writer brief and once in the "
+          "reviewer brief: code=%r counts=%r writer=%r section=%r"
+          % (code, counts, _shape_counts(writer, shape), section),
+          code == M.E_OK and len(shape) >= 3 and at >= 0
+          and section.count(ask) == 1
+          and section[at + 1:at + 1 + len(shape)] == shape
+          and counts == [1] * len(shape)
+          and _shape_counts(writer, shape) == [1] * len(shape))
+    gcode, gsection, gcounts, _w = seen["gate-only"]
+    # THE OTHER DIRECTION, on the same fixture: a gate-only task owes no new
+    # test, so its reviewer is asked no shape question.
+    check("rv2 a gate-only task's per-task reviewer brief carries the tests.add "
+          "section but no test-shape question or line: code=%r counts=%r %r"
+          % (gcode, gcounts, gsection),
+          gcode == M.E_OK and "- tests/test_refund.py: sums exactly" in gsection
+          and ask not in gsection and gcounts == [0] * len(shape))
+
+    task = _wp_manifest(add=("tests/test_refund.py: sums exactly",)
+                        )["phases"][0]["tasks"][0]
+    task["tests"].update(mode="tdd")
+    plain = M._tests_add_review_lines(task, {})
+    asked = M._tests_add_review_lines(task, {}, per_task=True)
+    check("rv3 the call the phase sign-off brief makes carries no shape line, "
+          "the per-task one carries each once, and PER_TASK_QUESTIONS holds "
+          "none: %r %r" % (_shape_counts(plain, shape),
+                           _shape_counts(asked, shape)),
+          bool(shape) and _shape_counts(plain, shape) == [0] * len(shape)
+          and ask not in plain
+          and _shape_counts(asked, shape) == [1] * len(shape)
+          and asked.count(ask) == 1
+          and not [q for q in M.PER_TASK_QUESTIONS if q in shape or q == ask])
+
+    with open(_REVIEWER_MD, "r", encoding="utf-8") as fh:
+        agent = fh.read()
+    lines = agent.split("\n")
+    under = (lines.index("## Can this test fail?")
+             < lines.index("### The shape of an added test")
+             if "### The shape of an added test" in lines
+             and "## Can this test fail?" in lines else False)
+    floor = " ".join(_md_section(agent, "### The shape of an added test") or [])
+    check("rv4 audit-reviewer.md names, under Can this test fail?, the med "
+          "floor for a tests.add clause with no literal assertion and for a "
+          "firing check with no quiet twin, with the case's file:line: "
+          "under=%r %r" % (under, floor),
+          under and "is a **med** finding" in floor
+          and "`tests.add` clause with no literal assertion" in floor
+          and "firing check with no quiet twin" in floor
+          and "`file:line`" in floor
+          and "never by claiming a run you did not make" in floor)
+
+
 def _selftest():
     def body(check):
         # Each block staged, so one that raises still lets the other run.
@@ -3962,6 +4068,7 @@ def _selftest():
         _harness.stage(check, "di-block", _dependants_cases)
         _harness.stage(check, "rs-block", _reuse_section_cases)
         _harness.stage(check, "ts-block", _test_shape_cases)
+        _harness.stage(check, "rv-block", _review_shape_cases)
         _harness.stage(check, "al-block", _cases)
         _harness.stage(check, "sl-block", _success_line_cases)
         _harness.stage(check, "bf-block", _brief_cases)

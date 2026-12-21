@@ -1208,6 +1208,12 @@ TEST_SHAPE_LINES = (
 # The modes that owe a new test; a gate-only task adds none, so it is told no
 # rule about the shape of one.
 TEST_SHAPE_MODES = tuple(m for m in _vocab.TESTS_MODE if m != "gate-only")
+# The per-task reviewer's third question, opening the writer's own shape lines;
+# judged by reading, so it names the case and never a run it did not make.
+TEST_SHAPE_ASK = ("(3) does each test this task added have the shape its writer "
+                  "was given, below? Judge by reading and name the case's "
+                  "file:line - a tests.add entry with no literal assertion, or "
+                  "a firing check with no quiet twin, is a med finding.")
 
 
 def test_shape_lines(task):
@@ -1993,7 +1999,7 @@ def _filed_unchecked(filed):
     return [str(g) for g in held] if isinstance(held, list) else []
 
 
-def _tests_add_review_lines(task, filed):
+def _tests_add_review_lines(task, filed, per_task=False):
     """`tests.add`, the gaps the drive already named before any reviewer runs
     (`filed` is the executor's return as an object), and the two questions (4)
     asks of every declared test:
@@ -2002,7 +2008,13 @@ def _tests_add_review_lines(task, filed):
     the same model: the plugin's executors alone shipped a lazy-load test
     that could not fail, an e2e that sent real mail, and a race asserting
     state the SSR HTML already had - none of the three a plain session
-    shipped."""
+    shipped.
+
+    `per_task` adds a third question for the per-task reviewer alone: does
+    each test have the shape the writer was told, asked in the writer's own
+    words (`test_shape_lines`) so the two never read different rules. The
+    phase sign-off brief calls this without it, since its questions are
+    `PER_TASK_QUESTIONS` and nothing else."""
     tests = task.get("tests") or {}
     add = [str(a) for a in tests.get("add") or []]
     gaps = _filed_gaps(task, filed)
@@ -2023,6 +2035,9 @@ def _tests_add_review_lines(task, filed):
                  "say it was never seen red; (2) does it reach a real "
                  "external service or side effect (mail, payment, network) "
                  "rather than a stub - name its file:line if it does."]
+    shape = test_shape_lines(task) if per_task else []
+    if shape:
+        lines += [TEST_SHAPE_ASK] + shape
     return lines
 
 
@@ -2173,7 +2188,8 @@ def compose_reviewer_brief(manifest, phase, task, ctx, filed, for_session,
                             function_context=True, exclude=left_out)
     lines += _section(TASK_NAMES_TITLE, _task_names_lines(task, plain, new))
     lines += _section("The intent question", CLAUSE_QUOTING_LINES)
-    lines += _section("tests.add", _tests_add_review_lines(task, filed_obj))
+    lines += _section("tests.add", _tests_add_review_lines(task, filed_obj,
+                                                           per_task=True))
     # A reviewer launched beside the gate (`beside_gate`) is told the run is
     # measuring the tree it reads, and is shown no earlier run.
     lines += _section("The recorded gate run", list(BESIDE_GATE_LINES)
