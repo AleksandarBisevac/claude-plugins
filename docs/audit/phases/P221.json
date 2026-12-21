@@ -1,7 +1,7 @@
 {
   "id": "P221",
   "title": "The 4.1 low batch",
-  "status": "in_progress",
+  "status": "done",
   "description": "Wave 2 of the 4.1 plan: the low-severity defects found in the 4.0.0 release, real use of 4.0.0 and the wave-1 phase reviews, grouped by file.",
   "desiredOutcome": "Every low recorded since 4.0.0 and in the wave-1 reviews is fixed or closed with its reason",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "a40fa67fe76323e642004af6606ba119c8c17ace",
   "branch": "audit/p221-the-4-1-low-batch",
-  "mergedAt": null,
+  "mergedAt": "2026-12-21T11:46:30Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -11748,9 +11748,6 @@
         "P221.23-sgf": "2026-12-21T09:14:33Z.893a5a",
         "P221.19": "2026-12-21T10:20:53Z.3ebc8a"
       }
-    },
-    "signOff": {
-      "noFf": true
     }
   },
   "reviewPerTask": "signals",
@@ -12734,5 +12731,6 @@
     "runId": "2026-12-21T11:07:49Z.78ca09",
     "status": "passed",
     "at": "2026-12-21T11:07:49Z"
-  }
+  },
+  "mergedHead": "b453746ab4f688fb1803390c1ea2ce37291a951a"
 }
