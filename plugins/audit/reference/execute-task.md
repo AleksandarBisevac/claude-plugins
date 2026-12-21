@@ -788,9 +788,10 @@ verb writes and refuses, and what the run commands leave behind, is
      keeps the task. A file the task's text names is widened by the drive itself, its journal
      row naming the clause. A patch saved outside the tree is work no gate, commit or reviewer
      sees, so the orchestrator answers the decision rather than applying one by hand. The prompt
-     `audit-lookup.py brief --role writer` composes does not state this rule yet (its closing
-     line asks for the clause entries only); the drive reads the key whichever way the writer
-     learned it.
+     `audit-lookup.py brief --role writer` composes states this rule, after its reuse section:
+     the request's example is built from `_clause_coverage.SCOPE_REQUEST_KEY`, the key
+     `scope_request` parses, and it says an edit outside the declared files without a request
+     is judged as an undeclared change. The plain composition does not carry it.
    - **The writer session must NEVER run `git stash`** (a stash in a shared working tree destroys sibling tasks' work).
      To read a baseline it should use `git diff`/`git show HEAD:<file>` to stdout instead, never redirected
      over a file; a red against HEAD is `stamp-verification.py red`'s job. Put this in every subagent prompt.

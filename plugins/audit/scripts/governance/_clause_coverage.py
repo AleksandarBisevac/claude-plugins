@@ -108,6 +108,12 @@ _output.install_path()
 
 # --- the clauses ----------------------------------------------------------------
 ACCEPTANCE_MARK = "Acceptance:"
+# The key a writer's closing JSON object carries, beside the clause entries,
+# to ask for files its task does not declare. Spelled here, once, because two
+# readers must agree on it: drive-phase.py's `scope_request` parses it and
+# audit-lookup.py's driven writer brief prints it. `check` reads it as a key
+# no clause carries and leaves it in `unknown`.
+SCOPE_REQUEST_KEY = "scope"
 # How much of the text after a JSON object a refusal quotes: enough to be
 # recognised as the writer's own note, short enough for a one-line reason.
 QUOTE_CHARS = 40

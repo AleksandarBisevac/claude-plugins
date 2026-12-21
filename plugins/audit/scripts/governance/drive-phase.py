@@ -8984,7 +8984,8 @@ def proof_outcome(ctx, manifest, phase, task, when, tree=None, by_gate=True,
 # so the edit is finished in its own tree and no patch leaves it. A request
 # for files the task's own text names is widened by the drive itself
 # (`answered_by_drive`), its journal row naming where the text names each one.
-SCOPE_REQUEST_KEY = "scope"
+# The key's spelling is `_clause_coverage`'s, which the writer brief prints.
+SCOPE_REQUEST_KEY = _cc.SCOPE_REQUEST_KEY
 # The kind of round a widen's resume is, as the dispatch records it.
 SCOPE_REQUEST_KIND = "scope request"
 SCOPE_REQUEST_HEAD = ("The drive widened your task's declared files as your "

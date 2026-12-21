@@ -51,9 +51,16 @@
         "fixTask": "P220.12-y84",
         "commit": "a526729c33dd",
         "status": "fixed"
+      },
+      {
+        "id": "P220-R4",
+        "severity": "low",
+        "file": "tests/test_drive_phase.py:5007-5040",
+        "issue": "Acceptance 2 says a writer return built from the brief's own text 'reaches the scope-gap decision'. bse1 and bse2 stop at `scope_request` parsing: files and reason come out, or nothing with a renamed key. No case feeds the brief-derived return into `scope_request_step` and checks that a scope-gap decision results. The writer's claim admits this and points to the existing `wsr` cases. The parse is the only step the brief's spelling can break, and `scope_request_step` is tested separately, so the risk is small.",
+        "resolution": "Optional: have bse1 hand the brief-derived return to `scope_request_step` with a fixture task. Alternatively, record the acceptance-2 reading as 'parses into the request the decision reads'."
       }
     ],
-    "outcome": "[findings: 3 - 3 high, 0 med, 0 low; 2 with a recorded fix commit]"
+    "outcome": "[findings: 4 - 3 high, 0 med, 1 low; 2 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -2848,7 +2855,7 @@
     {
       "id": "P220.7",
       "title": "The skill disclosure a headless session is handed says the task prompt outranks a skill",
-      "status": "in_progress",
+      "status": "done",
       "description": "On main, SKILLS_PREAMBLE in run-agent-session.py says only that the Skill tool loads a skill's full instructions. The headless writer is handed no agent body and a prompt with no rules, so a skill checklist that says to commit, to run the whole suite or to stop and ask is settled by nothing the plugin hands it. The skill-gates line fixed this in 22cf94c76 and it never reached main. Port that sentence: the skills are guidance for how to do the task, the task prompt outranks them, and where a skill conflicts with the prompt the session follows the prompt and names the conflict in its closing answer. Keep the existing rule that the file is written only when a skill is named. Port the cases under new ids, since the skill-gates ids are now used by other cases there, and the PLUGIN-BUILD-GUIDE paragraph the commit updated.\nAcceptance:\n1. A session with one declared skill gets the precedence sentence exactly once in its appended system prompt.\n2. A session naming no skill gets no skills file and no sentence.\n3. The PLUGIN-BUILD-GUIDE paragraph on the skills preamble states the precedence rule.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
       "files": [
         "plugins/audit/scripts/governance/run-agent-session.py",
@@ -2879,14 +2886,17 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "59dd22a86324",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P220.7.changed.md, plugins/audit/scripts/governance/run-agent-session.py, tests/test_run_agent_session.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P220.7 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-21T04:02:09Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-21T04:08:41Z",
+      "verifiedBy": [
+        "tests/test_run_agent_session.py: skills_prompt for one skill holds the precedence sentence exactly once; red at main; red under a mutant that doubles it",
+        "tests/test_run_agent_session.py: a session with no declared skill writes no skills file and its argv carries no sentence; red under a mutant that writes the file unconditionally"
+      ],
       "notes": [
         {
           "at": "2026-12-20T21:44:56Z",
@@ -2935,17 +2945,23 @@
             "ms": 33886,
             "basis": "durationMs in run 2026-12-21T04:08:00Z.34de2c's record (run-test-gate --record)",
             "runId": "2026-12-21T04:08:00Z.34de2c"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 44.33 s, task 45.46 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 57875,
+            "startedAt": "2026-12-21T04:05:53Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 59dd22a86324",
+            "kind": "commit",
+            "ms": 3235,
+            "startedAt": "2026-12-21T04:08:34Z"
           }
         ],
         "firstStartedAt": "2026-12-21T04:02:09Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-21T04:02:09Z",
-        "dirtyPaths": 2,
-        "record": "f18c78840410603d95bbe7746c06e1c8"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -3152,12 +3168,36 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "59dd22a86324",
+        "at": "2026-12-21T04:08:41Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-21T04:06:50Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_run_agent_session.py` in a throwaway tree at HEAD exited 1 with 2 of 162 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - ras91 (house FAIL), ras91b (house FAIL): SELFTEST FAILED: 160/162 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test_run_agent_session.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:3a898a23dd546254863921e6f16a687153a74e35738d59afded7ec72913fbf1a; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-21T04:08:00Z.34de2c, held for this start, ran the proof's command `python3 tools/sweep-selftests.py tests/test_run_agent_session.py` as a step of its own, exit 0 over 162 check(s) - no fewer than the task leg's 162 collected - and named tests/test_run_agent_session.py, its recorded digest of the declared files matching them as filed",
+        "fixLeg": "task-gate",
+        "head": "dc8ee6fabf464b29be5a9925c7aea0a06be4c8da",
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test_run_agent_session.py",
+              "sha256": "sha256:16b22f2e851cf425a367211382e0091e4fecc65c44b10532ddbddcf746fce07a"
+            }
+          ],
+          "sha256": "sha256:e0f5cb511b3f5c578c9365358bccac732d8d9cb2c99b61943863aa1faf9cef61"
+        },
+        "fixLegRunId": "2026-12-21T04:08:00Z.34de2c"
       }
     },
     {
       "id": "P220.8",
       "title": "The writer brief tells the writer how to ask for a file outside its declared files, and that an unasked edit is judged",
-      "status": "pending",
+      "status": "in_progress",
       "description": "The drive already answers a writer's scope request: a scope key in the JSON object its last message ends with, {\"files\": [...], \"reason\": \"...\"}, read by drive-phase.py scope_request_step and turned into the scope-gap decision (widen declares the files and resumes the session; block keeps the task), widened by the drive itself when the task's own text names every file. But the writer is never told: execute-task.md says the prompt audit-lookup.py brief --role writer composes does not state this rule yet. So writers either stay inside the list and re-derive a helper, or edit outside it and meet the undeclared-change judge after the fact. Move the key's spelling (SCOPE_REQUEST_KEY) down into _clause_coverage, which both drive-phase.py and audit-lookup.py already import, so the parser and the brief read one constant. Add a constant to the driven writer composition, after the reuse section: to extend a helper outside the declared files, do not edit it; finish what the declared files allow, answer the clauses that need the helper as not delivered, and add the scope key to the same closing JSON object with the files and the reason, printed as a literal example built from the shared key; the drive answers and records the answer; an edit outside the declared files without a request is judged as an undeclared change. Update the execute-task.md paragraph to say the prompt states it. The plain composition is unchanged.\nAcceptance:\n1. The driven writer brief states the scope key's exact shape, and it is the shape scope_request parses.\n2. A writer return carrying that shape, built from the brief's own text, reaches the scope-gap decision.\n3. The plain composition is byte-identical to main's.\n4. execute-task.md no longer says the prompt does not state the rule.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "plugins/audit/scripts/status/audit-lookup.py",
@@ -3198,14 +3238,14 @@
         "P220.2",
         "P220.6"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-21T04:28:43Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -3250,8 +3290,475 @@
           "reader": "tools/prove-gates.py",
           "reads": "plugins/audit/reference/execute-task.md",
           "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/reference/execute-task.md - quotes its text beside its path: '`jest` and `vitest`. The output decides'"
+        },
+        {
+          "at": "2026-12-21T04:29:02Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-21T04:28:43Z over scope f5faaea9b5de"
+        },
+        {
+          "at": "2026-12-21T04:38:52Z",
+          "text": "writer session e765d07f-f1cd-4ca8-adc7-f11439f2adde round 0: total_cost_usd=1.4841899999999997 (from its own result; stream P220.8.writer.20261221T042907Z.64887.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-21T04:56:52Z",
+          "text": "drive mark: measured for the start of 2026-12-21T04:28:43Z: \"2026-12-21T04:56:35Z.9d8758:sha256-6f7b649a87bd439d3ca8447d4dbe631a\""
+        },
+        {
+          "at": "2026-12-21T04:57:01Z",
+          "text": "drive mark: measured for the start of 2026-12-21T04:28:43Z: \"2026-12-21T04:56:56Z.9e1616:sha256-285570331d92642e5c7ea26b120ddf1b\""
+        },
+        {
+          "at": "2026-12-21T04:57:35Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-21T04:28:43Z over round {\"at\":\"2026-12-21T04:57:19Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-21T04:58:26Z",
+          "text": "reviewer session 1626063c-e5a0-445b-8933-5214037a089f round 0: total_cost_usd=0.2739335 (from its own result; stream P220.8.reviewer.20261221T045740Z.50418.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P220.8.20261221T042843Z.0.jsonl",
+            "kind": "wait",
+            "ms": 4000,
+            "startedAt": "2026-12-21T04:29:03Z"
+          },
+          {
+            "basis": "durationMs in session record P220.8.20261221T042843Z.0.jsonl",
+            "kind": "writer",
+            "ms": 528495,
+            "round": 1,
+            "startedAt": "2026-12-21T04:29:07Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-21T04:48:47Z",
+            "ms": 32289,
+            "basis": "selectionMs in run 2026-12-21T04:56:35Z.9d8758's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-21T04:56:35Z.9d8758"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-21T04:49:20Z",
+            "ms": 435019,
+            "basis": "durationMs in run 2026-12-21T04:56:35Z.9d8758's record (run-test-gate --record)",
+            "runId": "2026-12-21T04:56:35Z.9d8758"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 467.02 s, task 466.02 s, fix not run (the proof stopped before it was made: the run timed out after 466 s and its process group was torn down) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 482384,
+            "startedAt": "2026-12-21T04:38:56Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-21T04:56:35Z.9d8758",
+            "kind": "wait",
+            "ms": 104000,
+            "startedAt": "2026-12-21T04:47:03Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P220.8.20261221T042843Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 3000,
+            "startedAt": "2026-12-21T04:57:37Z"
+          },
+          {
+            "basis": "durationMs in session record P220.8.20261221T042843Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 31826,
+            "round": 1,
+            "startedAt": "2026-12-21T04:57:40Z"
+          }
+        ],
+        "firstStartedAt": "2026-12-21T04:28:43Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-21T04:28:43Z",
+        "dirtyPaths": 2,
+        "record": "86e029d3625018085914af532fd3c156"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261221T042843Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "e765d07f-f1cd-4ca8-adc7-f11439f2adde",
+          "record": ".claude/state/sessions/drive/P220.8.20261221T042843Z.0.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 1.4841899999999997,
+          "stream": ".claude/state/sessions/P220.8.writer.20261221T042907Z.64887.jsonl",
+          "head": "59dd22a863243e2efdf8b4004512ba98b1b7daa9",
+          "startedAt": "2026-12-21T04:29:07Z",
+          "ms": 528495
+        },
+        {
+          "role": "reviewer",
+          "start": "20261221T042843Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "1626063c-e5a0-445b-8933-5214037a089f",
+          "record": ".claude/state/sessions/drive/P220.8.20261221T042843Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.2739335,
+          "stream": ".claude/state/sessions/P220.8.reviewer.20261221T045740Z.50418.jsonl",
+          "head": "59dd22a863243e2efdf8b4004512ba98b1b7daa9",
+          "startedAt": "2026-12-21T04:57:40Z",
+          "ms": 31826
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-21T04:56:56Z.9e1616",
+        "status": "passed",
+        "durationMs": 1440,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateSource": "task",
+        "gateDigest": "sha256:f055c56a089a60a2ac05fd7a67a9bfbfc9b48bb154e1f044063073d08b4ef5cb",
+        "deferredDropped": 157,
+        "reuseKey": "1:sha256:296caafe59b1b31b41c72eaae8617deb3ff259e3884a4ee502a27c992fc779e9",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-21T04:56:35Z.9d8758",
+          "ts": "2026-12-21T04:56:35Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 207,
+        "at": "2026-12-21T04:56:56Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-21T04:56:35Z.9d8758",
+          "startedAt": "2026-12-21T04:49:20Z",
+          "durationMs": 435019,
+          "selectionMs": 32289,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:296caafe59b1b31b41c72eaae8617deb3ff259e3884a4ee502a27c992fc779e9",
+          "gateDigest": "sha256:f055c56a089a60a2ac05fd7a67a9bfbfc9b48bb154e1f044063073d08b4ef5cb",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            ".claude/hooks/guard-uncommitted.py",
+            ".claude/hooks/require-claim-block.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__commit_trail.py",
+            "tests/test__config.py",
+            "tests/test__config_rules.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__deps.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__doctor_trail.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__filed_returns.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py",
+            "tests/test__id_refs.py",
+            "tests/test__id_shape.py"
+          ],
+          "deferredDropped": 157,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-21T04:47:03Z-fbe4eae9",
+          "gateReach": {
+            "gaps": [
+              {
+                "path": "PLUGIN-BUILD-GUIDE.md",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__refs.py"
+                ]
+              }
+            ]
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate and 1 more), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__clause_coverage.py",
+              "tests/test__evidence_io.py",
+              "tests/test_audit_lookup.py",
+              "tests/test_drive_phase.py"
+            ],
+            "coverageBasis": "the runner named 13 path(s); the work under test declares 12 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 9 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, changelog.d/P220.8.added.md, plugins/audit/reference/execute-task.md, plugins/audit/scripts/governance/_clause_coverage.py and 4 more; breadth: the run named 7 suite path(s) and this task declares 12 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "at": "2026-12-21T04:56:35Z",
+          "testedState": {
+            "head": "59dd22a86",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:2bdfae26546fa8c3b438f4569a09cf26049061e6b1f324bf9d455cb7dade4684",
+            "scopeBasis": "12 declared file(s); 12 read, 0 missing",
+            "scopeListDigest": "sha256:f6d651a7d9884fe251ba0a5989de72488689fb00a9dafe889b57f140d6dc07a2",
+            "dirtyDigest": "sha256:f73cfe5a48651512040b7f164859bcba79f4f9331a11c28f1bfc31d8a65b0a45",
+            "dirtyBasis": "git described the tree before the run; 11 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 19356,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test_audit_lookup.py tests/test_drive_phase.py tests/test__clause_coverage.py tests/test__evidence_io.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 415596,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 2675,
+                "files": [
+                  {
+                    "path": "tests/test_audit_lookup.py",
+                    "cases": 247,
+                    "seconds": 17.1
+                  },
+                  {
+                    "path": "tests/test_drive_phase.py",
+                    "cases": 1619,
+                    "seconds": 1982.0
+                  },
+                  {
+                    "path": "tests/test__clause_coverage.py",
+                    "cases": 127,
+                    "seconds": 4.8
+                  },
+                  {
+                    "path": "tests/test__evidence_io.py",
+                    "cases": 682,
+                    "seconds": 139.5
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (4 timed); tests/test_drive_phase.py 1982.0s; tests/test__evidence_io.py 139.5s; tests/test_audit_lookup.py 17.1s",
+              "command": "python3 tools/sweep-selftests.py tests/test_audit_lookup.py tests/test_drive_phase.py tests/test__clause_coverage.py tests/test__evidence_io.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "gateReach",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-21T04:56:35Z.9d8758",
+            "launch": "2026-12-21T04:47:03Z-fbe4eae9",
+            "status": "passed",
+            "at": "2026-12-21T04:56:35Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-21T04:56:56Z.9e1616",
+        "status": "passed",
+        "at": "2026-12-21T04:56:56Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-21T04:28:43Z",
+        "round": 1,
+        "at": "2026-12-21T04:57:19Z",
+        "scopeDigest": "sha256:2bdfae26546fa8c3b438f4569a09cf26049061e6b1f324bf9d455cb7dade4684",
+        "scope": [
+          "plugins/audit/scripts/status/audit-lookup.py",
+          "plugins/audit/scripts/governance/_clause_coverage.py",
+          "plugins/audit/scripts/governance/drive-phase.py",
+          "plugins/audit/reference/execute-task.md",
+          "tests/test_audit_lookup.py",
+          "tests/test_drive_phase.py",
+          "PLUGIN-BUILD-GUIDE.md",
+          "tests/test__clause_coverage.py",
+          "tests/test__evidence_io.py",
+          "tools/affected.py",
+          "tools/prove-gates.py",
+          "changelog.d/P220.8.added.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P220.8.added.md, plugins/audit/reference/execute-task.md, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/governance/drive-phase.py, plugins/audit/scripts/status/audit-lookup.py, tests/test_audit_lookup.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P220.8 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_audit_lookup.py: the driven brief carries the scope-request sentence with the scope key's shape; red at main",
+            "tests/test_drive_phase.py: the JSON example the brief prints, parsed by scope_request, yields its files and reason; red under a mutant that renames the key in the brief only",
+            "tests/test_audit_lookup.py: the plain composition still equals the literal baseline"
+          ],
+          "redFirst": {
+            "at": "2026-12-21T04:46:56Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test_audit_lookup.py tests/test_drive_phase.py` in a throwaway tree at HEAD: the run timed out after 466 s and its process group was torn down; run without CLAUDE_PROJECT_DIR, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test_audit_lookup.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:173bd9f0137d5b3ef9ba205af35aa1b6147c9b4d2337e70ca3354fe97512d4bc; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+            "head": "59dd22a863243e2efdf8b4004512ba98b1b7daa9",
+            "implementationDigest": {
+              "files": [
+                {
+                  "path": "PLUGIN-BUILD-GUIDE.md",
+                  "sha256": "sha256:b56c32d85c35da04ba8a7734ed422a78051cc5df5a7547bd32fb9c6700724a3a"
+                },
+                {
+                  "path": "changelog.d/P220.8.added.md",
+                  "sha256": "sha256:8feff1b251b58d9e35654c4d6c5c54b905b6374424393410ce875059eee47e17"
+                },
+                {
+                  "path": "plugins/audit/reference/execute-task.md",
+                  "sha256": "sha256:f3d452df92139b1e6571bd34fbc597d5126c2de89b6917538ced31ba51b9e3ec"
+                },
+                {
+                  "path": "plugins/audit/scripts/governance/_clause_coverage.py",
+                  "sha256": "sha256:bd737d20ac47d615407612a344e40e47516ade4cf8db99a0d62a31ce41ff026b"
+                },
+                {
+                  "path": "plugins/audit/scripts/governance/drive-phase.py",
+                  "sha256": "sha256:eaafb76cc39eff8f7f994191cecce8669f51d408211f050002c74c636ad6e30b"
+                },
+                {
+                  "path": "plugins/audit/scripts/status/audit-lookup.py",
+                  "sha256": "sha256:293889ece03c6e9cbdc48b849a83c16a5d1dab87f88a6d6b417a609767304d96"
+                },
+                {
+                  "path": "tools/affected.py",
+                  "sha256": "sha256:e85dd36912d03dba0578bd722e509068f326b219137740e63f4b5bd9529c3ce3"
+                },
+                {
+                  "path": "tools/prove-gates.py",
+                  "sha256": "sha256:81a646a0465b53f2685800f214216f5afd686a896b25095f7164583452fd0bd6"
+                }
+              ],
+              "sha256": "sha256:eb953df9ebdbfb3a7af60282376fab7c1a841406cd79f860a373b5c8ccb1acd9"
+            },
+            "source": "red-first-helper",
+            "status": "could-not-prove",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__clause_coverage.py",
+                  "sha256": "sha256:98cefec84894e496274ad133faa35aa2056c5b85de29996cc2f8e6542fcde64e"
+                },
+                {
+                  "path": "tests/test__evidence_io.py",
+                  "sha256": "sha256:347f0679b026d5a1c56e770a2b06400e6d60e24b327cea362a38bc4a790a8029"
+                },
+                {
+                  "path": "tests/test_audit_lookup.py",
+                  "sha256": "sha256:9080801f7e74d9c0fee8ce8771b81881b87190049f01845b228100f48d2c24ee"
+                },
+                {
+                  "path": "tests/test_drive_phase.py",
+                  "sha256": "sha256:9d9b600b99154a2918a516961909f7350234fc5a57eedfa4c3f57591eb82a039"
+                }
+              ],
+              "sha256": "sha256:c51d5e5f95817396d1a303b4d5745bc80cc6a0c85bd8e0c7331c5e44c0568434"
+            }
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:87b0c8245603042caffcf794efa13a864822fde61e31fb757436bef3632d0e0b\",\"dirtyDigest\":\"sha256:a3c3004acc5c456e79684ff6785d4bb796d80d28503a43195226f89d80f77b61\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"b56c32d85c35da04\",\"changelog.d/P220.8.added.md\":\"8feff1b251b58d9e\",\"plugins/audit/reference/execute-task.md\":\"f3d452df92139b1e\",\"plugins/audit/scripts/governance/_clause_coverage.py\":\"bd737d20ac47d615\",\"plugins/audit/scripts/governance/drive-phase.py\":\"eaafb76cc39eff8f\",\"plugins/audit/scripts/status/audit-lookup.py\":\"293889ece03c6e9c\",\"tests/test_audit_lookup.py\":\"9080801f7e74d9c0\",\"tests/test_drive_phase.py\":\"9d9b600b99154a29\"},\"head\":\"59dd22a86\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P220.8.added.md\",\"plugins/audit/reference/execute-task.md\",\"plugins/audit/scripts/governance/_clause_coverage.py\",\"plugins/audit/scripts/governance/drive-phase.py\",\"plugins/audit/scripts/status/audit-lookup.py\",\"tests/test__clause_coverage.py\",\"tests/test__evidence_io.py\",\"tests/test_audit_lookup.py\",\"tests/test_drive_phase.py\",\"tools/affected.py\",\"tools/prove-gates.py\"],\"scopeDigest\":\"sha256:2bdfae26546fa8c3b438f4569a09cf26049061e6b1f324bf9d455cb7dade4684\",\"v\":2}",
+          "writerClaim": "The driven writer brief now tells the writer how to ask for a file outside its declared files. Every case in both suites passes, but the sweep runner marked both files red. Its reason was this writer session's own log in the checkout's `.claude/`, not anything either suite does.\n\n**Sweep result.** `test_audit_lookup` passed 247/247 cases and `test_drive_phase` passed 1619/1619. Both sweeps still ended with \"0/1 files ok\" because of this finding: `checkout .claude: REWROTE state/sessions/P220.8.writer.20261221T042907Z.64887.jsonl`. That file is this session's own stream, and it is written while the sweep runs; the runner's list of the live session's own files does not include it. The drive's sweep runs after the session ends, when nothing writes that file, so it should not see this. If it does, that is a process stall in how the runner treats session files, not a fault in this change. The pre-gate (`--register-citations`, `--prose-numbers`) passes, and so do `ruff` and `release.py changelog-check`.\n\n**What changed**\n- `_clause_coverage.SCOPE_REQUEST_KEY = \"scope\"` is now the only place the key is spelled. In `drive-phase.py`, `SCOPE_REQUEST_KEY` now just points at it, and `scope_request` reads it as before.\n- `audit-lookup.py` adds a section to the driven composition, after the reuse section and before \"Tests to add\", whether or not a reuse section is present. It says:\n  - do not edit the file;\n  - finish what the declared files allow, and answer the clauses that need the file as not delivered;\n  - add the scope key to the same closing JSON object, shown as a literal example built from the shared key;\n  - the drive answers the request and records the answer;\n  - an edit outside the declared files without a request is judged as an undeclared change.\n- The plain composition is unchanged.\n\n**Proven red**\n- `sq1` fails against HEAD's `audit-lookup.py`.\n- `bse1` fails when only the brief's key is renamed to `\"scopes\"`.\n- `sq2` and `sq3` fail when the section is let into the plain composition (`ts2` and `ce2` do too).\n- Every mutation was restored and the caches cleared; `git diff` confirms the file is my intended version again.\n\n**Acceptance 2:** `bse1` shows that the brief's own example, given as a writer's last message, parses into its files and reason. The step from a parsed request to the `scope-gap` decision is `scope_request_step`, which the existing `wsr` cases already cover; I did not add a new end-to-end case for it.\n\n**Declared files left untouched**\n- `tests/test__clause_coverage.py`: the new constant changes no behaviour in that module, and the `drive-phase` and `audit-lookup` suites check it through its two readers.\n- `tests/test__evidence_io.py`: nothing it tests changed.\n- `tools/affected.py`: no test-selection rule changed.\n- `tools/prove-gates.py`: no lint was added or changed.\n\n**Dependants**\n- `audit-lookup.py`: still correct. The importing suites now get one more driven-only section. The plain composition and its baseline (`ts2`, `ce2`, `sq3`) are unchanged.\n- `drive-phase.py`: still correct. The `SCOPE_REQUEST_KEY` name stays and has the same value. `drive-without-model.py`, `_worktrees.py` and the importing tests are unaffected.\n- `execute-task.md`: changed. The paragraph now says the prompt states the rule. The rows in `test_drive_phase` and `prove-gates.py` that read this file do not touch that paragraph (I searched for its old wording).\n- `_clause_coverage.py`: still correct. A constant was added and no function changed, so `audit-task.py` and `manifest-conventions.md` are unaffected.\n- `tests/test_audit_lookup.py`: changed. It gains the `sq-block`, and its exported helpers are untouched.\n- `tests/test_drive_phase.py`: changed. It gains the `bse-block`, and `test_drive_without_model` imports nothing that was changed.\n- `tests/test__clause_coverage.py`, `tests/test__evidence_io.py`, `tools/affected.py`, `tools/prove-gates.py`: still correct; they are unchanged and nothing they read moved.\n- `PLUGIN-BUILD-GUIDE.md`: changed. The scope-request paragraph now names where the key lives and that the brief prints it.\n- `changelog.d/P220.8.added.md`: new.\n\nclaims:\n1. The driven brief prints `\"scope\": {\"files\": [\"<path>\"], \"reason\": \"<why the work needs them>\"}`, built from `_cc.SCOPE_REQUEST_KEY`. Evidence: `sq1` passes, and fails against HEAD.\n2. `scope_request` parses the example as it appears in the brief. Evidence: `bse1` passes, and fails with the key renamed in the brief only.\n3. The plain composition matches the literal baseline. Evidence: `sq3`, `ts2` and `ce2` pass, and all three fail when the section leaks into plain.\n4. `execute-task.md:791` now states the rule. Evidence: searching for \"does not state this rule\" across the tree finds nothing.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_audit_lookup.py\", \"line\": 4025}, \"2\": {\"delivered\": true, \"file\": \"tests/test_drive_phase.py\", \"line\": 5027}, \"3\": {\"delivered\": true, \"file\": \"tests/test_audit_lookup.py\", \"line\": 4048}, \"4\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/status/audit-lookup.py\", \"line\": 1212}, \"5\": {\"delivered\": true, \"file\": \"tests/test_drive_phase.py\", \"line\": 5027}, \"6\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/status/audit-lookup.py\", \"line\": 1383}, \"7\": {\"delivered\": true, \"file\": \"plugins/audit/reference/execute-task.md\", \"line\": 791}, \"casesAdded\": [\"sq1\", [\"bse1\", \"bse2\"], [\"sq3\", \"sq2\"]]}",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "changelog.d/P220.8.added.md",
+            "plugins/audit/reference/execute-task.md",
+            "plugins/audit/scripts/governance/_clause_coverage.py",
+            "plugins/audit/scripts/governance/drive-phase.py",
+            "plugins/audit/scripts/status/audit-lookup.py",
+            "tests/test_audit_lookup.py",
+            "tests/test_drive_phase.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n1. The driven brief prints `\"scope\": {\"files\": [\"<path>\"], \"reason\": \"<why the work needs them>\"}`, built from `_cc.SCOPE_REQUEST_KEY`. Evidence: `sq1` passes, and fails against HEAD.\n2. `scope_request` parses the example as it appears in the brief. Evidence: `bse1` passes, and fails with the key renamed in the brief only.\n3. The plain composition matches the literal baseline. Evidence: `sq3`, `ts2` and `ce2` pass, and all three fail when the section leaks into plain.\n4. `execute-task.md:791` now states the rule. Evidence: searching for \"does not state this rule\" across the tree finds nothing.",
+          "casesAdded": [
+            "sq1",
+            [
+              "bse1",
+              "bse2"
+            ],
+            [
+              "sq3",
+              "sq2"
+            ]
+          ],
+          "testsAddGaps": [],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-21T04:28:43Z",
+        "at": "2026-12-21T04:58:29Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "tests/test_drive_phase.py:5007-5040",
+              "issue": "Acceptance 2 says a writer return built from the brief's own text 'reaches the scope-gap decision'. bse1 and bse2 stop at `scope_request` parsing: files and reason come out, or nothing with a renamed key. No case feeds the brief-derived return into `scope_request_step` and checks that a scope-gap decision results. The writer's claim admits this and points to the existing `wsr` cases. The parse is the only step the brief's spelling can break, and `scope_request_step` is tested separately, so the risk is small.",
+              "resolution": "Optional: have bse1 hand the brief-derived return to `scope_request_step` with a fixture task. Alternatively, record the acceptance-2 reading as 'parses into the request the decision reads'."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Title and description ask for four things, and the diff does each. (1) `SCOPE_REQUEST_KEY` moves into `_clause_coverage`. `drive-phase.py` now reads `SCOPE_REQUEST_KEY = _cc.SCOPE_REQUEST_KEY`, so the parser and the brief share one constant. (2) A driven-only section, `SCOPE_REQUEST_TITLE` plus `SCOPE_REQUEST_LINES`, is added after the reuse section and before 'Tests to add'. It says not to edit the file, to finish what the declared files allow, to answer the dependent clauses as not delivered, and to add the scope key to the same closing JSON object. It prints a literal example built from `_cc.SCOPE_REQUEST_KEY`, says the drive answers and records the answer, and says an edit without a request is judged as an undeclared change. The section sits under `if driven:` and prints without a reuse section too. (3) The `execute-task.md` paragraph no longer says the prompt does not state the rule. I found no other occurrence of 'state this rule' outside the manifest. (4) The plain composition gets no new lines. sq2 and sq3 pin that, and sq3 compares it line for line against the literal baseline. The changelog fragment exists. Acceptance 1 is covered by sq1 and bse1. Acceptance 2 is covered only up to parsing, which is finding 1. Acceptance 3 is covered by sq2 and sq3. Acceptance 4 is covered by the doc edit. The executor's claims describe the diff accurately. The claim that the declared test files and tools were left untouched is true: `git diff --stat` shows no change to them. The sweep-red remark about the writer's own session log is outside the diff, and I did not verify it. Dependants: `scope_request` and `scope_request_step` are unchanged and keep the same value for the constant. The `PLUGIN-BUILD-GUIDE.md` paragraph is updated. I found no test pinning the old 'does not state this rule yet' wording. `writer_closing_line` is unchanged, and its 'one JSON object' ask is extended rather than contradicted.",
+            "missing": [],
+            "redFirst": "could-not-prove",
+            "redFirstBasis": "Filed basis: `python3 tools/sweep-selftests.py tests/test_audit_lookup.py tests/test_drive_phase.py` in a throwaway tree at HEAD 'timed out after 466 s and its process group was torn down', with 'fix run: none made'. That is a refusal with a reason, not a red. The writer's own claim that sq1 fails against HEAD, bse1 fails with the key renamed, and sq2/sq3 fail with the section leaked into plain was not checked by the drive, so I did not count it as proved. By reading, sq1 would fail at main because the section does not exist there. bse1 would fail at main with no title, so no example is found.",
+            "inheritedTests": "not-asked",
+            "inheritedTestsBasis": "The gate command `python3 tools/sweep-selftests.py tests/test_audit_lookup.py tests/test_drive_phase.py tests/test__clause_coverage.py tests/test__evidence_io.py` selects four whole suites. The question is not asked of whole suites, and this review could not run them under its rules."
+          },
+          "verdict": "findings",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-21T04:28:43Z",
+            "round": 1,
+            "tag": "2026-12-21T04:28:43Z round 1 sha256:87fec084bee1ec26132c8f7b48ed891731504c95aad62e8c3f661b3aa8bf9e61",
+            "returnDigest": "sha256:bdeea061c0053ec99308e97a685efd2a0f3be75ada2d01d356cc5150857d858c"
+          }
+        }
+      }
     },
     {
       "id": "P220.9",
@@ -4117,30 +4624,25 @@
         "P220.4": "2026-12-21T01:11:57Z.c69be5",
         "P220.12-y84": "2026-12-21T03:16:49Z.03bc7a",
         "P220.5": "2026-12-21T02:06:08Z.7c5307",
-        "P220.6": "2026-12-21T03:40:14Z.3ebfd1"
+        "P220.6": "2026-12-21T03:40:14Z.3ebfd1",
+        "P220.7": "2026-12-21T04:08:00Z.34de2c"
       }
     }
   },
   "ci": {
-    "runId": "50720172529",
-    "sha": "a526729c33dd03dabb2dc075adefb49fac6c3d2b",
-    "at": "2026-12-21T03:41:00Z",
+    "runId": "50722859390",
+    "sha": "dc8ee6fabf464b29be5a9925c7aea0a06be4c8da",
+    "at": "2026-12-21T04:08:44Z",
     "conclusion": "failure",
     "failing": [
       {
-        "job": "selftests (linux, floor 2)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, plain 2)",
+        "job": "selftests (linux, stress 2)",
         "steps": [
           "verify slice"
         ]
       }
     ],
-    "supersedes": "50711981509",
+    "supersedes": "50720172529",
     "history": [
       {
         "runId": "50688310330",
@@ -4323,22 +4825,30 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "50722859390",
+        "sha": "dc8ee6fabf464b29be5a9925c7aea0a06be4c8da",
+        "conclusion": "failure",
+        "at": "2026-12-21T04:08:44Z",
+        "failing": [
+          {
+            "job": "selftests (linux, stress 2)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "50720172529",
-      "sha": "a526729c33dd03dabb2dc075adefb49fac6c3d2b",
+      "runId": "50722859390",
+      "sha": "dc8ee6fabf464b29be5a9925c7aea0a06be4c8da",
       "conclusion": "failure",
-      "at": "2026-12-21T03:41:00Z",
+      "at": "2026-12-21T04:08:44Z",
       "failing": [
         {
-          "job": "selftests (linux, floor 2)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (linux, plain 2)",
+          "job": "selftests (linux, stress 2)",
           "steps": [
             "verify slice"
           ]

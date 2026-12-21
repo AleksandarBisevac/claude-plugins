@@ -7927,7 +7927,10 @@ path, red after the filing to a commit over round 2.
 resumes.** The plan gate refuses the writer's edit of an undeclared file, and the writer cannot
 widen the scope itself, so the JSON object its last message ends with carries a scope request
 beside the clause entries: `"scope": {"files": [<path>, ...], "reason": "<why>"}`
-(`SCOPE_REQUEST_KEY`), which clause coverage reads as a key no clause carries and leaves alone.
+(`SCOPE_REQUEST_KEY`, spelled once in `_clause_coverage`), which clause coverage reads as a key
+no clause carries and leaves alone. The driven writer brief (`audit-lookup.py`'s
+`SCOPE_REQUEST_LINES`, after its reuse section) prints an example built from that same key and
+says an edit outside the declared files without a request is judged as an undeclared change.
 `writer_settle` asks `scope_request_step` before the round's red-first proof, since a writer that
 stopped to ask has not finished the work a proof would grade. A request for files the task
 already declares asks nothing; one the drive cannot read (no file, a file that is not a relative

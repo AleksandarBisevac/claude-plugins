@@ -5004,6 +5004,41 @@ def _wsr_asked(mpath, line):
             and _XS_ASIDE not in (task.get("files") or []))
 
 
+def _brief_scope_example_cases(check):
+    """The scope request the driven writer brief prints, read back off the
+    brief's own text and handed to the drive's `scope_request` as a writer's
+    return, is a request: its files and reason come out. The example is built
+    from `_clause_coverage.SCOPE_REQUEST_KEY`, so a brief spelling the key any
+    other way asks the drive for nothing."""
+    M, why = _load("drive_phase_brief_scope")
+    lookup = _loader.load_script("audit-lookup.py", "drive_phase_bse_lookup",
+                                 cache=False)
+    task = {"id": "P1.1", "title": "t", "description": "d", "files": ["a.py"],
+            "tests": {"mode": "tdd", "add": ["tests/test_a.py: x"]}}
+    phase = {"id": "P1", "tasks": [task]}
+    brief = lookup.compose_writer_prompt({"meta": {}, "phases": [phase]},
+                                         phase, task, driven=True)
+    title = "A file outside the declared files:"
+    section = brief[brief.index(title) + 1:] if title in brief else []
+    examples = [ln for ln in section[:4] if ln.startswith("{")]
+    ret = "I need a helper outside my files.\n%s" % (
+        examples[0] if examples else "",)
+    got = M.scope_request(ret) if M is not None else (None, why)
+    check("bse1 the brief's printed example, as a writer's last message, is "
+          "the request scope_request parses - files and reason: %r %r"
+          % (examples, got),
+          len(examples) == 1
+          and got == ({"files": ["<path>"],
+                       "reason": "<why the work needs them>"}, None))
+    # THE OTHER DIRECTION: the same example with the key spelled otherwise -
+    # what a brief renaming its key alone would print - asks for nothing.
+    renamed = ret.replace('"scope":', '"scopes":')
+    quiet = M.scope_request(renamed) if M is not None else ("unloaded", why)
+    check("bse2 the example with its key renamed asks the drive for nothing: "
+          "%r" % (quiet,),
+          renamed != ret and quiet == (None, None))
+
+
 def _writer_scope_request_cases(check):
     """A writer that needs a file its task does not declare asks for it in its
     return, and the drive turns the ask into the `scope-gap` decision; `widen`
@@ -35825,6 +35860,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("wf-block", "_writer_files_cases"),
           ("xs-block", "_writer_scope_cases"),
           ("wsr-block", "_writer_scope_request_cases"),
+          ("bse-block", "_brief_scope_example_cases"),
           ("wl-block", "_writer_lock_cases"),
           ("wi-block", "_writer_invariant_cases"),
           ("wgd-block", "_drive_gate_cases"),

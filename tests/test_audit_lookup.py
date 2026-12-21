@@ -4004,6 +4004,54 @@ def _ceiling_cases(check):
           and base.count(ceiling) == 0)
 
 
+def _scope_request_cases(check):
+    """The driven writer brief tells the writer how to ask for a file outside
+    its declared files - the scope key's exact shape, literally - right after
+    the reuse section; the plain composition stays the baseline's bytes."""
+    shape = ('"scope": {"files": ["<path>"], '
+             '"reason": "<why the work needs them>"}')
+    judged = ("An edit outside the declared files without a request is "
+              "judged as an undeclared change.")
+    man = _wp_manifest(add=("tests/test_refund.py: sums exactly",))
+    phase = man["phases"][0]
+    task = phase["tasks"][0]
+    reuse = ["- same-name f, a.py:1 - reads it"]
+    driven = _driven(man, reuse=reuse)
+    text = "\n".join(driven)
+    title = "A file outside the declared files:"
+    at = driven.index(title) if title in driven else -1
+    tests_at = driven.index("Tests to add:") if "Tests to add:" in driven else -1
+    reuse_end = (driven.index(reuse[0]) + 1) if reuse[0] in driven else -1
+    check("sq1 the driven brief carries the scope-request section once, right "
+          "after the reuse section and before Tests to add, with the scope "
+          "key's literal shape and the undeclared-change sentence: shape=%r "
+          "judged=%r at=%r reuse_end=%r tests_at=%r"
+          % (text.count(shape), text.count(judged), at, reuse_end, tests_at),
+          text.count(shape) == 1 and text.count(judged) == 1
+          and driven.count(title) == 1 and reuse_end > 0
+          and driven[reuse_end:at + 1] == ["", title]
+          and at < tests_at)
+    # THE OTHER DIRECTION: the plain composition, handed the same reuse
+    # lines, says nothing of a scope request.
+    plain = "\n".join(M.compose_writer_prompt(man, phase, task, reuse=reuse))
+    check("sq2 the plain composition carries no scope-request section, no "
+          "scope key shape and no undeclared-change sentence: %r"
+          % ((plain.count(shape), plain.count(judged), plain.count(title)),),
+          bool(plain) and plain.count(shape) == 0 and plain.count(judged) == 0
+          and plain.count(title) == 0)
+    base = _wp_text(_wp_manifest()).split("\n")[:-1]
+    template = "\n".join(_WP_BASELINE).split("\n")
+    cut = [i for i, ln in enumerate(template) if ln.startswith("@@")]
+    literal = (len(base) == len(template)
+               and all(base[i] == template[i] for i in range(len(template))
+                       if i not in cut))
+    check("sq3 the plain composition still equals the literal baseline line "
+          "for line, with no scope-request line in it: literal=%r count=%r"
+          % (literal, "\n".join(base).count(shape)),
+          literal and "\n".join(base).count(shape) == 0
+          and title not in base)
+
+
 _REVIEWER_MD = os.path.join(_output.PLUGIN_ROOT, "agents", "audit-reviewer.md")
 
 
@@ -4107,6 +4155,7 @@ def _selftest():
         _harness.stage(check, "rs-block", _reuse_section_cases)
         _harness.stage(check, "ts-block", _test_shape_cases)
         _harness.stage(check, "ce-block", _ceiling_cases)
+        _harness.stage(check, "sq-block", _scope_request_cases)
         _harness.stage(check, "rv-block", _review_shape_cases)
         _harness.stage(check, "al-block", _cases)
         _harness.stage(check, "sl-block", _success_line_cases)

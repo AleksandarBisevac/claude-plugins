@@ -1202,6 +1202,28 @@ CEILING_LINE = ("The declared files are the most this task may change, not a "
                 "before its JSON object, which declared files were left "
                 "untouched and why.")
 
+# How a driven writer asks for a file its task does not declare - a helper to
+# extend, a document to correct. It cannot widen the scope itself, so it asks
+# in the closing JSON object, under `_clause_coverage.SCOPE_REQUEST_KEY`, the
+# key drive-phase.py's `scope_request` parses; the example is built from that
+# key, so the brief and the parser cannot spell it two ways. The plain
+# composition carries none of this: its bytes are the measured baseline's.
+SCOPE_REQUEST_TITLE = "A file outside the declared files"
+SCOPE_REQUEST_EXAMPLE = json.dumps({
+    "1": {"delivered": False, "reason": "needs a helper outside my files"},
+    _cc.SCOPE_REQUEST_KEY: {"files": ["<path>"],
+                            "reason": "<why the work needs them>"}},
+    sort_keys=True)
+SCOPE_REQUEST_LINES = (
+    "To extend a helper or edit any file outside the declared files, do not "
+    "edit it. Finish what the declared files allow, answer the clauses that "
+    "need that file as not delivered, and add a \"%s\" key to the same "
+    "closing JSON object, with the files and the reason, like this:"
+    % (_cc.SCOPE_REQUEST_KEY,),
+    SCOPE_REQUEST_EXAMPLE,
+    "The drive answers the request and records the answer. An edit outside "
+    "the declared files without a request is judged as an undeclared change.")
+
 
 # The shape a test the task adds must have, stated to the driven writer under
 # its Tests to add list. A test asserting near its clause, a guard with no case
@@ -1254,6 +1276,9 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     `reuse` is `reuse_lines`' answer, placed after the dependants and before
     Tests to add under `REUSE_TITLE` - in the driven prompt only, so the plain
     composition stays the measured baseline's bytes; None leaves it out.
+    The driven prompt then always carries `SCOPE_REQUEST_LINES` under
+    `SCOPE_REQUEST_TITLE`, reuse section or not: how to ask for a file
+    outside the declared files rather than edit it.
 
     `test_shape_lines` follows the Tests to add list, in the driven prompt only
     and for the same reason; so does `CEILING_LINE`, right after the declared
@@ -1354,6 +1379,8 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
         lines += ["", "%s:" % (DEPENDANTS_TITLE,)] + list(dependants)
     if driven and reuse is not None:
         lines += ["", "%s:" % (REUSE_TITLE,)] + list(reuse)
+    if driven:
+        lines += ["", "%s:" % (SCOPE_REQUEST_TITLE,)] + list(SCOPE_REQUEST_LINES)
     lines += ["", "Tests to add:"]
     lines += ["- %s" % (a,) for a in added] or ["- none"]
     shape = test_shape_lines(task) if driven else []
