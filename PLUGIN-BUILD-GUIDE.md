@@ -6643,9 +6643,18 @@ from the hand-out); the counter goes on past the highest sequence found, so no d
 record that exists; the reviewer's dispatch is the stop note it was handed out under, naming the
 writer round it reviews (`REVIEW_NOTE`, `reviewer_out`), and its redispatch cap is read off the
 records (`restored_unread`). **What the disk cannot say** is whether a dispatch with no outcome yet
-is running, was never started, or died before its runner wrote anything: the drive waits on it in
-all three cases, and its `run:` line is the way on when the main loop knows no session is running
-it. A record left by a drive that wrote no hand-outs is still found, and counted, with no command
+is running, was never started, or died before its runner wrote anything. The wait therefore reads
+the launch evidence the runner leaves under `sessions/` (`session_launch`): the stream it names
+`<task>.<role>.<stamp>.<pid>.jsonl` as it starts, for the dispatch's own task and role, stamped at
+or after the hand-out. A stream whose pid runs (read through `_locks.pid_alive`, the reading the
+gate runs use) is `started (pid N, stream S)`: wait for it to exit. No such stream is `not
+started`: run the `run:` line. A stream whose pid has ended with no record, a pid that cannot be
+probed, or a directory that cannot be read is `cannot tell`, names what was read and gives both
+actions. The writer, per-task reviewer, phase reviewer and validation waits read it; a base wait
+reads the pids its own mark holds (`base_launch`), a gate wait the pid its launch recorded when
+`auto` ran the child (`gate_launch`), and the deferred run's launch holds none, so those say the
+launch is not observed. The step, its verb, its `run:` line and `auto_answer`'s choice are the
+same in every case. A record left by a drive that wrote no hand-outs is still found, and counted, with no command
 to print; its round is the task's entry's, else 0 (`restored_round`) - the session's prompt beside
 it is a log and decides nothing. Deleting
 `.claude/state/sessions/drive/` as well loses whatever no step had read: the task holds only what

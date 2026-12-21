@@ -4323,19 +4323,114 @@ def writer_wait(ctx, task):
     if held["noted"].get(str(last["seq"])):
         return None
     return wait_said(ctx, task["id"], project_relative(ctx, last["record"]),
-                     last.get("argv") or [])
+                     last.get("argv") or [], at=last.get("at"))
 
 
-def wait_said(ctx, task_id, record, argv, step="wait-writer"):
+def wait_said(ctx, task_id, record, argv, step="wait-writer", at=None):
     """The wait on a writer session - or the reviewer's, under `step` - that
     has written no record at `record`, with its command printed again as the
-    `run:` line."""
+    `run:` line. `at` is the stamp of the dispatch's hand-out: the launch
+    evidence (`session_launch`) is a stream the runner named after the hand-out
+    for this dispatch's task and role, and the wait says whether one was
+    seen, never that the session is running because it was handed out."""
     command = session_command(ctx, argv) if argv else ""
-    return instruction("wait", step_text(step, task=task_id,
-                                         record=record), signal_of(
-        step, task_id, "no record at %s yet" % (record,),
-        "wait for the session to exit, then next %s --signal" % (
-            drive_target(ctx),), runs=[command] if command else []))
+    state, why, nxt = launch_words(drive_target(ctx),
+                                   *session_launch(ctx, argv, at))
+    lines = step_text(step, task=task_id, record=record)
+    basis = "no record at %s yet" % (record,)
+    if state == LAUNCH_UNKNOWN:
+        basis = "%s; %s" % (why, basis)
+    return instruction("wait", lines[:1] + ["  %s" % (why,)] + lines[1:],
+                       signal_of(step, task_id, basis, nxt,
+                                 runs=[command] if command else []))
+
+
+# THE LAUNCH EVIDENCE A SESSION WAIT READS. The runner names a session's stream
+# `<task>.<role>.<stamp>.<pid>.jsonl` under `sessions/` before it prepares the
+# session, so a stream for the dispatched task and role stamped at or after the
+# hand-out is the receipt of a launch, and its pid is what to ask about. The
+# record the wait is waiting for is written only when the session ends, so it
+# cannot say whether one began.
+STREAM_STAMP_FORMAT = "%Y%m%dT%H%M%SZ"
+LAUNCH_STARTED, LAUNCH_NOT_STARTED, LAUNCH_UNKNOWN, LAUNCH_UNSEEN = (
+    "started", "not-started", "cannot-tell", "unobserved")
+
+
+def launch_words(target, state, why):
+    """`(state, why, next)`: the wait's `next` action - which leads with the
+    state, so the signal line says it where `next:` is read - for a launch
+    `state` read as `session_launch`, `base_launch` or `gate_launch` read it,
+    `why` being what was read. An action names both ways out where the
+    evidence cannot tell them apart."""
+    then = "then next %s --signal" % (target,)
+    action = {
+        LAUNCH_STARTED: "%s: wait for it to exit, %s" % (why, then),
+        LAUNCH_NOT_STARTED: "not started: run the run: line, " + then,
+        LAUNCH_UNKNOWN: "cannot tell whether it started: wait if it runs, "
+                        "else run the run: line, " + then,
+        LAUNCH_UNSEEN: "launch not observed: wait if it runs, else run the "
+                       "run: line, " + then,
+    }[state]
+    return state, why, action
+
+
+def stream_pattern(task, role):
+    """The file name a runner session of `task` under `role` saves its stream
+    under, as a pattern with the stamp and the pid in groups - the task as
+    `run-agent-session.py`'s `_stream_path` spells it."""
+    return re.compile(r"^%s\.%s\.(\d{8}T\d{6}Z)\.(\d+)\.jsonl$" % (
+        re.escape(re.sub(r"[^A-Za-z0-9._-]", "_", task)), re.escape(role)))
+
+
+def session_launch(ctx, argv, since):
+    """`(state, why)`: whether the session `argv` runs, handed out at `since`,
+    was started - read off `sessions/`, never off the hand-out. `started` when
+    a stream of its task and role stamped at or after `since` names a pid that
+    runs (the newest such), `not-started` when no such stream exists - nor
+    does the directory - and `cannot-tell` otherwise: the stream's pid has
+    ended or could not be probed with no record to say how it ended, the
+    directory could not be read, or the hand-out names no task, role or
+    moment to look for. `why` names what was read."""
+    task, role = _argv_after(argv, "--task"), _argv_after(argv, "--role")
+    moment = _evio.stamp_moment(since) if since else None
+    if not task or not role or moment is None:
+        return LAUNCH_UNKNOWN, (
+            "cannot tell whether it started: the hand-out names no %s to look "
+            "for a stream by" % ("task or role" if not task or not role
+                                 else "moment"))
+    where = sessions_dir(ctx)
+    try:
+        names = os.listdir(where)
+    except FileNotFoundError:
+        names = []
+    except OSError as exc:
+        return LAUNCH_UNKNOWN, (
+            "cannot tell whether it started: %s could not be read (%s)" % (
+                project_relative(ctx, where), exc.__class__.__name__))
+    shape = stream_pattern(task, role)
+    found = []
+    for name in names:
+        hit = shape.match(name)
+        if not hit:
+            continue
+        began = datetime.datetime.strptime(
+            hit.group(1), STREAM_STAMP_FORMAT).replace(
+                tzinfo=datetime.timezone.utc).timestamp()
+        if began >= moment:
+            found.append((began, int(hit.group(2)), name))
+    if not found:
+        return LAUNCH_NOT_STARTED, (
+            "not started: no stream of %s.%s since %s" % (task, role, since))
+    found.sort()
+    for _began, pid, name in reversed(found):
+        if _locks.pid_alive(pid) is True:
+            return LAUNCH_STARTED, "started (pid %d, stream %s)" % (pid, name)
+    _began, pid, name = found[-1]
+    alive = _locks.pid_alive(pid)
+    return LAUNCH_UNKNOWN, (
+        "cannot tell whether it started: stream %s names pid %d, %s, and "
+        "no record" % (name, pid, "which has ended" if alive is False
+                       else "which could not be probed"))
 
 
 # --- the reviewer's session ----------------------------------------------------------
@@ -4465,7 +4560,8 @@ def reviewer_session_step(ctx, manifest, task):
     kind, what = session_outcome(held)
     if kind == "wait":
         return None, wait_said(ctx, task["id"], project_relative(
-            ctx, what["record"]), what.get("argv") or [], "wait-reviewer-session")
+            ctx, what["record"]), what.get("argv") or [], "wait-reviewer-session",
+            what.get("at"))
     if kind == "no-result":
         return None, None
     if kind == "uncountable":
@@ -6529,11 +6625,31 @@ def base_wait_said(ctx, task_id, since, argv, held=None):
     lines = step_text("wait-base", task=task_id, since=since, waited=waited)
     if basis:
         lines = lines[:1] + [basis] + lines[1:]
+    state, why, nxt = launch_words(drive_target(ctx), *base_launch(held, since))
     return background_wait(
-        "wait-base", task_id, lines,
+        "wait-base", task_id, lines[:1] + ["  %s" % (why,)] + lines[1:],
         "no base reading for %s since %s%s" % (task_id, since, waited),
-        "wait for the base run to exit, then next %s --signal"
-        % (drive_target(ctx),), argv)
+        nxt, argv)
+
+
+def base_launch(held, since):
+    """`(state, why)`: whether the base launch handed out at `since` started,
+    read off its mark `held` - the run records `ran` and the pids it holds
+    (`base_liveness`) as it begins, so the mark is the launch's own receipt.
+    `unobserved` with no mark to read."""
+    if not isinstance(held, dict):
+        return LAUNCH_UNSEEN, (
+            "launch not observed: no mark to read its start from")
+    if not held.get("ran"):
+        return LAUNCH_NOT_STARTED, (
+            "not started: the mark records no run since %s" % (since,))
+    running = base_running(held)
+    if running:
+        return LAUNCH_STARTED, "started (pid %s)" % (
+            ", ".join("%s" % (p,) for p in running),)
+    return LAUNCH_UNKNOWN, (
+        "cannot tell whether it still runs: the mark's run names no pid that "
+        "runs, and no reading")
 
 
 def wait_words(held, since):
@@ -13698,7 +13814,7 @@ def gate_said(ctx, subject, argv, phase_gate=False, why=None, beside=None,
             else ""), why, beside, review, fix)
 
 
-def gate_wait_said(ctx, task_id, since, argv, unread=None):
+def gate_wait_said(ctx, task_id, since, argv, unread=None, launched=None):
     """The wait on a gate handed out at `since` - the moment the drive
     printed its dispatch, never a process it saw start - that has recorded no
     row yet, with its command printed again as the `run:` line. `unread` is
@@ -13709,9 +13825,17 @@ def gate_wait_said(ctx, task_id, since, argv, unread=None):
     The `run:` line drops `SHARE_CORES_FLAG` (`with_shared_cores`): a gate
     step waits only once `proof_step` has no proof child running beside it
     (it waits on a running one itself, `beside_wait`), so a gate started from
-    this line runs alone and takes the unattended mark."""
+    this line runs alone and takes the unattended mark.
+
+    THE LAUNCH IS SEEN ONLY WHERE IT LEFT A PID: `launched` is the launch's
+    mark, whose run sidecar names the child's pid when `auto` started it
+    (`GATE_RUN_PID`). A run the main loop started from the `run:` line leaves
+    none, so the wait says the launch is not observed."""
     argv = with_shared_cores(argv, False)
+    state, why, nxt = launch_words(drive_target(ctx),
+                                   *gate_launch(launched, since))
     lines = step_text("wait-gate", task=task_id, since=since)
+    lines = lines[:1] + ["  %s" % (why,)] + lines[1:]
     basis = "no gate row for %s since %s" % (task_id, since)
     if unread is not None:
         sentence, deadline, bound, why = unread
@@ -13724,10 +13848,25 @@ def gate_wait_said(ctx, task_id, since, argv, unread=None):
         basis += "; its record could not be read%s" % (
             "" if deadline is None else ", cut short at %s" % (
                 _utc_of(deadline),))
-    return background_wait(
-        "wait-gate", task_id, lines, basis,
-        "wait for the gate to exit, then next %s --signal" % (drive_target(ctx),),
-        argv)
+    return background_wait("wait-gate", task_id, lines, basis, nxt, argv)
+
+
+def gate_launch(launched, since):
+    """`(state, why)`: whether the gate run handed out at `since` was started,
+    read off the pid its launch mark `launched` holds (`GATE_RUN_PID`):
+    `started` while it runs, `cannot-tell` when it has ended with no row or
+    cannot be probed, and `unobserved` - never `not-started` - where the mark
+    holds none, since a run the main loop started leaves no pid to ask about."""
+    pid = (launched or {}).get(GATE_RUN_PID)
+    if not isinstance(pid, int) or isinstance(pid, bool):
+        return LAUNCH_UNSEEN, (
+            "launch not observed: no pid of its run is recorded")
+    alive = _locks.pid_alive(pid)
+    if alive is True:
+        return LAUNCH_STARTED, "started (pid %d)" % (pid,)
+    return LAUNCH_UNKNOWN, (
+        "cannot tell whether it started: its run's pid %d %s, and no row" % (
+            pid, "has ended" if alive is False else "could not be probed"))
 
 
 def background_dispatch(step, subject, argv, lines, basis, why=None,
@@ -13908,7 +14047,8 @@ def unread_launch(ctx, phase, task, launched, sentence):
     subject = task["id"] if task else phase["id"]
     if deadline is None or ci_now() < deadline:
         return gate_wait_said(ctx, subject, at, launched.get("argv") or [],
-                              unread=(sentence, deadline, bound, basis))
+                              unread=(sentence, deadline, bound, basis),
+                              launched=launched)
     name = "gate-cancelled" if task else "phase-gate-cancelled"
     return decision(ctx, name, task, (
         "launch %s has no run that can be read back, and its bound of %d s "
@@ -14307,7 +14447,8 @@ def background_gate(ctx, phase, task, tree):
         if refused is not None:
             return refused, None
         return gate_wait_said(ctx, task["id"], launched.get("at"),
-                              launched.get("argv") or []), None
+                              launched.get("argv") or [],
+                              launched=launched), None
     run_id, status = found
     if status == GATE_CANCELLED:
         return cancelled_gate(
@@ -18608,7 +18749,7 @@ def phase_review_session_step(ctx, manifest, phase, head):
         if kind == "wait":
             return None, wait_said(ctx, phase["id"], project_relative(
                 ctx, what["record"]), what.get("argv") or [],
-                "wait-reviewer-session")
+                "wait-reviewer-session", what.get("at"))
         if kind == "no-result":
             return None, None
         if kind == "uncountable":
@@ -19829,7 +19970,8 @@ def validation_step(ctx, phase, head, candidates):
     kind, what = session_outcome(held)
     if kind == "wait":
         return None, wait_said(ctx, phase["id"], project_relative(
-            ctx, what["record"]), what.get("argv") or [], "wait-validation")
+            ctx, what["record"]), what.get("argv") or [], "wait-validation",
+            what.get("at"))
     if kind == "no-result":
         return None, _stopped(ctx, "the validation session for %s produced no "
                               "result (%s), so no finding was validated" % (
@@ -20543,7 +20685,8 @@ def chosen_phase_gate(ctx, phase, head, named=()):
         return _stopped(ctx, why), None
     if found is None:
         return gate_wait_said(ctx, phase["id"], launched.get("at"),
-                              launched.get("argv") or []), None
+                              launched.get("argv") or [],
+                              launched=launched), None
     run_id, status = found
     if status == GATE_CANCELLED:
         return cancelled_gate(
@@ -21921,14 +22064,18 @@ def deferred_dispatch_said(ctx, task_ids, count, again=None):
 
 
 def deferred_wait_said(ctx, launch):
-    """The wait on a launched deferred run that has left no result yet."""
+    """The wait on a launched deferred run that has left no result yet. Its
+    launch mark holds no pid of the run, so the wait says the launch is not
+    observed rather than that the run is going."""
     since = launch.get("at") or "?"
+    why = "launch not observed: its mark holds no pid of the run"
+    lines = step_text("wait-deferred", phase=ctx["phase"], since=since)
     return background_wait(
         "wait-deferred", ctx["phase"],
-        step_text("wait-deferred", phase=ctx["phase"], since=since),
+        lines[:1] + ["  %s" % (why,)] + lines[1:],
         "no deferred-suite result for %s since %s" % (ctx["phase"], since),
-        "wait for the deferred run to exit, then next %s --signal"
-        % (drive_target(ctx),), deferred_argv(ctx))
+        launch_words(drive_target(ctx), LAUNCH_UNSEEN, why)[2],
+        deferred_argv(ctx))
 
 
 def fold_deferred(ctx, manifest, phase, launch, result):

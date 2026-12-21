@@ -17696,7 +17696,7 @@ def _signal_corpus(M, mpath):
         session_argv, resume=WRITER_SESSION, step=M.SENDBACK_STEP), {}))
     out.append(("wait-writer", M.wait_said(
         ctx, "P125.55-0h5", ".claude/state/sessions/drive/P125.55-0h5."
-        "20261014T182420Z.12.jsonl", session_argv), {}))
+        "20261014T182420Z.12.jsonl", session_argv, at="2026-10-14T18:24:20Z"), {}))
     gate_argv = ["python3", "/a/long/plugin/path/" * 8 + "run-test-gate.py",
                  "/a/long/manifest/path/plan.json", "P125", "--task", "P125.55-0h5",
                  "--record", "--project-dir", "/a/long/project/path"]
@@ -17722,7 +17722,7 @@ def _signal_corpus(M, mpath):
     out.append(("wait-reviewer-session", M.wait_said(
         ctx, "P125.55-0h5", ".claude/state/sessions/drive/P125.55-0h5."
         "20261014T182420Z.reviewer.1.jsonl", session_argv,
-        "wait-reviewer-session"), {}))
+        "wait-reviewer-session", "2026-10-14T18:24:20Z"), {}))
     out.append(("dispatch-validation", M.validation_said(
         ctx, "P125", _session_setting("claude-sonnet-4-5-20250929"),
         ["P125-R%d" % (n,) for n in range(1, 30)],
@@ -17730,7 +17730,8 @@ def _signal_corpus(M, mpath):
         session_argv[:2] + ["--role", "reviewer", "--task", "P125"]), {}))
     out.append(("wait-validation", M.wait_said(
         ctx, "P125", ".claude/state/sessions/drive/P125.validateef37f58e."
-        "reviewer.0.jsonl", session_argv, "wait-validation"), {}))
+        "reviewer.0.jsonl", session_argv, "wait-validation",
+        "2026-10-14T18:24:20Z"), {}))
     out.append(("done", M.done_said(ctx, "landed (" + "merged into main " * 10 + ")",
                                     "P126"), {"did": _SIGNOFF_DID}))
     out.append(("done", M.done_said(ctx, "landed", None), {"did": _SIGNOFF_DID}))
@@ -35797,6 +35798,160 @@ def _index_busy_cases(check):
           and not [t for t in tasks.values() if t.get("status") == "in_progress"])
 
 
+# --- a wait says whether the session it waits on was started ------------------
+_LE_AT = "2026-12-20T10:00:00Z"
+_LE_ARGV = ["python3", "run-agent-session.py", "--role", "writer", "--task",
+            "P1.1-0h5"]
+
+
+def _le_stream(ctx, role, stamp, pid, task="P1.1-0h5"):
+    """A stream the runner would name for `task` under `role`, written under the
+    sessions directory of `ctx`; its path."""
+    folder = os.path.join(ctx["stateDir"], "sessions")
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, "%s.%s.%s.%d.jsonl" % (task, role, stamp, pid))
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("{}\n")
+    return path
+
+
+def _le_dead_pid():
+    """A pid that has run and been reaped, so the probe reads it gone."""
+    child = subprocess.Popen([sys.executable, "-c", "pass"])
+    child.wait()
+    return child.pid
+
+
+def _le_wait(M, ctx, step="wait-writer"):
+    """`(said, signal)` for a session wait over `_LE_ARGV` handed out at `_LE_AT`."""
+    said = M.wait_said(ctx, "P1.1-0h5", ".claude/state/sessions/drive/x.jsonl",
+                       _LE_ARGV, step, _LE_AT)
+    return said, M.signal(ctx, 0, said)
+
+
+def _launch_evidence_cases(check):
+    """A session's wait reads the stream the runner named when it started: a
+    stream stamped after the hand-out with a live pid is `started`, none is
+    `not started`, and a stream whose pid ended with no record is a launch the
+    drive cannot tell. The step, the verb, the run: line and `auto`'s answer
+    are the same in each."""
+    M, why = _load("launch_evidence")
+    check("le0 the driver loads: %r" % (why,), M is not None)
+    if M is None:
+        return
+    scratch = _harness.fixture_root("drive-launch-evidence-")
+    try:
+        ctx = _corpus_ctx(os.path.join(scratch, "plan.json"))
+        ctx["did"] = []
+        said, sig = _le_wait(M, ctx)
+        text = "\n".join(said["lines"])
+        check("le1 a dispatch with no stream under sessions/ says `not started` on "
+              "its signal line, never the old `wait for the session to exit`, and "
+              "keeps its run: line: %r" % ((sig["line"], said["lines"]),),
+              "not started" in sig["line"]
+              and "wait for the session to exit" not in sig["line"] + text
+              and sig["runs"] == [M.session_command(ctx, _LE_ARGV)]
+              and sig["runs"] != [])
+        # THE MUTANT THIS IS FOR: a reader that ignores the stamp takes the
+        # stream of an earlier round for this dispatch's. Its pid is live here.
+        _le_stream(ctx, "writer", "20261220T095900Z", os.getpid())
+        _le_stream(ctx, "reviewer", "20261220T100005Z", os.getpid())
+        _le_stream(ctx, "writer", "20261220T100005Z", os.getpid(),
+                   task="P1.1-0h5.other")
+        old, old_sig = _le_wait(M, ctx)
+        check("le2 a stream stamped before the hand-out, one of another role and "
+              "one of another task are not this dispatch's launch: %r"
+              % (old_sig["line"],),
+              "not started" in old_sig["line"] and "started (pid" not in old_sig["line"])
+        mine = _le_stream(ctx, "writer", "20261220T100005Z", os.getpid())
+        live, live_sig = _le_wait(M, ctx)
+        named = os.path.basename(mine)
+        check("le3 a stream of the task and role stamped at or after the hand-out "
+              "whose pid runs says `started` with that pid and stream, in the "
+              "print and on the signal line: %r" % (live_sig["line"],),
+              "started (pid %d, stream %s)" % (os.getpid(), named) in
+              "\n".join(live["lines"])
+              and "started (pid %d" % (os.getpid(),) in live_sig["line"]
+              and "not started" not in live_sig["line"]
+              and "wait for it to exit" in live_sig["line"] + live["signal"]["next"])
+        gone = _le_dead_pid()
+        os.remove(mine)
+        ended = _le_stream(ctx, "writer", "20261220T100005Z", gone)
+        dead, dead_sig = _le_wait(M, ctx)
+        check("le4 a stream whose pid has ended with no record says the drive "
+              "cannot tell, names the stream and offers both actions: %r"
+              % (dead_sig["line"], ),
+              "cannot tell" in dead_sig["line"]
+              and os.path.basename(ended) in "\n".join(dead["lines"])
+              and "wait if it runs" in dead["signal"]["next"]
+              and "run the run: line" in dead["signal"]["next"])
+        # An unreadable sessions directory is a read that failed, not an empty one.
+        blocked = os.path.join(scratch, "blocked")
+        os.makedirs(blocked)
+        with open(os.path.join(blocked, "sessions"), "w", encoding="utf-8") as fh:
+            fh.write("a file where the directory should be\n")
+        ctx_b = dict(ctx, stateDir=blocked)
+        unreadable, unreadable_sig = _le_wait(M, ctx_b)
+        check("le5 a sessions directory that cannot be read says the drive cannot "
+              "tell and names it: %r" % (unreadable_sig["line"],),
+              "cannot tell" in "\n".join(unreadable["lines"])
+              and "sessions" in "\n".join(unreadable["lines"])
+              and "not started" not in "\n".join(unreadable["lines"]))
+        # The same step either way: only the words about the launch differ.
+        said_all = [(x, y) for x, y in (_le_wait(M, ctx_b), (live, live_sig),
+                                        (dead, dead_sig), (old, old_sig))]
+        ran = set([M.session_command(ctx, _LE_ARGV)])
+        shape = set((y["step"], y["verb"], tuple(y["runs"]), x["kind"],
+                     M.auto_answer(y, set()), M.auto_answer(y, ran))
+                    for x, y in said_all)
+        check("le6 the step, the verb, the run: line and auto's answer are the "
+              "same whether the launch was seen, absent or cannot be told: %r"
+              % (shape,),
+              len(shape) == 1 and list(shape)[0][:2] == ("wait-writer", "wait")
+              and list(shape)[0][4:] == ("needs-model", "child-exited"))
+        # The reviewer's and the validation pass's waits read the same evidence.
+        review_argv = ["python3", "run-agent-session.py", "--role", "reviewer",
+                       "--task", "P1.1-0h5"]
+        _le_stream(ctx, "reviewer", "20261220T100006Z", os.getpid())
+        for step in ("wait-reviewer-session", "wait-validation"):
+            got = M.wait_said(ctx, "P1.1-0h5", "r.jsonl", review_argv, step, _LE_AT)
+            check("le7 %s reads the launch evidence too: %r" % (step, got["lines"]),
+                  "started (pid %d" % (os.getpid(),) in "\n".join(got["lines"]))
+        # The base wait reads its mark, the gate's the pid its launch recorded,
+        # and the deferred run's mark holds none.
+        child = subprocess.Popen([sys.executable, "-c",
+                                  "import time; time.sleep(60)"])
+        try:
+            base_ctx = dict(ctx)
+            base = [M.base_wait_said(base_ctx, "P1.1", _LE_AT, ["x"], held)
+                    for held in ({"background": True, "ran": False},
+                                 {"background": True, "ran": True,
+                                  "pids": [child.pid]}, None)]
+            gate = [M.gate_wait_said(ctx, "P1.1", _LE_AT, ["x"], launched=mark)
+                    for mark in ({M.GATE_RUN_PID: child.pid},
+                                 {M.GATE_RUN_PID: gone}, {})]
+            deferred = M.deferred_wait_said(ctx, {"at": _LE_AT})
+        finally:
+            child.kill()
+            child.wait()
+        say = lambda said: "\n".join(said["lines"])               # noqa: E731
+        check("le8 the base, gate and deferred waits say started, not started, "
+              "cannot tell or not observed from what their launch left: %r"
+              % ([say(b) for b in base + gate] + [say(deferred)],),
+              "not started" in say(base[0]) and "started (pid %d" % (child.pid,)
+              in say(base[1]) and "not observed" in say(base[2])
+              and "started (pid %d" % (child.pid,) in say(gate[0])
+              and "cannot tell" in say(gate[1]) and "not observed" in say(gate[2])
+              and "not observed" in say(deferred)
+              and "wait for the" not in deferred["signal"]["next"])
+        sizes = [len(M.render(ctx, 0, x).encode("utf-8"))
+                 for x in [said, live, dead, unreadable, deferred] + base + gate]
+        check("le9 every wait stays inside INSTRUCTION_BYTES with the launch "
+              "line: %r" % (sizes,), max(sizes) <= M.INSTRUCTION_BYTES)
+    finally:
+        _harness.remove_tree(scratch)
+
+
 STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("ws-block", "_writer_session_cases"),
           ("bg-block", "_background_gate_cases"),
@@ -35913,6 +36068,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("fbr-block", "_fix_by_gate_repeat_real_cases"),
           ("uw-block", "_steps_verb_cases"),
           ("e2e-wave", "_e2e_wave_cases"),
+          ("le-block", "_launch_evidence_cases"),
           ("uy-block", "_wave_unit_cases"),
           ("rf-block", "_ready_first_cases"),
           ("sd-block", "_scope_declared_cases"),
