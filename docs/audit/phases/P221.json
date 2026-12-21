@@ -90,9 +90,16 @@
         "file": "tools/check-rendered-artifacts.py:1376-1390",
         "issue": "ra5d calls drifted(artifacts=[], ...), but drifted() reads `artifacts or ARTIFACTS` (line 467). The empty list is falsy, so the call also renders every committed ARTIFACTS row. The exact-equality assertion `_dw_got == [(_dw_page, ...)]` therefore also depends on the live drift state of those pages, not only on the wiring under test. Any drifted or unreadable artifact adds findings ahead of the expected one. ra5 would be red as well, but ra5d would then fail for a reason unrelated to the `out.extend` wiring. Each run also pays for a second full render. ra5b has the same pattern, and the task text prescribed `artifacts=[]`.",
         "resolution": "Not blocking. A later change could make drifted() test `artifacts is None`, so that `[]` really means no rows. Or ra5d could assert only on the entries whose name is `_dw_page`."
+      },
+      {
+        "id": "P221-R10",
+        "severity": "low",
+        "file": "tests/test__merge_bytes.py:150-158",
+        "issue": "The negative case `_merge_file_spellings(\"x = f(['merge', '-file'])\\n\") == []` was never seen red. The executor says the list-join over-fire mutation was not run. By reading, the case would go red if list constants were joined again, because the `List` argument would join to `merge-file`.",
+        "resolution": "Optional: run the mutation once (let `_string_pieces` descend into lists) and confirm m9 goes red."
       }
     ],
-    "outcome": "[findings: 9 - 2 high, 0 med, 7 low; 1 with a recorded fix commit]"
+    "outcome": "[findings: 10 - 2 high, 0 med, 8 low; 1 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -3906,7 +3913,7 @@
     {
       "id": "P221.9",
       "title": "check-rendered-artifacts has a case that fails when drifted() stops reporting a generated page's foreign address",
-      "status": "in_progress",
+      "status": "done",
       "description": "Cause: in tools/check-rendered-artifacts.py, ra37 drives generated_precheck() directly with an injected build, and ra5b hands drifted() a clean row. So the wiring inside drifted() is untested: out.extend((rel, detail) for detail in details) could be dropped, or the generated_precheck call replaced, and every case would stay green. Change: add a case that calls drifted(artifacts=[], generated=[row]) where row names a scratch committed page by absolute path inside a mkdtemp directory, and asserts that the precheck's finding comes back from drifted() under that row's name. drifted() takes no build hook, so use a page whose precheck answers before the fixture is built (a page with no generation stamp gives 'carries no generation stamp'), or, if the foreign-address finding is wanted, a stamped page carrying an address the generated demo fixture does not hold, accepting the generator's run time.\nAcceptance:\n1. The new case is green on the current code.\n2. Deleting the out.extend line in drifted() turns it red.\n3. The case leaves no file outside its mkdtemp directory.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "tools/check-rendered-artifacts.py",
@@ -3943,13 +3950,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "b08ef41f3dfe",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P221.9.fixed.md, tools/check-rendered-artifacts.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P221.9 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-21T01:34:11Z",
-      "completedAt": null,
+      "completedAt": "2026-12-21T03:04:01Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -4048,17 +4055,17 @@
             "ms": 23577,
             "round": 1,
             "startedAt": "2026-12-21T03:02:38Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit b08ef41f3dfe",
+            "kind": "commit",
+            "ms": 4009,
+            "startedAt": "2026-12-21T03:03:52Z"
           }
         ],
         "firstStartedAt": "2026-12-21T01:34:11Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-21T01:34:11Z",
-        "dirtyPaths": 2,
-        "record": "597d5b739561ec421f6fb7b13098efc1"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -4517,6 +4524,18 @@
             "returnDigest": "sha256:5c107405cf150f69f2871a8046d7944ca79eb2246433df67e3f0a084790af73d"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "b08ef41f3dfe",
+        "at": "2026-12-21T03:04:01Z",
+        "return": "P221.9 `reviewerRecord` (start 2026-12-21T01:34:11Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-21T02:59:52Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "3f1d71221d3e6cff200e5824a0fc35e285629ac5",
+        "status": "not-attempted"
       }
     },
     {
@@ -4932,6 +4951,14 @@
         {
           "at": "2026-12-21T03:02:15Z",
           "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-21T01:34:48Z over round {\"at\":\"2026-12-21T03:02:03Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-21T03:04:26Z",
+          "text": "reviewer session 902c6675-7ce4-441c-b267-ccb031aa5bbb round 0: total_cost_usd=0.23810030000000001 (from its own result; stream P221.11.reviewer.20261221T030246Z.29763.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-21T03:04:39Z",
+          "text": "drive mark: integrated for the start of 2026-12-21T01:34:48Z: {\"followers\":[],\"head\":\"b08ef41f3dfefe310b72b6c17fa03c61d451d2a6\",\"over\":\"2026-12-21T03:01:39Z.a7711a\",\"paths\":[\"changelog.d/P221.11.fixed.md\",\"tests/test__merge_bytes.py\",\"tests/test_audit_version.py\"],\"regate\":false}"
         }
       ],
       "timing": {
@@ -4982,6 +5009,19 @@
             "kind": "wait",
             "ms": 35000,
             "startedAt": "2026-12-21T02:08:59Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P221.11.20261221T013448Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 30000,
+            "startedAt": "2026-12-21T03:02:16Z"
+          },
+          {
+            "basis": "durationMs in session record P221.11.20261221T013448Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 30141,
+            "round": 1,
+            "startedAt": "2026-12-21T03:02:46Z"
           }
         ],
         "firstStartedAt": "2026-12-21T01:34:48Z"
@@ -5007,6 +5047,20 @@
           "head": "e5f2488548045d2638db1595c08532f9b17e65a7",
           "startedAt": "2026-12-21T01:51:39Z",
           "ms": 97423
+        },
+        {
+          "role": "reviewer",
+          "start": "20261221T013448Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "902c6675-7ce4-441c-b267-ccb031aa5bbb",
+          "record": ".claude/state/sessions/drive/P221.11.20261221T013448Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.23810030000000001,
+          "stream": ".claude/state/sessions/P221.11.reviewer.20261221T030246Z.29763.jsonl",
+          "head": "409050296e4e263fbd09c9f40879b9f8b390ee00",
+          "startedAt": "2026-12-21T03:02:46Z",
+          "ms": 30141
         }
       ],
       "lastRun": {
@@ -5190,6 +5244,39 @@
           "testsAddGaps": [],
           "testsAddUnchecked": [],
           "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-21T01:34:48Z",
+        "at": "2026-12-21T03:04:29Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "tests/test__merge_bytes.py:150-158",
+              "issue": "The negative case `_merge_file_spellings(\"x = f(['merge', '-file'])\\n\") == []` was never seen red. The executor says the list-join over-fire mutation was not run. By reading, the case would go red if list constants were joined again, because the `List` argument would join to `merge-file`.",
+              "resolution": "Optional: run the mutation once (let `_string_pieces` descend into lists) and confirm m9 goes red."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Clause (1), 'Collect the constants in source order (lineno, col_offset)': `_string_pieces` returns (lineno, col_offset, value) triples and the scan joins `sorted(...)`. The scratch source `subprocess.run(['git', 'merge' + '-' + 'file'])` is now reported. By reading, the old `ast.walk` order joins that argument as `filemerge-`, so m9 is red at the base. Clause (1), 'Say in the docstring that a verb split across list elements is several argv words and not the verb': the docstring says so, and `_string_pieces` skips List, Tuple and Set nodes to match. Clause (2), 'Factor v12e's predicate into a helper': `_agrees_quietly` carries v12e's four clauses unchanged, and v12e calls it. Clause (2), 'patch the reader the render takes the auto-update answer from and restore it in finally': v12j wraps `M._home.resolve_auto_update`. `marketplace_facts` in `_claude_home.py` looks that name up at call time, and `audit-version.py:237` renders the disagreement note it returns. v12j restores the real function in `finally` and asserts the helper is False on the forced render and True on the real one. The filed claim matches the diff. The `outcome` text is the drive's generic filing text and says nothing about the diff that contradicts it. The changelog fragment exists and describes both changes. Dependants: `_merge_bytes.py` and `PLUGIN-BUILD-GUIDE.md` are untouched. `sweep-costs.json` holds one per-file figure, which one extra case does not change.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "The recorded `redFirst` is `not-attempted`: 'tests.mode regression: only a tdd task owes a red-first proof'. I agree, since the task owes none. The executor's mutation runs support the new cases: restoring the breadth-first join turned m9 red, and removing the helper's disagreement clauses turned v12j red. I did not re-run those mutations.",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "`tests.gate` is `python3 tools/sweep-selftests.py tests/test__merge_bytes.py tests/test_audit_version.py`, so it selects the two files only. I read the changed parts of both. The other m-cases and v-cases (m1-m8, v1-v12i) reach real behaviour through `merge_bytes` and `collect`/`render`. v12i and v12h keep their own inline absence clauses, which the new helper does not cover. That is outside this task's scope, since it named v12e's predicate."
+          },
+          "verdict": "clean",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-21T01:34:48Z",
+            "round": 1,
+            "tag": "2026-12-21T01:34:48Z round 1 sha256:b06dc949e30b9d203bd64031045b17a9a79170aea4944c7b8afbd927d512409a",
+            "returnDigest": "sha256:aa7fe246b0aa097dd4ed25e3ebb41834325d37960d85d0f3f5f6cf6550baa04f"
+          }
         }
       }
     },
@@ -6571,7 +6658,8 @@
       "retired": [
         "P221.4",
         "P221.2",
-        "P221.10"
+        "P221.10",
+        "P221.9"
       ]
     }
   },
@@ -6583,19 +6671,11 @@
     "at": "2026-12-20T21:52:38Z"
   },
   "ci": {
-    "runId": "50710171749",
-    "sha": "3432f3137308714263cd4ca8269f89eaa3e6e6ce",
-    "at": "2026-12-21T02:48:50Z",
-    "conclusion": "failure",
-    "failing": [
-      {
-        "job": "selftests (windows, plain 2)",
-        "steps": [
-          "verify slice"
-        ]
-      }
-    ],
-    "supersedes": "50706123396",
+    "runId": "50716844557",
+    "sha": "3f1d71221d3e6cff200e5824a0fc35e285629ac5",
+    "at": "2026-12-21T03:04:04Z",
+    "conclusion": "success",
+    "supersedes": "50710171749",
     "history": [
       {
         "runId": "50699278287",
@@ -6628,6 +6708,12 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "50716844557",
+        "sha": "3f1d71221d3e6cff200e5824a0fc35e285629ac5",
+        "conclusion": "success",
+        "at": "2026-12-21T03:04:04Z"
       }
     ],
     "red": {
@@ -6643,7 +6729,10 @@
           ]
         }
       ],
-      "openedBy": "50710171749"
+      "openedBy": "50710171749",
+      "closedBy": "50716844557",
+      "closedSha": "3f1d71221d3e6cff200e5824a0fc35e285629ac5",
+      "closedAt": "2026-12-21T03:04:04Z"
     }
   }
 }
