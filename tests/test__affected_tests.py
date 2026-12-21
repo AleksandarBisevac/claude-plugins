@@ -1720,10 +1720,134 @@ def _deferred_cases(check):
           and partial == {"suites": [], "widen": ["P1.2", "P1.4"]})
 
 
+def _near_sources(importers):
+    """`m.py` changed; each of `importers` imports it and has a suite; `j.py`
+    imports the first importer, so `tests/test_j.py` is two imports away."""
+    sources = {"m.py": "X = 1\n", "tests/test_m.py": "import m\n",
+               "j.py": "import %s\n" % (importers[0],),
+               "tests/test_j.py": "import j\n"}
+    for name in importers:
+        sources["%s.py" % (name,)] = "import m\n"
+        sources["tests/test_%s.py" % (name,)] = "import %s\n" % (name,)
+    return sources
+
+
+def _near_run(sources, phase_steps=(("selftests", "python3 tools/sweep.py"),)):
+    """What `run-test-gate.py`'s `affected_steps` does with a deferring task's
+    selection over `sources` for a change to `m.py`: `(selection, steps,
+    info)`."""
+    sweep = "python3 tools/sweep.py"
+    meta = {"buildCommands": {"selftests": sweep},
+            "phaseGate": {"derived": {"spelling": sweep + " {paths}"}}}
+    phase = {"id": "P1", "tasks": []}
+    own = [sweep + " tests/test_new.py"]
+    sel = M.select(["m.py"], meta, {"pySources": sources})
+    info, far = sel, None
+    if M.defers_everything(list(phase_steps), phase, meta):
+        info, far = M.keep_near(sel)
+    steps, info = M.steps_for(info, phase, meta, None, own)
+    steps, info = M.defer_to_signoff(steps, info, list(phase_steps), phase,
+                                     meta, far=far)
+    return sel, steps, info
+
+
+def _near_cases(check):
+    """A deferring task still runs, in its own run, the suites one import from
+    its change - the changed module's own and its direct importers' - and
+    defers only the rest; past `NEAR_IMPORTER_SUITES_MAX` importer suites only
+    the module's own suite stays."""
+    sel, steps, info = _near_run(_near_sources(["i"]))
+    ran = sorted(p for _n, c in steps for p in c.split() if p.startswith("tests/"))
+    check("afn1 a deferring task changing m.py runs tests/test_m.py (its own "
+          "suite) and tests/test_i.py (i.py imports m) and defers "
+          "tests/test_j.py, two imports away, naming it in the record: "
+          "near=%r ran=%r deferred=%r" % (sel.get("near"), ran,
+                                          info.get("deferred")),
+          sel.get("near") == {"tests/test_m.py": "own",
+                              "tests/test_i.py": "importer"}
+          and ran == ["tests/test_i.py", "tests/test_m.py"]
+          and info["deferred"] == ["tests/test_j.py"]
+          and [s["path"] for s in info["suites"]]
+          == ["tests/test_i.py", "tests/test_m.py"])
+
+    names = ["i%d" % (n,) for n in range(M.NEAR_IMPORTER_SUITES_MAX + 1)]
+    _sel, steps9, info9 = _near_run(_near_sources(names))
+    ran9 = sorted(p for _n, c in steps9 for p in c.split()
+                  if p.startswith("tests/"))
+    bound = [ln for ln in info9["lines"] if "importing a changed module" in ln]
+    check("afn2 nine importer suites, one past NEAR_IMPORTER_SUITES_MAX (%d), "
+          "keep only m.py's own suite and one line counts the nine deferred: "
+          "ran=%r bound=%r deferred=%d" % (M.NEAR_IMPORTER_SUITES_MAX, ran9,
+                                           bound, len(info9["deferred"])),
+          M.NEAR_IMPORTER_SUITES_MAX == 8 and ran9 == ["tests/test_m.py"]
+          and len(bound) == 1 and bound[0].startswith("affected: 9 suite(s)")
+          and sorted(info9["deferred"]) == sorted(
+              ["tests/test_j.py"] + ["tests/test_%s.py" % n for n in names]))
+    # THE QUIET TWIN: at the bound itself every importer suite still runs.
+    _sel, steps8, info8 = _near_run(_near_sources(names[:-1]))
+    ran8 = [p for _n, c in steps8 for p in c.split() if p.startswith("tests/")]
+    check("afn3 eight importer suites - the bound itself - all run beside m.py's "
+          "own, and no line says any was deferred: ran=%d deferred=%r"
+          % (len(ran8), info8["deferred"]),
+          len(ran8) == 9 and info8["deferred"] == ["tests/test_j.py"]
+          and not any("importing a changed module" in ln
+                      for ln in info8["lines"]))
+
+    sweep = "python3 tools/sweep.py"
+    meta = {"buildCommands": {"selftests": sweep},
+            "phaseGate": {"derived": {"spelling": sweep + " {paths}"}}}
+    widen = "unrecognised: no arm reads x.svg" + M.WIDENS
+    w_info = {"suites": [], "widen": widen, "lines": [widen],
+              "near": {"tests/test_m.py": "own"}}
+    whole = [M.defer_to_signoff([], dict(w_info), [("selftests", sweep)],
+                                {"id": "P1"}, meta, far=far)
+             for far in (None, [])]
+    check("afn4 a widening is never near: under deferral it still defers whole, "
+          "with or without a near split, and no step joins: %r" % (whole,),
+          all(st == [] and got["deferredWiden"] == widen and got["widen"] is None
+              and got["suites"] == [] for st, got in whole))
+
+    built = []
+    real = M.importer_map
+
+    def counting(*args, **kw):
+        built.append(1)
+        return real(*args, **kw)
+    M.importer_map = counting
+    try:
+        sources = _near_sources(["i"])
+        sel = M.select(["m.py"], {}, {"pySources": sources})
+        in_select = len(built)
+        alone = M._python_arm(["m.py"], sources)
+    finally:
+        M.importer_map = real
+    check("afn5 one importer map is built per selection, read by both the "
+          "python arm and the near split, and the arm alone builds it itself: "
+          "select=%d arm=%d" % (in_select, len(built) - in_select),
+          in_select == 1 and len(built) == 2
+          and sorted(alone) == ["tests/test_i.py", "tests/test_j.py",
+                                "tests/test_m.py"])
+    # A task that does not defer: its steps and suites are main's - every
+    # python suite joins, nothing is deferred, whatever `near` says.
+    _sel, plain_steps, plain = _near_run(_near_sources(["i"]), phase_steps=())
+    plain_ran = sorted(p for _n, c in plain_steps for p in c.split()
+                       if p.startswith("tests/"))
+    check("afn6 a non-deferring selection is main's: all three python suites "
+          "join its run and none is deferred: ran=%r deferred=%r"
+          % (plain_ran, plain.get("deferred")),
+          _suites(_sel) == [("tests/test_i.py", "python"),
+                            ("tests/test_j.py", "python"),
+                            ("tests/test_m.py", "python")]
+          and plain_ran == ["tests/test_i.py", "tests/test_j.py",
+                            "tests/test_m.py"]
+          and "deferred" not in plain)
+
+
 def _selftest():
     def body(check):
         _cases(check)
         _deferred_cases(check)
+        _near_cases(check)
         _join_cases(check)
         _bare_cases(check)
         _gather_cases(check)

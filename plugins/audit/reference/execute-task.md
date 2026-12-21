@@ -322,7 +322,9 @@ verb writes and refuses, and what the run commands leave behind, is
         `gate-red`.
         **What a task gate deferred to the phase gate runs before the next task starts.**
         A task gate narrowed to the suites its change reaches records the rest as deferred
-        (`_evidence_io.DEFERRED_KEY`), and a task that turns one of them red would otherwise
+        (`_evidence_io.DEFERRED_KEY`) - all but the suites one import from the change (a
+        changed module's own suite, and its direct importers' while there are few of them),
+        which run in the task's own gate and are never deferred - and a task that turns one of them red would otherwise
         close green and leave the next task's gate to meet it as `gate-red-base`. So before
         another task starts, the drive runs the suites the phase's done tasks deferred whose
         record is not yet checked, at the phase head, in the background:

@@ -3212,8 +3212,9 @@ def own_gate_of(manifest, phase_id, task_id):
 # imports breaks that test with the task's gate green. `_affected_tests` picks
 # the suites and gathers what it reads - the recorded listings' answers, the
 # tree's suites, the sources - under its own bounds; this reads the changed
-# paths and turns its answer into steps - none, for a task whose gate runs a
-# `tests.add` suite of its own in a phase declaring a gate entry: those suites
+# paths and turns its answer into steps - for a task whose gate runs a
+# `tests.add` suite of its own in a phase declaring a gate entry, only the
+# suites one import from the change (`_affected_tests.keep_near`): the rest
 # are left to the phase gate, said, and named on the run's record
 # (`_affected_tests.defer_to_signoff`). The
 # phase gate's own run reads those records and runs each deferred suite its
@@ -3412,8 +3413,10 @@ def affected_steps(tree, own_tree, manifest, phase_id, task_id, commands,
     the manifest-published commands among them, and `{lines, suites, widen}`
     saying why. For a task whose gate runs a suite it declares under
     `tests.add` (`_affected_tests.defers_arms`) in a phase declaring a gate
-    entry, no suite joins - each is said as left to the phase gate and named
-    on the run's record (`_affected_tests.defer_to_signoff`), and the phase
+    entry, only the suites one import from the change join
+    (`_affected_tests.keep_near`) - each other is said as left to the phase
+    gate and named on the run's record (`_affected_tests.defer_to_signoff`),
+    and the phase
     gate's run runs it (`deferred_signoff_steps`) - nor does a widening while
     the plan records the subset spelling. Nothing joins a gate
     that already carries the phase's wide one, no step joins whose suites a declared entry already runs unscoped, and a
@@ -3451,10 +3454,18 @@ def affected_steps(tree, own_tree, manifest, phase_id, task_id, commands,
                 meta, lambda: _affected_facts(tree, meta, changed, seen))
         else:
             info = _affected.select(changed, meta, {}, exclude=own)
+    defers = _affected.defers_arms(task,
+                                   [command for _name, command in commands])
+    phase_steps = _ev.phase_gate_steps(manifest, phase) if defers else []
+    far = None
+    if defers and info["widen"] is None \
+            and _affected.defers_everything(phase_steps, phase, meta):
+        # The suites one import from the change run here; `far` is deferred.
+        info, far = _affected.keep_near(info)
     steps, info = _affected.steps_for(info, phase, meta, tree, names)
-    if _affected.defers_arms(task, [command for _name, command in commands]):
+    if defers:
         steps, info = _affected.defer_to_signoff(
-            steps, info, _ev.phase_gate_steps(manifest, phase), phase, meta)
+            steps, info, phase_steps, phase, meta, far=far)
     if info["widen"] is None:
         return steps, [], info
     wide, _left = split_not_commands(

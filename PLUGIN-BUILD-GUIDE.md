@@ -182,7 +182,7 @@ claude-plugins/                           # this repo (personal, public)
           _evidence_io.py                 # the test-evidence record: where it lives, what a row may say, and the chain over it
           _gate_derive.py                 # the gate helpers' one home (is_shared_key/path_scoped_sibling/repointed) and a pure derive() for a phase's sign-off gate
           _suite_command.py               # which command runs the suites a task adds, derived from the commands the plan spells
-          _affected_tests.py              # which suites a task's change can break, by arm (related listing, Python imports, tree walks, e2e listing, e2e widening) - a pure selection, plus the one gathering of the facts it reads; run-test-gate adds them to a task's run - less, for a task whose gate runs its own tests.add suite, what the phase's sign-off gate runs, which it names as left to the phase gate - and reads from the same facts which declared files that run reaches
+          _affected_tests.py              # which suites a task's change can break, by arm (related listing, Python imports, tree walks, e2e listing, e2e widening) - a pure selection, plus the one gathering of the facts it reads; run-test-gate adds them to a task's run - less, for a task whose gate runs its own tests.add suite, what the phase's sign-off gate runs, which it names as left to the phase gate, keeping the suites one import from the change (`keep_near`) - and reads from the same facts which declared files that run reaches
           audit-journal.py                # the CLI over both records: append/verify/show/archive, plus merge and sessions
           _invariants.py                  # the orchestrator's rules, re-derived from git + shard + journal + ledger
           verify-invariants.py            # the CLI over it: one phase or --all, breach = exit 1
@@ -5321,11 +5321,18 @@ another task's test imports breaks that test while the task's gate stays green,
 and the break used to surface only at sign-off. `run-test-gate.py`, measuring a
 task (`--task`, not `--own`), runs the task's own gate plus what this module
 selects. For a task whose gate runs a suite it declares under `tests.add`
-(`defers_arms()`), `defer_to_signoff()` leaves every selected suite and a widening
+(`defers_arms()`), `defer_to_signoff()` leaves the selected suites and a widening
 to the phase gate only while the phase declares a gate entry and the plan records
 the subset spelling (`meta.phaseGate.derived.spelling`, `defers_everything()`) -
 the one command the phase gate's run can run a deferred suite under; otherwise
-nothing is deferred and the suites join (`dfr10`, `dfr11`, `dsn1`). Nothing here reads whether the
+nothing is deferred and the suites join (`dfr10`, `dfr11`, `dsn1`). Even then the suites
+nearest the change are not deferred (`keep_near()`, `afn1`-`afn3`, `dnr1`): a suite the python
+arm selected that is the named suite (`_impact.suite_stems`) of a changed module, or of a module
+importing one directly (one edge of `importer_map()`, the graph's one construction, which the
+python arm walks too), still runs in the task's own run, and only the rest is deferred and named.
+A changed module's own suite is always kept; importer suites are kept while there are at most
+`NEAR_IMPORTER_SUITES_MAX` of them over every changed module, and past it they defer with a line
+counting them. A widening is never near and still defers whole (`afn4`). Nothing here reads whether the
 phase gate runs a deferred suite: the gate a task sees is not the one sign-off
 runs - under `meta.phaseGate.mode: enforce` sign-off re-derives it - so the
 guarantee is kept where the gate is known. The run's record names what it left
@@ -6918,7 +6925,8 @@ not already carry its phase's
 wide gate (`_affected_tests.already_wide`) is joined - unless its task's gate runs a `tests.add`
 suite of its own (`_affected_tests.defers_arms`) in a phase declaring a gate entry, under a plan
 recording the subset spelling (`_affected_tests.defers_everything`), when the runner leaves every
-selected suite and widening to the phase gate, whose run runs them (`gc13`) - by the affected suites the runner gathers
+selected suite but those one import from the change (`_affected_tests.keep_near`), and any
+widening, to the phase gate, whose run runs them (`gc13`) - by the affected suites the runner gathers
 itself, which nothing knows before it runs, so it is weighed as unmeasured. The step prints
 `dispatch-gate`, whose `run:` line is the command `gate_args` (or `phase_gate_args`) spells for the
 inline run too, under `WRITER_RULE`, with the reason on the line below it, and a fresh launch

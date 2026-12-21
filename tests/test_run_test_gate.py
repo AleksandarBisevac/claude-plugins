@@ -12328,8 +12328,9 @@ def _deferred_cases(check):
     """A task declaring `tests.add` runs its own gate; the affected suites are
     named and left to the phase gate.
 
-    The change to `pkg/core.py` breaks `tests/test_core.py` (the python arm
-    selects it) while the related listing names `tests/test_other.py`. So a
+    The change to `pkg/engine.py` breaks `tests/test_core.py` (the python arm
+    selects it; named for no changed module or importer, it is not near the
+    change, so `keep_near` leaves it to deferral) while the related listing names `tests/test_other.py`. So a
     task gate that still ran the affected arms is RED, and one that defers them
     is green with the two suites named - the fixture is what tells the two
     readings apart. A task with no `tests.add` keeps its arm and goes red; the
@@ -12363,10 +12364,10 @@ def _deferred_cases(check):
     phase = {"id": "P1", "title": "one", "status": "in_progress",
              "testGate": ["selftests", "lint"], "tasks": [
                  {"id": "P1.1", "title": "tdd", "status": "in_progress",
-                  "files": ["pkg/core.py", "tests/test_own.py"],
+                  "files": ["pkg/engine.py", "tests/test_own.py"],
                   "tests": dict(tdd)},
                  {"id": "P1.2", "title": "regression", "status": "in_progress",
-                  "files": ["pkg/core.py", "tests/test_own.py"],
+                  "files": ["pkg/engine.py", "tests/test_own.py"],
                   "tests": {"mode": "regression", "gate": [own]}},
                  {"id": "P1.3", "title": "tdd, odd path",
                   "status": "in_progress",
@@ -12385,9 +12386,9 @@ def _deferred_cases(check):
              "bad = [p for p in paths\n"
              "       if subprocess.call([sys.executable, p]) != 0]\n"
              "sys.exit(1 if bad else 0)\n"),
-            ("pkg/__init__.py", ""), ("pkg/core.py", "X = 1\n"),
+            ("pkg/__init__.py", ""), ("pkg/engine.py", "X = 1\n"),
             ("tests/test_core.py",
-             reach + "import pkg.core\nassert pkg.core.X != 3\n"),
+             reach + "import pkg.engine\nassert pkg.engine.X != 3\n"),
             ("tests/test_other.py", "pass\n"), ("tests/test_own.py", "pass\n"),
             ("assets/logo.svg", "<svg/>\n")):
         with open(os.path.join(root, rel), "w") as fh:
@@ -12423,7 +12424,7 @@ def _deferred_cases(check):
                            config=_journal_io.load_config(root),
                            build=build)["state"]
 
-    with open(os.path.join(root, "pkg", "core.py"), "w") as fh:
+    with open(os.path.join(root, "pkg", "engine.py"), "w") as fh:
         fh.write("X = 3\n")
     code, lines, row, names = run("P1.1")
     check("dfr1 a task declaring tests.add whose change another suite imports "
@@ -12460,7 +12461,7 @@ def _deferred_cases(check):
     # A LENGTH OF ITS OWN, not `X = 2`: a .pyc is trusted while the source's
     # mtime second and size match, so a same-length rewrite inside the second
     # the red value was written in would still import `X = 3`.
-    with open(os.path.join(root, "pkg", "core.py"), "w") as fh:
+    with open(os.path.join(root, "pkg", "engine.py"), "w") as fh:
         fh.write("X = 20\n")
     phase["tasks"][0]["tests"] = {"mode": "regression", "gate": [own]}
     write_phase()
@@ -12514,7 +12515,7 @@ def _deferred_cases(check):
     # deferred all the same: it is on the run's record, and the phase gate's
     # run reads that record and runs it (dsg-block). `X = 3` is a length
     # `X = 20` is not, so the import reads it (see dfr5).
-    with open(os.path.join(root, "pkg", "core.py"), "w") as fh:
+    with open(os.path.join(root, "pkg", "engine.py"), "w") as fh:
         fh.write("X = 3\n")
     phase["tasks"][0]["tests"] = dict(tdd)
     phase["testGate"] = [own, "lint"]
@@ -12580,11 +12581,11 @@ def _deferred_cases(check):
 def _dsg_fixture():
     """`(root, mpath, shard, plan, phase, write_phase)` - a two-task phase
     whose plan records the subset spelling `python3 tools/sweep.py {paths}`:
-    P1.1 declares `tests.add` and edits `pkg/core.py`, which
+    P1.1 declares `tests.add` and edits `pkg/engine.py`, which
     `tests/test_core.py` imports (the python arm's suite), and P1.3 declares
     `tests.add` and edits `assets/logo.svg`, which no arm reads. The sweep runs
     the paths it is handed, or every `tests/test_*.py` handed none, and
-    `tests/test_core.py` is red while `pkg/core.py` reads `X = 3`. Handed its
+    `tests/test_core.py` is red while `pkg/engine.py` reads `X = 3`. Handed its
     own path (a derived gate lists the runner beside the suites) it skips it,
     so a narrowed gate runs the suites it names and no other."""
     root = _harness.fixture_root("run-test-gate-deferred-signoff-")
@@ -12610,7 +12611,7 @@ def _dsg_fixture():
     phase = {"id": "P1", "title": "one", "status": "in_progress",
              "testGate": ["selftests", "lint"], "tasks": [
                  {"id": "P1.1", "title": "tdd", "status": "in_progress",
-                  "files": ["pkg/core.py", "tests/test_own.py"],
+                  "files": ["pkg/engine.py", "tests/test_own.py"],
                   "tests": dict(tdd)},
                  {"id": "P1.3", "title": "tdd, odd path",
                   "status": "in_progress",
@@ -12643,9 +12644,9 @@ def _dsg_fixture():
              "bad = [p for p in paths if p != 'tools/sweep.py'\n"
              "       and subprocess.call([sys.executable, p]) != 0]\n"
              "sys.exit(1 if bad else 0)\n"),
-            ("pkg/__init__.py", ""), ("pkg/core.py", "X = 1\n"),
+            ("pkg/__init__.py", ""), ("pkg/engine.py", "X = 1\n"),
             ("tests/test_core.py",
-             reach + "import pkg.core\nassert pkg.core.X != 3\n"),
+             reach + "import pkg.engine\nassert pkg.engine.X != 3\n"),
             ("tests/test_own.py", "pass\n"), ("assets/logo.svg", "<svg/>\n")):
         with open(os.path.join(root, rel), "w") as fh:
             fh.write(body)
@@ -12704,7 +12705,7 @@ def _deferred_signoff_cases(check):
 
     # `X = 3` is red for tests/test_core.py; every later value has another
     # length, so no stale bytecode can stand in for the source.
-    with open(os.path.join(root, "pkg", "core.py"), "w") as fh:
+    with open(os.path.join(root, "pkg", "engine.py"), "w") as fh:
         fh.write("X = 3\n")
     code, lines, row, names = run("P1.1")
     said = [ln for ln in lines if "deferred" in ln]
@@ -12725,7 +12726,7 @@ def _deferred_signoff_cases(check):
     # through the one pure function `derive-phase-gate.py` hands its facts to.
     manifest = M._mio.load_manifest(mpath)
     derived = _gate_derive.derive(manifest, manifest["phases"][0], {
-        "changedSince": ["pkg/core.py", "tests/test_own.py"],
+        "changedSince": ["pkg/engine.py", "tests/test_own.py"],
         "lastFailedSuites": [], "exempt": {}})
     phase["testGate"] = list(derived["entries"])
     write_phase()
@@ -12741,7 +12742,7 @@ def _deferred_signoff_cases(check):
           and deferred_steps(names) == ["affected/deferred: tests/test_core.py"]
           and row.get("failed") == ["affected/deferred: tests/test_core.py"])
 
-    with open(os.path.join(root, "pkg", "core.py"), "w") as fh:
+    with open(os.path.join(root, "pkg", "engine.py"), "w") as fh:
         fh.write("X = 20\n")
     code, lines, row, names = run(None)
     green_step = deferred_steps(names)
@@ -12786,7 +12787,7 @@ def _deferred_signoff_cases(check):
           "suite; the bare spelling and the spelling over a list holding it do "
           "(both directions): misread=%r" % (wrong,), wrong == [])
 
-    with open(os.path.join(root, "pkg", "core.py"), "w") as fh:
+    with open(os.path.join(root, "pkg", "engine.py"), "w") as fh:
         fh.write("X = 3\n")
     phase["testGate"] = ["echo tests/test_core.py"]
     write_phase()
@@ -12857,7 +12858,7 @@ def _deferred_signoff_cases(check):
         fh.write(before)
     with open(mpath, "w") as fh:
         json.dump(plan, fh)
-    with open(os.path.join(root, "pkg", "core.py"), "w") as fh:
+    with open(os.path.join(root, "pkg", "engine.py"), "w") as fh:
         fh.write("X = 200\n")
     phase["testGate"] = list(derived["entries"])
     write_phase()
@@ -12917,7 +12918,7 @@ def _deferred_widen_cases(check):
     sweep = "python3 tools/sweep.py"
     own = sweep + " tests/test_own.py"
     evidence = os.path.join(root, "docs", "audit", "evidence")
-    with open(os.path.join(root, "pkg", "core.py"), "w") as fh:
+    with open(os.path.join(root, "pkg", "engine.py"), "w") as fh:
         fh.write("X = 3\n")
     with open(os.path.join(root, "assets", "logo.svg"), "w") as fh:
         fh.write("<svg></svg>\n")
@@ -12974,6 +12975,50 @@ def _deferred_widen_cases(check):
           owed["suites"] == ["tests/test_core.py", "tests/test_two.py"]
           and alone is not None and "tests/test_two.py" in alone
           and "tests/test_core.py" not in alone and both is None)
+
+
+def _deferred_near_cases(check):
+    """`dnr`: a deferring task's `affected_steps` still runs the suites one
+    import from its change - the changed module's own and a direct
+    importer's - and its record's `deferred` names only the rest, so the
+    phase gate's owed set (`deferred_owed`) no longer lists the near ones.
+    The changed paths and the selection are handed in, so no tree is read."""
+    sweep = "python3 tools/sweep.py"
+    own = sweep + " tests/test_new.py"
+    meta = {"buildCommands": {"selftests": sweep},
+            "phaseGate": {"derived": {"spelling": sweep + " {paths}"}}}
+    task = {"id": "P1.2", "status": "in_progress", "files": ["m.py"],
+            "tests": {"mode": "tdd", "add": ["tests/test_new.py: the case"],
+                      "gate": [own]}}
+    phase = {"id": "P1", "testGate": ["selftests"], "tasks": [task]}
+    manifest = {"meta": meta, "phases": [phase]}
+    sources = {"m.py": "X = 1\n", "i.py": "import m\n", "j.py": "import i\n",
+               "tests/test_m.py": "import m\n", "tests/test_i.py": "import i\n",
+               "tests/test_j.py": "import j\n"}
+    selection = M._affected.select(["m.py"], meta, {"pySources": sources},
+                                   exclude=["tests/test_new.py"])
+    saved = (M.task_changed_paths, M.kept_selection)
+    M.task_changed_paths = lambda *a, **k: (["m.py"], None)
+    M.kept_selection = lambda *a, **k: json.loads(json.dumps(selection))
+    try:
+        steps, published, info = M.affected_steps(
+            "/nonexistent-tree", False, manifest, "P1", "P1.2", [(own, own)])
+    finally:
+        M.task_changed_paths, M.kept_selection = saved
+    ran = sorted(p for _n, c in steps for p in c.split()
+                 if p.startswith("tests/"))
+    run = {"runId": "R1", "at": "2026-12-21T00:00:00Z", "status": "passed",
+           "steps": [], "gateSource": "task"}
+    owed = M._affected.deferred_owed([dict(phase, tasks=[dict(task, **{
+        _ev_io.RECORD_KEY: dict(run, deferred=info.get("deferred"))})])])
+    check("dnr1 a deferring task's affected steps run tests/test_m.py and "
+          "tests/test_i.py, its record defers only tests/test_j.py (two "
+          "imports away), and the phase gate owes only that one: ran=%r "
+          "deferred=%r owed=%r published=%r"
+          % (ran, info.get("deferred"), owed["suites"], published),
+          ran == ["tests/test_i.py", "tests/test_m.py"]
+          and info["deferred"] == ["tests/test_j.py"]
+          and owed["suites"] == ["tests/test_j.py"] and published == [])
 
 
 def _deferred_unspelled_cases(check):
@@ -19968,7 +20013,7 @@ def _landed_cases(check):
     """`--landed TASK`: the suites the task's COMMIT reaches, run in a clean
     tree with nothing deferred, recorded as a base run.
 
-    The commit adds the task's own suite and sets `pkg/core.py` to a value
+    The commit adds the task's own suite and sets `pkg/engine.py` to a value
     `tests/test_core.py` refuses, so a run that reaches that second suite is
     RED and one that leaves it out is green: the verdict tells them apart.
     """
@@ -20012,7 +20057,7 @@ def _landed_cases(check):
         tdd = {"mode": "tdd", "add": ["tests/test_own.py: the task's case"],
                "gate": [own]}
         tasks = [{"id": tid, "title": tid, "status": "in_progress",
-                  "files": ["pkg/core.py", "tests/test_own.py"],
+                  "files": ["pkg/engine.py", "tests/test_own.py"],
                   "tests": dict(tdd)} for tid in ("P1.1", "P1.2", "P1.3")]
         phase = {"id": "P1", "title": "one", "status": "in_progress",
                  "testGate": ["selftests"], "tasks": tasks}
@@ -20024,9 +20069,9 @@ def _landed_cases(check):
             "       if subprocess.call([sys.executable, p]) != 0]\n"
             "sys.exit(1 if bad else 0)\n")
         put("pkg/__init__.py", "")
-        put("pkg/core.py", "X = 1\n")
+        put("pkg/engine.py", "X = 1\n")
         put("tests/test_core.py",
-            reach + "import pkg.core\nassert pkg.core.X != 3\n")
+            reach + "import pkg.engine\nassert pkg.engine.X != 3\n")
         _harness.git(None, "init", "-q", root, prefix=_PLAIN_GIT)
         commit("fixture")
 
@@ -20041,7 +20086,7 @@ def _landed_cases(check):
 
         # The task's own run, over its uncommitted work: green, the second
         # suite left to the phase gate.
-        put("pkg/core.py", "X = 3\n")
+        put("pkg/engine.py", "X = 3\n")
         put("tests/test_own.py", "pass\n")
         code, _lines = run("--task", "P1.1")
         task_row = [r for r in rows() if r.get("taskId") == "P1.1"][-1]
@@ -20303,6 +20348,7 @@ STAGES = (("swc-block", "_sweep_cases_cases"),
           ("dsg-block", "_deferred_signoff_cases"),
           ("dsw-block", "_deferred_widen_cases"),
           ("dsn-block", "_deferred_unspelled_cases"),
+          ("dnr-block", "_deferred_near_cases"),
           ("bod-block", "_base_of_derived_cases"),
           ("kbg-block", "_kept_base_gate_cases"),
           ("bps-block", "_base_per_suite_cases"),

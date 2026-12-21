@@ -98,6 +98,9 @@ import _evidence_io                  # noqa: E402  (DERIVED_STEP_PREFIX: the nam
 import _loader                       # noqa: E402  (git's paths read as plan paths)
 import _proc_group                   # noqa: E402  (a listing's shell, its process
 #                                       group, and the teardown of the group)
+import _impact                       # noqa: E402  (suite_stems: the names a
+#                                       module's own suite goes by - asked, not
+#                                       copied)
 
 ARMS = ("related", "python", "walk", "e2e-changed", "e2e-widening")
 # Prose is not app source: a change to these alone reaches no spec.
@@ -211,15 +214,22 @@ def _refs(path, source, tree=None):
     return names, scripts
 
 
-def _python_arm(changed, sources, trees=None, refs=None):
-    """`{test: basis}` for every Python test whose import closure reaches a
-    changed `.py` path. A changed path whose source is gone (a deletion, a
-    rename's old side) is still a node, so its importers are found. `trees`,
-    when given, is `_parsed(sources)`; `refs`, when given, is `{path: (names,
-    scripts) or None}` - what `_refs` answers for each source, read from what
-    was kept for its content - and then nothing here parses."""
-    targets = set(p for p in changed if p.endswith(".py"))
-    known = sorted(set(sources) | targets)
+def _known(changed, sources):
+    """Every node of the import graph: each source, and each changed `.py`
+    path, whose source may be gone."""
+    return sorted(set(sources) | set(p for p in changed if p.endswith(".py")))
+
+
+def importer_map(changed, sources, trees=None, refs=None):
+    """`{path: set of paths importing it directly}` - THE ONE CONSTRUCTION of
+    the import graph, read by the python arm (`_python_arm`, which walks it
+    up) and by the near split (`near_suites`, which takes one edge of it).
+    A changed path whose source is gone (a deletion, a rename's old side) is
+    still a node, so its importers are found. `trees`, when given, is
+    `_parsed(sources)`; `refs`, when given, is `{path: (names, scripts) or
+    None}` - what `_refs` answers for each source, read from what was kept for
+    its content - and then nothing here parses."""
+    known = _known(changed, sources)
     by_name, by_file = {}, {}
     for path in known:
         for name in _module_names(path):
@@ -240,6 +250,20 @@ def _python_arm(changed, sources, trees=None, refs=None):
             reached |= by_file.get(script, set())
         for imported in reached:
             importers.setdefault(imported, set()).add(path)
+    return importers
+
+
+def _python_arm(changed, sources, trees=None, refs=None, importers=None):
+    """`{test: basis}` for every Python test whose import closure reaches a
+    changed `.py` path, walked up `importers` (`importer_map`'s answer, built
+    here when not handed in). `trees` and `refs` are `importer_map`'s."""
+    targets = set(p for p in changed if p.endswith(".py"))
+    known = _known(changed, sources)
+    trees = trees if trees is not None else {}
+    if refs is None:
+        refs = dict((p, _refs(p, sources[p], trees.get(p))) for p in sources)
+    if importers is None:
+        importers = importer_map(changed, sources, refs=refs)
     # ONE WALK UP THE REVERSED GRAPH from the changed modules, in sorted order so
     # each file's basis names the first changed path that reaches it - a walk
     # per test re-crosses the shared core of the graph once per test.
@@ -914,6 +938,7 @@ def select(changed, meta, facts, exclude=None):
     named = dict((p, None) for p, t in sources.items() if isinstance(t, str)) \
         if readable else None
     parsed = {}
+    near = {}
     if python:
         if not readable:
             return _widened("python: a .py path changed and no sources were "
@@ -921,9 +946,13 @@ def select(changed, meta, facts, exclude=None):
         reading = _reading_of(facts, sources, None, True, parsed)
         refs = dict((p, (set(got[0]), set(got[1])) if got is not None else None)
                     for p, got in reading["refs"].items())
+        importers = importer_map(changed, sources, refs=refs)
         for path, basis in sorted(
-                _python_arm(changed, sources, refs=refs).items()):
+                _python_arm(changed, sources, refs=refs,
+                            importers=importers).items()):
             add(path, "python", basis)
+        near = near_suites(changed, importers,
+                           [s["path"] for s in suites if s["arm"] == "python"])
 
     if edited:
         runners, why = _walk_runners(meta, facts, named)
@@ -991,7 +1020,38 @@ def select(changed, meta, facts, exclude=None):
                              "every suite leans on" % (", ".join(support),),
                              lines),
                     support=support, selected=suites)
-    return {"suites": suites, "widen": None, "lines": lines}
+    answer = {"suites": suites, "widen": None, "lines": lines}
+    if near:
+        answer["near"] = near
+    return answer
+
+
+def near_suites(changed, importers, selected):
+    """`{suite: "own" | "importer"}` - which of the python arm's `selected`
+    suites sit ONE EDGE from the change: the named suite (`_impact.
+    suite_stems`) of a changed module that is not itself a suite (`own`), or
+    the named suite of a module importing such a module directly
+    (`importer`, one edge of `importer_map`). A suite reached through two
+    imports, or matching no name, is not near; a test file importing the
+    module is a suite, not an importer with a suite of its own."""
+    by_stem = {}
+    for path in selected:
+        stem = posixpath.splitext(posixpath.basename(path))[0]
+        by_stem.setdefault(stem, []).append(path)
+    modules = sorted(p for p in changed if p.endswith(".py")
+                     and not _phases.is_suite_path(p) and not _is_python_test(p))
+
+    def named(module):
+        return sorted(set(p for stem in _impact.suite_stems(module)
+                          for p in by_stem.get(stem, ())))
+    near = dict((suite, "own") for m in modules for suite in named(m))
+    for module in modules:
+        for up in sorted(importers.get(module, ())):
+            if _phases.is_suite_path(up) or _is_python_test(up):
+                continue
+            for suite in named(up):
+                near.setdefault(suite, "importer")
+    return near
 
 
 def _walk_runners(meta, facts, trees):
@@ -1391,7 +1451,22 @@ def _support_settled(support, phase, meta, project, task_entries, build,
 # widening: the task's run keeps the arms. Measured when this was decided: the
 # arms' suites were most of a task gate's wall time. A task whose gate runs no
 # `tests.add` suite - a regression or gate-only task - keeps the arms.
+#
+# THE SUITES NEAREST THE CHANGE ARE NOT DEFERRED (`keep_near`). A suite the
+# python arm selected that is a changed module's own suite, or the suite of a
+# module importing a changed one directly (`near_suites`), is the one a change
+# to that module breaks first - and deferred, it ran only after the task had
+# closed and the next had started on top of it. So a deferring task's own run
+# still runs those, through the same `steps_for` every selection takes, and
+# defers only the rest. A widening is never near and still defers whole.
 DEFERRED_SHOWN = 3
+# How many importer suites, over every changed module, a deferring task's run
+# still takes; past it they defer with the rest and only the changed modules'
+# own suites run. The basis, measured on main 3c8d9f86a: a governance leaf
+# module had 2 to 11 direct importers (_clause_coverage 3, _decide 3,
+# _scoped_commit 6, _filed_returns 11), a core module 32 (_evidence_io) or 70
+# (_manifest_io) - a fan-out only the phase gate's wide run is affordable for.
+NEAR_IMPORTER_SUITES_MAX = 8
 # The arm the phase gate's run names a step running deferred suites under.
 DEFERRED_ARM = "deferred"
 
@@ -1416,23 +1491,63 @@ def defers_everything(phase_steps, phase, meta):
     return bool(phase_steps) and _recorded_spelling(phase, meta) is not None
 
 
-def defer_to_signoff(steps, info, phase_steps, phase, meta):
+def keep_near(info):
+    """`(info, far)` - `select`'s answer cut to the suites near the change
+    (`near_suites`, carried under `near`), and the rest, `far`, for
+    `defer_to_signoff`. A changed module's own suite is always kept; the
+    importer suites are kept while there are at most
+    `NEAR_IMPORTER_SUITES_MAX` of them, and past it a line says how many
+    were deferred and why."""
+    near = info.get("near") if isinstance(info.get("near"), dict) else {}
+    suites = [s for s in info.get("suites") or [] if isinstance(s, dict)]
+    importer = [s for s in suites if near.get(s.get("path")) == "importer"]
+    lines = list(info.get("lines") or [])
+    keep = set(p for p, kind in near.items() if kind == "own")
+    if len(importer) > NEAR_IMPORTER_SUITES_MAX:
+        lines.append(
+            "affected: %d suite(s) of modules importing a changed module "
+            "directly are deferred to the phase gate with the rest - more than "
+            "NEAR_IMPORTER_SUITES_MAX (%d), a fan-out only the phase gate's "
+            "wide run is affordable for; the changed modules' own suites still "
+            "run here" % (len(importer), NEAR_IMPORTER_SUITES_MAX))
+    else:
+        keep.update(s.get("path") for s in importer)
+    kept = [s for s in suites if s.get("path") in keep]
+    if kept:
+        lines.append(
+            "affected: %d suite(s) one import from the change - a changed "
+            "module's own suite or a direct importer's - run in this task's "
+            "own gate rather than being deferred: %s"
+            % (len(kept), ", ".join(s.get("path") for s in kept)))
+    return (dict(info, suites=kept, lines=lines),
+            [s for s in suites if s.get("path") not in keep])
+
+
+def defer_to_signoff(steps, info, phase_steps, phase, meta, far=None):
     """`(steps, info)` for a task that `defers_arms`: every suite and the
     widening `steps_for`'s answer still carries left to the phase gate and
     said (`deferred`), so no step joins - only while that can be honoured
-    (`defers_everything`). Otherwise, and when nothing is left to defer,
-    `(steps, info)` comes back as it was handed in."""
+    (`defers_everything`). `far`, when handed in, is `keep_near`'s second
+    answer and `info` the near suites' `steps_for` answer: then `steps` stand
+    and only `far` is deferred, unless `info` widened, which defers both.
+    Otherwise, and when nothing is left to defer, `(steps, info)` comes back
+    as it was handed in."""
     suites = [s for s in info.get("suites") or [] if isinstance(s, dict)]
-    if not defers_everything(phase_steps, phase, meta) \
-            or (info.get("widen") is None and not suites):
+    if not defers_everything(phase_steps, phase, meta):
         return steps, info
-    return [], deferred(info)
+    if far is not None and info.get("widen") is None:
+        if not far:
+            return steps, info
+        return steps, deferred(dict(info, suites=list(far)), kept=suites)
+    if info.get("widen") is None and not suites:
+        return steps, info
+    return [], deferred(dict(info, suites=suites + list(far or [])))
 
 
-def deferred(info):
-    """`info` with every suite left to the phase gate: `suites` is empty,
-    `deferred` names them and `deferredWiden` a widening that was not taken,
-    so the run's record carries what this run did not. The lines say it once
+def deferred(info, kept=()):
+    """`info` with every suite but `kept` left to the phase gate: `suites` is
+    `kept`, `deferred` names the rest and `deferredWiden` a widening that was
+    not taken, so the run's record carries what this run did not. The lines say it once
     per arm - the count, the first `DEFERRED_SHOWN` paths, the first suite's
     basis - since a listing can name hundreds of suites, each with the same
     command."""
@@ -1458,7 +1573,7 @@ def deferred(info):
                      "recorded spelling with no path, which runs every suite, "
                      "unless an entry of it already does; this task's gate runs "
                      "its own tests.add suite" % (reason,))
-    return dict(info, suites=[], widen=None, lines=lines,
+    return dict(info, suites=list(kept), widen=None, lines=lines,
                 deferred=[s.get("path") for s in left], deferredWiden=widen)
 
 
@@ -1924,7 +2039,8 @@ SELECTION_KEEP = 16
 # per call and removes it on every ordinary exit, so only a writer that never
 # got to its `finally` leaves one, and a live writer's is seconds old at most.
 SELECTION_TMP_STALE_SECONDS = 600
-_SELECTION_VERSION = 1
+# 2: an answer carries `near` (`near_suites`), which `keep_near` reads.
+_SELECTION_VERSION = 2
 
 
 def selection_store(project):
