@@ -1,7 +1,7 @@
 {
   "id": "P223",
   "title": "A fix task stuck on its own base red goes back to its writer",
-  "status": "in_progress",
+  "status": "done",
   "description": "The 4.1 process-stall fix: a fix task's gate red at base on the cases it exists to fix was answered gate-red-base with no writer, stalling the drive.",
   "desiredOutcome": "A fix task whose writer fixed only part of the base-red cases it was filed for is sent back to that writer, not parked as someone else's red.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "66802ba78489eb56115f2b9656e4dc960c165e83",
   "branch": "audit/p223-a-fix-task-stuck-on-its-own-ba",
-  "mergedAt": null,
+  "mergedAt": "2026-12-21T23:25:13Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -1693,5 +1693,6 @@
     "runId": "2026-12-21T23:20:16Z.5738e7",
     "status": "passed",
     "at": "2026-12-21T23:20:16Z"
-  }
+  },
+  "mergedHead": "c919d6f638cb8a5612823c2b402d104036c19898"
 }
