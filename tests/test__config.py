@@ -5090,6 +5090,12 @@ _FILES_ALONE_EXEMPT = (
     ("audit-task.py", "_declared_rels", False,
      "one task's `files` spelled as git-root paths, the seed audit-task's "
      "readers call; each caller is held by its own row"),
+    ("audit-task.py", "_adoption", False,
+     _WORK_NAMES + "a start's `--adopt` may claim only a path an enumerated "
+     "entry covers: adopting takes a path's uncommitted change as this "
+     "task's work, and a pattern names no path until a run makes one, so a "
+     "change only the task's `outputs` pattern covers is refused rather "
+     "than adopted"),
     ("audit-task.py", "_held_reading", False,
      "the start's hand-over check: which of this task's enumerated `files` "
      "hold dirt another attempted task also enumerates - whose unfinished "
@@ -5176,6 +5182,11 @@ _FILES_ALONE_EXEMPT = (
      _WORK_NAMES + "the attempt's span asks which earlier commit changed one"),
     ("commit-task-work.py", "_commit_work", False,
      _WORK_NAMES + "handed to the close-evidence refusal and the span"),
+    ("commit-task-work.py", "ways_past", False,
+     _WORK_NAMES + "the refusal's `--adopt` suggestion respells a dirty path "
+     "under an enumerated entry the way the plan spells that entry, so the "
+     "pasted value is one the start accepts; a path no entry covers is "
+     "printed as it is"),
     ("drive-phase.py", "own_commit", False,
      _WORK_NAMES + "the attempt's own commit is the one changing one of them"),
     ("drive-phase.py", "work_files", False,
