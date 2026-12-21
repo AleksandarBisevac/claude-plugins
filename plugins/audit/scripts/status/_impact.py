@@ -72,9 +72,11 @@ scan when git was built without PCRE and refused the fast form of the names
 call, plus one call per scan for the prose passages of every declared file.
 A brief's `section` scans at most `FILE_BUDGET` declared files, in `scan_order`
 (those the description names, then source, then documents), and renders at most
-`LINE_BUDGET` lines - a file's prose passages take one of them, at most
-`PROSE_CAP` files on it - closing with how many of the declared files it showed
-and the command that lists the rest. A call that fails is reported as
+`LINE_BUDGET` lines - a file's names and its prose passages take one line
+each, or, when `BLOCK_CAPS` would cut either list, one line between them giving
+both totals and the command that lists every name and prose file - closing with
+how many of the declared files it showed and the command that lists the rest.
+`render`, the listing those commands print, is unbounded. A call that fails is reported as
 an error on that file, never as an empty list.
 
 This module carries no `--selftest` of its own; its cases live in
@@ -466,6 +468,10 @@ FILE_NAME_EXTS = HASH_COMMENT_EXTS + JS_EXTS + DOC_EXTS + (
 # of what a module defines is the one describing it.
 PROSE_CAP = 4
 PROSE_NAME_CAP = 3
+# The bounds a brief's section passes `_block`; a list any of them would cut
+# is replaced by its totals and the command listing it whole.
+BLOCK_CAPS = {"names": NAME_CAP, "nameFiles": NAME_FILE_CAP,
+              "prose": PROSE_CAP, "proseNames": PROSE_NAME_CAP}
 _CHANGELOG = re.compile(r"^(?:changelog|changes|history)(?:\.\w+)?$", re.IGNORECASE)
 _KEBAB = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$")
 _DOTTED = re.compile(r"^([a-z][A-Za-z0-9]*)(?:\.[a-z][A-Za-z0-9]*)+$")
@@ -642,7 +648,8 @@ def file_dependants(root, path, cap=CAP, exclude=(), git=None, config_roots=()):
 
 
 def dependants(root, paths, cap=CAP, exclude=(), git=None, config_roots=()):
-    """`file_dependants` for each declared path, in the order given; a git that
+    """`file_dependants` for each declared path, in the order given; `cap` None
+    keeps every dependant file and every file naming each name. A git that
     refused the PCRE form once is not offered it again for the rest. The
     passages naming each file's terms come from one scan over all of them;
     `config_roots` are the blocks a dotted config key starts with, and with none
@@ -1043,12 +1050,16 @@ def _counted(shown, total, noun):
     return "%d %s" % (total, plural)
 
 
-def _names_line(result):
+def _cap(items, cap):
+    return items if cap is None else items[:cap]
+
+
+def _names_line(result, name_cap=None, file_cap=None):
     symbols = result["symbols"]
-    shown = symbols[:NAME_CAP]
+    shown = _cap(symbols, name_cap)
     parts = []
     for sym in shown:
-        files = sym["files"][:NAME_FILE_CAP]
+        files = _cap(sym["files"], file_cap)
         more = "" if len(files) == sym["total"] else " (%d of %d)" % (
             len(files), sym["total"])
         parts.append("%s in %s%s" % (sym["name"], ", ".join(files), more))
@@ -1059,28 +1070,58 @@ def _names_line(result):
         len(symbols), result["defined"], cut, "; ".join(parts))
 
 
-def _prose_part(row):
-    names = row["names"][:PROSE_NAME_CAP]
+def _prose_part(row, name_cap=None):
+    names = _cap(row["names"], name_cap)
     more = len(row["names"]) - len(names)
     return "%s (%s%s)" % (row["file"], ", ".join(
         "`%s`:%d" % (n, line) for n, line in names),
         " +%d more" % (more,) if more else "")
 
 
-def _prose_line(result):
+def _prose_line(result, file_cap=None, name_cap=None):
     """The files whose prose names the file's terms, with the names they use and
     where - the count beside a cut - or why the passages were not read."""
     rows = prose_files(result["prose"])
-    shown = rows[:PROSE_CAP]
-    parts = [_prose_part(r) for r in shown]
+    shown = _cap(rows, file_cap)
+    parts = [_prose_part(r, name_cap) for r in shown]
     if result["proseError"]:
         parts.append("passages not read: %s" % (result["proseError"],))
     return "  named in prose (%s): %s" % (_counted(shown, len(rows), "file"),
                                           "; ".join(parts))
 
 
-def _block(result):
-    """One declared file's lines."""
+def _cuts(items, cap, inner, inner_cap):
+    """Whether rendering `items` under `cap` items, and `inner_cap` of each
+    item's `inner` count, would leave any of them out; None caps cut nothing."""
+    if cap is not None and len(items) > cap:
+        return True
+    return inner_cap is not None and any(inner(i) > inner_cap for i in items)
+
+
+def _totals_line(result, rest_command):
+    """The one line standing in for a names or prose list a bound would cut:
+    the totals of both, the errors that kept either unread, and the command
+    that prints every name and every prose file - a sample chosen by fewest
+    files names neither a caller nor a helper to reuse."""
+    parts = []
+    if result["symbols"]:
+        parts.append("names used elsewhere: %d of %d defined"
+                     % (len(result["symbols"]), result["defined"]))
+    if result["namesError"]:
+        parts.append("names not read: %s" % (result["namesError"],))
+    if result["prose"]:
+        files = len(prose_files(result["prose"]))
+        parts.append("named in prose: %d file%s" % (files, "" if files == 1 else "s"))
+    if result["proseError"]:
+        parts.append("passages not read: %s" % (result["proseError"],))
+    return "  %s - every one: %s" % ("; ".join(parts), rest_command)
+
+
+def _block(result, caps=None, rest_command=None):
+    """One declared file's lines. `caps` (`BLOCK_CAPS` in a brief's section,
+    None for the unbounded listing) bounds the names and prose lists; when
+    either would be cut, both give way to one `_totals_line` naming
+    `rest_command`. The dependant files are cut by the scan's own `cap`."""
     if result["error"]:
         return ["- %s: could not read its dependants: %s"
                 % (result["path"], result["error"])]
@@ -1093,16 +1134,26 @@ def _block(result):
     else:
         lines = ["- %s: no tracked file names it %s"
                  % (result["path"], _searched(result["path"]))]
+    caps = caps or {}
+    rows = prose_files(result["prose"])
+    if caps and (
+            _cuts(result["symbols"], caps.get("names"), lambda s: s["total"],
+                  caps.get("nameFiles"))
+            or _cuts(rows, caps.get("prose"), lambda r: len(r["names"]),
+                     caps.get("proseNames"))):
+        return lines + [_totals_line(result, rest_command)]
     if result["symbols"] or result["namesError"]:
-        lines.append(_names_line(result))
+        lines.append(_names_line(result, caps.get("names"), caps.get("nameFiles")))
     if result["prose"] or result["proseError"]:
-        lines.append(_prose_line(result))
+        lines.append(_prose_line(result, caps.get("prose"), caps.get("proseNames")))
     return lines
 
 
 def render(results):
-    """Every result's lines, unbounded - one line in all when nothing names any
-    of the files, so the answer is never silently absent."""
+    """Every result's lines, unbounded - every name with every file naming it
+    and every prose file - and one line in all when nothing names any of the
+    files, so the answer is never silently absent. Its files are as many as
+    the scan kept, so a full listing scans with `cap=None`."""
     if not any(_has_any(r) for r in results):
         return [none_line(results)]
     return [line for result in results for line in _block(result)]
@@ -1143,7 +1194,7 @@ def section(root, paths, description, rest_command, exclude=(), git=None,
     else:
         lines, shown = [], []
         for result in results:
-            block = _block(result)
+            block = _block(result, BLOCK_CAPS, rest_command)
             if line_budget is not None and len(lines) + len(block) > line_budget:
                 break
             lines += block

@@ -3521,6 +3521,14 @@ def _dependants_cases(check):
           rcode == M.E_OK and _di_section(rtext) is not None
           and "tools/check.sh" in "\n".join(rbody)
           and any("check" in ln.lower() and "answer" in ln for ln in rbody))
+    wlisted = [ln for ln in wbody if ln.startswith(("- ", "  "))]
+    rlisted = [ln for ln in rbody if ln.startswith(("- ", "  "))]
+    check("di5 the writer prompt and the per-task reviewer brief render the same "
+          "dependants lines for one task - one bounded block read by both, only "
+          "the closing ask differs: %r %r" % (wlisted, rlisted),
+          wcode == M.E_OK and rcode == M.E_OK and len(wlisted) >= 2
+          and wlisted == rlisted
+          and not any(M.DEPENDANTS_CHECK in ln for ln in wlisted + rlisted))
 
     alone = _bf_manifest()
     proj_n, mpath_n = _di_project(root, "di-none", alone, {

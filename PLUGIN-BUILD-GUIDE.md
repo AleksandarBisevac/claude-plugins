@@ -4013,7 +4013,12 @@ prose under the file, followed by one line asking the executor and the writer to
 or changed — and asking the reviewer to check those answers. The section is bounded by
 `_impact`'s file and line budgets; a cut ends with how many of the declared files it shows and
 the command that lists them all, `dependants <taskId>`, the one verb here that lists every
-declared file's dependants unbounded. A task whose files nothing names gets the section as one
+declared file's dependants unbounded — every dependant file, every name with every file naming
+it, and every prose file, with no cap. Within the section, a file keeps its dependant-files line
+(the import callers first); a names-used-elsewhere or named-in-prose list that `BLOCK_CAPS`
+would cut is not sampled but replaced by one line giving both totals and that same command,
+since a few names picked by fewest files tell the writer neither who calls the change nor what
+to reuse. Lists that fit the caps are printed whole, as before. A task whose files nothing names gets the section as one
 line saying what was searched, and no ask. Nothing grades the answers mechanically; the
 reviewer's verdict is the check.
 
@@ -4156,7 +4161,12 @@ list. At most two `git grep` calls per declared file, plus one per scan for the 
 with a timeout. `section(...)` is a brief's bounded form: it scans at
 most `FILE_BUDGET` files in `scan_order` (those the description names, then source, then
 documents), renders at most `LINE_BUDGET` lines, and closes a cut with the counts and the
-command it is given. `render(results)` is the unbounded text. A file nothing names says what it
+command it is given. It passes `_block` the named bounds `BLOCK_CAPS` (`NAME_CAP`,
+`NAME_FILE_CAP`, `PROSE_CAP`, `PROSE_NAME_CAP`): a file whose names or prose files exceed one
+gets one totals line with the command in place of both lists, and keeps its dependant-files
+line. `render(results)` is the unbounded text: it passes `_block` no caps, and with
+`dependants(..., cap=None)` — what `audit-lookup.py dependants` asks for — it prints every
+dependant file, every name with every file naming it, and every prose file. A file nothing names says what it
 was searched by — and, for JS/TS, that aliased or dynamic imports are not seen. What else it
 cannot see is listed in its docstring. A Python file is also imported by a call to one of
 `BASENAME_LOADERS` (`find_script`, `load_script`, `script_path`) passing its basename, which is

@@ -45,6 +45,7 @@ reads a file a task is about to change.
 Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 """
 import os
+import re
 import sys
 import time
 import warnings
@@ -853,11 +854,15 @@ def _prose_bounds(check, root):
     capped = dict(drive[0]) if drive else {"prose": [], "proseError": None}
     capped["prose"] = [{"name": "gate-red-writer", "file": "d%02d.md" % n, "line": 1}
                        for n in range(M.PROSE_CAP + 2)]
-    cut = [ln for ln in M.render([capped]) if "named in prose" in ln] if drive else []
-    check("pr10 more prose files than the cap keep the cap and print how many of "
-          "how many - never a silent cut: %r" % (cut,),
-          len(cut) == 1 and ("%d of %d files shown" % (M.PROSE_CAP, M.PROSE_CAP + 2))
-          in cut[0] and cut[0].count(".md (") == M.PROSE_CAP)
+    bounded = M._block(capped, M.BLOCK_CAPS, "LIST-ALL") if drive else []
+    full = [ln for ln in M.render([capped]) if "named in prose" in ln] if drive else []
+    check("pr10 more prose files than the cap: the bounded block gives the count "
+          "and the command in place of a sample, and the unbounded rendering "
+          "prints every file - never a silent cut: %r %r" % (bounded[1:], full),
+          len(bounded) == 2 and ("named in prose: %d files - every one: LIST-ALL"
+                                 % (M.PROSE_CAP + 2,)) in bounded[1]
+          and ".md (" not in bounded[1]
+          and len(full) == 1 and full[0].count(".md (") == M.PROSE_CAP + 2)
     def prose_refused(argv, cwd):
         if "-n" in argv:
             return 128, "", "fatal: the prose scan was refused\n"
@@ -877,6 +882,105 @@ def _prose_bounds(check, root):
           % (len(calls), len(paths)),
           perr is None and 0 < len(calls) <= 2 * len(paths) + 1
           and any(r.get("prose") for r in plain))
+
+
+# --- the bounded block of a widely read file -------------------------------------
+def _synthetic(names, name_files, prose, prose_names):
+    """A result with `names` names used elsewhere, each named by `name_files`
+    files, and `prose` prose files, each naming `prose_names` terms."""
+    symbols = [{"name": "n%d" % i, "total": name_files,
+                "files": ["u%d_%d.py" % (i, j) for j in range(name_files)]}
+               for i in range(names)]
+    passages = [{"name": "t%d" % j, "file": "p%d.md" % i, "line": j + 1}
+                for i in range(prose) for j in range(prose_names)]
+    return {"path": "a.py", "files": [{"file": "b.py", "via": "import"}],
+            "total": 1, "symbols": symbols, "defined": names + 1,
+            "prose": passages, "error": None, "namesError": None,
+            "proseError": None}
+
+
+def _compact_cases(check):
+    drive = "plugins/audit/scripts/governance/drive-phase.py"
+    roots = ("ci", "executor", "review")
+    got = M.section(REPO_ROOT, [drive], "", "LIST-ALL", config_roots=roots)
+    lines = got["lines"]
+    totals = [ln for ln in lines if ln.endswith("- every one: LIST-ALL")]
+    found = re.search(r"names used elsewhere: (\d+) of (\d+) defined; named in "
+                      r"prose: (\d+) files", totals[0]) if len(totals) == 1 else None
+    check("cp1 over this checkout, drive-phase.py's bounded block keeps its "
+          "import callers, holds no sampled name and no sampled prose file, and "
+          "states both totals and the command on one line: %r" % (lines,),
+          found is not None and lines[0].startswith("- %s: " % (drive,))
+          and "(import)" in lines[0]
+          and not any("names used elsewhere (" in ln or "named in prose (" in ln
+                      for ln in lines))
+    listing = M.render(M.dependants(REPO_ROOT, [drive], cap=None,
+                                    config_roots=roots))
+    text = "\n".join(listing)
+    names = re.search(r"names used elsewhere \((\d+) of (\d+) defined\): ", text)
+    prose = re.search(r"named in prose \((\d+) files\): ", text)
+    prose_line = [ln for ln in listing if ln.startswith("  named in prose (")]
+    check("cp2 the unbounded listing over drive-phase.py prints every name and "
+          "every prose file the totals line counts - no `shown`, no `(n of m)`, "
+          "no `+n more`: totals %r, listing %r %r"
+          % (found and found.groups(), names and names.groups(),
+             prose and prose.group(1)),
+          found is not None and names is not None and prose is not None
+          and names.groups() == found.groups()[:2]
+          and prose.group(1) == found.group(3)
+          and len(prose_line) == 1
+          and re.search(r"\d+ shown\b", text) is None and re.search(r"\(\d+ of \d+\)", text) is None
+          and re.search(r" \+\d+ more\)", text) is None)
+    # At exactly the caps nothing is cut, so a `>=` mutant compacts this one.
+    under = _synthetic(M.NAME_CAP, M.NAME_FILE_CAP, M.PROSE_CAP, M.PROSE_NAME_CAP)
+    bounded = M._block(under, M.BLOCK_CAPS, "LIST-ALL")
+    check("cp3 names and prose that fit the caps render as the unbounded block "
+          "does, each list on its own line with every name and file: %r"
+          % (bounded,),
+          bounded == M._block(under) and len(bounded) == 3
+          and bounded[1].startswith("  names used elsewhere (%d of %d defined): "
+                                    % (M.NAME_CAP, M.NAME_CAP + 1))
+          and bounded[2].startswith("  named in prose (%d files): "
+                                    % (M.PROSE_CAP,))
+          and "LIST-ALL" not in "\n".join(bounded))
+    over = _synthetic(M.NAME_CAP + 2, M.NAME_FILE_CAP + 2, M.PROSE_CAP + 2,
+                      M.PROSE_NAME_CAP + 2)
+    full = "\n".join(M.render([over]))
+    every = (["n%d in " % i for i in range(M.NAME_CAP + 2)]
+             + ["u%d_%d.py" % (i, j) for i in range(M.NAME_CAP + 2)
+                for j in range(M.NAME_FILE_CAP + 2)]
+             + ["p%d.md (" % i for i in range(M.PROSE_CAP + 2)])
+    missing = [w for w in every if full.count(w) != 1]
+    check("cp4 render() over more names, files per name and prose files than "
+          "the caps prints every one of them exactly once, and every term of "
+          "each prose file: missing %r" % (missing,),
+          missing == [] and full.count("`t%d`" % (M.PROSE_NAME_CAP + 1,))
+          == M.PROSE_CAP + 2)
+    compact = M._block(over, M.BLOCK_CAPS, "LIST-ALL")
+    check("cp5 the same result bounded gives the dependant files and one totals "
+          "line: %r" % (compact,),
+          compact == ["- a.py: 1 file - b.py (import)",
+                      "  names used elsewhere: %d of %d defined; named in prose: "
+                      "%d files - every one: LIST-ALL"
+                      % (M.NAME_CAP + 2, M.NAME_CAP + 3, M.PROSE_CAP + 2)])
+    before = M.owed(REPO_ROOT, [drive])
+    saved = (M._block, M.render, M._totals_line)
+
+    def refuse(*_a, **_k):
+        raise AssertionError("owed() rendered a block")
+
+    M._block = M.render = M._totals_line = refuse
+    try:
+        after, error = M.owed(REPO_ROOT, [drive]), None
+    except AssertionError as exc:
+        after, error = None, str(exc)
+    finally:
+        M._block, M.render, M._totals_line = saved
+    check("cp6 the readers owed for drive-phase.py do not depend on the block's "
+          "bounds - owed() reads none of the rendering, so a task start demands "
+          "the same readers: %r %d rows" % (error, len(before["owed"])),
+          error is None and after == before and before["errors"] == []
+          and any(r["file"] == "tests/test__evidence_io.py" for r in before["owed"]))
 
 
 # --- the callers of what a diff changes -------------------------------------------
@@ -1004,6 +1108,7 @@ def _selftest():
         _harness.stage(check, "eb-block", _bounded_cases)
         _harness.stage(check, "ps-block", _parsing_cases)
         _harness.stage(check, "pr-block", _prose_cases)
+        _harness.stage(check, "cp-block", _compact_cases)
         _harness.stage(check, "cl-block", _caller_cases)
         _harness.stage(check, "cb-block", _brief_caller_cases)
     return _harness.run(body)

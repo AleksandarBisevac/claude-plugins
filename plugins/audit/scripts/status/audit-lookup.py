@@ -731,11 +731,13 @@ def caller_lines(manifest, ctx, task, tree=None, base=None):
 
 
 def dependants_listing(ctx, task):
-    """Every declared file's dependants, with no budget - what the cut line of a
-    bounded section points at."""
+    """Every declared file's dependants, with no budget and no cap - every
+    dependant file, every name with every file naming it, every prose file -
+    what the cut line and the totals line of a bounded section point at."""
     top, inside, outside, exclude = _dependant_scope(ctx, task)
     lines = _impact.render(_impact.dependants(
-        top, inside, exclude=exclude, config_roots=CONFIG_ROOTS)) if inside else []
+        top, inside, cap=None, exclude=exclude,
+        config_roots=CONFIG_ROOTS)) if inside else []
     return lines + ["- %s: outside the checkout, not searched" % (f,)
                     for f in outside] or [
         "The task declares no files, so nothing is searched for."]
