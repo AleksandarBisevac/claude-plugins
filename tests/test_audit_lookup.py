@@ -3897,6 +3897,63 @@ def _reuse_section_cases(check):
           and "src/refund.py" in nbody[0] and M.REUSE_ASK not in nbody[0])
 
 
+
+def _shape_counts(lines, shape):
+    """How many times each line of `shape` occurs in `lines` - counted, so a
+    prompt carrying the block twice reads 2, not merely present."""
+    return [lines.count(ln) for ln in shape]
+
+
+def _test_shape_cases(check):
+    """The driven writer brief states the shape a test it adds must have, once,
+    right after the Tests to add list; the plain composition stays the
+    measured baseline's bytes; a task owing no new test is told none of it."""
+    shape = list(getattr(M, "TEST_SHAPE_LINES", None) or ())
+    man = _wp_manifest(add=("tests/test_refund.py: sums exactly",
+                            "tests/test_refund.py: the remainder rule"))
+    driven = _driven(man)
+    at = driven.index("Tests to add:") if "Tests to add:" in driven else -1
+    listed = driven[at + 1:at + 3] if at >= 0 else []
+    follows = driven[at + 3:at + 4 + len(shape)] if at >= 0 else []
+    check("ts1 the driven brief holds every TEST_SHAPE_LINES line exactly once, "
+          "as one block right after the Tests to add list and a blank line: "
+          "counts=%r follows=%r" % (_shape_counts(driven, shape), follows),
+          len(shape) >= 3
+          and _shape_counts(driven, shape) == [1] * len(shape)
+          and listed == ["- tests/test_refund.py: sums exactly",
+                         "- tests/test_refund.py: the remainder rule"]
+          and follows == [""] + shape)
+
+    plain = _wp_text(man).split("\n")[:-1]
+    base = _wp_text(_wp_manifest()).split("\n")[:-1]
+    template = "\n".join(_WP_BASELINE).split("\n")
+    cut = [i for i, ln in enumerate(template) if ln.startswith("@@")]
+    literal = (len(base) == len(template)
+               and all(base[i] == template[i] for i in range(len(template))
+                       if i not in cut))
+    check("ts2 the plain composition still equals the baseline literal line for "
+          "line, and carries no test-shape line with tests.add entries or "
+          "without: literal=%r counts=%r"
+          % (literal, _shape_counts(plain + base, shape)),
+          bool(shape) and literal
+          and _shape_counts(plain + base, shape) == [0] * len(shape))
+
+    told = {}
+    for mode in ("gate-only", "tdd", "regression"):
+        bare = _wp_manifest(add=())
+        bare["phases"][0]["tasks"][0]["tests"].update(
+            mode=mode, expectRedFirst=mode == "tdd")
+        told[mode] = _shape_counts(_driven(bare), shape)
+    # THE OTHER DIRECTION, on the same fixture with no tests.add entry: the
+    # tdd and regression twins of the gate-only task are told the rule once.
+    check("ts3 a gate-only task with no tests.add entry gets no test-shape "
+          "line in the driven brief, while its tdd and regression twins get "
+          "each line once: %r" % (told,),
+          bool(shape) and told["gate-only"] == [0] * len(shape)
+          and told["tdd"] == [1] * len(shape)
+          and told["regression"] == [1] * len(shape))
+
+
 def _selftest():
     def body(check):
         # Each block staged, so one that raises still lets the other run.
@@ -3904,6 +3961,7 @@ def _selftest():
         _harness.stage(check, "gd-block", _guide_section_cases)
         _harness.stage(check, "di-block", _dependants_cases)
         _harness.stage(check, "rs-block", _reuse_section_cases)
+        _harness.stage(check, "ts-block", _test_shape_cases)
         _harness.stage(check, "al-block", _cases)
         _harness.stage(check, "sl-block", _success_line_cases)
         _harness.stage(check, "bf-block", _brief_cases)

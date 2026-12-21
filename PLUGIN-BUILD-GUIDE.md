@@ -4033,6 +4033,14 @@ naming the terms and the files searched. `compose_writer_prompt` takes the lines
 and places them only when `driven` is true, so the plain composition stays the measured
 baseline's bytes.
 
+After its `Tests to add` list the driven writer prompt alone carries `TEST_SHAPE_LINES`, once
+(`test_shape_lines`): each Tests to add entry is asserted by at least one literal assertion on
+the value its clause names; a check that must fire has a twin case on a near input where it
+must stay quiet; fixture values are chosen so that the code before the change fails the case.
+The lines follow `tests.mode`, not `tests.add` — a `tdd` or `regression` task listing no entry
+still gets them, a `gate-only` task gets none. They are one constant so that the per-task
+reviewer can be asked in the same words; the plain composition carries none of them.
+
 The task reviewer's brief opens, after the desired outcome and ahead of the intent question and
 every provenance section, with `Names the task text spells`: `named_split` takes the backticked
 identifiers and paths of the task's text (a span holding whitespace is not one) and splits them

@@ -1192,6 +1192,32 @@ def affected_commands(ctx, manifest, phase, task):
     return _unique(command for _name, command in steps), None
 
 
+# The shape a test the task adds must have, stated to the driven writer under
+# its Tests to add list. A test asserting near its clause, a guard with no case
+# showing it stays quiet, and a fixture the code before the change also passes
+# all read green while proving nothing, and the brief said nothing about any of
+# them. One constant, so the per-task reviewer can be asked in these words too.
+TEST_SHAPE_LINES = (
+    "Each test you add has this shape:",
+    "- each Tests to add entry is asserted by at least one literal assertion "
+    "on the value its clause names, not on something near it;",
+    "- a check that must fire has a twin case on a near input where it must "
+    "stay quiet;",
+    "- fixture values are chosen so that the code before the change fails "
+    "the case.")
+# The modes that owe a new test; a gate-only task adds none, so it is told no
+# rule about the shape of one.
+TEST_SHAPE_MODES = tuple(m for m in _vocab.TESTS_MODE if m != "gate-only")
+
+
+def test_shape_lines(task):
+    """`TEST_SHAPE_LINES` when `task` owes a new test by its `tests.mode` - read
+    from the mode, not from `tests.add`, since a tdd or regression task listing
+    no entry still writes a test - else nothing."""
+    tests = task.get("tests") or {}
+    return list(TEST_SHAPE_LINES) if tests.get("mode") in TEST_SHAPE_MODES else []
+
+
 def compose_writer_prompt(manifest, phase, task, dependants=None,
                           phase_gate_only=(), slow=(), driven=False, affected=(),
                           affected_unread=None, project=None, reuse=None):
@@ -1211,6 +1237,9 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     `reuse` is `reuse_lines`' answer, placed after the dependants and before
     Tests to add under `REUSE_TITLE` - in the driven prompt only, so the plain
     composition stays the measured baseline's bytes; None leaves it out.
+
+    `test_shape_lines` follows the Tests to add list, in the driven prompt only
+    and for the same reason.
 
     `phase_gate_only` is the project's `executor.phaseGateOnly` (empty when it
     sets none, which is the default).
@@ -1308,6 +1337,8 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
         lines += ["", "%s:" % (REUSE_TITLE,)] + list(reuse)
     lines += ["", "Tests to add:"]
     lines += ["- %s" % (a,) for a in added] or ["- none"]
+    shape = test_shape_lines(task) if driven else []
+    lines += [""] + shape if shape else []
     pre_command, pre_problem = pre_gate_reading(manifest)
     if pre_command is not None:
         lines += ["", PRE_GATE_WRITER_HEAD, "- %s" % (pre_command,)]
