@@ -36862,17 +36862,23 @@ def _fix_base_red_cases(check):
         # Red at base only on a case neither finding of P1.2 names.
         other_red = {"verdict": "base-only", "atBase": ["tests/test_docs.py"]}
 
-        def decided(task, reading, lines=()):
+        def decided(task, reading, row=None):
             named = M.fix_named_findings(M.fixed_findings(phase, task),
-                                         reading.get("atBase"), list(lines))
+                                         reading.get("atBase"), row)
             return named, M.red_decision_name(ctx, task, reading, None, named)
+
+        def step_row(name, failing):
+            return {"steps": [{"name": name, "exit": 1, "failing": failing,
+                               "failingBasis": "read from the sweep"}]}
 
         got = decided(fix, named_red)
         check("frb1 a fix task red at base on the suite its finding names is "
               "decided gate-red-writer, naming that finding: %r" % (got,),
               got == (["P1-R1"], "gate-red-writer"))
         by_case = decided(fix, {"verdict": "base-only", "atBase": []},
-                          ["tests/test_paths.py: FAIL pl3 a path escapes"])
+                          step_row("python3 tools/sweep-selftests.py",
+                                   ["tests/test_paths.py: FAIL pl3 a path "
+                                    "escapes"]))
         check("frb2 a failing case line naming the finding's suite is named "
               "too, though the base reading lists no suite: %r" % (by_case,),
               by_case == (["P1-R1"], "gate-red-writer"))
@@ -36884,6 +36890,41 @@ def _fix_base_red_cases(check):
         check("frb4 a task that is no fix stays gate-red-base on a base-only "
               "red, even on the suite a finding names: %r" % (no_fix,),
               no_fix == ([], "gate-red-base"))
+        # One derived step over the finding's suite and another one: the
+        # step's NAME lists both, but only tests/test_b.py fails at base.
+        shared = {"id": "P1", "tasks": [], "review": {"findings": [
+            {"id": "P1-R3", "file": "tests/test_a.py", "issue": "a lint"}]}}
+        fix_a = task_of(fixes=["P1-R3"])
+        derived = "affected/near: tests/test_a.py, tests/test_b.py"
+        base_b = {"verdict": "base-only", "atBase": ["tests/test_b.py"]}
+
+        def decided_a(reading, row):
+            named = M.fix_named_findings(M.fixed_findings(shared, fix_a),
+                                         reading.get("atBase"), row)
+            return named, M.red_decision_name(ctx, fix_a, reading, None, named)
+
+        other = decided_a(base_b, step_row(derived, [
+            "tests/test_b.py: FAIL tb1 test_b's own red"]))
+        check("frb7 a fix task whose finding names tests/test_a.py, red at "
+              "base only on tests/test_b.py of one derived step over both, "
+              "stays gate-red-base - the step name is no case: %r" % (other,),
+              other == ([], "gate-red-base"))
+        own = decided_a({"verdict": "base-only", "atBase": []}, step_row(
+            derived, ["tests/test_a.py: FAIL ta1 the finding's own case"]))
+        check("frb8 the same task red at base on a FAIL case line of "
+              "tests/test_a.py is decided gate-red-writer: %r" % (own,),
+              own == (["P1-R3"], "gate-red-writer"))
+        longer = [decided_a({"verdict": "base-only", "atBase": [path]},
+                            step_row(derived, ["%s: FAIL x1 red" % (path,)]))
+                  for path in ("tests/test_a.py.bak", "sub/tests/test_a.py")]
+        short = decided_a({"verdict": "base-only", "atBase": []}, step_row(
+            derived, ["test_a.py: FAIL ta1 printed from tests/"]))
+        check("frb9 a path holding tests/test_a.py only as a substring "
+              "(tests/test_a.py.bak, sub/tests/test_a.py) names no finding, "
+              "while a runner's tail of it (test_a.py) does: %r"
+              % (longer + [short],),
+              longer == [([], "gate-red-base")] * 2
+              and short == (["P1-R3"], "gate-red-writer"))
         # The finding P1-R2 belongs to P1.9 by its fixTask, never to P1.2.
         theirs = M.fixed_findings(phase, task_of(id="P1.9"))
         check("frb5 a finding whose fixTask names the task is its fix too: %r"

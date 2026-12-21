@@ -4832,6 +4832,15 @@ def recorded_session(task):
     return None
 
 
+def red_steps(row):
+    """The steps of a recorded gate `row` that are red and unmuted, in row
+    order - the steps a writer is handed and a fix task is judged on. `[]` for
+    a row that is no dict."""
+    steps = row.get("steps") if isinstance(row, dict) else None
+    return [step for step in steps or [] if isinstance(step, dict)
+            and step.get("exit") != 0 and not step.get("muted")]
+
+
 def failing_lines(row, text=None):
     """The lines of a red gate a writer acts on, read off the run's recorded
     `row`: the verdict lines of the gate's output `text`, then each step the
@@ -4850,10 +4859,7 @@ def failing_lines(row, text=None):
         lines.append("no failing case readable: this gate run has no row in "
                      "the evidence ledger to read its failing cases from")
         row = {}
-    for step in row.get("steps") or []:
-        if not isinstance(step, dict) or step.get("exit") == 0 \
-                or step.get("muted"):
-            continue
+    for step in red_steps(row):
         name = step.get("name")
         lines.append("  %s  exit %s" % (name, step.get("exit")))
         lines += ["      %s" % (case,) for case in step.get("failing") or []]
@@ -5638,7 +5644,8 @@ def base_refusal(ctx, pending, answer):
 # fix that turned one of two base reds green stalled on the other. So when a
 # failing case of the red gate is one a finding the task fixes names
 # (`fix_named_findings`: the finding's suite or case, read off the review
-# record the fix link points at), the decision is the one a task-introduced red
+# record the fix link points at, against the at-base suites and the red
+# steps' failing cases, never a step's name), the decision is the one a task-introduced red
 # gets - `gate-red-writer` while a resume round is left, else `gate-red` -
 # naming that finding. A base-red case no finding of the task names, and any
 # base red of a task that is no fix, stays `gate-red-base`.
@@ -5657,21 +5664,50 @@ def fixed_findings(phase, task):
             and (f["id"] in ids or f.get("fixTask") == task.get("id"))]
 
 
-def fix_named_findings(findings, at_base, lines):
-    """The ids of `findings` naming a failing case of the red gate: a path of
-    the finding's `file` that is a suite the base reading holds red
-    (`at_base`) or that a failing line names, or a failing case line its
-    `issue` quotes whole (a `FAIL` line, never a verdict or basis line). In
-    the findings' order, without repeats."""
-    red = set(str(s) for s in at_base or [])
-    cases = [str(ln).strip() for ln in lines or [] if str(ln).strip()]
+def finding_names_path(finding_path, named):
+    """Whether a suite path a red reading `named` is the finding's own
+    `finding_path`: the same path, or its tail at a `/` - a runner prints a
+    path relative to its own directory while a finding writes it from the
+    project root. ONE DIRECTION ONLY, unlike `_wave`'s same-suite reading: a
+    named path the finding's path is merely a tail of (`sub/tests/test_a.py`
+    against `tests/test_a.py`) is a different suite, and so is one holding it
+    as a substring (`tests/test_a.py.bak`)."""
+    return bool(finding_path) and bool(named) and (
+        named == finding_path or finding_path.endswith("/" + named))
+
+
+def case_paths(case):
+    """The path-shaped words of one failing case line - each whitespace word
+    with a trailing `:` and a `::` case suffix dropped - which
+    `finding_names_path` compares whole, never as substrings."""
+    words = [w.strip("()[],;'\"`").split("::")[0].rstrip(":")
+             for w in str(case).split()]
+    return [w for w in words if w]
+
+
+def fix_named_findings(findings, at_base, row):
+    """The ids of `findings` naming a failing case of the red gate whose
+    recorded run is `row`: a path of the finding's `file` that is a suite the
+    base reading holds red (`at_base`) or that a failing case of a red step
+    names (`red_steps`' `failing` entries), or a `FAIL` case line its `issue`
+    quotes whole. In the findings' order, without repeats.
+
+    CASES, NEVER STEP NAMES. A derived or joined step's name lists its whole
+    suite set, red and green alike, and the gate's verdict and basis lines
+    name paths too; a finding matched against those was blamed for a base red
+    in a suite that only shared its step. Paths compare whole
+    (`finding_names_path`), never as a substring."""
+    red = [str(s) for s in at_base or []]
+    cases = [str(c).strip() for step in red_steps(row)
+             for c in step.get("failing") or [] if str(c).strip()]
+    words = red + [w for c in cases for w in case_paths(c)]
     named = []
     for f in findings:
         paths = [p.strip() for p in str(f.get("file") or "").split(",")
                  if p.strip()]
         issue = str(f.get("issue") or "")
-        hit = (any(p in red or any(p in ln for ln in cases) for p in paths)
-               or any("FAIL " in ln and ln in issue for ln in cases))
+        hit = (any(finding_names_path(p, w) for p in paths for w in words)
+               or any("FAIL " in c and c in issue for c in cases))
         if hit and f["id"] not in named:
             named.append(f["id"])
     return named
@@ -7566,7 +7602,7 @@ def gate_red_decision(ctx, manifest, phase, task, text, tree=None):
     if (reading or {}).get("verdict") == "base-only":
         named = fix_named_findings(
             fixed_findings(phase, task), reading.get("atBase"),
-            failing_lines(gate_row(ctx, text), text))
+            gate_row(ctx, text))
     if named:
         why = "%s; red at base on a case finding %s names, which %s was " \
               "filed to fix - its work, so its writer is sent" % (

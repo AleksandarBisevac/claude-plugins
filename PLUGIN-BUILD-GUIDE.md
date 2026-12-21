@@ -7285,11 +7285,14 @@ again is `base-only` the decision is `gate-red-base`, which sends no writer sess
 their own act. `bm1`-`bm4` drive it. A fix task is the exception: a task filed or queued as
 the fix of a finding (`fixed_findings` - its `fixes`, a finding's `fixTask`, or the deferred red a
 `queued` answer named it for) exists to turn a base-red case green, so when a finding it fixes
-names a failing case - a path of the finding's `file` that the base reading holds red or a failing
-line names, or a `FAIL` line its issue quotes (`fix_named_findings`) - the red is its work and the
+names a failing case - a path of the finding's `file` that the base reading holds red or a red
+step's failing case names, or a `FAIL` line its issue quotes (`fix_named_findings`) - the red is its work and the
 decision is the one a task-introduced red gets, `gate-red-writer` while a resume round is left,
 else `gate-red`, its words naming that finding. A base-red case no finding of the task names stays
-`gate-red-base`. `frb1`-`frb6` drive it. A base run carries the recorder's writes in place, so a check
+`gate-red-base`, even when it shares a derived step with the finding's suite: the step's name lists
+every suite it ran, so only its failing cases are read, never its name, the verdict or the basis
+lines, and a path matches whole or as the finding path's tail at a `/` (`finding_names_path`), never
+as a substring. `frb1`-`frb9` drive it. A base run carries the recorder's writes in place, so a check
 reading the plan's records can be red at the base while the base commit's code is green. Before
 it decides `gate-red-base`, the drive reads the red's own row (`records_red`). If every failing
 line of every red step reports at least one path (`reported_paths`: a `path:LINE`, or the `FOUND
