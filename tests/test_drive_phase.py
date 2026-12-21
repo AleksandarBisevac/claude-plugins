@@ -36830,6 +36830,76 @@ def _launch_evidence_cases(check):
         _harness.remove_tree(scratch)
 
 
+def _fix_base_red_cases(check):
+    """A fix task's red at base is its own work when a finding it fixes names
+    the failing case: the writer is resumed (`gate-red-writer`), not left to
+    block or rerun. A base red no finding of it names, and any base red of a
+    task that is no fix, stays `gate-red-base`."""
+    M, why = _load("drive_fix_base_red")
+    if M is None:
+        check("frb the driver loads", False, why)
+        return
+    state = tempfile.mkdtemp()
+    try:
+        ctx = {"project": state, "gitRoot": state, "stateDir": state}
+
+        def task_of(**extra):
+            task = dict({"id": "P1.2", "status": "in_progress",
+                         "startedAt": "2026-12-21T10:00:00Z"}, **extra)
+            task[M.SESSIONS_KEY] = [{"role": "writer", "seq": 1,
+                                     "start": M.start_key(task),
+                                     "sessionId": "sess-1234abcd"}]
+            return task
+
+        fix = task_of(fixes=["P1-R1"])
+        plain = task_of()
+        phase = {"id": "P1", "tasks": [fix], "review": {"findings": [
+            {"id": "P1-R1", "file": "tests/test_paths.py", "issue": "path lint"},
+            {"id": "P1-R2", "file": "docs/big.md", "issue": "over its ceiling",
+             "fixTask": "P1.9"}]}}
+        # Red at the phase head on the suite P1-R1 names, and red at base too.
+        named_red = {"verdict": "base-only", "atBase": ["tests/test_paths.py"]}
+        # Red at base only on a case neither finding of P1.2 names.
+        other_red = {"verdict": "base-only", "atBase": ["tests/test_docs.py"]}
+
+        def decided(task, reading, lines=()):
+            named = M.fix_named_findings(M.fixed_findings(phase, task),
+                                         reading.get("atBase"), list(lines))
+            return named, M.red_decision_name(ctx, task, reading, None, named)
+
+        got = decided(fix, named_red)
+        check("frb1 a fix task red at base on the suite its finding names is "
+              "decided gate-red-writer, naming that finding: %r" % (got,),
+              got == (["P1-R1"], "gate-red-writer"))
+        by_case = decided(fix, {"verdict": "base-only", "atBase": []},
+                          ["tests/test_paths.py: FAIL pl3 a path escapes"])
+        check("frb2 a failing case line naming the finding's suite is named "
+              "too, though the base reading lists no suite: %r" % (by_case,),
+              by_case == (["P1-R1"], "gate-red-writer"))
+        stays = decided(fix, other_red)
+        check("frb3 a fix task red at base only on a case none of its findings "
+              "names stays gate-red-base: %r" % (stays,),
+              stays == ([], "gate-red-base"))
+        no_fix = decided(plain, named_red)
+        check("frb4 a task that is no fix stays gate-red-base on a base-only "
+              "red, even on the suite a finding names: %r" % (no_fix,),
+              no_fix == ([], "gate-red-base"))
+        # The finding P1-R2 belongs to P1.9 by its fixTask, never to P1.2.
+        theirs = M.fixed_findings(phase, task_of(id="P1.9"))
+        check("frb5 a finding whose fixTask names the task is its fix too: %r"
+              % ([f["id"] for f in theirs],),
+              [f["id"] for f in theirs] == ["P1-R2"])
+        phase[M.DRIVE_KEY] = {M.DEFERRED_RUN_KEY: {"red": {
+            "findings": ["P1-R2"], M.QUEUED_KEY: "P1.2"}}}
+        queued = [f["id"] for f in M.fixed_findings(phase, fix)]
+        phase.pop(M.DRIVE_KEY)
+        check("frb6 a task a queued answer named is the fix of the deferred "
+              "red's findings as well as of its own: %r" % (queued,),
+              queued == ["P1-R1", "P1-R2"])
+    finally:
+        shutil.rmtree(state, ignore_errors=True)
+
+
 STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("ws-block", "_writer_session_cases"),
           ("bg-block", "_background_gate_cases"),
@@ -36969,7 +37039,8 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("rs-block", "_resume_from_shard_cases"),
           ("ap-block", "_argv_floor_cases"),
           ("ib-block", "_index_busy_cases"),
-          ("ewr-block", "_ewr_cases"))
+          ("ewr-block", "_ewr_cases"),
+          ("frb-block", "_fix_base_red_cases"))
 
 
 def _ewr_no_json_cases(check):

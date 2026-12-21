@@ -1408,7 +1408,7 @@
     {
       "id": "P223",
       "title": "A fix task stuck on its own base red goes back to its writer",
-      "status": "pending",
+      "status": "in_progress",
       "shard": "phases/P223.json"
     }
   ],

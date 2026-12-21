@@ -5630,13 +5630,61 @@ def base_refusal(ctx, pending, answer):
                 "|".join(answers_open(mark, pending)), "|".join(later), when))
 
 
-def red_decision_name(ctx, task, reading, unknown):
+# A FIX TASK'S BASE RED IS ITS WORK. A red the base commit fails too is, for an
+# ordinary task, proof the red is not the task's, so no writer is sent
+# (`gate-red-base`). A task filed or queued as the fix of a finding exists to
+# turn such a case green: red at base on a case its finding names is where its
+# work starts, and with no writer sent it could only be blocked or rerun - a
+# fix that turned one of two base reds green stalled on the other. So when a
+# failing case of the red gate is one a finding the task fixes names
+# (`fix_named_findings`: the finding's suite or case, read off the review
+# record the fix link points at), the decision is the one a task-introduced red
+# gets - `gate-red-writer` while a resume round is left, else `gate-red` -
+# naming that finding. A base-red case no finding of the task names, and any
+# base red of a task that is no fix, stays `gate-red-base`.
+def fixed_findings(phase, task):
+    """The findings of `phase`'s review `task` is the fix of: each one its
+    `fixes` lists, each whose `fixTask` names it, and each of the deferred red
+    record's findings when a `queued` answer named the task as their fix -
+    the links `fixes_deferred_red` reads. `[]` for a task that is no fix."""
+    review = phase.get("review") if isinstance(phase.get("review"), dict) else {}
+    red = _record_part(_record_part(phase, DRIVE_KEY), DEFERRED_RUN_KEY).get("red")
+    ids = set(task.get("fixes") or [])
+    if isinstance(red, dict) and red.get(QUEUED_KEY) == task.get("id"):
+        ids.update(red.get("findings") or [])
+    return [f for f in review.get("findings") or []
+            if isinstance(f, dict) and f.get("id")
+            and (f["id"] in ids or f.get("fixTask") == task.get("id"))]
+
+
+def fix_named_findings(findings, at_base, lines):
+    """The ids of `findings` naming a failing case of the red gate: a path of
+    the finding's `file` that is a suite the base reading holds red
+    (`at_base`) or that a failing line names, or a failing case line its
+    `issue` quotes whole (a `FAIL` line, never a verdict or basis line). In
+    the findings' order, without repeats."""
+    red = set(str(s) for s in at_base or [])
+    cases = [str(ln).strip() for ln in lines or [] if str(ln).strip()]
+    named = []
+    for f in findings:
+        paths = [p.strip() for p in str(f.get("file") or "").split(",")
+                 if p.strip()]
+        issue = str(f.get("issue") or "")
+        hit = (any(p in red or any(p in ln for ln in cases) for p in paths)
+               or any("FAIL " in ln and ln in issue for ln in cases))
+        if hit and f["id"] not in named:
+            named.append(f["id"])
+    return named
+
+
+def red_decision_name(ctx, task, reading, unknown, named=()):
     """The decision a red task gate is asked, read off what decides it: red at
-    base (`gate-red-base`), a base nobody can know (`gate-red-base-unknown`),
-    the resume of the recorded writer session while a round is left
-    (`gate-red-writer`), else plain `gate-red`, whose retry spends an attempt.
-    The one reading `gate_red_decision` takes."""
-    if (reading or {}).get("verdict") == "base-only":
+    base (`gate-red-base`) unless a finding the task fixes names a failing
+    case (`named`, `fix_named_findings`), a base nobody can know
+    (`gate-red-base-unknown`), the resume of the recorded writer session while
+    a round is left (`gate-red-writer`), else plain `gate-red`, whose retry
+    spends an attempt. The one reading `gate_red_decision` takes."""
+    if (reading or {}).get("verdict") == "base-only" and not named:
         return "gate-red-base"
     if unknown is not None:
         return "gate-red-base-unknown"
@@ -7514,7 +7562,16 @@ def gate_red_decision(ctx, manifest, phase, task, text, tree=None):
     # refusal would refuse.
     open_mark(ctx, task, not base_behind(reading)
               and base_still_open(ctx, task, text, unknown))
-    name = red_decision_name(ctx, task, reading, unknown)
+    named = []
+    if (reading or {}).get("verdict") == "base-only":
+        named = fix_named_findings(
+            fixed_findings(phase, task), reading.get("atBase"),
+            failing_lines(gate_row(ctx, text), text))
+    if named:
+        why = "%s; red at base on a case finding %s names, which %s was " \
+              "filed to fix - its work, so its writer is sent" % (
+                  head, ", ".join(named), task["id"])
+    name = red_decision_name(ctx, task, reading, unknown, named)
     if name == "gate-red-base":
         records = records_red(ctx, gate_row(ctx, text))
         if records:
