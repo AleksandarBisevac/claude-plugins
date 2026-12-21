@@ -1571,6 +1571,10 @@
           "reader": "tools/prove-gates.py",
           "reads": "plugins/audit/commands/task.md",
           "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/commands/task.md - quotes its text beside its path: \"**The operator's words go in VERBATIM**\""
+        },
+        {
+          "at": "2026-12-21T01:34:06Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-21T01:33:51Z over scope f2ba3f97c6c7"
         }
       ],
       "timing": {
@@ -3113,7 +3117,7 @@
     {
       "id": "P221.9",
       "title": "check-rendered-artifacts has a case that fails when drifted() stops reporting a generated page's foreign address",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Cause: in tools/check-rendered-artifacts.py, ra37 drives generated_precheck() directly with an injected build, and ra5b hands drifted() a clean row. So the wiring inside drifted() is untested: out.extend((rel, detail) for detail in details) could be dropped, or the generated_precheck call replaced, and every case would stay green. Change: add a case that calls drifted(artifacts=[], generated=[row]) where row names a scratch committed page by absolute path inside a mkdtemp directory, and asserts that the precheck's finding comes back from drifted() under that row's name. drifted() takes no build hook, so use a page whose precheck answers before the fixture is built (a page with no generation stamp gives 'carries no generation stamp'), or, if the foreign-address finding is wanted, a stamped page carrying an address the generated demo fixture does not hold, accepting the generator's run time.\nAcceptance:\n1. The new case is green on the current code.\n2. Deleting the out.extend line in drifted() turns it red.\n3. The case leaves no file outside its mkdtemp directory.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "tools/check-rendered-artifacts.py",
@@ -3148,14 +3152,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-21T01:34:11Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -3165,7 +3169,18 @@
           "reads": "tools/check-rendered-artifacts.py",
           "text": "declared to answer a reading: tools/affected.py reads tools/check-rendered-artifacts.py - names its path and parses source in `_cases()`"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-21T01:34:11Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-21T01:34:11Z",
+        "dirtyPaths": 2,
+        "record": "597d5b739561ec421f6fb7b13098efc1"
+      }
     },
     {
       "id": "P221.10",
@@ -4392,7 +4407,8 @@
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
       "held": [
-        "P221.2"
+        "P221.2",
+        "P221.4"
       ],
       "records": [
         "docs/audit/audit-plan.json",
