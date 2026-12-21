@@ -629,7 +629,7 @@ TEARDOWN_MARGIN = TEARDOWN_SECONDS + 4 * REMOVE_GIT_TIMEOUT
 # trusted once - bounded so a holder that is genuinely stuck (not merely slow
 # to let go) is still reported left behind rather than retried forever. Still
 # "local and not budgeted" above: the worst case adds that bound, not a deadline.
-# A throwaway a run was made in is first waited on for that run's process
+# A throwaway a run was killed in is first waited on for that run's process
 # tree to be gone, and its sharing retry runs to the same moment: the teardown
 # window, `TEARDOWN_SECONDS` past the deadline or past the removal's start when
 # that comes first (`_release_throwaway`). That wait is the teardown the margin
@@ -3346,11 +3346,28 @@ def _reap_runs(procs, until, gone=None, clock=time.time):
 # How long `_reap_runs` sleeps between two looks at a killed tree.
 REAP_PAUSE_SECONDS = 0.05
 
+# The attribute a run's process carries once a teardown of this script killed
+# its tree - on its deadline, or on a stop - which is what `_release_throwaway`
+# reaps. Set where the kill is sent, because a process that ended on its own
+# and one that was killed look alike afterwards on Windows.
+KILLED_MARK = "stamp_verification_killed"
+
+
+def _mark_killed(proc):
+    """`proc`, marked as killed by a teardown here (`KILLED_MARK`)."""
+    setattr(proc, KILLED_MARK, True)
+    return proc
+
+
+def _was_killed(proc):
+    """Whether a teardown here killed `proc`'s tree (`_mark_killed`)."""
+    return getattr(proc, KILLED_MARK, False) is True
+
 
 def _release_throwaway(root, where, deadline, gone=None, clock=time.time):
     """`_remove_throwaway` for one of `red`'s throwaways, judged only after
-    the process trees of the runs made in it are gone, or the teardown window
-    has closed.
+    the process trees of the runs killed in it are gone, or the teardown
+    window has closed.
 
     A run killed on its deadline returns once its teardown was asked for and
     its output drained, but on Windows the killed processes can hold handles
@@ -3361,13 +3378,19 @@ def _release_throwaway(root, where, deadline, gone=None, clock=time.time):
     name, a handle released after its process ended). That moment is
     `TEARDOWN_SECONDS` past the deadline, or past now when the deadline is
     still ahead: never later than the teardown `TEARDOWN_MARGIN` pays for,
-    and never earlier than the shared bound. A throwaway no run was made in
-    is removed exactly as before."""
-    procs = where["procs"]
-    if not procs:
+    and never earlier than the shared bound.
+
+    Only the runs a teardown killed are waited on (`_was_killed`): a run that
+    ended on its own may leave a member of its session group alive - a
+    daemon it started, a child it did not wait for - and waiting for that
+    group kept each throwaway open to the end of the window while the
+    deadline was still ahead. A throwaway whose runs all ended on their own,
+    like one no run was made in, is removed with the shared bound alone."""
+    killed = [proc for proc in where["procs"] if _was_killed(proc)]
+    if not killed:
         return _remove_throwaway(root, where["holder"], where["path"])
     until = min(clock(), deadline) + TEARDOWN_SECONDS
-    _reap_runs(procs, until, gone, clock)
+    _reap_runs(killed, until, gone, clock)
     wait = max(_output.SHARING_WAIT_SECONDS, until - clock())
     return _remove_throwaway(root, where["holder"], where["path"], wait=wait)
 
@@ -3469,7 +3492,7 @@ def _run_in(path, cmd, timeout, env, started=None):
         torn_down = started(proc) if started is not None else None
         out, _err = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
-        text, confirmed = _proc_group.stop_and_drain(hold["proc"])
+        text, confirmed = _proc_group.stop_and_drain(_mark_killed(hold["proc"]))
         return None, text, ("the run timed out after %s s and its process group "
                             "was torn down%s" % (timeout, "" if confirmed else
                                                  " (not confirmed)"))
@@ -3478,7 +3501,7 @@ def _run_in(path, cmd, timeout, env, started=None):
             hold["cancelled"] = True
             proc = hold["proc"]
         if proc is not None:
-            _proc_group.stop_and_drain(proc)
+            _proc_group.stop_and_drain(_mark_killed(proc))
         raise
     text = (out or b"").decode("utf-8", "replace")
     if callable(torn_down) and torn_down():
@@ -3931,7 +3954,7 @@ def _concurrent_legs(aside, here):
             if stopping:
                 state["torn"].add(id(proc))
         if stopping:
-            _proc_group.tear_down(proc)
+            _proc_group.tear_down(_mark_killed(proc))
         return lambda: id(proc) in state["torn"]
 
     def body():
@@ -3957,7 +3980,7 @@ def _concurrent_legs(aside, here):
             if proc.poll() is None:
                 with lock:
                     state["torn"].add(id(proc))
-                _proc_group.tear_down(proc)
+                _proc_group.tear_down(_mark_killed(proc))
         worker.join()
         raise
     if state["error"] is not None:
@@ -4800,8 +4823,8 @@ def run_red(args, cmd, out):
     # Every run made, by leg, for the payload's `legs`.
     made = {}
     # A throwaway is built when the first leg that is not replayed needs it.
-    # `procs`: every process a run in the throwaway started, which its
-    # removal waits on (`_release_throwaway`).
+    # `procs`: every process a run in the throwaway started; its removal
+    # waits on those a teardown killed (`_release_throwaway`).
     tree = {"tried": False, "problem": None, "path": path, "holder": holder,
             "head": None, "procs": []}
     side = {"tried": False, "problem": None, "path": side_path,

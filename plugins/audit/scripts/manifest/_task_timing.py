@@ -121,19 +121,20 @@ def _timing_of(task):
     return timing if isinstance(timing, dict) else None
 
 
-def _stage_identity(stage):
+def stage_identity(stage):
     """What makes two stages the same stage: kind, start, length, run id and
-    round. A field a stage does not carry reads as None, so two stages both
-    lacking a round agree on it.
+    round - the one identity, read by the writer here and by the drive's
+    `stage_args`, so what the drive carries is what the writer appends. A field
+    a stage does not carry reads as None, so two stages both lacking a round
+    agree on it.
 
     THE LENGTH IS PART OF IT because a wait carries no run id: the drive stamps
     a writer's hand-out and its gate's hand-out in the same whole second, so
     the two waits agree on kind and start and differ only in how long each
     lasted. Without the length the gate's wait read the writer's as itself and
     was never written. A read-back of one stage carries its length unchanged,
-    so it is still held once. The basis is left out, as the drive's own
-    identity leaves it out: two waits starting in one second and lasting the
-    same length are still taken for one."""
+    so it is still held once. The basis is left out: two waits starting in one
+    second and lasting the same length are still taken for one."""
     return tuple(stage.get(k) for k in ("kind", "startedAt", "ms", "runId",
                                         "round")) \
         if isinstance(stage, dict) else None
@@ -142,16 +143,17 @@ def _stage_identity(stage):
 def append_stage(task, stage):
     """The task's timing record with `stage` appended last, as a NEW dict: the
     task handed in is not touched. A stage the record already holds - the same
-    kind, startedAt, ms, runId and round (`_stage_identity`) - is not appended
+    kind, startedAt, ms, runId and round (`stage_identity`) - is not appended
     again, so a read-back carried by a later write (across a close and a
     reopen, say) is counted once; a stage differing in any one of those fields
-    is a separate stage and is appended. A task with no record gets one holding that stage alone, and no
-    first start is invented for it - only a start writes that."""
+    is a separate stage and is appended. A task with no record gets one
+    holding that stage alone, and no first start is invented for it - only a
+    start writes that."""
     timing = dict(_timing_of(task) or {})
     stages = timing.get("stages")
     kept = list(stages) if isinstance(stages, list) else []
-    identity = _stage_identity(stage)
-    if identity is None or identity not in [_stage_identity(s) for s in kept]:
+    identity = stage_identity(stage)
+    if identity is None or identity not in [stage_identity(s) for s in kept]:
         kept.append(stage)
     timing["stages"] = kept
     return timing

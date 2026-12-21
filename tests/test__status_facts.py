@@ -2086,6 +2086,19 @@ def _ci_word_cases(check):
           "run: %r" % (M.ci_word({"ci": {"conclusion": "failure"}}),),
           M.ci_word({"ci": {"conclusion": "failure"}})
           == "ci failure (no run id recorded)")
+    check("cw5 a run id of spaces is no run id: %r"
+          % (M.ci_word({"ci": {"conclusion": "success", "runId": "   "}}),),
+          M.ci_word({"ci": {"conclusion": "success", "runId": "   "}})
+          == "ci success (no run id recorded)")
+    check("cw6 a run id is printed stripped, so padding never reaches the line: %r"
+          % (M.ci_word({"ci": {"conclusion": "success", "runId": " 42 "}}),),
+          M.ci_word({"ci": {"conclusion": "success", "runId": " 42 "}})
+          == "ci success (run 42)")
+    check("cw7 a whitespace-only basis with no conclusion falls back to `no "
+          "conclusion recorded`: %r"
+          % (M.ci_word({"ci": {"basis": "  "}}),),
+          M.ci_word({"ci": {"basis": "  "}})
+          == "ci unreadable - no conclusion recorded")
 
 
 def _exempt_plan(sibling_status="pending"):

@@ -1592,6 +1592,15 @@ or write, a subprocess run with `text=`, `universal_newlines=` or `errors=`, and
 each name their encoding, because the locale's is cp1252 on Windows and ASCII under
 `LC_ALL=C`, and neither spells what this plugin writes.
 
+**`changelog_reader_violations()` holds the release rule for suites**: no file under `tests/`
+joins the repository root (`REPO_ROOT`, with or without a module prefix, or a name bound to
+it) with `changelog.d`, and none names a fragment file the real tree holds. A release folds
+every fragment into `CHANGELOG.md` and deletes the files, so a suite asserting a fragment of
+this repository goes red on the release commit, which is the one commit that cannot be
+patched afterwards; a suite asserts the released `CHANGELOG.md` line instead. A path built
+inside a scratch project is fixture data and is quiet, and its docstring lists what it cannot
+see (a root handed in as a parameter, a directory name assembled from pieces).
+
 It is also **the anchor**, and that is why it is the one file that never moves.
 `SCRIPTS_DIR`, `PLUGIN_ROOT`, `HOOKS_DIR`, `TESTS_DIR` and `REPO_ROOT` are the single
 written-down statement of where the tree's directories are; seventeen sites used to derive
@@ -4202,11 +4211,12 @@ declared path; a declared file in `readers` answers a reading and is not scanned
 its own. A path in `removed` (a delete or a rename) owes its importers too, code files only.
 `audit-task.py start` refuses over what `owed` returns. `changed_callers(root, paths, diff,
 against, exclude)` reads one name further: the top-level defs, classes and module constants whose
-lines a hunk of `diff` changes - `git diff -U0` over `python_paths(paths)`, run by the caller,
-since this module sits below `_config`'s path pair and a git listing of a task's paths goes
-through it (`_deps.git_path_base_violations`) (`hunk_ranges` laid over `top_level_spans`, `ast` on the base
-and the working side), and for each the whole-word `git grep` sites in tracked files outside the
-changed lines and outside the name's own span, as `file:line`. `CALLER_NAME_CAP` bounds the
+lines a hunk of `diff` changes. `diff` is `git diff -U0` over `python_paths(paths)`, run by the
+caller, since this module sits below `_config`'s path pair and a git listing of a task's paths
+goes through it (`_deps.git_path_base_violations`). The hunks are read by `hunk_ranges` laid over
+`top_level_spans`, `ast` on the base and the working side, and each name found is given the
+whole-word `git grep` sites in tracked files outside the changed lines and outside the name's own
+span, as `file:line`. `CALLER_NAME_CAP` bounds the
 names and `CALLER_SITE_CAP` the sites per name; each cut ends with the `git grep` that lists the
 rest (`grep_command`). `caller_lines` renders it, and every outcome — no `.py` changed, no
 top-level name touched, a side that did not parse, a name with no site — says what was searched,
@@ -5586,7 +5596,10 @@ directory either, because git cannot rebuild it and that directory can be delete
 `start_snapshot()` reads the marker and `start_paths()` the record it names. A re-start keeps
 both (an earlier attempt's own edits are the task's); `/audit:task done` and `cancel` take the
 marker off in their own write and `drop_start_record()` removes the record after it; a move
-carries the marker (`srl1`-`srl6`). A start record an earlier version left under the state
+carries the marker (`srl1`-`srl6`). A fresh snapshot also names, in a start warning
+(`dirtyDeclared` under `--json`), each declared file it holds as dirty, since a task commit refuses it
+as changed before the attempt began; a re-start keeps the first snapshot and prints none (`dec9`,
+`dec10`). A start record an earlier version left under the state
 directory, or a marker holding its paths in the plan, is not read. `attribute()` then sorts paths
 into `predates` (dirty at the start at the same bytes), `during`, and `mixed` (dirty then and
 changed since, which no commit can split); with no marker, or one naming a record this clone does
@@ -6690,9 +6703,18 @@ from the hand-out); the counter goes on past the highest sequence found, so no d
 record that exists; the reviewer's dispatch is the stop note it was handed out under, naming the
 writer round it reviews (`REVIEW_NOTE`, `reviewer_out`), and its redispatch cap is read off the
 records (`restored_unread`). **What the disk cannot say** is whether a dispatch with no outcome yet
-is running, was never started, or died before its runner wrote anything: the drive waits on it in
-all three cases, and its `run:` line is the way on when the main loop knows no session is running
-it. A record left by a drive that wrote no hand-outs is still found, and counted, with no command
+is running, was never started, or died before its runner wrote anything. The wait therefore reads
+the launch evidence the runner leaves under `sessions/` (`session_launch`): the stream it names
+`<task>.<role>.<stamp>.<pid>.jsonl` as it starts, for the dispatch's own task and role, stamped at
+or after the hand-out. A stream whose pid runs (read through `_locks.pid_alive`, the reading the
+gate runs use) is `started (pid N, stream S)`: wait for it to exit. No such stream is `not
+started`: run the `run:` line. A stream whose pid has ended with no record, a pid that cannot be
+probed, or a directory that cannot be read is `cannot tell`, names what was read and gives both
+actions. The writer, per-task reviewer, phase reviewer and validation waits read it; a base wait
+reads the pids its own mark holds (`base_launch`), a gate wait the pid its launch recorded when
+`auto` ran the child (`gate_launch`), and the deferred run's launch holds none, so those say the
+launch is not observed. The step, its verb, its `run:` line and `auto_answer`'s choice are the
+same in every case. A record left by a drive that wrote no hand-outs is still found, and counted, with no command
 to print; its round is the task's entry's, else 0 (`restored_round`) - the session's prompt beside
 it is a log and decides nothing. Deleting
 `.claude/state/sessions/drive/` as well loses whatever no step had read: the task holds only what
@@ -7031,9 +7053,11 @@ Every finding's words, and so the description of the fix task added for it, also
 and the failing case lines - the harness's `FAIL <id> <title>`, its first line, under the suite
 whose `--- <path>: <why> ---` block printed it (`output_failed_cases`, kept as `cases`) - the
 run reported (`reported_clause`); the decision's words carry them past the bound its other
-clauses are clipped to, with the closing instruction after them, and as `reported`; an output with
+clauses are clipped to, with the closing instruction after them, and as `reported` - at most
+`DEFERRED_CASES_SHOWN` lines, each label cut at `DEFERRED_LINE_BYTES` with its id kept, then
+how many more there are (`shown_cases`), the red record keeping the whole list; an output with
 none keeps the words saying why no introducer was read - `dfr11` and `dfr12` hold one and two
-suites, `dfr13` the twin with none. When no failing
+suites, `dfr13` the twin with none, `dfr14` the cut label and `dfr15` the bound. When no failing
 line names a path and no introducer was read, the finding's `file` takes the work files of the
 tasks that deferred the suite beside it (`deferring_files`), since they are the candidate
 cause - `dfr3s` holds that for an ordinary suite. The widening's label takes them only when
@@ -7063,11 +7087,12 @@ alone, the kill is the machine's, not evidence about the code: `deferred_run` le
 `inconclusive` with the cause and the last `machine budget:` line the sweep printed
 (`machine_budget_line`), `deferred_step` files nothing, checks nothing and launches the run again
 with that cause leading the dispatch's basis, and the run's row of inconclusive results is
-kept on the deferred record until a green or red fold ends it. At
+kept on the deferred record until a green or red fold ends it, and is one head's: a run at
+another head, or over other owed records, starts a row of one (`fold_inconclusive`). At
 `DEFERRED_INCONCLUSIVE_BOUND` in a row the drive asks `deferred-inconclusive`, naming each run:
 `rerun` drops the row and launches again, `block` blocks the ready tasks with the reason. `dfk1`
-holds the killed arm, `dfk2` the decision, and `dfk3` the allow twin - a together-only exit of 1
-still charged to every suite.
+holds the killed arm, `dfk2` the decision, `dfk3` the allow twin - a together-only exit of 1
+still charged to every suite - and `dfk4` a second kill at another head, which asks nothing.
 
 **Deciding on facts: named planners, and no single `decide()`.** The drive's planners sit
 under `# --- deciding a step on facts ---`: `_advance_plan`
@@ -7323,15 +7348,29 @@ and the decisions sign-off adds, below.
 
 **A reviewer that filed nothing is a stop with no command in it.** The reviewer runs as a
 headless session and the drive reads the session's last message itself, filing the return
-object it ends on; `no-reviewer-return` is asked when it ended on none the drive could file, and
+object it ends on; `no-reviewer-return` is asked when the session ended with no result to read, and
 `no-phase-review-return` is the same absence for the phase reviewer at the head it was
-dispatched for. An object the drive's own filing refuses for its shape (`submitted_shape` - a
+dispatched for. A last message holding no return the drive can read is neither. An object the drive's own filing refuses for its shape (`submitted_shape` - a
 `matches` whose note quotes no clause of the task, say) is `reviewer-return-refused`, never a stop
 every later `next` re-reads: the refusal is kept on the task's start as a mark naming the session
 and the refusal's words (`REVIEWER_REFUSED`), so that session is never filed again; `re-review`
 dispatches a fresh reviewer session whose prompt carries the refusal after its brief, `block`
 blocks the task with the refusal as its reason, and a second refused return under the same start
-asks again naming both sessions (the `rrr` cases). A shape refusal of a return typed into
+asks again naming each session that was refused - one the drive resumed is refused under its own
+id again, so it is named once (the `rrr` cases). Which of the three answers is open is read off the
+decision's own record (`_decide.withheld`): `re-review` is withheld while the refused session stated
+findings, since a fresh session would replace them unread, and `resume` - the same session asked once
+more with the refusal's words attached (`REFUSED_JSON_PROMPT`) - is withheld when it stated none.
+A last message holding no return object at all is not a refusal and not an absence: the drive notes it
+once on the task's start (`REVIEWER_UNREAD`: the session, the parser's reason, the message clipped or
+its digest) and resumes the same session once, for the JSON alone (`JSON_ONLY_PROMPT`), when it ended
+normally - a session stopped at its cap is not resumed - since a fresh reviewer is handed nothing of
+the first. Once that resume is spent, or does not apply, it is the `reviewer-return-unread` decision
+(`reviewer_return_unread`) with the reason in its words: `resume` asks the same session once more,
+`redispatch` hands the review to a fresh session, withheld while the session stated findings
+(`states_findings`) for the same reason as `re-review`, and `block` blocks the task with the reason
+given and the unreadable return's own. The mark is noted once per session and dispatch however often
+the parked decision is computed again, and the `rum` cases hold it. A shape refusal of a return typed into
 `submit` by hand stays a stop, as do a malformed or machine-path one. Neither stop prints a submit block or reads a brief to find one: the verb such a
 block named is gone from the parser (`nag3`), so a block printed there would exit 2 when
 followed (`ur1`, `ur2`, `rv9b`). A refusal of a return is worded as what the session ends its
@@ -7387,7 +7426,12 @@ session, for the JSON alone; once that is spent it is the `phase-return-unread` 
 (`collective_return_unread`), answered `resume` (the same session once more), `redispatch` (the
 phase review afresh - withheld while the session stated findings, and always for a validation
 pass) or `block` (a reason, kept against the session so the next `next` stops on it rather than
-asking again; `phase_return_unread_answer`). The dispatches are read back from disk on every reading
+asking again; `phase_return_unread_answer`). `resume` is refused, naming both heads, once the phase
+is no longer at the head the decision was asked at (`unread_head_refusal`: the review's marked head,
+the validation pass's git HEAD), since it would send the session to a record the next review never
+reads. An unreadable return is noted once per session and dispatch however often its parked decision
+is computed again - the per-task reviewer's mark on the start (`REVIEWER_UNREAD`), the phase
+reviewer's and the validation pass's `unreadReturns` on the dispatch (the `rum` cases). The dispatches are read back from disk on every reading
 (`writer_state`, and `phase_review_resumed` in the triage), so a lost state never
 starts a second session beside one still out nor hands a new one an old record; a slice's record
 is named by its number and the slice total. `session_outcome` is the one reading of a
@@ -7792,8 +7836,10 @@ lost drive state hides none (`kt1`, `kt1b`). A phase review's filing takes a `--
 unambiguous prefix of the whole one (`whole_head`, `agreed_commits`), since the plan records
 twelve characters and git prints forty.
 
-**Bounded output.** Every print that is not a stop stays inside `INSTRUCTION_BYTES`; `dp3` holds
-it over the fixture drive, and `--verbose` adds each verb's run above the instruction. The brief
+**Bounded output.** Every print that is not a stop stays inside `INSTRUCTION_BYTES`, except the two
+that carry a clause no other print has - a session's dispatch line (the basis its effort was read
+on) and the wait on a session (what was seen of its launch) - which keep `SESSION_PRINT_BYTES`
+(`sp7` and `le9`); `dp3` holds it over the fixture drive, and `--verbose` adds each verb's run above the instruction. The brief
 path is printed from the project root when it lies inside it (`project_relative`), so the size of
 a print does not grow with where the project sits on disk.
 
@@ -8191,7 +8237,8 @@ review-beside`), where `review_beside_due` allows it - the proof's conditions: a
 already running beside the gate gets there from its child: once `prove_beside` holds a proof that
 makes the reviewer due (`review_owed_by_proof`), `review_after_proof` files the return, hands the
 reviewer out, marks the gate's launch with it and runs it, the gate still running, and exits
-non-zero on a send-back exactly as `review-beside` does; anything that does not go through is left
+non-zero on a send-back, or on a session that left no return the drive can read (what it said is
+unknown, so the gate beside it does not run on), exactly as `review-beside` does; anything that does not go through is left
 to the next step, which files and reviews in order. That filing is made while the gate's launch is
 out, and the gate may already have ended: it names the run carrying the launch's token as the run it
 is filed over, green or red (`filed_over_run`), so the record outdates no run that measured the
@@ -8473,8 +8520,16 @@ when the two find the same items. `audit-lookup.py` builds the writer's closing
 line from it and `drive-phase.py` reads the writer's answer against it, which is why it lives below
 both rather than in either - two entry points may not load each other. `check(clauses, message,
 changed, root)` reads the JSON object the message ends with and returns `covered`, or a `gaps` list
-with one record per clause: `no-answer`, `malformed`, `path-not-in-diff` (with the `path`), or, for
-every clause at once, `no-json`. **A missing or unparsable object is never covered**, and an object
+with one record per clause: `no-answer`, `malformed`, `path-not-in-diff` (with the `path`),
+`path-in-diff` (with the `path`), or, for every clause at once, `no-json`. A clause
+`is_prohibition` reads as opening with `do not`, `never`, `must not`, `leave`, `without changing` and
+the other words of `_PROHIBITION_OPENERS` is covered when the path it cites is not in the diff, and
+covered too when it is - most such clauses ask for a behaviour (`Leave a comment in a.py`, `Never
+leave the cell blank`) that is delivered by editing that file. It is `path-in-diff` only when it
+forbids an edit of that very file (`forbids_edit_of`): an edit verb from `_EDIT_VERBS` (`edit`,
+`change`, `modify`, `touch`, `delete`, `rename`, `move`) follows the opening, as in `Do not edit
+a.py`, and the clause text names the cited path or its basename; the gap's sentence names the file
+the clause forbids editing. Every other clause is `path-not-in-diff` when its path is absent. **A missing or unparsable object is never covered**, and an object
 followed by more prose is not the answer, because the closing line asks for it last. `no-json` is one
 cause for all the clauses, so it is reported once, with the parser's reason: `parse_answer` tells a
 complete object that has text after it (it counts that text, quotes its start and says to put any note
@@ -8530,7 +8585,10 @@ verb, the pointer words (`see`, `per`, `design`, ...) and the small words. `poin
 sentence naming the tokens and asking for the requirement itself. `audit-task.py` asks it at `add`,
 at each task of `add --from-file` and at `scope --description`, before the lock, so a refused write
 has touched nothing (exit 2); a task already in a plan is never read through it, and the validator
-does not refuse one.
+does not refuse one. `add` and each task of `add --from-file` are also refused, by
+`_empty_marker_refusal`, over an Acceptance marker that reads no item: `task_clauses` derives no
+clause from it, so the task would owe nothing beyond its `tests.add`. The reader is unchanged, so a
+plan written directly keeps its meaning (`dec5`-`dec8`).
 
 The message `check` reads is picked out of the session's saved stream by `drive-phase.py`'s
 `session_last_message`: the newest result event whose text `parse_answer` reads, and the last
@@ -8821,7 +8879,11 @@ when the one before it finished. What follows the
 deadline is bounded and summed in `TEARDOWN_MARGIN` - one teardown and both throwaways' removal
 git calls, each capped at `REMOVE_GIT_TIMEOUT` - and `--timeout` is refused above `MAX_TIMEOUT`, the
 host's limit less that margin, so the helper's own deadline and cleanup finish before the host
-kills it. SIGKILL cannot be caught; a throwaway left
+kills it. A throwaway is removed only after the process trees of the runs a teardown killed in
+it - on the deadline or on a stop, marked where the kill is sent (`_mark_killed`) - are gone or
+that teardown window has closed (`_release_throwaway`); a run that ended on its own is not waited
+on, so a member of its group it left alive costs the removal nothing past the shared sharing
+bound. SIGKILL cannot be caught; a throwaway left
 that way is reported by name the next time - `leftover_throwaways` reads `git worktree list` for
 `THROWAWAY_PREFIX` and grades each by the pid its `OWNER_FILE` records: `running` while that
 process lives (a sibling's `red`), `left-behind` once it is gone, `unknown` with no record - and
@@ -9363,7 +9425,12 @@ suite, its cases in the file they test — makes the task `regression` and says 
 `_unnamed_case_refusal` of the `tests` block the call leaves: when `_expects_red_first` holds
 (tdd, and for a `--fixes` task also a named case, so fix tasks are never asked) and `tests.add`
 is empty, the verb exits 2 with the usage code and writes nothing, naming `--tests-add "<file>:
-<case>"` and `--tests-mode regression|gate-only` as the two ways out. With no `--tests-mode` the
+<case>"` and `--tests-mode regression|gate-only` as the two ways out. THE LINE ALSO PROPOSES THE
+CASE (`_proposed_case`): the complete `--tests-add "<suite>: <title>"` argument, where the suite
+is the one test file the task declares, else the one suite `_suites_for` maps from its declared
+sources, and the case sentence is the title. Several test files, several suites or a source no
+suite tests get no suite, and the line says which (the unmapped reason `_suites_for` returns);
+nothing is written until the caller passes the argument. With no `--tests-mode` the
 mode is the title's reading (`_change_kind_discipline`), so the line says the mode was derived and
 quotes the clause that chose it (`_mode_basis`); a typed mode is reported as given. `scope` asks it
 only when the call sets the mode, so a gate or file repair on a task an older plan holds tdd with
@@ -9430,7 +9497,10 @@ prescribes — and it refuses a terminal task, a phase id, and a start that woul
 `maxAttempts` (the `blocked` transition owes an ADO echo and a human, so it stays the
 orchestrator's). It also refuses a first start while a reader `_impact.owed` finds for a
 declared file is neither in `files` nor waived, naming each reader and its answers —
-`scope <id> --files +<reader>` or `scope <id> --waive "<reader>: <why>"`; the brief already
+`scope <id> --files +<reader>` or `scope <id> --waive "<reader>: <why>"`, or, when the declared
+file is not the task's work, `scope <id> --files=-<path>` (`_files_delta`'s removal spelling: a
+`--files` value opening with `-` takes the listed paths off the held list, refused for a path
+not held and for a started task, as any narrowing is); the brief already
 listed every dependant for the executor to answer, and this is the subset graded before the
 work begins. The refusal names the whole set in one message. Declaring a reader can reach a
 reader the task as it stands does not — a Markdown file declared whole is edited in the sections
@@ -10592,7 +10662,8 @@ valid / 1 findings / 2 usage-or-unreadable. It re-exports exactly one name
 "validate-config")` so the validation, the atomic write and the `config.write` journal row are the
 panel's own. `set_request` judges it purely - the writer/reviewer environment mark first (any
 non-blank `AUDIT_WRITER_SESSION`), then the allow-list, then the JSON - and the config must be
-`<project>/.claude/audit.config.json`. The route SECURITY.md's config-hold residual names.
+`<project>/.claude/audit.config.json`. A missing config is created holding only the key set
+(`_set`: `read_config` reads an absent file as `{}`). The route SECURITY.md's config-hold residual names.
 
 ### `plugins/audit/schema/audit-plan.schema.json`
 JSON Schema (draft 2020-12) for the manifest. Back-compatible: only `meta`/`phases` (and per-item

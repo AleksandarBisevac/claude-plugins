@@ -1396,7 +1396,7 @@
     {
       "id": "P221",
       "title": "The 4.1 low batch",
-      "status": "pending",
+      "status": "in_progress",
       "shard": "phases/P221.json"
     },
     {
@@ -2885,6 +2885,18 @@
       "P220.7",
       "P221.16",
       "P221.19",
+      "P221.3",
+      "P221.4",
+      "P221.5",
+      "P221.6",
+      "P221.7",
+      "P221.13",
+      "P221.14",
+      "P221.15",
+      "P221.18",
+      "P221.22-sgf",
+      "P221.24-sgf",
+      "P221.25-sgf",
       "P222.8",
       "P220.4",
       "P220.5",
@@ -3991,7 +4003,8 @@
       "P210.29-meb",
       "P215.9",
       "P217.5",
-      "P221.7"
+      "P221.7",
+      "P221.22-sgf"
     ],
     "plugins/audit/commands/sync.md": [
       "P3.1",
@@ -4081,6 +4094,7 @@
       "P217.14-2b2",
       "P221.4",
       "P221.18",
+      "P221.24-sgf",
       "P222.3",
       "P222.5"
     ],
@@ -7149,6 +7163,7 @@
       "P217.12-2b2",
       "P221.4",
       "P221.18",
+      "P221.24-sgf",
       "P222.3",
       "P222.5"
     ],
@@ -7909,7 +7924,8 @@
       "P215.8",
       "P216.7",
       "P216.21-5hk",
-      "P221.7"
+      "P221.7",
+      "P221.22-sgf"
     ],
     "plugins/audit/scripts/status/audit-doctor.py": [
       "P10.3",
@@ -10967,6 +10983,15 @@
       "P218.12-jf5",
       "P218.19-jf5",
       "P221.3",
+      "P221.4",
+      "P221.7",
+      "P221.12",
+      "P221.16",
+      "P221.18",
+      "P221.19",
+      "P221.22-sgf",
+      "P221.24-sgf",
+      "P221.25-sgf",
       "P222.7",
       "P220.1",
       "P220.3",
@@ -12617,7 +12642,16 @@
       "P220.8",
       "P220.9",
       "P220.14-y84",
-      "P220.15-y84"
+      "P220.15-y84",
+      "P221.3",
+      "P221.5",
+      "P221.6",
+      "P221.9",
+      "P221.14",
+      "P221.15",
+      "P221.22-sgf",
+      "P221.23-sgf",
+      "P221.25-sgf"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -13621,6 +13655,8 @@
       "P221.6",
       "P221.14",
       "P221.15",
+      "P221.22-sgf",
+      "P221.25-sgf",
       "P222.1",
       "P222.2",
       "P222.4",
@@ -14780,7 +14816,8 @@
       "P216.23-5hk",
       "P218.23-jf5",
       "P219.3",
-      "P220.1"
+      "P220.1",
+      "P221.21-sgf"
     ],
     "tools/lints/_refs.py": [
       "P130.8",
@@ -14982,7 +15019,9 @@
       "P157.7-mwz",
       "P199.12",
       "P215.5",
-      "P219.8"
+      "P219.8",
+      "P221.3",
+      "P221.22-sgf"
     ],
     "tests/fixtures/pricing-page-2026-10-10.md": [
       "P131.1"
@@ -15075,6 +15114,9 @@
       "P214.6-f8y",
       "P215.41-8u5",
       "P219.8",
+      "P221.16",
+      "P221.19",
+      "P221.25-sgf",
       "P222.8",
       "P220.1",
       "P220.3"
@@ -15180,7 +15222,9 @@
       "P217.13-2b2",
       "P219.11-hi8",
       "P220.10-y84",
-      "P220.11-y84"
+      "P220.11-y84",
+      "P221.23-sgf",
+      "P221.24-sgf"
     ],
     "tests/test__config_rules.py": [
       "P131.1",
@@ -15304,7 +15348,9 @@
       "P217.11-2b2",
       "P218.23-jf5",
       "P218.24-jf5",
-      "P220.1"
+      "P220.1",
+      "P221.21-sgf",
+      "P221.22-sgf"
     ],
     "tests/test__doctor_ado.py": [
       "P131.1",
@@ -15393,7 +15439,10 @@
       "P215.41-8u5",
       "P219.8",
       "P220.1",
-      "P220.3"
+      "P220.3",
+      "P221.16",
+      "P221.19",
+      "P221.25-sgf"
     ],
     "tests/test__evidence_io.py": [
       "P131.1",
@@ -15517,7 +15566,13 @@
       "P218.31-jf5",
       "P220.8",
       "P220.9",
-      "P220.14-y84"
+      "P220.14-y84",
+      "P221.5",
+      "P221.6",
+      "P221.14",
+      "P221.15",
+      "P221.22-sgf",
+      "P221.25-sgf"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -15949,7 +16004,15 @@
       "P221.12",
       "P220.1",
       "P220.3",
-      "P220.15-y84"
+      "P220.15-y84",
+      "P221.16",
+      "P221.19",
+      "P221.14",
+      "P221.15",
+      "P221.18",
+      "P221.24-sgf",
+      "P221.23-sgf",
+      "P221.25-sgf"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -16095,7 +16158,8 @@
       "P215.8",
       "P216.7",
       "P216.21-5hk",
-      "P221.7"
+      "P221.7",
+      "P221.22-sgf"
     ],
     "tests/test__surface_digest.py": [
       "P131.1",
@@ -16500,6 +16564,8 @@
       "P221.3",
       "P221.4",
       "P221.18",
+      "P221.22-sgf",
+      "P221.24-sgf",
       "P222.3",
       "P222.5",
       "P220.12-y84"
@@ -16994,6 +17060,11 @@
       "P221.6",
       "P221.14",
       "P221.15",
+      "P221.16",
+      "P221.19",
+      "P221.22-sgf",
+      "P221.23-sgf",
+      "P221.25-sgf",
       "P222.1",
       "P222.2",
       "P222.4",
@@ -17251,7 +17322,8 @@
       "P211.15-nnq",
       "P215.23",
       "P216.13",
-      "P221.8"
+      "P221.8",
+      "P221.22-sgf"
     ],
     "tests/test_repair_commits.py": [
       "P131.1",
@@ -17585,7 +17657,8 @@
       "P195.5-fj9",
       "P199.28-qq3",
       "P219.7",
-      "P221.3"
+      "P221.3",
+      "P221.22-sgf"
     ],
     "tools/lints/_ui_theme_lints.py": [
       "P131.2",
@@ -17664,7 +17737,8 @@
       "P218.25-jf5",
       "P218.29-jf5",
       "P220.8",
-      "P221.19"
+      "P221.19",
+      "P221.25-sgf"
     ],
     "tests/test__clause_coverage.py": [
       "P131.7",
@@ -17684,7 +17758,8 @@
       "P218.26-jf5",
       "P218.29-jf5",
       "P221.19",
-      "P220.8"
+      "P220.8",
+      "P221.25-sgf"
     ],
     "tests/test__config_rules_lints.py": [
       "P131.2",
@@ -17719,7 +17794,8 @@
       "P215.25",
       "P219.7",
       "P217.5",
-      "P221.3"
+      "P221.3",
+      "P221.22-sgf"
     ],
     "tests/test__ui_theme_lints.py": [
       "P131.2",
@@ -19190,6 +19266,69 @@
     ],
     "changelog.d/P220.15-y84.fixed.md": [
       "P220.15-y84"
+    ],
+    "changelog.d/P221.2.fixed.md": [
+      "P221.2"
+    ],
+    "changelog.d/P221.4.added.md": [
+      "P221.4"
+    ],
+    "changelog.d/P221.6.fixed.md": [
+      "P221.6"
+    ],
+    "changelog.d/P221.9.fixed.md": [
+      "P221.9"
+    ],
+    "changelog.d/P221.10.fixed.md": [
+      "P221.10"
+    ],
+    "changelog.d/P221.11.fixed.md": [
+      "P221.11"
+    ],
+    "changelog.d/P221.12.fixed.md": [
+      "P221.12"
+    ],
+    "changelog.d/P221.13.fixed.md": [
+      "P221.13"
+    ],
+    "changelog.d/P221.14.fixed.md": [
+      "P221.14"
+    ],
+    "changelog.d/P221.15.fixed.md": [
+      "P221.15"
+    ],
+    "changelog.d/P221.16.fixed.md": [
+      "P221.16"
+    ],
+    "changelog.d/P221.17.fixed.md": [
+      "P221.17"
+    ],
+    "changelog.d/P221.18.fixed.md": [
+      "P221.18"
+    ],
+    "changelog.d/P221.19.fixed.md": [
+      "P221.19"
+    ],
+    "changelog.d/P221.20.fixed.md": [
+      "P221.20"
+    ],
+    "changelog.d/P221.1.fixed.md": [
+      "P221.1"
+    ],
+    "changelog.d/P221.3.fixed.md": [
+      "P221.3"
+    ],
+    "changelog.d/P221.5.fixed.md": [
+      "P221.5"
+    ],
+    "changelog.d/P221.7.fixed.md": [
+      "P221.7"
+    ],
+    "changelog.d/P221.8.fixed.md": [
+      "P221.8"
+    ],
+    "changelog.d/P221.25-sgf.fixed.md": [
+      "P221.25-sgf"
     ]
   },
   "bugs": [
@@ -22566,6 +22705,22 @@
       "description": "The P218 phase review and its per-task reviews left low findings: stale docstrings, a non-idempotent unread-return note, missing doc sections for reviewer-return-unread, weak non-zero-exit assertions, a resume keyed on the head recorded at ask time, scope bookkeeping of doc edits, and a missing changelog fragment. Each is recorded on the P218 finding that carries this bug.",
       "repro": "Read the P218 review findings whose status is carried to this bug.",
       "expected": "Each carried finding is fixed or answered in the 4.1 low batch.",
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-161-sgf",
+      "title": "Wave-2 review lows (low batch phase)",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-21T10:22:01Z",
+      "reportedBy": null,
+      "description": "Low findings from the per-task reviews of the low-batch phase: a release-notes cut sentence quoting a whole entry, CONTRIBUTING's release step not saying notes over the limit are cut, origin_slug loading the published check from the module repo rather than the context's, a session wait that parses a stream date with no guard and trusts a live pid without asking whose it is, a rendered-artifacts case whose empty list renders every artifact, a negative merge-spelling case never seen red, a reflowed docstring past the width, a named bound covering a print the task did not name, a held-identity case that passes on the old identity, and a per-head inconclusive bound read without scoping. Each finding keeps its file:line in the phase record.",
+      "repro": "Read the phase record's review findings carried to this bug.",
+      "expected": "Each finding fixed or closed with its reason in the next low batch.",
       "actual": null,
       "files": [],
       "taskId": null,

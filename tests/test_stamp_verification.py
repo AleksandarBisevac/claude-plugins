@@ -4666,6 +4666,7 @@ def _killed_release_cases(check):
 
     class Lingering(object):
         pid = -1
+    lingering = M._mark_killed(Lingering())
 
     stuck_holder = _harness.fixture_root("stamp-killed-stuck-")
     looks = []
@@ -4678,7 +4679,7 @@ def _killed_release_cases(check):
         kept = M._release_throwaway(
             stuck_holder, {"holder": stuck_holder,
                            "path": os.path.join(stuck_holder, "tree"),
-                           "procs": [Lingering()]},
+                           "procs": [lingering]},
             0.0, gone=lambda proc: looks.append(proc) and False, clock=clock)
     finally:
         M._git = real_git
@@ -4688,6 +4689,133 @@ def _killed_release_cases(check):
           "the teardown window closes, the reap looking more than once and "
           "giving up at its bound: %r %d" % (kept, len(looks)),
           kept is False and 1 < len(looks) <= M.TEARDOWN_SECONDS + 1)
+    _finished_release_cases(check)
+    _real_killed_tree_cases(check)
+
+
+def _finished_release_cases(check):
+    """A throwaway whose runs all ended on their own is removed with the
+    shared sharing bound alone: no look at any run's tree and no wait past
+    that bound. The run here is real and finished before its deadline; the
+    look answers "still there" every time, as a session-group member the run
+    left alive would, so a release that reaps it would spend the teardown
+    window (on a fake clock, so the case does not sit through it)."""
+    real_remove = M._remove_throwaway
+    holder = _harness.fixture_root("stamp-finished-")
+    path = os.path.join(holder, "tree")
+    os.makedirs(path)
+    where = {"holder": holder, "path": path, "procs": []}
+
+    def record(proc):
+        where["procs"].append(proc)
+    code, _text, problem = M._run_in(path, [sys.executable, "-c", "pass"], 60,
+                                     dict(os.environ), started=record)
+    looks = []
+    waits = []
+    ticks = [0.0]
+
+    def clock():
+        ticks[0] += 1.0
+        return ticks[0]
+
+    def spy_remove(top, held, tree_path, wait=None, clock=None):
+        waits.append(wait)
+        return True
+    M._remove_throwaway = spy_remove
+    try:
+        removed = M._release_throwaway(
+            holder, where, 1000.0, gone=lambda proc: looks.append(proc) and False,
+            clock=clock)
+    finally:
+        M._remove_throwaway = real_remove
+        shutil.rmtree(holder, ignore_errors=True)
+    check("sr230 a throwaway whose one run ended on its own before the deadline "
+          "is removed without a look at that run's tree and with the shared "
+          "sharing bound as its wait, not the teardown window - a lingering "
+          "group member it left costs nothing: code=%r problem=%r killed=%r "
+          "removed=%r looks=%d waits=%r"
+          % (code, problem, [M._was_killed(p) for p in where["procs"]],
+             removed, len(looks), waits),
+          code == 0 and problem is None and len(where["procs"]) == 1
+          and not M._was_killed(where["procs"][0])
+          and removed is True and looks == [] and waits == [None])
+
+
+# A child that starts a grandchild in its own process group, and then both
+# sleep past any deadline the case gives them.
+_TREE_CHILD = ("import subprocess, sys, time; "
+               "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); "
+               "time.sleep(60)")
+
+
+def _real_killed_tree_cases(check):
+    """A real process tree, its cwd in a real scratch throwaway, killed as a
+    deadline run by `_run_in` itself, then released through the real reap and
+    the real `shutil.rmtree`: the directory is gone, the removal came only
+    after a look found the tree gone, and nothing of the group is left
+    running. Only git is stubbed, since the scratch directory is not a
+    worktree of any repository. POSIX only: whether a killed tree on Windows
+    releases the directory within the window has not been measured, so this
+    case does not run there and says so."""
+    if not hasattr(os, "killpg"):
+        _harness.skip(check, "sr231 a real killed tree frees its throwaway",
+                      "posix", not hasattr(os, "killpg"))
+        return
+    real_git = M._git
+    real_rmtree = M.shutil.rmtree
+    events = []
+    holder = _harness.fixture_root("stamp-real-killed-")
+    path = os.path.join(holder, "tree")
+    os.makedirs(path)
+    where = {"holder": holder, "path": path, "procs": []}
+
+    def record(proc):
+        where["procs"].append(proc)
+    code, _text, problem = M._run_in(path, [sys.executable, "-c", _TREE_CHILD], 2,
+                                     dict(os.environ), started=record)
+    procs = list(where["procs"])
+
+    def gone(proc):
+        answer = M._tree_gone(proc)
+        events.append("look:%s" % (answer,))
+        return answer
+
+    def removing(target, *a, **k):
+        events.append("rmtree:%s" % (all(M._tree_gone(p) for p in procs),))
+        real_rmtree(target, *a, **k)
+    M._git = lambda where_, args, timeout=120, strip=True: (0, "")
+    M.shutil.rmtree = removing
+    try:
+        removed = M._release_throwaway(holder, where, time.time(), gone=gone)
+    finally:
+        M._git = real_git
+        M.shutil.rmtree = real_rmtree
+        existed = os.path.exists(holder)
+        real_rmtree(holder, ignore_errors=True)
+    running = []
+    for proc in procs:
+        try:
+            os.killpg(proc.pid, 0)
+            running.append(proc.pid)
+        except ProcessLookupError:
+            pass
+        except OSError:
+            running.append(proc.pid)
+    first_rm = next((i for i, e in enumerate(events) if e.startswith("rmtree")),
+                    len(events))
+    check("sr231 a real child tree with its cwd in a scratch throwaway, killed "
+          "as a deadline run, is reaped before the throwaway is removed - the "
+          "last look before the one rmtree found it gone - and then the "
+          "directory is gone and no process of its group is left running "
+          "(posix; Windows is unmeasured and skips this case): code=%r "
+          "problem=%r killed=%r removed=%r existed=%r events=%r running=%r"
+          % (code, problem, [M._was_killed(p) for p in procs], removed, existed,
+             events, running),
+          code is None and str(problem).startswith("the run timed out")
+          and len(procs) == 1 and M._was_killed(procs[0])
+          and removed is True and not existed and running == []
+          and first_rm > 0 and events[first_rm - 1] == "look:True"
+          and events[first_rm:] == ["rmtree:True"])
 
 
 def _release_wiring_cases(check):

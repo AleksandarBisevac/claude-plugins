@@ -1713,8 +1713,8 @@ def _fixture_case(check, label, build):
 def _session_print_bound_cases(check):
     """The main loop starts every session the drive hands out from what it
     reads: a wave's `--explain` holds every member's `run:` line under a deep
-    temp path, a session's dispatch print stays inside the bound every print
-    that is not a stop keeps, a wave's however wide, and the `run:` line starts
+    temp path, a session's dispatch print stays inside `SESSION_PRINT_BYTES`,
+    a wave's inside `INSTRUCTION_BYTES` however wide, and the `run:` line starts
     its session from any directory the shell stands in."""
     M, why = _load("drive_phase_session_bound")
     if M is None:
@@ -1773,16 +1773,43 @@ def _session_print_bound_cases(check):
         code, text, longest, deep = got
         deep_len, deep_ok = len(deep), _deep_within_bound(deep)
         check("sp2 a writer session's dispatch print, which is not a stop, "
-              "stays inside INSTRUCTION_BYTES under a deep temp path, and its "
+              "stays inside SESSION_PRINT_BYTES under a deep temp path, and its "
               "fixture, in a directory no longer than it was asked to be, adds "
               "no more to a path than _DEEP_PATH_LIMIT leaves: %r"
               % ((code, len(text.encode("utf-8")), deep_len, longest, text),),
               code == 0 and "dispatch run-agent-session.py" in text
               and deep_ok and longest <= _DEEP_PATH_LIMIT - _DEEP_TEMP
-              and len(text.encode("utf-8")) <= M.INSTRUCTION_BYTES)
+              and len(text.encode("utf-8")) <= M.SESSION_PRINT_BYTES)
+    _fixture_case(check, "sp7", lambda: _dispatch_bound_case(check, M))
     _fixture_case(check, "sp4", lambda: _launch_from_tree_case(check, M))
     _fixture_case(check, "sp5", lambda: _wide_wave_case(check, M))
     _launch_cases(check)
+
+
+def _dispatch_bound_case(check, M):
+    """(sp7) Every non-stop print the dispatch cases make stays inside a named
+    bound: a wave's inside `INSTRUCTION_BYTES` at its restored value (sp5), a
+    session's single dispatch inside `SESSION_PRINT_BYTES`, under a deep temp
+    path, whichever way the effort was read - unset (the longest basis) or set
+    - and the longer bound is no wider than `INSTRUCTION_BYTES` plus the room
+    one clause needs. The mutant is `INSTRUCTION_BYTES` raised again, which
+    widens every print: the pin on its value is red for it."""
+    sizes = []
+    for executor in (WRITER_EXECUTOR, dict(WRITER_EXECUTOR, writerEffort="xhigh")):
+        with _temp_under(_DEEP_TEMP):
+            root, mpath = _repo("deep-effort", task_ids=TASKS[:1],
+                                executor=executor)
+            code, text = _next(M, root, mpath)
+        sizes.append((code, "dispatch run-agent-session.py" in text,
+                      len(text.encode("utf-8"))))
+    check("sp7 a session's dispatch print under a deep temp path, whichever "
+          "way the effort was read, stays inside SESSION_PRINT_BYTES, which "
+          "is INSTRUCTION_BYTES plus a clause's room - and INSTRUCTION_BYTES "
+          "is the value it had before the effort basis joined the line: %r"
+          % ((sizes, M.INSTRUCTION_BYTES, M.SESSION_PRINT_BYTES),),
+          all(c == 0 and d and n <= M.SESSION_PRINT_BYTES for c, d, n in sizes)
+          and M.INSTRUCTION_BYTES == 300
+          and M.INSTRUCTION_BYTES < M.SESSION_PRINT_BYTES)
 
 
 def _launch_from_tree_case(check, M):
@@ -5606,7 +5633,7 @@ def _writer_lock_cases(check):
     # Under `phase` the proved round's own reviewer is due before the
     # high-risk decision: played clean, as this case is about the gate.
     code_1, line_1 = _pv_task_review(M, root_h, mpath_h, bindir, log,
-                                     code_1, line_1, 0)
+                                     code_1, line_1, 0, owed=True)
     round_1 = dict((tasks_of(mpath_h).get("P1.1") or {}).get("writerClaim") or {})
     # Under the decision the bytes move and the gate is re-declared (the same
     # suite, spelled otherwise), so the stored green no longer answers it and
@@ -7019,7 +7046,10 @@ def _reviewer_refused_cases(check):
     check("rrr8 --answer re-review is refused for that decision, and no "
           "reviewer is dispatched by asking: %r" % ((refused, said,
                                                      _tr_handouts(root7)),),
-          refused != 0 and _tr_handouts(root7)[1] == 2)
+          refused == 2 and _tr_handouts(root7)[1] == 2
+          and "decision reviewer-return-refused offers resume|block here, not "
+              "'re-review'" in said
+          and "stated findings" in said)
 
     code9, line9 = _signal_next(M, root7, mpath7, "--answer", "resume")
     _c, block9 = _explain_of(M, root7, mpath7, "P1.1")
@@ -7826,21 +7856,28 @@ def _pv_to_review(M, root, mpath, bindir, log):
                                edit={_WF_SRC: "v = 2\n", _WF_TEST: _WF_NEW_TEST},
                                result=_WF_CLAIM)
     code, line = _signal_next(M, root, mpath)
-    code, line = _pv_task_review(M, root, mpath, bindir, log, code, line, 0)
+    code, line = _pv_task_review(M, root, mpath, bindir, log, code, line, 0,
+                                 owed=True)
     _c, review = _explain_of(M, root, mpath, PHASE)
     return (_streams(said) or [None])[0], code, line, review
 
 
-def _pv_task_review(M, root, mpath, bindir, log, code, line, seed):
+def _pv_task_review(M, root, mpath, bindir, log, code, line, seed, owed=False):
     """`(code, line)` past P1.1's own reviewer: under `phase` a proved task
     still has it dispatched before its close, so when the step printed is
     that dispatch, a clean review (`matches`, no finding) is played and the
-    next step taken; any other step is returned as it came."""
-    if "run-agent-session.py --role reviewer" not in line:
-        return code, line
-    _c, block = _explain_of(M, root, mpath, "P1.1")
-    argv = _run_argv(block) or []
-    if _flag(argv, "--task") != "P1.1":
+    next step taken; any other step is returned as it came - unless `owed`,
+    which a fixture whose task is a phase review with its red proved passes:
+    the dispatch is then certain, and a step that is not it raises, naming
+    the step, instead of leaving every later case to read a tree the
+    reviewer never saw."""
+    dispatch = "run-agent-session.py --role reviewer" in line
+    argv = _run_argv(_explain_of(M, root, mpath, "P1.1")[1]) or [] \
+        if dispatch else []
+    if not dispatch or _flag(argv, "--task") != "P1.1":
+        if owed:
+            raise AssertionError("P1.1's own reviewer was owed a dispatch and "
+                                 "the step printed is %r" % (line,))
         return code, line
     _play_session(root, argv, bindir, log, "0.3%d" % (seed,),
                   session=RV_SESSIONS[seed % len(RV_SESSIONS)],
@@ -7857,7 +7894,8 @@ def _pv_fix_round(M, root, mpath, bindir, log, cost):
                   edit={_WF_SRC: "v = 3\n", _WF_TEST: _PV_THREE_TEST},
                   result=_WF_CLAIM)
     code, line = _signal_next(M, root, mpath)
-    code, line = _pv_task_review(M, root, mpath, bindir, log, code, line, 1)
+    code, line = _pv_task_review(M, root, mpath, bindir, log, code, line, 1,
+                                 owed=True)
     _c, after = _explain_of(M, root, mpath, PHASE)
     return code, line, after
 
@@ -8128,6 +8166,20 @@ def _pv_unit_cases(check):
     spelling; a finding the drive cannot place is validated, never noted; a
     re-open is recorded only once the verb took it, and re-opens every task a
     finding spans; and a validation answer naming a finding twice is refused."""
+    # `_pv_task_review` is the one door past P1.1's own reviewer: a fixture
+    # whose reviewer is owed must not pass a step that is not its dispatch.
+    stepped = _pv_task_review(None, None, None, None, None, 0, "wait P1: x", 0)
+    try:
+        _pv_task_review(None, None, None, None, None, 0, "wait P1: x", 0,
+                        owed=True)
+        raised = None
+    except AssertionError as exc:
+        raised = str(exc)
+    check("pvt1 a step that is not the reviewer's dispatch is returned as it "
+          "came, and raises when the fixture owes the dispatch: %r"
+          % ((stepped, raised),),
+          stepped == (0, "wait P1: x") and raised is not None
+          and "wait P1: x" in raised)
     M, why = _load("drive_phase_validation_unit")
     if M is None:
         check("pv7 the driver loads", False, why)
@@ -8240,6 +8292,13 @@ def _pv_unit_cases(check):
           % ((twice, once),),
           twice[1] != [] and any("P1-R1" in p for p in twice[1])
           and once[1] == [] and once[0]["P1-R1"]["verdict"] == "withdrawn")
+    unreadable = M.read_verdicts(None, ["P1-R1"], "no JSON object that ends it")
+    check("pv11b a validation return with no object reports the parser's reason "
+          "and no verdict, and says so when no reason was given: %r"
+          % ((unreadable, M.read_verdicts(None, ["P1-R1"])),),
+          unreadable[0] == {} and len(unreadable[1]) == 1
+          and "no JSON object that ends it" in unreadable[1][0]
+          and "no reason given" in M.read_verdicts(None, ["P1-R1"])[1][0])
     high = dict(findings[0], file="x.py:5", severity="high")
     runs = dict((name, _pv_validation_run(M, root, head, phase, high, reads, answer))
                 for name, reads, answer in (
@@ -8265,6 +8324,13 @@ def _pv_unit_cases(check):
           and shape["confirmed"] == (True, None, "confirmed")
           and M.unread_demotions([low], {low["id"]: {"verdict": "withdrawn"}},
                                  set()) == [])
+    braced = _pv_validation_run(M, root, head, phase, high, ["y.py"],
+                                ("confirmed", "correctness"),
+                                lead="`if (ok) { return; }` reads fine.\n")
+    check("pv13d a validation return whose prose holds a code brace before the "
+          "object is read: the pass's confirmation is held, not a stop that "
+          "says no object ends the message: %r" % ((braced,),),
+          braced[0] is True and braced[1] is None and braced[2] == "confirmed")
     taken = _pv_two_round_run(M, root, head, phase, high, ["x.py"], True)
     check("pv13b a validation session that read the finding's cited file in its "
           "first round and was resumed for its JSON only has its withdrawal "
@@ -8358,11 +8424,11 @@ def _pv_keep_verdicts(M, ctx, phase, head, verdicts):
                    M.KEPT_FIELD: {M.VERDICTS_FIELD: verdicts}}, fh)
 
 
-def _pv_validation_run(M, root, head, phase, finding, reads, answer):
+def _pv_validation_run(M, root, head, phase, finding, reads, answer, lead=""):
     """`validation_step` over one finding, its session already run: a record
     and a saved stream made here - one Read of each of `reads`, and a last
-    message answering `answer` `(verdict, kind)`. Returns `(done, said,
-    verdict held)`."""
+    message answering `answer` `(verdict, kind)`, `lead` the prose written
+    before the object. Returns `(done, said, verdict held)`."""
     where = os.path.realpath(_harness.fixture_root("drive-pv-vrun-"))
     stream = os.path.join(where, "stream.jsonl")
     body = json.dumps({"findings": [{"id": finding["id"], "verdict": answer[0],
@@ -8372,7 +8438,7 @@ def _pv_validation_run(M, root, head, phase, finding, reads, answer):
                           {"type": "tool_use", "id": "t%d" % n, "name": "Read",
                            "input": {"file_path": path}}
                           for n, path in enumerate(reads)]}},
-                      {"type": "result", "result": body}):
+                      {"type": "result", "result": lead + body}):
             fh.write(json.dumps(event) + "\n")
     ctx = {"project": root, "gitRoot": root, "phase": PHASE, "did": [],
            "stateDir": os.path.join(where, "state")}
@@ -8438,7 +8504,7 @@ def _rw_handed_back(M, prefix, gate, bindir, log):
                         _RW_NOTES: "v is two\n"},
                   result=_rw_answer({1: _WF_SRC, 2: _RW_NOTES, 3: _WF_SRC}))
     code, line = _signal_next(M, root, mpath)
-    _pv_task_review(M, root, mpath, bindir, log, code, line, 2)
+    _pv_task_review(M, root, mpath, bindir, log, code, line, 2, owed=True)
     _c, review = _explain_of(M, root, mpath, PHASE)
     first = tasks_of(mpath)["P1.1"].get("commit")
     _filed_phase_review(root, mpath, review, _RW_FINDING, _PV_ENTRY)
@@ -11404,17 +11470,30 @@ def _gated_of(M, root, mpath, task_id="P1.1", status="passed"):
 
 
 def _add_task(root, mpath, gate="true", title="the remedy a human asked for"):
-    """A task added to the phase the way a human's remedy is: through the verb."""
+    """A task added to the phase the way a human's remedy is: through the verb.
+
+    `add` refuses a description whose Acceptance marker holds no item, so the
+    verb is handed the plain text and the fixture's own marker is written onto
+    the task afterwards - the plan a drive suite writes directly, which is what
+    every other fixture task here carries."""
     with _Env(root):
         code, out = _verb(root, "audit-task.py", [
             "add", title, mpath, "--project-dir", root, "--phase", PHASE,
             "--files", "src/f1.txt", "--description",
-            "do what the human asked" + NO_ACCEPTANCE_ITEM,
+            "do what the human asked",
             "--tests-mode", "gate-only", "--gate", gate, "--json"])
     try:
-        return json.loads(out).get("id")
+        tid = json.loads(out).get("id")
     except ValueError:
         return "(add exit %d: %s)" % (code, out[:200])
+    with open(mpath, encoding="utf-8") as fh:
+        sharded = any("shard" in p for p in json.load(fh).get("phases") or [])
+    plan = _mio.load_manifest(mpath)
+    task = _mio.tasks_by_id(plan).get(tid)
+    if task is not None:
+        task["description"] += NO_ACCEPTANCE_ITEM
+        (_mio.save_sharded if sharded else _mio.save_single_file)(mpath, plan)
+    return tid
 
 
 def _phase_gate_runs(module):
@@ -16823,6 +16902,17 @@ def _writer_answer_cases(check):
           "notice's reply reads as its review: %r" % ((kind, text),),
           kind == "read" and text == review
           and M._cc.parse_answer(text)[0] == json.loads(review))
+    # A result whose prose holds a brace before the fenced object is the
+    # answer: the stream's newest result a reader can parse is kept, whole.
+    _ctx, held_task = _wan_rig(M, [[_RB_TEXT]], role="reviewer")
+    entry = held_task[M.SESSIONS_KEY][0]
+    kind, what = M.session_outcome({"dispatches": [{"record": entry["record"]}]})
+    text = what[1] if kind == "read" else None
+    check("wan6 a reviewer session whose result holds a brace in prose before "
+          "the fenced object reads as that return, the whole message kept: %r"
+          % ((kind, text),),
+          kind == "read" and text == _RB_TEXT
+          and M._cc.parse_answer(text)[0] == _RB_BODY)
 
 
 def _writer_claim_round_cases(check):
@@ -17940,7 +18030,7 @@ def _signal_corpus(M, mpath):
         session_argv, resume=WRITER_SESSION, step=M.SENDBACK_STEP), {}))
     out.append(("wait-writer", M.wait_said(
         ctx, "P125.55-0h5", ".claude/state/sessions/drive/P125.55-0h5."
-        "20261014T182420Z.12.jsonl", session_argv), {}))
+        "20261014T182420Z.12.jsonl", session_argv, at="2026-10-14T18:24:20Z"), {}))
     gate_argv = ["python3", "/a/long/plugin/path/" * 8 + "run-test-gate.py",
                  "/a/long/manifest/path/plan.json", "P125", "--task", "P125.55-0h5",
                  "--record", "--project-dir", "/a/long/project/path"]
@@ -17966,7 +18056,7 @@ def _signal_corpus(M, mpath):
     out.append(("wait-reviewer-session", M.wait_said(
         ctx, "P125.55-0h5", ".claude/state/sessions/drive/P125.55-0h5."
         "20261014T182420Z.reviewer.1.jsonl", session_argv,
-        "wait-reviewer-session"), {}))
+        "wait-reviewer-session", "2026-10-14T18:24:20Z"), {}))
     out.append(("dispatch-validation", M.validation_said(
         ctx, "P125", _session_setting("claude-sonnet-4-5-20250929"),
         ["P125-R%d" % (n,) for n in range(1, 30)],
@@ -17974,7 +18064,8 @@ def _signal_corpus(M, mpath):
         session_argv[:2] + ["--role", "reviewer", "--task", "P125"]), {}))
     out.append(("wait-validation", M.wait_said(
         ctx, "P125", ".claude/state/sessions/drive/P125.validateef37f58e."
-        "reviewer.0.jsonl", session_argv, "wait-validation"), {}))
+        "reviewer.0.jsonl", session_argv, "wait-validation",
+        "2026-10-14T18:24:20Z"), {}))
     out.append(("done", M.done_said(ctx, "landed (" + "merged into main " * 10 + ")",
                                     "P126"), {"did": _SIGNOFF_DID}))
     out.append(("done", M.done_said(ctx, "landed", None), {"did": _SIGNOFF_DID}))
@@ -20478,6 +20569,38 @@ def _e2e_decline(check, M):
           ("dispatch", "executor", added) in run["steps"]
           and run["steps"][-1] == TRIAGE
           and code == 0 and instruction(text) == DONE and words in summary)
+    before, added, task, code, out, after = _remedy_add_run()
+    check("rma1 the remedy helper mints its task through `add` and carries the "
+          "fixture's bare marker onto it, while `add` itself refuses that "
+          "marker and writes nothing: %r"
+          % ((before, added, task.get("description"), code, out[:200], after),),
+          added in after and added not in before
+          and (task.get("description") or "").endswith(NO_ACCEPTANCE_ITEM)
+          and code != 0 and "Acceptance marker with no item" in out
+          and after == sorted(before + [added]))
+
+
+def _remedy_add_run():
+    """`(before, added, task, code, out, after)` of the remedy task a human's
+    decline asks for, minted through `add`, which refuses a description whose
+    Acceptance marker holds no item - so the fixture helper hands the verb
+    plain text and carries its own marker onto the task after, and a bare
+    marker handed to the verb is still refused with nothing written."""
+    root, mpath = _repo("remedy-add", task_ids=TASKS[:1], per_task="phase")
+    try:
+        before = sorted(tasks_of(mpath))
+        added = _add_task(root, mpath)
+        task = tasks_of(mpath).get(added) or {}
+        with _Env(root):
+            code, out = _verb(root, "audit-task.py", [
+                "add", "a bare marker", mpath, "--project-dir", root,
+                "--phase", PHASE, "--files", "src/f1.txt", "--description",
+                "do what the human asked" + NO_ACCEPTANCE_ITEM,
+                "--tests-mode", "gate-only", "--gate", "true", "--json"])
+        after = sorted(tasks_of(mpath))
+    finally:
+        _harness.remove_tree(root)
+    return before, added, task, code, out, after
 
 
 def _lost_accept_drive(M, label, lose):
@@ -20846,6 +20969,49 @@ def _signoff_unit_cases(check):
     _open_finding_cases(check)
     _chain_next_cases(check)
     _held_names_units(check)
+    _stage_identity_units(check)
+
+
+def _stage_identity_units(check):
+    """(sid) The drive carries a stage under the identity the writer appends
+    by (`_task_timing.stage_identity`: kind, startedAt, ms, runId and round),
+    so a stage differing from a held one only in its round is carried and
+    written, and an exact repeat is not. THE MUTANT: the drive reading its own
+    four-field identity again drops the second round as already held - red at
+    the one case whose held stage and queued stage differ in round alone."""
+    M, why = _load("drive_phase_stage_identity")
+    if M is None:
+        check("sid1 the driver loads", False, why)
+        return
+    first = {"kind": "gate", "startedAt": "2026-01-01T00:00:00Z", "ms": 900,
+             "runId": "r1", "round": 1, "basis": "the gate's own run"}
+    second = dict(first, round=2)
+    saved = M.current_task
+    try:
+        def carried(held, pending):
+            task = {"id": "P1.1", "timing": {"stages": held}}
+            ctx = {"timing": {"P1.1": {"pending": pending}}}
+            M.current_task = lambda c, t: (task, None)
+            words = M.stage_args(ctx, task)
+            return [json.loads(w) for w in words if w != "--stage"]
+        both = carried([], [first, second])
+        only_second = carried([first], [first, second])
+        nothing = carried([first, second], [first, second])
+    finally:
+        M.current_task = saved
+    check("sid1 two queued stages differing only in round both reach the "
+          "--stage arguments when the task holds neither: %r" % (both,),
+          [st["round"] for st in both] == [1, 2])
+    check("sid2 a stage differing from a held one only in round is carried, "
+          "and the exact repeat of the held one is not: %r" % (only_second,),
+          [st["round"] for st in only_second] == [2])
+    check("sid3 stages the task holds, round and all, are carried by no "
+          "--stage argument: %r" % (nothing,), nothing == [])
+    names = [name for name in dir(M) if name.endswith("stage_identity")]
+    check("sid4 the drive holds no identity of its own - it reads "
+          "_task_timing's: %r" % (names,),
+          names == [] and M._timing.stage_identity(first)
+          != M._timing.stage_identity(second))
 
 
 def _held_names_units(check):
@@ -20853,9 +21019,8 @@ def _held_names_units(check):
     hands the runs it named for its phase to the gate run after it (`named`)
     AT ANY HEAD - a commit that changed only plan state moves HEAD over the
     same tree, and the runner decides a repeat by content identity. A held
-    green of another phase, or one carrying no phase, hands none. The green
-    that run prints is kept with the names it recorded and its phase. A
-    driver of its own, since the units before it stub `green_phase_gate`."""
+    green written before names were kept hands none. The green that run
+    prints is kept with the names it recorded. A driver of its own, since the units before it stub `green_phase_gate`."""
     M, why = _unit_driver("drive_phase_held_names")
     if M is None:
         check("hn1 the driver loads", False, why)
@@ -20868,15 +21033,15 @@ def _held_names_units(check):
         "chosen_phase_gate", "hold_signoff"))
     try:
         # hn1-h0 is the plan-only commit: held at h1, signed off at h0. With
-        # `held_names` forced to [] it is red; the other-phase and no-phase
-        # rows are the second direction, red if the phase check is dropped.
-        for tip, phase_of, want in (("h1", "P1", [pair]), ("h0", "P1", [pair]),
-                                    ("h0", "P9", []), ("h0", None, [])):
+        # `held_names` forced to [] it is red; the "old" row is the second
+        # direction - a green held before names were kept hands none - and is
+        # red if `held_names` hands out a name that was never recorded.
+        for tip, form, want in (("h1", "new", [pair]), ("h0", "new", [pair]),
+                                ("h0", "old", [])):
             seen, held = [], []
-            M.signoff_held = lambda ctx, _p=phase_of: {M.GATE_HELD: dict(
-                {"head": "h1", "runId": "r", "banners": [],
-                 M.HELD_NAMES: [pair, 7]},
-                **({M.HELD_PHASE: _p} if _p else {}))}
+            M.signoff_held = lambda ctx, _f=form: {M.GATE_HELD: dict(
+                {"head": "h1", "runId": "r", "banners": []},
+                **({M.HELD_NAMES: [pair, 7]} if _f == "new" else {}))}
             M.held_gate_binds = lambda *a: False
             M.drop_held_gate = lambda ctx: None
             M.chosen_phase_gate = lambda ctx, phase, head, named=(): (
@@ -20885,12 +21050,10 @@ def _held_names_units(check):
             M.green_phase_gate({"did": []}, {"id": "P1"}, tip)
             got = held[-1].get(M.GATE_HELD) or {} if held else {}
             kept = got.get(M.HELD_NAMES)
-            check("hn1-%s-%s the gate after a green held for %s at tip h1 is "
+            check("hn1-%s-%s the gate after a %s-form green held at tip h1 is "
                   "handed %r and the new green keeps what it recorded beside "
-                  "it, under its phase: %r" % (tip, phase_of, phase_of, want,
-                                               (seen, kept)),
+                  "it: %r" % (tip, form, form, want, (seen, kept)),
                   seen == [want] and kept is not None
-                  and got.get(M.HELD_PHASE) == "P1"
                   and "2026-01-02T00:00:00Z.bbbbbb:sha256-%s" % ("1" * 32,)
                   in kept and (pair in kept) == bool(want))
     finally:
@@ -20948,8 +21111,7 @@ def _held_names_paths(check, M, pair):
                   counts == [1, 1] and argv.count("--reuse-only") == 2)
         # The did-line names the run a green repeated.
         M.signoff_held = lambda ctx: {M.GATE_HELD: {
-            "head": "h1", "runId": "r", M.HELD_PHASE: "P1",
-            M.HELD_NAMES: [pair]}}
+            "head": "h1", "runId": "r", M.HELD_NAMES: [pair]}}
         M.held_gate_binds = lambda *a: False
         M.drop_held_gate = lambda ctx: None
         M.hold_signoff = lambda ctx, what, **f: None
@@ -24174,6 +24336,7 @@ def _review_applied_units(check):
     _ra_machine_path(check)
     _ra_brace_in_prose(check)
     _ra_phase_return_unread(check)
+    _ra_unread_once(check)
     _ra_deferred_answers(check)
     _ra_member_block(check)
     _ra_member_block_tree(check)
@@ -24640,6 +24803,7 @@ def _rb_task_step(case, text):
     M.session_outcome = lambda held: ("read", ({
         "session": "S1", "subtype": "success", "isError": "false"}, text))
     M.refused_returns = lambda c, t: []
+    M.unread_marks = lambda c, t: []
     # An unreadable return marks the start and resumes the session: both are
     # recorded on `did`, so a case reads what each was handed.
     M.note_mark = lambda c, t, kind, value=None: c["did"].append(
@@ -25000,6 +25164,144 @@ def _ra_member_block_tree(check):
               and "decide tree-behind P1.1" in " ".join(got[w][1]["lines"])
               and "--answer %s not applied" % (w,) in got[w][2]
               and got[w][3] == cut for w in ("retry", "resume")))
+
+
+def _rum_task_steps(case, last_seqs):
+    """`(marks, results)`: `reviewer_session_step` taken once per entry of
+    `last_seqs` over a reviewer session that ended normally on a message with
+    no return object, its JSON-only resume already spent, the newest dispatch
+    of each call at that seq - `marks` every mark noted on the start, kept as
+    the plan keeps them, `results` what each step returned."""
+    M, _w = _unit_driver("drive_phase_%s" % (case,))
+    task_u = _step_task()
+    phase = _step_phase([task_u], key="phase")
+    _step_rig(M, phase)
+    kept = _memory_writer(M)
+    M.session_outcome = lambda held: ("read", ({
+        "session": "S1", "subtype": "success", "isError": "false"},
+        "I reviewed it; all fine."))
+    M.refused_returns = lambda c, t: []
+    marks = []
+    M.note_mark = lambda c, t, kind, value=None: marks.append(
+        (kind, value)) and None
+    M.unread_marks = lambda c, t: [v for kind, v in marks
+                                   if kind == M.REVIEWER_UNREAD]
+    project = tempfile.mkdtemp(prefix="%s-" % (case,))
+    results = []
+    try:
+        ctx = _step_ctx(project=project)
+        for seq in last_seqs:
+            kept[("P1.1", M.REVIEWER_KEY)] = {"dispatches": [
+                {"seq": 1, "argv": ["x"]},
+                {"seq": seq, "argv": ["x"], "kind": M.REVIEWER_NO_JSON_KIND}]}
+            results.append(_caught(M.reviewer_session_step, ctx,
+                                   _step_plan(phase), task_u))
+    finally:
+        _harness.remove_tree(project)
+    return [v for kind, v in marks if kind == M.REVIEWER_UNREAD], results
+
+
+def _rum_collective(case, last_seqs):
+    """`(held, warned, kept)`: `collective_return_unread` once per entry of
+    `last_seqs` over one `held`, a session whose JSON-only resume is spent -
+    the newest dispatch at that seq on each call - `warned` the warnings it
+    gave and `kept` how often it kept the record."""
+    M, _w = _unit_driver("drive_phase_%s" % (case,))
+    kept, warned = [], []
+    M.keep_writer = lambda *a: kept.append(1)
+    M.unread_return_mark = lambda ctx, run, said, why: {
+        "session": run["session"], "stream": "s.jsonl"}
+    M.warn = lambda ctx, said: warned.append(said)
+    held = {}
+    run = {"session": "S1", "subtype": "success", "isError": "false"}
+    for seq in last_seqs:
+        held["dispatches"] = [{"seq": seq, "argv": ["x"],
+                               "kind": M.REVIEWER_NO_JSON_KIND}]
+        _caught(M.collective_return_unread, _step_ctx(project="/nowhere"),
+                {"id": "P1"}, "k", held, run, "no json", "no JSON object",
+                "the session", "P1", {"scope": "review", "head": "abc",
+                                      "part": None})
+    return held, warned, kept
+
+
+def _ra_unread_once(check):
+    """`rum1`-`rum5`: an unreadable return is noted once per session and
+    dispatch however often the parked decision is computed again - the
+    per-task reviewer's mark on the start, the phase reviewer's and the
+    validation pass's record on the dispatch - and noted again for a newer
+    dispatch (the twin a guard that never notes fails); `resume` of the
+    phase-return-unread decision is refused once the head moved; the skills a
+    phase review's return names are its own when the record holds no reading
+    of every round."""
+    marks, results = _rum_task_steps("rum1", [2, 2])
+    twice = [r for r in results if "decide reviewer-return-unread" in str(r)]
+    check("rum1 two next calls over a parked reviewer-return-unread decision "
+          "leave ONE mark on the start, and both ask the decision: %r"
+          % ((marks, results),),
+          len(marks) == 1 and marks[0].get("seq") == 2 and len(twice) == 2)
+    marks_n, results_n = _rum_task_steps("rum1b", [2, 3])
+    check("rum1b the twin: a newer dispatch of the same session is noted "
+          "again, so the mark is kept per dispatch and not once for ever: %r"
+          % ((marks_n, results_n),),
+          [m.get("seq") for m in marks_n] == [2, 3])
+    held, warned, kept = _rum_collective("rum2", [2, 2])
+    check("rum2 two calls of a phase reviewer's parked unreadable return keep "
+          "ONE unreadReturns entry, keep the record once and warn once: %r"
+          % ((held, warned, kept),),
+          len(held.get("unreadReturns") or []) == 1
+          and held["unreadReturns"][0].get("seq") == 2
+          and len(kept) == 1 and len(warned) == 1)
+    held_n, warned_n, _kept_n = _rum_collective("rum2b", [2, 3])
+    check("rum2b the twin: a newer dispatch of the same session is kept and "
+          "warned again: %r" % ((held_n, warned_n),),
+          [m.get("seq") for m in held_n.get("unreadReturns") or []] == [2, 3]
+          and len(warned_n) == 2)
+
+    M, _w = _unit_driver("drive_phase_rum3")
+    M.signoff_held = lambda ctx: {M.REVIEW_HEAD_FIELD: "def5678"}
+    M.git_head = lambda ctx: "fed8765"
+    ctx = _step_ctx(project="/nowhere")
+
+    def pending(scope, head):
+        return {"decision": "phase-return-unread", "session": "S1",
+                "scope": scope, "head": head, "part": None,
+                "statedFindings": False}
+    moved = M.answer_refusal(ctx, pending("review", "abc1234"), "resume", "")
+    moved_v = M.answer_refusal(ctx, pending("validation", "abc1234"), "resume",
+                               "")
+    same = M.answer_refusal(ctx, pending("review", "def5678"), "resume", "")
+    same_v = M.answer_refusal(ctx, pending("validation", "fed8765"), "resume",
+                              "")
+    blocked = M.answer_refusal(ctx, pending("review", "abc1234"), "block",
+                               "no time")
+    check("rum3 resume at a head the phase has left is refused, naming the "
+          "head it was asked at and the head the phase is at - the review's "
+          "marked head, the validation pass's git HEAD: %r" % ((moved, moved_v),),
+          moved is not None and "abc1234" in moved and "def5678" in moved
+          and moved_v is not None and "abc1234" in moved_v
+          and "fed8765" in moved_v)
+    check("rum3b the twin: resume at the head the phase is at resumes as "
+          "before, and block at a moved head is not refused: %r"
+          % ((same, same_v, blocked),),
+          same is None and same_v is None and blocked is None)
+
+    # The drive reads a phase reviewer's skills off the runner's record of the
+    # session. A resumed round whose earlier rounds hold no reading is
+    # `carried` None: the runner's reading of this round alone is not the
+    # session's, so the return's own `skillsInvoked` stands.
+    body = {"verdict": "clean", M.INVOKED_FIELD: ["phase-house-review"]}
+    resumed = M.phase_review_body({"invoked": ["writing-python"],
+                                   "carried": None}, body)
+    carried = M.phase_review_body({"invoked": ["writing-python"],
+                                   "carried": ["phase-house-review",
+                                               "writing-python"]}, body)
+    check("rum4 a resumed round with no reading of every earlier round keeps "
+          "the return's own skillsInvoked, not its own round's partial "
+          "reading; with one it is the whole session's: %r"
+          % ((resumed, carried),),
+          resumed == body
+          and carried.get(M.INVOKED_FIELD) == ["phase-house-review",
+                                               "writing-python"])
 
 
 def _ra_deferred_answers(check):
@@ -28602,6 +28904,71 @@ def _deferred_run_units(check):
                   asked.startswith("decide deferred-red") and ok
                   and fixed is None and len(added) == 1)
 
+        # LONG LABEL: a harness title longer than the quote bound is cut at it,
+        # and the case id the label opens with survives the cut. The twin is
+        # a label that fits, which is quoted whole - the case that goes red if
+        # the clip were applied to every label or to none.
+        M, _w = _unit_driver("drive_phase_deferred_long_label")
+        bound = M.DEFERRED_LINE_BYTES
+        long_label = "ed77 " + "a title that goes on " * 12
+        short_label = "ed78 a title that fits"
+        cut = M.output_failed_cases("FAIL %s\nFAIL %s\n" % (long_label,
+                                                              short_label))
+        check("dfr14 a failing case whose label is longer than "
+              "DEFERRED_LINE_BYTES keeps its id and is cut at the bound, "
+              "while a label that fits is quoted whole: %r" % (cut,),
+              len(long_label.encode("utf-8")) > bound and len(cut) == 2
+              and cut[0].startswith("FAIL ed77 ")
+              and len(cut[0][len("FAIL "):].encode("utf-8")) == bound
+              and cut[0].endswith("...")
+              and cut[1] == "FAIL " + short_label)
+
+        # MANY CASES: a red whose output printed more failing cases than the
+        # decision shows names that many in its words and in the finding's
+        # issue, then how many more there are; the red record still holds
+        # every line. The twin is dfr11-13, whose few cases are all shown.
+        M, _w = _unit_driver("drive_phase_deferred_many_cases")
+        shown = M.DEFERRED_CASES_SHOWN
+        total = shown + 4
+        names = ["ed%d a case named %d" % (n, n) for n in range(total)]
+        lines = ["%s: FAIL %s" % (refs, nm) for nm in names]
+        many = sweep_out % (
+            1, "  FAILED  %s   exit 1" % (refs,),
+            "--- %s: exit 1 ---\n%s" % (refs, "\n".join(
+                "FAIL " + nm for nm in names)), 0, 1, total)
+        held_task = _deferring_task("P1.1", "R-A", [],
+                                    deferredWiden="no arm reads x.svg")
+        held_task["files"] = ["src/f1.txt"]
+        phase = _step_phase([held_task, _step_task("P1.3", status="pending")])
+        phase["review"] = {"findings": []}
+        calls, ran = _deferred_rig(M, phase, state, lambda c: (
+            (1, many) if c == bare else (0, "")))
+        _file_findings_onto(M, phase)
+        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+        _caught(M.deferred_run, _step_ctx(stateDir=state))
+        asked = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
+                                    phase))
+        pending = _computed(M)
+        issue = (phase["review"]["findings"] or [{}])[0].get("issue", "")
+        kept = ((M.deferred_held(_step_ctx(stateDir=state)).get("red") or {})
+                .get("cases") or {}).get(M.DEFERRED_WIDEN_OWNER)
+        said = (pending.get("reported") or {}).get(M.DEFERRED_WIDEN_OWNER) or {}
+        more = "; and %d more failing case line(s)" % (total - shown,)
+        check("dfr15 a red with %d failing cases, %d shown at most: the "
+              "decision's words and the finding's issue each carry the first "
+              "%d lines once and then the count of the rest, the decision's "
+              "reported field holds as many, and the red record keeps all %d: "
+              "%r" % (total, shown, shown, total, (asked, issue, said, kept)),
+              asked.startswith("decide deferred-red")
+              and all(asked.count(ln) == 1 and issue.count(ln) == 1
+                      for ln in lines[:shown])
+              and not any(ln in asked or ln in issue for ln in lines[shown:])
+              and asked.count(more) == 1 and issue.count(more) == 1
+              and said.get("cases") == lines[:shown]
+              and said.get("more") == total - shown
+              and kept == lines
+              and "the next task is not started over it" in asked)
+
         # TOGETHER: the run of both suites red, each green alone - the combined
         # exit is charged to both, never folded as green. The allow case is
         # dfr2: every run green stays green.
@@ -28717,6 +29084,39 @@ def _deferred_run_units(check):
               and not M.deferred_held(_step_ctx(stateDir=state)).get(
                   "inconclusive")
               and filed == [])
+
+        # DIFFERENT HEAD: an inconclusive run is counted with the ones before
+        # it only at the same head over the same owed records. Killed once at
+        # one head and once at another, the second starts a row of one and the
+        # drive dispatches the run again; it does not ask. The twin is dfk2,
+        # two kills at one head, which asks - the case that goes red if a row
+        # were never told apart by its head.
+        other_head = "b" * 40
+        M, _w = _unit_driver("drive_phase_deferred_killed_heads")
+        phase = _step_phase([_deferring_task("P1.1", "R-A", [suite]),
+                             _deferring_task("P1.2", "R-B", [other]),
+                             _step_task("P1.3", status="pending")])
+        calls, ran = _deferred_rig(M, phase, state, lambda c: (
+            (-15, "%s\nrunning...\n" % (budget,)) if suite in c and other in c
+            else (0, "")))
+        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+        _caught(M.deferred_run, _step_ctx(stateDir=state))
+        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+        M.git_head = lambda ctx: other_head
+        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+        _caught(M.deferred_run, _step_ctx(stateDir=state))
+        later = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
+                                    phase))
+        rows = M.deferred_held(_step_ctx(stateDir=state)).get(
+            "inconclusive") or []
+        check("dfk4 a run killed at one head and again at another: the second "
+              "starts a row of one carrying its own head and the owed "
+              "records, and the next step dispatches the run again instead of "
+              "asking deferred-inconclusive: %r" % ((later, rows),),
+              len(rows) == 1 and rows[0].get("head") == other_head
+              and rows[0].get("records") == {"P1.1": "R-A", "P1.2": "R-B"}
+              and "deferred-inconclusive" not in later
+              and later.startswith("dispatch drive-phase.py deferred-run"))
 
         # ORDINARY EXIT (the allow twin of dfk1): the run of both suites exits
         # 1 while each is green alone - a real failure in company, not a kill,
@@ -35378,10 +35778,12 @@ def _lost_wave_cases(check):
               lost["status"]),),
           lost["lost"] is not None
           # The first member's gate ran the way the kept twin's did, in the
-          # one form the fixture built, so a drive that lost it reads as red.
+          # one form `_wave_repo` builds - always the session form, its config
+          # naming a writer key - so a drive that lost it reads as red. The
+          # plain form has no arm here because no fixture reaches it.
           and lost["ran"] == kept["ran"]
-          and lost["form"] == kept["form"]
-          and lost["ran"] == {"plain": 0, "session": _LW_IN_CALL}[lost["form"]]
+          and lost["form"] == kept["form"] == "session"
+          and lost["ran"] == _LW_IN_CALL
           and lost["code"] == 0
           and _signal_head(lost["line"]) == ("dispatch", "P1.2")
           and "no gate row for P1.2 since" in lost["line"]
@@ -36041,6 +36443,160 @@ def _index_busy_cases(check):
           and not [t for t in tasks.values() if t.get("status") == "in_progress"])
 
 
+# --- a wait says whether the session it waits on was started ------------------
+_LE_AT = "2026-12-20T10:00:00Z"
+_LE_ARGV = ["python3", "run-agent-session.py", "--role", "writer", "--task",
+            "P1.1-0h5"]
+
+
+def _le_stream(ctx, role, stamp, pid, task="P1.1-0h5"):
+    """A stream the runner would name for `task` under `role`, written under the
+    sessions directory of `ctx`; its path."""
+    folder = os.path.join(ctx["stateDir"], "sessions")
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, "%s.%s.%s.%d.jsonl" % (task, role, stamp, pid))
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("{}\n")
+    return path
+
+
+def _le_dead_pid():
+    """A pid that has run and been reaped, so the probe reads it gone."""
+    child = subprocess.Popen([sys.executable, "-c", "pass"])
+    child.wait()
+    return child.pid
+
+
+def _le_wait(M, ctx, step="wait-writer"):
+    """`(said, signal)` for a session wait over `_LE_ARGV` handed out at `_LE_AT`."""
+    said = M.wait_said(ctx, "P1.1-0h5", ".claude/state/sessions/drive/x.jsonl",
+                       _LE_ARGV, step, _LE_AT)
+    return said, M.signal(ctx, 0, said)
+
+
+def _launch_evidence_cases(check):
+    """A session's wait reads the stream the runner named when it started: a
+    stream stamped after the hand-out with a live pid is `started`, none is
+    `not started`, and a stream whose pid ended with no record is a launch the
+    drive cannot tell. The step, the verb, the run: line and `auto`'s answer
+    are the same in each."""
+    M, why = _load("launch_evidence")
+    check("le0 the driver loads: %r" % (why,), M is not None)
+    if M is None:
+        return
+    scratch = _harness.fixture_root("drive-launch-evidence-")
+    try:
+        ctx = _corpus_ctx(os.path.join(scratch, "plan.json"))
+        ctx["did"] = []
+        said, sig = _le_wait(M, ctx)
+        text = "\n".join(said["lines"])
+        check("le1 a dispatch with no stream under sessions/ says `not started` on "
+              "its signal line, never the old `wait for the session to exit`, and "
+              "keeps its run: line: %r" % ((sig["line"], said["lines"]),),
+              "not started" in sig["line"]
+              and "wait for the session to exit" not in sig["line"] + text
+              and sig["runs"] == [M.session_command(ctx, _LE_ARGV)]
+              and sig["runs"] != [])
+        # THE MUTANT THIS IS FOR: a reader that ignores the stamp takes the
+        # stream of an earlier round for this dispatch's. Its pid is live here.
+        _le_stream(ctx, "writer", "20261220T095900Z", os.getpid())
+        _le_stream(ctx, "reviewer", "20261220T100005Z", os.getpid())
+        _le_stream(ctx, "writer", "20261220T100005Z", os.getpid(),
+                   task="P1.1-0h5.other")
+        old, old_sig = _le_wait(M, ctx)
+        check("le2 a stream stamped before the hand-out, one of another role and "
+              "one of another task are not this dispatch's launch: %r"
+              % (old_sig["line"],),
+              "not started" in old_sig["line"] and "started (pid" not in old_sig["line"])
+        mine = _le_stream(ctx, "writer", "20261220T100005Z", os.getpid())
+        live, live_sig = _le_wait(M, ctx)
+        named = os.path.basename(mine)
+        check("le3 a stream of the task and role stamped at or after the hand-out "
+              "whose pid runs says `started` with that pid and stream, in the "
+              "print and on the signal line: %r" % (live_sig["line"],),
+              "started (pid %d, stream %s)" % (os.getpid(), named) in
+              "\n".join(live["lines"])
+              and "started (pid %d" % (os.getpid(),) in live_sig["line"]
+              and "not started" not in live_sig["line"]
+              and "wait for it to exit" in live_sig["line"] + live["signal"]["next"])
+        gone = _le_dead_pid()
+        os.remove(mine)
+        ended = _le_stream(ctx, "writer", "20261220T100005Z", gone)
+        dead, dead_sig = _le_wait(M, ctx)
+        check("le4 a stream whose pid has ended with no record says the drive "
+              "cannot tell, names the stream and offers both actions: %r"
+              % (dead_sig["line"], ),
+              "cannot tell" in dead_sig["line"]
+              and os.path.basename(ended) in "\n".join(dead["lines"])
+              and "wait if it runs" in dead["signal"]["next"]
+              and "run the run: line" in dead["signal"]["next"])
+        # An unreadable sessions directory is a read that failed, not an empty one.
+        blocked = os.path.join(scratch, "blocked")
+        os.makedirs(blocked)
+        with open(os.path.join(blocked, "sessions"), "w", encoding="utf-8") as fh:
+            fh.write("a file where the directory should be\n")
+        ctx_b = dict(ctx, stateDir=blocked)
+        unreadable, unreadable_sig = _le_wait(M, ctx_b)
+        check("le5 a sessions directory that cannot be read says the drive cannot "
+              "tell and names it: %r" % (unreadable_sig["line"],),
+              "cannot tell" in "\n".join(unreadable["lines"])
+              and "sessions" in "\n".join(unreadable["lines"])
+              and "not started" not in "\n".join(unreadable["lines"]))
+        # The same step either way: only the words about the launch differ.
+        said_all = [(x, y) for x, y in (_le_wait(M, ctx_b), (live, live_sig),
+                                        (dead, dead_sig), (old, old_sig))]
+        ran = set([M.session_command(ctx, _LE_ARGV)])
+        shape = set((y["step"], y["verb"], tuple(y["runs"]), x["kind"],
+                     M.auto_answer(y, set()), M.auto_answer(y, ran))
+                    for x, y in said_all)
+        check("le6 the step, the verb, the run: line and auto's answer are the "
+              "same whether the launch was seen, absent or cannot be told: %r"
+              % (shape,),
+              len(shape) == 1 and list(shape)[0][:2] == ("wait-writer", "wait")
+              and list(shape)[0][4:] == ("needs-model", "child-exited"))
+        # The reviewer's and the validation pass's waits read the same evidence.
+        review_argv = ["python3", "run-agent-session.py", "--role", "reviewer",
+                       "--task", "P1.1-0h5"]
+        _le_stream(ctx, "reviewer", "20261220T100006Z", os.getpid())
+        for step in ("wait-reviewer-session", "wait-validation"):
+            got = M.wait_said(ctx, "P1.1-0h5", "r.jsonl", review_argv, step, _LE_AT)
+            check("le7 %s reads the launch evidence too: %r" % (step, got["lines"]),
+                  "started (pid %d" % (os.getpid(),) in "\n".join(got["lines"]))
+        # The base wait reads its mark, the gate's the pid its launch recorded,
+        # and the deferred run's mark holds none.
+        child = subprocess.Popen([sys.executable, "-c",
+                                  "import time; time.sleep(60)"])
+        try:
+            base_ctx = dict(ctx)
+            base = [M.base_wait_said(base_ctx, "P1.1", _LE_AT, ["x"], held)
+                    for held in ({"background": True, "ran": False},
+                                 {"background": True, "ran": True,
+                                  "pids": [child.pid]}, None)]
+            gate = [M.gate_wait_said(ctx, "P1.1", _LE_AT, ["x"], launched=mark)
+                    for mark in ({M.GATE_RUN_PID: child.pid},
+                                 {M.GATE_RUN_PID: gone}, {})]
+            deferred = M.deferred_wait_said(ctx, {"at": _LE_AT})
+        finally:
+            child.kill()
+            child.wait()
+        say = lambda said: "\n".join(said["lines"])               # noqa: E731
+        check("le8 the base, gate and deferred waits say started, not started, "
+              "cannot tell or not observed from what their launch left: %r"
+              % ([say(b) for b in base + gate] + [say(deferred)],),
+              "not started" in say(base[0]) and "started (pid %d" % (child.pid,)
+              in say(base[1]) and "not observed" in say(base[2])
+              and "started (pid %d" % (child.pid,) in say(gate[0])
+              and "cannot tell" in say(gate[1]) and "not observed" in say(gate[2])
+              and "not observed" in say(deferred)
+              and "wait for the" not in deferred["signal"]["next"])
+        sizes = [len(M.render(ctx, 0, x).encode("utf-8"))
+                 for x in [said, live, dead, unreadable, deferred] + base + gate]
+        check("le9 every wait stays inside SESSION_PRINT_BYTES with the launch "
+              "line: %r" % (sizes,), max(sizes) <= M.SESSION_PRINT_BYTES)
+    finally:
+        _harness.remove_tree(scratch)
+
+
 STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("ws-block", "_writer_session_cases"),
           ("bg-block", "_background_gate_cases"),
@@ -36159,6 +36715,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("fbr-block", "_fix_by_gate_repeat_real_cases"),
           ("uw-block", "_steps_verb_cases"),
           ("e2e-wave", "_e2e_wave_cases"),
+          ("le-block", "_launch_evidence_cases"),
           ("uy-block", "_wave_unit_cases"),
           ("rf-block", "_ready_first_cases"),
           ("sd-block", "_scope_declared_cases"),

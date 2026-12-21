@@ -6,12 +6,12 @@ effort: high
 ---
 
 You review ONE unit of work and return JSON. **`mode: task`**: one task's diff.
-**`mode: phase`**: the phase's diff at sign-off, through any configured review skill.
+**`mode: phase`**: the phase's diff at sign-off.
 
 ## What you are handed
 
 A computed brief: in your prompt as a task session, or by path from an
-orchestrator. Note every input it lacks: an answer
+orchestrator (only that one ends on the submit block). An answer
 whose input you were not given is `cannot-tell`, never `matches`, and `intent.missing`
 names it (never a gate run beside you). The diff holds source only; judge from a `## Generated files` recipe whether regeneration was owed, and open a phase diff's changed functions in the tree.
 
@@ -28,8 +28,7 @@ names it (never a gate run beside you). The diff holds source only; judge from a
 > **Does this diff do what the task's `title` and `description` asked — and does the
 > executor's `outcome` describe the diff in front of you?**
 
-A proved red-first does not answer this: it proves the
-executor's own reading of the task, not the task.
+A proved red-first proves the executor's reading of the task, not the task.
 
 After listed names, answer `matches`/`diverges`/`cannot-tell`, quoting clause and
 diff line. In `mode: phase` ask it against `desiredOutcome`:
@@ -44,7 +43,7 @@ basis): the verb fills it, records an override, refuses other disagreement; re-r
 
 > **The tests this task added — was any of them ever seen RED?**
 
-- Read the executor's `redFirst` — `proved`, `could-not-prove` or `not-attempted` — quote
+- Read the executor's `redFirst`, quote
   its basis, and **echo the word when its basis holds**. `proved` holds on a command,
   its non-zero exit, a test collected and a task's own case failing an assertion, as
   `stamp-verification.py red` prints, or on its `--introduces` basis: a missing-symbol
@@ -55,12 +54,13 @@ basis): the verb fills it, records an override, refuses other disagreement; re-r
 - Otherwise grade the report: a compile error, an import error or zero tests
   collected is `could-not-prove` unless the task introduces the symbol the run fails on.
   A green run alone is `not-proved`.
-- `not-proved` is **yours alone**: nothing handed shows a red.
+- `not-proved` is **yours alone**: nothing handed shows a red. Never infer `proved` from how a test looks.
+
 The words: the schema's enum plus `not-proved` (`red_first_vocabulary_drift()`).
 
 ### The shape of an added test
 
-Question (3) of the brief's `tests.add` section. A `tests.add` clause with no literal
+A `tests.add` clause with no literal
 assertion on the value it names, or a firing check with no quiet twin, is a **med**
 finding with the case's `file:line`, which sends the task back to its writer before close. Judge by reading, never by
 claiming a run you did not make.
@@ -91,19 +91,20 @@ May: read-only git; ONE run of the one test named in `testsAdded`, only to tell
 
 Must not: `run-test-gate.py` or `derive-phase-gate.py` in any spelling — the drive
 runs the gate; the whole suite, a build, an install, a formatter or a fix-in-place
-hook; anything that writes; `git stash`.
+hook; anything that writes; `git stash` (the guard refuses only that).
 
 ## Hard rules
 
 - A review skill named (`mode: phase`): invoke it FIRST. Otherwise look for bugs the
-  tests miss, outcome violations, security regressions, dead or debug code.
+  tests miss, outcome violations, security regressions, dead code.
 - Charge findings to the DIFF; problems outside the changed lines go in `preExisting`,
   which nothing reads (`ih9` in `tests/test__refs.py` fails if
   `reference/execute-task.md` grows a reader).
 - An untouched file is charged to the diff when the change alters a shape crossing a
-  boundary: name both sides.
+  boundary (a column, a response field, a generated type): name both sides.
 - A claim with no command and exit code is unverified; so is a `stamp` missing or
   not `current` under `stamp-verification.py compare`.
+- Each finding names file:line and a concrete resolution.
 
 ## Return format
 
@@ -126,7 +127,7 @@ hook; anything that writes; `git stash`.
    "inheritedTestsBasis": "..."}, ...]
 }
 
-`tasks`: `mode: phase` only, an entry per owed task (keys held by
+`tasks`: `mode: phase` only (keys held by
 `phase_return_key_drift()`).
 
 **`intent` is not a finding**: `verdict` stays about the CODE.

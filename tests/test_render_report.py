@@ -95,7 +95,10 @@ def _media_rules(css, prefix):
 
 def _css_blocks(text):
     """`(prelude, inner)` for each brace block at the top of `text`, in source
-    order, with `inner` the text between the block's own braces."""
+    order, with `inner` the text between the block's own braces. A statement
+    at-rule (`@layer a, b;`, `@import ...;`, `@charset ...;`) is an `@` up to the
+    next `;` with no `{` before it; it is dropped from a prelude, so it is not
+    glued onto the rule that follows it and that rule's prelude is its own."""
     blocks, i = [], 0
     while True:
         brace = text.find("{", i)
@@ -105,7 +108,8 @@ def _css_blocks(text):
         while depth and j < len(text):
             depth += {"{": 1, "}": -1}.get(text[j], 0)
             j += 1
-        blocks.append((text[i:brace].strip(), text[brace + 1:j - 1]))
+        prelude = re.sub(r"@[^;{}]*;", "", text[i:brace])
+        blocks.append((prelude.strip(), text[brace + 1:j - 1]))
         i = j
 
 
@@ -2266,6 +2270,18 @@ def _cases(check):
               "@keyframes k{from{opacity:0}}@page{margin:0}"
               "@media (width>52rem){table[data-fits] th{position:sticky}}", _wide_q)
           == [])
+    # A statement at-rule before a rule is not part of that rule's prelude: a
+    # plain sticky fitting header after `@layer a, b;` is still a top-level hit,
+    # and a block at-rule after one is still read as the at-rule it is.
+    _after_stmt = _sticky_fit_headers_outside(
+        "@charset \"utf-8\";@layer a, b;\n.tablewrap[data-fits] th{position:sticky}"
+        "@import url(x.css);@media (max-width:52rem){table[data-fits] th"
+        "{position:sticky}}", _wide_q)
+    check("a sticky fitting header after a statement at-rule is reported as top "
+          "level, and a media block after one is read as a media block (%r)"
+          % (_after_stmt,),
+          _after_stmt == [("top level", ".tablewrap[data-fits] th"),
+                          ("(max-width:52rem)", "table[data-fits] th")])
     # Interaction-state parity for .dtoggle, .shacopy and tr is a browser claim, and
     # tools/check-report-interactive.mjs is where it is measured: it hovers each
     # control for real and compares the control's OWN computed style with its rest

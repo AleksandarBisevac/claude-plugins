@@ -17329,6 +17329,8 @@ def _leftover_cases(check):
                          run_in)
         _start_record_lifecycle_cases(check, project, task, write, close,
                                       start, read, run_in)
+        _declaration_edge_cases(check, project, task, write, start, read,
+                                run_in)
         _close_evidence_cases(check, project, task, write, close, read, git)
         proj, mpath = project("clean", [task("P1.1", ["src/a.ts"])])
         code, text = close(proj)
@@ -17954,6 +17956,104 @@ def _start_record_lifecycle_cases(check, project, task, write, close, start,
           "still decides: %r" % ((c7, c8, t8[-200:], moved),),
           isinstance(kept, dict) and c7 == 0 and c8 == 0
           and moved == [kept] and decides(proj, kept))
+
+
+def _declaration_edge_cases(check, project, task, write, start, read, run_in):
+    """Three edges of what a task declares: `scope --files=-PATH` drops one held
+    path, `add` refuses an Acceptance marker that reads no item, and `start`
+    says when a declared file is already dirty."""
+    # ---- scope --files=-PATH ----------------------------------------------
+    proj, mpath = project("dec-scope", [
+        task("P1.1", ["src/a.ts", "src/b.ts"], status="pending", attempts=0)])
+    c1, t1 = run_in(proj, ["scope", "P1.1", "--files=-src/a.ts"])
+    plan = _mio.load_manifest(mpath)
+    held = _mio.tasks_by_id(plan).get("P1.1", {}).get("files")
+    rows = [r for r in _journal_io.read_all(proj)
+            if r.get("action") == "task.scope"]
+    changes = ((rows[-1].get("details") or {}).get("changes")
+               if rows else None) or []
+    check("dec1 `scope --files=-src/a.ts` drops that path from a task declaring "
+          "it and src/b.ts, keeps the other, re-derives `fileIndex` and "
+          "journals the change: %r"
+          % ((c1, held, plan.get("fileIndex"), changes, t1[-200:]),),
+          c1 == 0 and held == ["src/b.ts"]
+          and "src/a.ts" not in plan.get("fileIndex", {})
+          and plan["fileIndex"].get("src/b.ts") == ["P1.1"]
+          and any(c.get("field") == "files" for c in changes))
+    before = read(mpath)
+    c2, t2 = run_in(proj, ["scope", "P1.1", "--files=-src/none.ts"])
+    check("dec2 SECOND-DIRECTION CASE: a removal naming a path the task does "
+          "not hold is refused with the plan untouched: %r" % ((c2, t2[-200:]),),
+          c2 == 2 and "src/none.ts" in t2 and read(mpath) == before)
+    c3, t3 = run_in(proj, ["scope", "P1.1", "--files", "src/b.ts,-src/c.ts"])
+    check("dec3 ...and a `-` inside a plain list stays the replacement list's "
+          "refusal: %r" % ((c3, t3[-200:]),),
+          c3 == 2 and "REPLACEMENT list" in t3 and read(mpath) == before)
+    proj, mpath = project("dec-last", [
+        task("P1.1", ["src/a.ts"], status="pending", attempts=0)])
+    c4, t4 = run_in(proj, ["scope", "P1.1", "--files=-src/a.ts"])
+    plan = _mio.load_manifest(mpath)
+    check("dec4 a removal that leaves nothing is still written: %r"
+          % ((c4, plan.get("fileIndex"), t4[-200:]),),
+          c4 == 0 and _mio.tasks_by_id(plan)["P1.1"].get("files") == []
+          and "src/a.ts" not in plan.get("fileIndex", {}))
+
+    # ---- an Acceptance marker with no item --------------------------------
+    proj, mpath = project("dec-marker", [
+        task("P1.1", ["src/a.ts"], status="pending", attempts=0)])
+    before = read(mpath)
+    c5, t5 = run_in(proj, ["add", "Marker only", "--phase", "P1",
+                           "--description", "Make it work. Acceptance:",
+                           "--tests-mode", "gate-only", "--files", "src/b.ts"])
+    check("dec5 `add` with a description ending in a bare Acceptance marker "
+          "exits 2, says to list the items or drop the marker, and writes "
+          "nothing: %r" % ((c5, t5[-300:]),),
+          c5 == 2 and "no item" in t5 and "drop the marker" in t5
+          and read(mpath) == before)
+    c6, t6 = run_in(proj, ["add", "With items", "--phase", "P1",
+                           "--description", "Make it work. Acceptance: (1) it "
+                           "works", "--tests-mode", "gate-only",
+                           "--files", "src/b.ts"])
+    check("dec6 SECOND-DIRECTION CASE: the same description with an item is "
+          "written: %r" % ((c6, t6[-300:]),), c6 == 0)
+    bad = M._batch_task_problems({"title": "t", "description": "Do x. Acceptance:"},
+                                 "tasks[0]")
+    fine = M._batch_task_problems({"title": "t",
+                                   "description": "Do x. Acceptance: (1) y"},
+                                  "tasks[0]")
+    check("dec7 a batch task whose marker reads no item is refused by name and "
+          "one with an item is not: %r" % ((bad, fine),),
+          any("no item" in b for b in bad)
+          and not any("Acceptance" in f for f in fine))
+    check("dec8 the reader is unchanged: a marker with no item still derives no "
+          "clause for a task written directly: %r"
+          % (M._clause_coverage.task_clauses(
+              {"title": "t", "description": "Do x. Acceptance:",
+               "tests": {"add": []}}),),
+          not [c for c in M._clause_coverage.task_clauses(
+              {"title": "t", "description": "Do x. Acceptance:",
+               "tests": {"add": []}}) if c.get("kind") == "acceptance"])
+
+    # ---- start over a dirty declared file ---------------------------------
+    proj, mpath = project("dec-dirty", [
+        task("P1.1", ["src/a.ts", "src/b.ts"], status="pending", attempts=0)])
+    write(proj, "src/a.ts", "changed before the start\n")
+    c7, t7 = start(proj, "P1.1")
+    warned = [ln for ln in t7.splitlines()
+              if "already changed in the working tree" in ln]
+    check("dec9 `start` over a dirty declared file prints a warning naming it "
+          "and only it, saying a task commit will refuse it: %r"
+          % ((c7, warned),),
+          c7 == 0 and len(warned) == 1 and "src/a.ts" in warned[0]
+          and "src/b.ts" not in warned[0]
+          and "refuse" in warned[0] and "before the work begins" in warned[0])
+    proj, mpath = project("dec-clean", [
+        task("P1.1", ["src/a.ts", "src/b.ts"], status="pending", attempts=0)])
+    write(proj, "notes/elsewhere.txt", "dirt the task does not declare\n")
+    c8, t8 = start(proj, "P1.1")
+    check("dec10 SECOND-DIRECTION CASE: clean declared files print no warning "
+          "even with other dirt in the tree: %r" % ((c8, t8[-300:]),),
+          c8 == 0 and "already changed in the working tree" not in t8)
 
 
 def _held_work_cases(check, project, task, write, start, read, git, run_in):
@@ -21515,6 +21615,95 @@ def _batch_fix_cases(check):
         check("bx15 SECOND-DIRECTION CASE: the same finding leading with the "
               "source file stays tdd: %r" % (got,),
               got[0] == 0 and got[1] == "tdd")
+
+        # ---- the refusal proposes the case it asks for (ua) ---------------------
+        # A suite is proposed only from what the task declares: the one test file
+        # among its files, else the one suite the declared sources map to. The
+        # case sentence is the title. Nothing is written by the refusal.
+        def refused(name, files, title="speed up the loop", tests=()):
+            proj, mpath = project(name, None, ("src/x.py", "src/c.py",
+                                               "src/d.py"))
+            write(proj, "tests/test_a.py", "import a\n")
+            write(proj, "src/a.py", "A = 1\n")
+            write(proj, "src/b.py", "B = 1\n")
+            write(proj, "tests/test_b.py", "import b\n")
+            write(proj, "src/x.py", "X = 1\n")
+            write(proj, "tests/test_x.py", "import x\n")
+            write(proj, "src/d.py", "D = 1\n")
+            write(proj, "tests/test_p.py", "import d\n")
+            write(proj, "tests/test_q.py", "import d\n")
+            argv = ["add", title, "--phase", "P1", "--tests-mode", "tdd",
+                    "--files", ",".join(files)] + list(tests)
+            code, txt = _cli_in(argv, proj, "")
+            return proj, mpath, argv, code, " ".join(txt.split())
+
+        proj, mpath, argv, code, txt = refused(
+            "ua-both", ["src/x.py", "tests/test_x.py"])
+        tasks, _named = state(mpath)
+        check("ua1 `add` of a tdd task declaring a source and its test file, "
+              "with no --tests-add, is refused with the existing phrase, "
+              "writes nothing, and prints the complete proposed argument naming "
+              "that test file and the title: %r" % ((code, sorted(tasks), txt[-300:]),),
+              code == 2 and sorted(tasks) == ["P1.1"]
+              and "tests.add names no case to prove it by" in txt
+              and '--tests-add "tests/test_x.py: speed up the loop".' in txt)
+
+        # The suite a lone source maps to; the mutant that proposes the first
+        # tracked test names tests/test_a.py here, which does not test src/b.py.
+        _p, _m, _a, code, mapped = refused("ua-mapped", ["src/b.py"])
+        _p, _m, _a, code_n, none = refused("ua-none", ["src/c.py"])
+        _p, _m, _a, code_s, several = refused("ua-several", ["src/d.py"])
+        check("ua2 a source one suite imports gets that suite proposed, not the "
+              "first tracked test; a source no suite imports and a source two "
+              "unnamed suites import each get NO suite and the reason: %r"
+              % ((mapped[-260:], none[-260:], several[-300:]),),
+              code == 2 and '--tests-add "tests/test_b.py: speed up the loop".'
+              in mapped and "tests/test_a.py: speed" not in mapped
+              and code_n == 2 and "Proposed" not in none
+              and "No suite is proposed: no suite for src/c.py: no test file "
+              "imports or loads it." in none
+              and code_s == 2 and "Proposed" not in several
+              and "No suite is proposed: no suite for src/d.py: 2 suites import "
+              "it and none is named for it" in several)
+
+        # The printed argument, passed back, is the answer: the add succeeds and
+        # the case lands in tests.add. The title carries a quote and a dollar sign
+        # so the escaping is what is measured, not the plain case.
+        title = 'speed up "the" loop: $HOME'
+        proj, mpath, argv, code, txt = refused(
+            "ua-roundtrip", ["src/x.py", "tests/test_x.py"], title)
+        found = re.search(r'--tests-add ("(?:[^"\\]|\\.)*")\.', txt)
+        # What a POSIX shell hands the verb for that double-quoted word: the
+        # quotes go and a backslash before `\\ " $ \`` is dropped.
+        printed = (re.sub(r'\\([\\"$`])', r"\1", found.group(1)[1:-1])
+                   if found else None)
+        code2, txt2 = _cli_in(argv + ["--tests-add", printed or ""], proj, "")
+        tasks, _named = state(mpath)
+        added = ((tasks.get("P1.2") or {}).get("tests") or {}).get("add")
+        check("ua3 the printed argument, passed back to `add`, is accepted and "
+              "writes the proposed case verbatim: %r"
+              % ((code, printed, code2, added, txt2[-200:]),),
+              code == 2 and printed == "tests/test_x.py: " + title
+              and code2 == 0 and added == [printed])
+
+        # `scope --tests-mode` is the other caller: a task moved to tdd with no
+        # case is refused with the same proposal, and the plan is untouched.
+        proj, mpath, argv, code, txt = refused(
+            "ua-scope", ["src/x.py", "tests/test_x.py"], "tune x")
+        argv = [("regression" if a == "tdd" else a) for a in argv]
+        code_a, _t = _cli_in(argv, proj, "")
+        code_s, txt_s = _cli_in(["scope", "P1.2", "--tests-mode", "tdd"], proj, "")
+        txt_s = " ".join(txt_s.split())
+        tasks, _named = state(mpath)
+        check("ua4 `scope --tests-mode tdd` on a task with no case is refused "
+              "with the proposed argument and leaves the task's mode alone: %r"
+              % ((code_a, code_s, txt_s[-260:],
+                  (tasks.get("P1.2") or {}).get("tests")),),
+              code_a == 0 and code_s == 2
+              and "tests.add names no case to prove it by" in txt_s
+              and '--tests-add "tests/test_x.py: tune x".' in txt_s
+              and ((tasks.get("P1.2") or {}).get("tests") or {}).get("mode")
+              == "regression")
     finally:
         _harness.remove_tree(root)
 
@@ -26705,18 +26894,14 @@ def _red_run_surface_cases(check):
              if phrase in read(rel)]
     check("rrs1 RED-FIRST: no reference page, command page or README says a "
           "red CI run files a bug: %r" % (stale,), stale == [])
-    # A release folds every fragment into CHANGELOG.md and removes the
-    # directory, so the entry is either still a fragment or already released.
-    frag_dir = os.path.join(_output.REPO_ROOT, "changelog.d")
-    fragments = ([name for name in os.listdir(frag_dir)
-                  if name.startswith("P210.19") and name.endswith(".md")]
-                 if os.path.isdir(frag_dir) else [])
+    # The entry has shipped, so the released line is the only thing to assert:
+    # a release folds a fragment into CHANGELOG.md and deletes the file, and a
+    # suite reading the repository's own changelog.d goes red on that commit
+    # (`_output_lints.changelog_reader_violations()` refuses the read).
     released = ("A red CI run now opens one phase-level record instead of "
                 "filing a high bug") in read("CHANGELOG.md")
     check("rrs2 RED-FIRST: the change to what a red CI run does has its "
-          "changelog entry, as one fragment or as a released CHANGELOG.md "
-          "line: fragments=%r released=%r" % (fragments, released),
-          len(fragments) == 1 or released)
+          "released CHANGELOG.md line: released=%r" % (released,), released)
     said = [rel for rel in ("plugins/audit/reference/config.md",
                             "plugins/audit/commands/status.md",
                             "plugins/audit/README.md")

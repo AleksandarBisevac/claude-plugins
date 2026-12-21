@@ -909,6 +909,32 @@ def _review_budget_cases(check):
     check("rb5 without a config the setting is the writer's budget, unchanged: "
           "%r" % (setting,),
           setting["budget"] == "2.5" and "budgetBasis" not in setting)
+    # The note the dispatch prints is `writer_said`'s own addition, so a case
+    # over the setting alone cannot see it dropped.
+    wctx = {"phase": "P1", "only": None}
+
+    def notes_of(config):
+        said = driver.writer_said(
+            wctx, "T1", driver.reviewer_session_setting({}, session, config)[0],
+            "p.md", ["python3", "run-agent-session.py"], role="reviewer")
+        return said["signal"]["notes"]
+    own_notes = notes_of(own)
+    absent_notes = notes_of({})
+    # The second direction: a note that read "review.budgetUsd" whatever the
+    # setting carried would pass the first check alone.
+    check("rb6 a per-task reviewer dispatch with review.budgetUsd set prints "
+          "that the --budget-usd is read from it, once, and with it absent "
+          "names the writer's budget instead: %r"
+          % ((own_notes, absent_notes),),
+          own_notes.count("The --budget-usd is read from review.budgetUsd.") == 1
+          and not any("review.budgetUsd." in n for n in absent_notes)
+          and sum("is read from executor.writerBudgetUsd, review.budgetUsd absent"
+                  in n for n in absent_notes) == 1)
+    plain = driver.writer_said(wctx, "T1", session, "p.md",
+                               ["python3", "run-agent-session.py"])
+    check("rb7 a dispatch whose setting carries no budgetBasis prints no "
+          "budget-source note: %r" % (plain["signal"]["notes"],),
+          not any("is read from" in n for n in plain["signal"]["notes"]))
 
 
 def _selftest():

@@ -42,9 +42,26 @@ def _source(rel):
         return fh.read()
 
 
+def _string_pieces(node):
+    """The string constants under `node`, leaving out any under a list, tuple or
+    set: those are separate argv words, which no join turns into one verb."""
+    if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        return []
+    if isinstance(node, ast.Constant):
+        return [(node.lineno, node.col_offset, node.value)] \
+            if isinstance(node.value, str) else []
+    return [p for child in ast.iter_child_nodes(node) for p in _string_pieces(child)]
+
+
 def _merge_file_spellings(src):
     """Line numbers where `src` spells the `merge-file` verb: a string literal in
-    either quote style, or a call argument assembled from pieces that joins to it."""
+    either quote style, or a call argument assembled from pieces that joins to it.
+
+    The pieces are joined in SOURCE order (line, then column): `ast.walk` is
+    breadth first, so a three-piece concatenation such as `'merge' + '-' + 'file'`
+    visits the outer operand before the inner pair and joins as `filemerge-`. A
+    verb split across list elements is several argv words and not the verb, so
+    constants under a list or tuple are not joined."""
     lines = set(src.count("\n", 0, m.start()) + 1
                 for m in re.finditer(r"['\"]merge-file['\"]", src))
     for node in ast.walk(ast.parse(src)):
@@ -52,9 +69,8 @@ def _merge_file_spellings(src):
             continue
         for arg in list(node.args) + [k.value for k in node.keywords]:
             for part in ast.walk(arg):
-                pieces = [n.value for n in ast.walk(part)
-                          if isinstance(n, ast.Constant) and isinstance(n.value, str)]
-                if "".join(pieces) == "merge-file":
+                pieces = sorted(_string_pieces(part))
+                if "".join(p[2] for p in pieces) == "merge-file":
                     lines.add(node.lineno)
     return sorted(lines)
 
@@ -122,18 +138,21 @@ def _cases(check):
     held = [len(_merge_file_spellings(t)) for t in (verb, drive)]
     scratch = ["x = _git_run('merge-file', a)\n",
                "x = subprocess.run(['git', 'merge' + '-file'])\n",
-               'x = _git_run("merge-file")\n']
+               'x = _git_run("merge-file")\n',
+               "x = subprocess.run(['git', 'merge' + '-' + 'file'])\n"]
     seen = [_merge_file_spellings(t) for t in scratch]
     check("m9 EACH ENTRY POINT CALLS THE ONE MERGE AND HOLDS NONE: both name "
           "`_merge_bytes.merge_bytes`, neither defines `merge_bytes`, and neither "
           "spells `merge-file` in a call or a quote of either kind - the shared "
           "module does, which proves the walk can see it; a scratch source with the "
-          "verb single-quoted, double-quoted or assembled from pieces is refused",
+          "verb single-quoted, double-quoted or assembled from two or three pieces is refused, and a verb split across "
+          "list elements is several argv words and is not",
           "_merge_bytes.merge_bytes(" in verb and "_merge_bytes.merge_bytes(" in drive
           and not re.search(r"^def merge_bytes\b", verb, re.M)
           and held == [0, 0]
           and len(_merge_file_spellings(_source("git/_merge_bytes.py"))) > 0
-          and all(len(x) == 1 for x in seen),
+          and all(len(x) == 1 for x in seen)
+          and _merge_file_spellings("x = f(['merge', '-file'])\n") == [],
           repr((held, seen)))
 
 

@@ -36,7 +36,7 @@ abandoned - ask the human (AskUserQuestion), then re-run with `--takeover`.
    `--outputs` for files it produces; `--tests-mode tdd|regression|gate-only`;
    `--tests-add "<path>: <what it asserts>"` - the leading path reaches `files` and `fileIndex`;
    a tdd task (typed, or derived from the title) must name one, else `add` exits 2 and writes
-   nothing (`--fixes` tasks are exempt); `--gate` only to override the derived gate,
+   nothing, printing a proposed `--tests-add` to pass (not `--fixes`); `--gate` only to override the derived gate,
    `--gate-clear` for none (refused on tdd/regression; see verbs-in-full);
    `--failing-from <runId>` for a fix task after a red sign-off; `--risk`; `--model`
    (`sonnet` is the floor for fix work); `--blocked-by` / `--depends-on`.
@@ -52,17 +52,19 @@ abandoned - ask the human (AskUserQuestion), then re-run with `--takeover`.
    <why & how>
    BRIEF
    ```
-   `--dry-run` validates and writes nothing. `--fixes <findingId>` adds a fix task for review
-   findings - the drive's triage does that itself. `--bug <bugId>` makes it the fix task for a
+   `--dry-run` validates and writes nothing. `--bug <bugId>` makes it the fix task for a
    bug and writes both halves of the link in one write (the task's `bugId`; the bug's
-   `taskId` and `in_progress`); a bug another live task is already fixing is refused by name (`/audit:bug fix` is the usual door).
+   `taskId` and `in_progress`); a bug another live task is fixing is refused by name (door: `/audit:bug fix`).
 
 ## Subcommand: `start <taskId>`
 
-`T start <taskId>` promotes it (phase entry, branch and attempts included) without spawning. An
+`T start <taskId>` promotes it without spawning. An
 unready task or another live session's claim is refused, naming why; `--force --reason "<why>"`
 is the human's recorded way past it. A `tdd` or `regression` task that declares no `files` is
 refused too: nothing says what its work is. Declare them with `scope <taskId> --files a,b`.
+A reader refusal also names `scope <taskId> --files=-<path>` to drop the declaration. A
+declared file already dirty at the snapshot is warned of: a task commit will refuse it, so commit
+it or set it aside first.
 
 ## Subcommand: `done <taskId> --commit <sha>`
 
@@ -107,14 +109,15 @@ with `/audit:bug add` first.
 
 ## Subcommand: `scope <taskId> [--files a,b]`
 
-`T scope <taskId>` with the hint's flags. On a started task `--risk`, `--description`,
+`T scope <taskId>` with the hint's flags. `--files=-a.py` drops a held path (the `=`: argparse
+reads a separate `-a.py` as an option). On a started task `--risk`, `--description`,
 `--tests-mode`, `--blocked-by` and `--depends-on` all keep the old refusal; `--files` and
 `--tests-add` may only grow, and `tests.gate` may be replaced outright - it is read forwards only
 (a `--gate` list leaving out a held entry needs `--replace`).
 `--gate*`, `--tests-add` and `--waive` take one entry per flag: a value whose every comma part
-reads as an entry is refused, naming the repeated spelling. On a task not started, a gate the
-derivation wrote follows `--files` and `--tests-add`; a wide one a spelling recorded later narrows
-is rewritten by `/audit:phase settle`.
+reads as an entry is refused, naming the repeated spelling. On a task not started, a derived gate
+follows `--files` and `--tests-add`; a wide one a later spelling narrows is rewritten by
+`/audit:phase settle`.
 
 `T scope --phase <phaseId> --files +a,b [--waive "<path>: <why>"] --tasks all|ids` answers a phase's readers in one write; a path no selected task owes is refused (verbs-in-full).
 
@@ -131,14 +134,13 @@ gate entry or `meta.fullGate` / `meta.phaseGate.always|exclude` list names. `--r
 ## Subcommand: `trail-since --at <ISO UTC> --reason "<why>"`
 
 `T trail-since` moves `meta.trailSince`, only on the user's say-so; its `plan.trailSince` row
-holds from, to, reason and events excused or regraded. A future or unparsed `--at` is refused.
+holds from, to, reason and events excused or regraded.
 
 ## Subcommand: `reindex`
 
 `T reindex` re-derives `fileIndex` from every live task's `files`, writes the index and
-journals it (`plan.reindex`): the repair when the validator says the two disagree. It refuses a
-plan whose other findings it cannot settle. A paired index writes nothing.
+journals it (`plan.reindex`): the repair when the validator says the two disagree.
 
 ## Subcommand: `priority <phaseId> <tier|--clear>` — the legacy spelling
 
-Still works: follow `/audit:phase priority` with the same arguments, and say the new name once.
+Still works: follow `/audit:phase priority` with the same arguments.

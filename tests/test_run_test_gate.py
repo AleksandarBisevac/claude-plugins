@@ -1679,34 +1679,39 @@ def _scripted_tree_runs(runs):
     retry rule is read on its own, without a real tree or the seconds one takes.
     `calls` is how many times the runner was started.
     """
-    global _settled_size
     root = _harness.fixture_root("run-test-gate-retry-")
     state = {"calls": 0}
 
+    def run_at(index):
+        """The scripted run for the `index`-th start; the last one repeats."""
+        return runs[min(index, len(runs) - 1)]
+
     def scripted_shell(_project, _command, timeout=None):
-        facts = runs[min(state["calls"], len(runs) - 1)][0]
-        count = runs[min(state["calls"], len(runs) - 1)][1]
+        facts, count = run_at(state["calls"])[:2]
         state["calls"] += 1
         with open(os.path.join(root, "pids.txt"), "w") as fh:
             fh.write(" ".join(["0"] * count))
         return 0, "", dict(facts)
 
     def scripted_size(_path, window=1.0, bound=30.0):
-        run = runs[min(state["calls"], len(runs)) - 1]
+        run = run_at(state["calls"] - 1)
         return run[2], run[3]
 
     class _Runner(object):
         TIMED_OUT = "timed-out"
         _shell = staticmethod(scripted_shell)
 
-    real_size, real_kill_pid = _settled_size, _force_kill
-    _settled_size = scripted_size
-    globals()["_force_kill"] = lambda _pid: None
+    # Both stand-ins go in and come out through the module's globals, in one
+    # `finally`, so a failure while swapping the second cannot leave the first
+    # in place for every case after this one.
+    stand_ins = {"_settled_size": scripted_size,
+                 "_force_kill": lambda _pid: None}
+    real = dict((name, globals()[name]) for name in stand_ins)
     try:
+        globals().update(stand_ins)
         result = _tree_teardown_run(_Runner, root, "helper.py", attempts=3)
     finally:
-        _settled_size = real_size
-        globals()["_force_kill"] = real_kill_pid
+        globals().update(real)
     return state["calls"], result
 
 
@@ -4014,6 +4019,13 @@ def _cases(check):
         [(slow_facts, 2, 0, 0), (clean_facts, 2, 5, 5)])
     calls_plain, _res = _scripted_tree_runs(
         [(clean_facts, 2, 5, 9), (clean_facts, 2, 5, 5)])
+    # An unclean run that is neither a slow symptom nor a survivor: it did not
+    # time out, teardown is not `unconfirmed`, two pids, equal sizes. Nothing
+    # about it is a fact about one slow run, so it is returned at once; the
+    # second scripted run is clean, so a retry would change the answer.
+    finished_facts = {"outcome": "finished"}
+    calls_finished, res_finished = _scripted_tree_runs(
+        [(finished_facts, 2, 5, 5), (clean_facts, 2, 5, 5)])
     check("lc10h a run that reports `unconfirmed`, or recorded fewer than two "
           "pids, is run again and the clean second run is the one returned: "
           "calls=%r result=%r"
@@ -4027,6 +4039,14 @@ def _cases(check):
           "growing=%r empty=%r plain=%r"
           % (calls_grow, calls_empty, calls_plain),
           (calls_grow, calls_empty, calls_plain) == (1, 1, 1))
+    check("lc10j ...and so does a run that is unclean for neither reason - it "
+          "did not time out, the teardown is not `unconfirmed`, two pids and "
+          "equal sizes: it is returned on the first attempt, not retried into "
+          "the clean run behind it (this is the case that goes red when every "
+          "unclean run is retried): calls=%r result=%r"
+          % (calls_finished, res_finished),
+          calls_finished == 1 and res_finished[0] == finished_facts
+          and len(res_finished[1]) == 2)
 
     # A kill that reports success is half the confirmation: on Windows
     # `taskkill` returning only asked for the kill, and a drain that ran out of
@@ -8755,6 +8775,35 @@ def _reuse_cases(check):
           "declarations reach two different verdicts: %r"
           % (other_scope["key"] != plain_key["key"],),
           other_scope["key"] != plain_key["key"])
+
+    # THE FOUR CAUSES OF A MOVED IDENTITY, and the case that pins each: a byte
+    # of a declared file (ru4a), the gate (ru2, ru3, ru15), the plan's meta
+    # (ru50) and a dirty tree whose dirty file the work does not declare (ru14).
+    declared_file = os.path.join(root, "src", "a.py")
+    with open(declared_file, "rb") as fh:
+        original_bytes = fh.read()
+    try:
+        with open(declared_file, "wb") as fh:
+            # Same length, one byte different: a reading by size would agree.
+            fh.write(original_bytes.replace(b"= 1", b"= 2"))
+        one_byte = M.reuse_identity(root, mp, declared, [("ok", "true")],
+                                    ["src/a.py"])
+        with open(declared_file, "rb") as fh:
+            edited_bytes = fh.read()
+    finally:
+        with open(declared_file, "wb") as fh:
+            fh.write(original_bytes)
+    check("ru4a OVER-FIRE: one byte changed in a declared, committed file moves "
+          "the identity, over one gate, one plan and one declaration on both "
+          "sides. The declaration names the file, and a key that left the "
+          "declared files' bytes out would repeat a verdict measured on other "
+          "code: sizes equal=%r key differs=%r"
+          % (len(edited_bytes) == len(original_bytes),
+             one_byte["key"] != plain_key["key"]),
+          len(edited_bytes) == len(original_bytes)
+          and edited_bytes != original_bytes
+          and plain_key["key"] is not None and one_byte["key"] is not None
+          and one_byte["key"] != plain_key["key"])
 
     # A STEP IS ASKED BY THE COMMAND THAT RUNS, NOT BY ITS NAME. A step the
     # change widened onto the phase gate is named `affected/phase-gate: <key>`,

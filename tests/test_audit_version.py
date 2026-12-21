@@ -67,6 +67,15 @@ def _home(root, auto=True, offered="3.1.0", copies=None, market="quality-gates")
     return home, installed
 
 
+def _agrees_quietly(market, text):
+    """True when the record alone answered - auto-update on, its file the source -
+    and the rendered `text` claims no disagreement and no settings source."""
+    return (market.get("autoUpdate") is True
+            and "known_marketplaces.json" in market.get("autoUpdateSource", "")
+            and "settings win" not in text
+            and "known_marketplaces.json says" not in text)
+
+
 def _release(tag="v3.1.0"):
     def fetch(url, timeout):
         return {"tag_name": tag, "published_at": "2026-09-30T00:00:00Z",
@@ -304,10 +313,31 @@ def _cases(check):
                                     project=os.path.join(root, "agree")))
         check("v12e SECOND DIRECTION: with no settings file the record alone answers, "
               "its file is the source and nothing claims a disagreement:\n%s" % (text_a,),
-              mk_a.get("autoUpdate") is True
-              and "known_marketplaces.json" in mk_a.get("autoUpdateSource", "")
-              and "settings win" not in text_a
-              and "known_marketplaces.json says" not in text_a)
+              _agrees_quietly(mk_a, text_a))
+        # The red side of v12e: the same agree fixture, rendered with the
+        # disagreement note forced through the reader the render takes the answer
+        # from, must fail v12e's predicate - a predicate that cannot fail would
+        # leave v12e green over a render that invents a disagreement.
+        real_resolve = M._home.resolve_auto_update
+
+        def _forced(record, readings):
+            value, source, _note = real_resolve(record, readings)
+            return value, source, ("known_marketplaces.json says on, user "
+                                   "settings.json says off; settings win (forced)")
+        M._home.resolve_auto_update = _forced
+        try:
+            mk_f = M.collect(offline=True, home=home_a, plugin_root=plug_a,
+                             project=os.path.join(root, "agree"))["marketplace"]
+            text_f = M.render(M.collect(offline=True, home=home_a, plugin_root=plug_a,
+                                        project=os.path.join(root, "agree")))
+        finally:
+            M._home.resolve_auto_update = real_resolve
+        check("v12j the agree case with the disagreement note forced claims one, and "
+              "v12e's predicate says so (False), while it still holds on the real "
+              "render:\n%s" % (text_f,),
+              "settings win" in text_f and mk_f.get("autoUpdate") is True
+              and _agrees_quietly(mk_f, text_f) is False
+              and _agrees_quietly(mk_a, text_a) is True)
         # The fixture root is a random name that can itself hold the bare word
         # 'says'; the absence check reads the disagreement phrase, so rendering
         # the agree case under such a root stays green, and v12e itself goes

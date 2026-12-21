@@ -305,6 +305,13 @@ whose own run record cannot be read is `unreadable` there, in `testEvidence` and
 in both conditions, never its pointer's word, and `--short` names it; the
 validator and the doctor still only warn.
 
+A phase that carries a recorded CI run also prints a **ci word** on its head line,
+`ci <conclusion> (run <id>)`, or `ci <conclusion> (no run id recorded)` when the id is
+absent or blank. A record that cannot be read prints `ci unreadable - <why>` instead: its
+own `basis` when it has one, else `no conclusion recorded`, and a record that is not an
+object says so. A phase with no `ci` record prints no word at all. The same string is the
+`ciWord` key of that phase's entry in `--json`, which is likewise absent without a record.
+
 ### `provisional` / `stale-full-run` / `unknown-full-run` — the third place
 
 `meta.fullGate` names a THIRD gate beyond a task's own and a phase's sign-off

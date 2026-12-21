@@ -4522,6 +4522,16 @@ def _function_context_cases(check):
               .split("\n## Claim under review", 1)[0]
               .endswith("\nChange `step_20`; keep `_at_head` and "
                         "`_after`.\n"))
+        # Counted, not found: the title line sits once, directly under the
+        # heading and above the description. A brief composed without the task
+        # at the call site has no title to print and goes red here, which no
+        # case that calls `claim_section` itself can see.
+        check("fc2t the composed brief prints the task's title directly under "
+              "## Task and above its description, once: %r"
+              % (text.partition("\n## Task\n")[2][:80],),
+              text.count("\nTitle: split\n") == 1
+              and text.partition("\n## Task\n")[2].startswith(
+                  "Title: split\n\nChange `step_20`; keep `_at_head` and "))
         agent = _tn_brief(root, "agent", "Change `step_20`; keep `_at_head` "
                           "and `_after`.", before=before, edit=edit,
                           session=False)

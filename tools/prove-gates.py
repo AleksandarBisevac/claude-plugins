@@ -627,6 +627,22 @@ TABLE = (
   "def text_encoding_violations(dirs=None, pending=None):\n"
   "    return []",
   OUTL, substr("with no encoding anywhere under scripts/ or hooks/")),
+ # The changelog rule, crippled. It is what keeps a suite from asserting a
+ # fragment of this repository, which a release folds into CHANGELOG.md and
+ # deletes, and a version reporting nothing reads exactly like a tree whose
+ # suites never look at changelog.d.
+ ("changelog_reader_violations", L + "_output_lints.py", "replace",
+  "def changelog_reader_violations(dirs=None, root=None):",
+  "def changelog_reader_violations(dirs=None, root=None):\n"
+  "    return []",
+  OUTL, "cr1"),
+ # ...and the real read reinstated: a listing of this repository's own
+ # changelog.d in the suite that once held one is what `cr5` reads the tree for.
+ ("changelog_reader_violations", "tests/test_audit_task.py", "replace",
+  "    released = (\"A red CI run now opens one phase-level record instead of \"\n",
+  "    frag_dir = os.path.join(_output.REPO_ROOT, \"changelog.d\")\n"
+  "    released = (\"A red CI run now opens one phase-level record instead of \"\n",
+  OUTL, "cr5"),
  # The shell-script rule, crippled. It is what keeps a script from finding its
  # own directory in a way a backslash-only $0 defeats.
  ("sh_self_dir_violations", L + "_output_lints.py", "replace",
@@ -1568,6 +1584,21 @@ ALLOW = (
  ("text_encoding_violations", L + "_output_lints.py", "replace",
   "            if name in pending:\n                continue\n",
   "", OUTL, "en3"),
+ # The changelog rule, widened past the real root: the same join under a scratch
+ # project is fixture data no release touches, and convicting it would teach
+ # authors to route around the lint.
+ ("changelog_reader_violations", L + "_output_lints.py", "replace",
+  "                and len(node.args) > 1 and _is_root_expr(node.args[0], aliases) \\\n"
+  "                and _starts_in_fragment_dir(node.args[1]):",
+  "                and len(node.args) > 1 \\\n"
+  "                and _starts_in_fragment_dir(node.args[1]):",
+  OUTL, "cr2"),
+ # ...and widened to a fragment name the tree does not hold: a path used as
+ # fixture data in a scratch project names fragments no real file has.
+ ("changelog_reader_violations", L + "_output_lints.py", "replace",
+  "            and os.path.isfile(os.path.join(fragment_root, *parts[1].split(\"/\"))))",
+  "            )",
+  OUTL, "cr2"),
  # The shell-script rule, widened to comments: a comment may name the pattern
  # it explains, and convicting it would make the explanation unwritable.
  ("sh_self_dir_violations", L + "_output_lints.py", "replace",

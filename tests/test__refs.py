@@ -27,6 +27,7 @@ and the rule did not.
 Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 """
 
+import ast
 import hashlib
 import json
 import os
@@ -1776,11 +1777,10 @@ def _cases(check):
                if v.get("uiDigest")
                != _sc_live_ui["digests"].get(v.get("surface"))] == [])
 
-    # The page the panel pictures must be OF is the one that carries the
-    # `executor.writerEffort` setting: a source that adds a settings row moves the
-    # panel's digest, and every panel picture has to be re-shot after it. The digest
-    # is recomputed here from the page text itself (not read from the one function sc2
-    # uses), so a recorded digest that went stale is red whichever way it was derived.
+    # sc2b is the panel slice of sc2: the same `surface_texts`, `without_version` and
+    # `digest_of` path, restricted to the panel's entries, so a stale panel picture is
+    # named on a line of its own. It derives nothing sc2 does not, and it is no second
+    # opinion on that path.
     _sc_page = _surface_digest.surface_texts()["panel"]
     _sc_page_digest = _surface_digest.digest_of(
         _surface_digest.without_version(_sc_page, _pv))
@@ -1788,12 +1788,36 @@ def _cases(check):
                              if v.get("surface") == "panel"
                              and v.get("uiDigest") != _sc_page_digest)
     _sc_panel_n = len([1 for v in _sc_rec.values() if v.get("surface") == "panel"])
-    check("sc2b every picture of the panel was shot from a page that carries the "
-          "executor.writerEffort setting - the panel entries recorded a digest of "
-          "the page as it stands, none is stale (%r), and the set checked is the "
-          "panel's own pictures rather than nothing (%r)"
+    check("sc2b every picture of the panel recorded the digest of the page as it "
+          "stands, none is stale (%r), and the set checked is the panel's own "
+          "pictures rather than nothing (%r)"
           % (_sc_panel_stale, _sc_panel_n),
-          '"writerEffort"' in _sc_page and _sc_panel_n > 5 and _sc_panel_stale == [])
+          _sc_panel_n > 5 and _sc_panel_stale == [])
+    check("sc2c the panel page carries the `executor.writerEffort` settings row - a "
+          "source that adds a row moves the panel's digest, which is sc2b's business; "
+          "that the row exists is this case's",
+          '"writerEffort"' in _sc_page)
+    # The screenshot suite pins no setting by name inside sc2b: the conjunct that
+    # did tied a freshness check to one row, so the day the row is renamed the
+    # panel's pictures read as stale. Read from this file's own source, because the
+    # pin is a property of the case's text.
+    with open(os.path.abspath(__file__), "r", encoding="utf-8") as fh:
+        _sc_tree = ast.parse(fh.read())
+    _sc_named, _sc_seen = [], False
+    for node in ast.walk(_sc_tree):
+        if (isinstance(node, ast.Call) and len(node.args) >= 2
+                and isinstance(node.func, ast.Name) and node.func.id == "check"):
+            _sc_text = [c.value for c in ast.walk(node.args[0])
+                        if isinstance(c, ast.Constant) and isinstance(c.value, str)]
+            if _sc_text and _sc_text[0].startswith("sc2b "):
+                _sc_named = [c.value for c in ast.walk(node.args[1])
+                             if isinstance(c, ast.Constant)
+                             and isinstance(c.value, str) and "writerEffort" in c.value]
+                _sc_named += [t for t in _sc_text if "writerEffort" in t]
+                _sc_seen = True
+    check("sc2d sc2b names no setting in its test or its title, and the case was "
+          "found to read: %r" % (_sc_named,),
+          _sc_seen and _sc_named == [])
 
     tmp = tempfile.mkdtemp()
     _sc_a = M.SHOT_DIR_REL + "/one.png"
@@ -3320,6 +3344,35 @@ def _cases(check):
           % (len(_ih_sec),),
           len(_ih_sec) > 400)
 
+    # --- the standing rules the card's size trims once removed -------------------------
+    # The card sits just under its ceiling in `tools/measure-context.py`, so a trim
+    # removes whatever is cheapest to lose; each case below pins a rule that a trim
+    # took out, in the section a reviewer reads it in.
+    _iq_hard = _md_section(_REV, "## Hard rules")
+    check("iq12 the Hard rules say each finding names file:line and a concrete "
+          "resolution - the return format shows a `file` key and a `resolution` key, "
+          "but nothing there says the file carries a line or that the resolution is "
+          "concrete, and a finding with neither cannot be routed to a fix run: %r"
+          % (len(_iq_hard),),
+          len(_iq_hard) > 300
+          and "Each finding names file:line and a concrete resolution"
+          in _squash(_iq_hard))
+    _iq_blocks = [b for b in re.split(r"\n\s*\n", _REV)
+                  if b.lstrip().startswith("The words:")]
+    check("iq13 the card says never to infer `proved` from how a test looks, and "
+          "'The words:' is a paragraph of its own - with no blank line before it "
+          "Markdown reads it as a continuation of the `not-proved` list item above "
+          "it: %r" % (len(_iq_blocks),),
+          "Never infer `proved` from how a test looks" in _squash(_REV)
+          and len(_iq_blocks) == 1)
+    check("iq14 ...and the boundary rule carries its examples, and the ban on "
+          "`git stash` says the guard refuses only that - a reviewer told only the "
+          "ban reads a refusal of any other git write as the guard's doing",
+          "(a column, a response field, a generated type): name both sides"
+          in _squash(_iq_hard)
+          and "`git stash` (the guard refuses only that)"
+          in _squash(_md_section(_REV, "## What you may run")))
+
     # --- the sign-off order, and the reason that has to travel with it ------------
     # WHAT WAS WRONG, AND NOTHING WAS MISSING FROM THE PROCEDURE. The sign-off
     # section has stated the order - review, then the fix runs its findings become,
@@ -4359,7 +4412,9 @@ def _executor_doc_cases(check, live_dir):
         stale = _ed_hits(tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    check("ed5 the Acceptance paragraph's retired sentence is reported as the removed "
+    check("ed5 ed1 is the live guard over the shipped documents; this case only "
+          "records why ed1 once went red, over two fixtures it writes itself: the "
+          "Acceptance paragraph's retired sentence is reported as the removed "
           "submit verb, and its route-neutral rewrite is quiet: %r" % ((quiet, stale),),
           quiet == ([], 1)
           and stale == ([("reference/m.md", "the removed submit verb")], 1))

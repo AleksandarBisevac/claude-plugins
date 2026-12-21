@@ -1366,6 +1366,28 @@ def _cases(check):
           len(set(_dirs)) == 4
           and all(d.startswith("/probe/work") for d in _dirs))
 
+    # THE WIRING INSIDE `drifted()`, NOT THE PRECHECK. ra37 drives
+    # `generated_precheck()` with an injected build and ra5b hands `drifted()` a
+    # clean row, so dropping the `out.extend` of the precheck's details (or the
+    # call itself) left every case green. `drifted()` takes no build hook, so the
+    # page here is one whose precheck answers before any fixture is built: it carries
+    # no generation stamp. The row names it by absolute path, which `os.path.join`
+    # keeps whole, so the page lives in a scratch directory and nothing outside it.
+    _dw_root = tempfile.mkdtemp(prefix="audit-drifted-wiring-")
+    try:
+        _dw_page = os.path.join(_dw_root, "unstamped.html")
+        with io.open(_dw_page, "w", encoding="utf-8") as fh:
+            fh.write("<p>a@real.test</p>")
+        _dw_got = drifted(artifacts=[], generated=[(_dw_page, "unstamped.html")])
+    finally:
+        from _suite import remove_tree   # tools/_suite.py says why the import is here
+        remove_tree(_dw_root)
+    check("ra5d drifted() returns the generated row's pre-render finding under "
+          "that row's own name - exactly one, so a version that drops the extend "
+          "(an empty list) and one that reports it twice both fail: %r"
+          % (_dw_got,),
+          _dw_got == [(_dw_page, "carries no generation stamp")])
+
     # THE FIXTURE IS A REPOSITORY GIT ITSELF RESOLVES, asked through this tool's
     # own git reader rather than by looking for a `.git` directory: a directory
     # git will not open is the state the page's UNKNOWN-for-everything came from.
