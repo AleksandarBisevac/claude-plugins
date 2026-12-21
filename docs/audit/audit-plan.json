@@ -19397,7 +19397,8 @@
       "P222.2"
     ],
     "changelog.d/P222.3.fixed.md": [
-      "P222.3"
+      "P222.3",
+      "P222.14-zia"
     ],
     "changelog.d/P222.4.fixed.md": [
       "P222.4"
@@ -19415,7 +19416,8 @@
       "P222.8"
     ],
     "changelog.d/P222.9.fixed.md": [
-      "P222.9"
+      "P222.9",
+      "P222.15-zia"
     ],
     "changelog.d/P222.10-zia.fixed.md": [
       "P222.10-zia"
@@ -19425,6 +19427,12 @@
     ],
     "changelog.d/P222.13-zia.fixed.md": [
       "P222.13-zia"
+    ],
+    "changelog.d/P222.3.added.md": [
+      "P222.14-zia"
+    ],
+    "changelog.d/P222.9.changed.md": [
+      "P222.15-zia"
     ]
   },
   "bugs": [
@@ -22831,6 +22839,22 @@
       "reportedAt": "2026-12-21T06:59:05Z",
       "reportedBy": null,
       "description": "Low findings from the per-task reviews of the phase that taught the writer brief reuse candidates and test-shape rules: an execute-task.md sentence that omits the reuse-candidate widening, a mutant that crashed instead of failing its assertion, a missing brief parked with no word said, a checkout read twice by git grep in one suite, and a timeout case that does not force the bound it names. Each finding keeps its file:line in the phase record.",
+      "repro": "Read the phase record's review findings carried to this bug.",
+      "expected": "Each finding fixed or closed with its reason in the next low batch.",
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-162-zia",
+      "title": "Wave-2 review lows (medium-defects phase)",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-21T19:34:48Z",
+      "reportedBy": null,
+      "description": "Low findings from the per-task reviews of the phase fixing the 4.1 wave-1 medium defects: adopt refusal and retry cases not driven, adopt record written before the plan write validates, a joined --adopt hint, task.md start/done wording, a restored-nothing journal stub in a drive case, clause-gap text not naming the own commit's left-out shas, a doubled HEAD label, an untouched guide section, a land-relay acceptance with no case, orchestrator.md rewording, and the affected-deferred prompt wording. Each finding keeps its file:line in the phase record.",
       "repro": "Read the phase record's review findings carried to this bug.",
       "expected": "Each finding fixed or closed with its reason in the next low batch.",
       "actual": null,

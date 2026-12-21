@@ -43,7 +43,8 @@
         "severity": "med",
         "file": "changelog.d/P222.3.fixed.md:1",
         "issue": "contradicts task clause: \"Write the changelog fragment changelog.d/<this task id>.added.md.\" The diff writes `changelog.d/P222.3.fixed.md` for a new flag, a feature whose title says 'A start can adopt…'. The task text and the file the executor wrote disagree on the kind, and the changelog lists it under Fixed rather than Added.",
-        "resolution": "Rename the fragment to `changelog.d/P222.3.added.md` and update the task's declared `files` entry, or amend the task text if Fixed was meant. `python3 tools/release.py changelog-check` accepts either kind."
+        "resolution": "Rename the fragment to `changelog.d/P222.3.added.md` and update the task's declared `files` entry, or amend the task text if Fixed was meant. `python3 tools/release.py changelog-check` accepts either kind.",
+        "fixTask": "P222.14-zia"
       },
       {
         "id": "P222-R4",
@@ -188,7 +189,8 @@
         "severity": "med",
         "file": "changelog.d/P222.9.fixed.md:1",
         "issue": "contradicts task clause: the task ends 'Write the changelog fragment changelog.d/<this task id>.changed.md', but the fragment is `P222.9.fixed.md`. The kind is wrong, so the release would file the entry under Fixed rather than Changed. The task does name a behaviour change, not a regression repair.",
-        "resolution": "Rename the fragment to changelog.d/P222.9.changed.md (the content can stay) and run `python3 tools/release.py changelog-check`."
+        "resolution": "Rename the fragment to changelog.d/P222.9.changed.md (the content can stay) and run `python3 tools/release.py changelog-check`.",
+        "fixTask": "P222.15-zia"
       },
       {
         "id": "P222-R23",
@@ -5082,7 +5084,7 @@
     {
       "id": "P222.9",
       "title": "The drive's background decision and the writer's affected-suite listing count the near suites a deferring task gate now runs",
-      "status": "in_progress",
+      "status": "done",
       "description": "Cause: two readers shortcut on 'a deferring task gate runs nothing beyond its own entries', which QF.8 makes false. drive-phase.py task_gate_steps (~13560-13580) returns the declared names with no joins reason when defers_arms and defers_everything hold, so gate_in_background never counts the near suites' unknown duration and may run a gate in the foreground that now runs extra suites. status/audit-lookup.py (~1090-1115) returns no affected listing for such a task, so the writer is never told which near suites its run will execute, although run-test-gate.py will run them. Fix: task_gate_steps gives its joins reason for a deferring task whenever the task declares a changed .py that is not a suite (near suites may join), and keeps today's answer otherwise, with no gathering added to the drive. audit-lookup.py gathers and selects as it already does for a non-deferring task, then reports only the near suites (QF.8's split, read from _affected_tests, never recomputed) under a line saying the rest is left to the phase gate. Update both docstrings, which state the old rule. Dependants: gate_in_background's foreground/background choice, and tests that pin task_gate_steps' answer or the lookup's listing for a deferring task. Note: another phase is concurrently editing drive-phase.py, tests/test_drive_phase.py and audit-lookup.py.\nAcceptance:\n1. A deferring task declaring a changed source .py gets a joins reason from task_gate_steps; one declaring only suites and docs does not.\n2. audit-lookup's listing for a deferring task names its near suites and says the rest is deferred.\n3. A non-deferring task's answers are identical to main.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -5122,14 +5124,18 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "1817a6ab6e02",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P222.9.fixed.md, plugins/audit/scripts/governance/drive-phase.py, plugins/audit/scripts/status/audit-lookup.py, tests/test_audit_lookup.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P222.9 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-21T18:54:57Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-21T19:34:13Z",
+      "verifiedBy": [
+        "tests/test_drive_phase.py: task_gate_steps for a deferring task declaring a source .py returns a joins reason; red at main",
+        "tests/test_audit_lookup.py: the affected listing for a deferring task names the near suite and the deferral line; red at main",
+        "tests/test_drive_phase.py: a deferring task declaring only a suite and a doc keeps main's answer (passes at main)"
+      ],
       "notes": [
         {
           "at": "2026-12-20T21:50:49Z",
@@ -5325,17 +5331,17 @@
             "ms": 43694,
             "round": 2,
             "startedAt": "2026-12-21T19:33:01Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 1817a6ab6e02",
+            "kind": "commit",
+            "ms": 3427,
+            "startedAt": "2026-12-21T19:34:06Z"
           }
         ],
         "firstStartedAt": "2026-12-21T18:54:57Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-21T18:54:57Z",
-        "dirtyPaths": 2,
-        "record": "b55856e051e7cbd3feef028fe0fb6ad4"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -5734,6 +5740,65 @@
             "tag": "2026-12-21T18:54:57Z round 2 sha256:f4e8f5d458bda114ab27aedee663b9ff8a0048d966f7cb1cfdb8fbd790f12407",
             "returnDigest": "sha256:a3094bfd43b42e310a3df5b81d3e89e4f591bc56d99a2fc293ae009d1471578e"
           }
+        }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "1817a6ab6e02",
+        "at": "2026-12-21T19:34:13Z",
+        "return": "P222.9 `reviewerRecord` (start 2026-12-21T18:54:57Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-21T19:26:52Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_audit_lookup.py` in a throwaway tree at HEAD: the run timed out after 466 s and its process group was torn down; run without CLAUDE_PROJECT_DIR, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: case gc13 sits in _phase_gate_only_view_cases, which no STAGES row names, so it could not be placed in one block (in tests/test_drive_phase.py); deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:75f59b49f908404bb8a353e01cc44cd1d3c8ffba3c09c200eb62b6fe1ed91532; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "84caffd35b29af442fd68aa9b4b0bd2545e3197b",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "sha256": "sha256:07bfe5e07ed3af9119c6283dc167f2749c74936e089049bed86672c957e2aa7c"
+            },
+            {
+              "path": "changelog.d/P222.9.fixed.md",
+              "sha256": "sha256:51636ae01d9b6858878baaf481e2458837944fd5c30268dd92ef5d4e5d9c91ed"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/drive-phase.py",
+              "sha256": "sha256:c6271866a6673f93322ae80e711bb406a43c89b89eca583dd6216d9acb5eb005"
+            },
+            {
+              "path": "plugins/audit/scripts/status/audit-lookup.py",
+              "sha256": "sha256:14348fd5aea3c3aa0ba806a60167a955da8b01fb2baab3c8b2da648fd0208220"
+            },
+            {
+              "path": "tools/affected.py",
+              "sha256": "sha256:e85dd36912d03dba0578bd722e509068f326b219137740e63f4b5bd9529c3ce3"
+            }
+          ],
+          "sha256": "sha256:2be9d6bbbf5ccb88c87c789ec4b170055200ac1d0a0ba8f8027b482b84ed4a1c"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__evidence_io.py",
+              "sha256": "sha256:347f0679b026d5a1c56e770a2b06400e6d60e24b327cea362a38bc4a790a8029"
+            },
+            {
+              "path": "tests/test__refs.py",
+              "sha256": "sha256:4db6e5e27f3ffec74916a659083b47569ae2086d8a475c5831d8fd5a766189a0"
+            },
+            {
+              "path": "tests/test_audit_lookup.py",
+              "sha256": "sha256:54b34806b5a7f032d8578a1ebd3800447ac2b0f0a86b709e864c90fbeca20b2b"
+            },
+            {
+              "path": "tests/test_drive_phase.py",
+              "sha256": "sha256:97b4c2295f12c24cea7fc0c5aac89cee0cee6536d0197166df92ac8609c579a8"
+            }
+          ],
+          "sha256": "sha256:fb969a898c494581cd3a924086232c84a94938fedd62fb48e9d5cf42d4b50319"
         }
       }
     },
@@ -7133,26 +7198,144 @@
         "head": "5dc798075ba1cd823738a800f114dd0348ce8ff5",
         "status": "not-attempted"
       }
+    },
+    {
+      "id": "P222.14-zia",
+      "title": "fix P222-R3: contradicts task clause: \"Write the changelog fragment changelog...",
+      "status": "in_progress",
+      "description": "contradicts task clause: \"Write the changelog fragment changelog.d/<this task id>.added.md.\" The diff writes `changelog.d/P222.3.fixed.md` for a new flag, a feature whose title says 'A start can adopt…'. The task text and the file the executor wrote disagree on the kind, and the changelog lists it under Fixed rather than Added.\n\nAcceptance:\n(1) Rename the fragment to `changelog.d/P222.3.added.md` and update the task's declared `files` entry, or amend the task text if Fixed was meant. `python3 tools/release.py changelog-check` accepts either kind.",
+      "files": [
+        "changelog.d/P222.3.fixed.md",
+        "changelog.d/P222.3.added.md"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/release.py changelog-check"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-21T19:46:56Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-21T19:35:42Z",
+          "text": "scope: changelog.d/P222.3.fixed.md, every path the finding(s) P222-R3 name"
+        },
+        {
+          "at": "2026-12-21T19:35:42Z",
+          "text": "no suite: changelog.d/P222.3.fixed.md - a document, so no test of it is inferred; nothing names it as a file name in any test, tool or script"
+        },
+        {
+          "at": "2026-12-21T19:35:42Z",
+          "text": "gate-only, not tdd: every file P222-R3 names is a document (changelog.d/P222.3.fixed.md) with no test of its own, so there is no case to write first and no red to show; the gate the task carries is its check"
+        }
+      ],
+      "fixes": [
+        "P222-R3"
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-21T19:46:56Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-21T19:46:56Z",
+        "dirtyPaths": 3,
+        "record": "e933dc47ab83695f050077c03939e715"
+      }
+    },
+    {
+      "id": "P222.15-zia",
+      "title": "fix P222-R22: contradicts task clause: the task ends 'Write the changelog fra...",
+      "status": "pending",
+      "description": "contradicts task clause: the task ends 'Write the changelog fragment changelog.d/<this task id>.changed.md', but the fragment is `P222.9.fixed.md`. The kind is wrong, so the release would file the entry under Fixed rather than Changed. The task does name a behaviour change, not a regression repair.\n\nAcceptance:\n(1) Rename the fragment to changelog.d/P222.9.changed.md (the content can stay) and run `python3 tools/release.py changelog-check`.",
+      "files": [
+        "changelog.d/P222.9.fixed.md",
+        "changelog.d/P222.9.changed.md"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/release.py changelog-check"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-21T19:35:42Z",
+          "text": "scope: changelog.d/P222.9.fixed.md, every path the finding(s) P222-R22 name"
+        },
+        {
+          "at": "2026-12-21T19:35:42Z",
+          "text": "no suite: changelog.d/P222.9.fixed.md - a document, so no test of it is inferred; nothing names it as a file name in any test, tool or script"
+        },
+        {
+          "at": "2026-12-21T19:35:42Z",
+          "text": "gate-only, not tdd: every file P222-R22 names is a document (changelog.d/P222.9.fixed.md) with no test of its own, so there is no case to write first and no red to show; the gate the task carries is its check"
+        }
+      ],
+      "fixes": [
+        "P222-R22"
+      ]
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
   "openChoices": [],
   "drive": {
-    "waves": 2,
+    "waves": 3,
     "stop": {
-      "at": "2026-12-21T17:57:25Z",
-      "decision": "gate-red-base",
-      "subject": "P222.13-zia",
-      "basis": "GATE RED: python3 tools/sweep-selftests.py tests/test__deps.py tests/test_close_; red at base too: tests/test_audit_task.py - run 2026-12-21T17:57:21Z.c2323c",
+      "at": "2026-12-21T19:35:29Z",
+      "decision": "triage",
+      "subject": "P222",
+      "basis": "no phase review is due; 2 finding(s) open",
       "options": [
-        "block",
-        "rerun"
+        "sign-off",
+        "fix",
+        "carry",
+        "leave",
+        "accept",
+        "decline",
+        "re-review"
       ]
     },
     "answer": {
       "word": "fix",
-      "reason": "both reds are P222.6's: close-phase.py _conflict_refusal runs git diff --name-only outside the git-path pair (test__deps gb1), and reference/orchestrator.md is 62098 over its 62000 ceiling (measure-context mc24/mc34, test_audit_task fb15)",
-      "at": "2026-12-21T17:46:43Z"
+      "reason": "rename the two changelog fragments to the kind their task text names: P222.3 adds a flag (.added.md), P222.9 changes a prompt (.changed.md); the pre-declared .fixed.md names were the orchestrator's error",
+      "at": "2026-12-21T19:35:38Z"
     },
     "deferredRun": {
       "checked": {
@@ -7165,8 +7348,44 @@
         "P222.4": "2026-12-21T16:31:02Z.a90b7c",
         "P222.5": "2026-12-21T17:00:50Z.a59d5e",
         "P222.13-zia": "2026-12-21T18:05:38Z.706296",
-        "P222.6": "2026-12-21T17:19:51Z.826e3e"
+        "P222.6": "2026-12-21T17:19:51Z.826e3e",
+        "P222.9": "2026-12-21T19:32:25Z.cc5621"
       }
+    },
+    "signOff": {
+      "carried": {
+        "P222-R1": "BUG-162-zia",
+        "P222-R2": "BUG-162-zia",
+        "P222-R4": "BUG-162-zia",
+        "P222-R5": "BUG-162-zia",
+        "P222-R6": "BUG-162-zia",
+        "P222-R7": "BUG-162-zia",
+        "P222-R11": "BUG-162-zia",
+        "P222-R12": "BUG-162-zia",
+        "P222-R13": "BUG-162-zia",
+        "P222-R14": "BUG-162-zia",
+        "P222-R15": "BUG-162-zia",
+        "P222-R16": "BUG-162-zia",
+        "P222-R19": "BUG-162-zia",
+        "P222-R20": "BUG-162-zia",
+        "P222-R21": "BUG-162-zia",
+        "P222-R23": "BUG-162-zia",
+        "P222-R24": "BUG-162-zia"
+      },
+      "leftOpen": {
+        "P222-R17": "fixed by P222.13-zia: orchestrator.md 61925 / 62000 and close-phase.py routed through the git-path pair; measure-context --gate and tests/test__deps.py, tests/test_audit_task.py exit 0 at the phase head"
+      }
+    },
+    "wave": {
+      "id": "P222-w3",
+      "base": "1817a6ab6e0212e327e98e7ff02b64ec6ff89eaa",
+      "tasks": [
+        "P222.14-zia",
+        "P222.15-zia"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
@@ -7177,11 +7396,11 @@
   },
   "startedAt": "2026-12-21T12:16:54Z",
   "ci": {
-    "runId": "50865538558",
-    "sha": "5d561cf9b25a4a3f148c2e971fbdb8d1bb4c01d4",
-    "at": "2026-12-21T18:54:36Z",
+    "runId": "50874406291",
+    "sha": "84caffd35b29af442fd68aa9b4b0bd2545e3197b",
+    "at": "2026-12-21T19:34:16Z",
     "conclusion": "success",
-    "supersedes": "50856884728",
+    "supersedes": "50865538558",
     "history": [
       {
         "runId": "50808017027",
@@ -7476,6 +7695,12 @@
         "sha": "5d561cf9b25a4a3f148c2e971fbdb8d1bb4c01d4",
         "conclusion": "success",
         "at": "2026-12-21T18:54:36Z"
+      },
+      {
+        "runId": "50874406291",
+        "sha": "84caffd35b29af442fd68aa9b4b0bd2545e3197b",
+        "conclusion": "success",
+        "at": "2026-12-21T19:34:16Z"
       }
     ],
     "red": {
