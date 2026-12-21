@@ -210,6 +210,11 @@
           "reader": "tools/prove-gates.py",
           "reads": "plugins/audit/reference/orchestrator.md",
           "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/reference/orchestrator.md - quotes its text beside its path: '## Reporting'"
+        },
+        {
+          "at": "2026-12-21T12:19:52Z",
+          "text": "it quotes orchestrator.md's 'never git push/force-push/stash' rule; this task changes what --explain prints for a wave member, not that rule",
+          "waives": ".claude/hooks/guard-uncommitted.py"
         }
       ]
     },
@@ -600,6 +605,10 @@
           "at": "2026-12-21T12:18:32Z",
           "text": "it quotes prove-gates' 'RED, WRONG CASE' verdict word; this task changes how rows share the slot budget, not any verdict word",
           "waives": "tests/_harness.py"
+        },
+        {
+          "at": "2026-12-21T12:19:24Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-21T12:18:43Z over scope 9db8314175a3"
         }
       ],
       "timing": {
@@ -617,7 +626,7 @@
     {
       "id": "P222.8",
       "title": "A task gate that defers its affected suites still runs, in its own run, the suites of the modules it changed and of their direct importers, and defers only the rest",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Cause: _affected_tests.defer_to_signoff (~1419-1430), entered from run-test-gate.py affected_steps (~3455), defers EVERY selected suite and any widening to the phase gate as soon as the task's gate runs its own tests.add suite (defers_arms) and the plan records the subset spelling (defers_everything). The selection's own lines say why it exists: 'a change that moves or edits a file ANOTHER task's test imports breaks that test while the task's own gate stays green'. Under deferral exactly that suite is not run until the deferred run or sign-off, after the task has closed and the next task has started on top of it. A change to _clause_coverage.task_clauses that broke tests/test_drive_phase.py closed green this way, and the orchestrator had to gate that suite by hand. The deferral itself is a measured choice ('the arms' suites were most of a task gate's wall time') and stays for the wide fan-out. Design: split the selection by distance. A suite is NEAR when the python arm selected it and it is the named suite of a changed non-suite .py module, or the named suite of a module that imports such a module directly. 'Named suite' is the convention _impact.suite_stems already reads (test_<stem>, hyphens as underscores). _impact sits below _affected_tests in _deps.LAYERS, so import it, never copy it. 'Imports directly' is one edge of the graph _python_arm already builds: factor its importer map into one helper both read, so the graph has one construction. A deferring task's run keeps every near suite through the existing steps_for / entries_for / left_to_run path (no second spelling path) and defers the rest exactly as today; the run record's `deferred` lists only the deferred ones. Bound: the module's own suite is always kept. Importer suites are kept while their count over all changed modules is at most NEAR_IMPORTER_SUITES_MAX, a named constant of 8. Its comment records the basis measured on main 3c8d9f86a: governance leaf modules have 2-11 direct importers (_clause_coverage 3, _decide 3, _scoped_commit 6, _filed_returns 11), while the core modules have 32 (_evidence_io) and 70 (_manifest_io), where only the phase gate's wide run is affordable. Above the bound, the importer suites are deferred and a line says how many and why. The selection stays pure: no new gathering, since pySources already holds what the graph needs. Widenings are never near and still defer. A task whose gate does not defer is unchanged. Cost, stated as a fact for the changelog: a deferring task touching a leaf module now runs up to 1 + 8 extra suites, and the commit records the wall time one such run added on this tree. Dependants: run-test-gate.py's affected_steps and its record (_evidence_io.DEFERRED_KEY), the phase gate's deferred_owed/signoff_steps (they read only what was deferred, so a near suite is no longer owed), and the readers QF.9 updates. PLUGIN-BUILD-GUIDE.md (the _affected_tests tree line ~185 and its section ~5258, ~6842) and reference/execute-task.md (~266, ~323) describe deferral as 'every suite', so state the near rule there.\nAcceptance:\n1. A deferring task changing a module M with suite tests/test_M.py and a direct importer I with tests/test_I.py runs both in its own run; a suite two imports away is deferred and named in the record.\n2. More than 8 importer suites keep only M's own suite, and a line names the count deferred.\n3. A widening still defers whole.\n4. A non-deferring task's steps are identical to main.\n5. The phase gate's owed set no longer lists the near suites a task ran.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
       "files": [
         "plugins/audit/scripts/governance/_affected_tests.py",
@@ -656,14 +665,14 @@
       "risk": "med",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-21T12:20:03Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -702,8 +711,29 @@
           "reader": "tools/affected.py",
           "reads": "tests/test_drive_phase.py",
           "text": "declared to answer a reading: tools/affected.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-21T12:19:48Z",
+          "text": "it quotes run-test-gate's 'the work under test declares no files' refusal; this task adds a run of nearby suites and leaves that refusal's words alone",
+          "waives": "tools/check-example-ledgers.py"
+        },
+        {
+          "at": "2026-12-21T12:19:48Z",
+          "text": "it quotes the guide's '# --- deciding a step on facts' marker; this task edits the guide's run-test-gate paragraph, never a section marker",
+          "waives": "tests/test_drive_phase.py"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-21T12:20:03Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-21T12:20:03Z",
+        "dirtyPaths": 2,
+        "record": "a1bc6314708c7bef9810abdef3fa8564"
+      }
     },
     {
       "id": "P222.9",
@@ -813,7 +843,8 @@
       "widthBasis": "executor.waveWidth 5",
       "held": [
         "P222.1",
-        "P222.3"
+        "P222.3",
+        "P222.7"
       ],
       "records": [
         "docs/audit/audit-plan.json",
