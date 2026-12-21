@@ -4033,6 +4033,14 @@ naming the terms and the files searched. `compose_writer_prompt` takes the lines
 and places them only when `driven` is true, so the plain composition stays the measured
 baseline's bytes.
 
+Right after the declared files, and before the dependants section, the driven writer prompt
+alone carries `CEILING_LINE`, once: the declared files are the most the task may change, not a
+list to change, a declared document is edited only when the behaviour it describes changes, and
+the writer's last message says, before its JSON object, which declared files were left untouched
+and why. A writer handed a list tends to edit every entry, and a document declared in case it
+needed a change was rewritten though its behaviour had not changed. The plain composition carries
+none of it. Nothing enforces the untouched-files statement; the reviewer reads it.
+
 After its `Tests to add` list the driven writer prompt alone carries `TEST_SHAPE_LINES`, once
 (`test_shape_lines`): each Tests to add entry is asserted by at least one literal assertion on
 the value its clause names; a check that must fire has a twin case on a near input where it

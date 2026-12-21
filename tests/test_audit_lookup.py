@@ -3966,6 +3966,44 @@ def _test_shape_cases(check):
           and told["regression"] == [1] * len(shape))
 
 
+def _ceiling_cases(check):
+    """The driven writer brief says the declared files are a ceiling, once,
+    right after the declared files and before the dependants; the plain
+    composition stays the measured baseline's bytes, dependants or not."""
+    ceiling = getattr(M, "CEILING_LINE", "no CEILING_LINE")
+    man = _wp_manifest(add=("tests/test_refund.py: sums exactly",))
+    task = man["phases"][0]["tasks"][0]
+    phase = man["phases"][0]
+    deps = ["- tests/test_x.py: imports it"]
+    driven = _driven(man, dependants=deps)
+    files = ["- %s" % (f,) for f in task["files"]]
+    head = driven.index("Files the task declares:") if driven else -1
+    after = head + 1 + len(files)
+    check("ce1 the driven brief carries the ceiling sentence once, as the one "
+          "line right after the declared files list and a blank line, then a "
+          "blank line and the dependants heading: count=%r around=%r"
+          % (driven.count(ceiling), driven[after:after + 4]),
+          bool(files) and head >= 0 and driven.count(ceiling) == 1
+          and driven[head + 1:after] == files
+          and driven[after:after + 4] == ["", ceiling, "",
+                                          "%s:" % (M.DEPENDANTS_TITLE,)])
+    # THE OTHER DIRECTION: the plain composition, with the dependants section
+    # and without, holds no ceiling line and is the baseline literal.
+    plain = M.compose_writer_prompt(man, phase, task, dependants=deps)
+    base = _wp_text(_wp_manifest()).split("\n")[:-1]
+    template = "\n".join(_WP_BASELINE).split("\n")
+    cut = [i for i, ln in enumerate(template) if ln.startswith("@@")]
+    literal = (len(base) == len(template)
+               and all(base[i] == template[i] for i in range(len(template))
+                       if i not in cut))
+    check("ce2 the plain composition still equals the baseline literal and "
+          "holds no ceiling sentence, with the dependants section or "
+          "without: literal=%r plain=%r base=%r"
+          % (literal, plain.count(ceiling), base.count(ceiling)),
+          bool(ceiling) and literal and plain.count(ceiling) == 0
+          and base.count(ceiling) == 0)
+
+
 _REVIEWER_MD = os.path.join(_output.PLUGIN_ROOT, "agents", "audit-reviewer.md")
 
 
@@ -4068,6 +4106,7 @@ def _selftest():
         _harness.stage(check, "di-block", _dependants_cases)
         _harness.stage(check, "rs-block", _reuse_section_cases)
         _harness.stage(check, "ts-block", _test_shape_cases)
+        _harness.stage(check, "ce-block", _ceiling_cases)
         _harness.stage(check, "rv-block", _review_shape_cases)
         _harness.stage(check, "al-block", _cases)
         _harness.stage(check, "sl-block", _success_line_cases)

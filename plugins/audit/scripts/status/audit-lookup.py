@@ -1192,6 +1192,17 @@ def affected_commands(ctx, manifest, phase, task):
     return _unique(command for _name, command in steps), None
 
 
+# Said to the driven writer right after the declared files: a writer handed a
+# list edits every entry, and a document declared in case it needed a change was
+# rewritten though the behaviour it describes had not changed. The plain
+# composition does not carry it, so it stays the measured baseline's bytes.
+CEILING_LINE = ("The declared files are the most this task may change, not a "
+                "list to change: edit a declared document only when the "
+                "behaviour it describes changes, and say in your last message, "
+                "before its JSON object, which declared files were left "
+                "untouched and why.")
+
+
 # The shape a test the task adds must have, stated to the driven writer under
 # its Tests to add list. A test asserting near its clause, a guard with no case
 # showing it stays quiet, and a fixture the code before the change also passes
@@ -1245,7 +1256,8 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     composition stays the measured baseline's bytes; None leaves it out.
 
     `test_shape_lines` follows the Tests to add list, in the driven prompt only
-    and for the same reason.
+    and for the same reason; so does `CEILING_LINE`, right after the declared
+    files and before the dependants.
 
     `phase_gate_only` is the project's `executor.phaseGateOnly` (empty when it
     sets none, which is the default).
@@ -1337,6 +1349,7 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     lines += _verbatim(task.get("description"), _fr.no_description(task))
     lines += ["", "Files the task declares:"]
     lines += ["- %s" % (f,) for f in files] or ["- none declared"]
+    lines += ["", CEILING_LINE] if driven else []
     if dependants is not None:
         lines += ["", "%s:" % (DEPENDANTS_TITLE,)] + list(dependants)
     if driven and reuse is not None:
