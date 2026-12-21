@@ -5160,7 +5160,7 @@ _WRW_EARLIER = "2000-01-01T00:00:00Z"
 _WRW_GUARD = "plugins/audit/hooks/guard-secrets-read.py"
 _WRW_SUITE = "tests/test_guide.py"
 _WRW_CLAUDE = ".claude/hooks/guard-release.py"
-_WRW_MODULE = "plugins/audit/scripts/status/_guide.py"
+_WRW_MODULE = "plugins/audit/scripts/status/_reuse.py"
 
 
 def _wrw_rows(*files):
