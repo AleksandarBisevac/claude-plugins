@@ -3168,6 +3168,10 @@
           "reader": "tools/affected.py",
           "reads": "tools/check-rendered-artifacts.py",
           "text": "declared to answer a reading: tools/affected.py reads tools/check-rendered-artifacts.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-21T01:34:25Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-21T01:34:11Z over scope 08c1006945de"
         }
       ],
       "timing": {
@@ -3185,7 +3189,7 @@
     {
       "id": "P221.10",
       "title": "The run-test-gate suite swaps its stand-ins one way, scripts the third kind of unclean run, and pins that a byte change in a declared file moves a run's reuse identity",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Three items, all in tests/test_run_test_gate.py. (1) _scripted_tree_runs swaps _settled_size through a global statement and _force_kill through globals()[...]: two spellings of one operation. Its scripted_size and scripted_shell also index runs with two different min() forms. Swap and restore both stand-ins one way, inside one try/finally, and index runs through one helper. (2) The scripted retry cases lc10h and lc10i never script an unclean run that is neither a slow symptom nor a survivor, for example a run not timed out, with two pids and equal sizes. The retry rule returns that run at once, and no case pins it. Add that case. (3) The reuse identity is already shown to move on a gate change (ru2, ru3, ru15), a meta change (ru50) and a dirty tree (ru14), but no case edits one byte of a declared, committed file and compares identities. Add that case, and add one comment beside the reuse cases naming which case pins each of the four causes (byte, gate, meta, dirty tree).\nAcceptance:\n1. Both stand-ins are swapped and restored the same way, in one finally.\n2. A scripted finished-then-clean unclean run is returned with no retry.\n3. A one-byte edit to a declared file gives a reuse_identity key different from the unchanged one, and a comment names the case for each of byte, gate, meta and dirty tree.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "tests/test_run_test_gate.py",
@@ -3212,17 +3216,28 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-21T01:34:30Z",
       "completedAt": null,
       "verifiedBy": [],
-      "notes": []
+      "notes": [],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-21T01:34:30Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-21T01:34:30Z",
+        "dirtyPaths": 2,
+        "record": "9d758ba3b6f92331a2ce2e4b70da0192"
+      }
     },
     {
       "id": "P221.11",
@@ -4408,7 +4423,8 @@
       "widthBasis": "executor.waveWidth 5",
       "held": [
         "P221.2",
-        "P221.4"
+        "P221.4",
+        "P221.9"
       ],
       "records": [
         "docs/audit/audit-plan.json",
