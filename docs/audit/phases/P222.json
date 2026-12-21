@@ -43,8 +43,10 @@
         "severity": "med",
         "file": "changelog.d/P222.3.fixed.md:1",
         "issue": "contradicts task clause: \"Write the changelog fragment changelog.d/<this task id>.added.md.\" The diff writes `changelog.d/P222.3.fixed.md` for a new flag, a feature whose title says 'A start can adopt…'. The task text and the file the executor wrote disagree on the kind, and the changelog lists it under Fixed rather than Added.",
-        "resolution": "Rename the fragment to `changelog.d/P222.3.added.md` and update the task's declared `files` entry, or amend the task text if Fixed was meant. `python3 tools/release.py changelog-check` accepts either kind.",
-        "fixTask": "P222.14-zia"
+        "resolution": "fixed in P222.14-zia (22acfb63f2dd): Rename the fragment to `changelog.d/P222.3.added.md` and update the task's declared `files` entry, or amend the task text if Fixed was meant. `python3 tools/release.py changelog-check` accepts either kind.",
+        "fixTask": "P222.14-zia",
+        "commit": "22acfb63f2dd",
+        "status": "fixed"
       },
       {
         "id": "P222-R4",
@@ -207,7 +209,7 @@
         "resolution": "Optional. Reword the line so it reads correctly when no near suite precedes it, for example 'Any other suite ... is left to the phase gate'."
       }
     ],
-    "outcome": "[findings: 24 - 5 high, 2 med, 17 low; 4 with a recorded fix commit]"
+    "outcome": "[findings: 24 - 5 high, 2 med, 17 low; 5 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -7202,7 +7204,7 @@
     {
       "id": "P222.14-zia",
       "title": "fix P222-R3: contradicts task clause: \"Write the changelog fragment changelog...",
-      "status": "in_progress",
+      "status": "done",
       "description": "contradicts task clause: \"Write the changelog fragment changelog.d/<this task id>.added.md.\" The diff writes `changelog.d/P222.3.fixed.md` for a new flag, a feature whose title says 'A start can adopt…'. The task text and the file the executor wrote disagree on the kind, and the changelog lists it under Fixed rather than Added.\n\nAcceptance:\n(1) Rename the fragment to `changelog.d/P222.3.added.md` and update the task's declared `files` entry, or amend the task text if Fixed was meant. `python3 tools/release.py changelog-check` accepts either kind.",
       "files": [
         "changelog.d/P222.3.fixed.md",
@@ -7224,13 +7226,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "22acfb63f2dd",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P222.3.added.md, changelog.d/P222.3.fixed.md; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P222.14-zia written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-21T19:46:56Z",
-      "completedAt": null,
+      "completedAt": "2026-12-21T20:31:33Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -7324,17 +7326,17 @@
             "ms": 21716,
             "round": 1,
             "startedAt": "2026-12-21T20:30:36Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 22acfb63f2dd",
+            "kind": "commit",
+            "ms": 3352,
+            "startedAt": "2026-12-21T20:31:26Z"
           }
         ],
         "firstStartedAt": "2026-12-21T19:46:56Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-21T19:46:56Z",
-        "dirtyPaths": 3,
-        "record": "e933dc47ab83695f050077c03939e715"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -7767,6 +7769,18 @@
             "returnDigest": "sha256:ad88e5a5888fbfc24e37845110ed230fdc19adfc63bdb0e128ea5675a5eed5ad"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "22acfb63f2dd",
+        "at": "2026-12-21T20:31:33Z",
+        "return": "P222.14-zia `reviewerRecord` (start 2026-12-21T19:46:56Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-21T20:10:52Z",
+        "basis": "tests.mode gate-only: only a tdd task owes a red-first proof",
+        "head": "1817a6ab6e0212e327e98e7ff02b64ec6ff89eaa",
+        "status": "not-attempted"
       }
     },
     {
@@ -7834,6 +7848,14 @@
         {
           "at": "2026-12-21T20:30:33Z",
           "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-21T19:47:28Z over round {\"at\":\"2026-12-21T20:30:23Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-21T20:31:55Z",
+          "text": "reviewer session 6e01a129-1fd9-427e-887e-7a3593a20bc8 round 0: total_cost_usd=0.1461488 (from its own result; stream P222.15-zia.reviewer.20261221T203048Z.3443.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-21T20:32:07Z",
+          "text": "drive mark: integrated for the start of 2026-12-21T19:47:28Z: {\"followers\":[],\"head\":\"22acfb63f2ddd65f65863d5b3fbf3f366836ee42\",\"over\":\"2026-12-21T20:30:02Z.72d07d\",\"paths\":[\"changelog.d/P222.9.changed.md\",\"changelog.d/P222.9.fixed.md\"],\"regate\":false}"
         }
       ],
       "fixes": [
@@ -7873,6 +7895,19 @@
             "kind": "wait",
             "ms": 12000,
             "startedAt": "2026-12-21T20:11:08Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P222.15-zia.20261221T194728Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 13000,
+            "startedAt": "2026-12-21T20:30:35Z"
+          },
+          {
+            "basis": "durationMs in session record P222.15-zia.20261221T194728Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 13568,
+            "round": 1,
+            "startedAt": "2026-12-21T20:30:48Z"
           }
         ],
         "firstStartedAt": "2026-12-21T19:47:28Z"
@@ -7898,6 +7933,20 @@
           "head": "1817a6ab6e0212e327e98e7ff02b64ec6ff89eaa",
           "startedAt": "2026-12-21T19:48:01Z",
           "ms": 29486
+        },
+        {
+          "role": "reviewer",
+          "start": "20261221T194728Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "6e01a129-1fd9-427e-887e-7a3593a20bc8",
+          "record": ".claude/state/sessions/drive/P222.15-zia.20261221T194728Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.1461488,
+          "stream": ".claude/state/sessions/P222.15-zia.reviewer.20261221T203048Z.3443.jsonl",
+          "head": "1817a6ab6e0212e327e98e7ff02b64ec6ff89eaa",
+          "startedAt": "2026-12-21T20:30:48Z",
+          "ms": 13568
         }
       ],
       "lastRun": {
@@ -8262,6 +8311,31 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: the writer's answer named no `casesAdded` list, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
         }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-21T19:47:28Z",
+        "at": "2026-12-21T20:31:58Z",
+        "return": {
+          "findings": [],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "The task asked: \"Rename the fragment to changelog.d/P222.9.changed.md (the content can stay) and run `python3 tools/release.py changelog-check`.\" The diff is a 100%-similarity rename from `changelog.d/P222.9.fixed.md` to `changelog.d/P222.9.changed.md`, so the content is unchanged. The executor's claim says the same: a `git mv`, content unchanged, and the old name gone. The claim also says it did not run `changelog-check`, and that the drive runs it. I ran it here and it exited 0 with `85 fragment(s), none the release would refuse`. Only the declared fragment path changed in the diff. The brief lists no dependants of this file. The plan's task `files` entry still names `.fixed.md` (docs/audit/audit-plan.json:19418). The finding's resolution also asked for the task's `files` to be updated. That is manifest bookkeeping the drive owns, so it is not a defect in this diff.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "The filed redFirst reads \"tests.mode gate-only: only a tdd task owes a red-first proof\". The task adds no tests.",
+            "inheritedTests": "not-asked",
+            "inheritedTestsBasis": "The one command in tests.gate is `python3 tools/release.py changelog-check`. It validates changelog fragments and is not a test suite, so it selects no test files. I ran it once, read-only, and it exited 0."
+          },
+          "verdict": "clean",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-21T19:47:28Z",
+            "round": 1,
+            "tag": "2026-12-21T19:47:28Z round 1 sha256:2138f9036f847d34359769b7e6a3992dff01b9c729ad2fefed987202010b9cc8",
+            "returnDigest": "sha256:44a1fcaf97b482abfb08749db2a1850ab619c94f494ad11524966f60482de935"
+          }
+        }
       }
     }
   ],
@@ -8570,6 +8644,9 @@
         "docs/audit/phases/P221.json",
         "docs/audit/journal",
         "docs/audit/evidence/returns"
+      ],
+      "retired": [
+        "P222.14-zia"
       ]
     }
   },
@@ -8581,11 +8658,11 @@
   },
   "startedAt": "2026-12-21T12:16:54Z",
   "ci": {
-    "runId": "50874406291",
-    "sha": "84caffd35b29af442fd68aa9b4b0bd2545e3197b",
-    "at": "2026-12-21T19:34:16Z",
+    "runId": "50881843746",
+    "sha": "1817a6ab6e0212e327e98e7ff02b64ec6ff89eaa",
+    "at": "2026-12-21T20:31:36Z",
     "conclusion": "success",
-    "supersedes": "50865538558",
+    "supersedes": "50874406291",
     "history": [
       {
         "runId": "50808017027",
@@ -8886,6 +8963,12 @@
         "sha": "84caffd35b29af442fd68aa9b4b0bd2545e3197b",
         "conclusion": "success",
         "at": "2026-12-21T19:34:16Z"
+      },
+      {
+        "runId": "50881843746",
+        "sha": "1817a6ab6e0212e327e98e7ff02b64ec6ff89eaa",
+        "conclusion": "success",
+        "at": "2026-12-21T20:31:36Z"
       }
     ],
     "red": {
