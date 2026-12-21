@@ -157,8 +157,10 @@
         "severity": "high",
         "file": "tests/test__deps.py, plugins/audit/scripts/git/close-phase.py, tests/test_close_phase.py, plugins/audit/reference/phase-signoff.md, plugins/audit/reference/orchestrator.md, PLUGIN-BUILD-GUIDE.md, tools/prove-gates.py, .claude/hooks/guard-release.py",
         "issue": "tests/test__deps.py is red at 5dc7980; the task gate of P222.6 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__deps.py names a path at a line; the run reported failing tests/test__deps.py, cases tests/test__deps.py: FAIL gb1 git_path_base_violations names audit-lookup.py:_phase...",
-        "resolution": "make tests/test__deps.py pass at the phase head; the cause is in what P222.6 changed",
-        "fixTask": "P222.13-zia"
+        "resolution": "fixed in P222.13-zia (5d561cf9b25a): make tests/test__deps.py pass at the phase head; the cause is in what P222.6 changed",
+        "fixTask": "P222.13-zia",
+        "commit": "5d561cf9b25a",
+        "status": "fixed"
       },
       {
         "id": "P222-R19",
@@ -168,7 +170,7 @@
         "resolution": "Revert both orchestrator.md hunks, or file why they were made. If they stay, correct the claim to say orchestrator.md changed."
       }
     ],
-    "outcome": "[findings: 19 - 5 high, 1 med, 13 low; 3 with a recorded fix commit]"
+    "outcome": "[findings: 19 - 5 high, 1 med, 13 low; 4 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -3573,7 +3575,7 @@
     {
       "id": "P222.7",
       "title": "prove-gates hands each row a share of the sweep's slot budget, so the rows it runs at once and the block pools inside them never exceed the machine",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Cause: tools/prove-gates.py runs rows on a ThreadPoolExecutor sized by pool_size (~3028-3034), which is the sweep's default_jobs, all cores but two (every core on CI). It then runs every row's child with worker_env (~2675), which sets no SWEEP_STAGE_GRANT. A row whose suite is staged (_harness.staged_main) has no grant, so tests/_harness.py stage_workers (~940) sizes its block pool as max(2, min(STAGE_WORKERS, cpus)). Sign-off runs prove-gates, and at worst it starts rows x STAGE_WORKERS processes on cores sized for rows alone. That is the oversubscription the sweep's own grant (tools/sweep-selftests.py STAGE_GRANT_VAR :217, set at :1457) exists to prevent. Fix: one pure function in prove-gates.py answers (rows at once, grant per row) from the budget the sweep's default_jobs gives and the row count. Rows at once stays pool_size. The grant is max(1, budget // rows at once), so rows times grant never exceeds the budget. worker_env takes the grant and sets the sweep's STAGE_GRANT_VAR, read from the loaded sweep-selftests.py as pool_size already does for default_jobs, never retyped. A row whose command starts a pool through a flag of its own rather than the grant (a sweep-selftests.py invocation without --jobs, if a row has one) gets the grant through that flag; check the row table and name each such row in the commit. The run's opening line says rows at once, the grant and the budget they were cut from. Dependants: the prove-gates selftest (tools/prove-gates.py --selftest) pins worker_env's environment (~3874, _rf_env), so extend that case rather than weaken it. CLAUDE.md's sentence about rows running concurrently on the sweep's core count stays true and needs no edit.\nAcceptance:\n1. For any budget and row count, rows at once x grant <= budget, and the grant is >= 1.\n2. A row's child environment carries SWEEP_STAGE_GRANT equal to the grant.\n3. stage_workers in that environment returns the grant (capped at STAGE_WORKERS), not the core count.\n4. The run's first line names the three numbers.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "tools/prove-gates.py",
@@ -3603,14 +3605,14 @@
       "risk": "med",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 1,
+      "attempts": 2,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": "2026-12-21T12:18:43Z",
+      "startedAt": "2026-12-21T18:18:14Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -5669,7 +5671,7 @@
     {
       "id": "P222.13-zia",
       "title": "fix P222-R18: tests/test__deps.py is red at 5dc7980; the task gate of P222.6 ...",
-      "status": "in_progress",
+      "status": "done",
       "description": "tests/test__deps.py is red at 5dc7980; the task gate of P222.6 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__deps.py names a path at a line; the run reported failing tests/test__deps.py, cases tests/test__deps.py: FAIL gb1 git_path_base_violations names audit-lookup.py:_phase...\n\nAcceptance:\n(1) make tests/test__deps.py pass at the phase head; the cause is in what P222.6 changed",
       "files": [
         "tests/test__deps.py",
@@ -5703,13 +5705,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "5d561cf9b25a",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P222.13-zia.fixed.md, plugins/audit/reference/orchestrator.md, plugins/audit/scripts/git/close-phase.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P222.13-zia written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-21T17:48:20Z",
-      "completedAt": null,
+      "completedAt": "2026-12-21T18:07:22Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -5861,17 +5863,24 @@
             "ms": 28245,
             "round": 1,
             "startedAt": "2026-12-21T18:06:25Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 5d561cf9b25a",
+            "kind": "commit",
+            "ms": 3428,
+            "startedAt": "2026-12-21T18:07:14Z"
+          },
+          {
+            "basis": "durationMs in run 2026-12-21T17:57:21Z.c2323c",
+            "kind": "base",
+            "ms": 68680,
+            "runId": "2026-12-21T17:57:21Z.c2323c",
+            "startedAt": "2026-12-21T17:56:12Z"
           }
         ],
         "firstStartedAt": "2026-12-21T17:48:20Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-21T17:48:20Z",
-        "dirtyPaths": 3,
-        "record": "3dab740e603806348b8d636be5fb0c8b"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -6132,13 +6141,25 @@
             "returnDigest": "sha256:9b62428229a98f56a1826e8721aef7d673423ac2b3342ad863106d5b9055d0f2"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "5d561cf9b25a",
+        "at": "2026-12-21T18:07:22Z",
+        "return": "P222.13-zia `reviewerRecord` (start 2026-12-21T17:48:20Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-21T17:53:49Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "5dc798075ba1cd823738a800f114dd0348ce8ff5",
+        "status": "not-attempted"
       }
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
   "openChoices": [],
   "drive": {
-    "waves": 1,
+    "waves": 2,
     "stop": {
       "at": "2026-12-21T17:57:25Z",
       "decision": "gate-red-base",
@@ -6163,120 +6184,20 @@
         "P222.11-zia": "2026-12-21T16:06:26Z.27f3fa",
         "P222.2": "2026-12-21T15:34:24Z.39229b",
         "P222.4": "2026-12-21T16:31:02Z.a90b7c",
-        "P222.5": "2026-12-21T17:00:50Z.a59d5e"
-      },
-      "red": {
-        "head": "5dc798075ba1cd823738a800f114dd0348ce8ff5",
-        "records": {
-          "P222.6": "2026-12-21T17:19:51Z.826e3e"
-        },
-        "failing": {
-          "every suite (a deferred widening)": [
-            "P222.6"
-          ],
-          "tests/test__deps.py": [
-            "P222.6"
-          ]
-        },
-        "tails": {
-          "every suite (a deferred widening)": "ory tracks checks out with LF on every platform - its attributes say eol=lf - so a windows checkout measures the bytes a POSIX one does; the census is not empty and holds the shipped markdown and the committed JSON: unpinned=[] (2537 text files)\n\nSELFTEST FAILED: 38/40 cases passed\n\nFAIL  tests/test__deps.py: exited 1\nFAIL  tests/test_audit_task.py: exited 1\nFAIL  tools/measure-context.py: exited 1\nskipped: 10 cases in 6 files, each counted as passed in the total below\n199/202 files ok, 20802 cases\ncoverage: 168 shipped and development modules, each with a suite in tests/ or a named exemption\n",
-          "tests/test__deps.py": " not convicted - while the same tree read with NO rows does convict it, so the quiet is the table's and not a blind spot\nPASS sp3c END TO END in capitals: a docstring's `STEP 4c` pointer to a document holding no step 4c is convicted, and the held capitalised pointer beside it is quiet: [('upper.py', 6, 'guide.md step 4c', 'reference/guide.md holds no step 4c')]\nPASS sp5 THE GATE: no pointer anywhere in the real tree names a step its document does not hold, or a document the tree does not keep: []\n\nSELFTEST FAILED: 329/330 cases passed\n\nFAIL  tests/test__deps.py: exited 1\n0/1 files ok, 0 cases\n"
-        },
-        "failed": {
-          "every suite (a deferred widening)": [
-            "tests/test__deps.py",
-            "tests/test_audit_task.py",
-            "tools/measure-context.py"
-          ],
-          "tests/test__deps.py": [
-            "tests/test__deps.py"
-          ]
-        },
-        "cases": {
-          "every suite (a deferred widening)": [
-            "tests/test__deps.py: FAIL gb1 git_path_base_violations names audit-lookup.py:_phase...",
-            "tests/test_audit_task.py: FAIL fb15 the heredoc the add section shows, run by a shell as...",
-            "tools/measure-context.py: FAIL mc24 the shipped tree holds the ceilings the pipeline-cos...",
-            "tools/measure-context.py: FAIL mc34 the run form of /audit:phase and orchestrator.md are..."
-          ],
-          "tests/test__deps.py": [
-            "tests/test__deps.py: FAIL gb1 git_path_base_violations names audit-lookup.py:_phase..."
-          ]
-        },
-        "at": "2026-12-21T17:45:39Z",
-        "held": [
-          ".claude/hooks/arm-release-bypass.py",
-          ".claude/hooks/guard-release.py",
-          ".claude/hooks/guard-uncommitted.py",
-          ".claude/hooks/require-claim-block.py",
-          "tests/test__ado_connect.py",
-          "tests/test__ado_conventions.py",
-          "tests/test__ado_drift.py",
-          "tests/test__ado_fetch.py",
-          "tests/test__ado_fields.py",
-          "tests/test__ado_parent.py",
-          "tests/test__ado_tracked.py",
-          "tests/test__affected_tests.py",
-          "tests/test__areas.py",
-          "tests/test__branch.py",
-          "tests/test__claude_home.py",
-          "tests/test__clause_coverage.py",
-          "tests/test__cli_fmt.py",
-          "tests/test__commit_trail.py",
-          "tests/test__config.py",
-          "tests/test__config_rules.py",
-          "tests/test__config_rules_lints.py",
-          "tests/test__decide.py",
-          "tests/test__demo_cast.py",
-          "tests/test__deps.py",
-          "tests/test__doctor_ado.py",
-          "tests/test__doctor_completions.py",
-          "tests/test__doctor_hygiene.py",
-          "tests/test__doctor_policy.py",
-          "tests/test__doctor_report.py",
-          "tests/test__doctor_setup.py",
-          "tests/test__doctor_trail.py",
-          "tests/test__evidence_io.py",
-          "tests/test__evidence_view.py",
-          "tests/test__excerpt.py",
-          "tests/test__filed_returns.py",
-          "tests/test__fmt.py",
-          "tests/test__gate_derive.py",
-          "tests/test__gate_feed.py",
-          "tests/test__help.py",
-          "tests/test__help_lints.py"
-        ],
-        "introducers": {
-          "every suite (a deferred widening)": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of every suite (a deferred widening) names a path at a line",
-            "fallback": []
-          },
-          "tests/test__deps.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__deps.py names a path at a line",
-            "fallback": [
-              "plugins/audit/scripts/git/close-phase.py",
-              "tests/test_close_phase.py",
-              "plugins/audit/reference/phase-signoff.md",
-              "plugins/audit/reference/orchestrator.md",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tools/prove-gates.py",
-              ".claude/hooks/guard-release.py"
-            ]
-          }
-        },
-        "findings": [
-          "P222-R17",
-          "P222-R18"
-        ]
+        "P222.5": "2026-12-21T17:00:50Z.a59d5e",
+        "P222.13-zia": "2026-12-21T18:05:38Z.706296",
+        "P222.6": "2026-12-21T17:19:51Z.826e3e"
       }
+    },
+    "wave": {
+      "id": "P222-w2",
+      "base": "5d561cf9b25a4a3f148c2e971fbdb8d1bb4c01d4",
+      "tasks": [
+        "P222.7"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
@@ -6287,11 +6208,67 @@
   },
   "startedAt": "2026-12-21T12:16:54Z",
   "ci": {
-    "runId": "50853063318",
-    "sha": "90e5a19381b9c0e8c21ac711f37d91474f5f8578",
-    "at": "2026-12-21T17:21:43Z",
-    "conclusion": "success",
-    "supersedes": "50847222319",
+    "runId": "50856884728",
+    "sha": "5dc798075ba1cd823738a800f114dd0348ce8ff5",
+    "at": "2026-12-21T18:07:24Z",
+    "conclusion": "failure",
+    "failing": [
+      {
+        "job": "selftests (linux, floor 1)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (windows, plain 2)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "lint + manifests + e2e (linux)",
+        "steps": [
+          "verify slices"
+        ]
+      },
+      {
+        "job": "selftests (linux, floor 2)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (windows, plain 1)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (linux, stress 1)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (linux, stress 2)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (linux, plain 2)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (linux, plain 1)",
+        "steps": [
+          "verify slice"
+        ]
+      }
+    ],
+    "supersedes": "50853063318",
     "history": [
       {
         "runId": "50808017027",
@@ -6518,25 +6495,132 @@
         "sha": "90e5a19381b9c0e8c21ac711f37d91474f5f8578",
         "conclusion": "success",
         "at": "2026-12-21T17:21:43Z"
+      },
+      {
+        "runId": "50856884728",
+        "sha": "5dc798075ba1cd823738a800f114dd0348ce8ff5",
+        "conclusion": "failure",
+        "at": "2026-12-21T18:07:24Z",
+        "failing": [
+          {
+            "job": "selftests (linux, floor 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "lint + manifests + e2e (linux)",
+            "steps": [
+              "verify slices"
+            ]
+          },
+          {
+            "job": "selftests (linux, floor 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, stress 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, stress 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, plain 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, plain 1)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "50847222319",
-      "sha": "1383fbeb91f59a51392ebf42ec19119924c52d5c",
+      "runId": "50856884728",
+      "sha": "5dc798075ba1cd823738a800f114dd0348ce8ff5",
       "conclusion": "failure",
-      "at": "2026-12-21T17:02:30Z",
+      "at": "2026-12-21T18:07:24Z",
       "failing": [
+        {
+          "job": "selftests (linux, floor 1)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (windows, plain 2)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "lint + manifests + e2e (linux)",
+          "steps": [
+            "verify slices"
+          ]
+        },
         {
           "job": "selftests (linux, floor 2)",
           "steps": [
             "verify slice"
           ]
+        },
+        {
+          "job": "selftests (windows, plain 1)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (linux, stress 1)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (linux, stress 2)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (linux, plain 2)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (linux, plain 1)",
+          "steps": [
+            "verify slice"
+          ]
         }
       ],
-      "openedBy": "50847222319",
-      "closedBy": "50853063318",
-      "closedSha": "90e5a19381b9c0e8c21ac711f37d91474f5f8578",
-      "closedAt": "2026-12-21T17:21:43Z"
+      "openedBy": "50856884728"
     }
   }
 }
