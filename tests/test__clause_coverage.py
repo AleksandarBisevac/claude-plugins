@@ -312,14 +312,18 @@ def _prohibition_cases(check):
           M.is_prohibition(clauses[0]["text"]) and untouched["covered"] is True
           and untouched["gaps"] == [])
 
+    clauses = M.task_clauses({"description": "Guard it. Acceptance: (1) Do not "
+                              "edit src/guard.py; (2) the plain item.",
+                              "tests": {}})
     touched = M.check(clauses, answer, ["src/plain.py", "src/guard.py"])
-    check("cc8d the same clause with X in the diff is exactly one gap, clause 1, "
+    check("cc8d a 'Do not edit X' clause with X in the diff is exactly one gap, clause 1, "
           "named path-in-diff with X as its path, and gap_summary and the resume "
           "text name it: %r" % (touched["gaps"],),
           _gap_ns(touched) == [1] and touched["gaps"][0]["reason"] == "path-in-diff"
           and touched["gaps"][0]["path"] == "src/guard.py"
           and M.gap_summary(touched) == "clause 1: path-in-diff src/guard.py"
-          and "src/guard.py" in M.resume_text(touched, clauses))
+          and "src/guard.py" in M.resume_text(touched, clauses)
+          and "forbids editing src/guard.py" in touched["gaps"][0]["detail"])
 
     outside = M.check(clauses, answer, ["src/guard.py"])
     check("cc8e an ordinary clause citing a path outside the diff is still "
@@ -339,6 +343,45 @@ def _prohibition_cases(check):
           % ([(t, M.is_prohibition(t)) for t in openings + plain],),
           all(M.is_prohibition(t) for t in openings)
           and not any(M.is_prohibition(t) for t in plain))
+
+    # A negated opening is mostly a requirement on behaviour, delivered by
+    # editing the cited file: each must be covered with that file in the diff.
+    behavioural = ["Leave a comment in a.py naming the basis.",
+                   "Never leave the cell blank where an answer exists.",
+                   "Do not route through a shell a command the drive built, "
+                   "keep it an argv."]
+    graded = [M.check([{"n": 1, "kind": "acceptance", "text": t}],
+                      _answer(**{"1": _delivered("a.py")}), ["a.py"])
+              for t in behavioural]
+    check("cc8g a behavioural clause opening with a negation, delivered citing "
+          "a file the diff changes, is covered: %r" % ([g["gaps"] for g in graded],),
+          len(graded) == 3 and all(M.is_prohibition(t) for t in behavioural)
+          and all(g["covered"] is True and g["gaps"] == [] for g in graded))
+
+    edit = M.check([{"n": 1, "kind": "acceptance", "text": "Do not edit a.py."}],
+                   _answer(**{"1": _delivered("a.py")}), ["a.py"])
+    weaken = M.check([{"n": 1, "kind": "acceptance",
+                       "text": "Do not weaken the refusal in a.py"}],
+                     _answer(**{"1": _delivered("a.py")}), ["b.py"])
+    check("cc8h 'Do not edit a.py.' citing a changed a.py is one path-in-diff gap "
+          "naming a.py, and 'Do not weaken the refusal in a.py' citing an "
+          "untouched a.py is covered: %r" % ((edit["gaps"], weaken["gaps"]),),
+          [(g["reason"], g["path"]) for g in edit["gaps"]] == [("path-in-diff", "a.py")]
+          and weaken["covered"] is True and weaken["gaps"] == [])
+
+    forbidding = [("Never edit src/a.py", "src/a.py"),
+                  ("Without changing a.py, add y", "src/a.py"),
+                  ("Do not rename lib/a.py", "lib/a.py")]
+    allowing = [("Do not edit b.py", "a.py"),
+                ("Do not weaken a.py", "a.py"),
+                ("Edit a.py", "a.py"),
+                ("Do not edit xa.py", "a.py")]
+    check("cc8i forbids_edit_of holds only for a prohibition whose edit verb "
+          "follows the opening and whose text names the cited path or its "
+          "basename: %r" % ([(t, p, M.forbids_edit_of(t, p))
+                             for t, p in forbidding + allowing],),
+          all(M.forbids_edit_of(t, p) for t, p in forbidding)
+          and not any(M.forbids_edit_of(t, p) for t, p in allowing))
 
 
 def _empty_cases(check):

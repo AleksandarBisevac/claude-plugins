@@ -2889,7 +2889,8 @@
       "P221.15",
       "P221.18",
       "P221.22-sgf",
-      "P221.24-sgf"
+      "P221.24-sgf",
+      "P221.25-sgf"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -10956,7 +10957,8 @@
       "P221.18",
       "P221.19",
       "P221.22-sgf",
-      "P221.24-sgf"
+      "P221.24-sgf",
+      "P221.25-sgf"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -12604,7 +12606,8 @@
       "P221.14",
       "P221.15",
       "P221.22-sgf",
-      "P221.23-sgf"
+      "P221.23-sgf",
+      "P221.25-sgf"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -13607,7 +13610,8 @@
       "P221.6",
       "P221.14",
       "P221.15",
-      "P221.22-sgf"
+      "P221.22-sgf",
+      "P221.25-sgf"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -15058,7 +15062,8 @@
       "P215.41-8u5",
       "P219.8",
       "P221.16",
-      "P221.19"
+      "P221.19",
+      "P221.25-sgf"
     ],
     "tests/test__areas.py": [
       "P131.1",
@@ -15375,7 +15380,8 @@
       "P215.41-8u5",
       "P219.8",
       "P221.16",
-      "P221.19"
+      "P221.19",
+      "P221.25-sgf"
     ],
     "tests/test__evidence_io.py": [
       "P131.1",
@@ -15501,7 +15507,8 @@
       "P221.6",
       "P221.14",
       "P221.15",
-      "P221.22-sgf"
+      "P221.22-sgf",
+      "P221.25-sgf"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -15936,7 +15943,8 @@
       "P221.15",
       "P221.18",
       "P221.23-sgf",
-      "P221.24-sgf"
+      "P221.24-sgf",
+      "P221.25-sgf"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -16978,7 +16986,8 @@
       "P221.16",
       "P221.19",
       "P221.22-sgf",
-      "P221.23-sgf"
+      "P221.23-sgf",
+      "P221.25-sgf"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -17642,7 +17651,8 @@
       "P218.25-jf5",
       "P218.29-jf5",
       "P220.8",
-      "P221.19"
+      "P221.19",
+      "P221.25-sgf"
     ],
     "tests/test__clause_coverage.py": [
       "P131.7",
@@ -17661,7 +17671,8 @@
       "P218.25-jf5",
       "P218.26-jf5",
       "P218.29-jf5",
-      "P221.19"
+      "P221.19",
+      "P221.25-sgf"
     ],
     "tests/test__config_rules_lints.py": [
       "P131.2",
@@ -19187,6 +19198,9 @@
     ],
     "changelog.d/P221.8.fixed.md": [
       "P221.8"
+    ],
+    "changelog.d/P221.25-sgf.fixed.md": [
+      "P221.25-sgf"
     ]
   },
   "bugs": [
@@ -22563,6 +22577,22 @@
       "description": "The P218 phase review and its per-task reviews left low findings: stale docstrings, a non-idempotent unread-return note, missing doc sections for reviewer-return-unread, weak non-zero-exit assertions, a resume keyed on the head recorded at ask time, scope bookkeeping of doc edits, and a missing changelog fragment. Each is recorded on the P218 finding that carries this bug.",
       "repro": "Read the P218 review findings whose status is carried to this bug.",
       "expected": "Each carried finding is fixed or answered in the 4.1 low batch.",
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-161-sgf",
+      "title": "Wave-2 review lows (low batch phase)",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-21T10:22:01Z",
+      "reportedBy": null,
+      "description": "Low findings from the per-task reviews of the low-batch phase: a release-notes cut sentence quoting a whole entry, CONTRIBUTING's release step not saying notes over the limit are cut, origin_slug loading the published check from the module repo rather than the context's, a session wait that parses a stream date with no guard and trusts a live pid without asking whose it is, a rendered-artifacts case whose empty list renders every artifact, a negative merge-spelling case never seen red, a reflowed docstring past the width, a named bound covering a print the task did not name, a held-identity case that passes on the old identity, and a per-head inconclusive bound read without scoping. Each finding keeps its file:line in the phase record.",
+      "repro": "Read the phase record's review findings carried to this bug.",
+      "expected": "Each finding fixed or closed with its reason in the next low batch.",
       "actual": null,
       "files": [],
       "taskId": null,

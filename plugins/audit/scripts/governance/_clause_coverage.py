@@ -1292,11 +1292,13 @@ def _shape(entry, root):
     return "malformed", "`delivered` is neither true nor false", None
 
 
-# A clause opening with one of these asks for something to be LEFT alone, so it
-# is met by the path it cites staying out of the diff - the reverse of every
-# other clause. Read off the opening only, as `_is_imperative` reads a negated
-# verb: `X must not change` mid-sentence is not recognised and is judged as an
-# ordinary clause.
+# A clause opening with one of these MAY ask for something to be left alone,
+# and is met when the path it cites stays out of the diff. Most such clauses
+# are requirements on behaviour instead - `Leave a comment in a.py`, `Never
+# leave the cell blank` - delivered by editing the cited file, so the opening
+# alone never makes a changed path a gap: `forbids_edit_of` decides that. Read
+# off the opening only, as `_is_imperative` reads a negated verb: `X must not
+# change` mid-sentence is not recognised and is judged as an ordinary clause.
 _PROHIBITION_OPENERS = ("do not ", "don't ", "never ", "must not ", "must never ",
                         "without changing ", "without touching ",
                         "without editing ", "without modifying ", "leave ")
@@ -1307,6 +1309,40 @@ def is_prohibition(text):
     after any list lead such as `(2)` or `-`."""
     return _flat(_ITEM_LEAD.sub("", text.strip()) if isinstance(text, str)
                  else "").startswith(_PROHIBITION_OPENERS)
+
+
+# The verbs whose object is a file rather than a behaviour: a prohibition
+# opening followed by one of them (`Do not edit a.py`) forbids the edit itself,
+# while any other verb (`Do not weaken the refusal in a.py`) forbids an effect
+# the edit may well be how the clause is kept.
+_EDIT_VERBS = ("edit", "change", "modify", "touch", "delete", "rename", "move")
+_EDIT_VERB_FORMS = frozenset(
+    form for verb in _EDIT_VERBS
+    for form in (verb, verb + "s", verb + "d", verb + "ed", verb + "ing",
+                 verb[:-1] + "ing"))
+
+
+def _names_path(text, path):
+    """Whether `text` names `path`, or its basename, as a whole token."""
+    names = set([path, path.rsplit("/", 1)[-1]])
+    return any(re.search(r"(?<![\w./-])%s(?![\w/-])" % re.escape(name), text)
+               for name in names if name)
+
+
+def forbids_edit_of(text, path):
+    """Whether a clause forbids an edit of `path` itself: it opens as a
+    prohibition (`is_prohibition`), an edit verb (`_EDIT_VERBS`) follows the
+    opening - or the opening is one already, as `without changing` is - and the
+    text names `path`. Only then does `path` in the diff break the clause."""
+    if not (isinstance(text, str) and path and is_prohibition(text)):
+        return False
+    flat = _flat(_ITEM_LEAD.sub("", text.strip()))
+    opener = next(o for o in _PROHIBITION_OPENERS if flat.startswith(o))
+    words = (opener + flat[len(opener):]).split()
+    after = len(opener.split())
+    verbs = words[after - 1:after + 1]
+    return (any(w.strip(_WORD_STRIP + ",:;.") in _EDIT_VERB_FORMS for w in verbs)
+            and _names_path(text, path))
 
 
 def _gap(clause, reason, detail, path=None):
@@ -1325,9 +1361,9 @@ def check(clauses, message, changed, root=None):
 
     `gaps` is one record per clause with no answer (`no-answer`), a malformed
     one (`malformed`), a delivered one citing a file the diff does not touch
-    (`path-not-in-diff`, with the `path`), a delivered prohibition clause
-    (`is_prohibition`) citing a file the diff DOES touch (`path-in-diff`, with
-    the `path` - leaving it untouched is how such a clause is met), or - for
+    (`path-not-in-diff`, with the `path`), a delivered clause that
+    forbids an edit of the very file it cites (`forbids_edit_of`) when the diff
+    DOES touch that file (`path-in-diff`, with the `path`), or - for
     every clause at once - no readable JSON object (`no-json`). `declined` is the numbers the writer says
     it did not deliver, with a reason: answered, so not a gap. `unknown` is the
     keys the object holds that no clause carries. `covered` is True only with
@@ -1354,10 +1390,10 @@ def check(clauses, message, changed, root=None):
         elif state == "declined":
             declined.append(clause["n"])
         elif is_prohibition(clause["text"]):
-            if cited in touched:
-                gaps.append(_gap(clause, "path-in-diff", "the clause forbids a "
-                                 "change and the file it cites, %s, is among the "
-                                 "paths the work changed" % (cited,), cited))
+            if cited in touched and forbids_edit_of(clause["text"], cited):
+                gaps.append(_gap(clause, "path-in-diff", "the clause forbids "
+                                 "editing %s, and it is among the paths the work "
+                                 "changed" % (cited,), cited))
         elif cited not in touched:
             gaps.append(_gap(clause, "path-not-in-diff", "the file it cites, %s, "
                              "is not among the paths the work changed" % (cited,),

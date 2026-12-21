@@ -8449,11 +8449,15 @@ line from it and `drive-phase.py` reads the writer's answer against it, which is
 both rather than in either - two entry points may not load each other. `check(clauses, message,
 changed, root)` reads the JSON object the message ends with and returns `covered`, or a `gaps` list
 with one record per clause: `no-answer`, `malformed`, `path-not-in-diff` (with the `path`),
-`path-in-diff` (with the `path`), or, for every clause at once, `no-json`. A prohibition clause - one
-`is_prohibition` reads as opening with `do not`, `never`, `must not`, `without changing` and the
-other words of `_PROHIBITION_OPENERS` - is met by leaving the path it cites alone, so it is judged
-by absence: covered when that path is not in the diff and `path-in-diff` when it is; every other
-clause is `path-not-in-diff` when its path is absent. **A missing or unparsable object is never covered**, and an object
+`path-in-diff` (with the `path`), or, for every clause at once, `no-json`. A clause
+`is_prohibition` reads as opening with `do not`, `never`, `must not`, `leave`, `without changing` and
+the other words of `_PROHIBITION_OPENERS` is covered when the path it cites is not in the diff, and
+covered too when it is - most such clauses ask for a behaviour (`Leave a comment in a.py`, `Never
+leave the cell blank`) that is delivered by editing that file. It is `path-in-diff` only when it
+forbids an edit of that very file (`forbids_edit_of`): an edit verb from `_EDIT_VERBS` (`edit`,
+`change`, `modify`, `touch`, `delete`, `rename`, `move`) follows the opening, as in `Do not edit
+a.py`, and the clause text names the cited path or its basename; the gap's sentence names the file
+the clause forbids editing. Every other clause is `path-not-in-diff` when its path is absent. **A missing or unparsable object is never covered**, and an object
 followed by more prose is not the answer, because the closing line asks for it last. `no-json` is one
 cause for all the clauses, so it is reported once, with the parser's reason: `parse_answer` tells a
 complete object that has text after it (it counts that text, quotes its start and says to put any note
