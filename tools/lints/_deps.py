@@ -6815,6 +6815,21 @@ KNOWN_CONFIG_MIRRORS = (
      "the board - so there is no second derivation here for the first to "
      "disagree with. THE DAY A MODULE RESOLVES THE TEAM FOR USE it has to trim, "
      "and this row has to go rather than be widened to cover it."),
+    ("ci.runId",
+     ("governance/_trail_audit.py", "manifest/audit-task.py",
+      "status/_status_facts.py"),
+     "ONLY ONE OF THESE PRINTS THE VALUE; THE OTHERS COMPARE IT. `_status_facts` "
+     "writes the run id into the head line of `/audit:status`, and there a run id "
+     "of spaces would print as `run` followed by blanks, so it trims the id "
+     "before testing it and prints it without padding: a blank id reads `no run "
+     "id recorded`. `_trail_audit` and `audit-task` use the id as a key - to find "
+     "the journal row that recorded the run, or the run a coupling names - and "
+     "must match it exactly as written, so they do not trim. The two answers "
+     "differ only for an id that is blank or padded, which the plan's own "
+     "writers do not produce. THE DAY A SURFACE DECIDES ANYTHING FROM THE "
+     "TRIMMED ID rather than printing it, or the schema starts to refuse a blank "
+     "id, this row has to go: refusing it at write time makes every reader's "
+     "answer the same and leaves nothing to declare."),
     # `usage.pricingAsOf` was the second row here and is GONE rather than kept as
     # history. Its recorded residual was real - the plan schema asks only
     # `minLength: 1`, so a whitespace-only value validated, reached three surfaces

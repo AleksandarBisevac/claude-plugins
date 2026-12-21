@@ -3285,14 +3285,15 @@ def _config_key_cases(check):
           and all(isinstance(w, str) and len(w) >= M._MIN_MIRROR_REASON
                   for _k, _r, w in M.KNOWN_CONFIG_MIRRORS))
 
-    # THE CI WORD READS THE RECORD AS THE OTHERS DO. The status line's word for a
-    # phase's recorded CI run (`_status_facts.ci_word`) reads `ci.runId` and
-    # `ci.basis` beside the drive, the task verbs and the trail audit, and each of
-    # those serves them as typed - so the word trimming either one is a second
-    # answer to a question the schema already settled. It was written trimming
-    # both, and the table above then named two keys no row describes. This asks the
-    # tree itself, so no row can make it quiet: the word's module is credited with
-    # both reads, and neither key diverges.
+    # THE CI WORD TRIMS THE RUN ID AND NOTHING ELSE. The status line's word for a
+    # phase's recorded CI run (`_status_facts.ci_word`) prints `ci.runId`, and a
+    # run id of spaces must read as no run id there, so it is the one reader that
+    # trims it - declared in `KNOWN_CONFIG_MIRRORS` with the reason. `ci.basis` is
+    # not: nobody else trims it and neither does this word as far as the walk
+    # reads. This asks the tree itself, so no row can make the second half quiet:
+    # the word's module is credited with both reads, the run id is the only key
+    # under `ci.` the tree reads apart, and the modules that read it apart are
+    # the ones the row names - the word's module among them, through `strip`.
     _ck_ci_reads = M.config_key_reads()[0]
     _ck_ci_status = dict(
         (k, sorted(set(n for r, _l, ns in _ck_ci_reads.get(k, ())
@@ -3301,15 +3302,23 @@ def _config_key_cases(check):
     _ck_ci_credited = all(
         any(r == "status/_status_facts.py" for r, _l, _n in _ck_ci_reads.get(k, ()))
         for k in ("ci.basis", "ci.runId"))
-    check("ck16b the status word for a phase's recorded CI run reads `ci.runId` "
-          "and `ci.basis` as typed, like every other reader of them, and neither "
-          "key is a divergence the tree carries: credited=%r normalisers=%r "
-          "divergent=%r"
-          % (_ck_ci_credited, _ck_ci_status,
-             sorted(k for k in _ck_real_div if k.startswith("ci."))),
+    _ck_ci_divergent = sorted(k for k in _ck_real_div if k.startswith("ci."))
+    _ck_ci_declared = sorted(k for k, _r, _w in M.KNOWN_CONFIG_MIRRORS
+                             if k.startswith("ci."))
+    check("ck16b the status word for a phase's recorded CI run is the one reader "
+          "that trims `ci.runId`, a row declares it, and `ci.basis` is no "
+          "divergence the tree carries: credited=%r normalisers=%r "
+          "divergent=%r declared=%r"
+          % (_ck_ci_credited, _ck_ci_status, _ck_ci_divergent, _ck_ci_declared),
           _ck_ci_credited
-          and all(v == [] for v in _ck_ci_status.values())
-          and not [k for k in _ck_real_div if k.startswith("ci.")])
+          and _ck_ci_status["ci.basis"] == []
+          and _ck_ci_status["ci.runId"] == ["strip"]
+          and _ck_ci_divergent == ["ci.runId"]
+          and _ck_ci_declared == ["ci.runId"]
+          and "status/_status_facts.py" in _ck_real_div["ci.runId"]
+          and "strip" in _ck_real_div["ci.runId"]["status/_status_facts.py"]
+          and all(not v for rel, v in _ck_real_div["ci.runId"].items()
+                  if rel != "status/_status_facts.py"))
 
     # --- the merged-block accessor --------------------------------------------
     # THE READER THIS RULE COULD NOT SEE. The panel's Usage payload takes its
