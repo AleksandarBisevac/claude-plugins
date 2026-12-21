@@ -11715,17 +11715,12 @@
       "options": [
         "no-ff",
         "leave"
-      ],
-      "parked": {
-        "decision": "not-fast-forward",
-        "task": null,
-        "start": null
-      }
+      ]
     },
     "answer": {
-      "word": "sign-off",
-      "reason": "P221: the 4.1 low batch - release notes cut at an entry boundary under GitHub's limit, session-launch waits, stage identity shared by drive and timing writer, per-head inconclusive rows, a dirty-declared warning on start, scope narrowing removed for started tasks, a changelog-fragment lint, and the clause judge reading a prohibition by absence; the phase code review's regression (negated behavioural clauses graded as forbidden edits) fixed in P221.25-sgf. Deferred-suite reds fixed in P221.21/.23-sgf; lows carried to BUG-161-sgf.",
-      "at": "2026-12-21T10:49:38Z"
+      "word": "no-ff",
+      "reason": "main moved by P220 landing (1f9783f27); a merge commit lands P221 on top, and the merged head gets its own CI before any push",
+      "at": "2026-12-21T11:40:21Z"
     },
     "deferredRun": {
       "checked": {
@@ -11748,6 +11743,9 @@
         "P221.23-sgf": "2026-12-21T09:14:33Z.893a5a",
         "P221.19": "2026-12-21T10:20:53Z.3ebc8a"
       }
+    },
+    "signOff": {
+      "noFf": true
     }
   },
   "reviewPerTask": "signals",
