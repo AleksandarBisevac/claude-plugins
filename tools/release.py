@@ -16,8 +16,11 @@ reads "done":
                         `release_verdict` asks - built only from this
                         repository's own release-guard hook's predicates
                         (under `.claude/hooks/`), read rather than restated -
-                        plus the tag being free, BEFORE any file is touched
-  bump-version          plugins/audit/.claude-plugin/plugin.json
+                        plus the tag being free, BEFORE any file is touched,
+                        and whether the GitHub Release body will be cut
+                        under `RELEASE_BODY_LIMIT` (a cut is a note, not a
+                        refusal)
+  bump-version         plugins/audit/.claude-plugin/plugin.json
   finalize-changelog    CHANGELOG.md's `## [Unreleased]` becomes the version
                         and the fragments under changelog.d/ are appended
                         to it, after the text that stood there (a fragment
@@ -45,7 +48,9 @@ reads "done":
   wait-ci               wait for THAT exact commit's run to complete
   tag                   the annotated `v<version>` tag
   push-main-tag         push `main`, then the tag
-  gh-release            `gh release create` with the CHANGELOG section
+  gh-release            `gh release create` with the CHANGELOG section - or,
+                        over GitHub's body limit, whole entries from its top
+                        and a link to CHANGELOG.md at the tag (`release_body`)
   check-published       `tools/check-release-published.py`
 
 NOTHING IS PUSHED WITHOUT AN EXPLICIT `--push`, which is `CLAUDE.md`'s own
@@ -134,6 +139,12 @@ USAGE = ("usage: release.py run --version X.Y.Z [--push] [--state PATH]\n"
          "       release.py permitted [--repo DIR]\n"
          "       release.py changelog-check [--repo DIR] [--version X.Y.Z]\n"
          "       release.py --selftest\n")
+
+# GitHub refuses a Release whose body is longer than this many characters
+# ("body is too long", from `gh release create`): the figure is GitHub's, not
+# ours - https://docs.github.com/en/rest/releases/releases - and a section over
+# it is cut at an entry boundary by `release_body` rather than sent whole.
+RELEASE_BODY_LIMIT = 125000
 
 DEFAULT_CI_TIMEOUT = 60 * 60
 DEFAULT_POLL_INTERVAL = 15
@@ -226,6 +237,25 @@ def load_example_pins(repo=None):
     repo = repo or REPO
     path = os.path.join(repo, "tools", "check-example-pins.py")
     return _load_module("release_example_pins", path)
+
+
+def load_published_check(repo=None):
+    """`tools/check-release-published.py`, loaded by path: the one reader of
+    the origin remote's URL (`repo_slug`, `slug_from_url`), so the link a cut
+    Release body ends with names the repository the same way the check that
+    follows the release does, and this file types no owner or repository."""
+    repo = repo or REPO
+    path = os.path.join(repo, "tools", "check-release-published.py")
+    return _load_module("release_published_check", path)
+
+
+def origin_slug(ctx):
+    """`owner/name` of the origin remote as `ctx.runner` reports it, or None
+    when origin is unset or names no GitHub repository."""
+    def git(args):
+        rc, out = ctx.run(["git"] + list(args))
+        return out, rc
+    return load_published_check().repo_slug(git)[0]
 
 
 def excerpt(text, limit=600):
@@ -369,7 +399,11 @@ def step_preflight(ctx):
 
     Its note is the verdict's own sentence, so a slot that released over an
     open bug or a held phase says what it released over, and only a plan
-    holding nothing reads as holding nothing."""
+    holding nothing reads as holding nothing. It ends with whether the GitHub
+    Release body will be cut and where: measured over the Unreleased text plus
+    the fragments exactly as `finalize-changelog` will assemble them, and
+    nothing is written. A cut is reported, not refused; a body that cannot be
+    brought under the limit is refused."""
     allowed, verdict = release_verdict(ctx.repo)
     if not allowed:
         return False, verdict
@@ -380,7 +414,12 @@ def step_preflight(ctx):
     with io.open(os.path.join(ctx.repo, PLUGIN_JSON_REL),
                 encoding="utf-8") as fh:
         ctx.state["oldVersion"] = json.load(fh).get("version")
-    return True, "%s; tag v%s is free" % (verdict, ctx.version)
+    plan, refusal = release_body_plan(
+        ctx, pending_section(ctx.repo, ctx.version), RELEASE_BODY_LIMIT)
+    if refusal:
+        return False, refusal
+    return True, "%s; tag v%s is free; %s" % (
+        verdict, ctx.version, describe_body_plan(plan))
 
 
 def step_bump_version(ctx):
@@ -394,12 +433,19 @@ def step_bump_version(ctx):
     return True, "plugin.json version set to %s" % (ctx.version,)
 
 
+def _read_changelog(repo):
+    with io.open(os.path.join(repo, CHANGELOG_REL), encoding="utf-8") as fh:
+        return fh.read()
+
+
 def changelog_section(repo, version):
     """The `## [version]` section's text, or None when there is no such
     heading."""
-    path = os.path.join(repo, CHANGELOG_REL)
-    with io.open(path, encoding="utf-8") as fh:
-        text = fh.read()
+    return _section_of(_read_changelog(repo), version)
+
+
+def _section_of(text, version):
+    """`changelog_section`'s reading, over text already in hand."""
     marker = "## [%s]" % (version,)
     index = text.find(marker)
     if index < 0:
@@ -512,6 +558,131 @@ def release_text(text, version, assembled):
     stop = text.find("\n## [", start + 1)
     head, tail = (text, "") if stop < 0 else (text[:stop], text[stop:])
     return head.rstrip("\n") + "\n\n" + assembled + tail
+
+
+# --- the Release body ---------------------------------------------------------
+_ENTRY_START = re.compile(r"(?:[-*+]|\d+\.)\s")
+_HEADING_LINE = re.compile(r"#{1,6}\s")
+
+
+def _split_entries(section):
+    """`(head, chunks)` of a section's text. An entry is a top-level list item
+    (one in column 0, outside a code fence) with whatever follows it up to the
+    next item or heading; a chunk is `{"text", "first"}` for an entry together
+    with the headings and prose that lead into it, so keeping a chunk keeps its
+    heading and no heading is ever left without an entry. `head` is the title
+    line and what stands before the first heading or entry. Headings that no
+    entry follows belong to no chunk. Without them, `head` plus the chunks'
+    text is the section again."""
+    head, chunks, pending, entry = [], [], [], None
+    fenced = False
+    for number, line in enumerate(section.splitlines(True)):
+        fence = line.startswith("```")
+        if fence:
+            fenced = not fenced
+        structural = number > 0 and not fenced and not fence
+        if structural and _ENTRY_START.match(line):
+            entry = {"lead": pending, "text": [line]}
+            chunks.append(entry)
+            pending = []
+        elif structural and _HEADING_LINE.match(line):
+            entry = None
+            pending.append(line)
+        elif entry is not None:
+            entry["text"].append(line)
+        elif pending:
+            pending.append(line)
+        else:
+            head.append(line)
+    return "".join(head), [{"text": "".join(c["lead"] + c["text"]),
+                            "first": c["text"][0].strip()} for c in chunks]
+
+
+def release_body(section, version, limit, slug):
+    """What to publish as a Release's body: `{"body", "kept", "left", "last"}`.
+
+    The section itself, byte for byte and with `left` 0, when it fits `limit`
+    characters. Otherwise the most whole entries from the top that leave room
+    for one closing line saying how many entries were left out and linking to
+    CHANGELOG.md at `v<version>` in repository `slug` (`owner/name`); `last`
+    is the first line of the last entry kept. Pure: the slug is an argument,
+    read from the origin remote by the caller.
+
+    The section comes back whole - over the limit - when it holds no entry to
+    cut at, or when not even one entry and the closing line fit beside its
+    head. That is the caller's to refuse, by comparing the body's length with
+    the limit, rather than a body this function pretends will be accepted."""
+    head, chunks = _split_entries(section)
+    whole = {"body": section, "kept": len(chunks), "left": 0, "last": None}
+    if len(section) <= limit or not chunks:
+        return whole
+    url = "https://github.com/%s/blob/v%s/CHANGELOG.md" % (slug, version)
+    total = len(chunks)
+
+    def closing(left):
+        return "%d %s left out - [the full CHANGELOG.md at v%s](%s)\n" % (
+            left, "entry" if left == 1 else "entries", version, url)
+
+    best = None
+    for kept in range(1, total + 1):
+        prefix = (head + "".join(c["text"] for c in chunks[:kept])).rstrip()
+        if len(prefix) > limit:
+            break
+        if len(prefix) + 2 + len(closing(total - kept)) <= limit:
+            best = kept
+    if best is None:
+        return whole
+    prefix = (head + "".join(c["text"] for c in chunks[:best])).rstrip()
+    return {"body": "%s\n\n%s" % (prefix, closing(total - best)),
+            "kept": best, "left": total - best,
+            "last": chunks[best - 1]["first"]}
+
+
+def pending_section(repo, version):
+    """The `## [version]` section the release will publish, as it stands or as
+    `finalize-changelog` will write it: the Unreleased text with the fragments
+    assembled onto it by `release_text`, read and not written. None when
+    CHANGELOG.md holds neither that section nor an Unreleased one."""
+    text = _read_changelog(repo)
+    if _section_of(text, version) is not None:
+        return _section_of(text, version)
+    if "## [Unreleased]" not in text:
+        return None
+    return _section_of(release_text(
+        text, version, assemble_fragments(read_fragments(repo)[0])), version)
+
+
+def release_body_plan(ctx, section, limit):
+    """`(plan, refusal)`: `release_body` over `section`, with the origin slug
+    read through `ctx` only when the section is over `limit` and a link is
+    needed. A refusal (plan None) when origin names no GitHub repository, or
+    when the body still exceeds `limit` - both would otherwise surface at
+    `gh release create`, after the tag is pushed. No section is an empty body,
+    which is what `finalize-changelog` is there to refuse."""
+    if section is None:
+        return {"body": "", "kept": 0, "left": 0, "last": None}, None
+    slug = origin_slug(ctx) if len(section) > limit else None
+    if len(section) > limit and slug is None:
+        return None, ("the Release body is over GitHub's limit and must be "
+                      "cut with a link to CHANGELOG.md at v%s, but origin "
+                      "names no GitHub repository to link to" % (ctx.version,))
+    plan = release_body(section, ctx.version, limit, slug)
+    if len(plan["body"]) > limit:
+        return None, ("the Release body cannot be brought under GitHub's "
+                      "limit of %d characters at an entry boundary: no entry "
+                      "to cut at, or the head of the section is too long"
+                      % (limit,))
+    return plan, None
+
+
+def describe_body_plan(plan):
+    """One sentence on what the Release body will be."""
+    if not plan["left"]:
+        return "the Release body is the whole section (%d characters)" % (
+            len(plan["body"]),)
+    return ("the Release body will be cut after entry %d, %r: %d left out, "
+            "with a link to CHANGELOG.md at the tag"
+            % (plan["kept"], plan["last"], plan["left"]))
 
 
 def _held(fragments):
@@ -880,7 +1051,11 @@ def step_gh_release(ctx):
     allowed, refusal = release_permitted(ctx)
     if not allowed:
         return False, refusal
-    notes = changelog_section(ctx.repo, ctx.version) or ""
+    plan, refusal = release_body_plan(
+        ctx, changelog_section(ctx.repo, ctx.version), RELEASE_BODY_LIMIT)
+    if refusal:
+        return False, refusal
+    notes = plan["body"]
     fd, notes_path = tempfile.mkstemp(prefix="release-notes-", suffix=".md")
     try:
         with io.open(fd, "w", encoding="utf-8") as fh:
@@ -895,7 +1070,8 @@ def step_gh_release(ctx):
             pass
     if rc != 0:
         return False, "gh release create failed: %s" % (excerpt(out),)
-    return True, "created the GitHub Release for v%s" % (ctx.version,)
+    return True, "created the GitHub Release for v%s; %s" % (
+        ctx.version, describe_body_plan(plan))
 
 
 def step_check_published(ctx):
@@ -2648,9 +2824,182 @@ def _fragment_cases(check):
               {"id": "P1.2", "reason": "overlap", "with": "P1.1"}]})
 
 
+# --- the Release body ---------------------------------------------------------
+_ORIGIN_URL = "git@github.com:acme/widgets.git\n"
+
+
+def _long_section(version="9.9.9"):
+    """A `## [version]` section of two kinds, six two-line entries each, so a
+    cut at any length lands inside a kind, on a kind boundary or at its end."""
+    parts = ["## [%s]\n\n" % (version,)]
+    for kind in ("Fixed", "Added"):
+        parts.append("### %s\n" % (kind,))
+        parts.extend("- **%s %d.** %s\n  and a second line of it\n"
+                     % (kind, n, "x" * 70) for n in range(1, 7))
+        parts.append("\n")
+    return "".join(parts).strip() + "\n"
+
+
+def _with_limit(limit, fn):
+    """`fn()` with the one named limit set to `limit`: both steps read the
+    module's constant when they run, so setting it is what a small fixture
+    needs and what shows neither step carries a figure of its own."""
+    prior = RELEASE_BODY_LIMIT
+    globals()["RELEASE_BODY_LIMIT"] = limit
+    try:
+        return fn()
+    finally:
+        globals()["RELEASE_BODY_LIMIT"] = prior
+
+
+def _release_runner(sent):
+    """A runner answering origin's URL and recording, at the moment `gh
+    release create` runs, the notes file it was handed - the file is deleted
+    straight after."""
+    def create(text):
+        sent.append(_read_text(text.split("--notes-file ")[1]))
+        return 0, ""
+    return FakeRunner([
+        (lambda c: c.startswith("git remote get-url origin"),
+         (0, _ORIGIN_URL)),
+        (lambda c: c.startswith("gh release create"), create)],
+        default=(1, "no such tag"))
+
+
+def _release_cases(check):
+    from _suite import remove_tree          # tools/_suite.py says why here
+
+    section = _long_section()
+    total = len(re.findall(r"^- ", section, re.M))
+    problems = []
+    for limit in range(len(section) - 1, 200, -23):
+        got = release_body(section, "9.9.9", limit, "acme/widgets")
+        body = got["body"]
+        prefix = body[:body.rindex("\n\n")] if "\n\n" in body else body
+        closing = body.splitlines()[-1]
+        kept = len(re.findall(r"^- ", prefix, re.M))
+        link = ("https://github.com/acme/widgets/blob/v9.9.9/CHANGELOG.md")
+        if body == section:           # no room for even one entry: the whole
+            if limit >= 300:          # section comes back, for the caller to
+                problems.append((limit, "no entry fits"))  # refuse
+            continue
+        if not (len(body) <= limit and section.startswith(prefix)
+                and re.match(r"\n+(?:- |#)", section[len(prefix):])
+                and not prefix.splitlines()[-1].startswith("#")
+                and closing.endswith(link + ")")
+                and closing.startswith("%d " % (total - kept,))
+                and got["kept"] == kept and got["left"] == total - kept):
+            problems.append((limit, body[-120:]))
+    check("rl40 a section over the limit is cut, at every length tried, to a "
+          "body within the limit that is the section's own text up to a whole "
+          "entry (never a heading with no entry under it), then one line "
+          "counting the entries left out and linking CHANGELOG.md at the tag: "
+          "%r" % (problems[:2],), not problems)
+
+    tmp = _fragment_fixture({}, "# Changelog\n\n" + section)
+    try:
+        sent = []
+        runner = _release_runner(sent)
+        ctx = _fragment_ctx(tmp, runner)
+        ok, detail = _with_limit(900, lambda: step_gh_release(ctx))
+        check("rl40b step_gh_release over the limit sends a notes file within "
+              "it that ends on the CHANGELOG.md link at v9.9.9, with owner "
+              "and repository read from origin's URL: %r / %r"
+              % (detail, [s[-160:] for s in sent]),
+              ok and len(sent) == 1 and 0 < len(sent[0]) <= 900
+              and sent[0].endswith(
+                  "](https://github.com/acme/widgets/blob/v9.9.9/CHANGELOG.md"
+                  ")\n")
+              and "left out" in sent[0] and "left out" in detail)
+        sent2 = []
+        ctx2 = _fragment_ctx(tmp, FakeRunner(
+            [(lambda c: c.startswith("gh release create"),
+              lambda t: (sent2.append(t) or (0, "")))],
+            default=(1, "fatal: no remote")))
+        ok2, detail2 = _with_limit(900, lambda: step_gh_release(ctx2))
+        check("rl40c a cut that needs a link origin cannot give is refused "
+              "before `gh release create` runs, not after the tag is out: "
+              "%r" % (detail2,), not ok2 and not sent2
+              and "origin" in detail2)
+        plan3, refusal3 = release_body_plan(ctx, section, 100)
+        check("rl40d a limit no entry and closing line fit under is refused "
+              "by name, not published over the limit: %r" % (refusal3,),
+              plan3 is None and "cannot be brought under" in refusal3)
+    finally:
+        remove_tree(tmp)
+
+    # THE OTHER DIRECTION: a cut that always happened (or a link that always
+    # came) would pass the case above; a section within the limit is sent as
+    # the very bytes changelog_section returns, with no link and no question
+    # asked of origin.
+    tmp = _fragment_fixture({}, "# Changelog\n\n" + section)
+    try:
+        sent = []
+        runner = _release_runner(sent)
+        ok, detail = step_gh_release(_fragment_ctx(tmp, runner))
+        check("rl41 a section within the limit is published byte for byte as "
+              "changelog_section returns it, with no link and no look at "
+              "origin: %r" % (detail,),
+              ok and sent == [changelog_section(tmp, "9.9.9")]
+              and "blob/v" not in sent[0]
+              and not [c for c in runner.calls if "remote get-url" in c])
+        exact = release_body(section, "9.9.9", len(section), "acme/widgets")
+        under = release_body(section, "9.9.9", len(section) - 1,
+                             "acme/widgets")
+        check("rl41b a limit equal to the section's length keeps it whole and "
+              "one character less cuts it", exact["body"] == section
+              and exact["left"] == 0 and under["left"] > 0)
+    finally:
+        remove_tree(tmp)
+
+    # --- preflight says so before the bump, from the assembled text ---------
+    old = "# Changelog\n\n## [Unreleased]\n\n### Changed\n- an old entry\n"
+    files = {"P9.%d.fixed.md" % n: "- fragment %d %s\n" % (n, "y" * 60)
+             for n in range(1, 8)}
+    tmp = _fragment_fixture(files, old)
+    try:
+        before = dict((rel, _read_text(os.path.join(tmp, rel)))
+                      for rel in (CHANGELOG_REL, PLUGIN_JSON_REL))
+        names = sorted(os.listdir(os.path.join(tmp, FRAGMENTS_REL)))
+        runner = FakeRunner([(lambda c: c.startswith(
+            "git remote get-url origin"), (0, _ORIGIN_URL))],
+            default=(1, "no such tag"))
+        fits = _with_limit(5000, lambda: step_preflight(
+            _fragment_ctx(tmp, runner)))
+        cut = _with_limit(300, lambda: step_preflight(
+            _fragment_ctx(tmp, runner)))
+        after = dict((rel, _read_text(os.path.join(tmp, rel)))
+                     for rel in (CHANGELOG_REL, PLUGIN_JSON_REL))
+        check("rl42 preflight over Unreleased text plus fragments longer than "
+              "the limit says the body will be cut and after which entry, "
+              "and over a limit it fits says it is the whole section: %r / %r"
+              % (cut, fits),
+              cut[0] and "will be cut" in cut[1] and "left out" in cut[1]
+              and fits[0] and "whole section" in fits[1]
+              and "will be cut" not in fits[1])
+        check("rl42b ...and writes nothing: CHANGELOG.md, plugin.json and the "
+              "fragment folder are as they were",
+              before == after
+              and names == sorted(os.listdir(
+                  os.path.join(tmp, FRAGMENTS_REL))))
+        # The Unreleased text alone fits where the assembled text does not,
+        # so a preflight that measured the text without the fragments would
+        # call this whole.
+        alone = pending_section(tmp, "9.9.9")
+        check("rl42c ...measured over the text finalize-changelog will "
+              "write: the section it measured is the one the real finalize "
+              "produces", alone is not None and len(alone) > 300
+              and len(old) < 300 and (
+                  step_finalize_changelog(_fragment_ctx(tmp))[0]
+                  and changelog_section(tmp, "9.9.9") == alone))
+    finally:
+        remove_tree(tmp)
+
+
 def _cases_all(check):
     _cases(check)
     _fragment_cases(check)
+    _release_cases(check)
 
 
 def _selftest():
