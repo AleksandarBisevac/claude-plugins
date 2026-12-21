@@ -1243,6 +1243,7 @@ def _selftest():
         _harness.stage(check, "fl-block", _fix_leg_cases)
         _harness.stage(check, "pk-block", _held_cases)
         _harness.stage(check, "orf-block", _owes_red_first_cases)
+        _harness.stage(check, "rl-block", _reuse_listed_cases)
         _harness.stage(check, "wc-block", _writer_claim_cases)
         _harness.stage(check, "hn-block", _human_cases)
         _harness.stage(check, "dm-block", _drive_mark_cases)
@@ -2622,6 +2623,34 @@ def _owes_red_first_cases(check):
           "written before the field), tdd+true yes, regression no even with the "
           "field true, gate-only no, no tests object no, no task no: %r" % (got,),
           got == [False, True, True, False, False, False, False])
+
+
+def _reuse_listed_cases(check):
+    """`reuse_listed` reads back the rows `reuse_row` writes under
+    `REUSE_TITLE`, and only those: a row under another section, or past the
+    blank line closing this one, lists nothing."""
+    rows = [{"kind": "same-name", "name": "helper", "file": "lib/a.py",
+             "line": 4, "doc": "see b.py:9 - not a file"},
+            {"kind": "already-called", "name": "other", "file": "lib/a.py",
+             "line": 9, "doc": None},
+            {"kind": "same-name", "name": "far", "file": "lib/c.py",
+             "line": 1, "doc": "d"}]
+    text = "\n".join(["Who depends on this:", M.reuse_row(rows[2]), "",
+                      "%s:" % (M.REUSE_TITLE,), "Before writing a reader...",
+                      M.reuse_row(rows[0]), M.reuse_row(rows[1]), "",
+                      "Tests to add:", M.reuse_row(rows[2])])
+    got = M.reuse_listed(text)
+    check("rl1 the reuse section's rows come back as file -> candidates, the "
+          "docstring's own `:N - ` not read as a file, and a row outside the "
+          "section not listed: %r" % (got,),
+          got == {"lib/a.py": ["helper", "other"]})
+    check("rl2 a brief with no reuse section lists no file: %r"
+          % (M.reuse_listed("Tests to add:\n" + M.reuse_row(rows[0])),),
+          M.reuse_listed("Tests to add:\n" + M.reuse_row(rows[0])) == {})
+    path = M.task_brief_path("/s", "P1.2", "writer", "2026-12-21T10:00:00Z")
+    check("rl3 a task brief is keyed by its start and role: %r" % (path,),
+          path == os.path.join("/s", "briefs", "P1.2",
+                               "20261221T100000Z.writer.md"))
 
 
 if __name__ == "__main__":

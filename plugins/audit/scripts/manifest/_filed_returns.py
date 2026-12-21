@@ -2302,6 +2302,47 @@ def shown_record(pairs):
 BRIEFS_DIRNAME = "briefs"
 
 
+def task_brief_path(state_dir, task_id, role, started_at):
+    """Where `task_id`'s brief for `role` is written, keyed by the start it
+    belongs to, so a retry's brief never reads as the first one's."""
+    return os.path.join(state_dir, BRIEFS_DIRNAME, str(task_id), "%s.%s.md"
+                        % (return_start_key(started_at), role))
+
+
+# THE REUSE SECTION OF A DRIVEN WRITER BRIEF IS WRITTEN AND READ BY ONE
+# DEFINITION. `audit-lookup.py` writes `reuse_row` lines under `REUSE_TITLE`;
+# the drive reads back which files the writer was shown (`reuse_listed`), off
+# the brief written for that start rather than a fresh search, so a later tree
+# cannot widen a file the writer was never shown.
+REUSE_TITLE = "Code that may already answer this"
+# Non-greedy file: a docstring after ` - ` may itself hold `:N - `.
+_REUSE_ROW = re.compile(r"^- (\S+) (\S+), (.+?):(\d+) - ")
+
+
+def reuse_row(row):
+    """One candidate as the brief lists it: kind, name, file:line, doc."""
+    return "- %s %s, %s:%s - %s" % (row["kind"], row["name"], row["file"],
+                                    row["line"], row["doc"] or "(no docstring)")
+
+
+def reuse_listed(text):
+    """`{file: [name, ...]}` off the `reuse_row` lines of `text`'s section
+    under `REUSE_TITLE`, which ends at its first blank line. A brief with no
+    such section, or one whose search found nothing, lists no file."""
+    lines = text.splitlines()
+    head = "%s:" % (REUSE_TITLE,)
+    if head not in lines:
+        return {}
+    listed = {}
+    for line in lines[lines.index(head) + 1:]:
+        if not line.strip():
+            break
+        got = _REUSE_ROW.match(line)
+        if got:
+            listed.setdefault(got.group(3), []).append(got.group(2))
+    return listed
+
+
 def shown_argument_of(pairs):
     """`(id, commit)` pairs spelled as the `--shown` value a brief prints."""
     return ",".join("%s@%s" % (tid, commit) for tid, commit in pairs)

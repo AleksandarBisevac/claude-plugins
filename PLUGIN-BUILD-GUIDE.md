@@ -7943,11 +7943,20 @@ that session (`resume_writer`, kind `SCOPE_REQUEST_KIND`) - so the edit is finis
 writer's own tree and no patch leaves it. **A file the task's own text names is widened without
 asking**: when `naming_clause` finds every asked file in a clause, the title or the description,
 the drive answers `widen` itself (`answered_by_drive`), and the journal's `drive.answer` row
-carries a reason naming the clause. The resume counts toward `MAX_RESUME_ROUNDS` like every
+carries a reason naming the clause. **So is a file the writer's brief listed as a reuse
+candidate**: when every asked file holds a candidate under the reuse section of the writer brief
+written for this start (`listed_reuse`, at `_filed_returns.task_brief_path` keyed by the task's
+`startedAt` - the brief the asking session was handed), the drive answers `widen` itself, the
+reason naming the candidates and the brief. The section is read back by `_filed_returns`'
+`reuse_listed`, the same module whose `REUSE_TITLE` and `reuse_row` `audit-lookup.py` writes it
+with, never recomputed - so a later tree cannot widen a file the writer was not shown, and a brief
+of an earlier start is another file and is not read. One asked file no candidate listed parks the
+request as before. The resume counts toward `MAX_RESUME_ROUNDS` like every
 other; with no round left the request is not offered - it is noted on the task, and the round
 is settled as it stands, its declined clauses filed as declined. The `wsr` cases in
 `tests/test_drive_phase.py` drive the asked and the named paths, with a driver that does not
-read the request as the twin that files the round undelivered.
+read the request as the twin that files the round undelivered; the `wrw` cases drive the listed path, an
+unlisted file beside a listed one, an earlier start's brief, and the cap.
 
 **The writer path leaves the fix leg to the task gate.** `writer_prove` asks for
 `red --fix-by-gate` (`red_args`' `fix_by_gate`, which the first proof never sets) - but for a proof

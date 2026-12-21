@@ -3894,6 +3894,12 @@ def _reuse_section_cases(check):
           and argv[-4:] == ["reuse", "P1.1", "--project", proj_m]
           and ran is not None and ran.returncode == M.E_OK
           and printed == names)
+    back = M._fr.reuse_listed(mtext)
+    check("rs3b the drive's reading of the reuse section (`_fr.reuse_listed`) "
+          "gets back, off the brief as written, the file of every candidate "
+          "the section shows and no other: %r" % (back,),
+          list(back) == ["src/money.py"]
+          and back["src/money.py"] == names[:M._reuse.CAP])
 
     proj_n, mpath_n = _di_project(root, "rs-none", _bf_manifest(), {
         "src/refund.py": "def split_refund(total):\n    return total\n",

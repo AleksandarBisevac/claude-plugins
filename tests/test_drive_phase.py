@@ -5148,6 +5148,129 @@ def _writer_scope_request_cases(check):
                                "right"}, {}, {}, "a.py")[0] == "clause 1")
 
 
+# A reuse candidate the writer brief listed, in the file the writer asks for.
+_WRW_ROW = _fr.reuse_row({"kind": "same-name", "name": "guide_v",
+                          "file": _XS_ASIDE, "line": 1, "doc": "the guide"})
+_WRW_OTHER = "NOTES.md"
+_WRW_EARLIER = "2000-01-01T00:00:00Z"
+
+
+def _wrw_round(M, prefix, bindir, log, files=(_XS_ASIDE,), earlier=False):
+    """`(root, mpath, code, line, briefs)`: `_wsr_first_round` asking for
+    `files`, with `_WRW_ROW` listed under the reuse title of the writer brief
+    the dispatch wrote for this start - or, `earlier`, of a brief keyed by an
+    earlier start, written after this one's so it is the newest file there."""
+    root, mpath = _tdd_writer_repo(prefix, (_wf_gate(),))
+    _xs_with_aside(root)
+    _signal_next(M, root, mpath)
+    briefs = sorted(glob.glob(os.path.join(root, ".claude", "state", "briefs",
+                                           "P1.1", "*.writer.md")))
+    head = "\n%s:\n" % (_fr.REUSE_TITLE,)
+    body = ""
+    if briefs:
+        with open(briefs[0], "r", encoding="utf-8") as fh:
+            body = fh.read()
+    # Under the section the brief already carries: a second one is not read.
+    listed = body.replace(head, "%s%s\n" % (head, _WRW_ROW), 1)
+    if briefs and earlier:
+        time.sleep(0.02)
+        target = os.path.join(os.path.dirname(briefs[0]), "%s.writer.md"
+                              % (_fr.return_start_key(_WRW_EARLIER),))
+    else:
+        target = briefs[0] if briefs else None
+    if target is not None and listed != body:
+        with open(target, "w", encoding="utf-8") as fh:
+            fh.write(listed)
+    ask = "I need them.\n%s" % (json.dumps({
+        "1": {"delivered": False, "reason": "outside my files"},
+        "scope": {"files": list(files), "reason": _WSR_REASON}},
+        sort_keys=True),)
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    _play_session(root, _run_argv(block) or [], bindir, log, "0.41",
+                  edit={_WF_SRC: "v = 2\n", _WF_TEST: _WF_NEW_TEST},
+                  result=ask)
+    code, line = _signal_next(M, root, mpath)
+    return root, mpath, code, line, briefs
+
+
+def _wrw_answers(root):
+    return [d for d in _event_rows(root, "drive.answer")
+            if d.get("decision") == "scope-gap"]
+
+
+def _writer_reuse_widen_cases(check):
+    """A scope request for files the writer brief of this start listed as
+    reuse candidates is widened by the drive, the journal's answer naming the
+    candidate and the brief; one file no candidate listed parks it, a brief of
+    an earlier start lists nothing, and past the resume cap the request is
+    noted on the task as before."""
+    M, why = _load("drive_phase_reuse_widen")
+    check("wrw0 the driver loads: %r" % (why,), M is not None)
+    if M is None:
+        return
+    stubs = os.path.realpath(_harness.fixture_root("drive-wrw-stub-"))
+    bindir = _writer_stub(stubs)
+    log = os.path.join(stubs, "runs.jsonl")
+
+    root, mpath, code, line, briefs = _wrw_round(M, "wrw-listed", bindir, log)
+    answers = _wrw_answers(root)
+    task = tasks_of(mpath).get("P1.1") or {}
+    reason = str(answers[0].get("reason")) if answers else ""
+    check("wrw1 a request for exactly the file of a listed reuse candidate is "
+          "widened by the drive: the step resumes the writer, the file is "
+          "declared, and the one widen answer's reason names the candidate "
+          "and the brief: %r" % ((code, line, answers, task.get("files"),
+                                  briefs),),
+          code == 0 and len(briefs) == 1 and "scope-gap" not in line
+          and _signal_head(line) == ("dispatch", "P1.1")
+          and _XS_ASIDE in (task.get("files") or [])
+          and len(answers) == 1 and answers[0].get("word") == "widen"
+          and "guide_v in %s" % (_XS_ASIDE,) in reason
+          and os.path.basename(briefs[0]) in reason)
+
+    root, mpath, code, line, briefs = _wrw_round(
+        M, "wrw-unlisted", bindir, log, files=(_XS_ASIDE, _WRW_OTHER))
+    task = tasks_of(mpath).get("P1.1") or {}
+    check("wrw2 the same request with one file no candidate listed parks the "
+          "scope-gap decision naming both, widening nothing: %r"
+          % ((code, line, _wrw_answers(root), task.get("files")),),
+          code == 0 and len(briefs) == 1 and "scope-gap" in line
+          and _XS_ASIDE in line and _WRW_OTHER in line
+          and not _wrw_answers(root)
+          and _XS_ASIDE not in (task.get("files") or []))
+
+    root, mpath, code, line, briefs = _wrw_round(
+        M, "wrw-earlier", bindir, log, earlier=True)
+    kept = sorted(glob.glob(os.path.join(os.path.dirname(briefs[0]),
+                                         "*.writer.md"))) if briefs else []
+    task = tasks_of(mpath).get("P1.1") or {}
+    check("wrw3 a brief written for an earlier start - the newest file beside "
+          "this start's - widens nothing: the request parks: %r"
+          % ((code, line, kept, _wrw_answers(root)),),
+          code == 0 and len(kept) == 2 and "scope-gap" in line
+          and not _wrw_answers(root)
+          and _XS_ASIDE not in (task.get("files") or []))
+
+    # At the cap: a driver whose cap is the rounds this session has spent,
+    # none - `resumes` is derived from the dispatches, so it cannot be laid on.
+    capped, why_c = _load("drive_phase_reuse_cap")
+    if capped is None:
+        check("wrw4 the capped driver loads: %r" % (why_c,), False)
+        return
+    capped.MAX_RESUME_ROUNDS = 0
+    root, mpath, code, line, briefs = _wrw_round(capped, "wrw-cap", bindir, log)
+    task = tasks_of(mpath).get("P1.1") or {}
+    said = M.SCOPE_REQUEST_NOTE % (_XS_ASIDE, _WSR_REASON)
+    notes = [n.get("text") for n in task.get("notes") or []
+             if isinstance(n, dict)]
+    check("wrw4 a listed request at the resume cap is noted on the task once "
+          "and not widened, as for any request: %r"
+          % ((code, line, notes[-3:], _wrw_answers(root), task.get("files")),),
+          code == 0 and len(briefs) == 1 and notes.count(said) == 1
+          and not _wrw_answers(root)
+          and _XS_ASIDE not in (task.get("files") or []))
+
+
 def _writer_commit_cases(check, M, bindir, log):
     """A session that committed is told from HEAD moved by something else: its
     own commit (descending from the dispatch, touching the task's files) is
@@ -35860,6 +35983,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("wf-block", "_writer_files_cases"),
           ("xs-block", "_writer_scope_cases"),
           ("wsr-block", "_writer_scope_request_cases"),
+          ("wrw-block", "_writer_reuse_widen_cases"),
           ("bse-block", "_brief_scope_example_cases"),
           ("wl-block", "_writer_lock_cases"),
           ("wi-block", "_writer_invariant_cases"),

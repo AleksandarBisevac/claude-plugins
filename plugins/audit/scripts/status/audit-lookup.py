@@ -750,7 +750,7 @@ def dependants_listing(ctx, task):
 # reader rather than writing a second one. Bounded by `_reuse.CAP`; a cut closes
 # with the command that lists every candidate, and an empty answer is
 # `_reuse`'s note naming the terms and files searched, never a bare nothing.
-REUSE_TITLE = "Code that may already answer this"
+REUSE_TITLE = _fr.REUSE_TITLE
 REUSE_ASK = ("Before writing a reader, use or extend a listed helper that "
              "already answers the question; write a new one only where none "
              "listed does.")
@@ -772,11 +772,6 @@ def _reuse_found(ctx, task, cap):
                              task.get("description") or "", cap=cap)
 
 
-def _reuse_row(row):
-    return "- %s %s, %s:%s - %s" % (row["kind"], row["name"], row["file"],
-                                    row["line"], row["doc"] or "(no docstring)")
-
-
 def _reuse_failed(got):
     return ["The reuse search could not run, so no candidate is listed: %s"
             % (got["error"],)]
@@ -791,7 +786,7 @@ def reuse_lines(ctx, task):
         return _reuse_failed(got)
     if not got["candidates"]:
         return [got["note"]]
-    lines = [REUSE_ASK] + [_reuse_row(row) for row in got["candidates"]]
+    lines = [REUSE_ASK] + [_fr.reuse_row(row) for row in got["candidates"]]
     if got["total"] > got["shown"]:
         lines.append("%d of %d candidates shown; every one: %s"
                      % (got["shown"], got["total"],
@@ -805,7 +800,7 @@ def reuse_listing(ctx, task):
     got = _reuse_found(ctx, task, sys.maxsize)
     if got["error"]:
         return True, _reuse_failed(got)
-    return False, ([_reuse_row(row) for row in got["candidates"]]
+    return False, ([_fr.reuse_row(row) for row in got["candidates"]]
                    or [got["note"]])
 
 
@@ -2829,9 +2824,9 @@ def brief_file(ctx, node_id, role, started_at=None, part=None):
     """Where a brief is written: under `stateDir`, keyed by the start a task
     brief belongs to, so a retry's brief never reads as the first one's. `part`
     is the number of a slice of a phase brief that outgrew the reader budget."""
-    name = ("phase.md" if role == "phase" and part is None else
-            "phase.slice%d.md" % (part or 0) if role == "phase" else
-            "%s.%s.md" % (_fr.return_start_key(started_at), role))
+    if role != "phase":
+        return _fr.task_brief_path(ctx["state"], node_id, role, started_at)
+    name = "phase.md" if part is None else "phase.slice%d.md" % (part,)
     return os.path.join(ctx["state"], BRIEFS_DIRNAME, node_id, name)
 
 

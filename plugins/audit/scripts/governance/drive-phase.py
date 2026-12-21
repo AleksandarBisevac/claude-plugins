@@ -9057,7 +9057,10 @@ def scope_request_step(ctx, manifest, phase, task):
     over the files it asks for, carrying the writer's reason and the session
     `widen` resumes (`widen_requested`) - or, when the task's own text names
     every one of them, that `widen` given by the drive (`answered_by_drive`),
-    the journal row's reason naming the clause.
+    the journal row's reason naming the clause - or, when every one holds a
+    reuse candidate the writer brief of this start listed (`listed_reuse`),
+    that `widen` given by the drive, the reason naming the candidates and the
+    brief.
 
     Offered only while the session that asked has a round left under
     `MAX_RESUME_ROUNDS`: past them a widen could only start the task afresh
@@ -9106,7 +9109,35 @@ def scope_request_step(ctx, manifest, phase, task):
             "%s in %s" % (p, where[0]) for p, where in named),)
         return answered_by_drive(ctx, pending, "widen", reason, said=(
             "every file the writer asked for is named by the task's own text"))
+    brief, listed = listed_reuse(ctx, fresh)
+    if all(listed.get(p) for p in new):
+        reason = "the writer brief %s lists %s" % (brief, "; ".join(
+            "%s in %s" % (", ".join(listed[p]), p) for p in new))
+        return answered_by_drive(ctx, pending, "widen", reason, said=(
+            "every file the writer asked for holds a reuse candidate its "
+            "brief listed"))
     return park(ctx, pending)
+
+
+def listed_reuse(ctx, task):
+    """`(brief, {file: [candidate, ...]})`: the reuse candidates listed by
+    the writer brief written for `task`'s current start - the one the asking
+    session was handed - with that brief project-relative. A brief of an
+    earlier start is another file and is never read; one this start has not
+    got, or cannot be read, lists nothing, so the request parks."""
+    path = _fr.task_brief_path(state_root(ctx), task["id"], "writer",
+                               task.get("startedAt"))
+    shown = os.path.relpath(path, ctx["project"])
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            return shown, _fr.reuse_listed(fh.read())
+    except FileNotFoundError:
+        return shown, {}
+    except (OSError, UnicodeDecodeError) as exc:
+        warn(ctx, "%s: the writer brief %s could not be read (%s), so no "
+                  "reuse candidate widens its scope request"
+             % (task["id"], shown, exc))
+        return shown, {}
 
 
 def widen_requested(ctx, task, pending):
