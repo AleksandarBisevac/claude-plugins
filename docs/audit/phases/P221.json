@@ -11708,19 +11708,19 @@
   "drive": {
     "waves": 3,
     "stop": {
-      "at": "2026-12-21T10:49:24Z",
-      "decision": "triage",
+      "at": "2026-12-21T11:39:49Z",
+      "decision": "not-fast-forward",
       "subject": "P221",
-      "basis": "no phase review is due; no finding open",
+      "basis": "exit 3",
       "options": [
-        "sign-off",
-        "fix",
-        "carry",
-        "leave",
-        "accept",
-        "decline",
-        "re-review"
-      ]
+        "no-ff",
+        "leave"
+      ],
+      "parked": {
+        "decision": "not-fast-forward",
+        "task": null,
+        "start": null
+      }
     },
     "answer": {
       "word": "sign-off",
