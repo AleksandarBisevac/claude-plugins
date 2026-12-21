@@ -19,7 +19,10 @@ reads "done":
                         plus the tag being free, BEFORE any file is touched,
                         and whether the GitHub Release body will be cut
                         under `RELEASE_BODY_LIMIT` (a cut is a note, not a
-                        refusal)
+                        refusal), and whether node runs and playwright
+                        resolves from this checkout the way the screenshot
+                        step imports it (either missing is a refusal that
+                        names the directory and `npm ci`)
   bump-version         plugins/audit/.claude-plugin/plugin.json
   finalize-changelog    CHANGELOG.md's `## [Unreleased]` becomes the version
                         and the fragments under changelog.d/ are appended
@@ -389,10 +392,43 @@ class Context(object):
 
 
 # --- the steps ------------------------------------------------------------------
+# What `followers` needs from the machine before it can recapture screenshots:
+# a `node`, and `playwright` resolvable from where `tools/capture-screenshots
+# .mjs` sits (the script imports it by bare name, so Node looks in `tools/`
+# and then every parent's `node_modules`). Both are asked through `ctx.run`,
+# with the checkout as cwd, so a selftest's runner answers them.
+NODE_PROBE = ["node", "--version"]
+PLAYWRIGHT_PROBE = [
+    "node", "-e",
+    "require.resolve('playwright', "
+    "{paths: [require('path').join(process.cwd(), 'tools')]})"]
+
+
+def screenshot_dependency_refusal(ctx):
+    """None when node runs and playwright resolves in `ctx.repo`, else the
+    sentence that names what is missing, the directory it was asked in and the
+    command that installs it. Node is asked first: with no node, a failed
+    playwright probe would blame a package for a missing interpreter."""
+    rc, out = ctx.run(NODE_PROBE)
+    if rc != 0:
+        return ("node is not available (asked in %s: `node --version` "
+                "failed: %s) - the followers step runs `node tools/"
+                "capture-screenshots.mjs`; install Node.js, then run "
+                "`npm ci` in %s" % (ctx.repo, excerpt(out), ctx.repo))
+    rc, out = ctx.run(PLAYWRIGHT_PROBE)
+    if rc != 0:
+        return ("playwright does not resolve from %s (%s) - the followers "
+                "step imports it for the screenshots after the version is "
+                "already bumped; run `npm ci` in %s"
+                % (ctx.repo, excerpt(out), ctx.repo))
+    return None
+
+
 def step_preflight(ctx):
     """Refuses before a single file is written: the open-bug / provisional-
     phase question, asked of `release_verdict` so its sentence comes back with
-    the answer, and that the tag is free.
+    the answer, that the tag is free, and that the screenshot step's own
+    dependencies (node, playwright) resolve in this checkout.
     Captures the PRE-BUMP version into the state, because `followers` needs
     it after `bump-version` has already overwritten `plugin.json` on a later
     run.
@@ -411,6 +447,9 @@ def step_preflight(ctx):
     if rc == 0:
         return False, ("tag v%s already exists - a pushed tag is never moved "
                        "here" % (ctx.version,))
+    missing = screenshot_dependency_refusal(ctx)
+    if missing:
+        return False, missing
     with io.open(os.path.join(ctx.repo, PLUGIN_JSON_REL),
                 encoding="utf-8") as fh:
         ctx.state["oldVersion"] = json.load(fh).get("version")
@@ -418,8 +457,9 @@ def step_preflight(ctx):
         ctx, pending_section(ctx.repo, ctx.version), RELEASE_BODY_LIMIT)
     if refusal:
         return False, refusal
-    return True, "%s; tag v%s is free; %s" % (
-        verdict, ctx.version, describe_body_plan(plan))
+    return True, ("%s; tag v%s is free; screenshot dependency resolved (node "
+                  "runs, playwright resolves from %s); %s"
+                  % (verdict, ctx.version, ctx.repo, describe_body_plan(plan)))
 
 
 def step_bump_version(ctx):
@@ -1300,6 +1340,9 @@ def main(argv=None):
 
 
 # --- selftest ---------------------------------------------------------------
+_PROBE_TEXTS = frozenset(" ".join(p) for p in (NODE_PROBE, PLAYWRIGHT_PROBE))
+
+
 class FakeRunner(object):
     """A scripted `runner`: `responses` is `[(predicate, (rc, out)), ...]`,
     checked in order against the command rendered as one string, so a case
@@ -1324,6 +1367,10 @@ class FakeRunner(object):
         for predicate, result in self.responses:
             if predicate(text):
                 return result(text) if callable(result) else result
+        if text in _PROBE_TEXTS:
+            # A runner that scripts nothing about the machine's tools has
+            # node and playwright, as the checkout being released does.
+            return 0, ""
         return self.default
 
 
@@ -1564,6 +1611,70 @@ def _cases(check):
               and "bump-version" not in ctx.state.get("steps", {}))
     finally:
         remove_tree(tmp)
+
+    # --- preflight asks whether the screenshot step can run -------------------
+    def _probe_case(label, answers):
+        tmp = _fixture_repo()
+        try:
+            names = (PLUGIN_JSON_REL, CHANGELOG_REL)
+            before = [_read_text(os.path.join(tmp, rel)) for rel in names]
+            runner = FakeRunner(answers, default=(1, "no such tag"))
+            ctx = Context(tmp, "9.9.9", push=False, runner=runner,
+                          state_path=os.path.join(tmp, "state.json"))
+            code, detail = run_pipeline(ctx, out=io.StringIO())
+            after = [_read_text(os.path.join(tmp, rel)) for rel in names]
+            return {"label": label, "code": code, "detail": detail,
+                    "ctx": ctx, "calls": runner.calls, "tmp": tmp,
+                    "unchanged": before == after}
+        finally:
+            remove_tree(tmp)
+
+    no_playwright = _probe_case("pw", [(
+        lambda c: c == " ".join(PLAYWRIGHT_PROBE),
+        (1, "Error: Cannot find module 'playwright'"))])
+    check("rl43 with playwright unresolvable the preflight refuses, naming "
+          "playwright, the directory it was asked in and `npm ci`, and no "
+          "later step ran: %r" % (no_playwright["detail"],),
+          no_playwright["code"] == 1
+          and "playwright" in no_playwright["detail"]
+          and no_playwright["tmp"] in no_playwright["detail"]
+          and "npm ci" in no_playwright["detail"]
+          and "bump-version" not in no_playwright["ctx"].state["steps"]
+          and not any("capture-screenshots" in c
+                      for c in no_playwright["calls"]))
+    check("rl43b ...and plugin.json and CHANGELOG.md are unchanged",
+          no_playwright["unchanged"])
+
+    no_node = _probe_case("node", [(
+        lambda c: c == " ".join(NODE_PROBE),
+        (1, "could not run ['node', '--version']: [Errno 2] No such file "
+            "or directory: 'node'")),
+        (lambda c: c == " ".join(PLAYWRIGHT_PROBE),
+         (1, "could not run ['node']: no such file"))])
+    check("rl44 with node absent the refusal names node and not playwright, "
+          "and the playwright probe is never asked: %r"
+          % (no_node["detail"],),
+          no_node["code"] == 1 and "node is not available" in no_node["detail"]
+          and "playwright" not in no_node["detail"]
+          and "npm ci" in no_node["detail"]
+          and not any(c == " ".join(PLAYWRIGHT_PROBE)
+                      for c in no_node["calls"])
+          and no_node["unchanged"])
+
+    both = _fixture_repo()
+    try:
+        ctx = Context(both, "9.9.9", push=False,
+                      runner=FakeRunner(default=(1, "no such tag")),
+                      state_path=os.path.join(both, "state.json"))
+        verdict = release_verdict(both)[1]
+        ok, note = step_preflight(ctx)
+        check("rl45 with node and playwright both present the preflight "
+              "passes, its note keeps the verdict and the tag sentence, and "
+              "says the screenshot dependency resolved: %r" % (note,),
+              ok and note.startswith("%s; tag v9.9.9 is free; " % (verdict,))
+              and "screenshot dependency resolved" in note)
+    finally:
+        remove_tree(both)
 
     # --- without --push, no publishing command is ever issued ------------------
     tmp = _fixture_repo()
