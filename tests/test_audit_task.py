@@ -7076,6 +7076,129 @@ def _close_cases(check):
               % ((_pd_real[0], _pd_real_json.get("commitVerified")),),
               _pd_real[0] == 0 and _pd_real_json.get("commitVerified") is True
               and (task_in(mpgt, "P2.4") or {}).get("commit") == _pd_work_sha)
+
+        # rch: THE BRANCH THE PHASE LANDS MUST HOLD THE COMMIT. A commit made in
+        # a task's own detached tree resolves -- git has the object -- yet once
+        # that tree is gone the SHA is reachable from nothing, and the phase
+        # lands without the work.
+        def rch_repo(name, branch):
+            """A repo on main whose P2 records `branch` (None: no branch), and
+            the SHA of a commit of P2.4's file made on a side branch main lacks.
+            The checkout is back on main afterwards, its tree clean."""
+            fx = pd_fixture()
+            if branch:
+                fx["phases"][1]["branch"] = branch
+            proj, mpath, _head = pd_repo(name, fx)
+            git(proj, "checkout", "-q", "-b", "side")
+            work = os.path.join(proj, "src", "fresh.ts")
+            if not os.path.isdir(os.path.dirname(work)):
+                os.makedirs(os.path.dirname(work))
+            with open(work, "w") as fh:
+                fh.write("the task's work, off the phase branch\n")
+            git(proj, "add", "--", "src/fresh.ts")
+            git(proj, "commit", "-qm", "the work of P2.4, in a side tree")
+            side = _harness.git(proj, "rev-parse", "HEAD").strip()
+            git(proj, "checkout", "-q", "main")
+            return proj, mpath, side
+
+        def rch_bytes(mpath):
+            with open(mpath, "rb") as fh:
+                return fh.read()
+
+        _rch_p, _rch_m, _rch_side = rch_repo("rch-side", "main")
+        _rch_before = rch_bytes(_rch_m)
+        _rch_ref = run(["done", "P2.4", "--project-dir", _rch_p,
+                        "--commit", _rch_side] + _NOT_ASKED)
+        check("rch1 a SHA committed on a side branch the phase branch does not "
+              "contain is refused, naming the SHA, the branch it was asked of "
+              "and integrate-task, and the plan is byte-identical: %r"
+              % ((_rch_ref[0], _rch_ref[1][:240]),),
+              _rch_ref[0] == 2 and rch_bytes(_rch_m) == _rch_before
+              and "is not an ancestor of refs/heads/main" in _rch_ref[1]
+              and _rch_side[:12] in _rch_ref[1]
+              and "integrate-task" in _rch_ref[1]
+              and (task_in(_rch_m, "P2.4") or {}).get("commit") is None)
+
+        # The twin: the phase branch holds the commit and HEAD does not. The
+        # checkout moves to `elsewhere`, cut from main BEFORE main is moved onto
+        # the side commit, so the two disagree -- a version asking HEAD instead
+        # of the phase branch refuses here.
+        _rch_p2, _rch_m2, _rch_side2 = rch_repo("rch-merged", "main")
+        git(_rch_p2, "checkout", "-q", "-b", "elsewhere")
+        git(_rch_p2, "update-ref", "refs/heads/main", _rch_side2)
+        _rch_split = subprocess.run(
+            ["git", "-C", _rch_p2, "merge-base", "--is-ancestor", _rch_side2,
+             "HEAD"], stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL).returncode
+        _rch_ok = run(["done", "P2.4", "--project-dir", _rch_p2,
+                       "--commit", _rch_side2] + _NOT_ASKED)
+        check("rch2 ALLOW CASE: a SHA the phase branch holds closes as on main "
+              "while HEAD does NOT hold it (git's own answer for HEAD: exit "
+              "%r), with no refusal and no not-verified line: %r"
+              % (_rch_split, (_rch_ok[0], _rch_ok[1][:240])),
+              _rch_split == 1 and _rch_ok[0] == 0
+              and (task_in(_rch_m2, "P2.4") or {}).get("commit") == _rch_side2
+              and "NOT VERIFIED" not in _rch_ok[1]
+              and "not an ancestor" not in _rch_ok[1])
+
+        # ...and the reverse: HEAD holds the commit, the phase branch does not.
+        # Standing on `side` must not let it through.
+        _rch_p2b, _rch_m2b, _rch_side2b = rch_repo("rch-headonly", "main")
+        git(_rch_p2b, "checkout", "-q", "side")
+        _rch_before2b = rch_bytes(_rch_m2b)
+        _rch_rev = run(["done", "P2.4", "--project-dir", _rch_p2b,
+                        "--commit", _rch_side2b] + _NOT_ASKED)
+        check("rch2b standing on the branch that holds the SHA does not let it "
+              "through when the phase branch lacks it: refused as not an "
+              "ancestor of refs/heads/main, nothing written: %r"
+              % ((_rch_rev[0], _rch_rev[1][:240]),),
+              _rch_rev[0] == 2 and rch_bytes(_rch_m2b) == _rch_before2b
+              and "is not an ancestor of refs/heads/main" in _rch_rev[1])
+
+        # A phase with no recorded branch asks HEAD. Standing on main, the side
+        # commit is refused BY HEAD; standing on `side`, it closes clean. A
+        # version that always asked the phase branch would ask a ref that
+        # resolves nowhere and let both through as unverified.
+        _rch_p3, _rch_m3, _rch_side3 = rch_repo("rch-nobranch", None)
+        _rch_before3 = rch_bytes(_rch_m3)
+        _rch_head = run(["done", "P2.4", "--project-dir", _rch_p3,
+                         "--commit", _rch_side3] + _NOT_ASKED)
+        check("rch3 a phase with no branch asks HEAD: the side commit is "
+              "refused as not an ancestor of HEAD, nothing written: %r"
+              % ((_rch_head[0], _rch_head[1][:240]),),
+              _rch_head[0] == 2 and rch_bytes(_rch_m3) == _rch_before3
+              and "is not an ancestor of HEAD (HEAD)" in _rch_head[1])
+        git(_rch_p3, "checkout", "-q", "side")
+        _rch_head_ok = run(["done", "P2.4", "--project-dir", _rch_p3,
+                            "--commit", _rch_side3] + _NOT_ASKED)
+        check("rch3b ...and standing on the branch that holds it, the same "
+              "close goes through with no not-verified line: %r"
+              % ((_rch_head_ok[0], _rch_head_ok[1][:240]),),
+              _rch_head_ok[0] == 0 and "NOT VERIFIED" not in _rch_head_ok[1]
+              and (task_in(_rch_m3, "P2.4") or {}).get("commit")
+              == _rch_side3)
+
+        # An ancestry question git cannot answer: in a SHALLOW clone exit 1
+        # means "past where this clone was cut" as much as "not an ancestor",
+        # so it is written and said, never refused. `.git/shallow` naming the
+        # root commit (which has no parent) marks the clone shallow without
+        # changing any history.
+        _rch_p4, _rch_m4, _rch_side4 = rch_repo("rch-shallow", "main")
+        _rch_root = _harness.git(_rch_p4, "rev-list", "--max-parents=0",
+                                 "main").strip()
+        with open(os.path.join(_rch_p4, ".git", "shallow"), "w") as fh:
+            fh.write(_rch_root + "\n")
+        _rch_unv = run(["done", "P2.4", "--project-dir", _rch_p4,
+                        "--commit", _rch_side4] + _NOT_ASKED)
+        _rch_unv_lines = [ln for ln in _rch_unv[1].split("\n")
+                          if "NOT VERIFIED on phase branch main" in ln]
+        check("rch4 an ancestry question git cannot answer closes, with ONE "
+              "not-verified line naming the branch it could not ask: %r"
+              % ((_rch_unv[0], _rch_unv[1][-300:]),),
+              _rch_unv[0] == 0 and len(_rch_unv_lines) == 1
+              and _rch_side4[:12] in _rch_unv_lines[0]
+              and (task_in(_rch_m4, "P2.4") or {}).get("commit")
+              == _rch_side4)
         # THE UNASKED QUESTION, which is `_commit_trail.is_shallow`'s rule read
         # forward: with no repository to ask, `rev-parse` failing says the
         # question was never put. Refusing here would refuse honest closes on
@@ -8323,6 +8446,10 @@ def _close_cases(check):
                 _git_q(_tw_tree, ["add", "--", "src/a.ts"])
                 _git_q(_tw_tree, ["commit", "-qm", "the work of P2.3"])
                 _tw_work = _harness.git(_tw_tree, "rev-parse", "HEAD").strip()
+                # The branch the close is asked of must hold the commit (a SHA
+                # only the linked tree's branch carries is refused, `rch1`), so
+                # the project's own branch is moved onto it first.
+                _git_q(_tw_proj, ["merge", "-q", "--ff-only", _tw_work])
                 _argv = [_tw_work if a == _tw_sha else a for a in _argv]
             try:
                 _pin(_tw_tree, _tw_proj)

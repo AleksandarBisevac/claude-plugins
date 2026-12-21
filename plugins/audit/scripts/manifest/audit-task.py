@@ -8229,6 +8229,52 @@ def _commit_git_note(git_root, sha):
                   "askable)" % (sha[:12],))
 
 
+def _reach_target(git_root, phase):
+    """`(ref, label)` the close's commit must be an ancestor of.
+
+    The phase's branch when it records one git resolves, else HEAD: a phase with
+    no branch (a project run without one, or a plan from before branches) lands
+    whatever the checkout stands on, and a recorded branch that no longer
+    resolves names nothing to ask about.
+    """
+    branch = ((phase or {}).get("branch") or "").strip()
+    if branch:
+        ref = "refs/heads/%s" % (branch,)
+        code, _out, _err = _scoped_commit.run_git(
+            git_root, ["rev-parse", "-q", "--verify", "%s^{commit}" % (ref,)])
+        if code == 0:
+            return ref, "phase branch %s" % (branch,)
+    return "HEAD", "HEAD"
+
+
+def _commit_reach_note(git_root, sha, phase):
+    """`(refusal, note)` for whether the branch the phase lands holds `sha`.
+
+    A commit made in a wave member's detached task tree resolves -- git has the
+    object -- yet no branch holds it, so once that tree is removed the recorded
+    SHA is reachable from nothing and the phase lands without the work. Only an
+    ANSWERED no (exit 1 in a clone that is not shallow) refuses; any other
+    answer means the question was not put, and is written and said, the way
+    `_commit_git_note` treats an unasked existence question.
+    """
+    ref, label = _reach_target(git_root, phase)
+    code, _out, _err = _scoped_commit.run_git(
+        git_root, ["merge-base", "--is-ancestor", sha, ref])
+    if code == 0:
+        return None, None
+    if code == 1 and _commit_trail.is_shallow(git_root) is False:
+        return ("[audit-task] REFUSED: %s is not an ancestor of %s (%s), so "
+                "the phase would land without it - a commit made in a task's "
+                "own tree is reachable from nothing once that tree is removed. "
+                "Integrate the task's tree into the phase checkout "
+                "(integrate-task.py), commit there, and close on that sha. "
+                "Nothing written." % (sha[:12], ref, label), None)
+    return None, ("  commit %s: NOT VERIFIED on %s -- whether %s holds it "
+                  "could not be asked (no git, a shallow clone, or git would "
+                  "not answer); the SHA was written as given"
+                  % (sha[:12], label, ref))
+
+
 def _examined_head(git_root):
     """The SHA HEAD names in `git_root`, or None when git cannot say.
 
@@ -9027,6 +9073,7 @@ def _locked_done(args, project, config, mpath, tid, out):
     git_root = os.path.abspath(os.path.join(project,
                                             (config or {}).get("gitRoot") or "."))
     no_change, unverified, unasked = None, None, []
+    unreached = None
     filing_rows = _filing_rows(project, config, mpath)
     if args.no_change:
         # A BUG IS NEVER FIXED WITHOUT A FIX COMMIT. A done fix task derives its
@@ -9078,6 +9125,9 @@ def _locked_done(args, project, config, mpath, tid, out):
             out(shape)
             return E_USAGE
         refusal, unverified = _commit_git_note(git_root, sha)
+        if refusal is None and unverified is None:
+            # Before the leftovers, so a refusal names the real cause.
+            refusal, unreached = _commit_reach_note(git_root, sha, phase)
         if refusal:
             out(refusal)
             return E_USAGE
@@ -9310,6 +9360,8 @@ def _locked_done(args, project, config, mpath, tid, out):
         out("  commit %s" % (node.get("commit"),))
     if unverified:
         out(unverified)
+    if unreached:
+        out(unreached)
     for line in unchecked:
         out("  " + line)
     # EACH LINE CARRIES ITS BASIS, THE ABSENT ONE INCLUDED. A close that said

@@ -69,12 +69,12 @@ it or set it aside first.
 ## Subcommand: `done <taskId> --commit <sha>`
 
 `T done <taskId> --commit <sha> --from-return`, or `--no-change --reason "<why>"`. The drive
-closes its own tasks; this is for a close made by hand. A refusal names the run or answer it
-needs - relay it, never type an `--intent` word a reviewer did not file. A `--commit` close is
-also refused, naming the paths, while the working tree still changes files that commit does
-not carry: those the task's `files` cover, or, for a task declaring none, any change no other
-`in_progress` task covers (the plan's journal, filed returns and manifest files never count). Commit
-them or widen the task with `scope <taskId> --files a,b`.
+closes its own tasks; this is for a hand close. A refusal names the run or answer it
+needs - relay it, never type an `--intent` a reviewer did not file. A `--commit` close is
+refused, naming the paths, while the tree changes files that commit lacks: the
+task's `files`, or, declaring none, any change no other `in_progress` task covers (journal,
+filed returns and manifest never count). Commit them or `scope <taskId> --files a,b`. A sha the
+phase branch (else HEAD) lacks is refused: `integrate-task.py`, commit there; unaskable, NOT VERIFIED.
 
 ## Subcommand: `reopen <taskId> --reason "<why>"`
 
