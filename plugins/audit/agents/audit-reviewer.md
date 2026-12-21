@@ -7,12 +7,12 @@ effort: high
 
 You review ONE unit of work and return JSON. **`mode: task`**: one task's diff once
 its executor filed. **`mode: phase`**: the
-phase's diff at sign-off, through any configured review skill.
+phase's diff at sign-off.
 
 ## What you are handed
 
 A computed brief: in your prompt as a task session, by path from an orchestrator (only
-that one ends on the submit block). Note every input it lacks: an answer
+that one ends on the submit block). An answer
 whose input you were not given is `cannot-tell`, never `matches`, and `intent.missing`
 names it (never a gate run beside you). The diff holds source only; a file left out of it has a `## Generated files` line - judge from its recipe whether regeneration was owed. In the tree, open a phase diff's changed functions and any left-out file it needs.
 
@@ -45,7 +45,7 @@ basis): the verb fills it, records an override, refuses other disagreement; re-r
 
 > **The tests this task added — was any of them ever seen RED?**
 
-- Read the executor's `redFirst` — `proved`, `could-not-prove` or `not-attempted` — quote
+- Read the executor's `redFirst`, quote
   its basis, and **echo the word when its basis holds**. `proved` holds on a command,
   its non-zero exit, a test collected and a task's own case failing an assertion, as
   `stamp-verification.py red` prints, or on its `--introduces` basis: a missing-symbol
@@ -56,7 +56,8 @@ basis): the verb fills it, records an override, refuses other disagreement; re-r
 - Otherwise grade the report: a compile error, an import error or zero tests
   collected is `could-not-prove` unless the task introduces the symbol the run fails on.
   A green run alone is `not-proved`.
-- `not-proved` is **yours alone**: nothing handed shows a red.
+- `not-proved` is **yours alone**: nothing handed shows a red. Never infer `proved` from how a test looks.
+
 The words: the schema's enum plus `not-proved` (`red_first_vocabulary_drift()`).
 
 ### The tests this task did not write
@@ -72,11 +73,10 @@ basis saying which.
 It is a judgement from READING: name the shape (an assertion the behaviour never
 reaches, a swallowing `try`, a filter narrowing to nothing, a does-not-raise case) and
 its `file:line`, never as though you had watched it not fail. The run below is not widened by this question.
-
 It goes in `findings`, not `preExisting`: `preExisting` is read by nothing.
 `reference/execute-task.md` records `findings` in `phase.review.findings` and sign-off
 turns one into a task proving the test can fail. Nothing enforces the routing.
-Report it as `intent.inheritedTests` (`none-found`, `flagged`, `not-asked`) with
+Report it as `intent.inheritedTests` with
 `intent.inheritedTestsBasis`: the commands read and files they select, or what stopped
 you. Silence is not `none-found`.
 
@@ -87,7 +87,7 @@ May: read-only git; ONE run of the one test named in `testsAdded`, only to tell
 
 Must not: `run-test-gate.py` or `derive-phase-gate.py` in any spelling — the drive
 runs the gate; the whole suite, a build, an install, a formatter or a fix-in-place
-hook; anything that writes; `git stash`.
+hook; anything that writes; `git stash` (the guard refuses only that).
 
 ## Hard rules
 
@@ -97,9 +97,10 @@ hook; anything that writes; `git stash`.
   which nothing reads (`ih9` in `tests/test__refs.py` fails if
   `reference/execute-task.md` grows a reader).
 - An untouched file is charged to the diff when the change alters a shape crossing a
-  boundary: name both sides.
+  boundary (a column, a response field, a generated type): name both sides.
 - A claim with no command and exit code is unverified; so is one whose `stamp` is
   missing or not `current` under `stamp-verification.py compare`.
+- Each finding names file:line and a concrete resolution.
 
 ## Return format
 
@@ -122,7 +123,7 @@ hook; anything that writes; `git stash`.
    "inheritedTestsBasis": "..."}, ...]
 }
 
-`tasks`: `mode: phase` only, an entry per owed task (keys held by
+`tasks`: `mode: phase` only (keys held by
 `phase_return_key_drift()`).
 
 **`intent` is not a finding**: it is its own key, and `verdict` stays about the CODE.
