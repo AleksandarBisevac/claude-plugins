@@ -5540,7 +5540,10 @@ directory either, because git cannot rebuild it and that directory can be delete
 `start_snapshot()` reads the marker and `start_paths()` the record it names. A re-start keeps
 both (an earlier attempt's own edits are the task's); `/audit:task done` and `cancel` take the
 marker off in their own write and `drop_start_record()` removes the record after it; a move
-carries the marker (`srl1`-`srl6`). A start record an earlier version left under the state
+carries the marker (`srl1`-`srl6`). A fresh snapshot also names, in a start warning
+(`dirtyDeclared` under `--json`), each declared file it holds as dirty, since a task commit refuses it
+as changed before the attempt began; a re-start keeps the first snapshot and prints none (`dec9`,
+`dec10`). A start record an earlier version left under the state
 directory, or a marker holding its paths in the plan, is not read. `attribute()` then sorts paths
 into `predates` (dirty at the start at the same bytes), `during`, and `mixed` (dirty then and
 changed since, which no commit can split); with no marker, or one naming a record this clone does
@@ -8502,7 +8505,10 @@ verb, the pointer words (`see`, `per`, `design`, ...) and the small words. `poin
 sentence naming the tokens and asking for the requirement itself. `audit-task.py` asks it at `add`,
 at each task of `add --from-file` and at `scope --description`, before the lock, so a refused write
 has touched nothing (exit 2); a task already in a plan is never read through it, and the validator
-does not refuse one.
+does not refuse one. `add` and each task of `add --from-file` are also refused, by
+`_empty_marker_refusal`, over an Acceptance marker that reads no item: `task_clauses` derives no
+clause from it, so the task would owe nothing beyond its `tests.add`. The reader is unchanged, so a
+plan written directly keeps its meaning (`dec5`-`dec8`).
 
 The message `check` reads is picked out of the session's saved stream by `drive-phase.py`'s
 `session_last_message`: the newest result event whose text `parse_answer` reads, and the last
@@ -9404,7 +9410,10 @@ prescribes — and it refuses a terminal task, a phase id, and a start that woul
 `maxAttempts` (the `blocked` transition owes an ADO echo and a human, so it stays the
 orchestrator's). It also refuses a first start while a reader `_impact.owed` finds for a
 declared file is neither in `files` nor waived, naming each reader and its answers —
-`scope <id> --files +<reader>` or `scope <id> --waive "<reader>: <why>"`; the brief already
+`scope <id> --files +<reader>` or `scope <id> --waive "<reader>: <why>"`, or, when the declared
+file is not the task's work, `scope <id> --files=-<path>` (`_files_delta`'s removal spelling: a
+`--files` value opening with `-` takes the listed paths off the held list, refused for a path
+not held and for a started task, as any narrowing is); the brief already
 listed every dependant for the executor to answer, and this is the subset graded before the
 work begins. The refusal names the whole set in one message. Declaring a reader can reach a
 reader the task as it stands does not — a Markdown file declared whole is edited in the sections

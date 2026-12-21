@@ -750,32 +750,69 @@ def _reader_paths(node):
 
 
 def _files_delta(raw):
-    """`(additive, paths, refusal)` for `scope --files` as argparse handed it.
+    """`(mode, paths, refusal)` for `scope --files` as argparse handed it; `mode`
+    is `"replace"`, `"add"` or `"remove"`.
 
     A VALUE OPENING WITH `+` ADDS TO THE HELD LIST, so a caller widening a task
     by one file no longer restates every file it already declares - the
     restated list is where a held entry got dropped by a typo. The `+` belongs
     to the VALUE, so `+a,b` adds both; a `+` on a later part of an additive value
-    is the same intent written twice and is taken off too. Additive and plain
-    values in one call are refused: one asks to replace the list and the other
-    to keep it, and no reading of both is the caller's.
+    is the same intent written twice and is taken off too.
+
+    A VALUE OPENING WITH `-` REMOVES, the same way and for the same reason: the
+    only other route to dropping one declared path is restating the whole list.
+    It has to be written `--files=-a.py`, because argparse reads a separate
+    `-a.py` as an option; a `-` inside a plain list (`a.py,-b.py`) is still a
+    path that opens with an operator and `_files_refusal` still refuses it.
+
+    Values of two spellings in one call are refused: one asks to replace the
+    list, one to keep it and one to shrink it, and no reading of two of them is
+    the caller's.
     """
     values = [v for v in (raw or []) if isinstance(v, str)]
-    adds = [v for v in values if v.strip().startswith("+")]
-    if not adds:
-        return False, _split_csv(values), None
-    if len(adds) != len([v for v in values if v.strip()]):
-        return False, [], ("[audit-task] --files mixes a `+` value, which adds "
-                            "to the list the task holds, with a plain value, "
-                            "which replaces it - pass one spelling: %s"
-                            % (", ".join(repr(v) for v in values),))
+    kept = [v for v in values if v.strip()]
+    marks = set(v.strip()[0] if v.strip()[0] in "+-" else "" for v in kept)
+    # A `-` among plain values is a path opening with an operator, which is the
+    # replacement list's own refusal to make (`_files_refusal`), not a removal.
+    if "+" not in marks and ("" in marks or not marks):
+        return "replace", _split_csv(values), None
+    if len(marks) > 1:
+        other = ("a `-` value, which removes from it" if "-" in marks
+                 else "a plain value, which replaces it")
+        return "replace", [], ("[audit-task] --files mixes a `+` value, which "
+                               "adds to the list the task holds, with %s - "
+                               "pass one spelling: %s"
+                               % (other, ", ".join(repr(v) for v in values)))
+    mark = marks.pop()
     paths = []
-    for value in adds:
+    for value in kept:
         for part in _split_csv(value.strip()[1:]):
-            part = part[1:].strip() if part.startswith("+") else part
+            part = part[1:].strip() if part.startswith(mark) else part
             if part:
                 paths.append(part)
-    return True, paths, None
+    return ("add" if mark == "+" else "remove"), paths, None
+
+
+def _removal_refusal(tid, held, paths):
+    """The refusal for `scope --files=-PATH` naming a path the task does not
+    hold, or None. Matched on the path with its `:line` suffix stripped, the
+    key `fileIndex` and the plan gate read, so a removal names the file."""
+    keys = set(_vocab._strip_line_suffix(f) for f in held)
+    absent = [p for p in paths if _vocab._strip_line_suffix(p) not in keys]
+    if not absent:
+        return None
+    return ("[audit-task] --files=-PATH removes a path the task holds, and %s "
+            "%s not in %s's `files` (%s). Nothing written."
+            % (", ".join(repr(p) for p in absent),
+               "is" if len(absent) == 1 else "are", tid,
+               ", ".join(held) or "empty"))
+
+
+def _without_paths(held, paths):
+    """`held` less every entry whose path (line suffix stripped) is in `paths`,
+    order kept."""
+    gone = set(_vocab._strip_line_suffix(p) for p in paths)
+    return [f for f in held if _vocab._strip_line_suffix(f) not in gone]
 
 
 def _outputs_refusal(values):
@@ -7063,11 +7100,49 @@ def _reader_remedy_lines(tid, unanswered, unread):
             "declared that way answers its reading, and is not asked for "
             "readers of its own."
             % (tid, ",".join(row["entry"] for row in unanswered), tid))
+        # A declared file may be what made them owed, and a task that need not
+        # edit it is answered by not declaring it.
+        reads = []
+        for row in unanswered:
+            if row.get("reads") and row["reads"] not in reads:
+                reads.append(row["reads"])
+        lines.append(
+            "Or, when %s is not part of this task's work, drop that "
+            "declaration - /audit:task scope %s --files=-<path> (the `=` is "
+            "needed: argparse reads a separate `-<path>` as an option) - and "
+            "the readers it made owed go with it."
+            % (", ".join(reads), tid))
     if unread:
         lines.append("A scan that could not be read is passed only by "
                      "--force --reason \"<why>\", which the task.start row "
                      "records.")
     return lines
+
+
+def _dirty_declared(node, project, git_root, snapshot):
+    """The declared `files` of `node`, in the plan's spelling, that are dirty
+    in the start `snapshot` just taken - what a task commit will later refuse as
+    changed before the attempt began, because the snapshot is what tells a
+    task's own change from older dirt. Empty when this clone does not hold the
+    record."""
+    paths, _why = _scoped_commit.start_paths(git_root, snapshot)
+    if not paths:
+        return []
+    return [name for name, rel in
+            _scoped_commit.declared_work(node, project, git_root)
+            if rel in paths]
+
+
+def _dirty_declared_warning(tid, names):
+    """The line `start` prints for declared files already dirty when its
+    snapshot was taken."""
+    return ("  WARNING: %s declares %s, already changed in the working tree "
+            "when this start's snapshot was taken - a task commit will refuse "
+            "%s as changed before the attempt began. Commit %s or set %s aside "
+            "before the work begins."
+            % (tid, ", ".join(names), "it" if len(names) == 1 else "them",
+               "it" if len(names) == 1 else "them",
+               "it" if len(names) == 1 else "them"))
 
 
 def _moved_declared(node, project):
@@ -7329,10 +7404,15 @@ def _locked_start(args, project, config, mpath, tid, out):
         # that tells a commit its own change from older dirt afterwards -
         # written on the task by this same write. Advisory to it: without one
         # the commit and the close fall back to mtimes and say so.
+        first_snapshot = _scoped_commit.start_snapshot(node)[0] is None
         snapshot, snap_said, snap_why = _scoped_commit.take_start_snapshot(
             git_root, node)
         if snapshot is not None:
             node[_scoped_commit.START_SNAPSHOT_KEY] = snapshot
+        # ONLY A SNAPSHOT TAKEN NOW: a re-start keeps the first attempt's, and
+        # a declared file dirty then is, as often as not, that attempt's own work.
+        dirty_declared = (_dirty_declared(node, project, git_root, snapshot)
+                          if snapshot is not None and first_snapshot else [])
         if entry["state"] in ("cut", "adopt"):
             phase["branch"] = entry["branch"]
             if not phase.get("baseRef"):
@@ -7447,7 +7527,8 @@ def _locked_start(args, project, config, mpath, tid, out):
                       if claim["action"] == "takeover" else None),
                   "phaseLock": lock,
                   "startSnapshot": {"said": snap_said or None,
-                                    "why": snap_why or None}}
+                                    "why": snap_why or None},
+                  "dirtyDeclared": dirty_declared}
         result.update(jres)
         result.update(stdin_notes_key(args))
         result.update(project_basis_key(args))
@@ -7470,6 +7551,8 @@ def _locked_start(args, project, config, mpath, tid, out):
     out("  %s" % (snap_said or "start snapshot NOT recorded: %s - the commit "
                   "and the close date this attempt's changes by mtime instead"
                   % (snap_why,),))
+    if dirty_declared:
+        out(_dirty_declared_warning(tid, dirty_declared))
     for row in healed:
         # THE PHASE'S OWN LINE, and it names the field rather than announcing a
         # promotion, because two fields move and only one of them is a status.
@@ -10967,7 +11050,8 @@ def _batch_task_problems(task, where):
     if "description" in task and not isinstance(task["description"], str):
         out.append("%s.description must be a string" % (where,))
     else:
-        pointing = _clause_coverage.pointer_refusal(task.get("description"))
+        pointing = (_clause_coverage.pointer_refusal(task.get("description"))
+                    or _empty_marker_refusal(task.get("description")))
         if pointing:
             out.append("%s.description %s" % (where, pointing))
     for key in ("files", "outputs", "dependsOn", "blockedBy", "fixes"):
@@ -12079,16 +12163,20 @@ def _locked_scope(args, project, config, mpath, tid, out):
     if refusal:
         out(refusal)
         return E_USAGE
-    additive, files, refusal = _files_delta(args.files)
+    mode, files, refusal = _files_delta(args.files)
     if refusal:
         out(refusal)
         return E_USAGE
+    removing = mode == "remove"
     # Asked BEFORE the no-op check below and before any mutation, in
     # `_gate_contradiction`'s position: a string that cannot be a path must
     # never reach `files`, `fileIndex` or a journal row, and a refusal is worth
     # more than a rollback. On a `+` value only the additions are asked: the
-    # held entries were accepted by the call that wrote them.
-    refusal = _files_refusal(files, project)
+    # held entries were accepted by the call that wrote them. A removal names
+    # entries the task already holds, so what it is asked is whether it holds
+    # them.
+    refusal = (_removal_refusal(tid, node.get("files") or [], files) if removing
+               else _files_refusal(files, project))
     if refusal:
         out(refusal)
         return E_USAGE
@@ -12096,7 +12184,7 @@ def _locked_scope(args, project, config, mpath, tid, out):
     if refusal:
         out(refusal)
         return E_USAGE
-    if files:
+    if files and not removing:
         records = _record_rels(assembled, phase, mpath, project)
         hit = [f for f in files if _invariants.is_record_path(f, records)]
         if hit:
@@ -12132,8 +12220,10 @@ def _locked_scope(args, project, config, mpath, tid, out):
         return E_USAGE
 
     was_files = list(node.get("files") or [])
-    if additive:
+    if mode == "add":
         files = _union_paths(was_files, files)
+    elif removing:
+        files = _without_paths(was_files, files)
     # An entry this call adds to a task `start` will ask is, when it names a
     # reader `start` demands, that reader's ANSWER rather than an edit of its
     # own - so it is recorded as one, and `start` does not ask the reader's own
@@ -12142,9 +12232,12 @@ def _locked_scope(args, project, config, mpath, tid, out):
     # scope the task holds BEFORE this call; on a running task a widening is the
     # plan gate's remedy for an edit and is recorded as none.
     asks_readers = _start_asks_readers(node)
+    # A removal that leaves nothing is still a write of `files`, which the
+    # truthiness of the list cannot say.
+    writes_files = bool(files) or removing
     answered = (_answered_readers(project, config, mpath,
                                   dict(node, files=files), was_files)
-                if files and asks_readers else [])
+                if files and asks_readers and not removing else [])
     # READ BEFORE ANY WRITE, and that ordering IS the repair rather than a
     # tidier spelling: the `tests.add` and `tests.gate` branches below write the
     # field first and append the journal row second, so reading it inside the
@@ -12173,12 +12266,12 @@ def _locked_scope(args, project, config, mpath, tid, out):
     # knows which line to go and fix. Naming one line twice makes them count
     # instead of read.
     consulted = []
-    for entry in (list(was_add) if files else []) + list(args.tests_add or []):
+    for entry in (list(was_add) if writes_files else []) + list(args.tests_add or []):
         if entry not in consulted:
             consulted.append(entry)
     unnamed_add = _tests_add_paths(consulted)[1]
     changes = []
-    if files:
+    if writes_files:
         # `files` ⊇ the paths `tests.add` NAMES is an invariant, not a courtesy,
         # at creation too. `--files` REPLACES the list, so without
         # this a later re-scope silently released the very case file the task is
@@ -12285,7 +12378,7 @@ def _locked_scope(args, project, config, mpath, tid, out):
             changes.append({"id": tid, "field": "files",
                             "from": before_union, "to": now_files})
             node["files"] = now_files
-    if (files or args.tests_add) and not gate_writes \
+    if (writes_files or args.tests_add) and not gate_writes \
             and _gate_follows_scope(node, prior_tests):
         changes.extend(_rederive_gate(tid, node, tests, phase, assembled,
                                       project))
@@ -13035,12 +13128,35 @@ def cmd_retarget(args, out):
                            args, project, config, mpath, pid, out))
 
 
+def _empty_marker_refusal(description):
+    """The refusal sentence for a description whose Acceptance marker reads no
+    item, or None. It starts at the verb `has`, so a door can put its own
+    subject in front of it.
+
+    ASKED AT THE WRITE AND NOT IN THE READER. `_clause_coverage.task_clauses`
+    reads a marker with no item as the author's choice and derives no clause at
+    all, which is the meaning a plan written directly (the drive suites' fixtures)
+    already carries; so the task that `add` writes owes nothing beyond its
+    `tests.add` by typing the marker alone. The reader stays as it is and the
+    door that mints a task refuses the text instead."""
+    if not isinstance(description, str):
+        return None
+    reading = _clause_coverage.acceptance_reading(description, wide=False)
+    if not reading["markers"] or reading["items"]:
+        return None
+    return ("has an Acceptance marker with no item after it, which derives no "
+            "clause and leaves the task owing nothing - list the items "
+            "(`Acceptance: (1) ... (2) ...`) or drop the marker")
+
+
 def _pointer_refused(verb, description, out):
     """True after printing the refusal when `description` only points at ids
     (`_clause_coverage.pointer_refusal`). Asked of the text being WRITTEN, before
     the lock and before any read of the plan, so a refused write has touched
     nothing; a task already in a plan is never read through this."""
-    pointing = _clause_coverage.pointer_refusal(description)
+    pointing = (_clause_coverage.pointer_refusal(description)
+                or (_empty_marker_refusal(description)
+                    if verb == "add" else None))
     if pointing:
         out("[audit-task] `%s` refused: --description %s. Nothing written."
             % (verb, pointing))
@@ -13175,11 +13291,11 @@ def _locked_phase_scope(args, project, config, mpath, out):
     if refusal:
         out(refusal)
         return E_USAGE
-    additive, files, refusal = _files_delta(args.files)
-    if not refusal and args.files and not additive:
+    mode, files, refusal = _files_delta(args.files)
+    if not refusal and args.files and mode != "add":
         refusal = ("[audit-task] scope --phase adds readers to the lists the "
                    "tasks hold - pass --files +<paths>, never a list that would "
-                   "replace them. Nothing written.")
+                   "replace or shrink them. Nothing written.")
     refusal = refusal or _files_refusal(files, project)
     if refusal:
         out(refusal)
@@ -18704,16 +18820,16 @@ def list_flag_gaps(parser=None, readings=None):
 
 def _split_list_values(values):
     """`--files a,b`'s reading of one list option's values: each value split
-    on commas, an empty part dropped. A `+` opening a value opens each of its
-    parts that carries no operator of its own, which is `_files_delta`'s
-    reading of an additive value - a part opening with `+` or `-` keeps it,
+    on commas, an empty part dropped. A `+` or `-` opening a value opens each of
+    its parts that carries no operator of its own, which is `_files_delta`'s
+    reading of an additive or a removing value - a part opening with `+` or `-` keeps it,
     so the `--files` refusals still name what was typed - and a value
     yielding no part is kept as given: `--depends-on ""` is how a field is
     emptied, and its readers ask for the value, not for a part of it."""
     out = []
     for value in values:
         text = value.strip() if isinstance(value, str) else None
-        lead = "+" if text and text.startswith("+") else ""
+        lead = text[0] if text and text[0] in "+-" else ""
         parts = _split_csv(text[1:] if lead else text) if text else []
         if not parts:
             out.append(value)

@@ -17329,6 +17329,8 @@ def _leftover_cases(check):
                          run_in)
         _start_record_lifecycle_cases(check, project, task, write, close,
                                       start, read, run_in)
+        _declaration_edge_cases(check, project, task, write, start, read,
+                                run_in)
         _close_evidence_cases(check, project, task, write, close, read, git)
         proj, mpath = project("clean", [task("P1.1", ["src/a.ts"])])
         code, text = close(proj)
@@ -17954,6 +17956,104 @@ def _start_record_lifecycle_cases(check, project, task, write, close, start,
           "still decides: %r" % ((c7, c8, t8[-200:], moved),),
           isinstance(kept, dict) and c7 == 0 and c8 == 0
           and moved == [kept] and decides(proj, kept))
+
+
+def _declaration_edge_cases(check, project, task, write, start, read, run_in):
+    """Three edges of what a task declares: `scope --files=-PATH` drops one held
+    path, `add` refuses an Acceptance marker that reads no item, and `start`
+    says when a declared file is already dirty."""
+    # ---- scope --files=-PATH ----------------------------------------------
+    proj, mpath = project("dec-scope", [
+        task("P1.1", ["src/a.ts", "src/b.ts"], status="pending", attempts=0)])
+    c1, t1 = run_in(proj, ["scope", "P1.1", "--files=-src/a.ts"])
+    plan = _mio.load_manifest(mpath)
+    held = _mio.tasks_by_id(plan).get("P1.1", {}).get("files")
+    rows = [r for r in _journal_io.read_all(proj)
+            if r.get("action") == "task.scope"]
+    changes = ((rows[-1].get("details") or {}).get("changes")
+               if rows else None) or []
+    check("dec1 `scope --files=-src/a.ts` drops that path from a task declaring "
+          "it and src/b.ts, keeps the other, re-derives `fileIndex` and "
+          "journals the change: %r"
+          % ((c1, held, plan.get("fileIndex"), changes, t1[-200:]),),
+          c1 == 0 and held == ["src/b.ts"]
+          and "src/a.ts" not in plan.get("fileIndex", {})
+          and plan["fileIndex"].get("src/b.ts") == ["P1.1"]
+          and any(c.get("field") == "files" for c in changes))
+    before = read(mpath)
+    c2, t2 = run_in(proj, ["scope", "P1.1", "--files=-src/none.ts"])
+    check("dec2 SECOND-DIRECTION CASE: a removal naming a path the task does "
+          "not hold is refused with the plan untouched: %r" % ((c2, t2[-200:]),),
+          c2 == 2 and "src/none.ts" in t2 and read(mpath) == before)
+    c3, t3 = run_in(proj, ["scope", "P1.1", "--files", "src/b.ts,-src/c.ts"])
+    check("dec3 ...and a `-` inside a plain list stays the replacement list's "
+          "refusal: %r" % ((c3, t3[-200:]),),
+          c3 == 2 and "REPLACEMENT list" in t3 and read(mpath) == before)
+    proj, mpath = project("dec-last", [
+        task("P1.1", ["src/a.ts"], status="pending", attempts=0)])
+    c4, t4 = run_in(proj, ["scope", "P1.1", "--files=-src/a.ts"])
+    plan = _mio.load_manifest(mpath)
+    check("dec4 a removal that leaves nothing is still written: %r"
+          % ((c4, plan.get("fileIndex"), t4[-200:]),),
+          c4 == 0 and _mio.tasks_by_id(plan)["P1.1"].get("files") == []
+          and "src/a.ts" not in plan.get("fileIndex", {}))
+
+    # ---- an Acceptance marker with no item --------------------------------
+    proj, mpath = project("dec-marker", [
+        task("P1.1", ["src/a.ts"], status="pending", attempts=0)])
+    before = read(mpath)
+    c5, t5 = run_in(proj, ["add", "Marker only", "--phase", "P1",
+                           "--description", "Make it work. Acceptance:",
+                           "--tests-mode", "gate-only", "--files", "src/b.ts"])
+    check("dec5 `add` with a description ending in a bare Acceptance marker "
+          "exits 2, says to list the items or drop the marker, and writes "
+          "nothing: %r" % ((c5, t5[-300:]),),
+          c5 == 2 and "no item" in t5 and "drop the marker" in t5
+          and read(mpath) == before)
+    c6, t6 = run_in(proj, ["add", "With items", "--phase", "P1",
+                           "--description", "Make it work. Acceptance: (1) it "
+                           "works", "--tests-mode", "gate-only",
+                           "--files", "src/b.ts"])
+    check("dec6 SECOND-DIRECTION CASE: the same description with an item is "
+          "written: %r" % ((c6, t6[-300:]),), c6 == 0)
+    bad = M._batch_task_problems({"title": "t", "description": "Do x. Acceptance:"},
+                                 "tasks[0]")
+    fine = M._batch_task_problems({"title": "t",
+                                   "description": "Do x. Acceptance: (1) y"},
+                                  "tasks[0]")
+    check("dec7 a batch task whose marker reads no item is refused by name and "
+          "one with an item is not: %r" % ((bad, fine),),
+          any("no item" in b for b in bad)
+          and not any("Acceptance" in f for f in fine))
+    check("dec8 the reader is unchanged: a marker with no item still derives no "
+          "clause for a task written directly: %r"
+          % (M._clause_coverage.task_clauses(
+              {"title": "t", "description": "Do x. Acceptance:",
+               "tests": {"add": []}}),),
+          not [c for c in M._clause_coverage.task_clauses(
+              {"title": "t", "description": "Do x. Acceptance:",
+               "tests": {"add": []}}) if c.get("kind") == "acceptance"])
+
+    # ---- start over a dirty declared file ---------------------------------
+    proj, mpath = project("dec-dirty", [
+        task("P1.1", ["src/a.ts", "src/b.ts"], status="pending", attempts=0)])
+    write(proj, "src/a.ts", "changed before the start\n")
+    c7, t7 = start(proj, "P1.1")
+    warned = [ln for ln in t7.splitlines()
+              if "already changed in the working tree" in ln]
+    check("dec9 `start` over a dirty declared file prints a warning naming it "
+          "and only it, saying a task commit will refuse it: %r"
+          % ((c7, warned),),
+          c7 == 0 and len(warned) == 1 and "src/a.ts" in warned[0]
+          and "src/b.ts" not in warned[0]
+          and "refuse" in warned[0] and "before the work begins" in warned[0])
+    proj, mpath = project("dec-clean", [
+        task("P1.1", ["src/a.ts", "src/b.ts"], status="pending", attempts=0)])
+    write(proj, "notes/elsewhere.txt", "dirt the task does not declare\n")
+    c8, t8 = start(proj, "P1.1")
+    check("dec10 SECOND-DIRECTION CASE: clean declared files print no warning "
+          "even with other dirt in the tree: %r" % ((c8, t8[-300:]),),
+          c8 == 0 and "already changed in the working tree" not in t8)
 
 
 def _held_work_cases(check, project, task, write, start, read, git, run_in):
