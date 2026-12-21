@@ -302,6 +302,10 @@
           "reader": "tools/prove-gates.py",
           "reads": "tests/test_audit_task.py",
           "text": "declared to answer a reading: tools/prove-gates.py reads tests/test_audit_task.py - quotes its text beside its path: 'released = (\"A red CI run now opens one phase-level recor...'"
+        },
+        {
+          "at": "2026-12-21T12:17:54Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-21T12:17:28Z over scope c3c5db58cda0"
         }
       ],
       "timing": {
@@ -545,7 +549,7 @@
     {
       "id": "P222.7",
       "title": "prove-gates hands each row a share of the sweep's slot budget, so the rows it runs at once and the block pools inside them never exceed the machine",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Cause: tools/prove-gates.py runs rows on a ThreadPoolExecutor sized by pool_size (~3028-3034), which is the sweep's default_jobs, all cores but two (every core on CI). It then runs every row's child with worker_env (~2675), which sets no SWEEP_STAGE_GRANT. A row whose suite is staged (_harness.staged_main) has no grant, so tests/_harness.py stage_workers (~940) sizes its block pool as max(2, min(STAGE_WORKERS, cpus)). Sign-off runs prove-gates, and at worst it starts rows x STAGE_WORKERS processes on cores sized for rows alone. That is the oversubscription the sweep's own grant (tools/sweep-selftests.py STAGE_GRANT_VAR :217, set at :1457) exists to prevent. Fix: one pure function in prove-gates.py answers (rows at once, grant per row) from the budget the sweep's default_jobs gives and the row count. Rows at once stays pool_size. The grant is max(1, budget // rows at once), so rows times grant never exceeds the budget. worker_env takes the grant and sets the sweep's STAGE_GRANT_VAR, read from the loaded sweep-selftests.py as pool_size already does for default_jobs, never retyped. A row whose command starts a pool through a flag of its own rather than the grant (a sweep-selftests.py invocation without --jobs, if a row has one) gets the grant through that flag; check the row table and name each such row in the commit. The run's opening line says rows at once, the grant and the budget they were cut from. Dependants: the prove-gates selftest (tools/prove-gates.py --selftest) pins worker_env's environment (~3874, _rf_env), so extend that case rather than weaken it. CLAUDE.md's sentence about rows running concurrently on the sweep's core count stays true and needs no edit.\nAcceptance:\n1. For any budget and row count, rows at once x grant <= budget, and the grant is >= 1.\n2. A row's child environment carries SWEEP_STAGE_GRANT equal to the grant.\n3. stage_workers in that environment returns the grant (capped at STAGE_WORKERS), not the core count.\n4. The run's first line names the three numbers.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "tools/prove-gates.py",
@@ -575,14 +579,14 @@
       "risk": "med",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-21T12:18:43Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -591,8 +595,24 @@
           "reader": "tools/affected.py",
           "reads": "tools/prove-gates.py",
           "text": "declared to answer a reading: tools/affected.py reads tools/prove-gates.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-21T12:18:32Z",
+          "text": "it quotes prove-gates' 'RED, WRONG CASE' verdict word; this task changes how rows share the slot budget, not any verdict word",
+          "waives": "tests/_harness.py"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-21T12:18:43Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-21T12:18:43Z",
+        "dirtyPaths": 2,
+        "record": "9fb4fe2dfd72939b3e04e3dcaed04f6d"
+      }
     },
     {
       "id": "P222.8",
@@ -792,7 +812,8 @@
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
       "held": [
-        "P222.1"
+        "P222.1",
+        "P222.3"
       ],
       "records": [
         "docs/audit/audit-plan.json",
