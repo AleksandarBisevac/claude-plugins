@@ -22,21 +22,25 @@
   "review": {
     "tool": null,
     "model": "sonnet",
-    "status": "pending",
+    "status": "passed",
     "findings": [
       {
         "id": "P222-R1",
         "severity": "low",
         "file": "tests/test_audit_task.py:17951-17981 (_adopt_cases)",
         "issue": "Acceptance 3 and the description require a refusal, with nothing written, for 'a path another started task declares'. `_adoption`'s `taken` branch (audit-task.py:~13592-13598) has no case. The description's 'retry of an in_progress task' path, which skips the start's own `_held_reading` and reaches the check only through `_adoption`, is not driven either. `adp3a-d` cover only the undeclared path, the clean path and the missing reason.",
-        "resolution": "Add one case where a second started or blocked task with attempts declares the dirty file and `--adopt` is refused with the plan unchanged. Add one case adopting on an `in_progress` retry."
+        "resolution": "Add one case where a second started or blocked task with attempts declares the dirty file and `--adopt` is refused with the plan unchanged. Add one case adopting on an `in_progress` retry.",
+        "status": "carried",
+        "carriedTo": "BUG-162-zia"
       },
       {
         "id": "P222-R2",
         "severity": "low",
         "file": "changelog.d/P222.3.fixed.md",
         "issue": "The task text says to write `changelog.d/<task id>.added.md`; the fragment is `.fixed.md`. The task's declared `files` name `.fixed.md`, so the text and the declaration disagree, and the executor reported the choice. The change is a new flag, so `added` is the natural kind.",
-        "resolution": "Reconcile on the plan side with `scope` to declare `.added.md`, and rename the fragment. Otherwise record that `fixed` was deliberate."
+        "resolution": "Reconcile on the plan side with `scope` to declare `.added.md`, and rename the fragment. Otherwise record that `fixed` was deliberate.",
+        "status": "carried",
+        "carriedTo": "BUG-162-zia"
       },
       {
         "id": "P222-R3",
@@ -53,28 +57,36 @@
         "severity": "low",
         "file": "plugins/audit/commands/task.md:60-66",
         "issue": "The task names commands/task.md as documenting start's flags. Only the frontmatter `argument-hint` gained `--adopt`. The `start` subcommand body still says a dirty declared file means 'a task commit will refuse it, so commit it or set it aside first', which now omits the adoption way past. The README row likewise gains only the flag in its signature.",
-        "resolution": "Add one sentence to the `start` section of task.md saying `--adopt <path> --reason` counts a declared file's uncommitted change as the task's work, and change the 'commit it or set it aside' advice to name it."
+        "resolution": "Add one sentence to the `start` section of task.md saying `--adopt <path> --reason` counts a declared file's uncommitted change as the task's work, and change the 'commit it or set it aside' advice to name it.",
+        "status": "carried",
+        "carriedTo": "BUG-162-zia"
       },
       {
         "id": "P222-R5",
         "severity": "low",
         "file": "tests/test_audit_task.py:17873-17995",
         "issue": "The description says the adoption works 'on a retry of an in_progress task'. No added case drives it. adp1/adp2/adp8 go through block and unblock, and adp3d is a first start. On an in_progress retry `_held_reading` is skipped, so `_adoption`'s own other-task check is the only guard, and it is unexercised there.",
-        "resolution": "Add a case that starts a task over a dirty declared file, calls `start <id> --adopt <file> --reason r` while it is still in_progress, and asserts the new record and the commit. Include a twin where another started task declares the same dirty path and the retry is refused."
+        "resolution": "Add a case that starts a task over a dirty declared file, calls `start <id> --adopt <file> --reason r` while it is still in_progress, and asserts the new record and the commit. Include a twin where another started task declares the same dirty path and the retry is refused.",
+        "status": "carried",
+        "carriedTo": "BUG-162-zia"
       },
       {
         "id": "P222-R6",
         "severity": "low",
         "file": "plugins/audit/scripts/manifest/audit-task.py:7427-7447",
         "issue": "`adopt_start_paths` writes the new record file before the plan write is validated. When the later write fails, validation finds a problem, or the branch cut is refused, `_restore` and `undo_lock` roll the plan back but the freshly written adopted record stays in the state directory. On a first start, the record `take_start_snapshot` wrote is orphaned the same way. Only the replaced record is dropped, and only on success.",
-        "resolution": "On each rollback path after the adoption, call `drop_start_record` for the record this run wrote (`snapshot` when it differs from the held marker), or write the adopted record only after validation."
+        "resolution": "On each rollback path after the adoption, call `drop_start_record` for the record this run wrote (`snapshot` when it differs from the held marker), or write the adopted record only after validation.",
+        "status": "carried",
+        "carriedTo": "BUG-162-zia"
       },
       {
         "id": "P222-R7",
         "severity": "low",
         "file": "plugins/audit/scripts/governance/commit-task-work.py:766-775",
         "issue": "The adoption command printed by `ways_past` joins every predating path into one `--adopt` value. A path that another started task declares, or one containing a comma, makes the printed command be refused or mis-split, although the text calls it paste-ready.",
-        "resolution": "Print one adoption per path, or leave out paths containing a comma, or say the command may refuse a path another task declares."
+        "resolution": "Print one adoption per path, or leave out paths containing a comma, or say the command may refuse a path another task declares.",
+        "status": "carried",
+        "carriedTo": "BUG-162-zia"
       },
       {
         "id": "P222-R8",
@@ -111,49 +123,63 @@
         "severity": "low",
         "file": "tests/test_drive_phase.py:43140",
         "issue": "_own_judge replaces the shared `_journal_io.read_all` (imported by name, so the same module object across `_load(cache=False)` copies) and never restores it, unlike `_own_ask` (43122-43126) and oc11 (43360-43365), which restore in a `finally`. The stub leaks into every later block in the same process.",
-        "resolution": "Save the real read_all in _own_judge's caller and restore it in a try/finally at the end of _own_commit_judge_cases, as _own_ask does."
+        "resolution": "Save the real read_all in _own_judge's caller and restore it in a try/finally at the end of _own_commit_judge_cases, as _own_ask does.",
+        "status": "carried",
+        "carriedTo": "BUG-162-zia"
       },
       {
         "id": "P222-R12",
         "severity": "low",
         "file": "plugins/audit/scripts/governance/drive-phase.py:8717,8776,8789",
         "issue": "`left` now also carries the own commit's left-out shas (`left = left + own_left` in answer_reading), but clauses_uncovered and clause_gap_why still describe it as 'carried commit(s) left out' and the docstrings name only carried_paths.",
-        "resolution": "Reword to 'commit(s) left out' and mention own_commit_paths in the docstrings, or keep own_left apart."
+        "resolution": "Reword to 'commit(s) left out' and mention own_commit_paths in the docstrings, or keep own_left apart.",
+        "status": "carried",
+        "carriedTo": "BUG-162-zia"
       },
       {
         "id": "P222-R13",
         "severity": "low",
         "file": "plugins/audit/commands/task.md:71-77",
         "issue": "The `done` section was reworded beyond the new refusal. The sentences on --intent, the leftovers rule and 'scope' were all rewritten and compressed. The new sentence is cryptic: 'unaskable, NOT VERIFIED'. The task asked only that the section name the new refusal.",
-        "resolution": "Keep the original sentences and append one plain sentence for the new refusal: a sha the phase branch (else HEAD) does not hold is refused, and an unanswerable ancestry question closes with a NOT VERIFIED line."
+        "resolution": "Keep the original sentences and append one plain sentence for the new refusal: a sha the phase branch (else HEAD) does not hold is refused, and an unanswerable ancestry question closes with a NOT VERIFIED line.",
+        "status": "carried",
+        "carriedTo": "BUG-162-zia"
       },
       {
         "id": "P222-R14",
         "severity": "low",
         "file": "plugins/audit/scripts/manifest/audit-task.py:8272",
         "issue": "For a phase with no branch the refusal prints 'not an ancestor of HEAD (HEAD)', because ref and label are both 'HEAD'. The duplicate is only noise, but rch3 pins that exact string (tests/test_audit_task.py:~7172).",
-        "resolution": "Print the label only when it differs from the ref, and update the rch3 assertion to match."
+        "resolution": "Print the label only when it differs from the ref, and update the rch3 assertion to match.",
+        "status": "carried",
+        "carriedTo": "BUG-162-zia"
       },
       {
         "id": "P222-R15",
         "severity": "low",
         "file": "PLUGIN-BUILD-GUIDE.md:9579",
         "issue": "The declared files include PLUGIN-BUILD-GUIDE.md, and the guide's `_locked_done` section at the line the caller search lists was not touched. It does not mention the new reach check or the new NOT VERIFIED line. The executor said it left the guide alone, with no stated reason in the filed return.",
-        "resolution": "Add one sentence to the `_locked_done` section of PLUGIN-BUILD-GUIDE.md about the phase-branch reach check, or record why no mention is owed."
+        "resolution": "Add one sentence to the `_locked_done` section of PLUGIN-BUILD-GUIDE.md about the phase-branch reach check, or record why no mention is owed.",
+        "status": "carried",
+        "carriedTo": "BUG-162-zia"
       },
       {
         "id": "P222-R16",
         "severity": "low",
         "file": "tests/test_close_phase.py:6389-6436",
         "issue": "Acceptance 4 (the drive's land() relays the refusal as a stop, not the not-fast-forward decision) has no case. It rests on the exit code 1 versus 3 and on reading drive-phase.py:21373-21377; the executor says as much.",
-        "resolution": "Optionally add a drive-phase case that feeds exit 1 plus a conflict refusal text to land() and asserts a stop, not the not-fast-forward decision. The exit-code mapping is the only link, so this is low."
+        "resolution": "Optionally add a drive-phase case that feeds exit 1 plus a conflict refusal text to land() and asserts a stop, not the not-fast-forward decision. The exit-code mapping is the only link, so this is low.",
+        "status": "carried",
+        "carriedTo": "BUG-162-zia"
       },
       {
         "id": "P222-R17",
         "severity": "high",
         "file": "tests/test_audit_task.py, tools/measure-context.py",
         "issue": "every suite (a deferred widening) is red at 5dc7980; the task gate of P222.6 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of every suite (a deferred widening) names a path at a line; the run reported failing tests/test__deps.py, tests/test_audit_task.py, tools/measure-context.py, cases tests/test__deps.py: FAIL gb1 git_path_base_violations names audit-lookup.py:_phase...; tests/test_audit_task.py: FAIL fb15 the heredoc the add section shows, run by a shell as...; tools/measure-context.py: FAIL mc24 the shipped tree holds the ceilings the pipeline-cos...; tools/measure-context.py: FAIL mc34 the run form of /audit:phase and orchestrator.md are...",
-        "resolution": "make every suite (a deferred widening) pass at the phase head; the cause is in what P222.6 changed"
+        "resolution": "make every suite (a deferred widening) pass at the phase head; the cause is in what P222.6 changed",
+        "status": "accepted-open",
+        "acceptedReason": "fixed by P222.13-zia: orchestrator.md 61925 / 62000 and close-phase.py routed through the git-path pair; measure-context --gate and tests/test__deps.py, tests/test_audit_task.py exit 0 at the phase head"
       },
       {
         "id": "P222-R18",
@@ -170,21 +196,27 @@
         "severity": "low",
         "file": "plugins/audit/reference/orchestrator.md:19-45",
         "issue": "The diff edits orchestrator.md in two places. The first rewords the phase-run bullet on `--no-ff` conflicts. The second replaces the 'already includes any `cd <gitRoot> && …`… Do not add or strip a `cd`' sentence in the Config-resolution bullet with a pointer to the first guardrail. Neither edit is needed for the task, which asks for `tests/test__deps.py` to pass. The writerClaim lists `orchestrator.md` among the 'declared files left untouched', and the filed `diffPaths` lists it as changed. So the claim does not describe the diff. The first edit also drops the 'resolved by merging the parent into the phase branch' remedy from that bullet. The same remedy is still in the refusal text in close-phase.py.",
-        "resolution": "Revert both orchestrator.md hunks, or file why they were made. If they stay, correct the claim to say orchestrator.md changed."
+        "resolution": "Revert both orchestrator.md hunks, or file why they were made. If they stay, correct the claim to say orchestrator.md changed.",
+        "status": "carried",
+        "carriedTo": "BUG-162-zia"
       },
       {
         "id": "P222-R20",
         "severity": "low",
         "file": "changelog.d/P222.9.fixed.md",
         "issue": "The task description ends 'Write the changelog fragment changelog.d/<this task id>.changed.md', but the declared file and the written fragment are `.fixed.md`. The executor disclosed this. The task contradicts itself, since its own declared file is `.fixed.md`, so this is a judgement call and not a clear divergence.",
-        "resolution": "Decide which kind is wanted. If `changed` is, `git mv` the fragment to `changelog.d/P222.9.changed.md` and update the task's `files`. Then run `python3 tools/release.py changelog-check`."
+        "resolution": "Decide which kind is wanted. If `changed` is, `git mv` the fragment to `changelog.d/P222.9.changed.md` and update the task's `files`. Then run `python3 tools/release.py changelog-check`.",
+        "status": "carried",
+        "carriedTo": "BUG-162-zia"
       },
       {
         "id": "P222-R21",
         "severity": "low",
         "file": "plugins/audit/scripts/status/audit-lookup.py:1405-1430",
         "issue": "A deferring task that declares only suites and docs now gets `AFFECTED_DEFERRED` appended and a full `gather_facts` run. `declares_near_source` is false for such a task, so the drive says nothing joins, and `near_suites` can find no near suite for it. The lookup therefore does the gathering for nothing, and it prints a deferral line with no near suites above it. This is harmless and fails open, and the task asked for the lookup to gather 'as it already does'.",
-        "resolution": "Optional. Skip the gathering and the line when the task declares no near-source `.py`, reusing the drive's `declares_near_source` predicate. The duplicated predicate would need a shared home first (writing-python DRY rule)."
+        "resolution": "Optional. Skip the gathering and the line when the task declares no near-source `.py`, reusing the drive's `declares_near_source` predicate. The duplicated predicate would need a shared home first (writing-python DRY rule).",
+        "status": "carried",
+        "carriedTo": "BUG-162-zia"
       },
       {
         "id": "P222-R22",
@@ -201,19 +233,24 @@
         "severity": "low",
         "file": "plugins/audit/scripts/status/audit-lookup.py:1083-1089",
         "issue": "AFFECTED_DEFERRED was inserted between the comment 'What the prompt says when the affected selection could not be gathered at all...' and AFFECTED_UNREAD. That comment now sits above the wrong constant and describes the unread case, not the deferral. It is a sentence that claims something about code it no longer precedes.",
-        "resolution": "Move AFFECTED_DEFERRED above that comment, or give it a comment of its own, so the unread comment stays directly above AFFECTED_UNREAD."
+        "resolution": "Move AFFECTED_DEFERRED above that comment, or give it a comment of its own, so the unread comment stays directly above AFFECTED_UNREAD.",
+        "status": "carried",
+        "carriedTo": "BUG-162-zia"
       },
       {
         "id": "P222-R24",
         "severity": "low",
         "file": "plugins/audit/scripts/status/audit-lookup.py:1144-1200, 1410",
         "issue": "`deferred` is True for any deferring task, so the prompt says 'the other suites ... beyond those one import from the change, are left to the phase gate' even when no near suite is listed. That happens when the selection widens or is unread, or when the task declares no non-suite .py. The sentence is still true, but the 'beyond those' wording implies near suites were listed.",
-        "resolution": "Optional. Reword the line so it reads correctly when no near suite precedes it, for example 'Any other suite ... is left to the phase gate'."
+        "resolution": "Optional. Reword the line so it reads correctly when no near suite precedes it, for example 'Any other suite ... is left to the phase gate'.",
+        "status": "carried",
+        "carriedTo": "BUG-162-zia"
       }
     ],
-    "outcome": "[findings: 24 - 5 high, 2 med, 17 low; 6 with a recorded fix commit]"
+    "outcome": "[findings: 24 - 5 high, 2 med, 17 low; 6 with a recorded fix commit]",
+    "readReturns": []
   },
-  "summary": null,
+  "summary": "P222: the 4.1 wave-1 medium defects - one red deferred suite files one fix task; --explain over a wave prints the member's dispatch; start --adopt takes a declared file's uncommitted change as the task's work on a recorded reason; the clause judge reads the attempt's own commit; done --commit refuses a commit the phase branch lacks; a conflicting --no-ff landing aborts cleanly and stops; prove-gates shares the slot budget; a deferring task gate runs its near suites early and still owes them to the phase gate (phase review regression, fixed in P222.16-zia). Fix tasks P222.10/.11/.13/.14/.15-zia; lows carried to BUG-162-zia.",
   "tasks": [
     {
       "id": "P222.1",
@@ -8355,7 +8392,7 @@
     {
       "id": "P222.16-zia",
       "title": "A near suite a task gate runs early is still owed to the phase gate",
-      "status": "in_progress",
+      "status": "done",
       "description": "Cause: the phase's near-suite change (run-test-gate.py near 3457-3468: keep_near, then defer_to_signoff(..., far=far)) runs the suites one import from the change in the task's own gate and records only the FAR suites in the run record's deferred set. deferred_signoff_steps (near 3479) re-runs only what that set lists, so a near suite is now measured only in the task's own tree. In a wave, two members with disjoint files (A changes m.py, X changes x.py, m.py imports x.py) each run tests/test_m.py in a tree lacking the other's change; integration has no overlap so no re-gate runs; a scoped phase gate that does not name test_m never runs it over both changes together. Before the phase both members deferred it and the phase gate ran it on the final tree. The deferral's guarantee is that every suite a task did not measure on the final tree is run there at sign-off; running a near suite early is an extra, earlier signal, not a substitute. Fix: the near suites run here AND stay in the record's deferred set (always, not only for wave members - a serial later task can also change what an earlier near suite reads), so deferred_signoff_steps runs them on the phase tree. Keep the early run. Acceptance: 1. A deferring task's record lists its near suites under deferred. 2. The phase gate's deferred step runs a near suite a task ran early. 3. The task gate still runs its near suites in its own run. 4. The guide's paragraph on the near arm states that the near suites are run early and still owed at sign-off.\nWrite the changelog fragment changelog.d/P222.16-zia.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/run-test-gate.py",
@@ -8385,14 +8422,17 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "d9ca09c60047",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P222.16-zia.fixed.md, plugins/audit/scripts/governance/_affected_tests.py, plugins/audit/scripts/governance/run-test-gate.py, tests/test__affected_tests.py, tests/test_run_test_gate.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P222.16-zia written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-21T20:38:36Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-21T20:46:23Z",
+      "verifiedBy": [
+        "tests/test_run_test_gate.py: a deferring task whose near suite runs in its own gate still lists that suite in its record's deferred set, and the phase gate's deferred step runs it - red at the phase head",
+        "tests/test__affected_tests.py: keep_near's near suites appear both in the steps run here and in what defer_to_signoff records as owed"
+      ],
       "notes": [
         {
           "at": "2026-12-21T20:38:07Z",
@@ -8461,17 +8501,23 @@
             "ms": 64380,
             "basis": "durationMs in run 2026-12-21T20:44:50Z.32a62d's record (run-test-gate --record)",
             "runId": "2026-12-21T20:44:50Z.32a62d"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 79.26 s, task 79.27 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 92820,
+            "startedAt": "2026-12-21T20:41:38Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit d9ca09c60047",
+            "kind": "commit",
+            "ms": 3470,
+            "startedAt": "2026-12-21T20:46:15Z"
           }
         ],
         "firstStartedAt": "2026-12-21T20:38:36Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-21T20:38:36Z",
-        "dirtyPaths": 3,
-        "record": "530f191cfe59c815bfe9af027fc03e33"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -8735,6 +8781,34 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "d9ca09c60047",
+        "at": "2026-12-21T20:46:23Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-21T20:43:09Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__affected_tests.py` in a throwaway tree at HEAD exited 1 with 6 of 1018 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - afn1 (house FAIL), afn2 (house FAIL), afn3 (house FAIL), afn7 (house FAIL), dnr1 (house FAIL), dnr2 (house FAIL): SELFTEST FAILED: 913/915 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__affected_tests.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:bfe6e61d0e7476f631e8520337ec98454444a428606ae29186624f2b4eb8abee; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-21T20:44:50Z.32a62d, held for this start as run 2026-12-21T20:45:05Z.497b88, which repeated its verdict, ran the proof's command `python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__affected_tests.py` as a step of its own, exit 0 over 1018 check(s) - no fewer than the task leg's 1018 collected - and named tests/test__affected_tests.py, tests/test_run_test_gate.py, its recorded digest of the declared files matching them as filed",
+        "fixLeg": "task-gate",
+        "head": "d7f3ef840831bcb85766f449e2d03a9328773329",
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__affected_tests.py",
+              "sha256": "sha256:db2b88779f07ec2271c419463fb4ce37a786a36dc2654beebf0e831011606c8a"
+            },
+            {
+              "path": "tests/test_run_test_gate.py",
+              "sha256": "sha256:17237c580716fbb724df040f02c9e6b772b393c2a7a19c8d5145b6457cdc2b50"
+            }
+          ],
+          "sha256": "sha256:002aa357ab5dd7c7131242e02c5e54644da875baf4a708e314d38097064aa752"
+        },
+        "fixLegRunId": "2026-12-21T20:44:50Z.32a62d"
       }
     }
   ],
@@ -8743,19 +8817,24 @@
   "drive": {
     "waves": 3,
     "stop": {
-      "at": "2026-12-21T20:45:42Z",
-      "decision": "high-risk",
-      "subject": "P222.16-zia",
-      "basis": "decide high-risk P222.16-zia: risk is high, so a human confirms before its commit",
+      "at": "2026-12-21T20:46:30Z",
+      "decision": "triage",
+      "subject": "P222",
+      "basis": "no phase review is due; no finding open",
       "options": [
-        "confirm",
-        "block"
+        "sign-off",
+        "fix",
+        "carry",
+        "leave",
+        "accept",
+        "decline",
+        "re-review"
       ]
     },
     "answer": {
-      "word": "confirm",
-      "reason": "owner's standing instruction: do not ask before committing a high-risk task; red-first proved by the drive, task gate green, diff read",
-      "at": "2026-12-21T20:46:03Z"
+      "word": "sign-off",
+      "reason": "P222: the 4.1 wave-1 medium defects - one red deferred suite files one fix task; --explain over a wave prints the member's dispatch; start --adopt takes a declared file's uncommitted change as the task's work on a recorded reason; the clause judge reads the attempt's own commit; done --commit refuses a commit the phase branch lacks; a conflicting --no-ff landing aborts cleanly and stops; prove-gates shares the slot budget; a deferring task gate runs its near suites early and still owes them to the phase gate (phase review regression, fixed in P222.16-zia). Fix tasks P222.10/.11/.13/.14/.15-zia; lows carried to BUG-162-zia.",
+      "at": "2026-12-21T20:46:52Z"
     },
     "deferredRun": {
       "checked": {
@@ -8771,45 +8850,16 @@
         "P222.6": "2026-12-21T17:19:51Z.826e3e",
         "P222.9": "2026-12-21T19:32:25Z.cc5621"
       }
-    },
-    "signOff": {
-      "carried": {
-        "P222-R1": "BUG-162-zia",
-        "P222-R2": "BUG-162-zia",
-        "P222-R4": "BUG-162-zia",
-        "P222-R5": "BUG-162-zia",
-        "P222-R6": "BUG-162-zia",
-        "P222-R7": "BUG-162-zia",
-        "P222-R11": "BUG-162-zia",
-        "P222-R12": "BUG-162-zia",
-        "P222-R13": "BUG-162-zia",
-        "P222-R14": "BUG-162-zia",
-        "P222-R15": "BUG-162-zia",
-        "P222-R16": "BUG-162-zia",
-        "P222-R19": "BUG-162-zia",
-        "P222-R20": "BUG-162-zia",
-        "P222-R21": "BUG-162-zia",
-        "P222-R23": "BUG-162-zia",
-        "P222-R24": "BUG-162-zia"
-      },
-      "leftOpen": {
-        "P222-R17": "fixed by P222.13-zia: orchestrator.md 61925 / 62000 and close-phase.py routed through the git-path pair; measure-context --gate and tests/test__deps.py, tests/test_audit_task.py exit 0 at the phase head"
-      }
     }
   },
   "reviewPerTask": "signals",
-  "claim": {
-    "sessionId": "f38a4fb0-dd6b-4a1a-9e2d-c1336cd9e5a1",
-    "branch": "audit/p222-medium-defects-found-in-the-4",
-    "at": "2026-12-21T12:16:54Z"
-  },
   "startedAt": "2026-12-21T12:16:54Z",
   "ci": {
-    "runId": "50881843746",
-    "sha": "1817a6ab6e0212e327e98e7ff02b64ec6ff89eaa",
-    "at": "2026-12-21T20:31:36Z",
+    "runId": "50892520301",
+    "sha": "22acfb63f2ddd65f65863d5b3fbf3f366836ee42",
+    "at": "2026-12-21T21:05:19Z",
     "conclusion": "success",
-    "supersedes": "50874406291",
+    "supersedes": "50881843746",
     "history": [
       {
         "runId": "50808017027",
@@ -9116,6 +9166,12 @@
         "sha": "1817a6ab6e0212e327e98e7ff02b64ec6ff89eaa",
         "conclusion": "success",
         "at": "2026-12-21T20:31:36Z"
+      },
+      {
+        "runId": "50892520301",
+        "sha": "22acfb63f2ddd65f65863d5b3fbf3f366836ee42",
+        "conclusion": "success",
+        "at": "2026-12-21T21:05:19Z"
       }
     ],
     "red": {
@@ -9184,5 +9240,713 @@
       "closedSha": "5d561cf9b25a4a3f148c2e971fbdb8d1bb4c01d4",
       "closedAt": "2026-12-21T18:54:36Z"
     }
+  },
+  "lastRun": {
+    "runId": "2026-12-21T21:05:37Z.cf67fd",
+    "status": "passed",
+    "durationMs": 12040,
+    "failed": [],
+    "observations": {
+      "ranTotal": null,
+      "countsBasis": "no step printed a summary this reader can count (validate, gate, report), so the size of this gate is not knowable from its output; counted over the step(s) measured here only - the repeated step(s) selftests, plugin-validate, lint, shots, interactive, vitest ran no check in this run",
+      "treeMutated": [],
+      "treeBasis": "git described the tree before and after",
+      "coverageBasis": "the runner named 3 path(s); the work under test declares 51 file(s); among them: <outside-repo>, <outside-repo>, docs/audit/audit-plan.json; declared but not named by the run: .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, PLUGIN-BUILD-GUIDE.md, changelog.d/P222.1.fixed.md, changelog.d/P222.10-zia.fixed.md and 46 more; joined with the paths run 2026-12-21T21:05:07Z.d7c847's repeated step(s) selftests, plugin-validate, lint, shots, interactive, vitest named"
+    },
+    "banners": [],
+    "recorderHeld": true,
+    "gateSource": "phase",
+    "gateDigest": "sha256:e8312fb8f9c94dbe9df9bce082512eec91a04ad94b9a2938a23f7d6bd7005252",
+    "reuseKey": "1:sha256:d4870ee7ba992237400573a65b99ab38520bb623f6456cbd9f6971e646ad5baa",
+    "verdictSource": "part-reused",
+    "reusedFrom": {
+      "runId": "2026-12-21T21:05:07Z.d7c847",
+      "ts": "2026-12-21T21:05:07Z",
+      "status": "passed"
+    },
+    "via": "cli",
+    "sessionId": "f38a4fb0-dd6b-4a1a-9e2d-c1336cd9e5a1",
+    "startedAt": "2026-12-21T21:05:25Z",
+    "selectionMs": 1382,
+    "at": "2026-12-21T21:05:37Z",
+    "testedState": {
+      "head": "d9ca09c60",
+      "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+      "scopeDigest": "sha256:3a18ca93daa551b271821229da32f8da1147dad78ef05a537213a1b93a382d5a",
+      "scopeBasis": "51 declared file(s); 48 read, 3 missing",
+      "scopeListDigest": "sha256:65e7349ce6821846b0752421ed9b1b8805b25fe2322e6f2da34440fadd82c404",
+      "dirtyDigest": "sha256:0492a644d8773545c07530a4b2b8d136b7e672a890f2d90fbb661d8d0b384828",
+      "dirtyBasis": "git described the tree before the run; 3 dirty path(s)"
+    },
+    "steps": [
+      {
+        "name": "selftests",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-12-21T21:05:07Z.d7c847",
+          "ts": "2026-12-21T21:05:07Z"
+        },
+        "sweepCases": {
+          "total": 22647,
+          "files": [
+            {
+              "path": ".claude/hooks/arm-release-bypass.py",
+              "cases": 22,
+              "seconds": 0.2
+            },
+            {
+              "path": ".claude/hooks/guard-release.py",
+              "cases": 119,
+              "seconds": 1.1
+            },
+            {
+              "path": ".claude/hooks/guard-uncommitted.py",
+              "cases": 43,
+              "seconds": 0.4
+            },
+            {
+              "path": ".claude/hooks/require-claim-block.py",
+              "cases": 34,
+              "seconds": 0.4
+            },
+            {
+              "path": "tests/_harness.py",
+              "cases": 118,
+              "seconds": 9.2
+            },
+            {
+              "path": "tests/test__ado_connect.py",
+              "cases": 49,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_conventions.py",
+              "cases": 83,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_drift.py",
+              "cases": 30,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_fetch.py",
+              "cases": 40,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_fields.py",
+              "cases": 41,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_parent.py",
+              "cases": 85,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_tracked.py",
+              "cases": 46,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__affected_tests.py",
+              "cases": 103,
+              "seconds": 38.4
+            },
+            {
+              "path": "tests/test__areas.py",
+              "cases": 130,
+              "seconds": 0.7
+            },
+            {
+              "path": "tests/test__branch.py",
+              "cases": 39,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__claude_home.py",
+              "cases": 27,
+              "seconds": 0.4
+            },
+            {
+              "path": "tests/test__clause_coverage.py",
+              "cases": 134,
+              "seconds": 4.5
+            },
+            {
+              "path": "tests/test__cli_fmt.py",
+              "cases": 16,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__commit_trail.py",
+              "cases": 64,
+              "seconds": 3.1
+            },
+            {
+              "path": "tests/test__config.py",
+              "cases": 455,
+              "seconds": 17.0
+            },
+            {
+              "path": "tests/test__config_rules.py",
+              "cases": 268,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__config_rules_lints.py",
+              "cases": 20,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__decide.py",
+              "cases": 25,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__demo_cast.py",
+              "cases": 6,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__deps.py",
+              "cases": 330,
+              "seconds": 165.9
+            },
+            {
+              "path": "tests/test__doctor_ado.py",
+              "cases": 45,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__doctor_completions.py",
+              "cases": 48,
+              "seconds": 1.3
+            },
+            {
+              "path": "tests/test__doctor_hygiene.py",
+              "cases": 48,
+              "seconds": 2.1
+            },
+            {
+              "path": "tests/test__doctor_policy.py",
+              "cases": 62,
+              "seconds": 0.3
+            },
+            {
+              "path": "tests/test__doctor_report.py",
+              "cases": 24,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__doctor_setup.py",
+              "cases": 124,
+              "seconds": 2.9
+            },
+            {
+              "path": "tests/test__doctor_trail.py",
+              "cases": 192,
+              "seconds": 5.7
+            },
+            {
+              "path": "tests/test__evidence_io.py",
+              "cases": 682,
+              "seconds": 158.3
+            },
+            {
+              "path": "tests/test__evidence_view.py",
+              "cases": 89,
+              "seconds": 0.3
+            },
+            {
+              "path": "tests/test__excerpt.py",
+              "cases": 9,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__filed_returns.py",
+              "cases": 170,
+              "seconds": 4.9
+            },
+            {
+              "path": "tests/test__fmt.py",
+              "cases": 83,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__gate_derive.py",
+              "cases": 67,
+              "seconds": 1.7
+            },
+            {
+              "path": "tests/test__gate_feed.py",
+              "cases": 40,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__help.py",
+              "cases": 86,
+              "seconds": 0.2
+            }
+          ],
+          "filesDropped": 162
+        },
+        "sweepBasis": "longest files by the seconds the sweep printed (202 timed); tests/test_drive_phase.py 2271.5s; tests/test_stamp_verification.py 270.9s; tests/test_audit_task.py 229.1s",
+        "command": "python3 tools/sweep-selftests.py"
+      },
+      {
+        "name": "validate",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "durationMs": 2004,
+        "suiteReader": "none",
+        "command": "python3 plugins/audit/scripts/manifest/validate-manifest.py docs/audit/audit-plan.json"
+      },
+      {
+        "name": "plugin-validate",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-12-21T21:05:07Z.d7c847",
+          "ts": "2026-12-21T21:05:07Z"
+        },
+        "command": "claude plugin validate . && claude plugin validate plugins/audit"
+      },
+      {
+        "name": "gate",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "durationMs": 3933,
+        "suiteReader": "none",
+        "command": "python3 plugins/audit/scripts/status/audit-status.py docs/audit/audit-plan.json --gate"
+      },
+      {
+        "name": "report",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "durationMs": 6058,
+        "suiteReader": "none",
+        "command": "python3 plugins/audit/scripts/report/render-report.py docs/audit/audit-plan.json --out-dir /tmp/audit-report"
+      },
+      {
+        "name": "lint",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-12-21T21:05:07Z.d7c847",
+          "ts": "2026-12-21T21:05:07Z"
+        },
+        "command": "ruff check plugins/audit tools tests .claude/hooks && vermin -t=3.8- --no-tips --violations plugins/audit/scripts plugins/audit/hooks tests tools/lints"
+      },
+      {
+        "name": "shots",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-12-21T21:05:07Z.d7c847",
+          "ts": "2026-12-21T21:05:07Z"
+        },
+        "command": "node tools/capture-screenshots.mjs --check"
+      },
+      {
+        "name": "interactive",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-12-21T21:05:07Z.d7c847",
+          "ts": "2026-12-21T21:05:07Z"
+        },
+        "command": "node tools/check-report-interactive.mjs examples/acme-store/acme-store-audit.html"
+      },
+      {
+        "name": "vitest",
+        "exit": 0,
+        "ran": 892,
+        "measured": "checks",
+        "suiteReader": "vitest",
+        "reusedFrom": {
+          "runId": "2026-12-21T21:05:07Z.d7c847",
+          "ts": "2026-12-21T21:05:07Z"
+        },
+        "command": "npx vitest run"
+      }
+    ],
+    "machine": "this run had the machine to itself",
+    "repeatedRun": {
+      "runId": "2026-12-21T21:05:07Z.d7c847",
+      "startedAt": "2026-12-21T20:47:12Z",
+      "durationMs": 1075671,
+      "selectionMs": 1370,
+      "status": "passed",
+      "failed": [],
+      "reuseKey": "1:sha256:d4870ee7ba992237400573a65b99ab38520bb623f6456cbd9f6971e646ad5baa",
+      "gateDigest": "sha256:e8312fb8f9c94dbe9df9bce082512eec91a04ad94b9a2938a23f7d6bd7005252",
+      "gateSource": "phase",
+      "banners": [],
+      "machine": "this run had the machine to itself",
+      "launch": "2026-12-21T20:46:59Z-cc517010",
+      "observations": {
+        "ranTotal": 892,
+        "countsBasis": "1 of 9 step(s) printed a summary this reader counted; selftests, validate, plugin-validate, gate, report, lint, shots, interactive did not, so this total is a floor and not a size",
+        "treeMutated": [],
+        "treeBasis": "git described the tree before and after",
+        "coverage": [
+          ".claude/hooks/guard-release.py",
+          ".claude/hooks/guard-uncommitted.py",
+          "plugins/audit/README.md",
+          "tests/test__affected_tests.py",
+          "tests/test__config.py",
+          "tests/test__deps.py",
+          "tests/test__doctor_trail.py",
+          "tests/test__evidence_io.py",
+          "tests/test__refs.py",
+          "tests/test__scoped_commit.py",
+          "tests/test_audit_lookup.py",
+          "tests/test_audit_task.py",
+          "tests/test_close_phase.py",
+          "tests/test_commit_task_work.py",
+          "tests/test_drive_phase.py",
+          "tests/test_run_test_gate.py",
+          "tools/affected.py",
+          "tools/check-example-ledgers.py",
+          "tools/measure-context.py",
+          "tools/prove-gates.py"
+        ],
+        "coverageBasis": "the runner named 352 path(s); the work under test declares 51 file(s); 60 of them are test paths, matched to the files they are named after; among them: .claude-plugin/icon.png, .claude-plugin/plugin.json, .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py and 347 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, changelog.d/P222.1.fixed.md, changelog.d/P222.10-zia.fixed.md, changelog.d/P222.11-zia.fixed.md, changelog.d/P222.13-zia.fixed.md and 26 more"
+      },
+      "recorderHeld": true,
+      "via": "cli",
+      "at": "2026-12-21T21:05:07Z",
+      "testedState": {
+        "head": "d9ca09c60",
+        "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+        "scopeDigest": "sha256:3a18ca93daa551b271821229da32f8da1147dad78ef05a537213a1b93a382d5a",
+        "scopeBasis": "51 declared file(s); 48 read, 3 missing",
+        "scopeListDigest": "sha256:65e7349ce6821846b0752421ed9b1b8805b25fe2322e6f2da34440fadd82c404",
+        "dirtyDigest": "sha256:8d3c1a726a36652e46c2e3d809c3445a3e585242fa6312747b520768f9a93bb7",
+        "dirtyBasis": "git described the tree before the run; 2 dirty path(s)"
+      },
+      "steps": [
+        {
+          "name": "selftests",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 582961,
+          "suiteReader": "none",
+          "sweepCases": {
+            "total": 22647,
+            "files": [
+              {
+                "path": ".claude/hooks/arm-release-bypass.py",
+                "cases": 22,
+                "seconds": 0.2
+              },
+              {
+                "path": ".claude/hooks/guard-release.py",
+                "cases": 119,
+                "seconds": 1.1
+              },
+              {
+                "path": ".claude/hooks/guard-uncommitted.py",
+                "cases": 43,
+                "seconds": 0.4
+              },
+              {
+                "path": ".claude/hooks/require-claim-block.py",
+                "cases": 34,
+                "seconds": 0.4
+              },
+              {
+                "path": "tests/_harness.py",
+                "cases": 118,
+                "seconds": 9.2
+              },
+              {
+                "path": "tests/test__ado_connect.py",
+                "cases": 49,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_conventions.py",
+                "cases": 83,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_drift.py",
+                "cases": 30,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_fetch.py",
+                "cases": 40,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_fields.py",
+                "cases": 41,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_parent.py",
+                "cases": 85,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_tracked.py",
+                "cases": 46,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__affected_tests.py",
+                "cases": 103,
+                "seconds": 38.4
+              },
+              {
+                "path": "tests/test__areas.py",
+                "cases": 130,
+                "seconds": 0.7
+              },
+              {
+                "path": "tests/test__branch.py",
+                "cases": 39,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__claude_home.py",
+                "cases": 27,
+                "seconds": 0.4
+              },
+              {
+                "path": "tests/test__clause_coverage.py",
+                "cases": 134,
+                "seconds": 4.5
+              },
+              {
+                "path": "tests/test__cli_fmt.py",
+                "cases": 16,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__commit_trail.py",
+                "cases": 64,
+                "seconds": 3.1
+              },
+              {
+                "path": "tests/test__config.py",
+                "cases": 455,
+                "seconds": 17.0
+              },
+              {
+                "path": "tests/test__config_rules.py",
+                "cases": 268,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__config_rules_lints.py",
+                "cases": 20,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__decide.py",
+                "cases": 25,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__demo_cast.py",
+                "cases": 6,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__deps.py",
+                "cases": 330,
+                "seconds": 165.9
+              },
+              {
+                "path": "tests/test__doctor_ado.py",
+                "cases": 45,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__doctor_completions.py",
+                "cases": 48,
+                "seconds": 1.3
+              },
+              {
+                "path": "tests/test__doctor_hygiene.py",
+                "cases": 48,
+                "seconds": 2.1
+              },
+              {
+                "path": "tests/test__doctor_policy.py",
+                "cases": 62,
+                "seconds": 0.3
+              },
+              {
+                "path": "tests/test__doctor_report.py",
+                "cases": 24,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__doctor_setup.py",
+                "cases": 124,
+                "seconds": 2.9
+              },
+              {
+                "path": "tests/test__doctor_trail.py",
+                "cases": 192,
+                "seconds": 5.7
+              },
+              {
+                "path": "tests/test__evidence_io.py",
+                "cases": 682,
+                "seconds": 158.3
+              },
+              {
+                "path": "tests/test__evidence_view.py",
+                "cases": 89,
+                "seconds": 0.3
+              },
+              {
+                "path": "tests/test__excerpt.py",
+                "cases": 9,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__filed_returns.py",
+                "cases": 170,
+                "seconds": 4.9
+              },
+              {
+                "path": "tests/test__fmt.py",
+                "cases": 83,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__gate_derive.py",
+                "cases": 67,
+                "seconds": 1.7
+              },
+              {
+                "path": "tests/test__gate_feed.py",
+                "cases": 40,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__help.py",
+                "cases": 86,
+                "seconds": 0.2
+              }
+            ],
+            "filesDropped": 162
+          },
+          "sweepBasis": "longest files by the seconds the sweep printed (202 timed); tests/test_drive_phase.py 2271.5s; tests/test_stamp_verification.py 270.9s; tests/test_audit_task.py 229.1s",
+          "command": "python3 tools/sweep-selftests.py"
+        },
+        {
+          "name": "validate",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 1987,
+          "suiteReader": "none",
+          "command": "python3 plugins/audit/scripts/manifest/validate-manifest.py docs/audit/audit-plan.json"
+        },
+        {
+          "name": "plugin-validate",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 1123,
+          "suiteReader": "none",
+          "command": "claude plugin validate . && claude plugin validate plugins/audit"
+        },
+        {
+          "name": "gate",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 4045,
+          "suiteReader": "none",
+          "command": "python3 plugins/audit/scripts/status/audit-status.py docs/audit/audit-plan.json --gate"
+        },
+        {
+          "name": "report",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 6062,
+          "suiteReader": "none",
+          "command": "python3 plugins/audit/scripts/report/render-report.py docs/audit/audit-plan.json --out-dir /tmp/audit-report"
+        },
+        {
+          "name": "lint",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 4220,
+          "suiteReader": "none",
+          "command": "ruff check plugins/audit tools tests .claude/hooks && vermin -t=3.8- --no-tips --violations plugins/audit/scripts plugins/audit/hooks tests tools/lints"
+        },
+        {
+          "name": "shots",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 297713,
+          "suiteReader": "none",
+          "command": "node tools/capture-screenshots.mjs --check"
+        },
+        {
+          "name": "interactive",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 173669,
+          "suiteReader": "none",
+          "command": "node tools/check-report-interactive.mjs examples/acme-store/acme-store-audit.html"
+        },
+        {
+          "name": "vitest",
+          "exit": 0,
+          "ran": 892,
+          "measured": "checks",
+          "durationMs": 3785,
+          "suiteReader": "vitest",
+          "command": "npx vitest run"
+        }
+      ]
+    },
+    "sharedWithRepeated": [
+      "observations.coverage"
+    ],
+    "replacedLaunches": [
+      {
+        "runId": "2026-12-21T21:05:07Z.d7c847",
+        "launch": "2026-12-21T20:46:59Z-cc517010",
+        "status": "passed",
+        "at": "2026-12-21T21:05:07Z"
+      }
+    ]
+  },
+  "testEvidence": {
+    "runId": "2026-12-21T21:05:37Z.cf67fd",
+    "status": "passed",
+    "at": "2026-12-21T21:05:37Z"
   }
 }
