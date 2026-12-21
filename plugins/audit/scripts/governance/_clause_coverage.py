@@ -1072,10 +1072,16 @@ def _split_sentences(unit):
     return pieces + [unit[start:]]
 
 
+def _flat(sentence):
+    """`sentence` as its opening is read: outer marks stripped, lower case, a
+    typographic apostrophe made plain, so a curly `don't` opens like a straight one."""
+    return sentence.strip().strip(_WORD_STRIP).lower().replace(_RIGHT_QUOTE, "'")
+
+
 def _is_imperative(sentence):
     """A verb or a negated verb opens it, or it carries `must` (`must not`
     included) - the three shapes in which a description asks for something."""
-    flat = sentence.strip().strip(_WORD_STRIP).lower().replace(_RIGHT_QUOTE, "'")
+    flat = _flat(sentence)
     first = flat.split(" ", 1)[0].strip(_WORD_STRIP + ",:;.")
     return (first in _IMPERATIVE_VERBS or flat.startswith(_NEGATED_OPENERS)
             or bool(_MUST.search(sentence)))
@@ -1286,6 +1292,23 @@ def _shape(entry, root):
     return "malformed", "`delivered` is neither true nor false", None
 
 
+# A clause opening with one of these asks for something to be LEFT alone, so it
+# is met by the path it cites staying out of the diff - the reverse of every
+# other clause. Read off the opening only, as `_is_imperative` reads a negated
+# verb: `X must not change` mid-sentence is not recognised and is judged as an
+# ordinary clause.
+_PROHIBITION_OPENERS = ("do not ", "don't ", "never ", "must not ", "must never ",
+                        "without changing ", "without touching ",
+                        "without editing ", "without modifying ", "leave ")
+
+
+def is_prohibition(text):
+    """Whether a clause's words open as a prohibition (`_PROHIBITION_OPENERS`),
+    after any list lead such as `(2)` or `-`."""
+    return _flat(_ITEM_LEAD.sub("", text.strip()) if isinstance(text, str)
+                 else "").startswith(_PROHIBITION_OPENERS)
+
+
 def _gap(clause, reason, detail, path=None):
     gap = {"n": clause["n"], "kind": clause["kind"], "text": clause["text"],
            "reason": reason, "detail": detail}
@@ -1302,8 +1325,10 @@ def check(clauses, message, changed, root=None):
 
     `gaps` is one record per clause with no answer (`no-answer`), a malformed
     one (`malformed`), a delivered one citing a file the diff does not touch
-    (`path-not-in-diff`, with the `path`), or - for every clause at once - no
-    readable JSON object (`no-json`). `declined` is the numbers the writer says
+    (`path-not-in-diff`, with the `path`), a delivered prohibition clause
+    (`is_prohibition`) citing a file the diff DOES touch (`path-in-diff`, with
+    the `path` - leaving it untouched is how such a clause is met), or - for
+    every clause at once - no readable JSON object (`no-json`). `declined` is the numbers the writer says
     it did not deliver, with a reason: answered, so not a gap. `unknown` is the
     keys the object holds that no clause carries. `covered` is True only with
     no gap, and a task that owes nothing is covered with `owed` 0."""
@@ -1328,6 +1353,11 @@ def check(clauses, message, changed, root=None):
             gaps.append(_gap(clause, "malformed", detail))
         elif state == "declined":
             declined.append(clause["n"])
+        elif is_prohibition(clause["text"]):
+            if cited in touched:
+                gaps.append(_gap(clause, "path-in-diff", "the clause forbids a "
+                                 "change and the file it cites, %s, is among the "
+                                 "paths the work changed" % (cited,), cited))
         elif cited not in touched:
             gaps.append(_gap(clause, "path-not-in-diff", "the file it cites, %s, "
                              "is not among the paths the work changed" % (cited,),
@@ -1352,8 +1382,8 @@ def no_json_reason(result):
 
 def gap_summary(result):
     """One clause per gap, for a decision's one-line reason: the clause number,
-    the gap's reason word and the cited path where there is one, in clause
-    order. When every gap is `no-json` the cause is the message's, so it is said
+    the gap's reason word (`no-answer`, `malformed`, `path-not-in-diff`,
+    `path-in-diff`) and the cited path where there is one, in clause order. When every gap is `no-json` the cause is the message's, so it is said
     once with the parser's reason instead of once per clause without it. Short
     on purpose - the full words go to the writer in `resume_text`."""
     why = no_json_reason(result)
@@ -1366,7 +1396,8 @@ def gap_summary(result):
 
 def resume_text(result, clauses):
     """What to tell the writer: each uncovered clause with its number, its words
-    and what was wrong with its answer. A message no answer could be read from
+    and what was wrong with its answer - the gap's `detail`, which for
+    `path-in-diff` says the clause forbids the change its cited file shows. A message no answer could be read from
     leads with the parser's reason, ahead of the clause list, since it is the
     one thing the writer has to change. `""` when nothing is uncovered, so a
     caller testing the text cannot resume a session with nothing to say."""

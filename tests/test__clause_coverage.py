@@ -299,6 +299,48 @@ def _path_cases(check):
           _gap_ns(away) == [2] and away["gaps"][0]["reason"] == "path-not-in-diff")
 
 
+def _prohibition_cases(check):
+    clauses = M.task_clauses({"description": "Guard it. Acceptance: (1) Do not "
+                              "weaken src/guard.py; (2) the plain item.",
+                              "tests": {}})
+    answer = _answer(**{"1": _delivered("src/guard.py"),
+                        "2": _delivered("src/plain.py")})
+    untouched = M.check(clauses, answer, ["src/plain.py"])
+    check("cc8c a 'Do not weaken X' clause citing X with X left out of the diff "
+          "is covered, the plain clause beside it citing a changed path too: %r"
+          % (untouched,),
+          M.is_prohibition(clauses[0]["text"]) and untouched["covered"] is True
+          and untouched["gaps"] == [])
+
+    touched = M.check(clauses, answer, ["src/plain.py", "src/guard.py"])
+    check("cc8d the same clause with X in the diff is exactly one gap, clause 1, "
+          "named path-in-diff with X as its path, and gap_summary and the resume "
+          "text name it: %r" % (touched["gaps"],),
+          _gap_ns(touched) == [1] and touched["gaps"][0]["reason"] == "path-in-diff"
+          and touched["gaps"][0]["path"] == "src/guard.py"
+          and M.gap_summary(touched) == "clause 1: path-in-diff src/guard.py"
+          and "src/guard.py" in M.resume_text(touched, clauses))
+
+    outside = M.check(clauses, answer, ["src/guard.py"])
+    check("cc8e an ordinary clause citing a path outside the diff is still "
+          "path-not-in-diff, beside the prohibition's own path-in-diff: %r"
+          % (outside["gaps"],),
+          not M.is_prohibition(clauses[1]["text"])
+          and [(g["n"], g["reason"]) for g in outside["gaps"]]
+          == [(1, "path-in-diff"), (2, "path-not-in-diff")])
+
+    openings = ["Never edit x", "(3) don\u2019t touch x", "must not change x",
+                "Without changing x, add y", "- Do not weaken x"]
+    plain = ["Document x", "Add a note that does not change x", "notice x",
+             "Neverland x"]
+    check("cc8f is_prohibition reads the opening only: each forbidding opening "
+          "is one, and a clause merely containing `not` or opening with a "
+          "word that starts with `never` is not: %r"
+          % ([(t, M.is_prohibition(t)) for t in openings + plain],),
+          all(M.is_prohibition(t) for t in openings)
+          and not any(M.is_prohibition(t) for t in plain))
+
+
 def _empty_cases(check):
     none = M.check(M.task_clauses({"description": "no list here", "tests": {}}),
                    "nothing to answer", [])
@@ -2030,6 +2072,7 @@ def _cases(check):
     _harness.stage(check, "cc-derived", _derived_cases)
     _harness.stage(check, "cc-verdict", _verdict_cases)
     _harness.stage(check, "cc-path", _path_cases)
+    _harness.stage(check, "cc-prohibition", _prohibition_cases)
     _harness.stage(check, "cc-empty", _empty_cases)
     _harness.stage(check, "cc-resume", _resume_cases)
     _harness.stage(check, "cq-measured", _measured_cases)
