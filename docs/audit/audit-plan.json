@@ -1390,7 +1390,7 @@
     {
       "id": "P220",
       "title": "The writer brief asks for reuse and for tests that can fail",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P220.json"
     },
     {

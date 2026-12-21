@@ -1,7 +1,7 @@
 {
   "id": "P220",
   "title": "The writer brief asks for reuse and for tests that can fail",
-  "status": "in_progress",
+  "status": "done",
   "description": "Wave 2 of the 4.1 plan: writers re-derived existing readers and wrote tests that could not fail; the brief now names reuse candidates, the test-shape rules and the declared-files ceiling, and the reviewer asks the same question.",
   "desiredOutcome": "A driven writer is shown the existing helpers that already answer its question and the test-shape rules, its reviewer is asked the same, and a scope request for a listed reuse candidate widens on its own",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "26b759e90ba8646405b484c07a0a36f374f03235",
   "branch": "audit/p220-the-writer-brief-asks-for-reus",
-  "mergedAt": null,
+  "mergedAt": "2026-12-21T10:11:27Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -7784,5 +7784,6 @@
     "runId": "2026-12-21T09:49:10Z.f6835f",
     "status": "passed",
     "at": "2026-12-21T09:49:10Z"
-  }
+  },
+  "mergedHead": "b35e7431d06f669105d221847729a1637d22a7da"
 }
