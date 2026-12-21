@@ -2703,14 +2703,29 @@ def gate_log_path(scratch):
     return os.path.join(scratch, LOG_BASENAME)
 
 
-def worker_env(scratch, tree, base=None):
+def _sweep_module():
+    """`tools/sweep-selftests.py`, loaded rather than copied: the slot budget
+    and the name of the variable that carries a share of it are its to define."""
+    import _loader
+    return _loader.load(os.path.join(_here, "sweep-selftests.py"))
+
+
+def worker_env(scratch, tree, base=None, grant=None):
     """`redfirst_env()` for a row run in the worker tree `tree`: git's location
     variables dropped, and a project or working directory the caller named
-    pointed at the tree, so the row's child never resolves the checkout."""
+    pointed at the tree, so the row's child never resolves the checkout.
+
+    `grant`, when given, is the slots of the sweep's budget this row may use,
+    set under the sweep's own `STAGE_GRANT_VAR` (read from the loaded sweep, so
+    the name cannot drift) over whatever the caller's environment carried. A
+    staged suite reads it through `_harness.stage_workers()`; left unset it
+    sizes its block pool from the core count, once per row running at once."""
     env = redfirst_env(scratch, _git_env(base))
     for name in ("CLAUDE_PROJECT_DIR", "PWD"):
         if name in env:
             env[name] = tree
+    if grant is not None:
+        env[_sweep_module().STAGE_GRANT_VAR] = str(grant)
     return env
 
 
@@ -2722,21 +2737,22 @@ def _bytes_or_none(path):
         return None
 
 
-def redfirst_call(rel, old, new, suite, tree, scratch, base=None):
+def redfirst_call(rel, old, new, suite, tree, scratch, base=None, grant=None):
     """`{"argv", "cwd", "env"}` of the one child a row starts: `redfirst.sh`
     mutating `rel` in the worker tree `tree`, then the row's suite, with every
     temp root at `scratch`. A pure function of its arguments, so what a row's
     child is handed is pinned by a case without starting anything."""
     return {"argv": ["sh", "tools/redfirst.sh", rel, "--replace", old, new,
                      "--allow-dirty", "--", sys.executable, suite, "--selftest"],
-            "cwd": tree, "env": worker_env(scratch, tree, base)}
+            "cwd": tree, "env": worker_env(scratch, tree, base, grant)}
 
 
-def prove(row, repo, run=None, base=None):
+def prove(row, repo, run=None, base=None, grant=None):
     """Mutate, run the suite, restore - in `repo`, a worker tree, never the
     checkout: there is no default tree. Returns a dict; never raises on a red
     gate. `run` (default `subprocess.run`) and `base` (default the real
-    environment) are the seams a case reads the child's call through.
+    environment) are the seams a case reads the child's call through; `grant`
+    is the row's share of the slot budget (`run_shares`).
 
     `--allow-dirty` because the tree mirrors the checkout's own edits, so the file
     a row mutates may differ from HEAD by design. redfirst's refusal exists for a
@@ -2756,7 +2772,7 @@ def prove(row, repo, run=None, base=None):
     before = _bytes_or_none(path)
     scratch = tempfile.mkdtemp(prefix="prove-gates-")
     try:
-        call = redfirst_call(rel, old, new, suite, tree, scratch, base)
+        call = redfirst_call(rel, old, new, suite, tree, scratch, base, grant)
         proc = run(call["argv"], cwd=call["cwd"], env=call["env"],
                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         text = proc.stdout.decode("utf-8", "replace")
@@ -2918,6 +2934,11 @@ def main(argv):
     # written, and there is nothing mid-mutation for a sweep to read. Nor is a
     # second run refused: two runs hold two pools, and neither reads the other's.
     rows = (len(table) if want_red else 0) + (len(allow) if want_allow else 0)
+    at_once, grant, budget = run_shares(rows)
+    # THE FIRST LINE OF A RUN: how its slots were cut, so a log says what the
+    # rows and the block pools inside them were allowed to add up to.
+    if rows:
+        sys.stdout.write(shares_line(at_once, grant, budget))
     # A pool that cannot be reaped or opened is a refusal (exit 2), never a row
     # not proven: the drive reads exit 1 as a verdict on the lints.
     try:
@@ -2942,7 +2963,7 @@ def main(argv):
     try:
         if rows:
             try:
-                pool = open_workers(REPO, pool_size(rows))
+                pool = open_workers(REPO, at_once)
             except (RuntimeError, OSError) as exc:
                 sys.stderr.write("prove-gates: could not open the worker trees, "
                                  "so no row ran: %s\n" % (exc,))
@@ -2953,7 +2974,7 @@ def main(argv):
                                  "trees do not carry it\n" % (rel,))
         return _prove(want_red, want_allow, table, allow,
                       only is None and changed is None,
-                      trees=pool["trees"] if pool else None)
+                      trees=pool["trees"] if pool else None, grant=grant)
     finally:
         for problem in close_workers(REPO, pool):
             sys.stderr.write("prove-gates: left behind - %s; the next run takes "
@@ -3060,9 +3081,34 @@ def pool_size(rows, cpus=None, environ=None):
     """How many worker trees a run over `rows` rows opens: the sweep's own rule
     (`default_jobs` in `tools/sweep-selftests.py`, loaded rather than copied, so
     the two cannot disagree), capped at the rows there are."""
-    import _loader
-    jobs = _loader.load(os.path.join(_here, "sweep-selftests.py")).default_jobs
-    return max(0, min(rows, jobs(cpus, environ)))
+    return run_shares(rows, cpus, environ)[0]
+
+
+def share_out(budget, rows):
+    """`(rows at once, grant per row)` for `rows` rows drawing on `budget`
+    slots. Rows at once is the budget capped at the rows there are; the grant is
+    the budget divided over them with the remainder dropped and never below
+    one, so rows at once times the grant stays within the budget (a budget
+    under one is read as one: it is not a count of workers)."""
+    budget = max(1, budget)
+    at_once = max(0, min(rows, budget))
+    return at_once, max(1, budget // max(1, at_once))
+
+
+def run_shares(rows, cpus=None, environ=None):
+    """`(rows at once, grant per row, budget)` for a run over `rows` rows: the
+    budget is the sweep's own rule (`default_jobs`), cut by `share_out`. One
+    budget for the rows and for the block pools inside them, which the sweep's
+    grant exists to keep from adding up past the machine."""
+    budget = _sweep_module().default_jobs(cpus, environ)
+    at_once, grant = share_out(budget, rows)
+    return at_once, grant, max(1, budget)
+
+
+def shares_line(at_once, grant, budget):
+    """The opening line of a run: the three numbers its slots were cut into."""
+    return ("prove-gates: %d row(s) at once, %d slot(s) granted to each, cut "
+            "from a budget of %d\n" % (at_once, grant, budget))
 
 
 def run_ordered(items, work, jobs, on_abort=None):
@@ -3415,7 +3461,7 @@ def reap_stale(repo, alive=None):
     return sorted(taken), left
 
 
-def _proved(rows, trees=None):
+def _proved(rows, trees=None, grant=None):
     """`prove()` over `rows`, each in a worker tree of its own and each result
     carrying the file its row mutates, so a row that is not proven can be named
     with it. Results come back in the order of `rows`. Each row's child is
@@ -3439,21 +3485,21 @@ def _proved(rows, trees=None):
     def one(row):
         tree = free.get()
         try:
-            return dict(prove(row, tree, run=runner), file=row[1])
+            return dict(prove(row, tree, run=runner, grant=grant), file=row[1])
         finally:
             free.put(tree)
     return run_ordered(list(rows), one, len(trees),
                        on_abort=lambda: _stop_rows(children))
 
 
-def _prove(want_red, want_allow, table, allow, whole, trees=None):
+def _prove(want_red, want_allow, table, allow, whole, trees=None, grant=None):
     """Both halves over the rows given, as ONE queue across the worker trees, then
     rendered half by half in the table's order. `whole` is a run over the entire
     table: only then is a lint with no row reported missing, since a narrowed run
     (`--only`, `--changed`) leaves rows out on purpose."""
     red = list(table) if want_red else []
     quiet = list(allow) if want_allow else []
-    done = _proved(red + quiet, trees)
+    done = _proved(red + quiet, trees, grant)
     code = 0
     if want_red:
         sys.stdout.write("proving %d gate(s) go RED; each mutates a worker tree "
@@ -4058,21 +4104,25 @@ def _cases(check):
     _worker_cases(check)
 
 
-def _changed_run(argv, survives=()):
+def _changed_run(argv, survives=(), grants=None):
     """`(code, printed, proved, holds)` of `main(argv)` with the expensive half
     replaced: `prove` answers RED for every row - STAYED GREEN for a row whose
     lint is in `survives` - and records which row it was handed; the worker pool
     is a recorder too (`holds`, one entry per pool opened), so a case here never
     registers a worktree with this checkout. The marker a run once held is
-    recorded as well, so a case can say it is no longer taken."""
+    recorded as well, so a case can say it is no longer taken. `grants`, a list
+    the caller passes, receives the `grant` each row was handed, one entry a
+    row: what `main` carries down to a row's child is read there."""
     import _suite
     import threading
     proved, holds, marked = [], [], []
     lock = threading.Lock()
 
-    def fake_prove(row, repo=None, run=None):
+    def fake_prove(row, repo=None, run=None, grant=None):
         with lock:
             proved.append(row)
+            if grants is not None:
+                grants.append(grant)
         if row[0] in survives:
             return {"lint": row[0], "verdict": "STAYED GREEN",
                     "detail": "the gate asserts nothing about this", "cases": []}
@@ -4337,6 +4387,119 @@ def _worker_cases(check):
           "are, and none for no rows: %r" % (wrong[:4],),
           size is not None and wrong == [] and size(200, 10, {}) == 8
           and size(200, 10, {"CI": "true"}) == 10 and size(0, 10, {}) == 0)
+
+    # --- the rows and the block pools inside them share ONE budget -------------
+    # A row whose suite is staged sized its block pool from the core count when
+    # no grant reached it, so a run of N rows at once could start N pools each
+    # sized for the whole machine. The cut is a pure function, so it is pinned
+    # over pairs rather than by starting anything.
+    shares = globals().get("share_out")
+    cut = [(b, r, shares(b, r)) for b in (1, 2, 3, 7, 8, 64)
+           for r in (0, 1, 2, 3, 7, 8, 9, 100)] if shares else []
+    over = [(b, r, got) for b, r, got in cut
+            if got[0] * got[1] > b or got[1] < 1 or got[0] != min(r, b)]
+    check("gs1 rows at once x grant never exceeds the budget and the grant is "
+          "never below one, over budgets from one to sixty-four and row counts "
+          "from none to past the budget; rows at once stays the rows there are "
+          "capped at the budget. Over-sharing: %r" % (over[:4],),
+          shares is not None and cut != [] and over == [])
+    check("gs1b ...and the values are the division, not merely inside the bound "
+          "(a grant of one everywhere also satisfies the bound): 8 slots over "
+          "3 rows is 3 at once holding 2 each, over 100 rows 8 holding 1, 10 "
+          "over 2 is 5 each, and one slot over 5 rows is one row holding one: "
+          "%r" % ([shares(8, 3), shares(8, 100), shares(10, 2), shares(1, 5)]
+                  if shares else None,),
+          shares is not None and shares(8, 3) == (3, 2)
+          and shares(8, 100) == (8, 1) and shares(10, 2) == (2, 5)
+          and shares(1, 5) == (1, 1) and shares(8, 0) == (0, 8))
+    cutter = globals().get("run_shares")
+    check("gs1c the run's budget is the sweep's own rule, cut by rows: 200 rows "
+          "on ten cores is 8 at once holding one of 8, under CI=true 10 holding "
+          "one of 10, and 3 rows on ten cores is 3 holding 2 of 8: %r"
+          % ([cutter(200, 10, {}), cutter(200, 10, {"CI": "true"}),
+              cutter(3, 10, {})] if cutter else None,),
+          cutter is not None and cutter(200, 10, {}) == (8, 1, 8)
+          and cutter(200, 10, {"CI": "true"}) == (10, 1, 10)
+          and cutter(3, 10, {}) == (3, 2, 8))
+    _line = globals().get("shares_line")
+    check("gs1d the opening line names rows at once, the grant and the budget "
+          "they were cut from: %r" % (_line(3, 2, 8) if _line else None,),
+          _line is not None and _line(3, 2, 8).count("\n") == 1
+          and "3 row(s) at once" in _line(3, 2, 8)
+          and "2 slot(s) granted" in _line(3, 2, 8)
+          and "budget of 8" in _line(3, 2, 8))
+
+    # A GRANT THAT NEVER REACHES THE CHILD IS THE DEFECT, so the child's own
+    # environment is read, and read by the function that sizes its pool.
+    _sweep_var = _sweep_module().STAGE_GRANT_VAR
+    _w_grant = worker_env("/probe/s", "/probe/t", {"PATH": "/bin"}, 3)
+    _w_none = worker_env("/probe/s", "/probe/t", {"PATH": "/bin"})
+    _w_over = worker_env("/probe/s", "/probe/t",
+                         {"PATH": "/bin", _sweep_var: "99"}, 3)
+    _call = redfirst_call("probe-target", "x", "y", "probe-suite", "/probe/t",
+                          "/probe/s", {"PATH": "/bin"}, 3)
+    check("gs2 a row's child environment carries the grant under the sweep's "
+          "variable, over one the caller already held, and the call a row "
+          "starts carries it too; with no grant it carries none: %r"
+          % ((_w_grant.get(_sweep_var), _w_over.get(_sweep_var),
+              _call["env"].get(_sweep_var), _w_none.get(_sweep_var)),),
+          _w_grant.get(_sweep_var) == "3" and _w_over.get(_sweep_var) == "3"
+          and _call["env"].get(_sweep_var) == "3"
+          and _sweep_var not in _w_none)
+    _h = _loader.load(os.path.join(_output.TESTS_DIR, "_harness.py"))
+    _pools = [_h.stage_workers(64, worker_env("/probe/s", "/probe/t",
+                                              {"PATH": "/bin"}, g))
+              for g in (1, 2, 3)]
+    _pool_none = _h.stage_workers(64, worker_env("/probe/s", "/probe/t",
+                                                 {"PATH": "/bin"}))
+    check("gs2b the block pool a staged suite sizes in that environment is the "
+          "grant, not the 64 cores it would otherwise count (grants 1, 2, 3 "
+          "give %r; with none it counts cores: %r)" % (_pools, _pool_none),
+          _pools == [1, 2, 3] and _pool_none == min(_h.STAGE_WORKERS, 64))
+    _real = _sweep_module
+    try:
+        class _Stub(object):
+            STAGE_GRANT_VAR = "PROBE_RENAMED_GRANT_VAR"
+        globals()["_sweep_module"] = lambda: _Stub
+        _w_stub = worker_env("/probe/s", "/probe/t", {"PATH": "/bin"}, 5)
+    finally:
+        globals()["_sweep_module"] = _real
+    check("gs3 the variable's NAME is read from the loaded sweep, never typed "
+          "here: under a sweep spelling it differently the grant lands under "
+          "that spelling and not under today's: %r"
+          % (sorted(k for k in _w_stub if "GRANT" in k),),
+          _w_stub.get("PROBE_RENAMED_GRANT_VAR") == "5"
+          and _sweep_var not in _w_stub
+          and _sweep_var == "SWEEP_STAGE_GRANT")
+
+    # THE LINKS BETWEEN THE PURE PIECES. `main` cuts the budget, prints the cut,
+    # opens the pool and hands the grant down through `_prove`, `_proved` and
+    # `prove`; a link dropped anywhere leaves every pure piece above green and
+    # the child with no grant, so `main` is run with `prove` recording what it
+    # was handed and its printed output is read.
+    _row = TABLE[0][1] if TABLE else ""
+    _gr = []
+    _code, _said, _prvd, _holds = _changed_run(["--changed", _row], grants=_gr)
+    _at, _gnt, _bud = run_shares(len(_prvd))
+    _first = _said.splitlines()[0] + "\n" if _said else ""
+    check("gs4 a run hands every row the grant the budget is cut into for its "
+          "row count, opens the pool at rows-at-once, and prints the cut as its "
+          "FIRST line: %d rows, grants %r, want %r each, pool %r, first line %r"
+          % (len(_prvd), sorted(set(map(repr, _gr))), _gnt, _holds, _first),
+          _code == 0 and len(_prvd) > 0 and len(_gr) == len(_prvd)
+          and all(g == _gnt for g in _gr) and _holds == [_at]
+          and _said.startswith(shares_line(_at, _gnt, _bud)))
+    _quiet = []
+    for _argv in (["--list"], ["--changed", "README.md"],
+                  ["--only", "no-such-lint-anywhere"]):
+        _qg = []
+        _qc, _qs, _qp, _qh = _changed_run(_argv, grants=_qg)
+        _quiet.append((_qc, "slot(s) granted" in _qs, _qp, _qg, _qh))
+    check("gs4b a run that starts no row prints no cut: `--list`, a "
+          "`--changed` naming no lint file and an `--only` matching no row exit 0, run no row, open no pool and "
+          "say nothing of rows at once or a grant: %r" % (_quiet,),
+          all(c == 0 and not said and p == [] and g == [] and h == []
+              for c, said, p, g, h in _quiet))
 
     opener, closer = globals().get("open_workers"), globals().get("close_workers")
     reaper = globals().get("reap_stale")
@@ -4708,6 +4871,17 @@ def _isolation_cases(check):
               len(calls) == 1 and wrong == [] and left.get("verdict") == "ERROR"
               and "left f.txt mutated" in (left.get("detail") or "")
               and restored == "anchor line\n")
+        # The link from `prove()` to the call it starts: a grant `prove()` is
+        # handed must be in the environment its child runs under, and one it is
+        # not handed must leave no grant for the child to read.
+        calls[:] = []
+        prove(row, tree, run=record, base=base, grant=4)
+        prove(row, tree, run=record, base=base)
+        _gv = _sweep_module().STAGE_GRANT_VAR
+        _seen = [(c.get("env") or {}).get(_gv) for c in calls]
+        check("pw8b a grant handed to `prove()` reaches its child's environment "
+              "under the sweep's variable, and none handed leaves none there: "
+              "%r" % (_seen,), _seen == ["4", None])
     finally:
         _output.remove_tree(tree)
 
@@ -4862,7 +5036,7 @@ def _stop_cases(check):
     marker = os.path.join(scratch, "slow-started")
     ended, raised = {}, None
 
-    def fake_prove(row, repo=None, run=None):
+    def fake_prove(row, repo=None, run=None, grant=None):
         if row[0] == "slow":
             proc = run([sys.executable, "-c",
                         "import sys, time\n"
