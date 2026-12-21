@@ -64,8 +64,10 @@
         "severity": "high",
         "file": "tests/test__deps.py",
         "issue": "every suite (a deferred widening) is red at f229d50; the task gate of P221.3, P221.5, P221.7, P221.8 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of every suite (a deferred widening) names a path at a line; the run reported failing tests/test__deps.py, cases tests/test__deps.py: FAIL ck2 ...and the real tree carries no divergence that is no...; tests/test__deps.py: FAIL ck16 every row of KNOWN_CONFIG_MIRRORS still describes a ...; tests/test__deps.py: FAIL ck16b the status word for a phase's recorded CI run reads...",
-        "resolution": "make every suite (a deferred widening) pass at the phase head; the cause is in what P221.3, P221.5, P221.7, P221.8 changed",
-        "fixTask": "P221.21-sgf"
+        "resolution": "fixed in P221.21-sgf (e5f248854804): make every suite (a deferred widening) pass at the phase head; the cause is in what P221.3, P221.5, P221.7, P221.8 changed",
+        "fixTask": "P221.21-sgf",
+        "commit": "e5f248854804",
+        "status": "fixed"
       },
       {
         "id": "P221-R7",
@@ -83,7 +85,7 @@
         "resolution": "Accept. Declare `tools/lints/_deps.py` in the task's files, or note the scope widening in the phase record."
       }
     ],
-    "outcome": "[findings: 8 - 2 high, 0 med, 6 low; 0 with a recorded fix commit]"
+    "outcome": "[findings: 8 - 2 high, 0 med, 6 low; 1 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -948,7 +950,7 @@
     {
       "id": "P221.2",
       "title": "Release preflight refuses before the bump when the screenshot step cannot load playwright",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Cause: step_followers runs `node tools/capture-screenshots.mjs`, which imports playwright from the checkout's node_modules. In a worktree with no node_modules the import fails, and it fails at followers, after bump-version and finalize-changelog have already rewritten plugin.json and CHANGELOG.md. step_preflight asks only the open-bug question and whether the tag is free. Change: step_preflight asks, in the repository being released, whether node runs and whether playwright resolves from that checkout the way capture-screenshots.mjs imports it (for example `node -e` resolving the module with the repo as cwd, through ctx.run so the selftest's runner answers it). When either fails, preflight refuses, writes nothing, and its sentence names what is missing, the directory it was asked in, and the command that installs it (npm ci in the repo).\nAcceptance:\n1. With playwright unresolvable, preflight fails and no later step runs; plugin.json and CHANGELOG.md are unchanged.\n2. With node absent, the refusal names node, not playwright.\n3. With both present, preflight passes exactly as before and its note says the screenshot dependency resolved.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "tools/release.py",
@@ -978,17 +980,28 @@
       "dependsOn": [
         "P221.1"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-21T01:33:17Z",
       "completedAt": null,
       "verifiedBy": [],
-      "notes": []
+      "notes": [],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-21T01:33:17Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-21T01:33:17Z",
+        "dirtyPaths": 2,
+        "record": "1e174ab9af4748bc019403d6f6efa60c"
+      }
     },
     {
       "id": "P221.3",
@@ -3807,7 +3820,7 @@
     {
       "id": "P221.21-sgf",
       "title": "fix P221-R6: every suite (a deferred widening) is red at f229d50; the task ga...",
-      "status": "in_progress",
+      "status": "done",
       "description": "every suite (a deferred widening) is red at f229d50; the task gate of P221.3, P221.5, P221.7, P221.8 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of every suite (a deferred widening) names a path at a line; the run reported failing tests/test__deps.py, cases tests/test__deps.py: FAIL ck2 ...and the real tree carries no divergence that is no...; tests/test__deps.py: FAIL ck16 every row of KNOWN_CONFIG_MIRRORS still describes a ...; tests/test__deps.py: FAIL ck16b the status word for a phase's recorded CI run reads...\n\nAcceptance:\n(1) make every suite (a deferred widening) pass at the phase head; the cause is in what P221.3, P221.5, P221.7, P221.8 changed",
       "files": [
         "tests/test__deps.py",
@@ -3831,14 +3844,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "e5f248854804",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches tests/test__deps.py, tools/lints/_deps.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P221.21-sgf written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-21T01:03:13Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-21T01:14:14Z",
+      "verifiedBy": [
+        "tests/test__deps.py: the case P221-R6 asks for, locking the behaviour at HEAD"
+      ],
       "notes": [
         {
           "at": "2026-12-21T01:02:28Z",
@@ -3947,17 +3962,17 @@
             "ms": 54509,
             "basis": "durationMs in run 2026-12-21T01:14:00Z.0611d1's record (run-test-gate --record)",
             "runId": "2026-12-21T01:14:00Z.0611d1"
+          },
+          {
+            "basis": "commit-task-work.py's own 3 run(s), timed by the drive and added up, commit e5f248854804",
+            "kind": "commit",
+            "ms": 5169,
+            "startedAt": "2026-12-21T01:12:17Z"
           }
         ],
         "firstStartedAt": "2026-12-21T01:03:13Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-21T01:03:13Z",
-        "dirtyPaths": 3,
-        "record": "61fc0cf6bcbcd333f0a6e4f1732ea837"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -4178,6 +4193,18 @@
             "returnDigest": "sha256:524b9364deee66b4f981a216358633c053a7a483e6bf78c74fe2d6c1d5962695"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "e5f248854804",
+        "at": "2026-12-21T01:14:14Z",
+        "return": "P221.21-sgf `reviewerRecord` (start 2026-12-21T01:03:13Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-21T01:08:05Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "f229d506ac345e969cab0ed8f81526b8c9823482",
+        "status": "not-attempted"
       }
     },
     {
@@ -4310,7 +4337,7 @@
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
   "openChoices": [],
   "drive": {
-    "waves": 1,
+    "waves": 2,
     "stop": {
       "at": "2026-12-21T01:11:37Z",
       "decision": "undeclared-change",
@@ -4328,134 +4355,27 @@
       "at": "2026-12-21T01:12:04Z"
     },
     "deferredRun": {
-      "red": {
-        "head": "f229d506ac345e969cab0ed8f81526b8c9823482",
-        "records": {
-          "P221.3": "2026-12-21T00:17:35Z.25bee2",
-          "P221.5": "2026-12-21T00:33:49Z.de117a",
-          "P221.7": "2026-12-21T00:36:18Z.f53243",
-          "P221.8": "2026-12-21T00:38:15Z.f54239"
-        },
-        "failing": {
-          "every suite (a deferred widening)": [
-            "P221.3",
-            "P221.5",
-            "P221.7",
-            "P221.8"
-          ],
-          "tests/test__deps.py": [
-            "P221.3",
-            "P221.5",
-            "P221.7",
-            "P221.8"
-          ]
-        },
-        "tails": {
-          "every suite (a deferred widening)": "c` pointer to a document holding no step 4c is convicted, and the held capitalised pointer beside it is quiet: [('upper.py', 6, 'guide.md step 4c', 'reference/guide.md holds no step 4c')]\nPASS sp5 THE GATE: no pointer anywhere in the real tree names a step its document does not hold, or a document the tree does not keep: []\n\nSELFTEST FAILED: 327/330 cases passed\n\nFAIL  tests/test__deps.py: exited 1\nskipped: 10 cases in 6 files, each counted as passed in the total below\n200/201 files ok, 22129 cases\ncoverage: 167 shipped and development modules, each with a suite in tests/ or a named exemption\n",
-          "tests/test__deps.py": " not convicted - while the same tree read with NO rows does convict it, so the quiet is the table's and not a blind spot\nPASS sp3c END TO END in capitals: a docstring's `STEP 4c` pointer to a document holding no step 4c is convicted, and the held capitalised pointer beside it is quiet: [('upper.py', 6, 'guide.md step 4c', 'reference/guide.md holds no step 4c')]\nPASS sp5 THE GATE: no pointer anywhere in the real tree names a step its document does not hold, or a document the tree does not keep: []\n\nSELFTEST FAILED: 327/330 cases passed\n\nFAIL  tests/test__deps.py: exited 1\n0/1 files ok, 0 cases\n"
-        },
-        "failed": {
-          "every suite (a deferred widening)": [
-            "tests/test__deps.py"
-          ],
-          "tests/test__deps.py": [
-            "tests/test__deps.py"
-          ]
-        },
-        "cases": {
-          "every suite (a deferred widening)": [
-            "tests/test__deps.py: FAIL ck2 ...and the real tree carries no divergence that is no...",
-            "tests/test__deps.py: FAIL ck16 every row of KNOWN_CONFIG_MIRRORS still describes a ...",
-            "tests/test__deps.py: FAIL ck16b the status word for a phase's recorded CI run reads..."
-          ],
-          "tests/test__deps.py": [
-            "tests/test__deps.py: FAIL ck2 ...and the real tree carries no divergence that is no...",
-            "tests/test__deps.py: FAIL ck16 every row of KNOWN_CONFIG_MIRRORS still describes a ...",
-            "tests/test__deps.py: FAIL ck16b the status word for a phase's recorded CI run reads..."
-          ]
-        },
-        "at": "2026-12-21T01:01:34Z",
-        "held": [
-          ".claude/hooks/arm-release-bypass.py",
-          ".claude/hooks/guard-release.py",
-          ".claude/hooks/guard-uncommitted.py",
-          ".claude/hooks/require-claim-block.py",
-          "tests/test__ado_connect.py",
-          "tests/test__ado_conventions.py",
-          "tests/test__ado_drift.py",
-          "tests/test__ado_fetch.py",
-          "tests/test__ado_fields.py",
-          "tests/test__ado_parent.py",
-          "tests/test__ado_tracked.py",
-          "tests/test__affected_tests.py",
-          "tests/test__areas.py",
-          "tests/test__branch.py",
-          "tests/test__claude_home.py",
-          "tests/test__clause_coverage.py",
-          "tests/test__cli_fmt.py",
-          "tests/test__commit_trail.py",
-          "tests/test__config.py",
-          "tests/test__config_rules.py",
-          "tests/test__config_rules_lints.py",
-          "tests/test__decide.py",
-          "tests/test__demo_cast.py",
-          "tests/test__deps.py",
-          "tests/test__doctor_ado.py",
-          "tests/test__doctor_completions.py",
-          "tests/test__doctor_hygiene.py",
-          "tests/test__doctor_policy.py",
-          "tests/test__doctor_report.py",
-          "tests/test__doctor_setup.py",
-          "tests/test__doctor_trail.py",
-          "tests/test__evidence_io.py",
-          "tests/test__evidence_view.py",
-          "tests/test__excerpt.py",
-          "tests/test__filed_returns.py",
-          "tests/test__fmt.py",
-          "tests/test__gate_derive.py",
-          "tests/test__gate_feed.py",
-          "tests/test__help.py",
-          "tests/test__help_lints.py",
-          "tests/test__id_refs.py"
-        ],
-        "introducers": {
-          "every suite (a deferred widening)": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of every suite (a deferred widening) names a path at a line",
-            "fallback": []
-          },
-          "tests/test__deps.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test__deps.py names a path at a line",
-            "fallback": [
-              "tools/lints/_output_lints.py",
-              "tests/test__output_lints.py",
-              "tests/test_audit_task.py",
-              "tools/prove-gates.py",
-              "PLUGIN-BUILD-GUIDE.md",
-              "tests/_harness.py",
-              "tools/affected.py",
-              "plugins/audit/scripts/governance/drive-phase.py",
-              "tests/test_drive_phase.py",
-              "tests/test__evidence_io.py",
-              "plugins/audit/scripts/status/_status_facts.py",
-              "tests/test__status_facts.py",
-              "plugins/audit/commands/status.md",
-              "tests/test_render_report.py"
-            ]
-          }
-        },
-        "findings": [
-          "P221-R6",
-          "P221-R7"
-        ]
+      "checked": {
+        "P221.21-sgf": "2026-12-21T01:14:00Z.0611d1",
+        "P221.3": "2026-12-21T00:17:35Z.25bee2",
+        "P221.5": "2026-12-21T00:33:49Z.de117a",
+        "P221.7": "2026-12-21T00:36:18Z.f53243",
+        "P221.8": "2026-12-21T00:38:15Z.f54239"
       }
+    },
+    "wave": {
+      "id": "P221-w2",
+      "base": "e5f2488548045d2638db1595c08532f9b17e65a7",
+      "tasks": [
+        "P221.2",
+        "P221.4",
+        "P221.9",
+        "P221.10",
+        "P221.11"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
@@ -4466,16 +4386,23 @@
     "at": "2026-12-20T21:52:38Z"
   },
   "ci": {
-    "runId": "50699278287",
-    "sha": "7a69a667e4be3fda0aa5fd6578607daa21742cfb",
-    "at": "2026-12-21T00:34:14Z",
+    "runId": "50701700383",
+    "sha": "82ae6932e007633584b803c444d8f26b0e7c0bd5",
+    "at": "2026-12-21T01:14:16Z",
     "conclusion": "success",
+    "supersedes": "50699278287",
     "history": [
       {
         "runId": "50699278287",
         "sha": "7a69a667e4be3fda0aa5fd6578607daa21742cfb",
         "conclusion": "success",
         "at": "2026-12-21T00:34:14Z"
+      },
+      {
+        "runId": "50701700383",
+        "sha": "82ae6932e007633584b803c444d8f26b0e7c0bd5",
+        "conclusion": "success",
+        "at": "2026-12-21T01:14:16Z"
       }
     ]
   }
