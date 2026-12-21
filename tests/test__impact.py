@@ -899,33 +899,65 @@ def _synthetic(names, name_files, prose, prose_names):
             "proseError": None}
 
 
+# The bound the checkout cases give each git call: far past the shipped
+# `GIT_TIMEOUT`, so a loaded runner finishes `git grep` over the whole tree.
+CHECKOUT_GIT_TIMEOUT = 600
+_DRIVE = "plugins/audit/scripts/governance/drive-phase.py"
+_DRIVE_ROOTS = ("ci", "executor", "review")
+
+
+def _patient_git(failures):
+    """A git runner bounded by `CHECKOUT_GIT_TIMEOUT`, appending the stderr of
+    each call that did not finish to `failures`."""
+    def patient(argv, cwd):
+        code, out, err = M.run_git(argv, cwd, timeout=CHECKOUT_GIT_TIMEOUT)
+        if code is None:
+            failures.append(err)
+        return code, out, err
+    return patient
+
+
+def _checkout_reading():
+    """`(bounded section, its git failures, unbounded listing, its git
+    failures)` of the dependants block over this checkout, every git call
+    bounded by `CHECKOUT_GIT_TIMEOUT` and not by `_impact.GIT_TIMEOUT`; a
+    failure is the stderr of a call that did not finish, so a case can name
+    that cause rather than a missing name."""
+    block_failures, listing_failures = [], []
+    got = M.section(REPO_ROOT, [_DRIVE], "", "LIST-ALL",
+                    git=_patient_git(block_failures), config_roots=_DRIVE_ROOTS)
+    listing = M.render(M.dependants(REPO_ROOT, [_DRIVE], cap=None,
+                                    git=_patient_git(listing_failures),
+                                    config_roots=_DRIVE_ROOTS))
+    return got, block_failures, listing, listing_failures
+
+
 def _compact_cases(check):
-    drive = "plugins/audit/scripts/governance/drive-phase.py"
-    roots = ("ci", "executor", "review")
-    got = M.section(REPO_ROOT, [drive], "", "LIST-ALL", config_roots=roots)
+    drive = _DRIVE
+    got, failures, listing, listing_failures = _checkout_reading()
     lines = got["lines"]
     totals = [ln for ln in lines if ln.endswith("- every one: LIST-ALL")]
     found = re.search(r"names used elsewhere: (\d+) of (\d+) defined; named in "
                       r"prose: (\d+) files", totals[0]) if len(totals) == 1 else None
     check("cp1 over this checkout, drive-phase.py's bounded block keeps its "
           "import callers, holds no sampled name and no sampled prose file, and "
-          "states both totals and the command on one line: %r" % (lines,),
-          found is not None and lines[0].startswith("- %s: " % (drive,))
+          "states both totals and the command on one line (git calls that did "
+          "not finish: %r): %r" % (failures, lines),
+          not failures and found is not None and lines[0].startswith("- %s: " % (drive,))
           and "(import)" in lines[0]
           and not any("names used elsewhere (" in ln or "named in prose (" in ln
                       for ln in lines))
-    listing = M.render(M.dependants(REPO_ROOT, [drive], cap=None,
-                                    config_roots=roots))
     text = "\n".join(listing)
     names = re.search(r"names used elsewhere \((\d+) of (\d+) defined\): ", text)
     prose = re.search(r"named in prose \((\d+) files\): ", text)
     prose_line = [ln for ln in listing if ln.startswith("  named in prose (")]
     check("cp2 the unbounded listing over drive-phase.py prints every name and "
           "every prose file the totals line counts - no `shown`, no `(n of m)`, "
-          "no `+n more`: totals %r, listing %r %r"
+          "no `+n more`: totals %r, listing %r %r, git calls that did not "
+          "finish: %r"
           % (found and found.groups(), names and names.groups(),
-             prose and prose.group(1)),
-          found is not None and names is not None and prose is not None
+             prose and prose.group(1), listing_failures),
+          not listing_failures and found is not None and names is not None and prose is not None
           and names.groups() == found.groups()[:2]
           and prose.group(1) == found.group(3)
           and len(prose_line) == 1
@@ -981,6 +1013,37 @@ def _compact_cases(check):
           "the same readers: %r %d rows" % (error, len(before["owed"])),
           error is None and after == before and before["errors"] == []
           and any(r["file"] == "tests/test__evidence_io.py" for r in before["owed"]))
+    # The same two readings with the shipped bound forced below what any git
+    # call can meet: they hold because the cases bring their own bound. The
+    # twin is the shipped runner under that same bound, which must still fail
+    # with its own wording - a case that passed on both would prove nothing.
+    shipped = M.GIT_TIMEOUT
+    M.GIT_TIMEOUT = 0.001
+    try:
+        tiny_got, tiny_failures, tiny_listing, tiny_listing_failures = \
+            _checkout_reading()
+        _code, _out, shipped_err = M.run_git(["grep", "-n", "-e", "x"], REPO_ROOT)
+        bare = M.section(REPO_ROOT, [_DRIVE], "", "LIST-ALL",
+                         config_roots=_DRIVE_ROOTS)
+    finally:
+        M.GIT_TIMEOUT = shipped
+    tiny_text = "\n".join(tiny_listing)
+    check("cq1 cp1 and cp2 hold when git grep takes longer than "
+          "_impact.GIT_TIMEOUT: no call failed (%r %r), the totals line is "
+          "there and the listing names both totals: %r"
+          % (tiny_failures, tiny_listing_failures, tiny_got["lines"]),
+          not tiny_failures and not tiny_listing_failures
+          and any(ln.endswith("- every one: LIST-ALL") and "names used elsewhere: "
+                  in ln for ln in tiny_got["lines"])
+          and re.search(r"names used elsewhere \(\d+ of \d+ defined\): ", tiny_text)
+          and re.search(r"named in prose \(\d+ files\): ", tiny_text))
+    check("cq2 the shipped runner under the same bound still says it did not "
+          "finish, in its own words, and the block it feeds names no totals: "
+          "%r %r" % (shipped_err, bare["lines"]),
+          shipped_err == "git grep did not finish within 0.001s"
+          and not any("names used elsewhere: " in ln for ln in bare["lines"]))
+    check("cq3 the shipped bound is unchanged by the cases above: %r"
+          % (M.GIT_TIMEOUT,), M.GIT_TIMEOUT == shipped == 20)
 
 
 # --- the callers of what a diff changes -------------------------------------------

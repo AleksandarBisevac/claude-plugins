@@ -78,9 +78,23 @@
         "file": "plugins/audit/scripts/governance/drive-phase.py:9128",
         "issue": "A missing brief for this start is returned as `{}` with no word said. The request then parks. That is the safe direction, and the decision is visible. But a request that would have widened, had the brief been read, parks with no hint that the brief was absent, while the unreadable-brief branch does warn.",
         "resolution": "Optional: add a `ctx['did']` line when the brief file is absent, so an owner reading the park can see why it was not widened."
+      },
+      {
+        "id": "P220-R8",
+        "severity": "low",
+        "file": "tests/test__impact.py:1005-1040",
+        "issue": "`_compact_cases` now reads the whole checkout with `git grep` twice, once for cp1/cp2 and once for cq1. cq2 adds a third call that is meant to time out at once. The suite's cost in `.github/sweep-costs.json`, which sets the sweep's hang-detector timeout, was not re-recorded. This is a dependant the brief lists.",
+        "resolution": "Re-record `.github/sweep-costs.json` with `--record-costs`, or reuse the first reading for the cq1 assertions. This is a cost note, not a defect, so it can go in the low batch."
+      },
+      {
+        "id": "P220-R9",
+        "severity": "low",
+        "file": "tests/test__impact.py:1031-1040",
+        "issue": "cq1 forces `GIT_TIMEOUT` small around a second `_checkout_reading()` call. It does not force it around the calls cp1 and cp2 make. The assertions are weaker than cp1/cp2's: no check on the first line or on `(import)`, and no equality of the two totals. The acceptance wording 'cp1/cp2 pass with GIT_TIMEOUT forced small' is met by the same function, but not by the same assertions.",
+        "resolution": "Optional. Reuse cp1/cp2's predicate in a helper so both readings share one assertion."
       }
     ],
-    "outcome": "[findings: 7 - 3 high, 0 med, 4 low; 2 with a recorded fix commit]"
+    "outcome": "[findings: 9 - 3 high, 0 med, 6 low; 2 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -3858,7 +3872,7 @@
     {
       "id": "P220.9",
       "title": "The drive widens on its own a scope request for files the writer's brief listed as reuse candidates, and records why",
-      "status": "in_progress",
+      "status": "done",
       "description": "A scope request for a file the task's text does not name parks for a human, so the sanctioned widen past the declared files costs an owner answer each time, and the cheaper path is to re-derive. The brief has already named the helpers worth extending (QB.2). Extend scope_request_step in drive-phase.py: when every requested file holds a reuse candidate listed in the writer brief written for this start (the file audit-lookup.py brief_file names for the task's startedAt, which the asking session was handed), the drive answers widen itself through answered_by_drive, the journal row's reason naming the candidate and the brief. The candidates are read from that brief's reuse section, by the section title and line shape QB.2 defines in a module both scripts can import (not from audit-lookup.py, an entry point drive-phase.py may not load), not recomputed, so a later tree cannot widen what the writer was not shown. A request that includes any file not so listed parks as today. The resume cap and the note when no round is left are unchanged.\nAcceptance:\n1. A request for exactly the file of a listed candidate is widened by the drive, with a journal row naming the candidate.\n2. A request adding one file no candidate listed parks the scope-gap decision.\n3. A request at the resume cap is noted on the task and not widened, as today.\n4. A brief from an earlier start does not count.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -3898,14 +3912,18 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "65d1eb1e4614",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P220.9.added.md, plugins/audit/scripts/governance/drive-phase.py, plugins/audit/scripts/manifest/_filed_returns.py, plugins/audit/scripts/status/audit-lookup.py, tests/test__filed_returns.py, tests/test_audit_lookup.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P220.9 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-21T05:12:52Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-21T05:49:36Z",
+      "verifiedBy": [
+        "tests/test_drive_phase.py: a request for a listed candidate's file is answered widen by the drive and the journal reason names the candidate; red at main",
+        "tests/test_drive_phase.py: a request with one unlisted file parks; red under a mutant that widens when any file is listed",
+        "tests/test_drive_phase.py: a brief written for an earlier start widens nothing; red under a mutant that reads the newest brief regardless of start"
+      ],
       "notes": [
         {
           "at": "2026-12-20T21:45:03Z",
@@ -4042,17 +4060,17 @@
             "ms": 68602,
             "round": 1,
             "startedAt": "2026-12-21T05:47:03Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 65d1eb1e4614",
+            "kind": "commit",
+            "ms": 3452,
+            "startedAt": "2026-12-21T05:49:29Z"
           }
         ],
         "firstStartedAt": "2026-12-21T05:12:52Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-21T05:12:52Z",
-        "dirtyPaths": 2,
-        "record": "39097b76268105d8a213d6376203d84b"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -4429,6 +4447,69 @@
             "tag": "2026-12-21T05:12:52Z round 1 sha256:c02b4e7335838ccdcdd7661e50f3092d197211347d1c45c9a2e8597f56e6ccf7",
             "returnDigest": "sha256:78c125691bcf4d38582200e95e7f99c540efbac72135aaba2a6cd7ae4812e18e"
           }
+        }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "65d1eb1e4614",
+        "at": "2026-12-21T05:49:36Z",
+        "return": "P220.9 `reviewerRecord` (start 2026-12-21T05:12:52Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-21T05:40:22Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py` in a throwaway tree at HEAD exited 1, but no test was collected or none reached an assertion: AttributeError: module '_filed_returns' has no attribute 'reuse_row'; HEAD's own run could not be made (the run timed out after 468 s and its process group was torn down) - the command is already red (or unreadable) at HEAD - narrow it to the task's cases; run without CLAUDE_PROJECT_DIR, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__filed_returns.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:10fc1354594007216a46fd27309220bb5af62609e31a6bb20072e7b0a7835c7c; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "82d8896417e3d763038e7f8276a45000404c6684",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "sha256": "sha256:2a8a27f3daca1d04f74f1701047d85e5079abe3e2ed634f9182697197b05de68"
+            },
+            {
+              "path": "changelog.d/P220.9.added.md",
+              "sha256": "sha256:f9378e2e2d84874163c422c748885fe30b857b54a3dc9660c38e743e81d99dd6"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/drive-phase.py",
+              "sha256": "sha256:4024ac46218c990a007e2df2d4fd0547b6b2ffdb979f400aacae96ce758f272e"
+            },
+            {
+              "path": "plugins/audit/scripts/manifest/_filed_returns.py",
+              "sha256": "sha256:cc06950c065b8dd120b2d901818aeb868c7e74d23917fe5f308f6c9720c77cca"
+            },
+            {
+              "path": "plugins/audit/scripts/status/audit-lookup.py",
+              "sha256": "sha256:156e6762f1fca6946bb554f3122d64e11bb05ad2991b4da9e7044b1e97c7e6cc"
+            },
+            {
+              "path": "tools/affected.py",
+              "sha256": "sha256:e85dd36912d03dba0578bd722e509068f326b219137740e63f4b5bd9529c3ce3"
+            }
+          ],
+          "sha256": "sha256:f925c7cc4ea5b84b6496c9537c4da054eb0a576c06e3d97a21a58743892e1afc"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__evidence_io.py",
+              "sha256": "sha256:347f0679b026d5a1c56e770a2b06400e6d60e24b327cea362a38bc4a790a8029"
+            },
+            {
+              "path": "tests/test__filed_returns.py",
+              "sha256": "sha256:288990b51e16d157399ea931352690fe904b38286f6f4c90089fb944d92be9a4"
+            },
+            {
+              "path": "tests/test_audit_lookup.py",
+              "sha256": "sha256:3fe6f1e8198a7c7b8cba5de63472b911dcbc02a926b047d13e4dd3f381ea30d2"
+            },
+            {
+              "path": "tests/test_drive_phase.py",
+              "sha256": "sha256:9c7bd5cba0cd3e735934999c8131265c561079f32b77160fb014e37403db1deb"
+            }
+          ],
+          "sha256": "sha256:930e979881a2510ea7e12cef7a3374b5389b53258500dfd7366ad8a63666d753"
         }
       }
     },
@@ -5185,6 +5266,377 @@
         "head": "b7aca8eb21acefd60ca3e6cb524071196b4d9645",
         "status": "not-attempted"
       }
+    },
+    {
+      "id": "P220.13-y84",
+      "title": "The over-this-checkout cases of the dependants block hold on a loaded CI runner",
+      "status": "in_progress",
+      "description": "Cause: tests/test__impact.py cp1 and cp2 (near line 910) run the dependants block over the real checkout, and _impact.run_git (plugins/audit/scripts/status/_impact.py:146) bounds every git call by GIT_TIMEOUT. On CI's linux stress leg (cp1252 + spaced TMPDIR, every core busy) git grep over the whole tree did not finish within that bound in two of three runs (50722859390, 50731810847): the block printed 'names not read: git grep did not finish within 20s', so cp1 found no names and cp2 read totals None. Locally both pass. A case that asserts what the real tree holds must not depend on a wall-clock bound that a loaded runner misses. Fix: let the cases give the reading a bound of their own (a timeout parameter threaded from the caller, default unchanged) or a budget they set explicitly, so the shipped bound stays as it is while the cases wait for git grep to finish; and when the reading still times out, the case must fail naming that cause rather than a missing name. Acceptance: 1. cp1/cp2 pass with GIT_TIMEOUT temporarily forced very small in the case's own process, proving they no longer ride on it. 2. The shipped bound and the 'did not finish' wording are unchanged for every other caller. 3. No case is skipped or loosened.",
+      "files": [
+        "tests/test__impact.py",
+        "plugins/audit/scripts/status/_impact.py",
+        "changelog.d/P220.13.fixed.md",
+        "changelog.d/P220.13-y84.fixed.md",
+        "PLUGIN-BUILD-GUIDE.md"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test__impact.py: cp1 and cp2 pass when git grep over the checkout takes longer than _impact.GIT_TIMEOUT"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__impact.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-21T06:11:35Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-21T05:51:44Z",
+          "reader": "tests/test__impact.py",
+          "reads": "plugins/audit/scripts/status/_impact.py",
+          "text": "declared to answer a reading: tests/test__impact.py reads plugins/audit/scripts/status/_impact.py - its own suite"
+        },
+        {
+          "at": "2026-12-21T06:11:28Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/status/_impact.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/status/_impact.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-21T06:11:48Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-21T06:11:35Z over scope cb8cd834e45c"
+        },
+        {
+          "at": "2026-12-21T06:28:37Z",
+          "text": "writer session df1d6c32-43ee-4f3a-8728-99a440a69a11 round 0: total_cost_usd=0.4407382 (from its own result; stream P220.13-y84.writer.20261221T061153Z.46859.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-21T06:30:38Z",
+          "text": "drive mark: measured for the start of 2026-12-21T06:11:35Z: \"2026-12-21T06:30:34Z.a8e2be:sha256-2a78cd5867705430377eb74afb219b52\""
+        },
+        {
+          "at": "2026-12-21T06:31:06Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-21T06:11:35Z over round {\"at\":\"2026-12-21T06:30:56Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-21T06:42:02Z",
+          "text": "reviewer session 8ca5cf0a-e38f-421c-8a68-d468879b7a00 round 0: total_cost_usd=0.24391210000000002 (from its own result; stream P220.13-y84.reviewer.20261221T063655Z.33456.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        }
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P220.13-y84.20261221T061135Z.0.jsonl",
+            "kind": "wait",
+            "ms": 3000,
+            "startedAt": "2026-12-21T06:11:50Z"
+          },
+          {
+            "basis": "durationMs in session record P220.13-y84.20261221T061135Z.0.jsonl",
+            "kind": "writer",
+            "ms": 273476,
+            "round": 1,
+            "startedAt": "2026-12-21T06:11:53Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-21T06:28:43Z",
+            "ms": 37400,
+            "basis": "selectionMs in run 2026-12-21T06:30:34Z.a8e2be's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-21T06:30:34Z.a8e2be"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-21T06:29:21Z",
+            "ms": 72465,
+            "basis": "durationMs in run 2026-12-21T06:30:34Z.a8e2be's record (run-test-gate --record)",
+            "runId": "2026-12-21T06:30:34Z.a8e2be"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P220.13-y84.20261221T061135Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 347000,
+            "startedAt": "2026-12-21T06:31:08Z"
+          },
+          {
+            "basis": "durationMs in session record P220.13-y84.20261221T061135Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 78459,
+            "round": 1,
+            "startedAt": "2026-12-21T06:36:55Z"
+          }
+        ],
+        "firstStartedAt": "2026-12-21T06:11:35Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-21T06:11:35Z",
+        "dirtyPaths": 3,
+        "record": "45a4ed48bcf3dfa38e15b240656173c0"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261221T061135Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "df1d6c32-43ee-4f3a-8728-99a440a69a11",
+          "record": ".claude/state/sessions/drive/P220.13-y84.20261221T061135Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.4407382,
+          "stream": ".claude/state/sessions/P220.13-y84.writer.20261221T061153Z.46859.jsonl",
+          "head": "65d1eb1e46143850529b660e83e22c48ca1ea9ff",
+          "startedAt": "2026-12-21T06:11:53Z",
+          "ms": 273476
+        },
+        {
+          "role": "reviewer",
+          "start": "20261221T061135Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "8ca5cf0a-e38f-421c-8a68-d468879b7a00",
+          "record": ".claude/state/sessions/drive/P220.13-y84.20261221T061135Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.24391210000000002,
+          "stream": ".claude/state/sessions/P220.13-y84.reviewer.20261221T063655Z.33456.jsonl",
+          "head": "65d1eb1e46143850529b660e83e22c48ca1ea9ff",
+          "startedAt": "2026-12-21T06:36:55Z",
+          "ms": 78459
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-21T06:30:34Z.a8e2be",
+        "status": "passed",
+        "durationMs": 72465,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test__impact.py), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test__impact.py"
+          ],
+          "coverageBasis": "the runner named 8 path(s); the work under test declares 5 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 4 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, changelog.d/P220.13-y84.fixed.md, changelog.d/P220.13.fixed.md, plugins/audit/scripts/status/_impact.py; breadth: the run named 2 suite path(s) and this task declares 5 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": true,
+        "gateReach": {
+          "gaps": [
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__deps.py",
+                "tests/test__refs.py"
+              ]
+            }
+          ]
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:53c5e04db11a6ddd4839105430cb89fcf9cc69cb6db72bfe28d336f396d51e29",
+        "deferred": [
+          ".claude/hooks/arm-release-bypass.py",
+          ".claude/hooks/guard-release.py",
+          ".claude/hooks/guard-uncommitted.py",
+          ".claude/hooks/require-claim-block.py",
+          "tests/test__ado_connect.py",
+          "tests/test__ado_conventions.py",
+          "tests/test__ado_drift.py",
+          "tests/test__ado_fetch.py",
+          "tests/test__ado_fields.py",
+          "tests/test__ado_parent.py",
+          "tests/test__ado_tracked.py",
+          "tests/test__affected_tests.py",
+          "tests/test__areas.py",
+          "tests/test__branch.py",
+          "tests/test__claude_home.py",
+          "tests/test__clause_coverage.py",
+          "tests/test__cli_fmt.py",
+          "tests/test__commit_trail.py",
+          "tests/test__config.py",
+          "tests/test__config_rules.py",
+          "tests/test__config_rules_lints.py",
+          "tests/test__decide.py",
+          "tests/test__demo_cast.py",
+          "tests/test__deps.py",
+          "tests/test__doctor_ado.py",
+          "tests/test__doctor_completions.py",
+          "tests/test__doctor_hygiene.py",
+          "tests/test__doctor_policy.py",
+          "tests/test__doctor_report.py",
+          "tests/test__doctor_setup.py",
+          "tests/test__doctor_trail.py",
+          "tests/test__evidence_io.py",
+          "tests/test__evidence_view.py",
+          "tests/test__excerpt.py",
+          "tests/test__filed_returns.py",
+          "tests/test__fmt.py",
+          "tests/test__gate_derive.py",
+          "tests/test__gate_feed.py",
+          "tests/test__help.py",
+          "tests/test__help_lints.py"
+        ],
+        "deferredDropped": 160,
+        "reuseKey": "1:sha256:60009206927d1955e8869255fbd8f0dde7eff7eb4ede0302bba9c44da33fd583",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-21T06:29:21Z",
+        "selectionMs": 37400,
+        "at": "2026-12-21T06:30:34Z",
+        "testedState": {
+          "head": "65d1eb1e4",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:f8e0ed639efa553a2fb3e0bc0ddd0dafe609dd40ffc36139c475135c6850c049",
+          "scopeBasis": "5 declared file(s); 4 read, 1 missing",
+          "scopeListDigest": "sha256:383dc81ae4111629e99023ba0e6fc0f9a9a845b87a6385733980e47bd7baa376",
+          "dirtyDigest": "sha256:3a039fa09f6d275a93e4075aa986693d9e5ca44c52973ec948dcf2f30f554493",
+          "dirtyBasis": "git described the tree before the run; 7 dirty path(s)"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 22503,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test__impact.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 49901,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 67,
+              "files": [
+                {
+                  "path": "tests/test__impact.py",
+                  "cases": 67,
+                  "seconds": 49.7
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test__impact.py 49.7s",
+            "command": "python3 tools/sweep-selftests.py tests/test__impact.py"
+          }
+        ],
+        "machine": "this run had the machine to itself"
+      },
+      "testEvidence": {
+        "runId": "2026-12-21T06:30:34Z.a8e2be",
+        "status": "passed",
+        "at": "2026-12-21T06:30:34Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-21T06:11:35Z",
+        "round": 1,
+        "at": "2026-12-21T06:30:56Z",
+        "scopeDigest": "sha256:f8e0ed639efa553a2fb3e0bc0ddd0dafe609dd40ffc36139c475135c6850c049",
+        "scope": [
+          "tests/test__impact.py",
+          "plugins/audit/scripts/status/_impact.py",
+          "changelog.d/P220.13.fixed.md",
+          "changelog.d/P220.13-y84.fixed.md",
+          "PLUGIN-BUILD-GUIDE.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P220.13-y84.fixed.md, plugins/audit/scripts/status/_impact.py, tests/test__impact.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P220.13-y84 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test__impact.py: cp1 and cp2 pass when git grep over the checkout takes longer than _impact.GIT_TIMEOUT"
+          ],
+          "redFirst": {
+            "at": "2026-12-21T06:28:39Z",
+            "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+            "head": "65d1eb1e46143850529b660e83e22c48ca1ea9ff",
+            "status": "not-attempted"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:66d96932b7f8c25c6abdedcd98b3b6eee0fb99706663fbba8124fabcd58d11b9\",\"dirtyDigest\":\"sha256:ee05c5cda43077d86c3f17783b7a4a21269342e0cf66a84ac0fd9ff43dc7c18a\",\"dirtyPaths\":{\"changelog.d/P220.13-y84.fixed.md\":\"87362784588aa210\",\"plugins/audit/scripts/status/_impact.py\":\"58940c657f398229\",\"tests/test__impact.py\":\"cd615d4e67886960\"},\"head\":\"65d1eb1e4\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P220.13-y84.fixed.md\",\"changelog.d/P220.13.fixed.md\",\"plugins/audit/scripts/status/_impact.py\",\"tests/test__impact.py\"],\"scopeDigest\":\"sha256:f8e0ed639efa553a2fb3e0bc0ddd0dafe609dd40ffc36139c475135c6850c049\",\"v\":2}",
+          "writerClaim": "`cp1` and `cp2` now give every git call a bound of their own, so a loaded runner no longer decides whether they pass. All 67 cases in `tests/test__impact.py` pass when the suite is run directly, and the pre-gate, `ruff` and `changelog-check` are clean.\n\n`python3 tools/sweep-selftests.py tests/test__impact.py` prints `ALL PASS: 67/67` but then exits red. Its isolation check reports `checkout .claude: REWROTE state/sessions/P220.13-y84.writer…jsonl`. That is the live writer-session log, which this session writes to while the suite runs. I did not confirm it is the only cause, and I did not rerun the sweep from a session that isn't writing to that file.\n\n- **`_impact.run_git`:** it takes an optional `timeout`, which defaults to `GIT_TIMEOUT` and is read at call time. The `did not finish within %ss` message now prints the bound that was actually used.\n- **Other callers:** they pass nothing, so the shipped 20 s bound and the wording are the same for them.\n- **`cp1`/`cp2`:** they run through `_checkout_reading()`, which uses a 600 s bound and records any call that did not finish. Both cases now assert there were none, so a timeout is reported as the cause and not as a missing name.\n- **Added cases:**\n  - `cq1` sets `GIT_TIMEOUT = 0.001` in the case's own process and shows the same two readings still hold. I turned the bound back to the shipped one in the test and confirmed `cq1` goes red with `git grep did not finish within 0.001s`.\n  - `cq2` is the twin: the shipped runner under that same tiny bound still returns exactly `git grep did not finish within 0.001s`, and the block it feeds prints no totals.\n  - `cq3` asserts `GIT_TIMEOUT` is still 20 afterwards.\n\nNo case was skipped or loosened.\n\n**Declared files left untouched:**\n- `PLUGIN-BUILD-GUIDE.md` is unchanged. Its `_reuse` section says scans are \"bounded by `_impact.GIT_TIMEOUT`\", which is still true for every shipped caller, and the `_impact` section never mentions `run_git`.\n- `changelog.d/P220.13.fixed.md` I did not create. I wrote the fragment under the task's own id, `P220.13-y84.fixed.md`.\n\n**Dependants:**\n- `tests/test__impact.py`: `.github/sweep-costs.json`'s figures were not re-recorded, and `_write` is not touched. Still correct.\n- `plugins/audit/scripts/status/_impact.py`: `audit-task.py`, `_reuse.py`, `audit-lookup.py` and the test import it. `run_git`'s two-argument call and its return shape are unchanged, and `timeout` is optional and last. Still correct. Of the 9 prose-naming files, the only one that describes `run_git`'s bound is `PLUGIN-BUILD-GUIDE.md`, covered next.\n- `PLUGIN-BUILD-GUIDE.md`: its statements about `_impact` and `GIT_TIMEOUT` still hold. `run-test-gate.py` (line 8392) and `_doctor_hygiene.py` (line 97) only name the file. Still correct.\n- The two changelog fragments name no other file. For the changed `run_git` signature, no other file needs a change.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test__impact.py\", \"line\": 1031}, \"2\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/status/_impact.py\", \"line\": 139}, \"casesAdded\": [[\"cq1\", \"cq2\", \"cq3\"]]}",
+          "diffPaths": [
+            "changelog.d/P220.13-y84.fixed.md",
+            "plugins/audit/scripts/status/_impact.py",
+            "tests/test__impact.py"
+          ],
+          "reproofs": [],
+          "casesAdded": [
+            [
+              "cq1",
+              "cq2",
+              "cq3"
+            ]
+          ],
+          "testsAddGaps": [],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-21T06:11:35Z",
+        "at": "2026-12-21T06:42:04Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "tests/test__impact.py:1005-1040",
+              "issue": "`_compact_cases` now reads the whole checkout with `git grep` twice, once for cp1/cp2 and once for cq1. cq2 adds a third call that is meant to time out at once. The suite's cost in `.github/sweep-costs.json`, which sets the sweep's hang-detector timeout, was not re-recorded. This is a dependant the brief lists.",
+              "resolution": "Re-record `.github/sweep-costs.json` with `--record-costs`, or reuse the first reading for the cq1 assertions. This is a cost note, not a defect, so it can go in the low batch."
+            },
+            {
+              "id": 2,
+              "severity": "low",
+              "file": "tests/test__impact.py:1031-1040",
+              "issue": "cq1 forces `GIT_TIMEOUT` small around a second `_checkout_reading()` call. It does not force it around the calls cp1 and cp2 make. The assertions are weaker than cp1/cp2's: no check on the first line or on `(import)`, and no equality of the two totals. The acceptance wording 'cp1/cp2 pass with GIT_TIMEOUT forced small' is met by the same function, but not by the same assertions.",
+              "resolution": "Optional. Reuse cp1/cp2's predicate in a helper so both readings share one assertion."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "The task asked for a bound of the cases' own, threaded from the caller with the default unchanged. The diff adds `run_git(argv, cwd, timeout=None)` in `_impact.py:139`. None means `GIT_TIMEOUT`, read at the call, and the 'did not finish within %ss' wording now prints the bound actually used. For every shipped caller (`audit-lookup.py`, `_reuse.py`, `prose_sites`, `dependants`, `_file_dependants`) the output is the same. Those callers pass no timeout, and `git=None` still resolves to `run_git`. cp1 and cp2 now run through `_checkout_reading()`, which gives every git call a 600 s bound. Because `section` and `dependants` take an injected `git`, every call on that path uses it. Both cases also assert that no call failed to finish, so a timeout is named as the cause instead of a missing name. This meets 'when the reading still times out, the case must fail naming that cause'. For acceptance 1, cq1 sets `GIT_TIMEOUT = 0.001` and shows both readings still hold. Acceptance 2 holds: cq3 pins `GIT_TIMEOUT == 20`, and cq2 pins the shipped runner's own wording under the tiny bound. Acceptance 3 holds: no case was removed, and cp1 and cp2 each gained a `not failures` conjunct, so they are tighter. The executor's claim matches the diff. The PLUGIN-BUILD-GUIDE statements about `_impact.GIT_TIMEOUT` (lines 4231 and 5530) still hold, so leaving that file untouched is correct. The writer named the fragment `P220.13-y84.fixed.md` after the task id and did not create `P220.13.fixed.md`. The fragment itself reads correctly. The writer reported that the sweep wrapper exits red because the live writer-session log in `.claude` was rewritten. That is a harness artefact and not a defect in the diff.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "The filed basis is 'tests.mode regression: only a tdd task owes a red-first proof'. That holds, since the task is not tdd. By reading, cq1 would fail on the unfixed code, because `run_git(timeout=...)` raises TypeError there. The writer also reports turning the bound back to the shipped one and seeing cq1 go red with 'git grep did not finish within 0.001s'. I did not run that mutation.",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "The gate `python3 tools/sweep-selftests.py tests/test__impact.py` selects only tests/test__impact.py. I ran that suite directly (`python3 tests/test__impact.py --selftest`) and 67/67 passed. In the changed region, cp3 to cp6 are untouched and assert literal values. cp1 and cp2 still assert on the real checkout's totals and listing, and the `not failures` guard stops them from passing on a timed-out read. cq2's twin (shipped runner under the tiny bound) is the quiet-twin pair for cq1, so a case that passed under both bounds would show up as red."
+          },
+          "verdict": "findings",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-21T06:11:35Z",
+            "round": 1,
+            "tag": "2026-12-21T06:11:35Z round 1 sha256:013018c112ed5d59268221e0523a146dfd18272978befa1d132441bf935769c6",
+            "returnDigest": "sha256:a2d593bade53e1d51fcd3f4caf1f0858fd4a6be2fd4382cd06d05aed9b1465de"
+          }
+        }
+      }
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
@@ -5223,16 +5675,25 @@
         "P220.5": "2026-12-21T02:06:08Z.7c5307",
         "P220.6": "2026-12-21T03:40:14Z.3ebfd1",
         "P220.7": "2026-12-21T04:08:00Z.34de2c",
-        "P220.8": "2026-12-21T04:56:56Z.9e1616"
+        "P220.8": "2026-12-21T04:56:56Z.9e1616",
+        "P220.9": "2026-12-21T05:45:36Z.306be0"
       }
     }
   },
   "ci": {
-    "runId": "50725953573",
-    "sha": "59dd22a863243e2efdf8b4004512ba98b1b7daa9",
-    "at": "2026-12-21T04:58:50Z",
-    "conclusion": "success",
-    "supersedes": "50722859390",
+    "runId": "50731810847",
+    "sha": "82d8896417e3d763038e7f8276a45000404c6684",
+    "at": "2026-12-21T05:49:39Z",
+    "conclusion": "failure",
+    "failing": [
+      {
+        "job": "selftests (linux, stress 1)",
+        "steps": [
+          "verify slice"
+        ]
+      }
+    ],
+    "supersedes": "50725953573",
     "history": [
       {
         "runId": "50688310330",
@@ -5435,25 +5896,36 @@
         "sha": "59dd22a863243e2efdf8b4004512ba98b1b7daa9",
         "conclusion": "success",
         "at": "2026-12-21T04:58:50Z"
+      },
+      {
+        "runId": "50731810847",
+        "sha": "82d8896417e3d763038e7f8276a45000404c6684",
+        "conclusion": "failure",
+        "at": "2026-12-21T05:49:39Z",
+        "failing": [
+          {
+            "job": "selftests (linux, stress 1)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "50722859390",
-      "sha": "dc8ee6fabf464b29be5a9925c7aea0a06be4c8da",
+      "runId": "50731810847",
+      "sha": "82d8896417e3d763038e7f8276a45000404c6684",
       "conclusion": "failure",
-      "at": "2026-12-21T04:08:44Z",
+      "at": "2026-12-21T05:49:39Z",
       "failing": [
         {
-          "job": "selftests (linux, stress 2)",
+          "job": "selftests (linux, stress 1)",
           "steps": [
             "verify slice"
           ]
         }
       ],
-      "openedBy": "50688310330",
-      "closedBy": "50725953573",
-      "closedSha": "59dd22a863243e2efdf8b4004512ba98b1b7daa9",
-      "closedAt": "2026-12-21T04:58:50Z"
+      "openedBy": "50731810847"
     }
   }
 }

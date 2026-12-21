@@ -136,16 +136,19 @@ _JS_SPEC = re.compile(r"""(?:\bfrom|\bimport|\brequire)\s*\(?\s*(['"`])(\.\.?/[^
 _PRIVATE_NAME = re.compile(r"^__\w+__$")
 
 
-def run_git(argv, cwd):
+def run_git(argv, cwd, timeout=None):
     """`(exit, stdout, stderr)` of one git call; `exit` is None when git could
-    not be started or did not finish, with the reason in `stderr`."""
+    not be started or did not finish, with the reason in `stderr`. `timeout`
+    None is `GIT_TIMEOUT`, read at the call; a caller that asserts what a whole
+    checkout holds passes its own bound rather than ride on the shipped one."""
+    bound = GIT_TIMEOUT if timeout is None else timeout
     try:
         done = subprocess.run(["git", "-c", "core.quotePath=false"] + list(argv),
                               cwd=cwd, stdin=subprocess.DEVNULL,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              timeout=GIT_TIMEOUT)
+                              timeout=bound)
     except subprocess.TimeoutExpired:
-        return None, "", "git %s did not finish within %ss" % (argv[0], GIT_TIMEOUT)
+        return None, "", "git %s did not finish within %ss" % (argv[0], bound)
     except OSError as exc:
         return None, "", "git could not be started: %s" % (exc,)
     return (done.returncode, done.stdout.decode("utf-8", "replace"),
