@@ -83,9 +83,16 @@
         "file": "tools/lints/_deps.py:6818-6832",
         "issue": "The fix adds a KNOWN_CONFIG_MIRRORS row in tools/lints/_deps.py, which the task's declared files (tests/test__deps.py only) do not cover. The executor says so, and ck2/ck16 cannot pass without the row. The alternative of reverting the P221.7 strip was not taken, which is defensible. The row's reason asserts that `_trail_audit` and `audit-task` use the id only as a key. I read `_trail_audit.py:130-131` and `:260-261`, which fit that. I did not read the `audit-task.py` read.",
         "resolution": "Accept. Declare `tools/lints/_deps.py` in the task's files, or note the scope widening in the phase record."
+      },
+      {
+        "id": "P221-R9",
+        "severity": "low",
+        "file": "tools/check-rendered-artifacts.py:1376-1390",
+        "issue": "ra5d calls drifted(artifacts=[], ...), but drifted() reads `artifacts or ARTIFACTS` (line 467). The empty list is falsy, so the call also renders every committed ARTIFACTS row. The exact-equality assertion `_dw_got == [(_dw_page, ...)]` therefore also depends on the live drift state of those pages, not only on the wiring under test. Any drifted or unreadable artifact adds findings ahead of the expected one. ra5 would be red as well, but ra5d would then fail for a reason unrelated to the `out.extend` wiring. Each run also pays for a second full render. ra5b has the same pattern, and the task text prescribed `artifacts=[]`.",
+        "resolution": "Not blocking. A later change could make drifted() test `artifacts is None`, so that `[]` really means no rows. Or ra5d could assert only on the entries whose name is `_dw_page`."
       }
     ],
-    "outcome": "[findings: 8 - 2 high, 0 med, 6 low; 1 with a recorded fix commit]"
+    "outcome": "[findings: 9 - 2 high, 0 med, 7 low; 1 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -3970,6 +3977,14 @@
         {
           "at": "2026-12-21T03:00:14Z",
           "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-21T01:34:11Z over round {\"at\":\"2026-12-21T03:00:04Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-21T03:03:33Z",
+          "text": "reviewer session 826ab9f5-fa29-40da-85b6-386f2466abb4 round 0: total_cost_usd=0.20113909999999996 (from its own result; stream P221.9.reviewer.20261221T030238Z.27081.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-21T03:03:46Z",
+          "text": "drive mark: integrated for the start of 2026-12-21T01:34:11Z: {\"followers\":[],\"head\":\"409050296e4e263fbd09c9f40879b9f8b390ee00\",\"over\":\"2026-12-21T02:59:44Z.828a82\",\"paths\":[\"changelog.d/P221.9.fixed.md\",\"tools/check-rendered-artifacts.py\"],\"regate\":false}"
         }
       ],
       "timing": {
@@ -4020,6 +4035,19 @@
             "kind": "wait",
             "ms": 158000,
             "startedAt": "2026-12-21T02:06:40Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P221.9.20261221T013411Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 143000,
+            "startedAt": "2026-12-21T03:00:15Z"
+          },
+          {
+            "basis": "durationMs in session record P221.9.20261221T013411Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 23577,
+            "round": 1,
+            "startedAt": "2026-12-21T03:02:38Z"
           }
         ],
         "firstStartedAt": "2026-12-21T01:34:11Z"
@@ -4045,6 +4073,20 @@
           "head": "e5f2488548045d2638db1595c08532f9b17e65a7",
           "startedAt": "2026-12-21T01:51:22Z",
           "ms": 106240
+        },
+        {
+          "role": "reviewer",
+          "start": "20261221T013411Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "826ab9f5-fa29-40da-85b6-386f2466abb4",
+          "record": ".claude/state/sessions/drive/P221.9.20261221T013411Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.20113909999999996,
+          "stream": ".claude/state/sessions/P221.9.reviewer.20261221T030238Z.27081.jsonl",
+          "head": "3f1d71221d3e6cff200e5824a0fc35e285629ac5",
+          "startedAt": "2026-12-21T03:02:38Z",
+          "ms": 23577
         }
       ],
       "lastRun": {
@@ -4435,12 +4477,52 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
         }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-21T01:34:11Z",
+        "at": "2026-12-21T03:03:36Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "tools/check-rendered-artifacts.py:1376-1390",
+              "issue": "ra5d calls drifted(artifacts=[], ...), but drifted() reads `artifacts or ARTIFACTS` (line 467). The empty list is falsy, so the call also renders every committed ARTIFACTS row. The exact-equality assertion `_dw_got == [(_dw_page, ...)]` therefore also depends on the live drift state of those pages, not only on the wiring under test. Any drifted or unreadable artifact adds findings ahead of the expected one. ra5 would be red as well, but ra5d would then fail for a reason unrelated to the `out.extend` wiring. Each run also pays for a second full render. ra5b has the same pattern, and the task text prescribed `artifacts=[]`.",
+              "resolution": "Not blocking. A later change could make drifted() test `artifacts is None`, so that `[]` really means no rows. Or ra5d could assert only on the entries whose name is `_dw_page`."
+            }
+          ],
+          "preExisting": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "tools/check-rendered-artifacts.py:467",
+              "issue": "`(artifacts or ARTIFACTS)` turns an explicit empty list into the full table, while `generated` uses `is None`. The two parameters treat an empty list differently.",
+              "resolution": "Use `ARTIFACTS if artifacts is None else artifacts`."
+            }
+          ],
+          "intent": {
+            "answer": "matches",
+            "note": "The task asked for a case that calls drifted(artifacts=[], generated=[row]) with a row naming a scratch page by absolute path inside a mkdtemp directory. It also asked that the precheck's finding come back under that row's name, and for a changelog fragment. The diff adds ra5d, which writes an unstamped page in a mkdtemp directory and passes `(page_abs_path, 'unstamped.html')` as the generated row. os.path.join(REPO, abs) keeps the absolute path, so the row's name is the path itself. The case requires `== [(_dw_page, 'carries no generation stamp')]`. Deleting the `out.extend` at line 516 makes the result `[]`, since the epoch is None and the row is skipped, so the case goes red. The `generated_precheck` call is not mocked, so replacing the call would also go red. The scratch directory is removed in `finally`, and drifted() removes its own work directory. The executor's claim matches the diff: only ra5d, tools/check-rendered-artifacts.py and the changelog fragment changed. tools/affected.py is untouched (the diff stat is empty), and the executor said so. The dependants listed (release.py, tests, the pii prose reference) call no changed name, because only a selftest case was added. The changelog fragment exists and describes the change accurately. I did not run the mutation myself. The red result rests on reading the code and on the executor's report of 49 of 50 cases passing.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "The recorded `redFirst` is `not-attempted`: 'tests.mode regression: only a tdd task owes a red-first proof'. The task owes none. The executor's own deletion mutation (the `out.extend` line replaced with `pass`, giving 49 of 50) is unverified by me, though the code read supports it.",
+            "inheritedTests": "not-asked",
+            "inheritedTestsBasis": "tests.gate includes `python3 tools/sweep-selftests.py`, `npx vitest run` and other whole-project commands, so the question is not asked."
+          },
+          "verdict": "findings",
+          "reviewedRecord": {
+            "start": "2026-12-21T01:34:11Z",
+            "round": 1,
+            "tag": "2026-12-21T01:34:11Z round 1 sha256:39c7b5b449d17352d31c9b25427a9849b9007b0cb72d1330a23e5210b6c94c9a",
+            "returnDigest": "sha256:5c107405cf150f69f2871a8046d7944ca79eb2246433df67e3f0a084790af73d"
+          }
+        }
       }
     },
     {
       "id": "P221.10",
       "title": "The run-test-gate suite swaps its stand-ins one way, scripts the third kind of unclean run, and pins that a byte change in a declared file moves a run's reuse identity",
-      "status": "in_progress",
+      "status": "done",
       "description": "Three items, all in tests/test_run_test_gate.py. (1) _scripted_tree_runs swaps _settled_size through a global statement and _force_kill through globals()[...]: two spellings of one operation. Its scripted_size and scripted_shell also index runs with two different min() forms. Swap and restore both stand-ins one way, inside one try/finally, and index runs through one helper. (2) The scripted retry cases lc10h and lc10i never script an unclean run that is neither a slow symptom nor a survivor, for example a run not timed out, with two pids and equal sizes. The retry rule returns that run at once, and no case pins it. Add that case. (3) The reuse identity is already shown to move on a gate change (ru2, ru3, ru15), a meta change (ru50) and a dirty tree (ru14), but no case edits one byte of a declared, committed file and compares identities. Add that case, and add one comment beside the reuse cases naming which case pins each of the four causes (byte, gate, meta, dirty tree).\nAcceptance:\n1. Both stand-ins are swapped and restored the same way, in one finally.\n2. A scripted finished-then-clean unclean run is returned with no retry.\n3. A one-byte edit to a declared file gives a reuse_identity key different from the unchanged one, and a comment names the case for each of byte, gate, meta and dirty tree.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "tests/test_run_test_gate.py",
@@ -4469,14 +4551,17 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "409050296e4e",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P221.10.fixed.md, tests/test_run_test_gate.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P221.10 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-21T01:34:30Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-21T03:00:42Z",
+      "verifiedBy": [
+        "tests/test_run_test_gate.py: a scripted run neither timed out nor a survivor, with two pids and equal sizes, is returned on the first attempt; red under a mutant that retries every unclean run",
+        "tests/test_run_test_gate.py: reuse_identity differs after one byte changes in a declared, committed file, against the unchanged identity; red under a mutant that leaves declared files out of the key"
+      ],
       "notes": [
         {
           "at": "2026-12-21T01:34:44Z",
@@ -4544,17 +4629,17 @@
             "ms": 41174,
             "round": 1,
             "startedAt": "2026-12-21T02:09:27Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 409050296e4e",
+            "kind": "commit",
+            "ms": 3205,
+            "startedAt": "2026-12-21T03:00:35Z"
           }
         ],
         "firstStartedAt": "2026-12-21T01:34:30Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-21T01:34:30Z",
-        "dirtyPaths": 2,
-        "record": "9d758ba3b6f92331a2ce2e4b70da0192"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -4772,6 +4857,18 @@
             "returnDigest": "sha256:57ea4e7de887413e406a23ebe86b3bbbf2b60c4f93b38df66daf4f711ef26c1a"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "409050296e4e",
+        "at": "2026-12-21T03:00:42Z",
+        "return": "P221.10 `reviewerRecord` (start 2026-12-21T01:34:30Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-21T02:08:23Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "3432f3137308714263cd4ca8269f89eaa3e6e6ce",
+        "status": "not-attempted"
       }
     },
     {
@@ -4823,6 +4920,18 @@
         {
           "at": "2026-12-21T02:08:51Z",
           "text": "writer session 33ca22c9-54f5-4984-8bd2-b3f1d2a7cbbe round 0: total_cost_usd=0.4765767 (from its own result; stream P221.11.writer.20261221T015139Z.64387.jsonl, runner exit 0)"
+        },
+        {
+          "at": "2026-12-21T03:00:58Z",
+          "text": "drive mark: measured for the start of 2026-12-21T01:34:48Z: \"2026-12-21T02:10:25Z.d7baa9:sha256-4780317f11441388a72aa84e461a356a\""
+        },
+        {
+          "at": "2026-12-21T03:01:43Z",
+          "text": "drive mark: measured for the start of 2026-12-21T01:34:48Z: \"2026-12-21T03:01:39Z.a7711a:sha256-ffd6b5ab1149a738b14f66de97eb288a\""
+        },
+        {
+          "at": "2026-12-21T03:02:15Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-21T01:34:48Z over round {\"at\":\"2026-12-21T03:02:03Z\",\"round\":1}"
         }
       ],
       "timing": {
@@ -4853,6 +4962,26 @@
             "ms": 23386,
             "basis": "durationMs in run 2026-12-21T02:10:25Z.d7baa9's record (run-test-gate --record)",
             "runId": "2026-12-21T02:10:25Z.d7baa9"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-21T03:00:58Z",
+            "ms": 20092,
+            "basis": "selectionMs in run 2026-12-21T03:01:39Z.a7711a's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-21T03:01:39Z.a7711a"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-21T03:01:19Z",
+            "ms": 19910,
+            "basis": "durationMs in run 2026-12-21T03:01:39Z.a7711a's record (run-test-gate --record)",
+            "runId": "2026-12-21T03:01:39Z.a7711a"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-21T02:10:25Z.d7baa9",
+            "kind": "wait",
+            "ms": 35000,
+            "startedAt": "2026-12-21T02:08:59Z"
           }
         ],
         "firstStartedAt": "2026-12-21T01:34:48Z"
@@ -4881,9 +5010,9 @@
         }
       ],
       "lastRun": {
-        "runId": "2026-12-21T02:10:25Z.d7baa9",
+        "runId": "2026-12-21T03:01:39Z.a7711a",
         "status": "passed",
-        "durationMs": 23386,
+        "durationMs": 19910,
         "failed": [],
         "observations": {
           "ranTotal": null,
@@ -4946,15 +5075,15 @@
           "tests/test__help_lints.py"
         ],
         "deferredDropped": 158,
-        "reuseKey": "1:sha256:d821e13d2e5e69fef1e574236aabba619b5e6647035165307b06608ddcf7aeff",
+        "reuseKey": "1:sha256:f3d1d1a4c2a2e7ec5dc04c7bf7bffc37ff9534d1a5a41282d77ca15184ce01d3",
         "attempt": 1,
         "via": "cli",
-        "startedAt": "2026-12-21T02:10:01Z",
-        "launch": "2026-12-21T02:08:59Z-16aa1aae",
-        "selectionMs": 26150,
-        "at": "2026-12-21T02:10:25Z",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-21T03:01:19Z",
+        "selectionMs": 20092,
+        "at": "2026-12-21T03:01:39Z",
         "testedState": {
-          "head": "3432f3137",
+          "head": "409050296",
           "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
           "scopeDigest": "sha256:ef38b2f82d677a1e7f51b396162783b3327e6dcee7535cb002e4be6c973ab029",
           "scopeBasis": "3 declared file(s); 3 read, 0 missing",
@@ -4969,7 +5098,7 @@
             "exit": 0,
             "ran": null,
             "measured": "not-knowable",
-            "durationMs": 22114,
+            "durationMs": 18945,
             "suiteReader": "none",
             "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
           },
@@ -4978,7 +5107,7 @@
             "exit": 0,
             "ran": null,
             "measured": "not-knowable",
-            "durationMs": 1212,
+            "durationMs": 905,
             "suiteReader": "none",
             "sweepCases": {
               "total": 51,
@@ -4986,25 +5115,82 @@
                 {
                   "path": "tests/test__merge_bytes.py",
                   "cases": 9,
-                  "seconds": 0.8
+                  "seconds": 0.7
                 },
                 {
                   "path": "tests/test_audit_version.py",
                   "cases": 42,
-                  "seconds": 0.1
+                  "seconds": 0.3
                 }
               ]
             },
-            "sweepBasis": "longest files by the seconds the sweep printed (2 timed); tests/test__merge_bytes.py 0.8s; tests/test_audit_version.py 0.1s",
+            "sweepBasis": "longest files by the seconds the sweep printed (2 timed); tests/test__merge_bytes.py 0.7s; tests/test_audit_version.py 0.3s",
             "command": "python3 tools/sweep-selftests.py tests/test__merge_bytes.py tests/test_audit_version.py"
           }
         ],
-        "machine": "this run had the machine to itself"
+        "machine": "this run had the machine to itself",
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-21T02:10:25Z.d7baa9",
+            "launch": "2026-12-21T02:08:59Z-16aa1aae",
+            "status": "passed",
+            "at": "2026-12-21T02:10:25Z"
+          }
+        ]
       },
       "testEvidence": {
-        "runId": "2026-12-21T02:10:25Z.d7baa9",
+        "runId": "2026-12-21T03:01:39Z.a7711a",
         "status": "passed",
-        "at": "2026-12-21T02:10:25Z"
+        "at": "2026-12-21T03:01:39Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-21T01:34:48Z",
+        "round": 1,
+        "at": "2026-12-21T03:02:03Z",
+        "scopeDigest": "sha256:ef38b2f82d677a1e7f51b396162783b3327e6dcee7535cb002e4be6c973ab029",
+        "scope": [
+          "tests/test__merge_bytes.py",
+          "tests/test_audit_version.py",
+          "changelog.d/P221.11.fixed.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P221.11.fixed.md, tests/test__merge_bytes.py, tests/test_audit_version.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P221.11 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test__merge_bytes.py: a three-piece 'merge' + '-' + 'file' argument is reported; red at main",
+            "tests/test_audit_version.py: the agree case with the disagreement note forced fails v12e's predicate"
+          ],
+          "redFirst": {
+            "at": "2026-12-21T03:01:48Z",
+            "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+            "head": "409050296e4e263fbd09c9f40879b9f8b390ee00",
+            "status": "not-attempted"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:32ede41757bc0658ef1aee22815eb59f849ca8c2351d0bee9faf5dd8384c2edc\",\"dirtyDigest\":\"sha256:8de64a5297d7c323cd741d12a2ce7e6928c3854cfc04b3178ec3360c50e8b6e2\",\"dirtyPaths\":{\"changelog.d/P221.11.fixed.md\":\"88eba28f3697f5a5\",\"tests/test__merge_bytes.py\":\"fd9469fa804dcdd1\",\"tests/test_audit_version.py\":\"fb3a01271fd5aec9\"},\"head\":\"409050296\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"changelog.d/P221.11.fixed.md\",\"tests/test__merge_bytes.py\",\"tests/test_audit_version.py\"],\"scopeDigest\":\"sha256:ef38b2f82d677a1e7f51b396162783b3327e6dcee7535cb002e4be6c973ab029\",\"v\":2}",
+          "writerClaim": "Both test suites pass on their own and the fast checks are green. I didn't run the combined `sweep-selftests.py` command, because the drive runs it after this session. I left the changes uncommitted.\n\n**What changed**\n- **`tests/test__merge_bytes.py`:** the scan now collects a call argument's string pieces in source order (line, then column), through a new `_string_pieces` helper. A verb split across list or tuple elements is not joined, and the docstring says why. `m9` gained a scratch source holding `'merge' + '-' + 'file'` and a negative case for `['merge', '-file']`.\n- **`tests/test_audit_version.py`:** v12e's predicate is now the helper `_agrees_quietly`. The new case `v12j` renders the agree fixture with `_home.resolve_auto_update` wrapped to force the disagreement note. It restores the real function in `finally`. It requires the helper to be False on the forced render and True on the real one.\n- **`changelog.d/P221.11.fixed.md`** is written, and `release.py changelog-check` accepts it.\n\n**Red proof**\n- Restoring the old breadth-first join turned `m9` red (1 FAIL line). The restored version is 9/9.\n- Removing the disagreement clauses from the helper turned `v12j` red. The restored version is 42/42.\n- I did not run the opposite mutation, where lists are joined again, so the list negative case in `m9` has not been seen red.\n\n**Checks run**\n- `--register-citations`: 0 found.\n- `--prose-numbers`: 0 found.\n- ruff on both files passes.\n\n**Dependants**\n- `plugins/audit/scripts/git/_merge_bytes.py`: still correct. It is the module under test and was not touched. The scan still finds its `merge-file` spelling, which `m9` requires.\n- `PLUGIN-BUILD-GUIDE.md` (as dependant of `test__merge_bytes.py`): still correct. Line 1344 only says the cases live in this file.\n- `.github/sweep-costs.json`: still correct. It holds a per-file cost for `test_audit_version.py` (0.5), and one added case of the same shape doesn't change that figure.\n- `PLUGIN-BUILD-GUIDE.md` (as dependant of `test_audit_version.py`): still correct. Line 3899 only says the cases live in this file.\n- `changelog.d/P221.11.fixed.md`: no tracked file names it.\n\nclaims:\n1 `tests/test__merge_bytes.py:56-75` joins in source order and skips list and tuple constants, as the docstring says.\n2 Old BFS join restored → m9 FAIL → restored, 9/9. Predicate clauses removed → v12j FAIL → restored, 42/42. The list-join over-fire mutation was not run.\n3 Grepped `ast.walk` and `_merge_file_spellings` in the suite: the only scan site is this function, and `m9` is the only caller.\n4 n/a — no rule to an agent.\n5 n/a — no property recorded.\n6 n/a — no guard.\n7 n/a — no number written. The pre-gate `--prose-numbers` reports 0.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test__merge_bytes.py\", \"line\": 139}, \"2\": {\"delivered\": true, \"file\": \"tests/test_audit_version.py\", \"line\": 335}, \"3\": {\"delivered\": true, \"file\": \"tests/test__merge_bytes.py\", \"line\": 56}, \"4\": {\"delivered\": true, \"file\": \"tests/test_audit_version.py\", \"line\": 335}, \"casesAdded\": [[\"m9\"], [\"v12j\"]]}",
+          "diffPaths": [
+            "changelog.d/P221.11.fixed.md",
+            "tests/test__merge_bytes.py",
+            "tests/test_audit_version.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n1 `tests/test__merge_bytes.py:56-75` joins in source order and skips list and tuple constants, as the docstring says.\n2 Old BFS join restored → m9 FAIL → restored, 9/9. Predicate clauses removed → v12j FAIL → restored, 42/42. The list-join over-fire mutation was not run.\n3 Grepped `ast.walk` and `_merge_file_spellings` in the suite: the only scan site is this function, and `m9` is the only caller.\n4 n/a — no rule to an agent.\n5 n/a — no property recorded.\n6 n/a — no guard.\n7 n/a — no number written. The pre-gate `--prose-numbers` reports 0.",
+          "casesAdded": [
+            [
+              "m9"
+            ],
+            [
+              "v12j"
+            ]
+          ],
+          "testsAddGaps": [],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
+        }
       }
     },
     {
@@ -6384,7 +6570,8 @@
       ],
       "retired": [
         "P221.4",
-        "P221.2"
+        "P221.2",
+        "P221.10"
       ]
     }
   },
