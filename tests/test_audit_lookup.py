@@ -2360,16 +2360,45 @@ def _affected_brief_cases(check):
           code == M.E_OK and calls.count("steps_for") == 1 and bool(lines)
           and not any(M.AFFECTED_NOTE in ln or _AF_BILLING in ln for ln in lines)
           and not any(ln.startswith(M.AFFECTED_UNREAD.split("(")[0]) for ln in lines))
-    deferring = dict(_af_answers([("affected/python: a", _AF_BILLING)]),
-                     defers_arms=lambda *a, **k: True,
-                     defers_everything=lambda *a, **k: True)
-    code, lines, calls = _af_brief(man, deferring)
+    # A deferring task: the selection holds a changed module's own suite
+    # (near) and a suite two imports away (far). The runner's split
+    # (`keep_near`, not stubbed) keeps the near one only, and the stub spells
+    # whatever suites reach it, so the far suite's command shows only if the
+    # split was skipped.
+    near_path, far_path = "tests/test_near_mod.py", "tests/test_far_mod.py"
+    split = {"suites": [{"path": near_path, "arm": "python"},
+                        {"path": far_path, "arm": "python"}],
+             "lines": [], "widen": None, "near": {near_path: "own"}}
+
+    def spelled(info, *a, **k):
+        return ([("affected/python: %s" % (x["path"],),
+                  "python3 sweep.py %s" % (x["path"],))
+                 for x in info.get("suites") or []], dict(info))
+    near_line = "- python3 sweep.py %s (%s)" % (near_path, M.AFFECTED_NOTE)
+    far_line = "- python3 sweep.py %s (%s)" % (far_path, M.AFFECTED_NOTE)
+    gathering = {"gather_facts": lambda *a, **k: {},
+                 "select": lambda *a, **k: dict(split), "steps_for": spelled}
+    code, lines, calls = _af_brief(man, dict(
+        gathering, defers_arms=lambda *a, **k: True,
+        defers_everything=lambda *a, **k: True))
+    items = _items_of(lines)
     check("af3 a task whose gate leaves the selection to the phase gate is "
-          "asked nothing - no gathering - and lists no affected line: "
-          "code=%r calls=%r" % (code, calls),
-          code == M.E_OK and bool(lines) and "gather_facts" not in calls
-          and calls.count("defers_everything") == 1
-          and not any(M.AFFECTED_NOTE in ln or _AF_BILLING in ln for ln in lines))
+          "listed the near suite its own run still executes, once, not the far "
+          "one, and told once that the rest is left to the phase gate: "
+          "code=%r calls=%r items=%r" % (code, calls, items),
+          code == M.E_OK and calls.count("gather_facts") == 1
+          and items.count(near_line) == 1 and far_line not in items
+          and lines.count(M.AFFECTED_DEFERRED) == 1)
+    code, lines, calls = _af_brief(man, dict(
+        gathering, defers_arms=lambda *a, **k: False,
+        defers_everything=lambda *a, **k: True))
+    items = _items_of(lines)
+    check("af3b THE OTHER DIRECTION: the same selection for a task whose gate "
+          "defers nothing lists the near and the far suite and says nothing "
+          "of a deferral: code=%r items=%r" % (code, items),
+          code == M.E_OK and items.count(near_line) == 1
+          and items.count(far_line) == 1
+          and M.AFFECTED_DEFERRED not in lines)
 
     def broken(*a, **k):
         raise OSError("the listing could not start")
@@ -2656,8 +2685,8 @@ def _writer_prompt_cases(check):
     # The brief a writer is handed is the driven prompt (`driven`), with the
     # affected selection the command reads; the plain composition of the same
     # task is still the measured baseline once the unmeasured notes go.
-    affected, affected_why = M.affected_commands(M._brief_context(mpath, proj), man,
-                                           phase_one, phase_one["tasks"][0])
+    affected, affected_why, deferred = M.affected_commands(
+        M._brief_context(mpath, proj), man, phase_one, phase_one["tasks"][0])
     # The driven brief also carries the reuse section, read off the same
     # described task the command reads.
     reuse = M.reuse_lines(M._brief_context(mpath, proj),
@@ -2665,11 +2694,13 @@ def _writer_prompt_cases(check):
     expected = "\n".join(M.compose_writer_prompt(
         man, phase_one, phase_one["tasks"][0], deps,
         phase_gate_only=_WP_LEFT, slow=unread, driven=True,
-        affected=affected, affected_unread=affected_why, reuse=reuse)) + "\n"
+        affected=affected, affected_unread=affected_why, reuse=reuse,
+        affected_deferred=deferred)) + "\n"
     no_deps = "\n".join(M.compose_writer_prompt(
         man, phase_one, phase_one["tasks"][0],
         phase_gate_only=_WP_LEFT, slow=unread, driven=True,
-        affected=affected, affected_unread=affected_why)) + "\n"
+        affected=affected, affected_unread=affected_why,
+        affected_deferred=deferred)) + "\n"
     plain = "\n".join(M.compose_writer_prompt(
         man, phase_one, phase_one["tasks"][0],
         phase_gate_only=_WP_LEFT, slow=unread)) + "\n"

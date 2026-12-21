@@ -4172,28 +4172,42 @@ def _phase_gate_only_view_cases(check, M):
     # phase gate's run then runs what the task left to it.
     tdd = {"mode": "tdd", "gate": ["python3 sweep.py tests/test_a.py"],
            "add": ["tests/test_a.py: the case"]}
+    # The deferring task keeps the reason when it declares a source `.py`: the
+    # suites one import from it still run in its own gate (`keep_near`).
     joins = {}
-    for label, tests, phase_gate, spelled in (
+    suites_only = ["tests/test_a.py", "docs/notes.md"]
+    for label, tests, phase_gate, spelled, files in (
             ("regression", {"gate": ["python3 sweep.py tests/test_a.py"]},
-             both, True),
-            ("tdd", tdd, both, True), ("tdd-narrow", tdd, ["browser"], True),
-            ("tdd-unspelled", tdd, both, False), ("tdd-no-gate", tdd, [], True)):
+             both, True, suites_only),
+            ("tdd", tdd, both, True, suites_only),
+            ("tdd-narrow", tdd, ["browser"], True, suites_only),
+            ("tdd-unspelled", tdd, both, False, suites_only),
+            ("tdd-no-gate", tdd, [], True, suites_only),
+            ("tdd-source", tdd, both, True, ["src/a.py", "tests/test_a.py"]),
+            ("tdd-source-ranged", tdd, ["browser"], True,
+             ["src/a.py:10-20", "docs/notes.md"])):
         plan = _pgo_plan(phase_gate, tests["gate"])
         if spelled:
             plan["meta"]["phaseGate"] = {"derived": {
                 "spelling": "python3 sweep.py {paths}"}}
         plan["phases"][0]["tasks"][0]["tests"] = tests
+        plan["phases"][0]["tasks"][0]["files"] = files
         joins[label] = M.task_gate_steps(plan, plan["phases"][0], "P1.1")[1]
-    check("gc13 a task whose gate runs its tests.add suite has nothing joining "
-          "its gate under any phase gate holding an entry - a narrow one "
-          "included, since the phase gate's run runs what it deferred - so its "
-          "background choice is its recorded mean alone; with no recorded "
+    check("gc13 a deferring task declaring only a suite and a doc - its gate "
+          "runs its tests.add suite - has nothing joining its gate under any "
+          "phase gate holding an entry, a narrow one included; with no recorded "
           "spelling, with a phase gate of no entry, and for a task with no "
           "tests.add, the joining is still said: %r" % (joins,),
           joins["tdd"] is None and joins["tdd-narrow"] is None
           and "affected suites" in (joins["regression"] or "")
           and "affected suites" in (joins["tdd-unspelled"] or "")
           and "affected suites" in (joins["tdd-no-gate"] or ""))
+    check("gc13b a deferring task declaring a changed source .py - a path "
+          "carrying a line range included - gets the joins reason, since the "
+          "suites one import from that module still run in its own gate: %r"
+          % (joins,),
+          "affected suites" in (joins["tdd-source"] or "")
+          and "affected suites" in (joins["tdd-source-ranged"] or ""))
 
 
 def _gate_choice_follow_cases(check):

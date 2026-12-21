@@ -425,6 +425,7 @@ import _loader  # noqa: E402  (script_path: every verb resolved by basename, nev
 #                              any of them is counted by `_deps`; load_hooks_config
 #                              for `stateDir`)
 import _manifest_io as _mio  # noqa: E402  (loader, phase resolver, TERMINAL)
+import _manifest_vocab as _vocab  # noqa: E402  (_strip_line_suffix: a declared file's path)
 import _manifest_phases as _phases  # noqa: E402  (FINDING_FIELDS: what a finding is)
 import _manifest_rules as _rules  # noqa: E402  (bound_validator: the plan revalidated with the drive's record in place)
 import _evidence_io as _evio  # noqa: E402  (project_config_for, evidence_dir)
@@ -13768,9 +13769,13 @@ def task_gate_steps(manifest, phase, task_id, left=()):
     declares under `tests.add` (`_affected_tests.defers_arms`) in a phase
     declaring a gate entry, under a plan recording the subset spelling
     (`_affected_tests.defers_everything`) - the runner's own two tests, under
-    which every suite and widening the selection could add is left to the
-    phase gate, whose run runs it.
-    `joins` is None in those cases, else the reason
+    which the selection is left to the phase gate EXCEPT the suites one
+    import from the change (`_affected_tests.keep_near`), which the task's
+    own run still runs. Those can exist only when the task declares a
+    `.py` that is not a suite (`declares_near_source`), so such a task keeps
+    the reason; one declaring only suites and other files joins nothing.
+    Which near suites they are is not gathered here, for the reason below.
+    `joins` is None where nothing joins, else the reason
     the steps that join are not known here. `phase` answers for a task the
     plan does not hold.
 
@@ -13800,11 +13805,25 @@ def task_gate_steps(manifest, phase, task_id, left=()):
                                     in _evio.resolved_commands(manifest, declared)]) \
             and _affected.defers_everything(
                 _evio.phase_gate_steps(manifest, owner), owner,
-                manifest.get("meta")):
+                manifest.get("meta")) \
+            and not declares_near_source(task):
         return names, None
     return names, ("run-test-gate.py adds to it the affected suites - the ones "
                    "this task's change can break - and which those are is known "
                    "only once the run gathers them")
+
+
+def declares_near_source(task):
+    """Whether `task` declares a `.py` that is not a suite
+    (`_manifest_phases.is_suite_path`) - the only kind of change
+    `_affected_tests.near_suites` finds a near suite for, so the only one under
+    which a deferring task's run still runs suites beyond its own entries. A
+    `.py` the suite test misses reads as a source: the reason it adds is the
+    cautious answer, a gate weighed as of unknown length."""
+    files = (task or {}).get("files") if isinstance(task, dict) else None
+    paths = [_vocab._strip_line_suffix(f).strip()
+             for f in files or [] if isinstance(f, str)]
+    return any(p.endswith(".py") and not _phases.is_suite_path(p) for p in paths)
 
 
 def gate_in_background(ctx, names, joins=None):

@@ -4107,11 +4107,14 @@ line is always a command; a staged suite whose new cases sit in named blocks is 
 a suite whose only command the drive runs for red-first, or the phase
 gate holds, gets no bullet - its `DRIVE_RUNS_LINE` or the "Do not run" sentence is its one
 line), then the suites the task's declared files can break (`affected_commands`,
-`_affected_tests.select` over those files) when that selection answers, the task's own gate does
-not already carry every entry of the phase's (`already_wide`) and does not leave the selection to
-the phase gate - the answers on which `run-test-gate.affected_steps` joins those suites to the
-recorded task gate; a selection that raised lists none and says so (`AFFECTED_UNREAD`, naming the
-exception) - then the reasons above, and then `DRIVE_MEASURES_LINE`: the drive measures the task's gate after the
+`_affected_tests.select` over those files) when that selection answers and the task's own gate
+does not already carry every entry of the phase's (`already_wide`) - the answers on which
+`run-test-gate.affected_steps` joins those suites to the recorded task gate. A task whose gate
+leaves the selection to the phase gate (`defers_arms`, `defers_everything`) is listed only its
+near suites, cut by the runner's own split (`_affected_tests.keep_near`), followed by
+`AFFECTED_DEFERRED`, which says the rest is the phase gate's; `affected_commands` returns
+`(commands, unread, deferred)` for this. A selection that raised lists none and says so
+(`AFFECTED_UNREAD`, naming the exception) - then the reasons above, and then `DRIVE_MEASURES_LINE`: the drive measures the task's gate after the
 session, and a red comes back to the session with its failing lines. After it, the gate steps that
 run holds are named as not the writer's to run (`_suite_command.drive_gate_line`). The pre-gate stays where it
 is listed. A writer typing the recorder itself, or a hand `/audit:run`, still records a run on the
@@ -6931,10 +6934,13 @@ phase gate under `executor.phaseGateOnly` (`_config_rules.phase_gate_only_split`
 not already carry its phase's
 wide gate (`_affected_tests.already_wide`) is joined - unless its task's gate runs a `tests.add`
 suite of its own (`_affected_tests.defers_arms`) in a phase declaring a gate entry, under a plan
-recording the subset spelling (`_affected_tests.defers_everything`), when the runner leaves every
-selected suite but those one import from the change (`_affected_tests.keep_near`), and any
-widening, to the phase gate, whose run runs them (`gc13`) - by the affected suites the runner gathers
-itself, which nothing knows before it runs, so it is weighed as unmeasured. The step prints
+recording the subset spelling (`_affected_tests.defers_everything`), and declares no `.py` that
+is not a suite (`declares_near_source`, `gc13`) - by the affected suites the runner gathers
+itself, which nothing knows before it runs, so it is weighed as unmeasured. Such a deferring task
+leaves every selected suite and any widening to the phase gate, whose run runs them, except the
+suites one import from the change (`_affected_tests.keep_near`); those still run in its own gate,
+and they can exist only for a changed `.py` that is not a suite, so a deferring task declaring one
+keeps the joins reason (`gc13b`) while nothing is gathered to name them. The step prints
 `dispatch-gate`, whose `run:` line is the command `gate_args` (or `phase_gate_args`) spells for the
 inline run too, under `WRITER_RULE`, with the reason on the line below it, and a fresh launch
 token (`launch_token()`) on it as `--launch` (`with_launch()`), and marks the launch with that

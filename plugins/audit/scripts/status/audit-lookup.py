@@ -1083,6 +1083,9 @@ AFFECTED_NOTE = "a suite the task's declared files can break"
 # What the prompt says when the affected selection could not be gathered at
 # all - never the silence a selection that answered "none" leaves, so a broken
 # gathering is seen in the prompt rather than read as nothing to run.
+AFFECTED_DEFERRED = ("The other suites the task's declared files can break, "
+                     "beyond those one import from the change, are left to "
+                     "the phase gate, whose run runs them.")
 AFFECTED_UNREAD = ("The suites the task's declared files can break could not "
                    "be read (%s), so none is listed; the drive's measurement "
                    "after your session is the gate either way.")
@@ -1139,52 +1142,59 @@ def _bulleted_commands(lines):
 
 
 def affected_commands(ctx, manifest, phase, task):
-    """`(commands, unread)` - the commands of the suites the task's declared
-    files can break (`_affected_tests.select` over those files, spelled by
-    `steps_for`), for the writer to run, and None; `([], None)` when the
-    selection answers with nothing to run: it widens to the phase gate,
-    selects nothing, the task's gate already carries every entry of the
-    phase's (`_affected_tests.already_wide`), or is deferred (below). The
-    last two are where `run-test-gate.affected_steps` joins nothing to the
-    recorded task gate, asked here as it asks them, so the writer is not told
-    to run a suite that gate does not; on a widening that gate joins the
-    phase's wide entries, which the writer is not handed either. `([], why)`
-    when the gathering or the selection raised, `why` naming the exception:
-    advisory, so it fails open - the drive's measurement after the session is
-    the gate - but the prompt says so (`AFFECTED_UNREAD`) rather than looking
-    like a selection that found nothing.
+    """`(commands, unread, deferred)` - the commands of the suites the task's
+    declared files can break (`_affected_tests.select` over those files,
+    spelled by `steps_for`), for the writer to run, None, and whether the rest
+    of the selection is left to the phase gate (below); `([], None, False)`
+    when the selection answers with nothing to run: it widens to the phase
+    gate, selects nothing, or the task's gate already carries every entry of
+    the phase's (`_affected_tests.already_wide`). Those are where
+    `run-test-gate.affected_steps` joins nothing to the recorded task gate,
+    asked here as it asks them, so the writer is not told to run a suite that
+    gate does not; on a widening that gate joins the phase's wide entries,
+    which the writer is not handed either. `([], why, False)` when the
+    gathering or the selection raised, `why` naming the exception: advisory,
+    so it fails open - the drive's measurement after the session is the gate
+    - but the prompt says so (`AFFECTED_UNREAD`) rather than looking like a
+    selection that found nothing.
 
-    A TASK WHOSE GATE DEFERS THE SELECTION IS ASKED NOTHING. When its gate runs
-    a suite it adds and the phase gate can take the rest
+    A TASK WHOSE GATE DEFERS THE SELECTION IS LISTED ONLY ITS NEAR SUITES.
+    When its gate runs a suite it adds and the phase gate can take the rest
     (`_affected_tests.defers_arms`, `defers_everything`), the recorded task
-    gate leaves every affected suite to the phase gate, so the writer is not
-    told to run in the foreground what that gate itself does not run - and
-    nothing is gathered. A gate that runs a suite it adds while the phase
-    gate cannot take the rest defers nothing (`defer_to_signoff` hands its
-    steps back as they were), so every selected suite is listed, as every
-    one joins that run."""
+    gate still runs the suites one import from the change and leaves every
+    other suite, and any widening, to the phase gate. The selection is
+    gathered as for any task and cut by the runner's own split
+    (`_affected_tests.keep_near`), so the writer is told the near suites that
+    run will execute, and `deferred` is True so the prompt says the rest is
+    the phase gate's (`AFFECTED_DEFERRED`). A gate that runs a suite it adds
+    while the phase gate cannot take the rest defers nothing
+    (`defer_to_signoff` hands its steps back as they were), so every selected
+    suite is listed, as every one joins that run."""
     files = _unique(_vocab._strip_line_suffix(f).strip()
                     for f in task.get("files") or [] if isinstance(f, str))
     if not files:
-        return [], None
+        return [], None, False
     meta = manifest.get("meta") if isinstance(manifest.get("meta"), dict) else {}
     names = _fr.task_gate_entries(phase, task)[0]
     if _affected.already_wide(names, _mio.gate_entries(phase, None)[0]):
-        return [], None
+        return [], None, False
     commands = [command for _name, command in _evio.resolved_commands(manifest, names)]
-    if _affected.defers_arms(task, commands) and _affected.defers_everything(
-            _evio.phase_gate_steps(manifest, phase), phase, meta):
-        return [], None
+    deferred = _affected.defers_arms(task, commands) \
+        and _affected.defers_everything(
+            _evio.phase_gate_steps(manifest, phase), phase, meta)
     try:
         facts = _affected.gather_facts(ctx["project"], meta, files)
         info = _affected.select(files, meta, facts,
                                 exclude=_affected.gate_runs(names))
+        if deferred and info.get("widen") is None:
+            # The runner's own split: the near suites run, the rest defers.
+            info = _affected.keep_near(info)[0]
         steps, info = _affected.steps_for(info, phase, meta, ctx["project"], names)
     except Exception as exc:                                   # noqa: BLE001
-        return [], "%s: %s" % (exc.__class__.__name__, exc)
+        return [], "%s: %s" % (exc.__class__.__name__, exc), deferred
     if info.get("widen") is not None:
-        return [], None
-    return _unique(command for _name, command in steps), None
+        return [], None, deferred
+    return _unique(command for _name, command in steps), None, deferred
 
 
 # Said to the driven writer right after the declared files: a writer handed a
@@ -1254,7 +1264,8 @@ def test_shape_lines(task):
 
 def compose_writer_prompt(manifest, phase, task, dependants=None,
                           phase_gate_only=(), slow=(), driven=False, affected=(),
-                          affected_unread=None, project=None, reuse=None):
+                          affected_unread=None, project=None, reuse=None,
+                          affected_deferred=False):
     """The writer session's whole prompt, as lines: plain's own text for the
     task - no brief path, no rules, no skills, no submit - composed from the
     task, its phase's `testGate` when the task declares no gate, the plan's
@@ -1328,8 +1339,9 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     against `project` - its file, or for one not written yet the project's
     sweep convention - and None reads nothing and claims no such command)
     and `affected` - the commands
-    `affected_commands` read, each once and not already listed - then, below
-    every command, the reason of each suite no command could be given for,
+    `affected_commands` read, each once and not already listed - then
+    `AFFECTED_DEFERRED` when `affected_deferred` says the task's gate leaves
+    the rest of that selection to the phase gate - then, below every command, the reason of each suite no command could be given for,
     then `AFFECTED_UNREAD` when `affected_unread` says the selection could not
     be read, then `DRIVE_MEASURES_LINE`, then `_suite_command.drive_gate_line`:
     the gate steps the drive runs, which the writer is asked not to run; with
@@ -1395,6 +1407,7 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
         beside = [c for c in _unique(affected)
                   if c not in listed and not _suites.runs_only(c, narrowed)]
         lines += ["- %s (%s)" % (c, AFFECTED_NOTE) for c in beside]
+        lines += [AFFECTED_DEFERRED] if affected_deferred else []
         lines += [ln for ln in own if not ln.startswith("- ")]
         lines += [AFFECTED_UNREAD % (affected_unread,)] if affected_unread else []
         lines += [DRIVE_MEASURES_LINE]
@@ -2900,13 +2913,14 @@ def write_brief(manifest, manifest_path, project_arg, node_id, role,
             # Advisory: a ledger that cannot be read measured nothing, and
             # every step then says it is unmeasured rather than passing as fast.
             rows = []
-        affected, unread = affected_commands(ctx, manifest, phase, task)
+        affected, unread, deferred = affected_commands(ctx, manifest, phase, task)
         lines = compose_writer_prompt(
             manifest, phase, task,
             dependant_lines(ctx, task, DEPENDANTS_ASK_WRITER),
             phase_gate_only=left,
             slow=gate_step_readings(rows, entries), driven=True,
             affected=affected, affected_unread=unread, project=ctx["project"],
+            affected_deferred=deferred,
             reuse=reuse_lines(ctx, task))
     path = brief_file(ctx, node_id, role, (task or {}).get("startedAt"))
     writes = [(path, "\n".join(lines) + "\n")] + extra
