@@ -14836,7 +14836,8 @@
       "P218.23-jf5",
       "P219.3",
       "P220.1",
-      "P221.21-sgf"
+      "P221.21-sgf",
+      "P222.10-zia"
     ],
     "tools/lints/_refs.py": [
       "P130.8",
@@ -15244,7 +15245,8 @@
       "P220.10-y84",
       "P220.11-y84",
       "P221.23-sgf",
-      "P221.24-sgf"
+      "P221.24-sgf",
+      "P222.10-zia"
     ],
     "tests/test__config_rules.py": [
       "P131.1",
@@ -15370,7 +15372,8 @@
       "P218.24-jf5",
       "P220.1",
       "P221.21-sgf",
-      "P221.22-sgf"
+      "P221.22-sgf",
+      "P222.10-zia"
     ],
     "tests/test__doctor_ado.py": [
       "P131.1",
@@ -19388,6 +19391,9 @@
     ],
     "changelog.d/P222.9.fixed.md": [
       "P222.9"
+    ],
+    "changelog.d/P222.10-zia.fixed.md": [
+      "P222.10-zia"
     ]
   },
   "bugs": [
