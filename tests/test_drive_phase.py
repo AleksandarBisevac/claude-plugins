@@ -1405,9 +1405,8 @@ def _run_argv(text, subject=None):
     POSIX shell reads it; None when there is none, and when there are two.
 
     Given `subject`, a print holding several `run:` lines is first narrowed to
-    the ones naming `--task <subject>`. A wave's explain holds one per member
-    always, each a short handle that does not grow with the temp path, so
-    every case reading a member's line out of a wave reaches this filter
+    the ones naming `--task <subject>`. A wave's `--explain <member>` holds that
+    member's alone, a short handle that does not grow with the temp path
     (`sp1` holds that on every machine)."""
     runs = [shlex.split(ln[len("run: "):]) for ln in text.splitlines()
             if ln.startswith("run: ")]
@@ -1727,39 +1726,47 @@ def _session_print_bound_cases(check):
             # which holds the journal from its cut on.
             root, mpath = _wave_repo("dw", 2)
             code, line = _signal_raw(M, root, mpath)
-            _c, raw = _explain_raw(M, root, mpath, "P1.1")
-            block = _expand_handles(root, raw)
-            return code, line, raw, block, _longest_below(deep), deep
+            raws = [_explain_raw(M, root, mpath, tid)[1] for tid in TASKS[:2]]
+            blocks = [_expand_handles(root, raw) for raw in raws]
+            return code, line, raws, blocks, _longest_below(deep), deep
 
     got = _fixture_case(check, "sp1", wave)
     if got is not None:
-        code, line, raw, block, longest, deep = got
+        code, line, raws, blocks, longest, deep = got
         deep_len, deep_ok = len(deep), _deep_within_bound(deep)
-        tasks = [_flag(_run_argv(block, tid), "--task") for tid in TASKS[:2]]
-        runs = [ln for ln in raw.splitlines() if ln.startswith("run: ")]
-        whole = [ln for ln in block.splitlines() if ln.startswith("run: ")]
-        # The second direction: the same print carrying the whole commands
-        # the line used to carry does not fit, so a fixture too shallow to
-        # tell the handle from the whole command is red here rather than green
-        # by accident. Measured in bytes on the print, not by how deep the
-        # fixture sits: a depth that is enough on one runner's temp directory
-        # is short or past the path limit on another.
-        check("sp1 a two-member wave of writer sessions, whose print would run "
-              "past EXPLAIN_BYTES carrying the whole commands, prints every "
-              "member's run: line within EXPLAIN_BYTES of next --explain, and "
-              "each member's line read out of it names that member, and its "
-              "fixture, in a directory no longer than it was asked to be, adds "
-              "no more to a path than _DEEP_PATH_LIMIT leaves: %r"
-              % ((code, line, tasks, len(raw.encode("utf-8")),
-                  len(block.encode("utf-8")),
-                  [len(w) for w in whole], [len(r) for r in runs], deep_len,
-                  longest, raw[-600:]),),
+        # `--explain <member>` prints that member's run: line and no other
+        # member's, so each print holds one, naming its own task.
+        whole = [[ln for ln in block.splitlines() if ln.startswith("run: ")]
+                 for block in blocks]
+        tasks = [[_flag(shlex.split(ln[len("run: "):]), "--task")
+                  for ln in ws] for ws in whole]
+        runs = [[ln for ln in raw.splitlines() if ln.startswith("run: ")]
+                for raw in raws]
+        # The second direction: the two whole commands together do not fit
+        # in one print, so a fixture too shallow to tell the handle from the
+        # whole command is red here rather than green by accident. Measured
+        # in bytes on the print, not by how deep the fixture sits: a depth
+        # that is enough on one runner's temp directory is short or past the
+        # path limit on another.
+        whole_bytes = sum(len(w.encode("utf-8")) for ws in whole for w in ws)
+        check("sp1 a two-member wave of writer sessions, whose two whole "
+              "commands would run past EXPLAIN_BYTES, prints each member's "
+              "own run: line, and only it, within EXPLAIN_BYTES of next "
+              "--explain <member>, the line read out of it naming that "
+              "member, and its fixture, in a directory no longer than it was "
+              "asked to be, adds no more to a path than _DEEP_PATH_LIMIT "
+              "leaves: %r"
+              % ((code, line, tasks, [len(r.encode("utf-8")) for r in raws],
+                  whole_bytes, [len(w) for ws in whole for w in ws],
+                  [len(r) for rs in runs for r in rs], deep_len, longest,
+                  raws[0][-600:]),),
               code == 0 and " dispatch P1.1,P1.2 " in line
               and deep_ok and longest <= _DEEP_PATH_LIMIT - _DEEP_TEMP
-              and len(runs) == 2 and len(whole) == 2
-              and tasks == list(TASKS[:2])
-              and len(block.encode("utf-8")) > M.EXPLAIN_BYTES
-              and len(raw.encode("utf-8")) <= M.EXPLAIN_BYTES)
+              and [len(rs) for rs in runs] == [1, 1]
+              and [len(ws) for ws in whole] == [1, 1]
+              and tasks == [[tid] for tid in TASKS[:2]]
+              and whole_bytes > M.EXPLAIN_BYTES
+              and all(len(r.encode("utf-8")) <= M.EXPLAIN_BYTES for r in raws))
 
     def single():
         with _temp_under(_DEEP_TEMP) as deep:
@@ -1868,6 +1875,132 @@ def _wide_wave_case(check, M):
           "for it: %r" % ((sizes, M.INSTRUCTION_BYTES, missing[:3]),),
           all(n <= M.INSTRUCTION_BYTES for n in sizes) and not missing)
     _wide_wave_explain_case(check, M, ctx)
+    _explain_member_case(check, M)
+
+
+def _member_wave_lines(ids):
+    """A wave's kept text over members `ids`: the head naming every member,
+    each member's own dispatch line, a rule naming no subject, then each
+    member's `run:` line - the shape `signal()` keeps."""
+    return (["[drive-phase] P1: started a wave of %d: %s" % (
+        len(ids), ", ".join(ids))]
+        + ["dispatch run-agent-session.py --role writer --task %s --model "
+           "claude-sonnet-5-5 prompt=.claude/state/briefs/%s/x.writer.md" % (
+               i, i) for i in ids]
+        + ["one run per member, in one message"]
+        + ["run: python3 /r/run-agent-session.py launch /p/.claude/state/"
+           "sessions/drive/%s.20261201T151702Z.0.dispatch.json" % (i,) for i in ids])
+
+
+def _explain_member_case(check, M):
+    """(sx1-sx5) `--explain <member>` over a wave prints that member's lines and
+    no other member's - the `run:` line included, since a session started from
+    another member's line is a second session for one already running. Each has
+    a twin that must stay quiet: the same text with no member named prints every
+    line, and the id that is a prefix of another keeps only its own."""
+    ids = ["P1.1", "P1.2"]
+    text = _member_wave_lines(ids)
+    own, other = text[-1], text[-2]
+    said = M.explain_text(text, "P1.2", ["P1.1+1", "P1.1"])
+    twin = M.explain_text(text)
+    check("sx1 a wave text that fits EXPLAIN_BYTES, explained for P1.2, holds "
+          "P1.2's run: line once and not P1.1's, and says one dispatch line "
+          "and one run: line were left out as another member's; the twin "
+          "naming no member prints both: %r" % ((said, twin.count(other)),),
+          said.splitlines().count(own) == 1 and other not in said
+          and "--task P1.1 " not in said
+          and said.splitlines()[0] == text[0]
+          and said.splitlines()[-1]
+          == "... 2 line(s) left out as another member's"
+          and twin.count(other) == 1 and twin == "\n".join(text))
+
+    wide = ["P1.%d" % (n,) for n in range(1, 41)]
+    long_text = _member_wave_lines(wide)
+    rules = ["rule %02d: a sentence naming no member, long enough that the "
+             "text keeps running past the bound" % (n,) for n in range(30)]
+    long_text[-41:-41] = rules
+    clipped = M.explain_text(long_text, "P1.27", ["P1.1+39"] + wide[:26]
+                             + wide[27:]).splitlines()
+    plain = M.explain_text(long_text).splitlines()
+    left = [ln for ln in clipped if "another member's" in ln]
+    bound = [ln for ln in clipped if "to stay inside" in ln]
+    unseen = [r for r in rules if r not in clipped]
+    check("sx2 a text past EXPLAIN_BYTES even for one member, explained for "
+          "P1.27, prints P1.27's run: line and no other member's, and its "
+          "last lines count the 78 lines of other members apart from the "
+          "lines the bound cut: %r" % ((left, bound, len(unseen)),),
+          len("\n".join(long_text).encode("utf-8")) > M.EXPLAIN_BYTES
+          and long_text[-14] in clipped
+          and [ln for ln in clipped if ln.startswith("run: ")]
+          == [long_text[-14]]
+          and left == ["... 78 line(s) left out as another member's"]
+          and bound == ["... %d line(s) cut or shortened to stay inside %d "
+                        "bytes" % (len(unseen), M.EXPLAIN_BYTES)]
+          and 0 < len(unseen) and clipped[-2:] == bound + left
+          and len([ln for ln in plain if ln.startswith("run: ")]) == 40
+          and not [ln for ln in plain if "another member's" in ln])
+
+    prefix = ["P1.1", "P1.10", "P1.2"]
+    ptext = _member_wave_lines(prefix)
+    first = M.explain_text(ptext, "P1.1", ["P1.1+2", "P1.10", "P1.2"])
+    tenth = M.explain_text(ptext, "P1.10", ["P1.1+2", "P1.1", "P1.2"])
+    check("sx3 a member id that is a prefix of another keeps only its own "
+          "lines: P1.1 keeps no P1.10 line and P1.10 keeps its own run: line "
+          "and not P1.1's: %r" % ((first, tenth),),
+          not [ln for ln in first.splitlines()[1:] if "P1.10" in ln]
+          and ptext[-3] in first.splitlines()
+          and ptext[-2] in tenth.splitlines()
+          and ptext[-3] not in tenth.splitlines()
+          and ptext[-1] not in first.splitlines()
+          and first.splitlines()[-1]
+          == "... 4 line(s) left out as another member's")
+
+    check("sx4 explain_text with no member prints what it printed before it "
+          "took the other subjects: a fitting text whole, and a clipped one "
+          "to the bytes recorded from main (sha256); a member alone, with no "
+          "other subject named, drops nothing: %r" % ((len(plain),),),
+          M.explain_text(text) == "\n".join(text)
+          and M.explain_text(text, "P1.2") == "\n".join(text)
+          and hashlib.sha256("\n".join(plain).encode("utf-8")).hexdigest()
+          == EXPLAIN_CLIPPED_SHA256)
+
+    # (sx5) Through `explain`, which decides who is asked: the composite id a
+    # wave's signal line prints stands for the whole step, so asking for it
+    # prints every member's lines - the quiet twin of sx1-sx3, red for a
+    # driver that treats the composite as one more member to filter for.
+    ctx = {"phase": PHASE, "manifest": "plan.json", "project": ".", "did": []}
+    kept_text = "\n".join(text)
+    kept_wide = "\n".join(long_text)
+    keeps = {"two": {"subjects": ["P1.1,P1.2"] + ids, "text": kept_text},
+             "wide": {"subjects": ["P1.1+39"] + wide, "text": kept_wide}}
+    saved = M.read_explain
+    try:
+        said = {}
+        for name, kept in sorted(keeps.items()):
+            M.read_explain = lambda _ctx, kept=kept: kept
+            said[name] = (
+                _caught(M.explain, ctx, kept["subjects"][0]),
+                _caught(M.explain, ctx, kept["subjects"][2]))
+    finally:
+        M.read_explain = saved
+    (two_all, two_one), (wide_all, wide_one) = said["two"], said["wide"]
+    runs = lambda printed: [ln for ln in printed[1].splitlines()  # noqa: E731
+                            if ln.startswith("run: ")]
+    check("sx5 explain over the wave's composite id prints every member's "
+          "run: line and no left-out line, whole when the text fits and kept "
+          "run: lines when it does not; the same wave explained for one "
+          "member prints its own run: line only: %r"
+          % ((two_all, [len(runs(wide_all)), len(runs(wide_one))]),),
+          two_all == (0, kept_text) and runs(two_all) == text[-2:]
+          and runs(two_one) == [text[-1]]
+          and len(runs(wide_all)) == 40 and runs(wide_one) == [long_text[-39]]
+          and not [x for x in (two_all, wide_all)
+                   if "another member's" in x[1]]
+          and "another member's" in wide_one[1])
+
+
+EXPLAIN_CLIPPED_SHA256 = (
+    "b3eabcb804ff11bf92b9e6a755a431f014c3010f7f90a997b9ce77bb26d33647")
 
 
 def _wide_wave_explain_case(check, M, ctx):
@@ -12058,7 +12191,8 @@ def _file_wave_executor(root, mpath, task_id, text=None, then=None):
 
 def _wave_runs(text):
     """`{task id: argv}` of every `run:` line one print holds, keyed by the
-    `--task` each names: a wave's explain prints one per member."""
+    `--task` each names: a wave's `--explain <member>` prints that member's
+    only, so a caller wanting every member's asks once per member."""
     runs = {}
     for ln in text.splitlines():
         if ln.startswith("run: "):
@@ -12084,13 +12218,15 @@ def _play_wave(root, mpath, members, texts=None, thens=None, duration=None):
     if M is None:
         return dict((t, (99, why)) for t in members)
     _signal_raw(M, root, mpath)
-    text = _explain_of(M, root, mpath, members[0])[1]
-    runs = _wave_runs(text)
+    texts_of = dict((tid, _explain_of(M, root, mpath, tid)[1])
+                    for tid in members)
+    runs_of = dict((tid, _wave_runs(texts_of[tid])) for tid in members)
     stubs = os.path.realpath(_harness.fixture_root("drive-wave-stub-"))
     _writer_stub(stubs)
     played = {}
     try:
         for tid in members:
+            text, runs = texts_of[tid], runs_of[tid]
             if tid not in runs:
                 played[tid] = (98, "no run: line for %s in %r" % (tid, text))
                 continue

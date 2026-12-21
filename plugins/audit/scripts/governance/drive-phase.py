@@ -23959,14 +23959,21 @@ def signal(ctx, code, said):
     return said
 
 
+# The start stamp a session's files carry after the task id (`start_key`).
+START_STAMP_RE = r"\d{8}T\d{6}Z"
+
+
 def names_subject(line, subject):
     """Whether `line` names `subject` as a word of its own - `P1.1` in
-    `--task P1.1` or `briefs/P1.1/`, never inside `P1.10`."""
-    return re.search(r"(?<![\w.])%s(?![\w])(?!\.\d)" % (re.escape(subject),),
-                     line) is not None
+    `--task P1.1` or `briefs/P1.1/`, never inside `P1.10` or `P1.1.5`. A
+    `run:` line names its member only through a session file, `P1.1.<start
+    stamp>.0.dispatch.json`, so a dot and a start stamp after the id still name
+    it: without that, no run line would read as any member's."""
+    return re.search(r"(?<![\w.])%s(?![\w])(?!\.(?!%s)\d)" % (
+        re.escape(subject), START_STAMP_RE), line) is not None
 
 
-def explain_text(lines, member=None):
+def explain_text(lines, member=None, others=()):
     """`lines` inside `EXPLAIN_BYTES` where it can be: every `run:` line and the
     session budget sentence whole wherever they stand - a session the main loop
     cannot read the line of is a session it cannot start - and, given a wave
@@ -23977,8 +23984,22 @@ def explain_text(lines, member=None):
     to 300 bytes, so the options always print; the first line - the did-line a
     print may have cut (`fitted_did`) - with all the room those leave, and never
     less than 300 bytes; the others in order while they fit, and a last line
-    says how many were left out or shortened."""
-    text = "\n".join(lines)
+    says how many were left out or shortened.
+
+    Given `others` - the kept text's other subjects - a line naming one of them
+    and not `member` belongs to that other member and is dropped before any of
+    that, `run:` lines included, since a session started from another member's
+    line is a second session for a member already running. The first line (the
+    wave head names every member) and lines naming no subject (the wave's rules)
+    stay, and a last line counts what was left out as another member's, apart
+    from what the bound cut."""
+    foreign = set(i for i, ln in enumerate(lines) if member and i
+                  and not names_subject(ln, member)
+                  and any(names_subject(ln, o) for o in others if o != member))
+    lines = [ln for i, ln in enumerate(lines) if i not in foreign]
+    left = ["... %d line(s) left out as another member's" % (len(foreign),)
+            ] if foreign else []
+    text = "\n".join(lines + left)
     if _width(text) <= EXPLAIN_BYTES:
         return text
     whole = set(i for i, ln in enumerate(lines)
@@ -23988,7 +24009,8 @@ def explain_text(lines, member=None):
                   if ln.startswith("answer:")) - whole - set([0])
     shown = dict((i, _fit(lines[i], 300)) for i in answers)
     shown.update((i, lines[i]) for i in whole)
-    budget = EXPLAIN_BYTES - 80 - sum(_width(v) + 1 for v in shown.values())
+    budget = (EXPLAIN_BYTES - 80 - sum(_width(v) + 1 for v in shown.values())
+              - sum(_width(v) + 1 for v in left))
     if 0 not in shown:
         shown[0] = _fit(lines[0], max(300, budget - 1))
         budget -= _width(shown[0]) + 1
@@ -23999,7 +24021,7 @@ def explain_text(lines, member=None):
     cut = len(lines) - len(shown) + sum(1 for i in shown if shown[i] != lines[i])
     return "\n".join([shown[i] for i in sorted(shown)] + [
         "... %d line(s) cut or shortened to stay inside %d bytes" % (
-            cut, EXPLAIN_BYTES)])
+            cut, EXPLAIN_BYTES)] + left)
 
 
 def explain_path(ctx):
@@ -24035,8 +24057,14 @@ def explain(ctx, subject):
     Read only: no lock is taken and nothing is written."""
     kept = read_explain(ctx)
     if kept and subject in (kept.get("subjects") or []):
+        # A wave's first subject is its own composite id (`wave_said`), the one
+        # its signal line prints; the members follow. Only a member's id sheds
+        # the other members' lines - the composite stands for the whole step.
+        members = kept["subjects"][1:]
+        others = [s for s in members if s != subject] if subject in members else []
         return E_OK, explain_text(str(kept.get("text") or "").splitlines(),
-                                  subject if len(kept["subjects"]) > 1 else None)
+                                  subject if len(kept["subjects"]) > 1 else None,
+                                  others)
     manifest = _mio.load_manifest(ctx["manifest"])
     phase = next((p for p in manifest.get("phases") or [] if isinstance(p, dict)
                   and p.get("id") == ctx["phase"]), {})

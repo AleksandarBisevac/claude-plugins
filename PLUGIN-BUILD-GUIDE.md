@@ -6577,7 +6577,10 @@ starts it from any directory, and `launch` still reads a relative one against th
 `exec`s the hand-out's command where the platform has `exec`, so a background kill reaches the
 session; an unreadable hand-out is refused naming its path. `explain_text` keeps every `run:` line whole whatever else it cuts - and, for
 `--explain <id>` over a wave's kept text, every line naming that member, so a wave too wide for one
-print still prints each member's own dispatch line when asked for by its id - and gives the did-line
+print still prints each member's own dispatch line when asked for by its id, and drops first every
+line that names another subject of the wave and not that member, `run:` lines included (a session
+started from another member's line is a second session for one already running), counting them on
+its last line apart from what the bound cut - and gives the did-line
 on its first line all the room those leave. `SESSION_BUDGET_RULE` is a note `--explain` prints above the `run:`
 lines (`signal_of`'s `notes`), not a line of the dispatch print, which it carried past
 `INSTRUCTION_BYTES`. A session's filing - its record, round and cost - rides on the did-line of the
