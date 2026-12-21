@@ -3226,7 +3226,12 @@
       "startedAt": "2026-12-21T01:34:30Z",
       "completedAt": null,
       "verifiedBy": [],
-      "notes": [],
+      "notes": [
+        {
+          "at": "2026-12-21T01:34:44Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-21T01:34:30Z over scope 0fc641843301"
+        }
+      ],
       "timing": {
         "stages": [],
         "firstStartedAt": "2026-12-21T01:34:30Z"
@@ -3242,7 +3247,7 @@
     {
       "id": "P221.11",
       "title": "The merge-file spelling scan reads pieces in source order, and the version suite's disagreement check has its red side as a case",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Two test-strength items. (1) tests/test__merge_bytes.py _merge_file_spellings joins the string constants under a call argument in ast.walk order, which is breadth first. A three-piece concatenation such as 'merge' + '-' + 'file' therefore joins as 'filemerge-' and is missed. Collect the constants in source order (lineno, col_offset). Say in the docstring that a verb split across list elements is several argv words and not the verb. (2) tests/test_audit_version.py v12e and v12i cover only the green side of 'nothing claims a disagreement on agreement'; the red side was shown once by hand. Factor v12e's predicate into a helper, and add a case that renders the agree fixture with the disagreement note forced (patch the reader the render takes the auto-update answer from and restore it in finally) and asserts the helper is False.\nAcceptance:\n1. A fixture source holding 'merge' + '-' + 'file' in a call argument is found.\n2. The new version case is red when the render claims a disagreement on agreement, and v12e stays green on the real render.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "tests/test__merge_bytes.py",
@@ -3270,17 +3275,28 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-21T01:34:48Z",
       "completedAt": null,
       "verifiedBy": [],
-      "notes": []
+      "notes": [],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-21T01:34:48Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-21T01:34:48Z",
+        "dirtyPaths": 2,
+        "record": "c91230a03ed9fba01275d210d91785a9"
+      }
     },
     {
       "id": "P221.12",
@@ -4424,7 +4440,8 @@
       "held": [
         "P221.2",
         "P221.4",
-        "P221.9"
+        "P221.9",
+        "P221.10"
       ],
       "records": [
         "docs/audit/audit-plan.json",
