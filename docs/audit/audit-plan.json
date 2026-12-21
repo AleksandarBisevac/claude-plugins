@@ -2917,7 +2917,8 @@
       "P222.9",
       "P222.10-zia",
       "P222.11-zia",
-      "P222.13-zia"
+      "P222.13-zia",
+      "P222.16-zia"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -6408,7 +6409,8 @@
       "P216.4",
       "P217.3",
       "P217.15-2b2",
-      "P222.8"
+      "P222.8",
+      "P222.16-zia"
     ],
     "plugins/audit/scripts/governance/stamp-verification.py": [
       "P43.4",
@@ -10600,7 +10602,8 @@
       "P175.3",
       "P215.1",
       "P215.34",
-      "P217.3"
+      "P217.3",
+      "P222.16-zia"
     ],
     "tools/check-example-ledgers.py: a committed row whose status is not a schema enum member is a finding, and so is a passed verdict carrying a mutated tree": [
       "P32.10"
@@ -14486,7 +14489,8 @@
       "P191.1-9lx",
       "P191.2-l8h",
       "P207.3",
-      "P222.8"
+      "P222.8",
+      "P222.16-zia"
     ],
     "plugins/audit/tests/test__affected_tests.py": [
       "P125.8",
@@ -15157,7 +15161,8 @@
       "P222.8",
       "P220.1",
       "P220.3",
-      "P222.7"
+      "P222.7",
+      "P222.16-zia"
     ],
     "tests/test__areas.py": [
       "P131.1",
@@ -17521,7 +17526,8 @@
       "P217.3",
       "P217.15-2b2",
       "P221.10",
-      "P222.8"
+      "P222.8",
+      "P222.16-zia"
     ],
     "tests/test_set_priority.py": [
       "P131.1"
@@ -19433,6 +19439,9 @@
     ],
     "changelog.d/P222.9.changed.md": [
       "P222.15-zia"
+    ],
+    "changelog.d/P222.16-zia.fixed.md": [
+      "P222.16-zia"
     ]
   },
   "bugs": [

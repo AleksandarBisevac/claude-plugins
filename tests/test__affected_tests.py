@@ -1759,14 +1759,15 @@ def _near_cases(check):
     sel, steps, info = _near_run(_near_sources(["i"]))
     ran = sorted(p for _n, c in steps for p in c.split() if p.startswith("tests/"))
     check("afn1 a deferring task changing m.py runs tests/test_m.py (its own "
-          "suite) and tests/test_i.py (i.py imports m) and defers "
-          "tests/test_j.py, two imports away, naming it in the record: "
+          "suite) and tests/test_i.py (i.py imports m) early and defers "
+          "tests/test_j.py, two imports away, the record naming all three: "
           "near=%r ran=%r deferred=%r" % (sel.get("near"), ran,
                                           info.get("deferred")),
           sel.get("near") == {"tests/test_m.py": "own",
                               "tests/test_i.py": "importer"}
           and ran == ["tests/test_i.py", "tests/test_m.py"]
-          and info["deferred"] == ["tests/test_j.py"]
+          and info["deferred"] == ["tests/test_i.py", "tests/test_m.py",
+                                   "tests/test_j.py"]
           and [s["path"] for s in info["suites"]]
           == ["tests/test_i.py", "tests/test_m.py"])
 
@@ -1782,16 +1783,35 @@ def _near_cases(check):
           M.NEAR_IMPORTER_SUITES_MAX == 8 and ran9 == ["tests/test_m.py"]
           and len(bound) == 1 and bound[0].startswith("affected: 9 suite(s)")
           and sorted(info9["deferred"]) == sorted(
-              ["tests/test_j.py"] + ["tests/test_%s.py" % n for n in names]))
+              ["tests/test_j.py", "tests/test_m.py"]
+              + ["tests/test_%s.py" % n for n in names]))
     # THE QUIET TWIN: at the bound itself every importer suite still runs.
     _sel, steps8, info8 = _near_run(_near_sources(names[:-1]))
     ran8 = [p for _n, c in steps8 for p in c.split() if p.startswith("tests/")]
     check("afn3 eight importer suites - the bound itself - all run beside m.py's "
           "own, and no line says any was deferred: ran=%d deferred=%r"
           % (len(ran8), info8["deferred"]),
-          len(ran8) == 9 and info8["deferred"] == ["tests/test_j.py"]
+          len(ran8) == 9 and sorted(info8["deferred"]) == sorted(
+              ran8 + ["tests/test_j.py"])
           and not any("importing a changed module" in ln
                       for ln in info8["lines"]))
+
+    # A near suite is run here AND recorded as owed: the step that runs it
+    # and the record's deferred set both name tests/test_m.py. THE QUIET
+    # TWIN: the far suite is owed but never run here.
+    _sel, steps_o, info_o = _near_run(
+        {"m.py": "X = 1\n", "tests/test_m.py": "import m\n",
+         "i.py": "import m\n", "j.py": "import i\n",
+         "tests/test_j.py": "import j\n"})
+    ran_o = [p for _n, c in steps_o for p in c.split() if p.startswith("tests/")]
+    early = [ln for ln in info_o["lines"] if "one import from the change" in ln]
+    check("afn7 keep_near's near suite tests/test_m.py is both in the steps run "
+          "here and in what defer_to_signoff records as owed, while "
+          "tests/test_j.py is owed only: ran=%r deferred=%r early=%r"
+          % (ran_o, info_o["deferred"], early),
+          ran_o == ["tests/test_m.py"]
+          and info_o["deferred"] == ["tests/test_m.py", "tests/test_j.py"]
+          and len(early) == 1 and "still owed to the phase gate" in early[0])
 
     sweep = "python3 tools/sweep.py"
     meta = {"buildCommands": {"selftests": sweep},

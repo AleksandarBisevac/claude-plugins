@@ -1516,8 +1516,9 @@ def keep_near(info):
     if kept:
         lines.append(
             "affected: %d suite(s) one import from the change - a changed "
-            "module's own suite or a direct importer's - run in this task's "
-            "own gate rather than being deferred: %s"
+            "module's own suite or a direct importer's - run early in this "
+            "task's own gate and are still owed to the phase gate, which runs "
+            "them over the final tree: %s"
             % (len(kept), ", ".join(s.get("path") for s in kept)))
     return (dict(info, suites=kept, lines=lines),
             [s for s in suites if s.get("path") not in keep])
@@ -1529,33 +1530,40 @@ def defer_to_signoff(steps, info, phase_steps, phase, meta, far=None):
     said (`deferred`), so no step joins - only while that can be honoured
     (`defers_everything`). `far`, when handed in, is `keep_near`'s second
     answer and `info` the near suites' `steps_for` answer: then `steps` stand
-    and only `far` is deferred, unless `info` widened, which defers both.
-    Otherwise, and when nothing is left to defer, `(steps, info)` comes back
-    as it was handed in."""
+    and the near suites run here, yet the record still lists them under
+    `deferred` beside `far` - this run measured them over the task's own tree
+    only, and a wave member or a later task can change what they read, so the
+    phase gate still owes them a run over the final tree - unless `info`
+    widened, which defers both. Otherwise, and when nothing is left to defer,
+    `(steps, info)` comes back as it was handed in."""
     suites = [s for s in info.get("suites") or [] if isinstance(s, dict)]
     if not defers_everything(phase_steps, phase, meta):
         return steps, info
     if far is not None and info.get("widen") is None:
-        if not far:
+        if not far and not suites:
             return steps, info
-        return steps, deferred(dict(info, suites=list(far)), kept=suites)
+        return steps, deferred(dict(info, suites=suites + list(far)),
+                               kept=suites)
     if info.get("widen") is None and not suites:
         return steps, info
     return [], deferred(dict(info, suites=suites + list(far or [])))
 
 
 def deferred(info, kept=()):
-    """`info` with every suite but `kept` left to the phase gate: `suites` is
-    `kept`, `deferred` names the rest and `deferredWiden` a widening that was
-    not taken, so the run's record carries what this run did not. The lines say it once
+    """`info` with every suite left to the phase gate: `suites` is `kept`, the
+    ones this run also runs early, `deferred` names every suite of `info`,
+    `kept` included, and `deferredWiden` a widening that was not taken, so
+    the run's record carries what the phase gate still owes. The lines say it once
     per arm - the count, the first `DEFERRED_SHOWN` paths, the first suite's
     basis - since a listing can name hundreds of suites, each with the same
     command."""
     widen = info.get("widen")
     left = [s for s in info.get("suites") or [] if isinstance(s, dict)]
     lines = [ln for ln in info.get("lines") or [] if ln != widen]
+    early = set(s.get("path") for s in kept if isinstance(s, dict))
     for arm in ARMS:
-        mine = [s for s in left if s.get("arm") == arm]
+        mine = [s for s in left
+                if s.get("arm") == arm and s.get("path") not in early]
         if not mine:
             continue
         shown = [s.get("path") for s in mine[:DEFERRED_SHOWN]]

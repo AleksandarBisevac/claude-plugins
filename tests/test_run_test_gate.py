@@ -12980,9 +12980,11 @@ def _deferred_widen_cases(check):
 def _deferred_near_cases(check):
     """`dnr`: a deferring task's `affected_steps` still runs the suites one
     import from its change - the changed module's own and a direct
-    importer's - and its record's `deferred` names only the rest, so the
-    phase gate's owed set (`deferred_owed`) no longer lists the near ones.
-    The changed paths and the selection are handed in, so no tree is read."""
+    importer's - and its record's `deferred` still names them beside the
+    rest, so the phase gate's owed set (`deferred_owed`) lists the near ones
+    and its deferred step runs them over the final tree: the early run saw
+    the task's own tree only. The changed paths and the selection are handed
+    in, so no tree is read."""
     sweep = "python3 tools/sweep.py"
     own = sweep + " tests/test_new.py"
     meta = {"buildCommands": {"selftests": sweep},
@@ -13011,14 +13013,39 @@ def _deferred_near_cases(check):
            "steps": [], "gateSource": "task"}
     owed = M._affected.deferred_owed([dict(phase, tasks=[dict(task, **{
         _ev_io.RECORD_KEY: dict(run, deferred=info.get("deferred"))})])])
+    near_far = ["tests/test_i.py", "tests/test_j.py", "tests/test_m.py"]
     check("dnr1 a deferring task's affected steps run tests/test_m.py and "
-          "tests/test_i.py, its record defers only tests/test_j.py (two "
-          "imports away), and the phase gate owes only that one: ran=%r "
-          "deferred=%r owed=%r published=%r"
+          "tests/test_i.py early, and its record still defers them beside "
+          "tests/test_j.py (two imports away), so the phase gate owes all "
+          "three: ran=%r deferred=%r owed=%r published=%r"
           % (ran, info.get("deferred"), owed["suites"], published),
           ran == ["tests/test_i.py", "tests/test_m.py"]
-          and info["deferred"] == ["tests/test_j.py"]
-          and owed["suites"] == ["tests/test_j.py"] and published == [])
+          and sorted(info["deferred"]) == near_far
+          and sorted(owed["suites"]) == near_far and published == [])
+
+    # The phase gate's deferred step, over a scoped gate that names none of
+    # the three, runs the near suite the task ran early. THE QUIET TWIN: a
+    # record deferring only the far suite - the shape before the near suites
+    # stayed owed - gives a step that does not run tests/test_m.py.
+    scoped = [("selftests", sweep + " tests/test_other.py")]
+
+    def signoff_runs(deferred_list):
+        plan = {"meta": meta, "phases": [dict(phase, tasks=[dict(
+            task, status="done", **{_ev_io.RECORD_KEY: dict(
+                run, deferred=deferred_list)})])]}
+        got, _lines, _why = M.deferred_signoff_steps(
+            plan, "P1", [], scoped, "/nonexistent-tree")
+        return sorted(p for _n, c in got for p in c.split()
+                      if p.startswith("tests/"))
+
+    now = signoff_runs(info.get("deferred"))
+    before = signoff_runs(["tests/test_j.py"])
+    check("dnr2 the phase gate's deferred step runs tests/test_m.py, the near "
+          "suite the task ran early, and runs it only because the record "
+          "still lists it: now=%r far-only=%r" % (now, before),
+          "tests/test_m.py" in now and "tests/test_i.py" in now
+          and "tests/test_j.py" in now
+          and "tests/test_m.py" not in before and "tests/test_j.py" in before)
 
 
 def _deferred_unspelled_cases(check):

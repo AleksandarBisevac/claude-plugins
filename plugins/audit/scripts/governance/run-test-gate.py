@@ -3214,9 +3214,9 @@ def own_gate_of(manifest, phase_id, task_id):
 # tree's suites, the sources - under its own bounds; this reads the changed
 # paths and turns its answer into steps - for a task whose gate runs a
 # `tests.add` suite of its own in a phase declaring a gate entry, only the
-# suites one import from the change (`_affected_tests.keep_near`): the rest
-# are left to the phase gate, said, and named on the run's record
-# (`_affected_tests.defer_to_signoff`). The
+# suites one import from the change (`_affected_tests.keep_near`), run early:
+# every selected suite, those included, is left to the phase gate, said, and
+# named on the run's record (`_affected_tests.defer_to_signoff`). The
 # phase gate's own run reads those records and runs each deferred suite its
 # entries do not (`deferred_signoff_steps`).
 def _git_text(tree, args):
@@ -3414,9 +3414,9 @@ def affected_steps(tree, own_tree, manifest, phase_id, task_id, commands,
     saying why. For a task whose gate runs a suite it declares under
     `tests.add` (`_affected_tests.defers_arms`) in a phase declaring a gate
     entry, only the suites one import from the change join
-    (`_affected_tests.keep_near`) - each other is said as left to the phase
-    gate and named on the run's record (`_affected_tests.defer_to_signoff`),
-    and the phase
+    (`_affected_tests.keep_near`) - and every selected suite, the near ones
+    too, is said as left to the phase gate and named on the run's record
+    (`_affected_tests.defer_to_signoff`), and the phase
     gate's run runs it (`deferred_signoff_steps`) - nor does a widening while
     the plan records the subset spelling. Nothing joins a gate
     that already carries the phase's wide one, no step joins whose suites a declared entry already runs unscoped, and a
@@ -3460,7 +3460,8 @@ def affected_steps(tree, own_tree, manifest, phase_id, task_id, commands,
     far = None
     if defers and info["widen"] is None \
             and _affected.defers_everything(phase_steps, phase, meta):
-        # The suites one import from the change run here; `far` is deferred.
+        # The suites one import from the change run here AND stay owed to
+        # the phase gate beside `far` (`defer_to_signoff`).
         info, far = _affected.keep_near(info)
     steps, info = _affected.steps_for(info, phase, meta, tree, names)
     if defers:

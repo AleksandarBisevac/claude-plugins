@@ -5333,10 +5333,14 @@ to the phase gate only while the phase declares a gate entry and the plan record
 the subset spelling (`meta.phaseGate.derived.spelling`, `defers_everything()`) -
 the one command the phase gate's run can run a deferred suite under; otherwise
 nothing is deferred and the suites join (`dfr10`, `dfr11`, `dsn1`). Even then the suites
-nearest the change are not deferred (`keep_near()`, `afn1`-`afn3`, `dnr1`): a suite the python
+nearest the change run early (`keep_near()`, `afn1`-`afn3`, `afn7`, `dnr1`): a suite the python
 arm selected that is the named suite (`_impact.suite_stems`) of a changed module, or of a module
 importing one directly (one edge of `importer_map()`, the graph's one construction, which the
-python arm walks too), still runs in the task's own run, and only the rest is deferred and named.
+python arm walks too), still runs in the task's own run - and is still owed at sign-off: the
+record names it under `deferred` beside the rest, so the phase gate's deferred step runs it over
+the final tree (`dnr2`). The early run measured it over the task's own tree only, which lacks a
+wave member's change to a module it reads, and a later task's too; it is an earlier signal, not a
+substitute for the run the deferral promises.
 A changed module's own suite is always kept; importer suites are kept while there are at most
 `NEAR_IMPORTER_SUITES_MAX` of them over every changed module, and past it they defer with a line
 counting them. A widening is never near and still defers whole (`afn4`). Nothing here reads whether the
@@ -6938,8 +6942,8 @@ recording the subset spelling (`_affected_tests.defers_everything`), and declare
 is not a suite (`declares_near_source`, `gc13`) - by the affected suites the runner gathers
 itself, which nothing knows before it runs, so it is weighed as unmeasured. Such a deferring task
 leaves every selected suite and any widening to the phase gate, whose run runs them, except the
-suites one import from the change (`_affected_tests.keep_near`); those still run in its own gate,
-and they can exist only for a changed `.py` that is not a suite, so a deferring task declaring one
+suites one import from the change (`_affected_tests.keep_near`); those still run early in its own
+gate and stay owed to the phase gate's run, and they can exist only for a changed `.py` that is not a suite, so a deferring task declaring one
 keeps the joins reason (`gc13b`) while nothing is gathered to name them. The step prints
 `dispatch-gate`, whose `run:` line is the command `gate_args` (or `phase_gate_args`) spells for the
 inline run too, under `WRITER_RULE`, with the reason on the line below it, and a fresh launch
