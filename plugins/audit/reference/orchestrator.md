@@ -29,7 +29,8 @@ waits for it); an unknowable base is `gate-red-base-unknown` (execute-task.md).
   every manifest write is re-validated; the manifest is the single source of truth.
 - **A phase run:** the step driver's lock → phase branch off `developmentBranch` → Execute each
   ready task, one at a time in id order (a fix for a suite red at HEAD first) → Phase sign-off
-  (review? → test gate → runtime boot?) → merge back (ff, else confirmed `--no-ff`) → release lock.
+  (review? → test gate → runtime boot?) → merge back (ff, else confirmed `--no-ff`; a `--no-ff` that conflicts is
+  aborted and refused, resolved by merging the parent into the phase branch) → release lock.
 - **On trouble:** unmet blockers → skip; gates red → retry to `maxAttempts` → `blocked`; gates
   can't run (infra) → don't burn an attempt, human action item; interrupted → `/audit:resume`.
   **A `rerun` answer measures:** the next gate run of that start gets `--no-reuse`, once — a

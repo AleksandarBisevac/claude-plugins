@@ -6327,6 +6327,125 @@ def _two_landings_cases(check):
 # an earlier one bound, and every half is a row of its own placed right after
 # its caller's, so the replayed case order is the one a run in one process
 # gives. `_harness.stage_faults` reads that each block runs in exactly one row.
+def _conflict_fixture(name):
+    """`(root, git, wt)`: `main` checked out in `root`, `feature/p1` in the
+    linked worktree `wt`, each with its own commit rewriting `a.txt`, so the
+    two lines of history really conflict on that one path."""
+    base = tempfile.mkdtemp(prefix="close-phase-%s-" % (name,))
+    root = os.path.join(base, "repo")
+    os.makedirs(root)
+    git = _fixture_git(root)
+    _init_fixture_repo(git)
+
+    def put(where, text):
+        with open(os.path.join(where, "a.txt"), "w", encoding="utf-8") as fh:
+            fh.write(text)
+    put(root, "base\n")
+    git("add", "a.txt")
+    git("commit", "-q", "-m", "base")
+    wt = os.path.join(base, "wt")
+    git("worktree", "add", "-q", "-b", "feature/p1", wt)
+    put(wt, "the phase's line\n")
+    _fixture_git(wt)("commit", "-q", "-am", "phase")
+    put(root, "the parent's line\n")
+    git("commit", "-q", "-am", "parent")
+    return base, root, git
+
+
+def _conflict_land(root, no_ff, the_plan=None):
+    """`(exit, answer, plan)` of a real landing of feature/p1 into main."""
+    pl = the_plan or M.plan(M.observe(root, "feature/p1", "main", cwd=root),
+                            "feature/p1", "main", ALL_ON, no_ff=no_ff)
+    code, ans = M.close(root, pl, "feature/p1", "main",
+                        settled_now=SETTLED_OK)
+    return code, ans, pl
+
+
+def _parent_state(git, root):
+    """What the parent checkout holds after a landing: MERGE_HEAD, HEAD, the
+    porcelain status and whether `a.txt` carries a conflict marker."""
+    with open(os.path.join(root, "a.txt"), encoding="utf-8") as fh:
+        text = fh.read()
+    return {"mergeHead": git("rev-parse", "-q", "--verify",
+                             "MERGE_HEAD").returncode == 0,
+            "head": git("rev-parse", "HEAD").stdout.decode().strip(),
+            "status": git("status", "--porcelain").stdout.decode().strip(),
+            "markers": text.count("<<<<<<<")}
+
+
+def _conflict_cases(check):
+    """A `--no-ff` landing that conflicts in the parent's checkout is aborted
+    and named, against real repositories, because the conflict state is git's
+    and a fake runner would only encode what the code assumes of it."""
+    made = []
+    try:
+        base, root, git = _conflict_fixture("cf1")
+        made.append(base)
+        head = git("rev-parse", "HEAD").stdout.decode().strip()
+        code, ans, pl = _conflict_land(root, True)
+        st = _parent_state(git, root)
+        why = (ans.get("refusal") or {}).get("why", "")
+        remedy = (ans.get("refusal") or {}).get("remedy", "")
+        check("cf1 a --no-ff landing whose merge conflicts exits E_FAIL, not "
+              "the not-a-fast-forward exit whose answer is --no-ff again, and "
+              "the refusal names the conflicting path: exit %r mode %r %r"
+              % (code, pl["merge"]["mode"], why),
+              pl["merge"]["mode"] == "in-parent-worktree"
+              and code == M.E_FAIL and ans.get("conflicted") == ["a.txt"]
+              and "a.txt" in why and "aborted" in why and head in why)
+        check("cf2 ...and the parent checkout is left as it was found: no "
+              "MERGE_HEAD, no conflict marker, a clean status, HEAD unchanged: "
+              "%r (HEAD before %s)" % (st, head),
+              st == {"mergeHead": False, "head": head, "status": "",
+                     "markers": 0})
+        check("cf3 ...and the remedy resolves on the phase's side and never "
+              "rebases: %r" % (remedy,),
+              "phase's checkout" in remedy and "never rebase" in remedy)
+
+        base, root, git = _conflict_fixture("cf4")
+        made.append(base)
+        head = git("rev-parse", "HEAD").stdout.decode().strip()
+        code, ans, pl = _conflict_land(root, False)
+        st = _parent_state(git, root)
+        check("cf4 THE TWIN: the same diverged history without --no-ff is a "
+              "plain not-a-fast-forward - exit E_NOT_FF, no abort issued, the "
+              "parent untouched: exit %r steps %r %r"
+              % (code, [s["argv"] for s in ans["steps"]], st),
+              code == M.E_NOT_FF and "conflicted" not in ans
+              and not any("--abort" in s["argv"] for s in ans["steps"])
+              and st == {"mergeHead": False, "head": head, "status": "",
+                         "markers": 0})
+
+        base, root, git = _conflict_fixture("cf5")
+        made.append(base)
+        pl = M.plan(M.observe(root, "feature/p1", "main", cwd=root),
+                    "feature/p1", "main", ALL_ON, no_ff=True)
+        git("checkout", "-q", "-b", "other", "HEAD~1")
+        with open(os.path.join(root, "b.txt"), "w", encoding="utf-8") as fh:
+            fh.write("other\n")
+        git("add", "b.txt")
+        git("commit", "-q", "-m", "other")
+        other = git("rev-parse", "HEAD").stdout.decode().strip()
+        git("checkout", "-q", "main")
+        git("merge", "-q", "--no-ff", "--no-commit", "other")
+        held = git("rev-parse", "-q", "--verify",
+                   "MERGE_HEAD").stdout.decode().strip()
+        code, ans, _pl = _conflict_land(root, True, the_plan=pl)
+        after = git("rev-parse", "-q", "--verify",
+                    "MERGE_HEAD").stdout.decode().strip()
+        check("cf5 a merge the parent checkout already had in progress before "
+              "the run is never the one aborted: MERGE_HEAD still names the "
+              "other branch, and no abort was issued: held %r after %r exit %r "
+              "steps %r" % (held, after, code,
+                            [s["argv"] for s in ans["steps"]]),
+              held == other and after == other and "conflicted" not in ans
+              and not any("--abort" in s["argv"] for s in ans["steps"])
+              and code != M.E_OK)
+    finally:
+        for base in made:
+            _harness.remove_tree(base)
+
+
 STAGES = (("tk-block", "_takeover_cases"), ("lk-block", "_lock_cases"),
           ("ns-block", "_no_survivor_cases"),
           ("ls-block", "_landed_survivor_cases"), ("cp-block", "_cases"),
@@ -6360,7 +6479,8 @@ STAGES = (("tk-block", "_takeover_cases"), ("lk-block", "_lock_cases"),
           ("cl-block", "_crlf_trail_cases"), ("sl-block", "_success_line_cases"),
           ("nu-block", "_nested_uncommitted_cases"),
           ("ho-block", "_head_on_target_cases"),
-          ("tr-block", "_two_landings_cases"))
+          ("tr-block", "_two_landings_cases"),
+          ("cf-block", "_conflict_cases"))
 
 
 if __name__ == "__main__":

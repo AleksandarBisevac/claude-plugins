@@ -1324,6 +1324,10 @@ the parent moved while the phase ran, which is the normal case on a team repo an
 question attached. `4` is *could not be asked* — git absent, or refusing to describe the worktrees.
 Folded into `1` they would be indistinguishable from "the tree was dirty", and a caller would retry
 the wrong one.
+A `--no-ff` merge that **conflicts** is `1`, not `3`, because `3`'s answer is `--no-ff` and that
+would meet the same conflict again: `close()` reads the merge state of the parent's checkout before
+and after the step, and only a merge this run started is aborted (`_conflict_refusal`), checked back
+to the commit the parent held, and refused with the conflicting paths.
 
 **The verification is a second computation, not a re-reading of the first.** After the merge the
 ancestry is re-asked with `merge-base --is-ancestor`; comparing the merge command's own output

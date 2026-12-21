@@ -476,6 +476,68 @@ def _step(argv, code, out, err):
     return {"argv": list(argv), "code": code, "stdout": out, "stderr": err}
 
 
+def _merge_state(where, fn):
+    """`{"mergeHead": bool|None, "head": sha|None}` of the checkout at `where`:
+    whether git holds a merge in progress there, and the commit it stands on.
+    None is "git would not say", which no caller reads as "no merge"."""
+    code, _out, _err = fn(None, ["-C", where, "rev-parse", "-q", "--verify",
+                                 "MERGE_HEAD"])
+    held = True if code == 0 else (False if code == 1 else None)
+    code, out, _err = fn(None, ["-C", where, "rev-parse", "HEAD"])
+    return {"mergeHead": held, "head": (out or "").strip() if code == 0 else None}
+
+
+def _conflict_refusal(where, branch, parent, before, fn, steps):
+    """The refusal for a `--no-ff` merge that stopped on a conflict in the
+    parent's checkout, after putting that checkout back.
+
+    git leaves MERGE_HEAD, conflict markers and a half-staged index behind a
+    conflicted merge. Left there, the run read as not-a-fast-forward, whose
+    answer is `--no-ff` again - the same conflict, now over a parent that is no
+    longer clean. So the paths are read first, the merge is aborted, and the
+    abort is checked: MERGE_HEAD gone and HEAD where it stood before the step.
+    The remedy resolves on the phase's side, never on the parent and never by a
+    rebase."""
+    code, out, err = fn(None, ["-C", where, "diff", "--name-only",
+                               "--diff-filter=U"])
+    steps.append(_step(["-C", where, "diff", "--name-only", "--diff-filter=U"],
+                       code, out, err))
+    paths = sorted(ln.strip() for ln in (out or "").splitlines() if ln.strip()) \
+        if code == 0 else []
+    named = ", ".join(paths) if paths else "(git did not list them: %s)" % (
+        (err or "").strip() or "exit %r" % (code,))
+    abort = ["-C", where, "merge", "--abort"]
+    code, out, err = fn(None, abort)
+    steps.append(_step(abort, code, out, err))
+    after = _merge_state(where, fn)
+    inspect = ("inspect it with `git -C %s status` and `git -C %s log -1`"
+               % (where, where))
+    if code != 0 or after["mergeHead"] is not False:
+        return _wt._refusal(
+            "the --no-ff merge of %r into %r conflicted on %s, and `git merge "
+            "--abort` in %s did not put the checkout back (exit %r, MERGE_HEAD "
+            "%s): the merge is still in progress there"
+            % (branch, parent, named, where, code,
+               "still present" if after["mergeHead"] else "unreadable"),
+            "%s, then `git -C %s merge --abort` by hand before signing off again"
+            % (inspect, where)), paths
+    if after["head"] != before["head"]:
+        return _wt._refusal(
+            "the --no-ff merge of %r into %r conflicted on %s; the merge was "
+            "aborted, but %s now stands on %s where it stood on %s before the "
+            "merge" % (branch, parent, named, where, after["head"],
+                       before["head"]),
+            "%s, and put %r back on %s yourself before signing off again"
+            % (inspect, parent, before["head"])), paths
+    return _wt._refusal(
+        "the --no-ff merge of %r into %r conflicted on %s; the merge was aborted "
+        "and %s was restored to %s" % (branch, parent, named, where,
+                                       before["head"]),
+        "merge %r into %r on the phase's checkout, resolve the conflict there and "
+        "commit it, then sign off again - never rebase the phase branch"
+        % (parent, branch)), paths
+
+
 def close(git_root, the_plan, branch, parent, run=None, dry_run=False,
           settled_now=None, stamp=None, record=None):
     """(exitCode, answer) -- the only function here that writes.
@@ -566,11 +628,23 @@ def close(git_root, the_plan, branch, parent, run=None, dry_run=False,
         return E_OK, answer
 
     if merge["mode"] != "already-contained":
+        # A MERGE THAT CAN CONFLICT is one that writes a merge commit into the
+        # parent's checkout; the state is read before it so a merge somebody
+        # already had in progress there is never the one aborted.
+        where = merge.get("where")
+        can_conflict = (merge["mode"] == "in-parent-worktree" and bool(where)
+                        and "--ff-only" not in merge["argv"])
+        before = _merge_state(where, fn) if can_conflict else None
         code, out, err = fn(git_root if merge["mode"] == "no-checkout" else None,
                             merge["argv"])
         answer["steps"].append(_step(merge["argv"], code, out, err))
         if code is None:
             return E_NO_BASIS, answer
+        if code != 0 and can_conflict and before["mergeHead"] is False \
+                and _merge_state(where, fn)["mergeHead"] is True:
+            answer["refusal"], answer["conflicted"] = _conflict_refusal(
+                where, branch, parent, before, fn, answer["steps"])
+            return E_FAIL, answer
         if code != 0:
             # NOT-A-FAST-FORWARD IS ITS OWN EXIT, and it is read off the ancestry
             # rather than off the message: `git fetch` says `(non-fast-forward)` for
