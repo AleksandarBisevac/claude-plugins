@@ -9302,7 +9302,12 @@ suite, its cases in the file they test — makes the task `regression` and says 
 `_unnamed_case_refusal` of the `tests` block the call leaves: when `_expects_red_first` holds
 (tdd, and for a `--fixes` task also a named case, so fix tasks are never asked) and `tests.add`
 is empty, the verb exits 2 with the usage code and writes nothing, naming `--tests-add "<file>:
-<case>"` and `--tests-mode regression|gate-only` as the two ways out. With no `--tests-mode` the
+<case>"` and `--tests-mode regression|gate-only` as the two ways out. THE LINE ALSO PROPOSES THE
+CASE (`_proposed_case`): the complete `--tests-add "<suite>: <title>"` argument, where the suite
+is the one test file the task declares, else the one suite `_suites_for` maps from its declared
+sources, and the case sentence is the title. Several test files, several suites or a source no
+suite tests get no suite, and the line says which (the unmapped reason `_suites_for` returns);
+nothing is written until the caller passes the argument. With no `--tests-mode` the
 mode is the title's reading (`_change_kind_discipline`), so the line says the mode was derived and
 quotes the clause that chose it (`_mode_basis`); a typed mode is reported as given. `scope` asks it
 only when the call sets the mode, so a gate or file repair on a task an older plan holds tdd with

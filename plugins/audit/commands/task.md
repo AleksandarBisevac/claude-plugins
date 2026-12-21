@@ -36,7 +36,7 @@ abandoned - ask the human (AskUserQuestion), then re-run with `--takeover`.
    `--outputs` for files it produces; `--tests-mode tdd|regression|gate-only`;
    `--tests-add "<path>: <what it asserts>"` - the leading path reaches `files` and `fileIndex`;
    a tdd task (typed, or derived from the title) must name one, else `add` exits 2 and writes
-   nothing (`--fixes` tasks are exempt); `--gate` only to override the derived gate,
+   nothing, printing a proposed `--tests-add` to pass (not `--fixes`); `--gate` only to override the derived gate,
    `--gate-clear` for none (refused on tdd/regression; see verbs-in-full);
    `--failing-from <runId>` for a fix task after a red sign-off; `--risk`; `--model`
    (`sonnet` is the floor for fix work); `--blocked-by` / `--depends-on`.
@@ -53,9 +53,9 @@ abandoned - ask the human (AskUserQuestion), then re-run with `--takeover`.
    BRIEF
    ```
    `--dry-run` validates and writes nothing. `--fixes <findingId>` adds a fix task for review
-   findings - the drive's triage does that itself. `--bug <bugId>` makes it the fix task for a
+   findings - the drive's triage does that. `--bug <bugId>` makes it the fix task for a
    bug and writes both halves of the link in one write (the task's `bugId`; the bug's
-   `taskId` and `in_progress`); a bug another live task is already fixing is refused by name (`/audit:bug fix` is the usual door).
+   `taskId` and `in_progress`); a bug another live task is fixing is refused by name (door: `/audit:bug fix`).
 
 ## Subcommand: `start <taskId>`
 

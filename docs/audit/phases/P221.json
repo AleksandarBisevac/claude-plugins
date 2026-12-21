@@ -1575,10 +1575,50 @@
         {
           "at": "2026-12-21T01:34:06Z",
           "text": "drive stop: handed out the executor (session) for the start of 2026-12-21T01:33:51Z over scope f2ba3f97c6c7"
+        },
+        {
+          "at": "2026-12-21T01:47:56Z",
+          "text": "writer session 611ce818-bb8d-45e5-90e4-22311bf6b60b round 0: total_cost_usd=1.0350579000000002 (from its own result; stream P221.4.writer.20261221T013508Z.21754.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, no-silent-pass"
+        },
+        {
+          "at": "2026-12-21T01:50:04Z",
+          "text": "drive mark: measured for the start of 2026-12-21T01:33:51Z: \"2026-12-21T01:50:00Z.871803:sha256-89f94b2a7702066b6e7cb86350c95d5a\""
+        },
+        {
+          "at": "2026-12-21T01:50:39Z",
+          "text": "drive mark: integrated for the start of 2026-12-21T01:33:51Z: {\"followers\":[],\"head\":\"02bc5823cb7298b2df3b8a52202c2de9e08c8ae1\",\"over\":\"2026-12-21T01:50:00Z.871803\",\"paths\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P221.4.added.md\",\"plugins/audit/commands/task.md\",\"plugins/audit/scripts/manifest/audit-task.py\",\"tests/test_audit_task.py\"],\"regate\":false}"
         }
       ],
       "timing": {
-        "stages": [],
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P221.4.20261221T013351Z.0.jsonl",
+            "kind": "wait",
+            "ms": 60000,
+            "startedAt": "2026-12-21T01:34:08Z"
+          },
+          {
+            "basis": "durationMs in session record P221.4.20261221T013351Z.0.jsonl",
+            "kind": "writer",
+            "ms": 753147,
+            "round": 1,
+            "startedAt": "2026-12-21T01:35:08Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-21T01:48:39Z",
+            "ms": 34077,
+            "basis": "selectionMs in run 2026-12-21T01:50:00Z.871803's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-21T01:50:00Z.871803"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-21T01:49:14Z",
+            "ms": 46524,
+            "basis": "durationMs in run 2026-12-21T01:50:00Z.871803's record (run-test-gate --record)",
+            "runId": "2026-12-21T01:50:00Z.871803"
+          }
+        ],
         "firstStartedAt": "2026-12-21T01:33:51Z"
       },
       "reviewPerTask": "signals",
@@ -1587,6 +1627,226 @@
         "startedAt": "2026-12-21T01:33:51Z",
         "dirtyPaths": 2,
         "record": "b6478147866dc5693aad9102e05ab886"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261221T013351Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "611ce818-bb8d-45e5-90e4-22311bf6b60b",
+          "record": ".claude/state/sessions/drive/P221.4.20261221T013351Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 1.0350579000000002,
+          "stream": ".claude/state/sessions/P221.4.writer.20261221T013508Z.21754.jsonl",
+          "head": "e5f2488548045d2638db1595c08532f9b17e65a7",
+          "startedAt": "2026-12-21T01:35:08Z",
+          "ms": 753147
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-21T01:50:00Z.871803",
+        "status": "passed",
+        "durationMs": 46524,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test_audit_task.py), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test_audit_task.py"
+          ],
+          "coverageBasis": "the runner named 9 path(s); the work under test declares 6 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 5 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, changelog.d/P221.4.added.md, plugins/audit/commands/task.md, plugins/audit/scripts/manifest/audit-task.py, tools/prove-gates.py; breadth: the run named 3 suite path(s) and this task declares 6 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": true,
+        "gateReach": {
+          "gaps": [
+            {
+              "path": "plugins/audit/commands/task.md",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__deps.py",
+                "tests/test__refs.py"
+              ]
+            },
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__deps.py",
+                "tests/test__refs.py"
+              ]
+            }
+          ]
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:827504f057810c8b28992d80a9212aad1de27bbdcff68fdc254f12cbfef3aa1b",
+        "deferred": [
+          ".claude/hooks/arm-release-bypass.py",
+          ".claude/hooks/guard-release.py",
+          ".claude/hooks/guard-uncommitted.py",
+          ".claude/hooks/require-claim-block.py",
+          "tests/test__ado_connect.py",
+          "tests/test__ado_conventions.py",
+          "tests/test__ado_drift.py",
+          "tests/test__ado_fetch.py",
+          "tests/test__ado_fields.py",
+          "tests/test__ado_parent.py",
+          "tests/test__ado_tracked.py",
+          "tests/test__affected_tests.py",
+          "tests/test__areas.py",
+          "tests/test__branch.py",
+          "tests/test__claude_home.py",
+          "tests/test__clause_coverage.py",
+          "tests/test__cli_fmt.py",
+          "tests/test__commit_trail.py",
+          "tests/test__config.py",
+          "tests/test__config_rules.py",
+          "tests/test__config_rules_lints.py",
+          "tests/test__decide.py",
+          "tests/test__demo_cast.py",
+          "tests/test__deps.py",
+          "tests/test__doctor_ado.py",
+          "tests/test__doctor_completions.py",
+          "tests/test__doctor_hygiene.py",
+          "tests/test__doctor_policy.py",
+          "tests/test__doctor_report.py",
+          "tests/test__doctor_setup.py",
+          "tests/test__doctor_trail.py",
+          "tests/test__evidence_io.py",
+          "tests/test__evidence_view.py",
+          "tests/test__excerpt.py",
+          "tests/test__filed_returns.py",
+          "tests/test__fmt.py",
+          "tests/test__gate_derive.py",
+          "tests/test__gate_feed.py",
+          "tests/test__help.py",
+          "tests/test__help_lints.py"
+        ],
+        "deferredDropped": 159,
+        "reuseKey": "1:sha256:f22fda819e020d5adaec539e4ac2f931a7ca257784492cbe882bad400f835408",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-21T01:49:14Z",
+        "selectionMs": 34077,
+        "at": "2026-12-21T01:50:00Z",
+        "testedState": {
+          "head": "e5f248854",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:babdd2ec0f13a346dfb7f2b59a3691474d246cdb4690ada9bd6fdc8b2e934e86",
+          "scopeBasis": "6 declared file(s); 6 read, 0 missing",
+          "scopeListDigest": "sha256:3f928cbb04a7fd4e5975f0a31efe9ee13bd0b18723e81349ffe17f6da3a9f5a2",
+          "dirtyDigest": "sha256:def50af0e90afd359287adcf088c18c28fc22bf04dd7161fd6e0aa23a3770a4e",
+          "dirtyBasis": "git described the tree before the run; 7 dirty path(s)",
+          "treeKey": "a9bbe0e90aa0"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 19169,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test_audit_task.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 27304,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 1435,
+              "files": [
+                {
+                  "path": "tests/test_audit_task.py",
+                  "cases": 1435,
+                  "seconds": 213.6
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test_audit_task.py 213.6s",
+            "command": "python3 tools/sweep-selftests.py tests/test_audit_task.py"
+          }
+        ],
+        "machine": "this run had the machine to itself"
+      },
+      "testEvidence": {
+        "runId": "2026-12-21T01:50:00Z.871803",
+        "status": "passed",
+        "at": "2026-12-21T01:50:00Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-21T01:33:51Z",
+        "round": 1,
+        "at": "2026-12-21T01:50:28Z",
+        "scopeDigest": "sha256:babdd2ec0f13a346dfb7f2b59a3691474d246cdb4690ada9bd6fdc8b2e934e86",
+        "scope": [
+          "plugins/audit/scripts/manifest/audit-task.py",
+          "tests/test_audit_task.py",
+          "plugins/audit/commands/task.md",
+          "PLUGIN-BUILD-GUIDE.md",
+          "tools/prove-gates.py",
+          "changelog.d/P221.4.added.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P221.4.added.md, plugins/audit/commands/task.md, plugins/audit/scripts/manifest/audit-task.py, tests/test_audit_task.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P221.4 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_audit_task.py: add with a declared test file and no case prints the proposed --tests-add naming that file and the title, and writes nothing; red at main",
+            "tests/test_audit_task.py: a source mapped by one suite gets that suite proposed; a source mapped by none gets the unmapped reason and no suite; red under a mutant that proposes the first tracked test",
+            "tests/test_audit_task.py: the printed argument, passed back to add, is accepted"
+          ],
+          "redFirst": {
+            "at": "2026-12-21T01:48:30Z",
+            "basis": "`python3 tests/test_audit_task.py --selftest --stage bx-block` in a throwaway tree at HEAD exited 1 with 4 of 21 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - ua1 (house FAIL), ua2 (house FAIL), ua3 (house FAIL), ua4 (house FAIL): SELFTEST FAILED: 17/21 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran blocks bx-block of tests/test_audit_task.py, the blocks holding the task's new cases ua1, ua2, ua3, ua4; deadline: 480s, the default - the command is not a sweep naming suites, so there is no recorded cost to size it from; task leg keyed on the declared tests' code without comments (sha256:d48cbb351a17a338010080de6b7ada84b8528c975f7f516d07bec3e8d3e1bb43; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-21T01:50:00Z.871803, held for this start, ran the proof's command `python3 tools/sweep-selftests.py tests/test_audit_task.py` as a step of its own, exit 0 over 1435 check(s) - no fewer than the task leg's 21 collected - and named tests/test_audit_task.py, its recorded digest of the declared files matching them as filed",
+            "fixLeg": "task-gate",
+            "head": "e5f2488548045d2638db1595c08532f9b17e65a7",
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test_audit_task.py",
+                  "sha256": "sha256:3925a512cbcb937a692bff8878b46bc3080d825c7e9e1e0818caf5cfb4efe416"
+                }
+              ],
+              "sha256": "sha256:6c1d5e1e8fb28bd528e9ec109d1cbff28436c9d1bf8a235ad188d5eb13f60549"
+            },
+            "fixLegRunId": "2026-12-21T01:50:00Z.871803"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:5818c4c9d757e641ef2cdd794bb8f88e604618eaccd6a194e26cc66b5690bc21\",\"dirtyDigest\":\"sha256:74ceaad6cbb7495757fc5fbed874434d1eec0c62885bec4e7ddce686e3c54fac\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"74ebb58e880e5c1c\",\"changelog.d/P221.4.added.md\":\"e151d12ccf4ea974\",\"plugins/audit/commands/task.md\":\"34eb308396ca7159\",\"plugins/audit/scripts/manifest/audit-task.py\":\"7d44c66afa17e8af\",\"tests/test_audit_task.py\":\"3925a512cbcb937a\"},\"head\":\"e5f248854\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P221.4.added.md\",\"plugins/audit/commands/task.md\",\"plugins/audit/scripts/manifest/audit-task.py\",\"tests/test_audit_task.py\",\"tools/prove-gates.py\"],\"scopeDigest\":\"sha256:babdd2ec0f13a346dfb7f2b59a3691474d246cdb4690ada9bd6fdc8b2e934e86\",\"v\":2}",
+          "writerClaim": "The refusal now carries a proposal, and `python3 tools/sweep-selftests.py tests/test_audit_task.py` passes, as do the other suites I ran and the pre-gate. Nothing is committed.\n\n**Behaviour.**\n- The refusal still contains `tests.add names no case to prove it by`.\n- When it can, it adds ` Proposed, for you to confirm by passing it: --tests-add \"<suite>: <title>\".` The suite is the one declared test file, else the one suite `_suites_for` maps from the declared sources. `\"`, `\\`, `$` and a backtick in the title are escaped, so a shell hands back the title verbatim.\n- When it can't, it adds ` No suite is proposed: <reason>.` The reason is the unmapped text `_suites_for` returns, the several suites found, or \"it declares several test files\".\n- `add` and `scope --tests-mode` both carry it. The `scope` case is `ua4`.\n\n**Batch add.** `add --from-file` never calls `_unnamed_case_refusal`, so there was nothing to change there. PLUGIN-BUILD-GUIDE.md already said the batch is not asked, and I kept that.\n\n**`task.md` size.** My first wording put `/audit:task add` over its 8000-byte context ceiling, which turned `fb15` red. I shortened the sentence and trimmed a few words elsewhere in the section, and it now measures 7996. I kept the \"ask only for what's missing\" wording because `tk6` pins it.\n\n**Files.** `tools/prove-gates.py` is unchanged because no lint was added.\n\n**New cases.** `ua1` to `ua4` in `tests/test_audit_task.py`, and `changelog.d/P221.4.added.md`.\n\nclaims:\n1 audit-task.py:1579 (`_proposed_case`) and :1621 (`_unnamed_case_refusal`) do what the docstrings say. The guide sentence at PLUGIN-BUILD-GUIDE.md:9305 and the `task.md` step 2 sentence describe them.\n2 Mutant 1 made `_proposed_case` propose the first tracked test, and `ua2` went red. Mutant 2 disabled the proposal, and `ua1`, `ua2`, `ua3` and `ua4` went red. The file was restored, `__pycache__` purged, and the suite is back to all pass.\n3 There are two callers of `_unnamed_case_refusal` (add and scope), and both pass `project`. The batch never called it, so there was nothing to fix there.\n4 n/a — no rule addressed to an agent beyond the `task.md` sentence, which names the refusal that enforces it.\n5 n/a — no property measured.\n6 n/a — no guard widened.\n7 No number written into prose; the `task.md` ceiling reading came from `tools/measure-context.py --gate`.\n\n**Dependants** (whether each is still correct):\n- `plugins/audit/scripts/manifest/audit-task.py`: changed. `_unnamed_case_refusal` takes an optional `project` and gains `_proposed_case`. Importers `full-gate.py`, `run-test-gate.py`, `test__clause_coverage.py`, `test__doctor_trail.py`, `test__evidence_io.py`, `test__invariants.py`, `test__scoped_commit.py` and `test_audit_task.py` use other names, and the signature stays backward compatible. `test__doctor_trail`, `test__config` and `test__refs` pass. I did not run the other importer suites individually.\n- Prose naming the verb (the guide, `verbs-in-full.md`, `manifest-conventions.md`): the guide was updated. The other two do not describe the refusal text, so they are still correct.\n- `tests/test_audit_task.py`: changed, with the four new cases. `test_commit_task_work.py`, `test__filed_returns.py`, `test__refs.py`, `test__suite_command.py`, `tools/affected.py` and `tools/prove-gates.py` use other names or the path only, so they are still correct. `sweep-costs.json` is a path reference, so still correct.\n- `plugins/audit/commands/task.md`: changed, one sentence in step 2 plus small trims for the byte ceiling. `test__refs` (the `tk6` pin) and `fb15` pass.\n- `tools/prove-gates.py`: still correct. It is unchanged, no lint was added, and nothing in it reads the refusal text.\n- `PLUGIN-BUILD-GUIDE.md`: changed, the `_unnamed_case_refusal` section now describes the proposal. `test__deps`, `test__help` and the enumeration lint pass.\n- `changelog.d/P221.4.added.md`: new, and `release.py changelog-check` accepts it.\n\n```json\n{\n  \"1\": {\"delivered\": true, \"file\": \"tests/test_audit_task.py\", \"line\": 21543},\n  \"2\": {\"delivered\": true, \"file\": \"tests/test_audit_task.py\", \"line\": 21556},\n  \"3\": {\"delivered\": true, \"file\": \"tests/test_audit_task.py\", \"line\": 21583},\n  \"4\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/manifest/audit-task.py\", \"line\": 1621},\n  \"5\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/manifest/audit-task.py\", \"line\": 1579},\n  \"6\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/manifest/audit-task.py\", \"line\": 1579},\n  \"7\": {\"delivered\": true, \"file\": \"tests/test_audit_task.py\", \"line\": 21583},\n  \"casesAdded\": [[\"ua1\", \"ua4\"], \"ua2\", \"ua3\"]\n}\n```",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "changelog.d/P221.4.added.md",
+            "plugins/audit/commands/task.md",
+            "plugins/audit/scripts/manifest/audit-task.py",
+            "tests/test_audit_task.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n1 audit-task.py:1579 (`_proposed_case`) and :1621 (`_unnamed_case_refusal`) do what the docstrings say. The guide sentence at PLUGIN-BUILD-GUIDE.md:9305 and the `task.md` step 2 sentence describe them.\n2 Mutant 1 made `_proposed_case` propose the first tracked test, and `ua2` went red. Mutant 2 disabled the proposal, and `ua1`, `ua2`, `ua3` and `ua4` went red. The file was restored, `__pycache__` purged, and the suite is back to all pass.\n3 There are two callers of `_unnamed_case_refusal` (add and scope), and both pass `project`. The batch never called it, so there was nothing to fix there.\n4 n/a — no rule addressed to an agent beyond the `task.md` sentence, which names the refusal that enforces it.\n5 n/a — no property measured.\n6 n/a — no guard widened.\n7 No number written into prose; the `task.md` ceiling reading came from `tools/measure-context.py --gate`.",
+          "casesAdded": [
+            [
+              "ua1",
+              "ua4"
+            ],
+            "ua2",
+            "ua3"
+          ],
+          "testsAddGaps": [],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
+        }
       }
     },
     {
@@ -3285,7 +3545,12 @@
       "startedAt": "2026-12-21T01:34:48Z",
       "completedAt": null,
       "verifiedBy": [],
-      "notes": [],
+      "notes": [
+        {
+          "at": "2026-12-21T01:35:03Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-21T01:34:48Z over scope 27f316d44b5f"
+        }
+      ],
       "timing": {
         "stages": [],
         "firstStartedAt": "2026-12-21T01:34:48Z"
@@ -4441,7 +4706,8 @@
         "P221.2",
         "P221.4",
         "P221.9",
-        "P221.10"
+        "P221.10",
+        "P221.11"
       ],
       "records": [
         "docs/audit/audit-plan.json",

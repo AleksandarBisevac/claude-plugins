@@ -1576,7 +1576,49 @@ def _owed_case_gate_refusal(tid, phase, task, remedy, at_close=False):
             "Nothing written." % (tid, mode, why, remedy))
 
 
-def _unnamed_case_refusal(tid, task, basis):
+def _proposed_case(project, files, title):
+    """`(argument, why)` - the complete `--tests-add` value a red-first task
+    could be confirmed with, or `(None, why)` when no single suite can be named.
+
+    THE SUITE IS READ OFF WHAT THE TASK DECLARES, never guessed: the one test
+    file among `files` when there is exactly one, else the one suite
+    `_suites_for` maps from the declared sources. Several test files, several
+    suites, or a source no suite tests give no suite, and `why` says which -
+    the unmapped reason `_suites_for` returns, or the suites it found. The case
+    sentence is the task's title. A proposal is only printed; nothing is
+    written until the caller passes it."""
+    paths = [_vocab._strip_line_suffix(f) for f in files or ()]
+    tests = [p for p in paths if _fr.is_test_path(p)
+             and p.lower().endswith(_fr._SOURCE_EXTENSIONS)
+             and not _fr.is_test_support_path(p)]
+    sources = [p for p in paths if not _fr.is_test_path(p)]
+    suite, why = None, None
+    if len(tests) == 1:
+        suite = tests[0]
+    else:
+        suites, unmapped = _suites_for(project, sources) if sources else ({}, [])
+        found = sorted(set(s for s, _basis in suites.values()))
+        if len(found) == 1:
+            suite = found[0]
+        elif len(found) > 1:
+            why = "its sources map to several suites (%s)" % (
+                _output.some_of(found),)
+        elif unmapped:
+            why = "; ".join("no suite for %s: %s" % pair for pair in unmapped)
+        elif len(tests) > 1:
+            why = "it declares several test files (%s)" % (
+                _output.some_of(sorted(tests)),)
+        else:
+            why = "it declares no source and no test file"
+    if suite is None:
+        return None, why
+    case = " ".join(str(title or "").split()) or "<case>"
+    for char in ("\\", '"', "$", "`"):
+        case = case.replace(char, "\\" + char)
+    return '"%s: %s"' % (suite, case), None
+
+
+def _unnamed_case_refusal(tid, task, basis, project=None):
     """The refusal line for a task whose resulting `tests` expect a red first
     and whose `tests.add` names no case, or None.
 
@@ -1589,17 +1631,29 @@ def _unnamed_case_refusal(tid, task, basis):
 
     `basis` says where the mode came from, because the default is read off the
     title (`_change_kind_discipline`) and a caller who never typed `tdd` is
-    owed the word that chose it."""
+    owed the word that chose it.
+
+    WITH A `project` THE LINE CARRIES A PROPOSAL (`_proposed_case`): the whole
+    `--tests-add` argument, or the reason none can be offered. The caller
+    confirms it by passing it; the refusal itself still writes nothing."""
     tests = task.get("tests") if isinstance(task, dict) else None
     if not isinstance(tests, dict) or not tests.get("expectRedFirst") \
             or tests.get("add"):
         return None
+    proposal = ""
+    if project is not None:
+        argument, why = _proposed_case(project, task.get("files"),
+                                       task.get("title"))
+        proposal = (
+            " Proposed, for you to confirm by passing it: --tests-add %s." % (
+                argument,) if argument else
+            " No suite is proposed: %s." % (why,))
     return ("[audit-task] REFUSED: %s is tests.mode %s (%s), which expects a "
             "red first, and tests.add names no case to prove it by -- a "
             "red-first task with nothing that can go red. Pass --tests-add "
             "\"<file>: <case>\" to name the case, or --tests-mode "
-            "regression|gate-only if no new test is owed. Nothing written."
-            % (tid, tests.get("mode"), basis))
+            "regression|gate-only if no new test is owed.%s Nothing written."
+            % (tid, tests.get("mode"), basis, proposal))
 
 
 def _mode_basis(typed, settled, title, description):
@@ -4686,7 +4740,7 @@ def _locked_add(args, project, config, mpath, title, out):
                     or _unnamed_case_refusal(
                         task_id, task,
                         _mode_basis(typed_mode, mode_before_build, title,
-                                    args.description)))
+                                    args.description), project))
     if gate_refusal:
         out(gate_refusal)
         return E_USAGE
@@ -12390,7 +12444,8 @@ def _locked_scope(args, project, config, mpath, tid, out):
     # call that wrote the missing case, and refusing it would lock that task's
     # other repairs behind this one. Setting the mode is the act that makes
     # the expectation, so that is where it is asked.
-    unnamed = (_unnamed_case_refusal(tid, node, "given with --tests-mode")
+    unnamed = (_unnamed_case_refusal(tid, node, "given with --tests-mode",
+                                    project)
                if args.tests_mode is not None else None)
     if unnamed:
         out(unnamed)

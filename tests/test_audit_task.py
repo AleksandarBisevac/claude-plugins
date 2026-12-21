@@ -21515,6 +21515,95 @@ def _batch_fix_cases(check):
         check("bx15 SECOND-DIRECTION CASE: the same finding leading with the "
               "source file stays tdd: %r" % (got,),
               got[0] == 0 and got[1] == "tdd")
+
+        # ---- the refusal proposes the case it asks for (ua) ---------------------
+        # A suite is proposed only from what the task declares: the one test file
+        # among its files, else the one suite the declared sources map to. The
+        # case sentence is the title. Nothing is written by the refusal.
+        def refused(name, files, title="speed up the loop", tests=()):
+            proj, mpath = project(name, None, ("src/x.py", "src/c.py",
+                                               "src/d.py"))
+            write(proj, "tests/test_a.py", "import a\n")
+            write(proj, "src/a.py", "A = 1\n")
+            write(proj, "src/b.py", "B = 1\n")
+            write(proj, "tests/test_b.py", "import b\n")
+            write(proj, "src/x.py", "X = 1\n")
+            write(proj, "tests/test_x.py", "import x\n")
+            write(proj, "src/d.py", "D = 1\n")
+            write(proj, "tests/test_p.py", "import d\n")
+            write(proj, "tests/test_q.py", "import d\n")
+            argv = ["add", title, "--phase", "P1", "--tests-mode", "tdd",
+                    "--files", ",".join(files)] + list(tests)
+            code, txt = _cli_in(argv, proj, "")
+            return proj, mpath, argv, code, " ".join(txt.split())
+
+        proj, mpath, argv, code, txt = refused(
+            "ua-both", ["src/x.py", "tests/test_x.py"])
+        tasks, _named = state(mpath)
+        check("ua1 `add` of a tdd task declaring a source and its test file, "
+              "with no --tests-add, is refused with the existing phrase, "
+              "writes nothing, and prints the complete proposed argument naming "
+              "that test file and the title: %r" % ((code, sorted(tasks), txt[-300:]),),
+              code == 2 and sorted(tasks) == ["P1.1"]
+              and "tests.add names no case to prove it by" in txt
+              and '--tests-add "tests/test_x.py: speed up the loop".' in txt)
+
+        # The suite a lone source maps to; the mutant that proposes the first
+        # tracked test names tests/test_a.py here, which does not test src/b.py.
+        _p, _m, _a, code, mapped = refused("ua-mapped", ["src/b.py"])
+        _p, _m, _a, code_n, none = refused("ua-none", ["src/c.py"])
+        _p, _m, _a, code_s, several = refused("ua-several", ["src/d.py"])
+        check("ua2 a source one suite imports gets that suite proposed, not the "
+              "first tracked test; a source no suite imports and a source two "
+              "unnamed suites import each get NO suite and the reason: %r"
+              % ((mapped[-260:], none[-260:], several[-300:]),),
+              code == 2 and '--tests-add "tests/test_b.py: speed up the loop".'
+              in mapped and "tests/test_a.py: speed" not in mapped
+              and code_n == 2 and "Proposed" not in none
+              and "No suite is proposed: no suite for src/c.py: no test file "
+              "imports or loads it." in none
+              and code_s == 2 and "Proposed" not in several
+              and "No suite is proposed: no suite for src/d.py: 2 suites import "
+              "it and none is named for it" in several)
+
+        # The printed argument, passed back, is the answer: the add succeeds and
+        # the case lands in tests.add. The title carries a quote and a dollar sign
+        # so the escaping is what is measured, not the plain case.
+        title = 'speed up "the" loop: $HOME'
+        proj, mpath, argv, code, txt = refused(
+            "ua-roundtrip", ["src/x.py", "tests/test_x.py"], title)
+        found = re.search(r'--tests-add ("(?:[^"\\]|\\.)*")\.', txt)
+        # What a POSIX shell hands the verb for that double-quoted word: the
+        # quotes go and a backslash before `\\ " $ \`` is dropped.
+        printed = (re.sub(r'\\([\\"$`])', r"\1", found.group(1)[1:-1])
+                   if found else None)
+        code2, txt2 = _cli_in(argv + ["--tests-add", printed or ""], proj, "")
+        tasks, _named = state(mpath)
+        added = ((tasks.get("P1.2") or {}).get("tests") or {}).get("add")
+        check("ua3 the printed argument, passed back to `add`, is accepted and "
+              "writes the proposed case verbatim: %r"
+              % ((code, printed, code2, added, txt2[-200:]),),
+              code == 2 and printed == "tests/test_x.py: " + title
+              and code2 == 0 and added == [printed])
+
+        # `scope --tests-mode` is the other caller: a task moved to tdd with no
+        # case is refused with the same proposal, and the plan is untouched.
+        proj, mpath, argv, code, txt = refused(
+            "ua-scope", ["src/x.py", "tests/test_x.py"], "tune x")
+        argv = [("regression" if a == "tdd" else a) for a in argv]
+        code_a, _t = _cli_in(argv, proj, "")
+        code_s, txt_s = _cli_in(["scope", "P1.2", "--tests-mode", "tdd"], proj, "")
+        txt_s = " ".join(txt_s.split())
+        tasks, _named = state(mpath)
+        check("ua4 `scope --tests-mode tdd` on a task with no case is refused "
+              "with the proposed argument and leaves the task's mode alone: %r"
+              % ((code_a, code_s, txt_s[-260:],
+                  (tasks.get("P1.2") or {}).get("tests")),),
+              code_a == 0 and code_s == 2
+              and "tests.add names no case to prove it by" in txt_s
+              and '--tests-add "tests/test_x.py: tune x".' in txt_s
+              and ((tasks.get("P1.2") or {}).get("tests") or {}).get("mode")
+              == "regression")
     finally:
         _harness.remove_tree(root)
 
