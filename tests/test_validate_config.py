@@ -319,6 +319,34 @@ def _set_cases(check):
           "one stays absent: %r" % (M._shown(mixed),),
           M._shown(mixed) == os.path.join("proj", ".claude", "audit.config.json")
           and M._shown(None) is None)
+    # sv9 pins `_shown` alone, and on a POSIX host normpath leaves a path as it
+    # was, so a call site printing the raw path would pass it. A marker in its
+    # place shows which lines `_set` routes through it: the refusal's expected
+    # config and the OK line's written path.
+    real_shown = M._shown
+    M._shown = lambda p: "<<shown:%s>>" % (p,)
+    root, path = _project({"planGate": "warn"})
+    fd, stray = tempfile.mkstemp(suffix=".json")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump({}, fh)
+        code, out, err = _run_set(stray, "executor.writerBudgetUsd=2.5")
+        check("sv9r the refusal names the expected config through _shown, not "
+              "raw: %r" % (err,),
+              code == 1 and "<<shown:" in err and "audit.config.json>>" in err)
+        code, out, err = _run_set(path, "executor.writerBudgetUsd=2.5")
+        written = [x for x in out.splitlines() if x.startswith("OK: ")]
+        check("sv9w the OK line names the written path through _shown, not "
+              "raw: %r" % (out + err,),
+              code == 0 and len(written) == 1
+              and "written to <<shown:" in written[0]
+              and "audit.config.json>>" in written[0])
+    finally:
+        M._shown = real_shown
+        os.unlink(stray)
+        shutil.rmtree(root, ignore_errors=True)
+    check("sv9x the real _shown is back after the marker case",
+          M._shown is real_shown)
     check("sv7 plain validation still takes one argument and refuses two that "
           "are not --set", M.main(["a", "b"]) == 2)
 
