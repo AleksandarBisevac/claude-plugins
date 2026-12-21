@@ -4490,7 +4490,7 @@ def _flag_cases(check):
                    "cancel": ["cancel", "P2.3", "--reason", "r"],
                    "scope": ["scope", "P2.3", "--files", "src/a.ts"],
                    "retarget": ["retarget", "P2", "--gate", "true"],
-                   # `start` reads only `--force` and `--reason`, so its row
+                   # `start` reads only `--force`, `--reason` and `--adopt`, so its row
                    # here is the bare call and `vf3` drives every other option
                    # against it.
                    "start": ["start", "P2.3"],
@@ -17329,6 +17329,7 @@ def _leftover_cases(check):
                          run_in)
         _start_record_lifecycle_cases(check, project, task, write, close,
                                       start, read, run_in)
+        _adopt_cases(check, project, task, write, read, run_in, git)
         _declaration_edge_cases(check, project, task, write, start, read,
                                 run_in)
         _close_evidence_cases(check, project, task, write, close, read, git)
@@ -17867,6 +17868,138 @@ def _remedies_pass(verdict):
     return (bool(verdict["commands"]) and not verdict["refused"]
             and bool(verdict["control"])
             and "guard-history-rewrite.py" in verdict["guards"])
+
+
+def _adopt_cases(check, project, task, write, read, run_in, git):
+    """`start --adopt <path> --reason r` counts a declared file's uncommitted
+    change as the task's own work, so the task commit carries it after block,
+    unblock and start without cancel; each refusal writes nothing; a re-start
+    without it keeps the first attempt's record exactly."""
+    sc = M._scoped_commit
+    key = sc.START_SNAPSHOT_KEY
+    ctw = os.path.join(_output.SCRIPTS_DIR, "governance", "commit-task-work.py")
+
+    def held(mpath, tid="P1.1"):
+        return (_mio.tasks_by_id(_mio.load_manifest(mpath)).get(tid) or {}).get(key)
+
+    def commit(proj, mpath):
+        run = subprocess.run([sys.executable, ctw, mpath, "P1.1", "--project",
+                              proj, "--override-verdict", "no gate in this "
+                              "fixture"], cwd=proj, stdout=subprocess.PIPE,
+                             # The sweep supplies no git identity, and a
+                             # guessed one is refused: the commit needs its own.
+                             env=dict(os.environ, GIT_AUTHOR_NAME="t",
+                                      GIT_AUTHOR_EMAIL="t@t",
+                                      GIT_COMMITTER_NAME="t",
+                                      GIT_COMMITTER_EMAIL="t@t"),
+                             stderr=subprocess.STDOUT)
+        shown = git(proj, "show", "--name-only", "--format=", "HEAD")
+        return (run.returncode, run.stdout.decode("utf-8", "replace"),
+                shown.stdout.decode().split())
+
+    proj, mpath = project("adopt-flow", [
+        task("P1.1", ["src/a.ts"], status="pending", attempts=0)])
+    write(proj, "src/a.ts", "applied before the start\n")
+    c1, _t1 = run_in(proj, ["start", "P1.1"])
+    first = held(mpath)
+    c2, _t2 = run_in(proj, ["block", "P1.1", "--reason", "waits"])
+    c3, _t3 = run_in(proj, ["unblock", "P1.1", "--reason", "ready"])
+    c4, t4 = run_in(proj, ["start", "P1.1"])
+    check("adp5 a re-start without --adopt keeps the first attempt's marker "
+          "exactly: %r" % ((c1, c2, c3, c4, first, held(mpath), t4[-200:]),),
+          c1 == c2 == c3 == c4 == 0 and isinstance(first, dict)
+          and held(mpath) == first
+          and sc.start_paths(proj, first)[0] is not None
+          and "src/a.ts" in sc.start_paths(proj, first)[0])
+    rc0, out0, _shown0 = commit(proj, mpath)
+    check("adp6 without the adoption the commit refuses the declared file as "
+          "predating and names the --adopt way past: %r" % ((rc0, out0[-600:]),),
+          rc0 != 0 and "changed before this attempt began" in out0
+          and "start P1.1 --adopt src/a.ts" in out0)
+    run_in(proj, ["block", "P1.1", "--reason", "waits"])
+    run_in(proj, ["unblock", "P1.1", "--reason", "ready"])
+    c5, t5 = run_in(proj, ["start", "P1.1", "--adopt", "src/a.ts",
+                           "--reason", "patch applied before start"])
+    now = held(mpath)
+    rows = [r for r in _journal_rows(proj) if r.get("action") == "task.start"]
+    check("adp1 start --adopt after block and unblock writes a new record "
+          "without the adopted path, names it and the reason in the output "
+          "and on the journal row, and drops the held record: %r"
+          % ((c5, [l for l in t5.splitlines() if "adopt" in l], first, now,
+              rows[-1:] if rows else None),),
+          c5 == 0 and isinstance(now, dict) and now["record"] != first["record"]
+          and now["startedAt"] == first["startedAt"]
+          and sc.start_paths(proj, now)[0] == {}
+          and sc.start_paths(proj, first)[0] is None
+          and "adopted as this attempt's work: src/a.ts" in t5
+          and "patch applied before start" in t5
+          and rows and "src/a.ts" in rows[-1].get("summary", "")
+          and (rows[-1].get("details") or {}).get("reason")
+          == "patch applied before start")
+    rc, out, shown = commit(proj, mpath)
+    check("adp2 the adopted file is committed through commit-task-work.py "
+          "with no PREDATES refusal: %r" % ((rc, out[-600:], shown),),
+          rc == 0 and "changed before this attempt began" not in out
+          and "src/a.ts" in shown)
+
+    proj, mpath = project("adopt-dir", [
+        task("P1.1", ["src/"], status="pending", attempts=0)])
+    write(proj, "src/a.ts", "applied before the start\n")
+    write(proj, "src-old/x.ts", "a sibling sharing only a prefix\n")
+    run_in(proj, ["start", "P1.1"])
+    rcd0, outd0, _s = commit(proj, mpath)
+    pasted = re.findall(r"/audit:task start P1\.1 --adopt (\S+) --reason ",
+                        outd0)
+    cs, ts = run_in(proj, ["start", "P1.1", "--adopt", "src-old/x.ts",
+                           "--reason", "r"])
+    check("adp7 a task declaring a directory: the sibling `src-old/x.ts` the "
+          "entry `src/` does not cover stays refused as undeclared, while the "
+          "predates refusal over `src/a.ts` spells its adoption: %r"
+          % ((rcd0, pasted, cs, ts[-200:], outd0[-400:]),),
+          rcd0 != 0 and pasted == ["src/a.ts"]
+          and cs != 0 and "does not declare" in ts)
+    cd, td = run_in(proj, ["start", "P1.1", "--adopt", pasted[0] if pasted
+                           else "src/a.ts", "--reason", "patch under src/"])
+    rcd, outd, shownd = commit(proj, mpath)
+    check("adp8 ...and the pasted adoption is accepted, drops the file from "
+          "the record, and the task commit carries it: %r"
+          % ((cd, td[-200:], rcd, outd[-400:], shownd),),
+          cd == 0 and rcd == 0 and "src/a.ts" in shownd
+          and "src-old/x.ts" not in shownd
+          and "changed before this attempt began" not in outd)
+
+    proj, mpath = project("adopt-refuse", [
+        task("P1.1", ["src/a.ts", "src/b.ts"], status="pending", attempts=0)])
+    write(proj, "src/a.ts", "dirty\n")
+    write(proj, "src/c.ts", "undeclared\n")
+    before = read(mpath)
+    for cid, argv, said in (
+            ("adp3a", ["--adopt", "src/c.ts", "--reason", "r"], "does not declare"),
+            ("adp3b", ["--adopt", "src/b.ts", "--reason", "r"],
+             "holds no uncommitted change"),
+            ("adp3c", ["--adopt", "src/a.ts"], "--adopt needs --reason")):
+        code, text = run_in(proj, ["start", "P1.1"] + argv)
+        check("%s start %s is refused, names why, and writes nothing: %r"
+              % (cid, " ".join(argv), (code, text[-300:])),
+              code != 0 and said in text and read(mpath) == before
+              and held(mpath) is None)
+    code, text = run_in(proj, ["start", "P1.1", "--adopt", "src/a.ts",
+                               "--reason", "r"])
+    check("adp3d the twin: a declared dirty path on a first start is adopted, "
+          "so the record holds it no more: %r" % ((code, text[-300:]),),
+          code == 0 and isinstance(held(mpath), dict)
+          and sorted(sc.start_paths(proj, held(mpath))[0] or {"none": 1})
+          == ["src/c.ts"])
+
+
+def _journal_rows(proj):
+    """Every journal row under the project's `docs/audit/journal/`."""
+    rows = []
+    base = os.path.join(proj, "docs", "audit", "journal")
+    for name in sorted(os.listdir(base)) if os.path.isdir(base) else []:
+        with open(os.path.join(base, name), encoding="utf-8") as fh:
+            rows.extend(json.loads(line) for line in fh if line.strip())
+    return rows
 
 
 def _start_record_lifecycle_cases(check, project, task, write, close, start,

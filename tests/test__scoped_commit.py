@@ -278,6 +278,33 @@ def _start_record_cases(check, tmp):
           and "private-plan" not in text and "notes/" not in text
           and leaked == [])
 
+    held = M.start_paths(repo, record)[0] or {}
+    adopted, awhy = M.adopt_start_paths(repo, record, ["keep/a.txt"])
+    now = M.start_paths(repo, adopted)[0] if adopted else None
+    check("sc-ad1 an adopted record drops the named path and keeps the rest, "
+          "under a new record id with the same startedAt and attempt, and "
+          "passes start_paths' consistency check: %r"
+          % ((sorted(held), adopted, now, awhy),),
+          "keep/a.txt" in held and isinstance(adopted, dict) and awhy == ""
+          and adopted["record"] != record["record"]
+          and adopted["startedAt"] == record["startedAt"]
+          and adopted["attempt"] == record["attempt"]
+          and now is not None and "keep/a.txt" not in now
+          and sorted(now) == sorted(p for p in held if p != "keep/a.txt")
+          and adopted["dirtyPaths"] == len(held) - 1)
+    check("sc-ad2 the twin: the held record is left whole for the caller to "
+          "drop once the plan carries the new marker: %r"
+          % (M.start_paths(repo, record),),
+          M.start_paths(repo, record)[0] == held)
+    by_dir = M.adopt_start_paths(repo, record, ["keep/"])[0]
+    by_prefix = M.adopt_start_paths(repo, record, ["kee"])[0]
+    check("sc-ad3 an adopted directory drops every record path under it, and "
+          "a sibling sharing only a prefix drops none: %r"
+          % ((by_dir, by_prefix),),
+          by_dir is not None and by_prefix is not None
+          and "keep/a.txt" not in M.start_paths(repo, by_dir)[0]
+          and M.start_paths(repo, by_prefix)[0] == held)
+
     many = _repo(tmp, "start-record-many")
     for n in range(40):
         _write(os.path.join(many, "scratch", "f%02d.txt" % (n,)), "%d\n" % (n,))

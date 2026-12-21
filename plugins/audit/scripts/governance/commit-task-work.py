@@ -232,6 +232,7 @@ import _manifest_io as _mio  # noqa: E402  (dual-format loader; single-file OR s
 import _manifest_vocab as _vocab  # noqa: E402  (one reading of a `files` entry's line suffix)
 import _panel_write  # noqa: E402  (the index lock a state commit takes, the way every structural write takes it)
 import _scoped_commit  # noqa: E402  (the staging discipline and the answer shape, shared by both commits)
+import _task_outputs  # noqa: E402  (`covers`: the plan spelling of a file under a declared directory)
 import _tree_stamp  # noqa: E402  (declared_scope: a writer's record's own files, spelled as the gate spells them)
 import _verdict_binding as _vb  # noqa: E402  (the one rule for whether a recorded verdict binds the work)
 import usage_ledger as _ul  # noqa: E402  (the usage ledger: which model wrote a task's start)
@@ -723,7 +724,7 @@ def _declarers(manifest, task, project, git_root, paths):
     return found
 
 
-def ways_past(manifest, task, project, git_root, paths, what):
+def ways_past(manifest, task, project, git_root, paths, what, adopt=False):
     """The two ways past a change in `paths` (git-root relative) this commit
     will not carry: finish the task that made it, or commit that change on its
     own first. `what` says what the change is, for the commit's message.
@@ -733,7 +734,11 @@ def ways_past(manifest, task, project, git_root, paths, what):
     aside", and the history guard refuses it in any tree holding a plan. The
     commit runs `git -C` the git root, because the paths are the root's and the
     shell may stand anywhere in the project, and its message names whose work
-    it is - the declaring tasks when there are any - with nothing to fill in."""
+    it is - the declaring tasks when there are any - with nothing to fill in.
+
+    `adopt` adds a third way, for a change in the committing task's own
+    declared files: a start that adopts it as this task's work, spelled with
+    the plan's names for the paths (`_scoped_commit.declared_work`)."""
     owners = _declarers(manifest, task, project, git_root, paths)
     named = ", ".join(sorted(owners))
     root = shlex.quote(git_root)
@@ -746,12 +751,28 @@ def ways_past(manifest, task, project, git_root, paths, what):
         % (o, shlex.quote("finish the change it left in %s"
                           % (", ".join(paths),)))
         for o in sorted(owners) if owners[o] == "blocked")
-    return ("Finish %s%s - or, when the change is work to keep as it stands, "
+    text = ("Finish %s%s - or, when the change is work to keep as it stands, "
             "commit it on its own (`git -C %s add -- %s && git -C %s commit -m "
             "%s -- %s`), then commit"
             % (named or "the task that made it",
                (" - unblocking it first (%s)" % (unblock,)) if unblock else "",
                root, spelled, root, message, spelled))
+    if not adopt:
+        return text
+    declared = _scoped_commit.declared_work(task, project, git_root)
+
+    def plan_spelling(path):
+        # A file under a declared directory keeps the plan's spelling of
+        # that directory, so the pasted path is one the start accepts.
+        for name, rel in declared:
+            if _task_outputs.covers(rel, path):
+                return name.rstrip("/") + path[len(rel.rstrip("/")):]
+        return path
+    return ("%s - or, when the change is this task's own work, adopt it at a "
+            "start (`/audit:task start %s --adopt %s --reason %s`), then commit"
+            % (text, task.get("id"),
+               shlex.quote(",".join(plan_spelling(p) for p in paths)),
+               shlex.quote("<why this change is %s's work>" % task.get("id"))))
 
 
 def _them(paths):
@@ -819,7 +840,8 @@ def attempt_refusal(manifest, task, project, git_root, config, targets,
             else "the declared files", ", ".join(mine["predates"]), PREDATES,
             mine["basis"], ways_past(manifest, task, project, git_root,
                                      mine["predates"],
-                                     "uncommitted work from before the attempt")))
+                                     "uncommitted work from before the attempt",
+                                     adopt=True)))
     # NOTHING DATES IT, AND ANOTHER STARTED TASK DECLARES IT: with no start
     # record and no `startedAt`, nothing says whether the change is this
     # attempt's, and another started, unfinished declarer is the likeliest

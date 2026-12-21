@@ -1435,6 +1435,37 @@ def take_start_snapshot(git_root, task):
                     "attempt" % (marker["dirtyPaths"],)), ""
 
 
+def adopt_start_paths(git_root, marker, rels):
+    """`(marker, why)` - a new start marker whose record is `marker`'s minus
+    the git-root-relative `rels`, written under a new record id with the same
+    `startedAt` and attempt, so the adopted paths' uncommitted changes read as
+    the attempt's own work; an adopted directory takes every path under it
+    (`_task_outputs.covers`). The held record is left in place: the caller
+    drops it with `drop_start_record` once the plan carries the new marker,
+    so a refused plan write still names a record this clone holds. `marker`
+    None, and `why` set, when the held record cannot be read or the new one
+    cannot be written."""
+    paths, why = start_paths(git_root, marker)
+    if paths is None:
+        return None, why
+    kept = dict((p, mark) for p, mark in paths.items()
+                if not any(_task_outputs.covers(r, p) for r in rels))
+    fresh = dict(marker)
+    fresh["dirtyPaths"] = len(kept)
+    fresh["record"] = binascii.hexlify(os.urandom(16)).decode("ascii")
+    where, why = start_record_path(git_root, fresh)
+    if where is None:
+        return None, why
+    try:
+        _mio.atomic_write_text(where, json.dumps(
+            {"startedAt": fresh.get("startedAt"), "paths": kept},
+            sort_keys=True))
+    except OSError as exc:
+        return None, ("the start's record could not be written at %s (%s)"
+                      % (where, exc))
+    return fresh, ""
+
+
 def drop_start_record(git_root, marker):
     """Remove from this clone the record `marker` names, once the plan no
     longer carries the marker; the reason it could not be, or ""."""

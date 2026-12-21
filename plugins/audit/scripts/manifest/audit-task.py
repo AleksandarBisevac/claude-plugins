@@ -37,7 +37,7 @@ Usage:
                 (--plan | --verdict passed|skipped --summary TEXT|-
                  [--review-outcome TEXT|-]) [manifest]
                 [--project-dir DIR] [--takeover] [--json]
-  audit-task.py start <taskId> [manifest] [--force --reason TEXT|-]
+  audit-task.py start <taskId> [manifest] [--force --reason TEXT|-] [--adopt a,b --reason TEXT|-]
                 [--project-dir DIR] [--takeover] [--json]
   audit-task.py done <taskId> (--commit <sha> | --no-change --reason TEXT|-)
                 [manifest] [--descriptive TEXT|-] [--technical TEXT|-]
@@ -5936,7 +5936,7 @@ def _forced_past(forced):
 
 def _journal_start(project, config, mpath, task_id, phase_id, was, task,
                    healed=None, entry=None, forced=None, claim_rows=None,
-                   head=None):
+                   head=None, adoption=None):
     """The `task.start` row: what the promotion moved, and which attempt it is.
 
     `changes` AND `attempt`, both already on `_journal_io.DETAILS_KEYS` --
@@ -5987,6 +5987,15 @@ def _journal_start(project, config, mpath, task_id, phase_id, was, task,
             takeover[0]["from"], takeover[0]["to"])
     details = _start_details(task_id, phase_id, was, task, forced, claim_rows,
                              head)
+    if adoption:
+        # `--adopt` rides `reason` and `basis`, both on the allow-list, and the
+        # summary, which is all `audit-journal list` prints.
+        adopted = "adopted as this attempt's work: %s" % ", ".join(
+            adoption["paths"])
+        summary += "; %s (reason: %s)" % (adopted, adoption["reason"])
+        details["reason"] = adoption["reason"]
+        details["basis"] = "; ".join(
+            b for b in (details.get("basis"), adopted) if b)
     if (entry or {}).get("state") in ("cut", "adopt"):
         summary += "; branch %s %s" % (entry["branch"], "cut from %s" % entry["parent"]
                                        if entry["state"] == "cut" else "recorded")
@@ -7328,6 +7337,14 @@ def _locked_start(args, project, config, mpath, tid, out):
     if held:
         out(_held_dirt_refusal(tid, held, git_root))
         return E_USAGE
+    adopt_names = _adopt_names(getattr(args, "adopt", None))
+    adopt_rels = []
+    if adopt_names:
+        adopt_rels, refusal = _adoption(project, git_root, assembled, node,
+                                        mpath, config, adopt_names)
+        if refusal:
+            out(refusal)
+            return E_USAGE
     for path, other, basis in released:
         out("[audit-task] %s holds an uncommitted change %s also declares, not "
             "charged to %s: %s" % (path, other, other, basis))
@@ -7407,6 +7424,28 @@ def _locked_start(args, project, config, mpath, tid, out):
         first_snapshot = _scoped_commit.start_snapshot(node)[0] is None
         snapshot, snap_said, snap_why = _scoped_commit.take_start_snapshot(
             git_root, node)
+        # AN ADOPTION REWRITES THE HELD RECORD, never the rule that keeps it:
+        # the adopted paths leave the record under a new id, so the commit
+        # reads their change as this attempt's; the old record is dropped
+        # only once the plan carrying the new marker has validated.
+        replaced = None
+        if snapshot is not None and adopt_rels:
+            adopted, adopt_why = _scoped_commit.adopt_start_paths(
+                git_root, snapshot, adopt_rels)
+            if adopted is None:
+                undo_lock()
+                out("[audit-task] REFUSED: start --adopt could not rewrite the "
+                    "start record: %s; nothing was written" % (adopt_why,))
+                return E_USAGE
+            replaced, snapshot = snapshot, adopted
+            snap_said = "%s; adopted as this attempt's work: %s (reason: %s)" % (
+                snap_said, ", ".join(adopt_names), args.reason.strip())
+        elif adopt_rels:
+            undo_lock()
+            out("[audit-task] REFUSED: start --adopt needs a start record to "
+                "rewrite, and none was taken: %s; nothing was written"
+                % (snap_why,))
+            return E_USAGE
         if snapshot is not None:
             node[_scoped_commit.START_SNAPSHOT_KEY] = snapshot
         # ONLY A SNAPSHOT TAKEN NOW: a re-start keeps the first attempt's, and
@@ -7486,9 +7525,13 @@ def _locked_start(args, project, config, mpath, tid, out):
         undo_lock()
         raise
 
+    if replaced is not None:
+        _scoped_commit.drop_start_record(git_root, replaced)
+    adoption = ({"paths": adopt_names, "reason": args.reason.strip()}
+                if replaced is not None else None)
     jres = _journal_start(project, config, mpath, tid, phase_id, was, node,
                           healed, entry, forced, claim_rows,
-                          _examined_head(git_root))
+                          _examined_head(git_root), adoption)
     entry_warnings = (_entry_warnings(phase)
                       if healed or entry["state"] in ("cut", "adopt") else [])
     index_note = _index_dirty_note(written, mpath, project, phase_id)
@@ -7528,7 +7571,8 @@ def _locked_start(args, project, config, mpath, tid, out):
                   "phaseLock": lock,
                   "startSnapshot": {"said": snap_said or None,
                                     "why": snap_why or None},
-                  "dirtyDeclared": dirty_declared}
+                  "dirtyDeclared": dirty_declared,
+                  "adopted": (adoption or {}).get("paths") or []}
         result.update(jres)
         result.update(stdin_notes_key(args))
         result.update(project_basis_key(args))
@@ -13485,15 +13529,92 @@ def _start_flags_refusal(args):
     accepts each alone because `start` reads both, so the door refuses.
     """
     reason = (args.reason or "").strip()
+    adopt = getattr(args, "adopt", None)
+    if adopt is not None and not _adopt_names(adopt):
+        return ("[audit-task] start --adopt needs at least one path, "
+                "comma-separated as the plan spells it")
+    if adopt is not None and not reason:
+        return ("[audit-task] start --adopt needs --reason \"<why this "
+                "uncommitted change is this task's work>\" -- the task.start "
+                "row records the adoption, and one with no reason cannot be "
+                "judged later")
     if args.force and not reason:
         return ("[audit-task] start --force needs --reason \"<why this task "
                 "starts past what it waits on, or past another session's "
                 "claim>\" -- the task.start row records "
                 "the exception, and one with no reason cannot be judged later")
-    if reason and not args.force:
+    if reason and not args.force and adopt is None:
         return ("[audit-task] start --reason explains an exception, and only "
-                "--force takes one -- pass both, or neither for an ordinary start")
+                "--force or --adopt takes one -- pass both, or neither for an "
+                "ordinary start")
     return None
+
+
+def _adopt_names(text):
+    """The `--adopt` value's paths, in the order given, once each."""
+    names = []
+    for part in (text or "").split(","):
+        part = part.strip()
+        if part and part not in names:
+            names.append(part)
+    return names
+
+
+def _adopted_rel(declared, path):
+    """The git-root-relative form of an `--adopt` path, or None when no
+    declared entry covers it. `declared` is `_scoped_commit.declared_work`'s
+    `[(plan name, rel)]`; an entry covers itself and everything under it
+    (`_task_outputs.covers`, the rule the task commit selects declared paths
+    by), and the path may be spelled as the plan does or relative to the git
+    root."""
+    for name, rel in declared:
+        if _touts.covers(name, path):
+            return rel.rstrip("/") + path[len(name.rstrip("/")):]
+    for _name, rel in declared:
+        if _touts.covers(rel, path):
+            return path
+    return None
+
+
+def _adoption(project, git_root, assembled, node, mpath, config, names):
+    """`(rels, refusal)` - the git-root-relative paths `--adopt` names, each a
+    path a declared entry of `node` covers (`_adopted_rel`) under which some
+    path holds an uncommitted change now and declared by no other started task with one
+    (`_held_reading`, the start's own answer to that question). `refusal` is
+    the sentence when any of them is not, and then nothing is adopted."""
+    tid = node.get("id")
+    declared = _scoped_commit.declared_work(node, project, git_root)
+    found = dict((n, _adopted_rel(declared, n)) for n in names)
+    undeclared = [n for n in names if found[n] is None]
+    if undeclared:
+        return None, ("[audit-task] REFUSED: start --adopt names %s, which %s "
+                      "does not declare -- only a declared file's change can "
+                      "be adopted as its work; nothing was written"
+                      % (", ".join(undeclared), tid))
+    rels = [found[n] for n in names]
+    dirty, why = _scoped_commit.status_paths(git_root)
+    if dirty is None:
+        return None, ("[audit-task] REFUSED: start --adopt cannot tell which "
+                      "files hold an uncommitted change: %s; nothing was "
+                      "written" % (why,))
+    clean = [n for n, rel in zip(names, rels)
+             if not any(_touts.covers(rel, d) for d in dirty)]
+    if clean:
+        return None, ("[audit-task] REFUSED: start --adopt names %s, which "
+                      "holds no uncommitted change -- there is nothing to "
+                      "adopt; nothing was written" % (", ".join(clean),))
+    held, _released = _held_reading(project, git_root, assembled, node, mpath,
+                                     config)
+    taken = sorted(set("%s (%s)" % (h[0], h[1]) for h in held
+                       for n, rel in zip(names, rels)
+                       if _touts.covers(rel, h[0]) or _touts.covers(h[0], rel)
+                       or _touts.covers(n, h[0]) or _touts.covers(h[0], n)))
+    if taken:
+        return None, ("[audit-task] REFUSED: start --adopt names %s, whose "
+                      "uncommitted change another started task declares -- "
+                      "finish that task first; nothing was written"
+                      % (", ".join(taken),))
+    return rels, None
 
 
 def _refuse_on_stderr(args, out, text):
@@ -18109,7 +18230,7 @@ VERB_FLAGS = {
     # prescribes; its two flags are the exception to the readiness refusal, and
     # `cmd_start`'s door requires them together. `vf6` grades the row against
     # the real dispatch.
-    "start": ("force", "reason"),
+    "start": ("force", "reason", "adopt"),
     # `done` closes what `start` opened, and `commit` is the row that makes the
     # verb worth having rather than an optional extra -- `cmd_done` refuses
     # without it, which is a different check from this one: this table says which
@@ -18465,6 +18586,13 @@ def build_parser():
     # `start` only. Starts a task its references say is not ready, and the door
     # requires `--reason` beside it: the exception is recorded on the
     # `task.start` row, and an exception with no reason is one nobody can judge.
+    # `start` only. Paths whose uncommitted change the start counts as this
+    # task's own work rather than as dirt predating the attempt; the door
+    # requires `--reason` beside it, recorded on the `task.start` row.
+    p.add_argument("--adopt", default=None, metavar="PATH[,PATH]",
+                   help="start: adopt the uncommitted change in these declared "
+                        "files as the task's own work, so its commit carries "
+                        "them; needs --reason")
     p.add_argument("--force", action="store_true", default=False,
                    help="start: promote a task that is still waiting on "
                         "unmet references, or whose phase another session "

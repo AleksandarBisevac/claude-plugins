@@ -685,7 +685,13 @@ step 2 prescribes as an orchestrator `Edit`:
   attempt, the moment, a count and the record's random name, so the committed plan names no
   untracked file and holds no digest of one. A start record an earlier version left under the
   state directory is not read. A re-start keeps the snapshot the first start wrote, because an
-  earlier attempt's edits are the task's own; `done` and `cancel` remove the marker and drop
+  earlier attempt's edits are the task's own. `start --adopt <path>[,<path>] --reason "<why>"`
+  is the one way to count a change the record holds as the task's: each path must be a declared
+  entry or a path under one, holding an uncommitted change now and declared by no other started task, and the start
+  writes a new record - a new name, the same moment and attempt - without those paths, drops
+  the old one, and names the paths and the reason in its output and on its `task.start` row.
+  A task commit refusing a declared file as predating the attempt spells that command;
+  `done` and `cancel` remove the marker and drop
   the record. The output names it, or says git could not describe the tree and that the
   commit and the close will date changes by mtime instead - as they do, saying so, in a clone
   that does not hold the record.

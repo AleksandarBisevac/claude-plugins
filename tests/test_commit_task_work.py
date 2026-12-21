@@ -2982,6 +2982,16 @@ def _attempt_cases(check, repos):
           scode == 0 and code == 1 and OWNED in text
           and _const("PREDATES") in text and _head(fx) == before
           and _staged(fx) == [])
+    adopt = re.findall(r"`/audit:task start P1\.1 --adopt (\S+) --reason ", text)
+    check("ctw-adp1 the predates refusal over a declared file names, once, the "
+          "start that adopts it as the task's own work, with the plan's "
+          "spelling of the path: %r" % ((adopt, text[:900]),),
+          code == 1 and adopt == [OWNED])
+    plain = M.ways_past({"phases": []}, {"id": "P1.1", "files": [OWNED]},
+                        fx["root"], fx["root"], [OWNED], "x")
+    check("ctw-adp2 the twin: ways past asked without the adoption - every "
+          "refusal but the predating declared file - names no --adopt: %r"
+          % (plain,), "--adopt" not in plain and "commit it on its own" in plain)
     verdict = TAT._remedy_verdict(fx["root"], text)
     check("ctw-at11 the predates refusal's ways past are commands no Bash "
           "guard of this plugin refuses in the same project - finish the task "
