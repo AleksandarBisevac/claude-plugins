@@ -457,7 +457,7 @@ import _scoped_commit  # noqa: E402  (plugin_owned_rels: the one table of what t
 import _proc_group  # noqa: E402  (shell_invocation, stop_and_drain: the lint probe and the base run as one stoppable tree)
 import _locks  # noqa: E402  (pid_alive: whether the run a base tree's mark names still runs; acquire/release: the one claim on a base launch; lock_dir, claim_path, read_lock, held_by_us: whether this drive holds the phase lock)
 import _task_outputs  # noqa: E402  (covers: the one rule for whether a declared path covers a changed one)
-import _task_timing as _timing  # noqa: E402  (make_stage: the one shape of a timing stage)
+import _task_timing as _timing  # noqa: E402  (make_stage: the one shape of a timing stage; stage_identity: the one identity of one)
 import _usage_core  # noqa: E402  (parse_ts: the one reading of an ISO stamp)
 import _decide  # noqa: E402  (decide: every decision made on values the drive holds, and next's exit code)
 from _decide import (  # noqa: E402  (the decision table, the verbs, the no-verdict bound)
@@ -466,10 +466,16 @@ from _decide import (  # noqa: E402  (the decision table, the verbs, the no-verd
 E_OK, E_STOPPED, E_USAGE = 0, 1, 2
 PREFIX = "[drive-phase]"
 # The bound every print that is not a stop stays inside. A stop prints a verb's
-# own words whole, so it is the one print that may run longer. It was widened
-# by the one clause a session's dispatch line gained, the basis the effort was
-# read on (`dispatch_why`); no other print has the room.
-INSTRUCTION_BYTES = 360
+# own words whole, so it is the one print that may run longer.
+INSTRUCTION_BYTES = 300
+# The one longer bound, and only for the two prints that carry a clause no other
+# print has: a session's dispatch line, which names the basis the model was read
+# on and then the basis the effort was (`dispatch_why`, the unset default's
+# being the longest), and the wait on a session, which says what was seen of its
+# launch (`wait_said`). The room is the clause's own, so it is named here as
+# INSTRUCTION_BYTES plus that room rather than as a second bound set beside the
+# first; a wave's print and every other print keep INSTRUCTION_BYTES.
+SESSION_PRINT_BYTES = INSTRUCTION_BYTES + 60
 
 # THE STOP NOTE: what the drive writes on a task when it hands the task to an
 # executor and stops. It names the role, the kind of hand-out (`agent`: an
@@ -1476,9 +1482,12 @@ def start_key(task):
 # measures itself. THE QUEUE IS THE CALL'S, under `TIMING_KEY` of its `ctx`: a
 # stage is read again from its record by the step that next reads that record,
 # and a stage the task's timing already holds is not written twice - the
-# writer drops it (`_task_timing.append_stage`, matching kind, startedAt,
-# runId and round) - so nothing outside the plan and the records says which
-# stages reached the shard. A source that cannot be read queues nothing, and
+# writer drops it (`_task_timing.append_stage`). The drive (`stage_args`) and
+# the writer tell stages apart by ONE identity, `_task_timing.stage_identity`:
+# kind, startedAt, ms, runId and round. A stage differing from a held one in
+# any of the five is carried and written; one equal in all five is held.
+# Nothing outside the plan and the records says which stages reached the shard.
+# A source that cannot be read queues nothing, and
 # the summary then carries that time as unattributed rather than as a zero -
 # and the step says so on its did-line (`stage_unread`), once per call, stage
 # and reason: a refused write is already said, and a failed read was not.
@@ -1744,13 +1753,6 @@ def stage_words(stage):
     return ["--stage", json.dumps(stage, sort_keys=True, separators=(",", ":"))]
 
 
-def _stage_identity(stage):
-    """What tells one stage from another on a task's timing: its kind, start,
-    length and run - the fields no scrub of a recorded basis touches."""
-    return tuple(stage.get(k) for k in ("kind", "startedAt", "ms", "runId")) \
-        if isinstance(stage, dict) else None
-
-
 def stage_args(ctx, task):
     """The `--stage` arguments carrying every stage the call queued for `task`
     that its timing, as the plan holds it now, does not already record - so a
@@ -1759,8 +1761,9 @@ def stage_args(ctx, task):
     if pending:
         fresh, why = current_task(ctx, task)
         stages = ((fresh if why is None else task).get("timing") or {}).get("stages")
-        held = set(_stage_identity(st) for st in stages or [])
-        pending = [st for st in pending if _stage_identity(st) not in held]
+        held = set(_timing.stage_identity(st) for st in stages or [])
+        pending = [st for st in pending
+                   if _timing.stage_identity(st) not in held]
     return [word for stage in pending for word in stage_words(stage)]
 
 
@@ -21068,22 +21071,22 @@ def held_gate_binds(ctx, phase, held, head):
 # as it was, and whether a run may be repeated is the runner's question, asked
 # by content (tree digest, gate, scope, meta) - a changed byte, gate or meta is
 # measured there. Naming is not reuse; the head-exact fast path is
-# `held_gate_binds`.
+# `held_gate_binds`. The record is stored under the phase's own `drive` record
+# (`signoff_held`), so it is already one phase's and carries no phase of its
+# own to check. A held green written before names were kept carries none, so
+# `held_names` hands out nothing for it: the first sign-off after an upgrade
+# measures once, and the green it records is the first to carry names.
 HELD_NAMES = "named"
-# The phase a held green was measured for, so its names are handed to that
-# phase's gate run and to no other.
-HELD_PHASE = "phase"
 # The run a green verdict repeated, as the runner's banner names it, so the
 # sign-off says which run it reused rather than that it measured.
 _REPEATED_RUN = re.compile(r"verdict reused from run ([^\s;]+)")
 
 
-def held_names(held, phase_id):
-    """The `HELD_NAMES` of the held green `held` when it was held for the phase
-    `phase_id`, at any head, else `[]`. Only `RUNID:DIGEST` strings are handed
-    on; the runner refuses a name whose digest does not match its row."""
-    if not isinstance(held, dict) or not phase_id \
-            or held.get(HELD_PHASE) != phase_id:
+def held_names(held):
+    """The `HELD_NAMES` of the held green `held`, at any head, else `[]` - also
+    for a green held before names were kept. Only `RUNID:DIGEST` strings are
+    handed on; the runner refuses a name whose digest does not match its row."""
+    if not isinstance(held, dict):
         return []
     return [name for name in held.get(HELD_NAMES) or []
             if isinstance(name, str) and ":" in name]
@@ -21106,7 +21109,7 @@ def green_phase_gate(ctx, phase, head):
     if held_gate_binds(ctx, phase, held, head):
         ctx["did"].append("phase gate green (reused %s)" % (held["runId"],))
         return list(held.get("banners") or []), None
-    named = held_names(held, phase["id"])
+    named = held_names(held)
     drop_held_gate(ctx)
     said, measured = chosen_phase_gate(ctx, phase, head, named=named)
     if said is not None:
@@ -21121,7 +21124,6 @@ def green_phase_gate(ctx, phase, head):
     if run_id and head:
         hold_signoff(ctx, "the green phase gate", **{GATE_HELD: {
             "head": head, "runId": run_id.group(1), "banners": banners,
-            HELD_PHASE: phase["id"],
             HELD_NAMES: sorted(set(named) | set(recorded_pairs(out + err)))}})
     repeated = _REPEATED_RUN.search(out + err)
     ctx["did"].append("phase gate green (repeated %s)" % (repeated.group(1),)

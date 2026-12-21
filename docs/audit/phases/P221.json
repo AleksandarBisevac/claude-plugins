@@ -97,9 +97,30 @@
         "file": "tests/test__merge_bytes.py:150-158",
         "issue": "The negative case `_merge_file_spellings(\"x = f(['merge', '-file'])\\n\") == []` was never seen red. The executor says the list-join over-fire mutation was not run. By reading, the case would go red if list constants were joined again, because the `List` argument would join to `merge-file`.",
         "resolution": "Optional: run the mutation once (let `_string_pieces` descend into lists) and confirm m9 goes red."
+      },
+      {
+        "id": "P221-R11",
+        "severity": "low",
+        "file": "tests/test_drive_phase.py:20675-20683",
+        "issue": "The `_held_names_units` docstring was reflowed by hand and now ends in one long line (\"...A driver of its own, since the units before it stub `green_phase_gate`.\"). It is past the file's width, the same defect item (2) fixes in `append_stage`.",
+        "resolution": "Wrap the last two sentences of the docstring."
+      },
+      {
+        "id": "P221-R12",
+        "severity": "low",
+        "file": "plugins/audit/scripts/governance/drive-phase.py:470-480",
+        "issue": "Item (3) asks for the dispatch line's own named bound. `SESSION_PRINT_BYTES` also covers the wait on a session (`wait_said`, `le9`). That print is not the dispatch line, and the task did not name it. The comment says why, and the guide names both prints. Still, the wait could have been shortened instead. The comment's claim that the extra 60 bytes is 'the clause's own' room is not checked by any case. `sp7` and `le9` only assert `<= SESSION_PRINT_BYTES`.",
+        "resolution": "Accept as documented. Optionally, in a later task, shorten the wait's launch clause so only the dispatch line needs the longer bound."
+      },
+      {
+        "id": "P221-R13",
+        "severity": "low",
+        "file": "tests/test_drive_phase.py:20640-20665",
+        "issue": "`sid1` (queued stages differing only in round, with nothing held) would also pass on the old four-field identity, because the held set is empty. The tests.add line says 'red at main'. That is true of `sid2` and `sid4`, not of `sid1` alone.",
+        "resolution": "Nothing needed; `sid2` carries the red-first. Optionally say so in the case's comment."
       }
     ],
-    "outcome": "[findings: 10 - 2 high, 0 med, 8 low; 1 with a recorded fix commit]"
+    "outcome": "[findings: 13 - 2 high, 0 med, 11 low; 1 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -3092,6 +3113,14 @@
         {
           "at": "2026-12-21T04:00:27Z",
           "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-21T03:18:41Z over round {\"at\":\"2026-12-21T04:00:13Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-21T04:05:56Z",
+          "text": "reviewer session 8fd421ae-e227-48a5-8a13-ef9dac5a4434 round 0: total_cost_usd=0.3733682 (from its own result; stream P221.6.reviewer.20261221T040235Z.26174.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-21T04:06:07Z",
+          "text": "drive mark: integrated for the start of 2026-12-21T03:18:41Z: {\"followers\":[],\"head\":\"01cba62382a01bbfc196fa8e10113c23cbd1ea62\",\"over\":\"2026-12-21T03:59:52Z.ac413c\",\"paths\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P221.6.fixed.md\",\"plugins/audit/scripts/governance/drive-phase.py\",\"plugins/audit/scripts/manifest/_task_timing.py\",\"tests/test__task_timing.py\",\"tests/test_drive_phase.py\"],\"regate\":false}"
         }
       ],
       "timing": {
@@ -3134,6 +3163,19 @@
             "kind": "wait",
             "ms": 174000,
             "startedAt": "2026-12-21T03:49:34Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P221.6.20261221T031841Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 126000,
+            "startedAt": "2026-12-21T04:00:29Z"
+          },
+          {
+            "basis": "durationMs in session record P221.6.20261221T031841Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 53181,
+            "round": 1,
+            "startedAt": "2026-12-21T04:02:35Z"
           }
         ],
         "firstStartedAt": "2026-12-21T03:18:41Z"
@@ -3159,6 +3201,20 @@
           "head": "b2004f93305304fe3466d3d34bfb79984ddfe73b",
           "startedAt": "2026-12-21T03:20:19Z",
           "ms": 980453
+        },
+        {
+          "role": "reviewer",
+          "start": "20261221T031841Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "8fd421ae-e227-48a5-8a13-ef9dac5a4434",
+          "record": ".claude/state/sessions/drive/P221.6.20261221T031841Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.3733682,
+          "stream": ".claude/state/sessions/P221.6.reviewer.20261221T040235Z.26174.jsonl",
+          "head": "b2004f93305304fe3466d3d34bfb79984ddfe73b",
+          "startedAt": "2026-12-21T04:02:35Z",
+          "ms": 53181
         }
       ],
       "lastRun": {
@@ -3447,6 +3503,53 @@
           "testsAddGaps": [],
           "testsAddUnchecked": [],
           "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-21T03:18:41Z",
+        "at": "2026-12-21T04:05:58Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "tests/test_drive_phase.py:20675-20683",
+              "issue": "The `_held_names_units` docstring was reflowed by hand and now ends in one long line (\"...A driver of its own, since the units before it stub `green_phase_gate`.\"). It is past the file's width, the same defect item (2) fixes in `append_stage`.",
+              "resolution": "Wrap the last two sentences of the docstring."
+            },
+            {
+              "id": 2,
+              "severity": "low",
+              "file": "plugins/audit/scripts/governance/drive-phase.py:470-480",
+              "issue": "Item (3) asks for the dispatch line's own named bound. `SESSION_PRINT_BYTES` also covers the wait on a session (`wait_said`, `le9`). That print is not the dispatch line, and the task did not name it. The comment says why, and the guide names both prints. Still, the wait could have been shortened instead. The comment's claim that the extra 60 bytes is 'the clause's own' room is not checked by any case. `sp7` and `le9` only assert `<= SESSION_PRINT_BYTES`.",
+              "resolution": "Accept as documented. Optionally, in a later task, shorten the wait's launch clause so only the dispatch line needs the longer bound."
+            },
+            {
+              "id": 3,
+              "severity": "low",
+              "file": "tests/test_drive_phase.py:20640-20665",
+              "issue": "`sid1` (queued stages differing only in round, with nothing held) would also pass on the old four-field identity, because the held set is empty. The tests.add line says 'red at main'. That is true of `sid2` and `sid4`, not of `sid1` alone.",
+              "resolution": "Nothing needed; `sid2` carries the red-first. Optionally say so in the case's comment."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "(1) \"Make _task_timing's the one identity (public if a second module reads it), delete the drive's copy, and make the comment above TIMING_KEY name the five fields\". The diff makes `stage_identity` public, and `stage_args` reads `_timing.stage_identity`. The drive's `_stage_identity` is deleted, and a repo grep finds no other definition. The comment names kind, startedAt, ms, runId and round. (2) The `append_stage` docstring is reflowed. (3) `INSTRUCTION_BYTES` goes back to 300, and `SESSION_PRINT_BYTES = INSTRUCTION_BYTES + 60` is named with its reason, for the dispatch line and the session wait only. That meets \"give the dispatch line its own named bound with a comment saying why\", and no other print is widened. (4) `HELD_PHASE`, its check and the `phase_id` argument of `held_names` are removed. `signoff_held` reads the sign-off record from the phase's own `drive` record (`drive_held`), so it is already one phase's. The comment above `HELD_NAMES` says a held green written before names were kept hands none, so the first sign-off after an upgrade measures once. The `hn1` rows are rewritten, with an `old` row as the second direction. (5) `lsw1` drops the `plain` arm and asserts that the form is `session`. The executor's claim matches the diff: its changed-file list is right. The claim does not say the wait print also keeps the longer bound, but it is stated elsewhere in the writer's note and the changelog fragment. The changelog fragment is present. The recorded gate run passed.",
+            "missing": [],
+            "redFirst": "could-not-prove",
+            "redFirstBasis": "The filed red-first is `could-not-prove`, with the basis `the run timed out after 465 s and its process group was torn down`, and the case could not be placed in a block. That is a real refusal with its reason, so I echo `could-not-prove` rather than `proved`. By reading, `sid2` and `sid4` fail on the old code, and `sp7` fails there because `SESSION_PRINT_BYTES` does not exist. The executor says it mutated `round` out of `stage_identity` and saw `tt32`, `tt32r`, `tt33`, `sid2` and `sid4` red. That is its own report. `sp7`'s value pin and the `hn1-old` row were not seen red.",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "`tests.gate` is `python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__task_timing.py tests/test__evidence_io.py`. I read the touched parts of `tests/test_drive_phase.py` (`sp2`, `sp7`, `hn1`, `hp*`, `lsw1`, `le9`, `sid*`) and `tests/test__task_timing.py` (`tt31` to `tt33`, `tt32r`). The changed `sp2` and `le9` assertions still bind the print size to a named constant. `dd1`, `sp5` and the other `INSTRUCTION_BYTES` assertions now hold at 300 under the recorded green gate. I did not read `tests/test__evidence_io.py`, which the diff does not touch."
+          },
+          "verdict": "findings",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-21T03:18:41Z",
+            "round": 1,
+            "tag": "2026-12-21T03:18:41Z round 1 sha256:663a01e8df6073de384d65e592be3939740a556e8fe8293afa6a1ba24d702a4a",
+            "returnDigest": "sha256:62b687c04a7a92ec543a63d39acfb15b41a6a287715397aa1af31892a58844da"
+          }
         }
       }
     },
@@ -6582,7 +6685,7 @@
     {
       "id": "P221.20",
       "title": "The validate-config suite fails when --set stops showing a path in the host's spelling at either call site",
-      "status": "in_progress",
+      "status": "done",
       "description": "Cause: tests/test_validate_config.py sv9 pins _shown in isolation. On a POSIX host normpath leaves the paths unchanged, so reverting either call site in validate-config.py _set (the refusal naming the expected config, or the 'OK: ... written to' line) leaves every case green; only sv8d on the Windows leg would see the refusal revert, and no case asserts the OK line's path at all. Change: add a case that replaces the module's _shown with a marker function (restored in finally) and drives _set through both the refusal and a successful write in a scratch project, asserting the marker appears on each line. No change to validate-config.py.\nAcceptance:\n1. With either _shown call in _set reverted, the new case is red on POSIX.\n2. The case leaves nothing outside its mkdtemp directory.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "tests/test_validate_config.py",
@@ -6610,14 +6713,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "01cba62382a0",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P221.20.fixed.md, tests/test_validate_config.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P221.20 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-21T03:19:56Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-21T04:01:42Z",
+      "verifiedBy": [
+        "tests/test_validate_config.py: _set's refusal and its OK line both pass their path through _shown; red under a mutant that prints the raw path at either site"
+      ],
       "notes": [
         {
           "at": "2026-12-21T03:20:14Z",
@@ -6685,17 +6790,17 @@
             "ms": 25533,
             "round": 1,
             "startedAt": "2026-12-21T03:52:45Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 01cba62382a0",
+            "kind": "commit",
+            "ms": 3233,
+            "startedAt": "2026-12-21T04:01:35Z"
           }
         ],
         "firstStartedAt": "2026-12-21T03:19:56Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-21T03:19:56Z",
-        "dirtyPaths": 2,
-        "record": "2396c23c96cb2258f811e5fc3d6614a3"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -6915,6 +7020,18 @@
             "returnDigest": "sha256:5a24560ee847fa27554a9ed4f8e7f925392ca9cc5b31ebba075cabaab6691f1f"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "01cba62382a0",
+        "at": "2026-12-21T04:01:42Z",
+        "return": "P221.20 `reviewerRecord` (start 2026-12-21T03:19:56Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-21T03:50:54Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "b2004f93305304fe3466d3d34bfb79984ddfe73b",
+        "status": "not-attempted"
       }
     },
     {
@@ -7711,6 +7828,9 @@
         "docs/audit/phases/P220.json",
         "docs/audit/journal",
         "docs/audit/evidence/returns"
+      ],
+      "retired": [
+        "P221.20"
       ]
     }
   },
@@ -7722,11 +7842,11 @@
     "at": "2026-12-20T21:52:38Z"
   },
   "ci": {
-    "runId": "50716844557",
-    "sha": "3f1d71221d3e6cff200e5824a0fc35e285629ac5",
-    "at": "2026-12-21T03:04:04Z",
+    "runId": "50718525110",
+    "sha": "b08ef41f3dfefe310b72b6c17fa03c61d451d2a6",
+    "at": "2026-12-21T04:01:45Z",
     "conclusion": "success",
-    "supersedes": "50710171749",
+    "supersedes": "50716844557",
     "history": [
       {
         "runId": "50699278287",
@@ -7765,6 +7885,12 @@
         "sha": "3f1d71221d3e6cff200e5824a0fc35e285629ac5",
         "conclusion": "success",
         "at": "2026-12-21T03:04:04Z"
+      },
+      {
+        "runId": "50718525110",
+        "sha": "b08ef41f3dfefe310b72b6c17fa03c61d451d2a6",
+        "conclusion": "success",
+        "at": "2026-12-21T04:01:45Z"
       }
     ],
     "red": {

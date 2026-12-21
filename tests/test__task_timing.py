@@ -220,6 +220,18 @@ def _cases(check):
           sorted(counts) == ["kind", "ms", "round", "runId", "startedAt"]
           and all(n == 2 for n in counts.values()))
     _background_gate_case(check)
+    # The identity is public because the drive's `stage_args` reads it: a
+    # stage differing only in round is a different stage to both.
+    rounds = [_stage("wait", base["startedAt"], 500, round=n, run_id="r9")
+              for n in (1, 2)]
+    kept = T.append_stage({"timing": T.append_stage({}, rounds[0])}, rounds[1])
+    again = T.append_stage({"timing": kept}, dict(rounds[0]))
+    check("tt32r stage_identity tells two stages differing only in round "
+          "apart: append_stage keeps both and drops an exact repeat of "
+          "either: %r" % ([st.get("round") for st in again["stages"]],),
+          T.stage_identity(rounds[0]) != T.stage_identity(rounds[1])
+          and [st["round"] for st in kept["stages"]] == [1, 2]
+          and [st["round"] for st in again["stages"]] == [1, 2])
     once = {"timing": T.append_stage({}, extra)}
     twice = T.append_stage(once, dict(extra))
     check("tt33 ...a stage with no round or run id is identified by what it "

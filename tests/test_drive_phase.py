@@ -1713,8 +1713,8 @@ def _fixture_case(check, label, build):
 def _session_print_bound_cases(check):
     """The main loop starts every session the drive hands out from what it
     reads: a wave's `--explain` holds every member's `run:` line under a deep
-    temp path, a session's dispatch print stays inside the bound every print
-    that is not a stop keeps, a wave's however wide, and the `run:` line starts
+    temp path, a session's dispatch print stays inside `SESSION_PRINT_BYTES`,
+    a wave's inside `INSTRUCTION_BYTES` however wide, and the `run:` line starts
     its session from any directory the shell stands in."""
     M, why = _load("drive_phase_session_bound")
     if M is None:
@@ -1773,16 +1773,43 @@ def _session_print_bound_cases(check):
         code, text, longest, deep = got
         deep_len, deep_ok = len(deep), _deep_within_bound(deep)
         check("sp2 a writer session's dispatch print, which is not a stop, "
-              "stays inside INSTRUCTION_BYTES under a deep temp path, and its "
+              "stays inside SESSION_PRINT_BYTES under a deep temp path, and its "
               "fixture, in a directory no longer than it was asked to be, adds "
               "no more to a path than _DEEP_PATH_LIMIT leaves: %r"
               % ((code, len(text.encode("utf-8")), deep_len, longest, text),),
               code == 0 and "dispatch run-agent-session.py" in text
               and deep_ok and longest <= _DEEP_PATH_LIMIT - _DEEP_TEMP
-              and len(text.encode("utf-8")) <= M.INSTRUCTION_BYTES)
+              and len(text.encode("utf-8")) <= M.SESSION_PRINT_BYTES)
+    _fixture_case(check, "sp7", lambda: _dispatch_bound_case(check, M))
     _fixture_case(check, "sp4", lambda: _launch_from_tree_case(check, M))
     _fixture_case(check, "sp5", lambda: _wide_wave_case(check, M))
     _launch_cases(check)
+
+
+def _dispatch_bound_case(check, M):
+    """(sp7) Every non-stop print the dispatch cases make stays inside a named
+    bound: a wave's inside `INSTRUCTION_BYTES` at its restored value (sp5), a
+    session's single dispatch inside `SESSION_PRINT_BYTES`, under a deep temp
+    path, whichever way the effort was read - unset (the longest basis) or set
+    - and the longer bound is no wider than `INSTRUCTION_BYTES` plus the room
+    one clause needs. The mutant is `INSTRUCTION_BYTES` raised again, which
+    widens every print: the pin on its value is red for it."""
+    sizes = []
+    for executor in (WRITER_EXECUTOR, dict(WRITER_EXECUTOR, writerEffort="xhigh")):
+        with _temp_under(_DEEP_TEMP):
+            root, mpath = _repo("deep-effort", task_ids=TASKS[:1],
+                                executor=executor)
+            code, text = _next(M, root, mpath)
+        sizes.append((code, "dispatch run-agent-session.py" in text,
+                      len(text.encode("utf-8"))))
+    check("sp7 a session's dispatch print under a deep temp path, whichever "
+          "way the effort was read, stays inside SESSION_PRINT_BYTES, which "
+          "is INSTRUCTION_BYTES plus a clause's room - and INSTRUCTION_BYTES "
+          "is the value it had before the effort basis joined the line: %r"
+          % ((sizes, M.INSTRUCTION_BYTES, M.SESSION_PRINT_BYTES),),
+          all(c == 0 and d and n <= M.SESSION_PRINT_BYTES for c, d, n in sizes)
+          and M.INSTRUCTION_BYTES == 300
+          and M.INSTRUCTION_BYTES < M.SESSION_PRINT_BYTES)
 
 
 def _launch_from_tree_case(check, M):
@@ -20603,6 +20630,49 @@ def _signoff_unit_cases(check):
     _open_finding_cases(check)
     _chain_next_cases(check)
     _held_names_units(check)
+    _stage_identity_units(check)
+
+
+def _stage_identity_units(check):
+    """(sid) The drive carries a stage under the identity the writer appends
+    by (`_task_timing.stage_identity`: kind, startedAt, ms, runId and round),
+    so a stage differing from a held one only in its round is carried and
+    written, and an exact repeat is not. THE MUTANT: the drive reading its own
+    four-field identity again drops the second round as already held - red at
+    the one case whose held stage and queued stage differ in round alone."""
+    M, why = _load("drive_phase_stage_identity")
+    if M is None:
+        check("sid1 the driver loads", False, why)
+        return
+    first = {"kind": "gate", "startedAt": "2026-01-01T00:00:00Z", "ms": 900,
+             "runId": "r1", "round": 1, "basis": "the gate's own run"}
+    second = dict(first, round=2)
+    saved = M.current_task
+    try:
+        def carried(held, pending):
+            task = {"id": "P1.1", "timing": {"stages": held}}
+            ctx = {"timing": {"P1.1": {"pending": pending}}}
+            M.current_task = lambda c, t: (task, None)
+            words = M.stage_args(ctx, task)
+            return [json.loads(w) for w in words if w != "--stage"]
+        both = carried([], [first, second])
+        only_second = carried([first], [first, second])
+        nothing = carried([first, second], [first, second])
+    finally:
+        M.current_task = saved
+    check("sid1 two queued stages differing only in round both reach the "
+          "--stage arguments when the task holds neither: %r" % (both,),
+          [st["round"] for st in both] == [1, 2])
+    check("sid2 a stage differing from a held one only in round is carried, "
+          "and the exact repeat of the held one is not: %r" % (only_second,),
+          [st["round"] for st in only_second] == [2])
+    check("sid3 stages the task holds, round and all, are carried by no "
+          "--stage argument: %r" % (nothing,), nothing == [])
+    names = [name for name in dir(M) if name.endswith("stage_identity")]
+    check("sid4 the drive holds no identity of its own - it reads "
+          "_task_timing's: %r" % (names,),
+          names == [] and M._timing.stage_identity(first)
+          != M._timing.stage_identity(second))
 
 
 def _held_names_units(check):
@@ -20610,9 +20680,8 @@ def _held_names_units(check):
     hands the runs it named for its phase to the gate run after it (`named`)
     AT ANY HEAD - a commit that changed only plan state moves HEAD over the
     same tree, and the runner decides a repeat by content identity. A held
-    green of another phase, or one carrying no phase, hands none. The green
-    that run prints is kept with the names it recorded and its phase. A
-    driver of its own, since the units before it stub `green_phase_gate`."""
+    green written before names were kept hands none. The green that run
+    prints is kept with the names it recorded. A driver of its own, since the units before it stub `green_phase_gate`."""
     M, why = _unit_driver("drive_phase_held_names")
     if M is None:
         check("hn1 the driver loads", False, why)
@@ -20625,15 +20694,15 @@ def _held_names_units(check):
         "chosen_phase_gate", "hold_signoff"))
     try:
         # hn1-h0 is the plan-only commit: held at h1, signed off at h0. With
-        # `held_names` forced to [] it is red; the other-phase and no-phase
-        # rows are the second direction, red if the phase check is dropped.
-        for tip, phase_of, want in (("h1", "P1", [pair]), ("h0", "P1", [pair]),
-                                    ("h0", "P9", []), ("h0", None, [])):
+        # `held_names` forced to [] it is red; the "old" row is the second
+        # direction - a green held before names were kept hands none - and is
+        # red if `held_names` hands out a name that was never recorded.
+        for tip, form, want in (("h1", "new", [pair]), ("h0", "new", [pair]),
+                                ("h0", "old", [])):
             seen, held = [], []
-            M.signoff_held = lambda ctx, _p=phase_of: {M.GATE_HELD: dict(
-                {"head": "h1", "runId": "r", "banners": [],
-                 M.HELD_NAMES: [pair, 7]},
-                **({M.HELD_PHASE: _p} if _p else {}))}
+            M.signoff_held = lambda ctx, _f=form: {M.GATE_HELD: dict(
+                {"head": "h1", "runId": "r", "banners": []},
+                **({M.HELD_NAMES: [pair, 7]} if _f == "new" else {}))}
             M.held_gate_binds = lambda *a: False
             M.drop_held_gate = lambda ctx: None
             M.chosen_phase_gate = lambda ctx, phase, head, named=(): (
@@ -20642,12 +20711,10 @@ def _held_names_units(check):
             M.green_phase_gate({"did": []}, {"id": "P1"}, tip)
             got = held[-1].get(M.GATE_HELD) or {} if held else {}
             kept = got.get(M.HELD_NAMES)
-            check("hn1-%s-%s the gate after a green held for %s at tip h1 is "
+            check("hn1-%s-%s the gate after a %s-form green held at tip h1 is "
                   "handed %r and the new green keeps what it recorded beside "
-                  "it, under its phase: %r" % (tip, phase_of, phase_of, want,
-                                               (seen, kept)),
+                  "it: %r" % (tip, form, form, want, (seen, kept)),
                   seen == [want] and kept is not None
-                  and got.get(M.HELD_PHASE) == "P1"
                   and "2026-01-02T00:00:00Z.bbbbbb:sha256-%s" % ("1" * 32,)
                   in kept and (pair in kept) == bool(want))
     finally:
@@ -20705,8 +20772,7 @@ def _held_names_paths(check, M, pair):
                   counts == [1, 1] and argv.count("--reuse-only") == 2)
         # The did-line names the run a green repeated.
         M.signoff_held = lambda ctx: {M.GATE_HELD: {
-            "head": "h1", "runId": "r", M.HELD_PHASE: "P1",
-            M.HELD_NAMES: [pair]}}
+            "head": "h1", "runId": "r", M.HELD_NAMES: [pair]}}
         M.held_gate_binds = lambda *a: False
         M.drop_held_gate = lambda ctx: None
         M.hold_signoff = lambda ctx, what, **f: None
@@ -35135,10 +35201,12 @@ def _lost_wave_cases(check):
               lost["status"]),),
           lost["lost"] is not None
           # The first member's gate ran the way the kept twin's did, in the
-          # one form the fixture built, so a drive that lost it reads as red.
+          # one form `_wave_repo` builds - always the session form, its config
+          # naming a writer key - so a drive that lost it reads as red. The
+          # plain form has no arm here because no fixture reaches it.
           and lost["ran"] == kept["ran"]
-          and lost["form"] == kept["form"]
-          and lost["ran"] == {"plain": 0, "session": _LW_IN_CALL}[lost["form"]]
+          and lost["form"] == kept["form"] == "session"
+          and lost["ran"] == _LW_IN_CALL
           and lost["code"] == 0
           and _signal_head(lost["line"]) == ("dispatch", "P1.2")
           and "no gate row for P1.2 since" in lost["line"]
@@ -35946,8 +36014,8 @@ def _launch_evidence_cases(check):
               and "wait for the" not in deferred["signal"]["next"])
         sizes = [len(M.render(ctx, 0, x).encode("utf-8"))
                  for x in [said, live, dead, unreadable, deferred] + base + gate]
-        check("le9 every wait stays inside INSTRUCTION_BYTES with the launch "
-              "line: %r" % (sizes,), max(sizes) <= M.INSTRUCTION_BYTES)
+        check("le9 every wait stays inside SESSION_PRINT_BYTES with the launch "
+              "line: %r" % (sizes,), max(sizes) <= M.SESSION_PRINT_BYTES)
     finally:
         _harness.remove_tree(scratch)
 

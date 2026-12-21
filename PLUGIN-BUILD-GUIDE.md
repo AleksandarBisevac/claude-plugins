@@ -7754,8 +7754,10 @@ lost drive state hides none (`kt1`, `kt1b`). A phase review's filing takes a `--
 unambiguous prefix of the whole one (`whole_head`, `agreed_commits`), since the plan records
 twelve characters and git prints forty.
 
-**Bounded output.** Every print that is not a stop stays inside `INSTRUCTION_BYTES`; `dp3` holds
-it over the fixture drive, and `--verbose` adds each verb's run above the instruction. The brief
+**Bounded output.** Every print that is not a stop stays inside `INSTRUCTION_BYTES`, except the two
+that carry a clause no other print has - a session's dispatch line (the basis its effort was read
+on) and the wait on a session (what was seen of its launch) - which keep `SESSION_PRINT_BYTES`
+(`sp7` and `le9`); `dp3` holds it over the fixture drive, and `--verbose` adds each verb's run above the instruction. The brief
 path is printed from the project root when it lies inside it (`project_relative`), so the size of
 a print does not grow with where the project sits on disk.
 
