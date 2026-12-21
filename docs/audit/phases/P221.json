@@ -2226,7 +2226,7 @@
     {
       "id": "P221.7",
       "title": "A whitespace-only CI run id prints as no run id, and the status command page names the ci word and its --json field",
-      "status": "in_progress",
+      "status": "done",
       "description": "Cause: _status_facts.ci_word tests the run id with isinstance(run, str) and run, so a run id of spaces prints 'run    ' instead of 'no run id recorded'. The basis has the same shape: a whitespace-only basis is collapsed to empty and falls back, but no case pins it. No case pins either behaviour; cw4 covers only an absent runId. commands/status.md describes the phase head line's tests clause and never mentions the ci <conclusion> (run <id>) word, the 'ci unreadable - <why>' form, that a phase with no ci record prints nothing, or the ciWord key in --json. Change: strip the run id before testing it, so a blank one reads as not recorded. Add cases for a whitespace-only runId and a whitespace-only basis. Add one paragraph to commands/status.md beside the tests clause naming the word, its unreadable form, its absence without a ci record, and ciWord.\nAcceptance:\n1. runId '   ' prints 'no run id recorded'.\n2. A record with no conclusion and basis '  ' prints 'ci unreadable - no conclusion recorded'.\n3. commands/status.md names the ci word, its unreadable form, its absence and ciWord.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/status/_status_facts.py",
@@ -2259,14 +2259,17 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "a38dd0f4bba0",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P221.7.fixed.md, plugins/audit/commands/status.md, plugins/audit/scripts/status/_status_facts.py, tests/test__status_facts.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P221.7 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-20T21:53:19Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-21T00:36:35Z",
+      "verifiedBy": [
+        "tests/test__status_facts.py: ci_word with runId of spaces says no run id recorded; red at main",
+        "tests/test__status_facts.py: a whitespace-only basis with no conclusion falls back to no conclusion recorded"
+      ],
       "notes": [
         {
           "at": "2026-12-20T21:45:20Z",
@@ -2361,17 +2364,23 @@
             "ms": 24487,
             "basis": "durationMs in run 2026-12-21T00:36:18Z.f53243's record (run-test-gate --record)",
             "runId": "2026-12-21T00:36:18Z.f53243"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 11.66 s, task 11.66 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 23059,
+            "startedAt": "2026-12-20T22:41:26Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit a38dd0f4bba0",
+            "kind": "commit",
+            "ms": 3307,
+            "startedAt": "2026-12-21T00:36:28Z"
           }
         ],
         "firstStartedAt": "2026-12-20T21:53:19Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-20T21:53:19Z",
-        "dirtyPaths": 2,
-        "record": "550405c10485ab35bb169ce94cd05775"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -2638,6 +2647,30 @@
             "why": "the drive moved the declared-work digest, not the writer: the files the claim was filed over still hash to its digest in the tree the writer wrote"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "a38dd0f4bba0",
+        "at": "2026-12-21T00:36:35Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-20T22:41:48Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test__status_facts.py` in a throwaway tree at HEAD exited 1 with 2 of 235 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - cw5 (house FAIL), cw6 (house FAIL): SELFTEST FAILED: 233/235 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__status_facts.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:529f5d86a5aa7c9d3191d523c3004e548f6bd1047c2b8006931557af39d92db9; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-20T22:42:51Z.32c247, held for this start, ran the proof's command `python3 tools/sweep-selftests.py tests/test__status_facts.py` as a step of its own, exit 0 over 235 check(s) - no fewer than the task leg's 235 collected - and named tests/test__status_facts.py, its recorded digest of the declared files matching them as filed",
+        "fixLeg": "task-gate",
+        "head": "a40fa67fe76323e642004af6606ba119c8c17ace",
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__status_facts.py",
+              "sha256": "sha256:e57207a24074536cce9927e122e8e71f012163b290bc9b6e545f34d5162ac09d"
+            }
+          ],
+          "sha256": "sha256:fe888bfc4da6b65005993230f4af4e4bdfff314aebc980b9a3d7ed69a5fd18b6"
+        },
+        "fixLegRunId": "2026-12-20T22:42:51Z.32c247"
       }
     },
     {
@@ -2646,7 +2679,8 @@
       "status": "in_progress",
       "description": "Cause: tests/test_render_report.py _css_blocks takes all the text between the previous block's end and the next '{' as a block's prelude. A statement at-rule such as `@layer base, report;`, `@import ...;` or `@charset ...;` before a rule is therefore glued onto that rule's prelude. The prelude then starts with '@', so _sticky_fit_headers_outside reads the plain rule as an unread at-rule block (or as no rule at all) and never as top level. Change: _css_blocks drops statement at-rules, meaning an '@' up to the next ';' with no '{' before it, from a prelude, and its docstring says so. Callers are otherwise unchanged.\nAcceptance:\n1. A top-level sticky data-fits header rule placed after `@layer base, report;` is reported as 'top level'.\n2. The existing sticky-header cases and the real report CSS give the same result as before.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
-        "tests/test_render_report.py"
+        "tests/test_render_report.py",
+        "changelog.d/P221.8.fixed.md"
       ],
       "tests": {
         "mode": "regression",
@@ -2698,6 +2732,26 @@
         {
           "at": "2026-12-20T22:58:33Z",
           "text": "reviewer session cefefbeb-b66e-4e6c-9389-f433282d5e66 round 0: total_cost_usd=0.21571869999999999 (from its own result; stream P221.8.reviewer.20261220T224719Z.44577.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-21T00:37:08Z",
+          "text": "drive mark: undeclared for the start of 2026-12-20T21:53:36Z: {\"answer\":\"widen\",\"paths\":[\"changelog.d/P221.8.fixed.md\"]}"
+        },
+        {
+          "at": "2026-12-21T00:37:21Z",
+          "text": "files widened by changelog.d/P221.8.fixed.md: widened by the integration answer"
+        },
+        {
+          "at": "2026-12-21T00:37:23Z",
+          "text": "drive mark: scopeAccepted for the start of 2026-12-20T21:53:36Z: {\"scope\":[\"changelog.d/P221.8.fixed.md\",\"tests/test_render_report.py\"],\"why\":\"widened by the integration answer\"}"
+        },
+        {
+          "at": "2026-12-21T00:37:27Z",
+          "text": "drive mark: integrated for the start of 2026-12-20T21:53:36Z: {\"followers\":[],\"head\":\"a38dd0f4bba09d0e94c16c45ce70a2ab9eda3817\",\"over\":\"2026-12-20T22:44:20Z.abc239\",\"paths\":[\"changelog.d/P221.8.fixed.md\",\"tests/test_render_report.py\"],\"regate\":true}"
+        },
+        {
+          "at": "2026-12-21T00:38:18Z",
+          "text": "drive mark: measured for the start of 2026-12-20T21:53:36Z: \"2026-12-21T00:38:15Z.f54239:sha256-dd4f127c4dcbf3c8f825d61f9c154e39\""
         }
       ],
       "timing": {
@@ -2741,6 +2795,20 @@
             "ms": 31636,
             "round": 1,
             "startedAt": "2026-12-20T22:47:19Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-21T00:37:33Z",
+            "ms": 20863,
+            "basis": "selectionMs in run 2026-12-21T00:38:15Z.f54239's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-21T00:38:15Z.f54239"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-21T00:37:54Z",
+            "ms": 21254,
+            "basis": "durationMs in run 2026-12-21T00:38:15Z.f54239's record (run-test-gate --record)",
+            "runId": "2026-12-21T00:38:15Z.f54239"
           }
         ],
         "firstStartedAt": "2026-12-20T21:53:36Z"
@@ -2783,9 +2851,9 @@
         }
       ],
       "lastRun": {
-        "runId": "2026-12-20T22:44:20Z.abc239",
+        "runId": "2026-12-21T00:38:15Z.f54239",
         "status": "passed",
-        "durationMs": 20400,
+        "durationMs": 21254,
         "failed": [],
         "observations": {
           "ranTotal": null,
@@ -2795,7 +2863,7 @@
           "coverage": [
             "tests/test_render_report.py"
           ],
-          "coverageBasis": "the runner named 8 path(s); the work under test declares 1 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 4 more; every declared file was named by the run; breadth: the run named 2 suite path(s) and this task declares 1 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          "coverageBasis": "the runner named 8 path(s); the work under test declares 2 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 4 more; declared but not named by the run: changelog.d/P221.8.fixed.md; breadth: the run named 2 suite path(s) and this task declares 2 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
         },
         "banners": [],
         "recorderHeld": true,
@@ -2847,22 +2915,21 @@
           "tests/test__help_lints.py"
         ],
         "deferredDropped": 159,
-        "reuseKey": "1:sha256:7c76333285a5ad4a4684c6f97caf8c2028f75f41d062d807e90db758e7f97167",
+        "reuseKey": "1:sha256:7cbda3b2070e76d8a1fe27620a015379c01e31a6f3025ef1ab88abef9a9a450d",
         "attempt": 1,
         "via": "cli",
         "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
-        "startedAt": "2026-12-20T22:44:00Z",
-        "selectionMs": 20786,
-        "at": "2026-12-20T22:44:20Z",
+        "startedAt": "2026-12-21T00:37:54Z",
+        "selectionMs": 20863,
+        "at": "2026-12-21T00:38:15Z",
         "testedState": {
-          "head": "a40fa67fe",
+          "head": "a38dd0f4b",
           "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
-          "scopeDigest": "sha256:bcf508e8f6a26ad00683cb49dad876155093d0875f6e63584554d6918b17e865",
-          "scopeBasis": "1 declared file(s); 1 read, 0 missing",
-          "scopeListDigest": "sha256:e95904f44a7f2abb054ee20b24a7e29e20f80b9777ce4eac205d4b0fb4dc738e",
-          "dirtyDigest": "sha256:9381a6055814e0274df53c483ac3aa23afc533eaea67aedf11fda9f51aac9db6",
-          "dirtyBasis": "git described the tree before the run; 6 dirty path(s)",
-          "treeKey": "743fb9e84f48"
+          "scopeDigest": "sha256:5302046dddc86f625c0a9d6c53e735157054112c6eb676e00d4cd0a852939471",
+          "scopeBasis": "2 declared file(s); 2 read, 0 missing",
+          "scopeListDigest": "sha256:71642a16318d35ba618dd0c4cba494fb3da03cd1ae41f6b301f5214614bcf912",
+          "dirtyDigest": "sha256:9835eebc43525d3657dd4e1342da94fd03cd97235b16bc2b81707e584a00fc12",
+          "dirtyBasis": "git described the tree before the run; 5 dirty path(s)"
         },
         "steps": [
           {
@@ -2870,7 +2937,7 @@
             "exit": 0,
             "ran": null,
             "measured": "not-knowable",
-            "durationMs": 18341,
+            "durationMs": 19136,
             "suiteReader": "none",
             "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
           },
@@ -2879,7 +2946,7 @@
             "exit": 0,
             "ran": null,
             "measured": "not-knowable",
-            "durationMs": 2006,
+            "durationMs": 2069,
             "suiteReader": "none",
             "sweepCases": {
               "total": 332,
@@ -2898,17 +2965,18 @@
         "machine": "this run had the machine to itself"
       },
       "testEvidence": {
-        "runId": "2026-12-20T22:44:20Z.abc239",
+        "runId": "2026-12-21T00:38:15Z.f54239",
         "status": "passed",
-        "at": "2026-12-20T22:44:20Z"
+        "at": "2026-12-21T00:38:15Z"
       },
       "writerClaim": {
         "start": "2026-12-20T21:53:36Z",
-        "round": 1,
-        "at": "2026-12-20T22:44:38Z",
-        "scopeDigest": "sha256:bcf508e8f6a26ad00683cb49dad876155093d0875f6e63584554d6918b17e865",
+        "round": 2,
+        "at": "2026-12-21T00:38:24Z",
+        "scopeDigest": "sha256:5302046dddc86f625c0a9d6c53e735157054112c6eb676e00d4cd0a852939471",
         "scope": [
-          "tests/test_render_report.py"
+          "tests/test_render_report.py",
+          "changelog.d/P221.8.fixed.md"
         ],
         "outdatesRun": null,
         "return": {
@@ -2938,7 +3006,16 @@
           ],
           "testsAddGaps": [],
           "testsAddUnchecked": [],
-          "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
+          "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps",
+          "reboundByDrive": {
+            "act": "widen: the declared files grew by changelog.d/P221.8.fixed.md after the writer's claim was filed; and its integration: the member's tree was carried into the phase tree",
+            "by": "drive-phase.py",
+            "at": "2026-12-21T00:38:22Z",
+            "head": "a38dd0f4bba09d0e94c16c45ce70a2ab9eda3817",
+            "from": "sha256:bcf508e8f6a26ad00683cb49dad876155093d0875f6e63584554d6918b17e865",
+            "round": 1,
+            "why": "the drive moved the declared-work digest, not the writer: the files the claim was filed over still hash to its digest in the tree the writer wrote"
+          }
         }
       },
       "reviewerRecord": {
@@ -3696,10 +3773,10 @@
   "drive": {
     "waves": 1,
     "stop": {
-      "at": "2026-12-21T00:34:42Z",
+      "at": "2026-12-21T00:36:52Z",
       "decision": "undeclared-change",
-      "subject": "P221.7",
-      "basis": "changelog.d/P221.7.fixed.md",
+      "subject": "P221.8",
+      "basis": "changelog.d/P221.8.fixed.md",
       "options": [
         "widen",
         "discard",
@@ -3709,7 +3786,7 @@
     "answer": {
       "word": "widen",
       "reason": "the task's description asks for its changelog fragment; the fragment belongs to the task",
-      "at": "2026-12-21T00:34:57Z"
+      "at": "2026-12-21T00:37:04Z"
     },
     "wave": {
       "id": "P221-w1",
@@ -3962,7 +4039,8 @@
       "retired": [
         "P221.1",
         "P221.3",
-        "P221.5"
+        "P221.5",
+        "P221.7"
       ]
     }
   },
