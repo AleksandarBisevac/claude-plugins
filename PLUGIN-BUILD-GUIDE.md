@@ -8769,7 +8769,11 @@ when the one before it finished. What follows the
 deadline is bounded and summed in `TEARDOWN_MARGIN` - one teardown and both throwaways' removal
 git calls, each capped at `REMOVE_GIT_TIMEOUT` - and `--timeout` is refused above `MAX_TIMEOUT`, the
 host's limit less that margin, so the helper's own deadline and cleanup finish before the host
-kills it. SIGKILL cannot be caught; a throwaway left
+kills it. A throwaway is removed only after the process trees of the runs a teardown killed in
+it - on the deadline or on a stop, marked where the kill is sent (`_mark_killed`) - are gone or
+that teardown window has closed (`_release_throwaway`); a run that ended on its own is not waited
+on, so a member of its group it left alive costs the removal nothing past the shared sharing
+bound. SIGKILL cannot be caught; a throwaway left
 that way is reported by name the next time - `leftover_throwaways` reads `git worktree list` for
 `THROWAWAY_PREFIX` and grades each by the pid its `OWNER_FILE` records: `running` while that
 process lives (a sibling's `red`), `left-behind` once it is gone, `unknown` with no record - and
