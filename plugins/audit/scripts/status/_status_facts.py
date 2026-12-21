@@ -833,10 +833,10 @@ def ci_word(phase):
             (" ".join(basis.split()) if isinstance(basis, str) else "")
             or "no conclusion recorded",)
     run = ci.get("runId")
+    run = run.strip() if isinstance(run, str) else ""
     return "ci %s (%s)" % (
         conclusion.strip(),
-        "run %s" % (run,) if isinstance(run, str) and run
-        else "no run id recorded")
+        "run %s" % (run,) if run else "no run id recorded")
 
 
 def _intent_word(task):
