@@ -5130,6 +5130,10 @@ _FILES_ALONE_EXEMPT = (
      "of them; whether the closing commit itself changes what the task "
      "declares is _commit_touches' question, asked through "
      "declared_git_rels with both halves"),
+    ("audit-task.py", "_dirty_declared", False,
+     _WORK_NAMES + "the start's warning names which of them the snapshot "
+     "just taken already holds dirty, in the plan's spelling; a dirty path "
+     "only an `outputs` pattern covers has no entry to name"),
     ("audit-task.py", "_locked_scope", False,
      "the scope verb edits the enumerated `files` list itself: the impact "
      "check over the widened entries, and the `fileIndex` rows the released "

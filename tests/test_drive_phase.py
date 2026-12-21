@@ -11226,17 +11226,30 @@ def _gated_of(M, root, mpath, task_id="P1.1", status="passed"):
 
 
 def _add_task(root, mpath, gate="true", title="the remedy a human asked for"):
-    """A task added to the phase the way a human's remedy is: through the verb."""
+    """A task added to the phase the way a human's remedy is: through the verb.
+
+    `add` refuses a description whose Acceptance marker holds no item, so the
+    verb is handed the plain text and the fixture's own marker is written onto
+    the task afterwards - the plan a drive suite writes directly, which is what
+    every other fixture task here carries."""
     with _Env(root):
         code, out = _verb(root, "audit-task.py", [
             "add", title, mpath, "--project-dir", root, "--phase", PHASE,
             "--files", "src/f1.txt", "--description",
-            "do what the human asked" + NO_ACCEPTANCE_ITEM,
+            "do what the human asked",
             "--tests-mode", "gate-only", "--gate", gate, "--json"])
     try:
-        return json.loads(out).get("id")
+        tid = json.loads(out).get("id")
     except ValueError:
         return "(add exit %d: %s)" % (code, out[:200])
+    with open(mpath, encoding="utf-8") as fh:
+        sharded = any("shard" in p for p in json.load(fh).get("phases") or [])
+    plan = _mio.load_manifest(mpath)
+    task = _mio.tasks_by_id(plan).get(tid)
+    if task is not None:
+        task["description"] += NO_ACCEPTANCE_ITEM
+        (_mio.save_sharded if sharded else _mio.save_single_file)(mpath, plan)
+    return tid
 
 
 def _phase_gate_runs(module):
@@ -20312,6 +20325,38 @@ def _e2e_decline(check, M):
           ("dispatch", "executor", added) in run["steps"]
           and run["steps"][-1] == TRIAGE
           and code == 0 and instruction(text) == DONE and words in summary)
+    before, added, task, code, out, after = _remedy_add_run()
+    check("rma1 the remedy helper mints its task through `add` and carries the "
+          "fixture's bare marker onto it, while `add` itself refuses that "
+          "marker and writes nothing: %r"
+          % ((before, added, task.get("description"), code, out[:200], after),),
+          added in after and added not in before
+          and (task.get("description") or "").endswith(NO_ACCEPTANCE_ITEM)
+          and code != 0 and "Acceptance marker with no item" in out
+          and after == sorted(before + [added]))
+
+
+def _remedy_add_run():
+    """`(before, added, task, code, out, after)` of the remedy task a human's
+    decline asks for, minted through `add`, which refuses a description whose
+    Acceptance marker holds no item - so the fixture helper hands the verb
+    plain text and carries its own marker onto the task after, and a bare
+    marker handed to the verb is still refused with nothing written."""
+    root, mpath = _repo("remedy-add", task_ids=TASKS[:1], per_task="phase")
+    try:
+        before = sorted(tasks_of(mpath))
+        added = _add_task(root, mpath)
+        task = tasks_of(mpath).get(added) or {}
+        with _Env(root):
+            code, out = _verb(root, "audit-task.py", [
+                "add", "a bare marker", mpath, "--project-dir", root,
+                "--phase", PHASE, "--files", "src/f1.txt", "--description",
+                "do what the human asked" + NO_ACCEPTANCE_ITEM,
+                "--tests-mode", "gate-only", "--gate", "true", "--json"])
+        after = sorted(tasks_of(mpath))
+    finally:
+        _harness.remove_tree(root)
+    return before, added, task, code, out, after
 
 
 def _lost_accept_drive(M, label, lose):
