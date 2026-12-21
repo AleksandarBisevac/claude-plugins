@@ -5155,9 +5155,26 @@ _WRW_OTHER = "NOTES.md"
 _WRW_EARLIER = "2000-01-01T00:00:00Z"
 
 
-def _wrw_round(M, prefix, bindir, log, files=(_XS_ASIDE,), earlier=False):
+# Listed candidates in the directories a reuse candidate never widens into,
+# and one in a scripts/ module, which it still does.
+_WRW_GUARD = "plugins/audit/hooks/guard-secrets-read.py"
+_WRW_SUITE = "tests/test_guide.py"
+_WRW_CLAUDE = ".claude/hooks/guard-release.py"
+_WRW_MODULE = "plugins/audit/scripts/status/_guide.py"
+
+
+def _wrw_rows(*files):
+    """`_WRW_ROW`, then one listed candidate in each of `files`."""
+    return "\n".join([_WRW_ROW] + [
+        _fr.reuse_row({"kind": "same-name", "name": "guide_%d" % (n,),
+                       "file": f, "line": 1, "doc": "the guide"})
+        for n, f in enumerate(files)])
+
+
+def _wrw_round(M, prefix, bindir, log, files=(_XS_ASIDE,), earlier=False,
+               rows=_WRW_ROW):
     """`(root, mpath, code, line, briefs)`: `_wsr_first_round` asking for
-    `files`, with `_WRW_ROW` listed under the reuse title of the writer brief
+    `files`, with `rows` listed under the reuse title of the writer brief
     the dispatch wrote for this start - or, `earlier`, of a brief keyed by an
     earlier start, written after this one's so it is the newest file there."""
     root, mpath = _tdd_writer_repo(prefix, (_wf_gate(),))
@@ -5171,7 +5188,7 @@ def _wrw_round(M, prefix, bindir, log, files=(_XS_ASIDE,), earlier=False):
         with open(briefs[0], "r", encoding="utf-8") as fh:
             body = fh.read()
     # Under the section the brief already carries: a second one is not read.
-    listed = body.replace(head, "%s%s\n" % (head, _WRW_ROW), 1)
+    listed = body.replace(head, "%s%s\n" % (head, rows), 1)
     if briefs and earlier:
         time.sleep(0.02)
         target = os.path.join(os.path.dirname(briefs[0]), "%s.writer.md"
@@ -5251,6 +5268,8 @@ def _writer_reuse_widen_cases(check):
           and not _wrw_answers(root)
           and _XS_ASIDE not in (task.get("files") or []))
 
+    _reuse_never_widened_cases(check, M, bindir, log)
+
     # At the cap: a driver whose cap is the rounds this session has spent,
     # none - `resumes` is derived from the dispatches, so it cannot be laid on.
     capped, why_c = _load("drive_phase_reuse_cap")
@@ -5269,6 +5288,73 @@ def _writer_reuse_widen_cases(check):
           code == 0 and len(briefs) == 1 and notes.count(said) == 1
           and not _wrw_answers(root)
           and _XS_ASIDE not in (task.get("files") or []))
+
+
+def _wrw_parked(M, prefix, bindir, log, files):
+    """`(code, line, block, answers, declared)` of a round asking for `files`,
+    each listed as a reuse candidate by this start's writer brief."""
+    root, mpath, code, line, _b = _wrw_round(
+        M, prefix, bindir, log, files=files, rows=_wrw_rows(*files))
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    task = tasks_of(mpath).get("P1.1") or {}
+    # The question as one line: `--explain` wraps it at any space.
+    asked = " ".join(("%s\n%s" % (line, block)).split())
+    return code, line, asked, _wrw_answers(root), task.get("files") or []
+
+
+def _reuse_never_widened_cases(check, M, bindir, log):
+    """A listed reuse candidate under plugins/audit/hooks/, .claude/ or tests/
+    never widens a request on its own - alone or beside a scripts/ module -
+    and the parked question says which files were kept out and why; a listed
+    scripts/ module alone still widens."""
+    rule = [p for p in (_WRW_GUARD, _WRW_SUITE, _WRW_CLAUDE, _WRW_MODULE,
+                        "contests/a.py", ".claudex/a.py",
+                        "plugins/audit/hooksy/a.py")
+            if M.never_reuse_widened(p)]
+    check("wrw5 the kept-out set is exactly the hooks, .claude/ and tests/ "
+          "trees - a near name beside each stays widenable: %r" % (rule,),
+          rule == [_WRW_GUARD, _WRW_SUITE, _WRW_CLAUDE])
+
+    code, line, block, answers, declared = _wrw_parked(
+        M, "wrw-guard", bindir, log, (_WRW_GUARD,))
+    check("wrw6 a request for plugins/audit/hooks/guard-secrets-read.py, "
+          "listed as a reuse candidate, parks scope-gap for a human, its "
+          "question naming the file kept out: %r"
+          % ((code, block, answers, declared),),
+          code == 0 and "scope-gap" in line and not answers and _WRW_GUARD not in declared
+          and (M.REUSE_WIDEN_NEVER_SAID % (_WRW_GUARD,)) in block)
+
+    code, line, block, answers, declared = _wrw_parked(
+        M, "wrw-suite", bindir, log, (_WRW_SUITE, _WRW_CLAUDE))
+    check("wrw7 a request for a listed tests/ suite and a listed .claude/hooks/ "
+          "file parks scope-gap, widening neither: %r"
+          % ((code, line, answers, declared),),
+          code == 0 and "scope-gap" in line and not answers
+          and _WRW_SUITE not in declared and _WRW_CLAUDE not in declared
+          and (M.REUSE_WIDEN_NEVER_SAID % (
+              "%s, %s" % (_WRW_SUITE, _WRW_CLAUDE),)) in block)
+
+    code, line, block, answers, declared = _wrw_parked(
+        M, "wrw-module", bindir, log, (_WRW_MODULE,))
+    check("wrw8 a request for a listed plugins/audit/scripts/ module is still "
+          "widened by the drive, the one widen answer naming the candidate: %r"
+          % ((code, line, [a.get("reason") for a in answers], declared),),
+          code == 0 and "scope-gap" not in line
+          and _signal_head(line) == ("dispatch", "P1.1")
+          and _WRW_MODULE in declared and len(answers) == 1
+          and answers[0].get("word") == "widen"
+          # The journal clips the reason just past the directory.
+          and "lists guide_0 in plugins/audit/scripts" in str(
+              answers[0].get("reason")))
+
+    code, line, block, answers, declared = _wrw_parked(
+        M, "wrw-mixed", bindir, log, (_WRW_MODULE, _WRW_GUARD))
+    check("wrw9 a request mixing a listed scripts/ module with a listed hooks/ "
+          "guard parks scope-gap, widening neither, and names only the guard "
+          "as kept out: %r" % ((code, line, answers, declared),),
+          code == 0 and "scope-gap" in line and not answers
+          and _WRW_MODULE not in declared and _WRW_GUARD not in declared
+          and (M.REUSE_WIDEN_NEVER_SAID % (_WRW_GUARD,)) in block)
 
 
 def _writer_commit_cases(check, M, bindir, log):

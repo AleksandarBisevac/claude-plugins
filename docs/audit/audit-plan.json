@@ -2892,7 +2892,8 @@
       "P220.8",
       "P220.9",
       "P220.11-y84",
-      "P220.13-y84"
+      "P220.13-y84",
+      "P220.14-y84"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -4728,7 +4729,8 @@
       "P218.32-jf5",
       "P220.8",
       "P221.16",
-      "P222.8"
+      "P222.8",
+      "P220.14-y84"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -10969,7 +10971,8 @@
       "P220.1",
       "P220.3",
       "P220.5",
-      "P220.8"
+      "P220.8",
+      "P220.14-y84"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -12612,7 +12615,8 @@
       "P218.31-jf5",
       "P220.1",
       "P220.8",
-      "P220.9"
+      "P220.9",
+      "P220.14-y84"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -13619,7 +13623,8 @@
       "P222.1",
       "P222.2",
       "P222.4",
-      "P222.9"
+      "P222.9",
+      "P220.14-y84"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -15510,7 +15515,8 @@
       "P218.28-jf5",
       "P218.31-jf5",
       "P220.8",
-      "P220.9"
+      "P220.9",
+      "P220.14-y84"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -16991,7 +16997,8 @@
       "P222.4",
       "P222.9",
       "P220.1",
-      "P220.3"
+      "P220.3",
+      "P220.14-y84"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -19174,6 +19181,9 @@
     ],
     "changelog.d/P220.13-y84.fixed.md": [
       "P220.13-y84"
+    ],
+    "changelog.d/P220.14-y84.fixed.md": [
+      "P220.14-y84"
     ]
   },
   "bugs": [
@@ -22550,6 +22560,22 @@
       "description": "The P218 phase review and its per-task reviews left low findings: stale docstrings, a non-idempotent unread-return note, missing doc sections for reviewer-return-unread, weak non-zero-exit assertions, a resume keyed on the head recorded at ask time, scope bookkeeping of doc edits, and a missing changelog fragment. Each is recorded on the P218 finding that carries this bug.",
       "repro": "Read the P218 review findings whose status is carried to this bug.",
       "expected": "Each carried finding is fixed or answered in the 4.1 low batch.",
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-161-y84",
+      "title": "Wave-2 review lows (writer brief reuse and test-shape phase)",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-21T06:59:05Z",
+      "reportedBy": null,
+      "description": "Low findings from the per-task reviews of the phase that taught the writer brief reuse candidates and test-shape rules: an execute-task.md sentence that omits the reuse-candidate widening, a mutant that crashed instead of failing its assertion, a missing brief parked with no word said, a checkout read twice by git grep in one suite, and a timeout case that does not force the bound it names. Each finding keeps its file:line in the phase record.",
+      "repro": "Read the phase record's review findings carried to this bug.",
+      "expected": "Each finding fixed or closed with its reason in the next low batch.",
       "actual": null,
       "files": [],
       "taskId": null,

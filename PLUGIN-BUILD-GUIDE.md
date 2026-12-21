@@ -7951,7 +7951,11 @@ reason naming the candidates and the brief. The section is read back by `_filed_
 `reuse_listed`, the same module whose `REUSE_TITLE` and `reuse_row` `audit-lookup.py` writes it
 with, never recomputed - so a later tree cannot widen a file the writer was not shown, and a brief
 of an earlier start is another file and is not read. One asked file no candidate listed parks the
-request as before. The resume counts toward `MAX_RESUME_ROUNDS` like every
+request as before, and so does one listed file under `REUSE_WIDEN_NEVER` - `plugins/audit/hooks/`,
+`.claude/` and `tests/`, tested by `never_reuse_widened`: the widen exists so a writer can call an
+existing helper, which never needs a guard or a suite opened for editing, while a one-word name
+match lists files there as readily as anywhere. The parked question then carries
+`REUSE_WIDEN_NEVER_SAID`, naming the files kept out and why. The resume counts toward `MAX_RESUME_ROUNDS` like every
 other; with no round left the request is not offered - it is noted on the task, and the round
 is settled as it stands, its declined clauses filed as declined. The `wsr` cases in
 `tests/test_drive_phase.py` drive the asked and the named paths, with a driver that does not

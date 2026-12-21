@@ -9058,9 +9058,10 @@ def scope_request_step(ctx, manifest, phase, task):
     `widen` resumes (`widen_requested`) - or, when the task's own text names
     every one of them, that `widen` given by the drive (`answered_by_drive`),
     the journal row's reason naming the clause - or, when every one holds a
-    reuse candidate the writer brief of this start listed (`listed_reuse`),
-    that `widen` given by the drive, the reason naming the candidates and the
-    brief.
+    reuse candidate the writer brief of this start listed (`listed_reuse`)
+    and none lies under `REUSE_WIDEN_NEVER`, that `widen` given by the drive,
+    the reason naming the candidates and the brief. A listed file under one
+    of those directories parks the request, its question saying so.
 
     Offered only while the session that asked has a round left under
     `MAX_RESUME_ROUNDS`: past them a widen could only start the task afresh
@@ -9110,13 +9111,38 @@ def scope_request_step(ctx, manifest, phase, task):
         return answered_by_drive(ctx, pending, "widen", reason, said=(
             "every file the writer asked for is named by the task's own text"))
     brief, listed = listed_reuse(ctx, fresh)
-    if all(listed.get(p) for p in new):
+    kept_out = [p for p in new if listed.get(p) and never_reuse_widened(p)]
+    if kept_out:
+        pending["why"] = "%s; %s" % (why, REUSE_WIDEN_NEVER_SAID % (
+            ", ".join(kept_out),))
+    if all(listed.get(p) for p in new) and not kept_out:
         reason = "the writer brief %s lists %s" % (brief, "; ".join(
             "%s in %s" % (", ".join(listed[p]), p) for p in new))
         return answered_by_drive(ctx, pending, "widen", reason, said=(
             "every file the writer asked for holds a reuse candidate its "
             "brief listed"))
     return park(ctx, pending)
+
+
+# Where a listed reuse candidate never widens a scope request on its own: the
+# hooks, this checkout's own guards and settings, and the suites. The widen
+# exists so a writer can call an existing helper, and calling one never needs
+# a guard or a test suite opened for editing - while a one-word name match
+# lists files there as readily as anywhere, so a widen into one would let a
+# writer edit a security guard, the release guard or another module's suite
+# with nobody asked.
+REUSE_WIDEN_NEVER = ("plugins/audit/hooks/", ".claude/", "tests/")
+REUSE_WIDEN_NEVER_SAID = (
+    "the brief lists a reuse candidate in %s, but the drive never widens "
+    "into " + ", ".join(REUSE_WIDEN_NEVER) + " on its own - calling a "
+    "helper needs no guard or suite opened for editing - so a human decides")
+
+
+def never_reuse_widened(path):
+    """True when `path` (the plan's spelling) lies under a
+    `REUSE_WIDEN_NEVER` directory, so a reuse candidate listed in it leaves
+    the request to a human."""
+    return path.startswith(REUSE_WIDEN_NEVER)
 
 
 def listed_reuse(ctx, task):

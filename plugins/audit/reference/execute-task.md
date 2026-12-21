@@ -786,7 +786,12 @@ verb writes and refuses, and what the run commands leave behind, is
      and asks `scope-gap`: `widen` declares the files through `audit-task.py scope` and resumes
      the same session, a round under the resume cap, to finish the edit in its own tree; `block`
      keeps the task. A file the task's text names is widened by the drive itself, its journal
-     row naming the clause. A patch saved outside the tree is work no gate, commit or reviewer
+     row naming the clause. So is a request whose every file holds a reuse candidate the writer
+     brief of this start listed, the row naming the candidates and the brief - unless a file
+     lies under `plugins/audit/hooks/`, `.claude/` or `tests/` (`REUSE_WIDEN_NEVER`): the
+     widen exists so a writer can call an existing helper, which never needs a guard or a
+     suite opened for editing, so such a request, or one mixing such a file with others,
+     parks `scope-gap` for a human, its question naming the files kept out and why. A patch saved outside the tree is work no gate, commit or reviewer
      sees, so the orchestrator answers the decision rather than applying one by hand. The prompt
      `audit-lookup.py brief --role writer` composes states this rule, after its reuse section:
      the request's example is built from `_clause_coverage.SCOPE_REQUEST_KEY`, the key
