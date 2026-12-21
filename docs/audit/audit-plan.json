@@ -1402,7 +1402,7 @@
     {
       "id": "P222",
       "title": "Medium defects found in the 4.1 wave-1 reviews",
-      "status": "pending",
+      "status": "in_progress",
       "shard": "phases/P222.json"
     }
   ],
@@ -2905,7 +2905,14 @@
       "P220.9",
       "P220.11-y84",
       "P220.13-y84",
-      "P220.14-y84"
+      "P220.14-y84",
+      "P222.1",
+      "P222.2",
+      "P222.3",
+      "P222.4",
+      "P222.5",
+      "P222.6",
+      "P222.9"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -10997,7 +11004,12 @@
       "P220.3",
       "P220.5",
       "P220.8",
-      "P220.14-y84"
+      "P220.14-y84",
+      "P222.2",
+      "P222.3",
+      "P222.5",
+      "P222.6",
+      "P222.8"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -12651,7 +12663,13 @@
       "P221.15",
       "P221.22-sgf",
       "P221.23-sgf",
-      "P221.25-sgf"
+      "P221.25-sgf",
+      "P222.1",
+      "P222.2",
+      "P222.4",
+      "P222.7",
+      "P222.8",
+      "P222.9"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -15119,7 +15137,8 @@
       "P221.25-sgf",
       "P222.8",
       "P220.1",
-      "P220.3"
+      "P220.3",
+      "P222.7"
     ],
     "tests/test__areas.py": [
       "P131.1",
@@ -15442,7 +15461,8 @@
       "P220.3",
       "P221.16",
       "P221.19",
-      "P221.25-sgf"
+      "P221.25-sgf",
+      "P222.8"
     ],
     "tests/test__evidence_io.py": [
       "P131.1",
@@ -15572,7 +15592,11 @@
       "P221.14",
       "P221.15",
       "P221.22-sgf",
-      "P221.25-sgf"
+      "P221.25-sgf",
+      "P222.1",
+      "P222.2",
+      "P222.4",
+      "P222.9"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -16012,7 +16036,14 @@
       "P221.18",
       "P221.24-sgf",
       "P221.23-sgf",
-      "P221.25-sgf"
+      "P221.25-sgf",
+      "P222.1",
+      "P222.2",
+      "P222.3",
+      "P222.4",
+      "P222.5",
+      "P222.8",
+      "P222.9"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -19329,6 +19360,33 @@
     ],
     "changelog.d/P221.25-sgf.fixed.md": [
       "P221.25-sgf"
+    ],
+    "changelog.d/P222.1.fixed.md": [
+      "P222.1"
+    ],
+    "changelog.d/P222.2.fixed.md": [
+      "P222.2"
+    ],
+    "changelog.d/P222.3.fixed.md": [
+      "P222.3"
+    ],
+    "changelog.d/P222.4.fixed.md": [
+      "P222.4"
+    ],
+    "changelog.d/P222.5.fixed.md": [
+      "P222.5"
+    ],
+    "changelog.d/P222.6.fixed.md": [
+      "P222.6"
+    ],
+    "changelog.d/P222.7.fixed.md": [
+      "P222.7"
+    ],
+    "changelog.d/P222.8.fixed.md": [
+      "P222.8"
+    ],
+    "changelog.d/P222.9.fixed.md": [
+      "P222.9"
     ]
   },
   "bugs": [

@@ -1,7 +1,7 @@
 {
   "id": "P222",
   "title": "Medium defects found in the 4.1 wave-1 reviews",
-  "status": "pending",
+  "status": "in_progress",
   "description": "Wave 2 of the 4.1 plan: the medium-severity defects confirmed open on main after wave 1.",
   "desiredOutcome": "A red suite files one fix task, a member's explain shows its own lines, work applied before start can be adopted, the clause judge reads the task's own commit, done refuses a commit the branch lacks, a conflicted landing is aborted cleanly, prove-gates shares the machine, and a task gate runs the suites nearest its change",
   "testGate": [
@@ -16,8 +16,8 @@
     "vitest"
   ],
   "blockedBy": [],
-  "baseRef": null,
-  "branch": null,
+  "baseRef": "761ba9a3a84d07cb1d90dacbaf094363a7c5a091",
+  "branch": "audit/p222-medium-defects-found-in-the-4",
   "mergedAt": null,
   "review": {
     "tool": null,
@@ -30,11 +30,16 @@
     {
       "id": "P222.1",
       "title": "One red deferred suite files one finding and one fix task, whether its own scoped run, the bare run of a deferred widening, or both reported it",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Cause: drive-phase.py deferred_findings (~22255-22294) files one finding per key of red[\"failing\"]. fold_deferred (~21940) builds that dict from the launch's owners, and suite_owners (~21740) adds DEFERRED_WIDEN_OWNER (:21712) beside the real suites whenever a task deferred a widening. When suite X is red, X's own run and the bare widening run are both red, so two findings are filed: one for X, and one for the widening label whose file finding_suites (~22158-22180) resolves to X as well. deferred_red_answer `fix` then calls add_fix_tasks (~19313) with both ids, so two writers are sent to fix one red suite in overlapping scopes. Fix: deferred_findings files the widening label's finding only for the suites it would name (finding_suites) that are not already a failing key with a finding of their own. When every suite it names is covered, no widening finding is filed, and the tasks that deferred the widening are added to the 'deferred it' words of the findings that cover those suites, so no deferring task drops out of the record. When some are covered, the widening finding names only the uncovered suites. A widening that names no suite (finding_suites answers the label) keeps its finding exactly as today, with deferring_files as the scope. Keep the change inside deferred_findings, or one helper beside it. Do not change suite_owners, deferred_commands or the shape of red[\"failing\"]: deferred_red_decision, deferred_commands and the queued-fix path all read that dict. Dependants: file_deferred_findings matches held findings by _finding_key. A review filed before this change, which already holds both findings, must still resolve the ids it holds (findings_held), and must not file a third.\nAcceptance:\n1. A red record where X and the widening label are both failing, and the widening's run reported X failed, files exactly one finding, for X, whose words name the tasks of both owners. `fix` adds exactly one task.\n2. A widening whose run reported X and Y failed while only X is a failing key files X's finding plus one widening finding naming Y alone.\n3. A widening red with no suite named still files its label finding scoped by deferring_files.\n4. A review that already holds the two findings of the old shape is not filed again.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
-        "tests/test_drive_phase.py"
+        "tests/test_drive_phase.py",
+        "changelog.d/P222.1.fixed.md",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__refs.py"
       ],
       "tests": {
         "mode": "regression",
@@ -46,7 +51,7 @@
         ],
         "expectRedFirst": false,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py tests/test__refs.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -59,14 +64,14 @@
       "risk": "med",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-21T12:16:54Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -75,8 +80,43 @@
           "reader": "tests/test_drive_phase.py",
           "reads": "plugins/audit/scripts/governance/drive-phase.py",
           "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/drive-phase.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-21T12:16:54Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-21T12:16:54Z",
+        "dirtyPaths": 3,
+        "record": "863cb2db383a3c0008a1eca2377f4fd4"
+      }
     },
     {
       "id": "P222.2",
@@ -87,7 +127,13 @@
         "plugins/audit/scripts/governance/drive-phase.py",
         "tests/test_drive_phase.py",
         "plugins/audit/commands/phase.md",
-        "plugins/audit/reference/orchestrator.md"
+        "plugins/audit/reference/orchestrator.md",
+        "changelog.d/P222.2.fixed.md",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__refs.py",
+        "tools/prove-gates.py"
       ],
       "tests": {
         "mode": "regression",
@@ -99,7 +145,7 @@
         ],
         "expectRedFirst": false,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py tests/test__refs.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -130,6 +176,36 @@
           "reader": "tests/test_drive_phase.py",
           "reads": "plugins/audit/scripts/governance/drive-phase.py",
           "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/drive-phase.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "plugins/audit/reference/orchestrator.md",
+          "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/reference/orchestrator.md - quotes its text beside its path: '## Reporting'"
         }
       ]
     },
@@ -146,7 +222,11 @@
         "plugins/audit/scripts/governance/commit-task-work.py",
         "tests/test_commit_task_work.py",
         "plugins/audit/commands/task.md",
-        "plugins/audit/reference/verbs-in-full.md"
+        "plugins/audit/reference/verbs-in-full.md",
+        "changelog.d/P222.3.fixed.md",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__refs.py",
+        "tools/prove-gates.py"
       ],
       "tests": {
         "mode": "regression",
@@ -159,7 +239,7 @@
         ],
         "expectRedFirst": false,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_audit_task.py tests/test__scoped_commit.py tests/test_commit_task_work.py"
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py tests/test__scoped_commit.py tests/test_commit_task_work.py tests/test__refs.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -200,6 +280,24 @@
           "reader": "tests/test_commit_task_work.py",
           "reads": "plugins/audit/scripts/governance/commit-task-work.py",
           "text": "declared to answer a reading: tests/test_commit_task_work.py reads plugins/audit/scripts/governance/commit-task-work.py - its own suite"
+        },
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/governance/_scoped_commit.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/_scoped_commit.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_audit_task.py",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_audit_task.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "tests/test_audit_task.py",
+          "text": "declared to answer a reading: tools/prove-gates.py reads tests/test_audit_task.py - quotes its text beside its path: 'released = (\"A red CI run now opens one phase-level recor...'"
         }
       ]
     },
@@ -210,7 +308,12 @@
       "description": "Cause: drive-phase.py answer_reading (~10467-10500) judges the writer's clauses (_cc.check) against diff_paths (~7674, `git status` against HEAD) plus carried_paths (~7710, commits carried across a re-open, read from task.reopen rows). aside_gap (~12104) judges the same pair. When the commit step lands the task's work, for example on a commit-refused `override` answer (~17883, executor_commit/writer_commit ~12952-12968), and the close is then refused or cut short, the work is in HEAD and the tree is clean. The next `next` reaches writer_answer again (~10564, ~13114), finds an empty diff and no carried commit, and sends every path-citing clause back to the writer as uncovered over work that is already committed. The drive already knows that commit: own_commit(ctx, task) finds it to close on, but the judge never reads it. Fix: answer_reading and aside_gap add the paths of own_commit(ctx, task), when it answers a sha, to the paths judged. Read them the way carried_paths reads a carried commit: same git_to_plan spelling, plan records left out, through the helper carried_paths uses rather than a second walk. own_commit's None ('no such commit found', including when unreadable) adds nothing, and the judge then behaves as on main. A wave member's tree is judged against ctx[\"gitRoot\"]'s commit: the serial close commits in the phase checkout, so read own_commit there and say so in the docstring. Dependants: writer_answer's answer[\"paths\"] feeds the filing (file_writer_return ~10564). Keep `paths` as the tree's diff and add the commit's paths only to what _cc.check reads, so the filing's record of what the tree changed stays truthful.\nAcceptance:\n1. A task whose work is committed by an override commit, with the close refused afterwards, is not sent back for uncovered clauses on the next `next`. Its clauses read as covered by the commit's paths.\n2. A task with no own commit is judged exactly as on main.\n3. A commit HEAD no longer holds (own_commit None) contributes nothing.\n4. answer[\"paths\"] is still the tree's diff alone.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
-        "tests/test_drive_phase.py"
+        "tests/test_drive_phase.py",
+        "changelog.d/P222.4.fixed.md",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__refs.py"
       ],
       "tests": {
         "mode": "regression",
@@ -221,7 +324,7 @@
         ],
         "expectRedFirst": false,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py tests/test__refs.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -252,6 +355,30 @@
           "reader": "tests/test_drive_phase.py",
           "reads": "plugins/audit/scripts/governance/drive-phase.py",
           "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/drive-phase.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
         }
       ]
     },
@@ -263,7 +390,11 @@
       "files": [
         "plugins/audit/scripts/manifest/audit-task.py",
         "tests/test_audit_task.py",
-        "plugins/audit/commands/task.md"
+        "plugins/audit/commands/task.md",
+        "changelog.d/P222.5.fixed.md",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__refs.py",
+        "tools/prove-gates.py"
       ],
       "tests": {
         "mode": "regression",
@@ -275,7 +406,7 @@
         ],
         "expectRedFirst": false,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_audit_task.py"
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py tests/test__refs.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -306,6 +437,24 @@
           "reader": "tests/test_audit_task.py",
           "reads": "plugins/audit/scripts/manifest/audit-task.py",
           "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        },
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/manifest/audit-task.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_audit_task.py",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_audit_task.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "tests/test_audit_task.py",
+          "text": "declared to answer a reading: tools/prove-gates.py reads tests/test_audit_task.py - quotes its text beside its path: 'released = (\"A red CI run now opens one phase-level recor...'"
         }
       ]
     },
@@ -318,7 +467,10 @@
         "plugins/audit/scripts/git/close-phase.py",
         "tests/test_close_phase.py",
         "plugins/audit/reference/phase-signoff.md",
-        "plugins/audit/reference/orchestrator.md"
+        "plugins/audit/reference/orchestrator.md",
+        "changelog.d/P222.6.fixed.md",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tools/prove-gates.py"
       ],
       "tests": {
         "mode": "regression",
@@ -360,6 +512,18 @@
           "reader": "tests/test_close_phase.py",
           "reads": "plugins/audit/scripts/git/close-phase.py",
           "text": "declared to answer a reading: tests/test_close_phase.py reads plugins/audit/scripts/git/close-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/git/close-phase.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/git/close-phase.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "plugins/audit/reference/orchestrator.md",
+          "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/reference/orchestrator.md - quotes its text beside its path: '## Reporting'"
         }
       ]
     },
@@ -369,7 +533,10 @@
       "status": "pending",
       "description": "Cause: tools/prove-gates.py runs rows on a ThreadPoolExecutor sized by pool_size (~3028-3034), which is the sweep's default_jobs, all cores but two (every core on CI). It then runs every row's child with worker_env (~2675), which sets no SWEEP_STAGE_GRANT. A row whose suite is staged (_harness.staged_main) has no grant, so tests/_harness.py stage_workers (~940) sizes its block pool as max(2, min(STAGE_WORKERS, cpus)). Sign-off runs prove-gates, and at worst it starts rows x STAGE_WORKERS processes on cores sized for rows alone. That is the oversubscription the sweep's own grant (tools/sweep-selftests.py STAGE_GRANT_VAR :217, set at :1457) exists to prevent. Fix: one pure function in prove-gates.py answers (rows at once, grant per row) from the budget the sweep's default_jobs gives and the row count. Rows at once stays pool_size. The grant is max(1, budget // rows at once), so rows times grant never exceeds the budget. worker_env takes the grant and sets the sweep's STAGE_GRANT_VAR, read from the loaded sweep-selftests.py as pool_size already does for default_jobs, never retyped. A row whose command starts a pool through a flag of its own rather than the grant (a sweep-selftests.py invocation without --jobs, if a row has one) gets the grant through that flag; check the row table and name each such row in the commit. The run's opening line says rows at once, the grant and the budget they were cut from. Dependants: the prove-gates selftest (tools/prove-gates.py --selftest) pins worker_env's environment (~3874, _rf_env), so extend that case rather than weaken it. CLAUDE.md's sentence about rows running concurrently on the sweep's core count stays true and needs no edit.\nAcceptance:\n1. For any budget and row count, rows at once x grant <= budget, and the grant is >= 1.\n2. A row's child environment carries SWEEP_STAGE_GRANT equal to the grant.\n3. stage_workers in that environment returns the grant (capped at STAGE_WORKERS), not the core count.\n4. The run's first line names the three numbers.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
-        "tools/prove-gates.py"
+        "tools/prove-gates.py",
+        "changelog.d/P222.7.fixed.md",
+        "tools/affected.py",
+        "tests/test__affected_tests.py"
       ],
       "tests": {
         "mode": "regression",
@@ -380,17 +547,9 @@
         ],
         "expectRedFirst": false,
         "gate": [
-          "selftests",
-          "validate",
-          "plugin-validate",
-          "gate",
-          "report",
-          "lint",
-          "shots",
-          "interactive",
-          "vitest"
+          "python3 tools/sweep-selftests.py tests/test__affected_tests.py"
         ],
-        "gateBasis": "files-no-suite"
+        "gateBasis": "files"
       },
       "model": "claude-sonnet-5-5",
       "skills": [
@@ -411,7 +570,14 @@
       "startedAt": null,
       "completedAt": null,
       "verifiedBy": [],
-      "notes": []
+      "notes": [
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "tools/affected.py",
+          "reads": "tools/prove-gates.py",
+          "text": "declared to answer a reading: tools/affected.py reads tools/prove-gates.py - names its path and parses source in `_cases()`"
+        }
+      ]
     },
     {
       "id": "P222.8",
@@ -424,7 +590,12 @@
         "plugins/audit/scripts/governance/run-test-gate.py",
         "tests/test_run_test_gate.py",
         "PLUGIN-BUILD-GUIDE.md",
-        "plugins/audit/reference/execute-task.md"
+        "plugins/audit/reference/execute-task.md",
+        "changelog.d/P222.8.fixed.md",
+        "tools/affected.py",
+        "tests/test__refs.py",
+        "tools/prove-gates.py",
+        "tests/test__doctor_trail.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -437,7 +608,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test__affected_tests.py tests/test_run_test_gate.py"
+          "python3 tools/sweep-selftests.py tests/test__affected_tests.py tests/test_run_test_gate.py tests/test__refs.py tests/test__doctor_trail.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -472,6 +643,30 @@
           "reader": "tests/test_run_test_gate.py",
           "reads": "plugins/audit/scripts/governance/run-test-gate.py",
           "text": "declared to answer a reading: tests/test_run_test_gate.py reads plugins/audit/scripts/governance/run-test-gate.py - its own suite"
+        },
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "tests/test__doctor_trail.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test__doctor_trail.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: \"**It grades each copy's own age\""
+        },
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "tests/test__refs.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test__refs.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: 'Registration stays optional'"
+        },
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tools/prove-gates.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: '**Its spelling is a fixed literal in the scope position**...'"
+        },
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "tools/affected.py",
+          "reads": "tests/test_drive_phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
         }
       ]
     },
@@ -484,7 +679,12 @@
         "plugins/audit/scripts/governance/drive-phase.py",
         "tests/test_drive_phase.py",
         "plugins/audit/scripts/status/audit-lookup.py",
-        "tests/test_audit_lookup.py"
+        "tests/test_audit_lookup.py",
+        "changelog.d/P222.9.fixed.md",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__refs.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -495,7 +695,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_audit_lookup.py"
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_audit_lookup.py tests/test__evidence_io.py tests/test__refs.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -533,10 +733,57 @@
           "reader": "tests/test_audit_lookup.py",
           "reads": "plugins/audit/scripts/status/audit-lookup.py",
           "text": "declared to answer a reading: tests/test_audit_lookup.py reads plugins/audit/scripts/status/audit-lookup.py - its own suite"
+        },
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/drive-phase.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-21T12:15:17Z",
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
         }
       ]
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
-  "openChoices": []
+  "openChoices": [],
+  "drive": {
+    "wave": {
+      "id": "P222-w1",
+      "base": "761ba9a3a84d07cb1d90dacbaf094363a7c5a091",
+      "tasks": [
+        "P222.1",
+        "P222.3",
+        "P222.7",
+        "P222.8"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
+    },
+    "waves": 1
+  },
+  "reviewPerTask": "signals",
+  "claim": {
+    "sessionId": "f38a4fb0-dd6b-4a1a-9e2d-c1336cd9e5a1",
+    "branch": "audit/p222-medium-defects-found-in-the-4",
+    "at": "2026-12-21T12:16:54Z"
+  },
+  "startedAt": "2026-12-21T12:16:54Z"
 }
