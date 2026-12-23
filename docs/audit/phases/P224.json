@@ -190,6 +190,10 @@
           "reader": "tools/sweep-selftests.py",
           "reads": "plugins/audit/scripts/manifest/_filed_returns.py",
           "text": "declared to answer a reading: tools/sweep-selftests.py reads plugins/audit/scripts/manifest/_filed_returns.py - names its path and parses source in `_claude_watch_cases()`"
+        },
+        {
+          "at": "2026-12-23T12:47:45Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-23T12:47:05Z over scope dd714957bf04"
         }
       ],
       "timing": {
@@ -207,7 +211,7 @@
     {
       "id": "P224.3",
       "title": "A validation return is judged against the findings it was asked about, and a verdict on a finding resolved since is set aside, not a stop",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Cause: validation_dispatch (governance/drive-phase.py) stores held['asked'], but validation_step parses the return with read_verdicts(answer, ids) where ids are the findings open NOW; a finding resolved after dispatch (resolve-finding --fix-task ... --commit) drops out of ids, its verdict reads as 'an entry for <id>, which it was not asked about', and the whole return is refused ('validated nothing'). The field workaround was hand-editing kept.asked in the dispatch file, which Claude Code's auto-mode classifier blocked. A process stall. Fix: read the return against held['asked']; an entry for a finding in asked that is no longer open is recorded as set aside with its reason (resolved since dispatch, by <commit>) and printed, and the others are taken; an entry for an id never in asked is still refused. A finding still open and asked but missing from the answer keeps today's handling. Acceptance: resolve one of two asked findings, then the validation step: the other's verdict is taken, the drive does not stop.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -238,14 +242,14 @@
       "risk": "high",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-23T12:47:50Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -279,7 +283,18 @@
           "reads": "tests/test_drive_phase.py",
           "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-23T12:47:50Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-23T12:47:50Z",
+        "dirtyPaths": 2,
+        "record": "d53bd772015fbfac2b77234a4b163986"
+      }
     },
     {
       "id": "P224.4",
@@ -1125,7 +1140,8 @@
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
       "held": [
-        "P224.1"
+        "P224.1",
+        "P224.2"
       ],
       "records": [
         "docs/audit/audit-plan.json",
