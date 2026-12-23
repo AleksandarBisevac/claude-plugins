@@ -89,12 +89,10 @@ import _loader  # noqa: E402  (hooks/_config.py, loaded by path off the one anch
 # but the read multiplier is not uniform - the page prices some models' cache read
 # below the usual 0.1x, so a row computed from base input would overcharge them.
 #
-# Resolution is by LONGEST PREFIX, so a point release needs its own row whenever
-# its rates differ from its family's: without one, `claude-opus-5-5` resolves to
-# `claude-opus-5` and is priced at another model's rate with no warning.
-#
-# No `_default` row ships: an unrecognized model is UNPRICED, not priced at a
-# guess - `rates_for()` answers None for it, and `price()` follows. A project
+# Resolution is EXACT on the model id - see `_resolve_entry`, which states the
+# rule. No `_default` row ships: an unrecognized model is UNPRICED, not priced
+# at a guess - `rates_for()` answers None for it, `price()` follows, and
+# `unpriced_reason()` says which id was missing from which table. A project
 # that declares its own `usage.pricing._default` is still honoured, because the
 # lookup reads whatever `_default` the TABLE carries, never a module constant.
 def _load_hooks_config_module(path=None):
@@ -126,27 +124,73 @@ DEFAULT_PRICING, PRICING_AS_OF, PRICING_SOURCE_URL = _shipped_pricing_from(
 TOKEN_KEYS = ("in", "out", "cacheW5m", "cacheW1h", "cacheR")
 
 
+# The date suffix (`claude-haiku-4-5-20251001`) and the long-context tier
+# suffix (`claude-opus-5-5[1m]`) the CLI appends to a model id.
+_DATE_SUFFIX_RE = re.compile(r"-\d{8}$")
+_TIER_SUFFIX_RE = re.compile(r"\[[^\]]*\]$")
+
+
+def _lookup_keys(model):
+    """The names `model` may be priced under, most specific first: the id as
+    given, then (for a `[1m]`-style tier) the tier kept on the dated-stripped
+    id so a tiered row wins where one exists, then the id with the tier and
+    the date suffix stripped. Only suffixes the CLI adds are removed - never a
+    version component - so `claude-opus-5-7` never becomes `claude-opus-5`."""
+    tier_m = _TIER_SUFFIX_RE.search(model)
+    tier = tier_m.group(0) if tier_m else ""
+    base = model[:len(model) - len(tier)] if tier else model
+    bare = _DATE_SUFFIX_RE.sub("", base)
+    keys = []
+    for key in (model, bare + tier if tier else None, base, bare):
+        if key and key not in keys:
+            keys.append(key)
+    return keys
+
+
 def _resolve_entry(model, table):
-    """The pricing table ENTRY for `model`: exact match, then LONGEST matching
-    prefix (so a dated id like `claude-haiku-4-5-20251001` resolves to
-    `claude-haiku-4-5`), then the TABLE's own `_default` when it declares one.
-    None when nothing matches. Shared by `rates_for` (which then picks a date
-    out of the entry via `_dated_row`) and `rate_for_stamp` (which also needs
-    to know WHICH dated row answered, something `_dated_row` throws away)."""
+    """The pricing table ENTRY for `model`, or None.
+
+    THE RULE: resolution is EXACT. The id is looked up as given, then with
+    the suffixes the CLI adds stripped (`_lookup_keys`: a date suffix, and a
+    `[1m]` tier, which keeps its own tiered row where the table has one);
+    when no row names it exactly, the TABLE's own `_default` answers if it
+    declares one, and otherwise nothing does. There is no family or prefix
+    fallback, on purpose: a point release priced on its family's row is
+    priced at another model's rate with no warning (Opus 5.6 on Opus 5's row
+    overcharged every 5.6 session), and the next release would be mispriced
+    the same way. A model with no row is UNPRICED and `unpriced_reason` says
+    so. Shared by `rates_for` and `rate_for_stamp`."""
     entry = None
     if isinstance(model, str) and model:
-        entry = table.get(model)
-        if entry is None:
-            best, best_len = None, -1
-            for key, candidate in table.items():
-                if key.startswith("_"):
-                    continue
-                if model.startswith(key) and len(key) > best_len:
-                    best, best_len = candidate, len(key)
-            entry = best
+        for key in _lookup_keys(model):
+            if not key.startswith("_") and table.get(key) is not None:
+                entry = table[key]
+                break
     if entry is None:
         entry = table.get("_default")
     return entry
+
+
+def unpriced_reason(model, pricing=None, table_name=None):
+    """None when `model` resolves to a row (named or the table's `_default`),
+    else the sentence a surface prints in place of a cost: the id, the
+    suffix-stripped names it was also looked up under, and the table.
+    `table_name` names the table for the reader; without it the shipped
+    table is named with its as-of date, and any other table as the one in
+    use."""
+    table = pricing if isinstance(pricing, dict) and pricing else DEFAULT_PRICING
+    if _resolve_entry(model, table) is not None:
+        return None
+    if table_name is None:
+        table_name = ("the shipped pricing table (hooks/_config.py, as of %s)"
+                      % PRICING_AS_OF if table is DEFAULT_PRICING
+                      else "the pricing table in use")
+    if not isinstance(model, str) or not model:
+        return "no model id to price, so no row in %s answers it" % table_name
+    keys = _lookup_keys(model)
+    tried = (" (also looked up as %s)" % ", ".join(keys[1:])) if keys[1:] else ""
+    return ("%s is unpriced: no row for it in %s%s, and the table declares no "
+            "_default - a family's rate is never used" % (model, table_name, tried))
 
 
 def _dated_row_with_from(entry, at):
@@ -189,11 +233,11 @@ def _dated_row(entry, at):
 
 def rates_for(model, pricing=None, at=None):
     """Resolve the price row for `model`, in effect on `at` (`YYYY-MM-DD`,
-    default today): exact match, then LONGEST matching prefix, then the
-    TABLE's own `_default` when it declares one. None when nothing matches -
-    an unknown model is UNPRICED, never priced at a guess. Never raises.
+    default today), by the exact rule `_resolve_entry` states. None when
+    nothing matches - an unknown model is UNPRICED, never priced at a guess
+    or at its family's rate; `unpriced_reason` says why. Never raises.
 
-    An entry (exact, prefix or `_default`) may be a flat rate row or a list of
+    An entry (named or `_default`) may be a flat rate row or a list of
     dated rows; see `_dated_row`."""
     table = pricing if isinstance(pricing, dict) and pricing else DEFAULT_PRICING
     entry = _resolve_entry(model, table)
@@ -204,7 +248,7 @@ def rates_for(model, pricing=None, at=None):
 
 def _rate_via(model, pricing=None):
     """`"_default"` when the entry that answers `model` is the TABLE's own
-    `_default` - no exact id and no prefix matched - else None. The shipped
+    `_default` - no named row matched - else None. The shipped
     table carries no `_default`, so this is only ever a project's own
     declaration; a row priced through it is priced at a rate nobody named for
     that model, which every surface must be able to say."""
@@ -273,8 +317,8 @@ LONG_PROMPT_RATES = {
 def tiered_model_key(model, context_tokens):
     """The name a message's tokens are grouped and priced under: `model`
     unchanged, unless this message's own prompt (`context_tokens`) crossed
-    `LONG_PROMPT_THRESHOLD_TOKENS` AND `model` resolves (exact or longest
-    prefix) to a family `LONG_PROMPT_RATES` tiers. Returning a DISTINCT string
+    `LONG_PROMPT_THRESHOLD_TOKENS` AND `model`, with the CLI's suffixes
+    stripped (`_lookup_keys`), is exactly a model `LONG_PROMPT_RATES` tiers. Returning a DISTINCT string
     is what keeps one hour bucket from averaging a cheap short-prompt message
     into the same row as an expensive long-prompt one - `rates_for` then
     resolves the suffixed name through its ordinary exact-match lookup once
@@ -284,11 +328,10 @@ def tiered_model_key(model, context_tokens):
         return model
     if context_tokens is None or context_tokens <= LONG_PROMPT_THRESHOLD_TOKENS:
         return model
-    best, best_len = None, -1
-    for key in LONG_PROMPT_RATES:
-        if model.startswith(key) and len(key) > best_len:
-            best, best_len = key, len(key)
-    return (best + LONG_PROMPT_SUFFIX) if best else model
+    for key in _lookup_keys(model):
+        if key in LONG_PROMPT_RATES:
+            return key + LONG_PROMPT_SUFFIX
+    return model
 
 
 def _with_long_prompt_tiers(table):

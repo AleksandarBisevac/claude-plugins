@@ -255,7 +255,9 @@ def check_unpriced_models(rep, project, cfg, manifest_rel,
             rep.warn("unpriced models",
                      "%s has %d token(s) recorded with no price row, so its "
                      "spend is left out of every dollar figure this ledger "
-                     "prints" % (model, tokens),
+                     "prints (%s)" % (model, tokens, ul.unpriced_reason(
+                         model, pricing, table_name="this project's pricing "
+                         "table")),
                      "add a usage.pricing row for %s in "
                      ".claude/audit.config.json, then run /audit:usage "
                      "--backfill: a row already stamped unpriced is not "

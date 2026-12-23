@@ -301,7 +301,11 @@ DEFAULTS = {
         # at a guess - `rates_for()` answers None for it and every surface that
         # prints a cost says "unpriced", never a fabricated figure. A project may
         # still declare its own `usage.pricing._default`, and it is honoured the
-        # same way a named row is - see `_usage_core.rates_for`.
+        # same way a named row is - see `_usage_core.rates_for`. A model id is
+        # priced only by a row naming it exactly (after the CLI's date and
+        # `[1m]` suffixes are stripped), never by its family's row, so a new
+        # point release needs its own row here - `_usage_core._resolve_entry`
+        # states the rule.
         #
         # An entry is a flat rate row (in effect always) or a list of
         # `{"effectiveFrom", "rates"}` rows for a rate that changed on a known
@@ -315,12 +319,15 @@ DEFAULTS = {
             "claude-mythos-5-1": {"in": 10.0, "out": 50.0, "cacheW5m": 12.50, "cacheW1h": 20.0, "cacheR": 0.25},
             "claude-opus-5":     {"in":  5.0, "out": 25.0, "cacheW5m":  6.25, "cacheW1h": 10.0, "cacheR": 0.5},
             "claude-opus-5-5":   {"in":  4.0, "out": 20.0, "cacheW5m":  5.00, "cacheW1h":  8.0, "cacheR": 0.2},
+            # The two 5.6 rows were transcribed from the page on 2026-12-23.
+            "claude-opus-5-6":   {"in":  4.0, "out": 20.0, "cacheW5m":  5.00, "cacheW1h":  8.0, "cacheR": 0.2},
             "claude-opus-4-8":   {"in":  5.0, "out": 25.0, "cacheW5m":  6.25, "cacheW1h": 10.0, "cacheR": 0.5},
             "claude-opus-4-7":   {"in":  5.0, "out": 25.0, "cacheW5m":  6.25, "cacheW1h": 10.0, "cacheR": 0.5},
             "claude-opus-4-6":   {"in":  5.0, "out": 25.0, "cacheW5m":  6.25, "cacheW1h": 10.0, "cacheR": 0.5},
             "claude-opus-4-5":   {"in":  5.0, "out": 25.0, "cacheW5m":  6.25, "cacheW1h": 10.0, "cacheR": 0.5},
             "claude-sonnet-5":   {"in":  2.0, "out": 10.0, "cacheW5m":  2.50, "cacheW1h":  4.0, "cacheR": 0.2},
             "claude-sonnet-5-5": {"in":  2.0, "out": 10.0, "cacheW5m":  2.50, "cacheW1h":  4.0, "cacheR": 0.1},
+            "claude-sonnet-5-6": {"in":  2.0, "out": 10.0, "cacheW5m":  2.50, "cacheW1h":  4.0, "cacheR": 0.1},
             "claude-sonnet-4-6": {"in":  3.0, "out": 15.0, "cacheW5m":  3.75, "cacheW1h":  6.0, "cacheR": 0.3},
             "claude-sonnet-4-5": {"in":  3.0, "out": 15.0, "cacheW5m":  3.75, "cacheW1h":  6.0, "cacheR": 0.3},
             "claude-haiku-5-5":  {"in":  0.10, "out": 0.50, "cacheW5m": 0.125, "cacheW1h": 0.20, "cacheR": 0.01},

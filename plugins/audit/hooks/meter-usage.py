@@ -358,10 +358,14 @@ def session_start_check(data, ul=None, cfg=None, root=None):
                  "SessionStart payload named no model, so the new session's "
                  "own is not known yet)" % model if fallback
                  else "this session's model (%s)" % model)
+        # The resolver's own sentence, so the notice names the id exactly as
+        # looked up (suffixes stripped) and says no family's rate was used.
+        reason = ul.unpriced_reason(model, table,
+                                    table_name="this project's pricing table")
         return ("[audit] %s has no price row in this project's table, so its "
                 "cost is not being counted - add a rate for it under "
                 "usage.pricing in .claude/audit.config.json, or ignore this "
-                "if it is intentionally unpriced." % whose)
+                "if it is intentionally unpriced. (%s)" % (whose, reason))
     except Exception:
         return None
 

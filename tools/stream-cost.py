@@ -843,6 +843,16 @@ def _rate(model, key):
     return None if usd is None else usd / 1000000.0
 
 
+def _excluded_rate(model, key):
+    """`_rate`, with an unpriced model's rate as 0.0 - for the content view's
+    dollar sums only, which must add up to the priced total that `billed`
+    already reaches by leaving unpriced requests out. Never a figure printed
+    for the model itself: the reconciliation names it unpriced, with its
+    reason, and the rendered context rate prints "unpriced"."""
+    rate = _rate(model, key)
+    return 0.0 if rate is None else rate
+
+
 def request_cost(req, out_tokens):
     """{in, cw, cr, out, total, unpriced} in USD; `out` is None when output is
     unmeasured. `unpriced` is True when `req["model"]` carries no row at all -
@@ -987,7 +997,7 @@ def content(session, reqs, stages, costs):
         in_main = context == MAIN
         reads_after = []
         for k in range(len(chain)):
-            reads_after.append(sum(_rate(r["model"], "cacheR") for r in chain[k + 1:]))
+            reads_after.append(sum(_excluded_rate(r["model"], "cacheR") for r in chain[k + 1:]))
         # `held` is what the identity predicts this request reads. It is never reset
         # to the recorded value: after a cache break every item written before it is
         # still counted as carried, so the gap must stay counted on every later
@@ -999,14 +1009,14 @@ def content(session, reqs, stages, costs):
                 held = req["cr"]
             elif req["cr"] != held:
                 broken += 1
-                unexplained += (req["cr"] - held) * _rate(req["model"], "cacheR")
+                unexplained += (req["cr"] - held) * _excluded_rate(req["model"], "cacheR")
             cw = req["cw5"] + req["cw1"]
-            per_token = costs[req["id"]]["cw"] / cw if cw else 0.0
+            per_token = (costs[req["id"]]["cw"] or 0.0) / cw if cw else 0.0
             if j == 0:
                 kind = "run" if in_main else "task"
                 if req["cr"]:
                     base = _item(stage, kind, req["cr"], 0, 0.0,
-                                 req["cr"] * _rate(req["model"], "cacheR")
+                                 req["cr"] * _excluded_rate(req["model"], "cacheR")
                                  + req["cr"] * reads_after[0],
                                  len(chain), "cached before this context began", req)
                     base["base"] = True
@@ -1739,6 +1749,7 @@ def render(reading, top=10):
                          % (model, "-" if told is None else "%.6f" % told,
                             "not reported" if told is None else
                             "carries no rate row - cannot be checked against costUSD"))
+            lines.append("    %s" % _usage_core.unpriced_reason(model))
             continue
         verdict = ("not reported" if told is None else
                    "agree" if abs(priced - told) < 5e-7 else "DIFFER by %+.6f" % (priced - told))
@@ -1848,10 +1859,12 @@ def render(reading, top=10):
             session["agents"].get(context, {}).get("type"))
         held = info["heldByClass"]
         gap = gaps.get(context)
-        lines.append("  %-10s %4d %6d %8d %8d %9d %9d %9d %10.4f %7s"
+        rate = info["readRate"]
+        lines.append("  %-10s %4d %6d %8d %8d %9d %9d %9d %10s %7s"
                      % (name, info["requests"], info["identityBreaks"], info["startRead"],
                         info["startWrite"], round(held["run"]), round(held["task"]),
-                        round(held["file"]), sum(held.values()) * info["readRate"],
+                        round(held["file"]), "unpriced" if rate is None
+                        else "%.4f" % (sum(held.values()) * rate),
                         "-" if gap is None else "%.0f" % gap[0]))
     main_gap = gaps.get(MAIN)
     lines.append("  gap_s: the longest wait between two consecutive requests of the context, "
@@ -2457,6 +2470,17 @@ def _cases(check):
           torn["output"] is None
           and all(c["out"] is None for c in torn["costs"].values())
           and "not measured" in render(torn))
+
+    # The reconciliation names WHY a model is unpriced, in the resolver's own
+    # words: a 5.7 id with no row of its own is not priced on Opus 5's row.
+    _up_flow = [tuple("claude-opus-5-7" if v == _FX_OPUS else v for v in st)
+                for st in flow]
+    _up_text = render(analyse(_fx_events(_up_flow)))
+    check("sc10b an unpriced model's reconciliation row is followed by the "
+          "reason naming its id, once; a priced session prints no reason",
+          _up_text.count("claude-opus-5-7 is unpriced: no row for it in") == 1
+          and "is unpriced: no row" not in render(reading),
+          _up_text[-600:])
 
     text = render(reading)
     check("sc11 no recorded path leaves the tool: the plugin root reads <plugin>, the "

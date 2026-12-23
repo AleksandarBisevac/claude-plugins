@@ -51,7 +51,7 @@ def _cases(check):
     # --- pricing -----------------------------------------------------------
     check("price: exact model match",
           M.rates_for("claude-sonnet-5") is M.DEFAULT_PRICING["claude-sonnet-5"])
-    check("price: longest-prefix match resolves a dated id",
+    check("price: a dated id resolves to its model's row once the date suffix is stripped",
           M.rates_for("claude-haiku-4-5-20251001")["out"] == 5.0)
     check("price: Fable/Mythos priced above Opus tier, not silently defaulted",
           M.rates_for("claude-fable-5")["out"] == 50.0
@@ -216,6 +216,87 @@ def _cases(check):
           M.rates_for("claude-opus-5") == _pr_opus_5
           and M.rates_for("claude-opus-5-20260301") == _pr_opus_5,
           "got %r" % (M.rates_for("claude-opus-5"),))
+
+    # --- p56: exact resolution, and the 5.6 rows. Rates are the published ones
+    # (PRICING_SOURCE_URL, read 2026-12-23), typed here rather than read off
+    # the table so a drift in the table cannot also move the expectation.
+    # Before exact resolution, 5.6 ids took the claude-opus-5 / claude-sonnet-5
+    # rows (in 5.0 / cacheR 0.2), so each value below tells the two apart.
+    _p56_opus = {"in": 4.0, "out": 20.0, "cacheW5m": 5.0, "cacheW1h": 8.0,
+                 "cacheR": 0.20}
+    _p56_sonnet = {"in": 2.0, "out": 10.0, "cacheW5m": 2.5, "cacheW1h": 4.0,
+                   "cacheR": 0.10}
+    _p56_all = {"in": 1_000_000, "out": 1_000_000, "cacheW5m": 1_000_000,
+                "cacheW1h": 1_000_000, "cacheR": 1_000_000}
+    check("p56a claude-opus-5-6 prices at the published rates (in 4, out 20, "
+          "cache write 5 / 8, cache read 0.20), not claude-opus-5's",
+          M.rates_for("claude-opus-5-6") == _p56_opus
+          and abs(M.price(_p56_all, "claude-opus-5-6") - 37.2) < 1e-9,
+          "got %r" % (M.rates_for("claude-opus-5-6"),))
+    check("p56b claude-sonnet-5-6 prices at the published rates (in 2, out 10, "
+          "cache write 2.50 / 4, cache read 0.10), not claude-sonnet-5's",
+          M.rates_for("claude-sonnet-5-6") == _p56_sonnet
+          and abs(M.price(_p56_all, "claude-sonnet-5-6") - 18.6) < 1e-9,
+          "got %r" % (M.rates_for("claude-sonnet-5-6"),))
+    check("p56c the 5.5 rows are unchanged beside them",
+          M.rates_for("claude-opus-5-5") == _p56_opus
+          and M.rates_for("claude-sonnet-5-5") == _p56_sonnet
+          and M.rates_for("claude-opus-5")["in"] == 5.0)
+    _p56_why7 = M.unpriced_reason("claude-opus-5-7")
+    _p56_why6 = M.unpriced_reason("claude-sonnet-6")
+    check("p56d an id with no exact row (claude-opus-5-7, claude-sonnet-6) is "
+          "unpriced - rates_for and price answer None, never a family's rate - "
+          "and its reason names the id and the shipped table",
+          M.rates_for("claude-opus-5-7") is None
+          and M.price(_p56_all, "claude-opus-5-7") is None
+          and M.rate_for_stamp("claude-opus-5-7") == (None, None)
+          and M.rates_for("claude-sonnet-6") is None
+          and isinstance(_p56_why7, str)
+          and _p56_why7.startswith("claude-opus-5-7 is unpriced")
+          and "shipped pricing table" in _p56_why7
+          and isinstance(_p56_why6, str)
+          and _p56_why6.startswith("claude-sonnet-6 is unpriced"),
+          "got %r / %r / %r" % (M.rates_for("claude-opus-5-7"), _p56_why7,
+                                _p56_why6))
+    check("p56e ...quiet twin: a priced id has no unpriced reason",
+          M.unpriced_reason("claude-opus-5-6") is None
+          and M.unpriced_reason("claude-sonnet-5-6") is None
+          and M.unpriced_reason("claude-opus-5-6[1m]") is None)
+    _p56_custom = {"claude-opus-5-6": dict(_p56_opus)}
+    _p56_why_c = M.unpriced_reason("claude-opus-5-7", _p56_custom,
+                                   table_name="usage.pricing in config.json")
+    check("p56f a caller's table name is the one the reason names",
+          isinstance(_p56_why_c, str)
+          and "usage.pricing in config.json" in _p56_why_c
+          and "shipped" not in _p56_why_c, "got %r" % (_p56_why_c,))
+    check("p56g a date-suffixed id and a [1m] id of a priced model resolve to "
+          "that model's row",
+          M.rates_for("claude-opus-5-6-20261201") == _p56_opus
+          and M.rates_for("claude-opus-5-6[1m]") == _p56_opus
+          and M.rates_for("claude-sonnet-5-6-20261201[1m]") == _p56_sonnet,
+          "got %r / %r" % (M.rates_for("claude-opus-5-6-20261201"),
+                           M.rates_for("claude-opus-5-6[1m]")))
+    _p56_tier = {"claude-opus-5-6": dict(_p56_opus),
+                 "claude-opus-5-6[1m]": dict(_p56_opus, **{"in": 8.0})}
+    check("p56h a [1m] id keeps its own tiered row where the table has one, "
+          "and the plain id is not priced on it",
+          M.rates_for("claude-opus-5-6[1m]", _p56_tier)["in"] == 8.0
+          and M.rates_for("claude-opus-5-6-20261201[1m]", _p56_tier)["in"] == 8.0
+          and M.rates_for("claude-opus-5-6", _p56_tier)["in"] == 4.0)
+    _p56_dflt = {"claude-opus-5-6": dict(_p56_opus),
+                 "_default": {"in": 1.0, "out": 1.0, "cacheW5m": 0,
+                              "cacheW1h": 0, "cacheR": 0}}
+    check("p56i a declared _default still prices an unknown id (and the "
+          "reason stays quiet), while a named row still wins over it",
+          M.rates_for("claude-opus-5-7", _p56_dflt)["in"] == 1.0
+          and M.unpriced_reason("claude-opus-5-7", _p56_dflt) is None
+          and M.rates_for("claude-opus-5-6", _p56_dflt)["in"] == 4.0)
+    check("p56j a long prompt on a dated Haiku 5.5 id is tiered, and a model "
+          "that merely shares its prefix is not",
+          M.tiered_model_key("claude-haiku-5-5-20261001", 500_000)
+          == "claude-haiku-5-5" + M.LONG_PROMPT_SUFFIX
+          and M.tiered_model_key("claude-haiku-5-55", 500_000)
+          == "claude-haiku-5-55")
     check("pr3 claude-fable-5-1 and claude-mythos-5-1 carry their own cache-read "
           "rate, not the Fable 5 / Mythos 5 row's",
           M.rates_for("claude-fable-5-1") == _pr_fable_5_1
@@ -274,12 +355,12 @@ def _cases(check):
     # Sonnet 5.5 and Haiku 5.5 carry their OWN rows now (fixtures/
     # pricing-page-2026-10-10.md is the checked-in excerpt both are transcribed
     # from) - Sonnet 5.5's cache-read rate is HALF of Sonnet 5's (0.10 vs 0.2),
-    # so a case that let it fall through the longest-prefix match to Sonnet 5's
+    # so a resolver that let it fall back to Sonnet 5's family
     # row would silently overcharge every Sonnet 5.5 cache read.
     _pr_sonnet_5_5 = {"in": 2.0, "out": 10.0, "cacheW5m": 2.5, "cacheW1h": 4.0,
                       "cacheR": 0.10}
     check("pr6 claude-sonnet-5-5 carries its OWN row (cacheR 0.10), not Sonnet "
-          "5's (0.2) through the longest-prefix fallback",
+          "5's (0.2) through a family fallback",
           M.rates_for("claude-sonnet-5-5") == _pr_sonnet_5_5
           and M.rates_for("claude-sonnet-5-5-20261001") == _pr_sonnet_5_5
           and M.rates_for("claude-sonnet-5-5")["cacheR"]
@@ -841,7 +922,7 @@ def _read_price_cases(check):
     check("rv1 _rate_via names _default only for a model no named entry answers",
           M._rate_via("claude-nonesuch-1", _rv_table) == "_default"
           and M._rate_via("claude-opus-5", _rv_table) is None
-          and M._rate_via("claude-opus-5-1-20260101", _rv_table) is None)
+          and M._rate_via("claude-opus-5-20260101", _rv_table) is None)
     check("rv2 ...and a table with no _default (the shipped one) never does",
           M._rate_via("claude-nonesuch-1", shipped) is None
           and M._rate_via("claude-nonesuch-1") is None)

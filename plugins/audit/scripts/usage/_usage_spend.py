@@ -52,7 +52,8 @@ _output.install_path()
 
 import _usage_core as _core  # noqa: E402  (the arithmetic under every pass here)
 from _usage_core import (  # noqa: E402  (roll-ups, buckets, the rate table)
-    GROUP_KEYS, TOKEN_KEYS, bucket_date, parse_ts, rates_for, totals)
+    GROUP_KEYS, TOKEN_KEYS, bucket_date, parse_ts, rates_for, totals,
+    unpriced_reason)
 
 # Thin module-level aliases, not copies: the bodies below moved out of
 # `_usage_analytics.py` by line range, and an alias keeps them reading the same
@@ -163,9 +164,12 @@ def cache_profile(rows, pricing=None):
     worst = min(by_phase.items(), key=lambda kv: kv[1]) if by_phase else None
     # Rate comparison against the fresh-input price of the SAME volume.
     actual = fresh = 0.0
+    unpriced = {}
     for row in rows:
         r = rates_for(row.get("model"), pricing)
         if r is None:
+            unpriced.setdefault(str(row.get("model")),
+                                unpriced_reason(row.get("model"), pricing))
             # Unpriced model: this row contributes no rate comparison at all —
             # folding it in at a guessed rate would be exactly the fabricated
             # figure this function's docstring refuses to invent.
@@ -177,7 +181,7 @@ def cache_profile(rows, pricing=None):
                    + int(row.get("cacheW1h") or 0) * r["cacheW1h"]
                    + int(row.get("cacheR") or 0) * r["cacheR"])
         fresh += vol * r["in"]
-    return {
+    out = {
         "hitPct": round(hit(slot), 1),
         "readTokens": slot["cacheR"],
         "writeTokens": slot["cacheW5m"] + slot["cacheW1h"],
@@ -186,6 +190,11 @@ def cache_profile(rows, pricing=None):
         "byPhase": by_phase,
         "worstPhase": worst,
     }
+    # Named only when a row was left out, so a reader can say which models the
+    # rate comparison does not cover and why, instead of reading it as whole.
+    if unpriced:
+        out["unpricedModels"] = [unpriced[m] for m in sorted(unpriced)]
+    return out
 
 
 if __name__ == "__main__":
