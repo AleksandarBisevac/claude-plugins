@@ -921,6 +921,10 @@ CLAUDE_LIVE_WRITES = (
      "the drive's working files - a signal's explanation, a redo's held "
      "patch, a base run's progress (DRIVE_DIRNAME in "
      "scripts/manifest/_filed_returns.py)"),
+    ("^state/sessions(?:/|$)", "state/sessions/P1.1.writer.20260101T000000Z.42.jsonl",
+     "the stream of each agent session the drive starts, appended while that "
+     "session runs - a writer's own gate sweep included (_stream_path in "
+     "scripts/governance/run-agent-session.py)"),
 )
 _LIVE_WRITES_RE = tuple(re.compile(row[0]) for row in CLAUDE_LIVE_WRITES)
 CLAUDE_UNWATCHED = (
@@ -3730,6 +3734,16 @@ def _claude_watch_cases(check):
                           for rel, name in keys]
                        + ["state/%s/x.json" % (constant(rel, name),)
                           for rel, name in dirs])
+        # The session stream's name is formatted inline by `_stream_path`, so
+        # the function itself is asked for one rather than a constant read.
+        try:
+            ras = _loader.load_script("run-agent-session.py",
+                                      modname="run_agent_session_for_cw10b")
+            box = os.path.abspath(snap_box)
+            derived.append("state/" + os.path.relpath(
+                ras._stream_path(box, "P1.1", "writer"), box).replace("\\", "/"))
+        except Exception as exc:  # noqa: BLE001 - an unread writer is a red, named
+            unread.append(("run-agent-session.py", "_stream_path: %s" % (exc,)))
         not_skipped = [x for x in derived if not claude_live_written(x)]
         underived = [row[1] for row, rx in zip(CLAUDE_LIVE_WRITES, _LIVE_WRITES_RE)
                      if not any(rx.match(x) for x in derived)]

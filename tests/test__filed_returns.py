@@ -1256,7 +1256,51 @@ def _selftest():
         _harness.stage(check, "ds-block", _digest_site_cases)
         _harness.stage(check, "tsp-block", _support_path_cases)
         _harness.stage(check, "rw-block", _reviewer_record_cases)
+        _harness.stage(check, "fp-block", _finding_path_cases)
     return _harness.run(body)
+
+
+def _finding_path_cases(check):
+    """(fp) A reviewer finding's path is judged when the return files, by the
+    same rule the `finding` verb applies to its batch - so a path the verb
+    would refuse resumes the reviewer instead of stalling every next drive step.
+    Each refusal sits beside a near path that must stay quiet."""
+    import _loader                                 # noqa: E402  (load_script)
+    at = _loader.load_script("audit-task.py", modname="audit_task_for_fp")
+
+    def filed(path):
+        body = _reviewer("matches")
+        body["verdict"] = "findings"
+        body["findings"] = [{"severity": "med", "file": path, "issue": "i",
+                             "resolution": "r"}]
+        return M.return_problems("reviewer", body)
+
+    def verb(path):
+        return at._finding_problems({"severity": "med", "file": path,
+                                     "issue": "the issue", "resolution": "the fix"})
+
+    climb = filed("../x.ts")
+    check("fp1 a reviewer return whose finding names ../x.ts is refused at "
+          "filing, the field and the path named: %r" % (climb,),
+          len(climb) == 1 and "findings[0].file" in climb[0]
+          and "'../x.ts'" in climb[0] and "`..` segment" in climb[0])
+    glob_filed, glob_verb = filed("src/**/*.ts"), verb("src/**/*.ts")
+    check("fp2 a finding naming src/**/*.ts is refused at filing and by the "
+          "findings verb alike, both naming the path and the glob: %r"
+          % ((glob_filed, glob_verb),),
+          len(glob_filed) == 1 and "'src/**/*.ts'" in glob_filed[0]
+          and "glob character" in glob_filed[0]
+          and len(glob_verb) == 1 and "'src/**/*.ts'" in glob_verb[0]
+          and "glob character" in glob_verb[0])
+    quiet = [(path, filed(path), verb(path)) for path in ("a.b..c.ts", "src/a.ts")]
+    check("fp3 a.b..c.ts and src/a.ts are accepted at both points - `..` inside "
+          "a name is not a segment, and an ordinary path is no glob: %r" % (quiet,),
+          [q[1:] for q in quiet] == [([], []), ([], [])])
+    check("fp4 a task's `files` is not asked the glob arm, and a climb is "
+          "refused there as before: %r"
+          % ((M.path_problems(["src/*.ts"]), M.path_problems(["../x.ts"])),),
+          M.path_problems(["src/*.ts"]) == []
+          and len(M.path_problems(["../x.ts"])) == 1)
 
 
 def _run_outdated_cases(check):

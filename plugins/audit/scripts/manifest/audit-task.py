@@ -554,56 +554,11 @@ def _split_csv(val):
 
 
 # --- what a `--files` entry may be -----------------------------------------------
-# A repository-relative path, and the refusal below is for the strings that are not
-# one at all. It is NOT a check that the file exists: declaring a file before it
-# exists is legal and quiet, because the red-first workflow depends on it -- a task
-# that will author its own case names that case in `files` before anything is there.
-#
-# WHAT WAS MEASURED. `--files "+a.py,-b.py"` -- the incremental spelling every
-# neighbouring tool offers -- wrote `+a.py` and `-b.py` into the task's `files` as
-# part of the filenames, claimed both in `fileIndex`, recorded a journal row saying
-# so, and printed only the advisory that exists to reassure an author declaring a
-# file they will create. The one shape that is certainly a mistake read exactly like
-# the one shape that is certainly fine. The verb is right to take a REPLACEMENT list;
-# it is wrong to take an operator as a filename.
-#
-# EACH PREFIX IS ITS OWN ENTRY because the four say different things to the caller:
-# an operator is a spelling this verb does not have, a root-anchored path and a home
-# path both resolve outside the repository the index is keyed on, and a parent
-# segment resolves to a file the plan cannot name twice the same way.
-_FILE_REFUSALS = (
-    ("+", "a leading `+` adds to a held list only where it opens a whole "
-          "`--files` value on `scope`, and is not part of a filename"),
-    ("-", "a leading `-` is a removal spelling no verb here has"),
-    ("/", "a leading `/` is an absolute path, and `files` is read relative to "
-          "the project root"),
-    ("~", "a leading `~` is a home path, and `files` is read relative to the "
-          "project root"),
-)
-
-
-def _path_problems(values):
-    """`["'<value>': <why>", ...]` for every entry that cannot be a
-    repository-relative path - the one reading `--files` and a finding's
-    `--file` share.
-
-    THE `..` ARM IS A SEGMENT TEST AND NOT A SUBSTRING ONE, because `..` inside a
-    name (`a..b.py`) is an ordinary filename and only a whole segment climbs out
-    of the tree.
-    """
-    bad = []
-    for value in (values or []):
-        why = None
-        for prefix, reason in _FILE_REFUSALS:
-            if value.startswith(prefix):
-                why = reason
-                break
-        if why is None and ".." in value.replace("\\", "/").split("/"):
-            why = ("a `..` segment resolves outside the path the plan records, "
-                   "so the index would key one file under two names")
-        if why:
-            bad.append("%r: %s" % (value, why))
-    return bad
+# The rule lives in `_filed_returns.path_problems`, beside the reviewer-return
+# filing that asks it too: a finding path refused there is refused here in the same
+# words, so a reviewer is resumed for a corrected return before its findings reach
+# the `finding` verb rather than after.
+_path_problems = _fr.path_problems
 
 
 def _unsplit_parts(value, project):
@@ -14702,7 +14657,7 @@ def _finding_problems(entry):
         problems.append("severity %r is outside the vocabulary: %s, the words the "
                         "reviewer is asked to return and the validator grades"
                         % (entry["severity"], ", ".join(_phases.FINDING_SEVERITY)))
-    bad = _path_problems([entry["file"]])
+    bad = _path_problems([entry["file"]], one_file=True)
     if bad:
         problems.append("file is the repository-relative path a fix task's "
                         "`files` is built from, and %s" % ("; ".join(bad),))

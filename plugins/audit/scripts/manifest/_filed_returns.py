@@ -722,10 +722,23 @@ def floor_contradicted_clause(findings):
     return out
 
 
+def _finding_path_problems(findings):
+    """A sentence per finding whose `file` the `finding` verb would refuse, the
+    path named - asked when the return files, so the reviewer is resumed for a
+    corrected return instead of the whole batch being refused after it, on every
+    next drive step."""
+    return ["`findings[%d].file` %s" % (n, why)
+            for n, entry in enumerate(findings)
+            if isinstance(entry, dict) and isinstance(entry.get("file"), str)
+            for why in path_problems([entry["file"]], one_file=True)]
+
+
 def _reviewer_problems(body, task=None):
     problems = []
     if not isinstance(body.get("findings"), list):
         problems.append("`findings` is missing or not a list")
+    else:
+        problems.extend(_finding_path_problems(body["findings"]))
     intent = body.get("intent")
     if not isinstance(intent, dict):
         problems.append("`intent` is missing or not an object")
@@ -760,6 +773,70 @@ def return_problems(role, body, task=None):
         return ["the return is a JSON %s, not an object" % type(body).__name__]
     return _executor_problems(body, task) if role == "executor" \
         else _reviewer_problems(body, task)
+
+
+# --- what a path entry may be --------------------------------------------------
+# A repository-relative path, and the refusal below is for the strings that are not
+# one at all. It is NOT a check that the file exists: declaring a file before it
+# exists is legal and quiet, because the red-first workflow depends on it -- a task
+# that will author its own case names that case in `files` before anything is there.
+#
+# WHAT WAS MEASURED. `--files "+a.py,-b.py"` -- the incremental spelling every
+# neighbouring tool offers -- wrote `+a.py` and `-b.py` into the task's `files` as
+# part of the filenames, claimed both in `fileIndex`, recorded a journal row saying
+# so, and printed only the advisory that exists to reassure an author declaring a
+# file they will create. The one shape that is certainly a mistake read exactly like
+# the one shape that is certainly fine. The verb is right to take a REPLACEMENT list;
+# it is wrong to take an operator as a filename.
+#
+# EACH PREFIX IS ITS OWN ENTRY because the four say different things to the caller:
+# an operator is a spelling this verb does not have, a root-anchored path and a home
+# path both resolve outside the repository the index is keyed on, and a parent
+# segment resolves to a file the plan cannot name twice the same way.
+_FILE_REFUSALS = (
+    ("+", "a leading `+` adds to a held list only where it opens a whole "
+          "`--files` value on `scope`, and is not part of a filename"),
+    ("-", "a leading `-` is a removal spelling no verb here has"),
+    ("/", "a leading `/` is an absolute path, and `files` is read relative to "
+          "the project root"),
+    ("~", "a leading `~` is a home path, and `files` is read relative to the "
+          "project root"),
+)
+
+
+_GLOB_CHARS = ("*", "?", "[")
+
+
+def path_problems(values, one_file=False):
+    """`["'<value>': <why>", ...]` for every entry that cannot be a
+    repository-relative path - the one reading `--files`, a finding's `--file`,
+    the `finding` verb's batch and a filed reviewer return share.
+
+    THE `..` ARM IS A SEGMENT TEST AND NOT A SUBSTRING ONE, because `..` inside a
+    name (`a..b.py`) is an ordinary filename and only a whole segment climbs out
+    of the tree.
+
+    `one_file` IS FOR A FINDING'S PATH, which a fix task is scoped to: a glob
+    character there names no one file, so the fix task built from it refuses
+    with nothing to scope to - after the finding was filed. A task's `files` is
+    not asked this, since it is not where a glob was ever refused.
+    """
+    bad = []
+    for value in (values or []):
+        why = None
+        for prefix, reason in _FILE_REFUSALS:
+            if value.startswith(prefix):
+                why = reason
+                break
+        if why is None and ".." in value.replace("\\", "/").split("/"):
+            why = ("a `..` segment resolves outside the path the plan records, "
+                   "so the index would key one file under two names")
+        if why is None and one_file and any(c in value for c in _GLOB_CHARS):
+            why = ("a glob character (%s) names a pattern, not the one file a "
+                   "fix task is scoped to" % ", ".join("`%s`" % c for c in _GLOB_CHARS))
+        if why:
+            bad.append("%r: %s" % (value, why))
+    return bad
 
 
 # --- the write and the read -------------------------------------------------------
