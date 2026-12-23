@@ -282,6 +282,10 @@
           "reader": "tests/test__refs.py",
           "reads": "tests/test_drive_phase.py",
           "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-23T12:48:31Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-23T12:47:50Z over scope 5eec1dff3d6e"
         }
       ],
       "timing": {
@@ -897,7 +901,7 @@
     {
       "id": "P224.12",
       "title": "derive-phase-gate names a CI step the gate does not run",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Cause: gate derivation (governance/derive-phase-gate.py, _gate_derive.py) reads runner listings and meta.buildCommands, never CI workflow files, so a check that runs only in CI (field: a dependency-cruiser step, 30 violations found only in CI) cannot be named as missing. Fix: derive-phase-gate reads the project's CI workflow steps it can parse with the stdlib (GitHub Actions `run:` lines first; other CI files are named as not read) and prints a hint line per step whose command is not covered by the derived gate; a hint, never an edit and never a refusal. Acceptance: a workflow running `npm run deps:check` with a gate lacking it prints the hint; a covered step prints none.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "plugins/audit/scripts/governance/derive-phase-gate.py",
@@ -927,14 +931,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-23T12:48:35Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -956,7 +960,18 @@
           "reads": "plugins/audit/scripts/governance/_gate_derive.py",
           "text": "declared to answer a reading: tests/test__gate_derive.py reads plugins/audit/scripts/governance/_gate_derive.py - its own suite"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-23T12:48:35Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-23T12:48:35Z",
+        "dirtyPaths": 2,
+        "record": "fb2b02b5db5b31d5b7a7cee7d28de360"
+      }
     },
     {
       "id": "P224.13",
@@ -1141,7 +1156,8 @@
       "widthBasis": "executor.waveWidth 5",
       "held": [
         "P224.1",
-        "P224.2"
+        "P224.2",
+        "P224.3"
       ],
       "records": [
         "docs/audit/audit-plan.json",
