@@ -1332,7 +1332,8 @@ def run_current(task, run_id):
 # that does not parse is a named error (`MarkUnreadable`), never read as text.
 MARK_NOTE_PREFIX = "drive mark: "
 # The human's words beside `--answer retry`, noted on the start the retry began:
-# what that attempt's brief quotes (`audit-lookup.py`'s `retry_reason`).
+# what that attempt's writer prompt quotes (`audit-lookup.py`'s `retry_reason`,
+# read by its `operator_note_lines`).
 RETRY_REASON_MARK = "retryReason"
 _MARK_NOTE_RE = re.compile(r"^drive mark: ([A-Za-z][\w-]*) for the start of "
                            r"(\S+?)(?:: (.*))?$")

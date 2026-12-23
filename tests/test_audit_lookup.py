@@ -2425,9 +2425,66 @@ def _affected_brief_cases(check):
           and not any(M.AFFECTED_NOTE in ln or _AF_BILLING in ln for ln in lines))
 
 
+def _operator_note_cases(check):
+    """A note the operator adds to a started task, and the retry reason its
+    start was answered with, reach the writer's prompt verbatim, under their
+    own heading ABOVE the description; a note of an earlier start and a
+    machine mark note never do. The fixture's texts are found nowhere else in
+    the prompt, so a prompt that never reads `notes` fails op1 and op2."""
+    after = "Do not add a @since JSDoc tag; the description is wrong there."
+    earlier = "Use the legacy rounding helper for every line."
+    reason = "flaky infra the first time; rerun as-is"
+    old_reason = "an earlier start's reason"
+    man = _wp_manifest(gate=("selftests",))
+    phase = man["phases"][0]
+    task = phase["tasks"][0]
+    bare = M.compose_writer_prompt(man, phase, task)
+    earlier_start = dict(task, startedAt="2025-12-31T00:00:00Z")
+    quiet = [
+        {"at": "2025-12-31T00:05:00Z", "text": earlier},
+        {"at": "2025-12-31T00:05:00Z", "text": _fr.mark_note_text(
+            None, earlier_start, _fr.RETRY_REASON_MARK, old_reason)},
+        {"at": "2026-01-01T00:01:00Z", "text": _fr.mark_note_text(
+            None, task, "integrated", {"run": "run-op-mark"})}]
+    task["notes"] = quiet + [
+        {"at": "2026-01-01T00:00:00Z", "text": _fr.mark_note_text(
+            None, task, _fr.RETRY_REASON_MARK, reason)},
+        {"at": "2026-01-01T00:01:35Z", "text": after}]
+    lines = M.compose_writer_prompt(man, phase, task)
+    head = "%s:" % (M.OPERATOR_NOTES_TITLE,)
+    note_line = "- Note of 2026-01-01T00:01:35Z: %s" % (after,)
+    reason_line = "- Retry reason given with this start: %s" % (reason,)
+    desc_at = lines.index(_WP_DESCRIPTION) if _WP_DESCRIPTION in lines else -1
+    head_at = lines.index(head) if head in lines else -1
+    check("op1 a note added after the start is in the writer prompt verbatim, "
+          "once, under the operator-notes heading and its lead, above the "
+          "description: %r" % (lines[:desc_at + 1],),
+          lines.count(note_line) == 1 and lines.count(head) == 1
+          and lines[head_at + 1:head_at + 2] == [M.OPERATOR_NOTES_LEAD]
+          and 0 <= head_at < lines.index(note_line) < desc_at)
+    check("op2 the current start's retry reason is in the writer prompt, once, "
+          "under the operator-notes heading above the description: %r"
+          % (lines[:desc_at + 1],),
+          lines.count(reason_line) == 1
+          and 0 <= head_at < lines.index(reason_line) < desc_at)
+    text = "\n".join(lines)
+    check("op3 THE QUIET TWIN: a note of an earlier start, an earlier start's "
+          "retry reason and a machine mark note are absent from the prompt: %r"
+          % (lines[:desc_at + 1],),
+          earlier not in text and old_reason not in text
+          and "run-op-mark" not in text and _fr.MARK_NOTE_PREFIX not in text)
+    task["notes"] = quiet
+    only_quiet = M.compose_writer_prompt(man, phase, task)
+    check("op3b a task whose every note is of an earlier start or a machine "
+          "mark gets no operator-notes section: its prompt is the bytes of one "
+          "with no notes: %r" % (only_quiet[:6],),
+          only_quiet == bare and head not in only_quiet)
+
+
 def _writer_prompt_cases(check):
     """The writer's prompt is plain's own prompt composed from the task, with
     one closing line asking for an answer per acceptance clause."""
+    _operator_note_cases(check)
     _phase_gate_only_own_suite_cases(check)
     _driven_prompt_cases(check)
     _driven_no_command_cases(check)

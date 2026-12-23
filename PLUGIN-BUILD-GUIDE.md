@@ -3976,6 +3976,10 @@ the WHOLE spawn brief to a file under `stateDir` (`briefs/<id>/<start>.<role>.md
 never passes through the main loop. The writer's is not a brief but the prompt a plain top-level
 session starts on (`compose_writer_prompt`): the task's own text, with no rules, skills or filing
 command in it - the red-first proof, the stamp and the filing of its claim are the drive's steps.
+Above the description it carries `operator_note_lines`: the retry reason of the current start
+(`retry_reason`) and every note an operator added since that start, verbatim, under one sentence
+saying they correct the description and win where they disagree; a note stamped before the start
+and a `drive mark: ` note are not rendered, and a task with neither gets no section.
 `--role executor` is removed and exits 2 naming the writer prompt. The drive files both
 reviewers' returns itself, the phase review's with its `--head`. The
 reviewer's carries the writer's claim for the task's current start - the writer's claim
