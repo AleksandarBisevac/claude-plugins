@@ -1,0 +1,787 @@
+{
+  "id": "P224",
+  "title": "Field report on 4.0.0: corrections reach the writer, no stalls, honest costs, clean code",
+  "status": "pending",
+  "description": "4.1's field-fix phase, mandatory before any further measurement (owner, 2026-12-23). Intake: quality-gates-internal reports/2026-12-23-feedback-4-0-0-field.md.",
+  "desiredOutcome": "Every item of the 2026-12-23 field report and the 5.6 mispricing is fixed and proved red-first: operator notes reach the writer, validation and review filing never stall on stale or bad input, launch runs only the current hand-out, an attempted task can be corrected with its lineage, the readers check stops counting noise, red-first is provable in a monorepo, costs are exact per model, and writers leave only concise comments about the code.",
+  "testGate": [
+    "selftests",
+    "validate",
+    "plugin-validate",
+    "gate",
+    "report",
+    "lint",
+    "shots",
+    "interactive",
+    "vitest"
+  ],
+  "blockedBy": [],
+  "baseRef": null,
+  "branch": null,
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": []
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P224.1",
+      "title": "A model id with no price row of its own is unpriced with a reason, and the 5.6 models have their rows",
+      "status": "pending",
+      "description": "Cause: _usage_core.rates_for() resolves a model id by LONGEST PREFIX, so claude-opus-5-6 is priced on the claude-opus-5 row (in 5, out 25, cache read 0.50) and claude-sonnet-5-6 on the claude-sonnet-5 row (cache read 0.20). The published rates (platform.claude.com pricing, 2026-12-23) are Opus 5.6: in 4, out 20, cache write 5 (5 min) / 8 (1 h), cache read 0.20; Sonnet 5.6: in 2, out 10, cache write 2.50 / 4, cache read 0.10 USD per MTok. Every cost the plugin prints for a 5.6 session is too high, with no warning, and the next point release will be mispriced the same way: the module's own comment names this hazard and keeps the prefix rule. Fix: (1) resolution is EXACT on the model id after stripping the suffixes the CLI adds (a date suffix, the long-context `[1m]` tier, which keeps its own tiered row where one exists); an id with no exact row is UNPRICED and its reason names the id and the table it was looked up in - never a family's rate; a project's declared `usage.pricing._default` is still honoured; (2) add the claude-opus-5-6 and claude-sonnet-5-6 rows (both tables that carry the shipped rates: hooks/_config.py and _usage_core.py's own rows, whichever the code reads - keep one source if two exist and the second is a copy); (3) state the rule once beside the resolver, replacing the comment that describes the prefix rule. Every reader of rates_for/price/rate_for_stamp is a dependant: find them and make each print the unpriced reason rather than a zero. Acceptance: 5.6 ids price at the published rates; claude-opus-5-7 (no row) is unpriced with the reason; claude-opus-5-5 and claude-sonnet-5-5 rows are unchanged.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/hooks/_config.py",
+        "plugins/audit/scripts/usage/_usage_core.py",
+        "tests/test__usage_core.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__usage_core.py: claude-opus-5-6 and claude-sonnet-5-6 price at the published rates (in, out, both cache writes, cache read), red at main where they take the 5.0 and 5.5-family rows",
+          "tests/test__usage_core.py: an id with no exact row (claude-opus-5-7, claude-sonnet-6) is unpriced and its reason names the id, red at main where prefix resolution prices it",
+          "tests/test__usage_core.py: a date-suffixed id and a [1m] id of a priced model resolve to that model, and a declared _default still prices an unknown id; quiet twins of the two cases above"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__usage_core.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-23T12:41:34Z",
+          "reader": "tests/test__usage_core.py",
+          "reads": "plugins/audit/scripts/usage/_usage_core.py",
+          "text": "declared to answer a reading: tests/test__usage_core.py reads plugins/audit/scripts/usage/_usage_core.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P224.2",
+      "title": "A note added to a task reaches its next writer brief",
+      "status": "pending",
+      "description": "Cause: compose_writer_prompt (status/audit-lookup.py) builds the brief from title, description, files, tests and gate and never reads task['notes']; audit-task.py note stores and journals the operator's correction but no brief reads it, so a writer follows a description the operator already corrected (field case: a note forbidding a JSDoc tag was ignored 95 s later). retry_reason() (audit-lookup.py) was written to carry an operator's retry reason into the brief and has no caller; its docstring and _filed_returns.py's sentence saying the attempt's brief quotes it are false. Fix: the writer brief carries, under its own heading placed BEFORE the description, every operator note added to the task since its last start (and the retry reason of the current start), verbatim, introduced by one sentence saying these correct the description and win where they disagree; a note from an earlier start, or a machine mark note, is not rendered. Either call retry_reason() from the composer or delete it - no dead helper and no false docstring stay. Acceptance: note, then brief: the note text is in the brief above the description; a note of an earlier start is absent.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "plugins/audit/scripts/manifest/_filed_returns.py",
+        "tests/test_audit_lookup.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_lookup.py: a note added after the start appears verbatim in the writer brief, under the operator-notes heading and before the description; red at main",
+          "tests/test_audit_lookup.py: the current start's retry reason appears in the brief; red at main",
+          "tests/test_audit_lookup.py: a note of an earlier start and a machine mark note do not appear (quiet twin)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_lookup.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-23T12:41:36Z",
+          "reader": "tests/test_audit_lookup.py",
+          "reads": "plugins/audit/scripts/status/audit-lookup.py",
+          "text": "declared to answer a reading: tests/test_audit_lookup.py reads plugins/audit/scripts/status/audit-lookup.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P224.3",
+      "title": "A validation return is judged against the findings it was asked about, and a verdict on a finding resolved since is set aside, not a stop",
+      "status": "pending",
+      "description": "Cause: validation_dispatch (governance/drive-phase.py) stores held['asked'], but validation_step parses the return with read_verdicts(answer, ids) where ids are the findings open NOW; a finding resolved after dispatch (resolve-finding --fix-task ... --commit) drops out of ids, its verdict reads as 'an entry for <id>, which it was not asked about', and the whole return is refused ('validated nothing'). The field workaround was hand-editing kept.asked in the dispatch file, which Claude Code's auto-mode classifier blocked. A process stall. Fix: read the return against held['asked']; an entry for a finding in asked that is no longer open is recorded as set aside with its reason (resolved since dispatch, by <commit>) and printed, and the others are taken; an entry for an id never in asked is still refused. A finding still open and asked but missing from the answer keeps today's handling. Acceptance: resolve one of two asked findings, then the validation step: the other's verdict is taken, the drive does not stop.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: validation asked about F1 and F2, F2 resolved since dispatch, an answer for both: F1's verdict is recorded, F2 is set aside with its reason printed, no stop; red at main",
+          "tests/test_drive_phase.py: an entry for an id never in asked is still refused (quiet twin of the set-aside rule)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-23T12:41:41Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P224.4",
+      "title": "A reviewer finding whose path cannot be filed is refused when the reviewer return is filed, so the reviewer is asked again",
+      "status": "pending",
+      "description": "Cause: _filed_returns._reviewer_problems checks the reviewer return's shape but not any finding's file; the later `audit-task.py finding --findings-file` refuses a `..` segment (and other refused shapes, _path_problems) for the WHOLE batch, and a glob passes filing only to fail at fix-task creation ('names no path to scope a task to'). The task cannot close and the drive re-hits the same refusal on every next. A process stall. Fix: one path check, used at both points: the reviewer-return filing runs the same path validation the findings verb runs, extended to refuse a glob (`*`, `?`, `[`) wherever a finding path must name one file, so a bad path is refused at file time with the path named and the reviewer is resumed for a corrected return. No second copy of the rule. Acceptance: a reviewer return naming ../x.ts or src/**/*.ts is refused at file time naming the path; a.b..c.ts and an ordinary path are accepted at both points.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/manifest/_filed_returns.py",
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test__filed_returns.py",
+        "tests/test_audit_task.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__filed_returns.py: a reviewer return whose finding names ../x.ts is refused at filing, the path named; red at main",
+          "tests/test__filed_returns.py: a finding naming src/**/*.ts is refused at filing and by the findings verb alike; red at main",
+          "tests/test__filed_returns.py: a.b..c.ts and src/a.ts are accepted at both points (quiet twin)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__filed_returns.py tests/test_audit_task.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P224.2"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-23T12:41:43Z",
+          "reader": "tests/test__filed_returns.py",
+          "reads": "plugins/audit/scripts/manifest/_filed_returns.py",
+          "text": "declared to answer a reading: tests/test__filed_returns.py reads plugins/audit/scripts/manifest/_filed_returns.py - its own suite"
+        },
+        {
+          "at": "2026-12-23T12:41:43Z",
+          "reader": "tests/test_audit_task.py",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P224.5",
+      "title": "launch refuses a hand-out whose task is not running under the same start, and a hand-out already launched or superseded",
+      "status": "pending",
+      "description": "Cause: run_launch (governance/drive-phase.py) reads the hand-out and execs it; it checks no task status and takes no claim, although claim_launch exists and base-run uses it. Field case: a task was put on hold, and two hand-outs for it (the second after block/unblock) were then both launched; two writer sessions edited the tree concurrently while another task held it. Fix: before the exec, launch checks the task is in_progress under the start the hand-out names, that no newer hand-out for the same task supersedes it, and takes the existing launch claim so a second launch of the same hand-out is refused while or after the first ran; each refusal names the reason and the current state. Acceptance: a held task's hand-out is refused; the older of two hand-outs is refused; a second launch of one hand-out is refused; an in_progress task's first launch still execs.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: launching the hand-out of a held task is refused naming its status; red at main",
+          "tests/test_drive_phase.py: of two hand-outs for one task the older is refused as superseded, and a second launch of the same hand-out is refused; red at main",
+          "tests/test_drive_phase.py: an in_progress task's current hand-out still launches (quiet twin)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P224.3"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-23T12:41:48Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P224.6",
+      "title": "An attempted task can be corrected in one verb that keeps its lineage and moves its dependants",
+      "status": "pending",
+      "description": "Cause: on a started task audit-task.py scope refuses description, risk, blockedBy and dependsOn ('cancel the task and add the work again'), and cancel has no successor: the operator re-adds the task under a new id, rewires every dependant by hand, and the predecessor's uncommitted work then blocks the successor's commit. Fix: an `amend <id>` verb (prose on stdin as the other prose flags) that, under one lock and one journal row, cancels the task with its reason and adds the successor carrying the corrected fields, records the lineage both ways (the cancelled task names its successor, the successor names what it replaces), and rewrites every pending dependant's dependsOn/blockedBy from the old id to the new; the attempt record of the old task is kept unchanged. Document it in the task command doc beside cancel. Acceptance: amend A with a new description: A is cancelled naming A2, A2 names A, B (dependsOn A) now depends on A2, one journal row.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test_audit_task.py",
+        "plugins/audit/commands/task.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_task.py: amend of an attempted task cancels it, adds the successor with the corrected description, records the lineage both ways and rewrites a pending dependant's dependsOn; red at main",
+          "tests/test_audit_task.py: amend of a done task is refused, and a done dependant is not rewritten (quiet twin)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P224.4"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-23T12:41:51Z",
+          "reader": "tests/test_audit_task.py",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P224.7",
+      "title": "A file a replaced predecessor changed before the attempt can be carried by the successor's task commit",
+      "status": "pending",
+      "description": "Cause: commit-task-work.py's MIXED refusal (a file changed before the attempt began AND during it) offers only 'commit it on its own', which moves the attempt's own work into the hand commit; the task commit is then refused as having nothing uncommitted, and the task is closed on a commit the verb did not make. P222.3's `start --adopt` covers only a file changed wholly before the attempt. Fix: when the before-half of a mixed file belongs to the task's replaced predecessor (the lineage the amend verb records), or the operator adopts it at start, the task commit carries the whole file and the commit message carries a trailer naming the predecessor (or the adopt reason); the MIXED refusal names that way past instead of the hand commit. Without lineage or adopt the refusal stays. Acceptance: amend A to A2 with A's edit dirty, A2 edits the same file, commit: the task commit carries the file with the trailer.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/commit-task-work.py",
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test_commit_task_work.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_commit_task_work.py: a mixed file whose before-half belongs to the replaced predecessor is carried whole by the successor's commit with a trailer naming it; red at main",
+          "tests/test_commit_task_work.py: the same mixed file with no lineage and no adopt is still refused, and the refusal names the adopt way past (quiet twin)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_commit_task_work.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P224.6"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-23T12:41:54Z",
+          "reader": "tests/test_commit_task_work.py",
+          "reads": "plugins/audit/scripts/governance/commit-task-work.py",
+          "text": "declared to answer a reading: tests/test_commit_task_work.py reads plugins/audit/scripts/governance/commit-task-work.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P224.8",
+      "title": "The readers check stops counting a task's own suite, a heading in a document that is no reader, and a literal inside a comment, and a start refusal names only that task's readers",
+      "status": "pending",
+      "description": "Cause: _impact._owed_reason classifies by lexical proximity: a reader whose stem matches the path's suite stems is owed as 'its own suite' even when the task declares it; any .md section headed by the path is owed (.claude/rules included); a literal within the anchor window of a line naming the path is owed as 'quotes its text beside its path' even inside a comment. And one task's start refusal lists every pending sibling. Field numbers: 4 refusals, 42 entries (26 own suite, 9 section, 7 quoted text); one refusal named 11 tasks and stopped the drive. Fix: (1) a suite the task already declares (literally or by a declared pattern) is never owed; (2) a quoted literal counts only when it sits in code, not in a comment of the reader's language (decide comment spans with the language's comment syntax, not a word list); (3) a section heading counts only in documents the project declares as readers of the path, not in every .md; (4) a start refusal names the starting task's own readers and one line with the phase-wide scope command, not each sibling's list. Acceptance: the three field shapes are not owed; a code literal pinned beside the path stays owed; a start refusal for T names only T's readers.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/status/_impact.py",
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test__impact.py",
+        "tests/test_audit_task.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__impact.py: a declared suite, a .claude/rules heading of the path and a literal inside a comment are not owed; red at main",
+          "tests/test__impact.py: a code literal pinned beside the path is still owed (quiet twin)",
+          "tests/test_audit_task.py: a start refusal for one task names only that task's owed readers plus the one phase-wide command line; red at main"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__impact.py tests/test_audit_task.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P224.7"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-23T12:41:58Z",
+          "reader": "tests/test__impact.py",
+          "reads": "plugins/audit/scripts/status/_impact.py",
+          "text": "declared to answer a reading: tests/test__impact.py reads plugins/audit/scripts/status/_impact.py - its own suite"
+        },
+        {
+          "at": "2026-12-23T12:41:58Z",
+          "reader": "tests/test_audit_task.py",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P224.9",
+      "title": "--explain says where the full text is and never prints an earlier step's text as the current one",
+      "status": "pending",
+      "description": "Cause: drive-phase.py cuts --explain at EXPLAIN_BYTES (2048) with no pointer to the full text, and the kept <phase>.explain is keyed by subject only and not refreshed by a plain next, so --explain can print an earlier step's text for the same task (field case: after a review-answer stop it still held the reviewer-dispatch step). Fix: the cut line names the kept file that holds the whole text; the kept text records the step it was written for, and --explain for a subject whose current step differs says the kept text is from an earlier step (naming both) or refreshes it. Acceptance: a long explain prints the path; an older kept step is never shown as current.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: an explain longer than the bound ends with the path of the kept full text; red at main",
+          "tests/test_drive_phase.py: after a later plain next for the same subject at a different step, --explain does not print the earlier step's text as current; red at main"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P224.5"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-23T12:42:03Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P224.10",
+      "title": "Parking and resuming a task with no session in between spends no attempt, and a running task can be held",
+      "status": "pending",
+      "description": "Cause: audit-task.py counts an attempt at every start, and hold is refused on a running task ('a task in motion is stopped with block'), so reordering a running task (block, unblock, hold, release, start) spent attempts with no session run (field: attempts 1 to 2, no failure). Fix: a start whose previous start produced no session record (no writer session ran under it) does not increment attempts; hold accepts an in_progress task with no live session and records it like block does; the ceiling rule is unchanged for real attempts. Acceptance: start, hold, release, start leaves attempts at 1; start, a failed session, start makes 2.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test_audit_task.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_task.py: start, hold, release, start with no session record leaves attempts at 1; red at main",
+          "tests/test_audit_task.py: a start after a real failed session still increments (quiet twin)",
+          "tests/test_audit_task.py: hold of an in_progress task with no live session is accepted; red at main"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P224.8"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-23T12:42:06Z",
+          "reader": "tests/test_audit_task.py",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P224.11",
+      "title": "Two refusals say the way past in their first sentence",
+      "status": "pending",
+      "description": "Cause: (a) done --reason without --no-change is refused, and the --no-change / --descriptive --technical alternatives appear only later in the text; (b) --tests-mode none is refused without naming gate-only, the mode for a task that adds no test. Fix: each refusal's first sentence names the accepted form (`done <id> --no-change --reason ...` or `--commit <sha> --descriptive ... --technical ...`; `--tests-mode gate-only` for a task that adds no test). Wording only; no rule changes.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test_audit_task.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_task.py: the done --reason refusal's first sentence names --no-change and the --commit form; red at main",
+          "tests/test_audit_task.py: --tests-mode none is refused with a first sentence naming gate-only; red at main"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P224.10"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-23T12:42:09Z",
+          "reader": "tests/test_audit_task.py",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P224.12",
+      "title": "derive-phase-gate names a CI step the gate does not run",
+      "status": "pending",
+      "description": "Cause: gate derivation (governance/derive-phase-gate.py, _gate_derive.py) reads runner listings and meta.buildCommands, never CI workflow files, so a check that runs only in CI (field: a dependency-cruiser step, 30 violations found only in CI) cannot be named as missing. Fix: derive-phase-gate reads the project's CI workflow steps it can parse with the stdlib (GitHub Actions `run:` lines first; other CI files are named as not read) and prints a hint line per step whose command is not covered by the derived gate; a hint, never an edit and never a refusal. Acceptance: a workflow running `npm run deps:check` with a gate lacking it prints the hint; a covered step prints none.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/governance/derive-phase-gate.py",
+        "plugins/audit/scripts/governance/_gate_derive.py",
+        "tests/test_derive_phase_gate.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_derive_phase_gate.py: a GitHub Actions run: step not covered by the derived gate is named in a hint line; red at main",
+          "tests/test_derive_phase_gate.py: a covered step and a repo with no workflow print no hint (quiet twin)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_derive_phase_gate.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-23T12:42:11Z",
+          "reader": "tests/test_derive_phase_gate.py",
+          "reads": "plugins/audit/scripts/governance/derive-phase-gate.py",
+          "text": "declared to answer a reading: tests/test_derive_phase_gate.py reads plugins/audit/scripts/governance/derive-phase-gate.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P224.13",
+      "title": "Red-first can be proved for a test in a workspace package of a monorepo, and every could-not-prove names what to change",
+      "status": "pending",
+      "description": "Field: across two phases of a TypeScript monorepo (pnpm workspaces, jest and vitest per package) 0 of 48 tdd outcomes proved red-first; 32 were could-not-prove. Hypothesis to prove red-first first: jest and vitest print a failing case's path relative to the package they run in (test/x.spec.ts), while the task's declared files are relative to the repository root (apps/api/test/x.spec.ts), so stamp-verification's case location ('none is the task's own') never credits the case. Fix: (1) build a fixture monorepo (a root, a workspace package with its own package.json and a test command run in that package) and show the current verdict; (2) resolve a runner-printed path against the directory the command ran in and the nearest package root as well as the repository root, crediting a case only when it resolves to a declared test file (no looser match); (3) every could-not-prove outcome's basis names its branch and the one change that would make the proof possible (the command to declare, the file to declare, the runner flag); (4) the writer brief's test-shape lines gain one sentence: the drive proves red by running the declared test command at HEAD, so the new case must fail there and live in a declared test file. If the fixture shows the hypothesis wrong, record what the verdict actually was in the outcome and fix that branch instead.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/stamp-verification.py",
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "tests/test_stamp_verification.py",
+        "tests/test_audit_lookup.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_stamp_verification.py: a jest case failing in a workspace package, its path printed relative to the package, is credited to the declared root-relative test file and the verdict is proved; red at main",
+          "tests/test_stamp_verification.py: a case resolving to an undeclared file is still not credited (quiet twin)",
+          "tests/test_stamp_verification.py: each could-not-prove basis names the change that would make the proof possible; red at main",
+          "tests/test_audit_lookup.py: the writer brief states that the drive proves red at HEAD with the declared test command; red at main"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_stamp_verification.py tests/test_audit_lookup.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P224.2"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-23T12:42:13Z",
+          "reader": "tests/test_stamp_verification.py",
+          "reads": "plugins/audit/scripts/governance/stamp-verification.py",
+          "text": "declared to answer a reading: tests/test_stamp_verification.py reads plugins/audit/scripts/governance/stamp-verification.py - its own suite"
+        },
+        {
+          "at": "2026-12-23T12:42:13Z",
+          "reader": "tests/test_audit_lookup.py",
+          "reads": "plugins/audit/scripts/status/audit-lookup.py",
+          "text": "declared to answer a reading: tests/test_audit_lookup.py reads plugins/audit/scripts/status/audit-lookup.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P224.14",
+      "title": "A writer is told to write only short comments about the code, and a comment citing the plan is a finding",
+      "status": "pending",
+      "description": "Owner rule: code the plugin's writers produce in a user's repository may carry only precise, concise comments describing the code itself - no task, phase, finding or bug ids, no history of the change, no process narration, no restating the task. At HEAD the writer brief says nothing about comments and the reviewer does not check them, while the brief hands the writer descriptions full of ids and causes, which writers copy into comments. Fix: (1) a COMMENT_RULE constant in the brief composer, shown to every writer (all modes), stating the rule in three short lines, and put to the per-task reviewer as an added question in the same words (as TEST_SHAPE_LINES is), a violation a med finding; (2) a mechanical check at task close over the diff's ADDED comment lines (the language's comment syntax, not a word list) for the ids the plan knows exactly - task ids, phase ids, finding ids, bug ids - reported as a reviewer-level finding naming file:line; an invariant over known ids, so it cannot over-fire on prose. Acceptance: the brief carries the rule; an added comment containing the task's id is a finding; an id inside a string literal or in a deleted line is not.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/agents/audit-reviewer.md",
+        "tests/test_audit_lookup.py",
+        "tests/test_drive_phase.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_lookup.py: every writer brief carries the comment rule lines, and the per-task reviewer prompt asks the same question; red at main",
+          "tests/test_drive_phase.py: an added comment line containing the task's own id is reported at close as a finding naming file:line; red at main",
+          "tests/test_drive_phase.py: the id inside a string literal, in a removed line, or in a test fixture file is not reported (quiet twin)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_lookup.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P224.13",
+        "P224.9"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-23T12:42:19Z",
+          "reader": "tests/test_audit_lookup.py",
+          "reads": "plugins/audit/scripts/status/audit-lookup.py",
+          "text": "declared to answer a reading: tests/test_audit_lookup.py reads plugins/audit/scripts/status/audit-lookup.py - its own suite"
+        },
+        {
+          "at": "2026-12-23T12:42:19Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ]
+    }
+  ],
+  "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
+  "openChoices": []
+}

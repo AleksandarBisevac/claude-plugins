@@ -1410,6 +1410,12 @@
       "title": "A fix task stuck on its own base red goes back to its writer",
       "status": "done",
       "shard": "phases/P223.json"
+    },
+    {
+      "id": "P224",
+      "title": "Field report on 4.0.0: corrections reach the writer, no stalls, honest costs, clean code",
+      "status": "pending",
+      "shard": "phases/P224.json"
     }
   ],
   "fileIndex": {
@@ -3709,7 +3715,8 @@
       "P218.19-jf5",
       "P220.5",
       "P221.12",
-      "P220.12-y84"
+      "P220.12-y84",
+      "P224.14"
     ],
     "plugins/audit/commands/audit.md": [
       "P1.6",
@@ -4119,7 +4126,8 @@
       "P221.18",
       "P221.24-sgf",
       "P222.3",
-      "P222.5"
+      "P222.5",
+      "P224.6"
     ],
     "plugins/audit/commands/usage.md": [
       "P26.2",
@@ -4304,7 +4312,8 @@
       "P219.4",
       "P219.6",
       "P219.11-hi8",
-      "P218.12-jf5"
+      "P218.12-jf5",
+      "P224.1"
     ],
     "plugins/audit/hooks/detect-plan-skip.py": [
       "P1.1",
@@ -6232,7 +6241,8 @@
       "P212.7",
       "P215.17",
       "P215.2",
-      "P222.3"
+      "P222.3",
+      "P224.7"
     ],
     "plugins/audit/scripts/governance/record-risk-confirmation.py": [
       "P42.6",
@@ -6551,7 +6561,8 @@
       "P215.5",
       "P215.39-8u5",
       "P216.25-5hk",
-      "P221.13"
+      "P221.13",
+      "P224.13"
     ],
     "plugins/audit/scripts/governance/verify-invariants.py": [
       "P55.4",
@@ -7193,7 +7204,13 @@
       "P221.18",
       "P221.24-sgf",
       "P222.3",
-      "P222.5"
+      "P222.5",
+      "P224.4",
+      "P224.6",
+      "P224.7",
+      "P224.8",
+      "P224.10",
+      "P224.11"
     ],
     "plugins/audit/scripts/manifest/merge-manifest.py": [
       "P60.2",
@@ -8129,7 +8146,10 @@
       "P220.8",
       "P222.9",
       "P220.11-y84",
-      "P220.9"
+      "P220.9",
+      "P224.2",
+      "P224.13",
+      "P224.14"
     ],
     "plugins/audit/scripts/status/audit-status.py": [
       "P3.2",
@@ -11236,7 +11256,8 @@
       "P149.4-hwg",
       "P155.15",
       "P212.1",
-      "P215.7"
+      "P215.7",
+      "P224.12"
     ],
     "plugins/audit/tests/test__gate_derive.py": [
       "P79.2",
@@ -11277,7 +11298,8 @@
       "P148.23-xpz",
       "P168.5",
       "P169.16-6l3",
-      "P169.27-6l3"
+      "P169.27-6l3",
+      "P224.12"
     ],
     "plugins/audit/tests/test_derive_phase_gate.py": [
       "P79.3",
@@ -12969,7 +12991,8 @@
       "P131.1",
       "P131.2",
       "P199.15",
-      "P209.1-9dw"
+      "P209.1-9dw",
+      "P224.1"
     ],
     "plugins/audit/tests/test__usage_core.py": [
       "P104.2",
@@ -13712,7 +13735,11 @@
       "P222.9",
       "P220.14-y84",
       "P223.1",
-      "P223.2-ijs"
+      "P223.2-ijs",
+      "P224.3",
+      "P224.5",
+      "P224.9",
+      "P224.14"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -13912,7 +13939,9 @@
       "P205.4-ex3",
       "P215.12",
       "P218.3",
-      "P220.9"
+      "P220.9",
+      "P224.2",
+      "P224.4"
     ],
     "plugins/audit/tests/test__filed_returns.py": [
       "P118.3",
@@ -15679,7 +15708,8 @@
       "P215.12",
       "P215.41-8u5",
       "P218.3",
-      "P220.9"
+      "P220.9",
+      "P224.4"
     ],
     "tests/test__fmt.py": [
       "P131.1",
@@ -16273,7 +16303,8 @@
       "P131.2",
       "P199.13",
       "P199.15",
-      "P209.1-9dw"
+      "P209.1-9dw",
+      "P224.1"
     ],
     "tests/test__usage_coverage.py": [
       "P131.1"
@@ -16485,7 +16516,10 @@
       "P221.17",
       "P222.9",
       "P220.11-y84",
-      "P220.9"
+      "P220.9",
+      "P224.2",
+      "P224.13",
+      "P224.14"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -16648,7 +16682,12 @@
       "P220.12-y84",
       "P222.11-zia",
       "P222.12-zia",
-      "P222.13-zia"
+      "P222.13-zia",
+      "P224.4",
+      "P224.6",
+      "P224.8",
+      "P224.10",
+      "P224.11"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
@@ -16753,7 +16792,8 @@
       "P212.7",
       "P215.17",
       "P216.12",
-      "P222.3"
+      "P222.3",
+      "P224.7"
     ],
     "tests/test_derive_phase_gate.py": [
       "P131.1",
@@ -16761,7 +16801,8 @@
       "P155.15",
       "P168.5",
       "P169.16-6l3",
-      "P169.27-6l3"
+      "P169.27-6l3",
+      "P224.12"
     ],
     "tests/test_detect_plan_skip.py": [
       "P131.1",
@@ -17155,7 +17196,11 @@
       "P220.14-y84",
       "P220.15-y84",
       "P223.1",
-      "P223.2-ijs"
+      "P223.2-ijs",
+      "P224.3",
+      "P224.5",
+      "P224.9",
+      "P224.14"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -17635,7 +17680,8 @@
       "P215.5",
       "P215.39-8u5",
       "P216.25-5hk",
-      "P221.13"
+      "P221.13",
+      "P224.13"
     ],
     "tests/test_usage_ledger.py": [
       "P131.1",
@@ -17912,7 +17958,8 @@
       "P218.4",
       "P218.19-jf5",
       "P220.3",
-      "P220.13-y84"
+      "P220.13-y84",
+      "P224.8"
     ],
     "tests/test__impact.py": [
       "P131.18-dau",
@@ -17928,7 +17975,8 @@
       "P218.19-jf5",
       "P220.3",
       "P221.17",
-      "P220.13-y84"
+      "P220.13-y84",
+      "P224.8"
     ],
     ".claude/audit.config.json": [
       "P132.4"
