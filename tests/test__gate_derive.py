@@ -1307,6 +1307,77 @@ def _route_cases(check):
         _harness.remove_tree(root)
 
 
+def _ci_hint_cases(check):
+    """(ci) The CI `run:` steps a derived gate does not contain are named by
+    `ci_step_hints`; the shapes of a workflow it reads are pinned one by one."""
+    workflow = (
+        "jobs:\n"
+        "  lint:\n"
+        "    steps:\n"
+        "      - uses: actions/checkout@v4\n"
+        "      - name: install\n"
+        "        run: npm ci\n"
+        "      - run: npm run deps:check\n"
+        "      - name: many\n"
+        "        run: |\n"
+        "          npm run lint\n"
+        "          python3 tools/a.py \\\n"
+        "            --strict\n"
+        "          # a comment\n"
+        "          echo done\n"
+        "      - run: >-\n"
+        "          npm run folded\n"
+        "          --flag\n"
+        "      - run: ${{ steps.ask.outputs.verified }}\n"
+        "      - run: \"npm run quoted\"\n"
+        "      - run: npm test && npm run chained\n"
+        "  other:\n"
+        "    steps:\n"
+        "      - run: npm run deps:check\n"
+        "      - run: npm run last\n")
+    got = M.workflow_run_commands(workflow)
+    check("ci1 every run: shape is read in file order (inline, block, "
+          "continuation joined, folded, quoted, chain split; an expression "
+          "alone is skipped): %r" % (got,),
+          got == ["npm ci", "npm run deps:check", "npm run lint",
+                  "python3 tools/a.py --strict", "echo done",
+                  "npm run folded --flag", "npm run quoted", "npm test",
+                  "npm run chained", "npm run deps:check", "npm run last"])
+    lines = M.ci_step_hints({".github/workflows/ci.yml": workflow},
+                            ["lint", "unit"],
+                            {"lint": "npm run lint && npm test",
+                             "unit": "python3 tools/a.py --strict"})
+    named = [line.split("`")[1] for line in lines if "`" in line]
+    check("ci2 a step no gate command contains is named once, setup steps "
+          "and covered steps are not: %r" % (lines,),
+          named == ["npm run deps:check", "npm run folded --flag",
+                    "npm run quoted", "npm run chained", "npm run last"]
+          and all(line.startswith("hint:") for line in lines)
+          and "ci.yml" in lines[0])
+    twin = M.ci_step_hints({"w.yml": "steps:\n  - run: npm run deps:check\n"},
+                           ["npm run deps:check:fast"], {})
+    check("ci3 (twin) a gate command that only STARTS with the step's words "
+          "does not cover it: %r" % (twin,), len(twin) == 1)
+    wrapped = M.ci_step_hints({"w.yml": "steps:\n  - run: cd app && npm run deps:check\n"},
+                              ["npm run deps:check"], {})
+    check("ci4 (twin) a step that wraps the gate's command in a cd is "
+          "covered, and an empty gate or no workflow says nothing: %r"
+          % ((wrapped, M.ci_step_hints({}, ["x"], {})),),
+          wrapped == [] and M.ci_step_hints({}, ["x"], {}) == [])
+    many = "steps:\n" + "".join("  - run: npm run s%d\n" % n
+                                for n in range(M.CI_HINT_LIMIT + 3))
+    cut = M.ci_step_hints({"w.yml": many}, [], {})
+    check("ci5 the list is cut at the limit and says how many were left "
+          "out: %r" % (cut[-1],),
+          len(cut) == M.CI_HINT_LIMIT + 1 and "3 more" in cut[-1])
+    unread = M.ci_step_hints({}, [], {}, not_read=[".gitlab-ci.yml"],
+                             unreadable=[".github/workflows/x.yml"])
+    check("ci6 a CI file that exists and is not parsed is named, so a quiet "
+          "run is not read as 'nothing more runs': %r" % (unread,),
+          len(unread) == 2 and ".gitlab-ci.yml" in unread[0]
+          and "x.yml" in unread[1])
+
+
 def _selftest():
     def body(check):
         _cases(check)
@@ -1314,6 +1385,7 @@ def _selftest():
         _once_cases(check)
         _one_resolver_cases(check)
         _version_trust_cases(check)
+        _ci_hint_cases(check)
     return _harness.run(body)
 
 

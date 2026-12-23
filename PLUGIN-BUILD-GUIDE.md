@@ -5211,6 +5211,9 @@ side could only ever have copied the three. They moved here, unchanged, and
 `audit-task.py` keeps thin aliases so no existing caller or case had to change
 its spelling.
 
+The same file holds the pure half of the CI-step hint (`workflow_run_commands`, `covered_by_gate`,
+`ci_step_hints`); `derive-phase-gate.py` reads the workflow files and prints it.
+
 `derive(manifest, phase, facts)` is the phase-level answer: what
 `meta.phaseGate.mode` computes for one phase's sign-off gate, replacing only
 the part of the wide default that is not `meta.phaseGate.always` — read once,
@@ -9429,6 +9432,21 @@ and `--brief`'s listed/full pair are measured the same way, independent of wheth
 present, so they stay correct for a full-suite resolution even though nothing is attributed. A
 RELATED listing that names none while the ALL listing names some is its own printed reason too,
 distinct from a silent "nothing to report" — the importers arm contributes nothing, but says why.
+
+**CI-only steps are a hint, never an edit.** Derivation reads runner listings and
+`meta.buildCommands`, so a check that runs only in CI (a dependency-graph rule) could not be named
+as missing. After `derive()` this script reads the project's `.github/workflows/*.yml|*.yaml`
+`run:` steps with no YAML parser (`_gate_derive.workflow_run_commands`: inline, `|` and `>` block
+scalars, continuation lines, `&&` chains outside quotes) and prints one `hint:` line per command
+that no command of the derived gate contains (`_gate_derive.ci_step_hints`, pure; `_ci_workflows`
+here does the reading). A step counts as contained when it sits inside a gate command, or a gate
+command sits inside it, on command edges — `npm run deps:check` is not found in `npm run
+deps:check:fast`. Install and shell-setup steps are not named. The hints print on the human
+surface and in `--json`'s `lines` — `--brief` stays counts only — and change neither the written
+fields nor the exit code. CI files of other systems that exist (`.gitlab-ci.yml`, `Jenkinsfile`,
+and the rest of `_gate_derive.CI_FILES_NOT_READ`) are named as not read, so a quiet run is not
+taken for "nothing more runs in CI". The cases are `dp-ci*` in `test_derive_phase_gate.py` and
+`ci*` in `test__gate_derive.py`.
 
 **WRITE, under the index lock, snapshot before, validate after, roll back byte for byte on a
 finding** — the same four-step shape `set-priority.py` and `audit-task.py` already hold, reached

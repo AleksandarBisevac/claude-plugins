@@ -42,6 +42,13 @@ ran a suite would make derivation as expensive as the thing it exists to
 narrow -- and both are timed: `fullListing` and `listing` each carry their own
 `durationMs`, and `testGateDerived` records both costs.
 
+CI-ONLY STEPS ARE A HINT: derivation never read a CI workflow, so a check that runs
+only there could not be named as missing from the gate. After `derive()`, each
+`run:` step of the project's `.github/workflows` that no command of the derived
+gate contains prints one `hint:` line (human lines and `--json`'s `lines`, not
+`--brief`), and other CI systems' files that exist are named as not read. It
+edits nothing and refuses nothing; `_gate_derive.ci_step_hints` holds the reading.
+
 A `verifiedOn.command` that cannot be run or exits non-zero is its own printed
 skip reason ("the version command failed"), kept apart from a machine
 answering a DIFFERENT version: rendering the first as "this machine answers
@@ -315,6 +322,30 @@ def _gather_facts(manifest, phase, project, out, mpath=None):
     facts["exempt"] = dict((p, hooks_config.matches_exempt(p, globs))
                           for p in _touched_paths(phase))
     return facts, lines
+
+
+def _ci_workflows(project):
+    """`(workflows, not_read, unreadable)` for `project`: the text of every
+    `.github/workflows/*.yml|*.yaml`, the other CI files that exist and are not
+    parsed, and the workflow files that would not read."""
+    folder = os.path.join(project, *_gate_derive.CI_WORKFLOW_DIR.split("/"))
+    workflows, unreadable = {}, []
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        names = []
+    for name in names:
+        if not name.endswith((".yml", ".yaml")):
+            continue
+        rel = "%s/%s" % (_gate_derive.CI_WORKFLOW_DIR, name)
+        try:
+            with open(os.path.join(folder, name), encoding="utf-8") as fh:
+                workflows[rel] = fh.read()
+        except (OSError, UnicodeDecodeError):
+            unreadable.append(rel)
+    not_read = [name for name in _gate_derive.CI_FILES_NOT_READ
+                if os.path.isfile(os.path.join(project, *name.split("/")))]
+    return workflows, not_read, unreadable
 
 
 def _smoke_line(result):
@@ -641,6 +672,10 @@ def _locked_run(args, project, config, mpath, phase_id, out):
     at = _utc_stamp.utc_stamp()
 
     human_lines = _render_lines(phase_id, meta, result, facts)
+    workflows, not_read, unreadable = _ci_workflows(project)
+    human_lines += _gate_derive.ci_step_hints(
+        workflows, list(result["entries"]) + list(gate.get("always") or []),
+        meta.get("buildCommands"), not_read, unreadable)
     brief_line = (_brief_line(phase_id, meta, result, facts, at)
                  if args.brief else None)
     if not args.as_json:

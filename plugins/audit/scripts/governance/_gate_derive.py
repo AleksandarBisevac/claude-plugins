@@ -1332,6 +1332,192 @@ def derive(manifest, phase, facts):
                            "union": list(test_paths)}}
 
 
+# --- the CI steps a derived gate does not run ----------------------------------------
+# `derive()` reads runner listings and `meta.buildCommands`, never a CI workflow,
+# so a check that runs only in CI (a dependency-graph rule, a bundle-size budget)
+# was never nameable as missing from the gate it computed. This half reads the
+# `run:` steps of GitHub Actions workflow text and says which of them no gate
+# command contains. It is a HINT: nothing here edits a gate or refuses a run.
+
+CI_WORKFLOW_DIR = ".github/workflows"
+# Other CI systems whose files exist but are not parsed here; each is named
+# when present, so an absent hint is not read as "that CI runs nothing more".
+CI_FILES_NOT_READ = (".gitlab-ci.yml", "azure-pipelines.yml", "Jenkinsfile",
+                     ".circleci/config.yml", ".travis.yml",
+                     "bitbucket-pipelines.yml")
+CI_HINT_LIMIT = 12
+
+_RUN_KEY = re.compile(r"^(\s*)(-\s+)?run:[ \t]*(.*)$")
+_BLOCK_SCALAR = re.compile(r"^([|>])[+\-0-9]*\s*(#.*)?$")
+# A step that prepares the machine rather than checking anything: naming it as
+# "missing from the gate" would bury the one real hint under a dozen of these.
+_SETUP_HEADS = frozenset(("cd", "export", "set", "echo", "printf", "mkdir",
+                          "source", ".", "cat", "exit", "true", "sudo", "curl",
+                          "wget", "brew", "apt-get", "corepack", "chmod"))
+_SETUP_PAIRS = frozenset(("npm ci", "npm install", "npm i", "yarn install",
+                          "pnpm install", "pip install", "pip3 install",
+                          "python -m pip", "python3 -m pip", "uv sync",
+                          "uv pip"))
+_COMMAND_EDGE = r"[\w:.\-]"
+
+
+def _dedent_block(lines, key_col):
+    """The body lines of a block scalar whose key sits at column `key_col`:
+    every following line that is blank or indented deeper, stopping at the first
+    that is not."""
+    body = []
+    for line in lines:
+        if line.strip() and len(line) - len(line.lstrip()) <= key_col:
+            break
+        body.append(line.strip())
+    return body
+
+
+def _join_continuations(lines):
+    """One command per logical line: a trailing backslash joins the next."""
+    out, carry = [], ""
+    for line in lines:
+        if line.startswith("#") or not line:
+            if not carry:
+                continue
+        piece = carry + line
+        if piece.endswith("\\"):
+            carry = piece[:-1].rstrip() + " "
+            continue
+        carry = ""
+        out.append(piece)
+    if carry.strip():
+        out.append(carry.strip())
+    return out
+
+
+def _split_chain(command):
+    """`a && b` as two commands - but only when no quote is in play, since a
+    `bash -c 'a && b'` split in the middle names two commands nobody wrote."""
+    if "'" in command or '"' in command:
+        return [command]
+    return [part.strip() for part in command.split("&&") if part.strip()]
+
+
+def workflow_run_commands(text):
+    """Every command the `run:` steps of one GitHub Actions workflow's text
+    carry, in file order. Read line by line, with no YAML parser: a block scalar
+    (`|`, `>`) is its body, an inline value is itself with one pair of quotes
+    taken off, and a value that is only a `${{ }}` expression is skipped
+    because it names no command. A shape this does not know yields fewer
+    commands, never a wrong one."""
+    lines = text.splitlines()
+    found, i = [], 0
+    while i < len(lines):
+        m = _RUN_KEY.match(lines[i])
+        i += 1
+        if not m:
+            continue
+        key_col = len(m.group(1)) + len(m.group(2) or "")
+        value = m.group(3).strip()
+        block = _BLOCK_SCALAR.match(value)
+        if block:
+            body = _dedent_block(lines[i:], key_col)
+            i += len(body)
+            if block.group(1) == ">":
+                body = [" ".join(b for b in body if b)]
+            raw = _join_continuations(body)
+        else:
+            if len(value) > 1 and value[0] == value[-1] and value[0] in "'\"":
+                value = value[1:-1]
+            raw = [value] if value else []
+        for command in raw:
+            if command.startswith("${{") or command.startswith("#"):
+                continue
+            found.extend(_split_chain(command))
+    return found
+
+
+def _is_setup_step(command):
+    words = command.split()
+    if not words:
+        return True
+    if words[0] in _SETUP_HEADS or " ".join(words[:2]) in _SETUP_PAIRS:
+        return True
+    return False
+
+
+def _contains_command(haystack, needle):
+    """`needle` inside `haystack` on command edges, so `npm run deps:check` is
+    not found inside `npm run deps:check:fast`."""
+    start = haystack.find(needle)
+    while start != -1:
+        end = start + len(needle)
+        before = haystack[start - 1] if start else " "
+        after = haystack[end] if end < len(haystack) else " "
+        if not (re.match(_COMMAND_EDGE, before) or re.match(_COMMAND_EDGE, after)):
+            return True
+        start = haystack.find(needle, start + 1)
+    return False
+
+
+def covered_by_gate(command, gate_commands):
+    """True when the step's command sits inside one gate command, or a gate
+    command sits inside the step's (a CI step that wraps the gate's command in
+    a `cd` or an env prefix still runs it)."""
+    norm = " ".join(command.split())
+    for gate_command in gate_commands:
+        gate_norm = " ".join(gate_command.split())
+        if not gate_norm:
+            continue
+        if (_contains_command(gate_norm, norm)
+                or _contains_command(norm, gate_norm)):
+            return True
+    return False
+
+
+def gate_commands_of(entries, build):
+    """The command text each gate entry stands for: a `meta.buildCommands` key
+    reads through to its command, anything else is already command text."""
+    build = build if isinstance(build, dict) else {}
+    out = []
+    for entry in entries or []:
+        if not isinstance(entry, str):
+            continue
+        resolved = build.get(entry)
+        out.append(resolved if isinstance(resolved, str) else entry)
+    return out
+
+
+def ci_step_hints(workflows, entries, build, not_read=(), unreadable=()):
+    """The hint lines for the CI steps the gate `entries` do not run.
+
+    `workflows` is `{relative path: text}` of GitHub Actions workflow files,
+    read by the caller, so this stays pure. A step run by several jobs is named
+    once, under the first file that carries it. `not_read` names CI files that
+    exist and were not parsed, `unreadable` workflow files that would not read:
+    each is said, because silence there would read as "nothing more runs in CI".
+    A project with no workflow and no other CI file gets no line at all."""
+    gate_commands = gate_commands_of(entries, build)
+    seen, missing = set(), []
+    for path in sorted(workflows):
+        for command in workflow_run_commands(workflows[path]):
+            norm = " ".join(command.split())
+            if norm in seen or _is_setup_step(norm):
+                continue
+            seen.add(norm)
+            if not covered_by_gate(norm, gate_commands):
+                missing.append((path, norm))
+    lines = ["hint: CI runs `%s` (%s), which no command of the derived gate "
+             "contains - nothing was changed or refused" % (command, path)
+             for path, command in missing[:CI_HINT_LIMIT]]
+    if len(missing) > CI_HINT_LIMIT:
+        lines.append("hint: %d more CI step(s) the derived gate does not run "
+                     "are not listed" % (len(missing) - CI_HINT_LIMIT))
+    if not_read:
+        lines.append("hint: CI file(s) not read, only GitHub Actions "
+                     "workflows are parsed: %s" % ", ".join(not_read))
+    if unreadable:
+        lines.append("hint: workflow file(s) that would not read: %s"
+                     % ", ".join(unreadable))
+    return lines
+
+
 # --- cli ------------------------------------------------------------------------
 if __name__ == "__main__":
     from _output import safe_stdio  # same dir; sys.path[0] when run as a command

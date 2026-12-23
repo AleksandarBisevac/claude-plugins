@@ -656,6 +656,63 @@ def _cases(check):
     _nested_changed_cases(check)
     _repo_listing_cases(check)
     _harness.stage(check, "du-block", _unreadable_red_cases)
+    _harness.stage(check, "dp-ci-block", _ci_hint_cases)
+
+
+def _ci_hint_cases(check):
+    """(dp-ci) A GitHub Actions `run:` step the derived gate does not contain
+    is named in a hint line, on the human surface and in `--json`; a covered
+    step and a repo with no workflow print none, and the plan is never touched
+    by it."""
+    root = _harness.fixture_root("derive-phase-gate-ci-")
+    try:
+        covered = "npm test"  # the sibling's gate entry is `npm test -- ...`
+        flow = ("jobs:\n  check:\n    steps:\n"
+                "      - run: npm run deps:check\n"
+                "      - run: |\n"
+                "          %s\n" % (covered,))
+        d, mpath, _base = _project(root, mode="shadow")
+        os.makedirs(os.path.join(d, ".github", "workflows"))
+        with open(os.path.join(d, ".github", "workflows", "ci.yml"), "w",
+                  encoding="utf-8") as fh:
+            fh.write(flow)
+        with open(os.path.join(d, ".gitlab-ci.yml"), "w", encoding="utf-8") as fh:
+            fh.write("script: [x]\n")
+        before = _raw(mpath)
+        code, out = _run([mpath, "P1", "--dry-run"])
+        hints = [ln for ln in out.splitlines() if ln.startswith("hint:")]
+        check("dp-ci RED-FIRST: a workflow step `npm run deps:check` the gate "
+              "does not contain is named in a hint line, exit 0, plan "
+              "untouched: %r" % ((code, hints),),
+              code == M.E_OK and _raw(mpath) == before
+              and sum("`npm run deps:check`" in ln for ln in hints) == 1)
+        check("dp-ci-twin (quiet twin) the step the gate DOES run is not "
+              "named, and the hint line is the only place it could have shown: %r" % (hints,),
+              not any(covered in ln for ln in hints))
+        check("dp-ci-notread another CI system's file is named as not read: "
+              "%r" % (hints,),
+              sum(".gitlab-ci.yml" in ln for ln in hints) == 1)
+        codej, outj = _run([mpath, "P1", "--dry-run", "--json"])
+        lines = json.loads(outj).get("lines") or []
+        check("dp-ci-json the same hint rides the --json `lines`: %r"
+              % (lines,),
+              codej == M.E_OK
+              and sum("`npm run deps:check`" in ln for ln in lines) == 1)
+        d2, m2, _b2 = _project(root, mode="shadow")
+        code2, out2 = _run([m2, "P1", "--dry-run"])
+        check("dp-ci-none (quiet twin) a repo with no workflow prints no "
+              "hint: %r" % (out2,), code2 == M.E_OK and "hint:" not in out2)
+        d3, m3, _b3 = _project(root, mode="shadow")
+        os.makedirs(os.path.join(d3, ".github", "workflows"))
+        with open(os.path.join(d3, ".github", "workflows", "ci.yml"), "w",
+                  encoding="utf-8") as fh:
+            fh.write("steps:\n  - run: |\n      %s\n" % (covered,))
+        code3, out3 = _run([m3, "P1", "--dry-run"])
+        check("dp-ci-covered (quiet twin) a workflow whose every step the "
+              "gate contains prints no hint: %r" % (out3,),
+              code3 == M.E_OK and "hint:" not in out3)
+    finally:
+        _harness.remove_tree(root)
 
 
 def _unreadable_red_cases(check):
