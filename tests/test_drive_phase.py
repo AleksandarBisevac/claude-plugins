@@ -8478,6 +8478,31 @@ def _pv_unit_cases(check):
           "object is read: the pass's confirmation is held, not a stop that "
           "says no object ends the message: %r" % ((braced,),),
           braced[0] is True and braced[1] is None and braced[2] == "confirmed")
+    gone = _pv_resolved_run(M, root, head, [
+        ("P1-R1", "confirmed", "correctness"), ("P1-R2", "withdrawn", "other")])
+    why = "resolved since dispatch, by P1.4 at c0ffee1234ab"
+    check("pv16 a validation pass asked about P1-R1 and P1-R2, P1-R2 resolved "
+          "by its fix task's commit since the dispatch, answering both: P1-R1's "
+          "verdict is held, P1-R2's is set aside with its reason kept and "
+          "printed, and the drive does not stop: %r" % ((gone,),),
+          gone[0] is True and gone[1] is None
+          and sorted(gone[2]) == ["P1-R1"]
+          and gone[2]["P1-R1"]["verdict"] == "confirmed"
+          and gone[3] == {"P1-R2": why}
+          and len([d for d in gone[4] if why in d and "P1-R2" in d]) == 1)
+    # THE QUIET TWIN of pv16: setting aside is for a finding the dispatch
+    # asked about; an entry for one it never asked about still refuses the
+    # whole return.
+    stray = _pv_resolved_run(M, root, head, [
+        ("P1-R1", "confirmed", "correctness"), ("P1-R2", "withdrawn", "other"),
+        ("P1-R7", "withdrawn", "other")])
+    check("pv16b ...and an entry for P1-R7, never in the dispatch's asked list, "
+          "still refuses the return: the drive stops naming it, and no verdict "
+          "is held nor any set aside: %r" % ((stray,),),
+          stray[0] is None
+          and "an entry for P1-R7, which it was not asked about" in str(stray[1])
+          and "validated nothing" in str(stray[1])
+          and stray[2] == {} and not stray[3])
     taken = _pv_two_round_run(M, root, head, phase, high, ["x.py"], True)
     check("pv13b a validation session that read the finding's cited file in its "
           "first round and was resumed for its JSON only has its withdrawal "
@@ -8604,6 +8629,44 @@ def _pv_validation_run(M, root, head, phase, finding, reads, answer, lead=""):
     done, said = M.validation_step(ctx, phase, head, [finding])
     held = M.held_verdicts(ctx, phase, head).get(finding["id"]) or {}
     return done, said, held.get("verdict")
+
+
+def _pv_resolved_run(M, root, head, entries):
+    """`validation_step` over a pass dispatched about P1-R1 and P1-R2, of which
+    P1-R2 was resolved since - its fix task's commit recorded on it - so only
+    P1-R1 is still a candidate; the return answers each `(id, verdict, kind)`
+    of `entries`. Returns `(done, said, held verdicts, set aside, did)`."""
+    where = os.path.realpath(_harness.fixture_root("drive-pv-gone-"))
+    stream = os.path.join(where, "stream.jsonl")
+    body = json.dumps({"findings": [{"id": fid, "verdict": verdict, "kind": kind,
+                                     "basis": "read"}
+                                    for fid, verdict, kind in entries]})
+    with open(stream, "w", encoding="utf-8") as fh:
+        for event in ({"type": "assistant", "message": {"content": [
+                          {"type": "tool_use", "id": "t0", "name": "Read",
+                           "input": {"file_path": "x.py"}}]}},
+                      {"type": "result", "result": body}):
+            fh.write(json.dumps(event) + "\n")
+    still = {"id": "P1-R1", "severity": "med", "file": "x.py:5", "issue": "i",
+             "resolution": "r"}
+    resolved = dict(still, id="P1-R2", fixTask="P1.4", commit="c0ffee1234abcdef")
+    phase = {"id": PHASE, "tasks": [], "review": {"findings": [still, resolved]}}
+    ctx = {"project": root, "gitRoot": root, "phase": PHASE, "did": [],
+           "stateDir": os.path.join(where, "state")}
+    node = M.validation_node(phase, head)
+    record = M.session_record(ctx, node, 0, "reviewer")
+    os.makedirs(os.path.dirname(record))
+    with open(record, "w", encoding="utf-8") as fh:
+        fh.write(json.dumps({"exit": 0, "line": (
+            "session=%s subtype=success is_error=false total_cost_usd=0.01 "
+            "exit=0 stream=%s" % (PV_SESSIONS[0], stream))}) + "\n")
+    with open(M.handout_path(record), "w", encoding="utf-8") as fh:
+        json.dump({"seq": 0, "round": 0, "argv": [],
+                   M.KEPT_FIELD: {"asked": ["P1-R1", "P1-R2"]}}, fh)
+    done, said = M.validation_step(ctx, phase, head, [still])
+    held = M.writer_state(ctx, node, M.VALIDATE_KEY)
+    return (done, said, M.held_verdicts(ctx, phase, head),
+            held.get(M.SET_ASIDE_FIELD), ctx["did"])
 
 
 # --- a task the phase review handed back is judged on its own work -------------

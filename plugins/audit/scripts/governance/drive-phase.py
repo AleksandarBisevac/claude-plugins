@@ -1082,6 +1082,10 @@ EXTRA_ROUNDS_FIELD = "extraRounds"
 # HEAD is still that commit: a fix round moves the code they judged.
 VALIDATE_KEY = "validationSession"
 VERDICTS_FIELD = "findingVerdicts"
+# A verdict on a finding resolved after the dispatch - its fix commit landed
+# while the pass ran - is kept here with the reason it was not taken, beside
+# the verdicts that were (`set_aside_resolved`).
+SET_ASIDE_FIELD = "verdictsSetAside"
 # The tools whose `tool_use` reads a file: a pass's withdrawal of a finding is
 # taken only when its stream holds one of these over a path the finding cites.
 READ_TOOLS = ("Read", "NotebookRead", "Grep")
@@ -19982,6 +19986,51 @@ def read_verdicts(body, ids, unread_why=None):
     return got, problems
 
 
+def resolved_since_dispatch(phase, asked, ids):
+    """`{id: reason}` for each finding the validation pass was `asked` about
+    that is no longer among `ids`, the findings still open to it - resolved by
+    a fix task's commit, or settled, after the dispatch. Its verdict in the
+    return is set aside rather than read, because the dispatch's question
+    stands for the findings that are still open and the answer to it still
+    holds for them."""
+    review = phase.get("review") if isinstance(phase.get("review"), dict) else {}
+    recorded = dict((f.get("id"), f) for f in (review.get("findings") or [])
+                    if isinstance(f, dict))
+    return dict((fid, gone_reason(recorded.get(fid))) for fid in asked
+                if fid not in ids)
+
+
+def gone_reason(finding):
+    """Why a finding asked about at dispatch no longer is: the fix task and
+    commit that resolved it, the status that settled it, or - its record gone
+    or carrying neither - that it left the open findings with no basis kept."""
+    finding = finding or {}
+    if finding.get("fixTask") and finding.get("commit"):
+        return "resolved since dispatch, by %s at %s" % (
+            finding["fixTask"], str(finding["commit"])[:12])
+    if finding.get("status"):
+        return "settled since dispatch (status %s)" % (finding["status"],)
+    return ("no longer open since dispatch, and the plan records no fix "
+            "commit or status for it")
+
+
+def set_aside_resolved(body, gone):
+    """`(body, set_aside)` - a validation return with its entries for the
+    findings in `gone` taken out, and `{id: reason}` for each one taken. A
+    return that is no object, or holds no `findings` list, comes back as it
+    came, for `read_verdicts` to refuse."""
+    if not isinstance(body, dict) or not isinstance(body.get("findings"), list):
+        return body, {}
+    kept, set_aside = [], {}
+    for entry in body["findings"]:
+        fid = str(entry.get("id")) if isinstance(entry, dict) else None
+        if fid in gone:
+            set_aside[fid] = gone[fid]
+        else:
+            kept.append(entry)
+    return dict(body, findings=kept), set_aside
+
+
 def stream_reads(stream, project):
     """The project-relative paths a saved stream's `tool_use` blocks read a file
     at: `Read` and `NotebookRead` by their path, `Grep` by a `path` naming a
@@ -20218,7 +20267,10 @@ def validation_step(ctx, phase, head, candidates):
     each verdict held with that HEAD - else `(None, said)`: the dispatch, the
     wait while its record is empty, the dispatch once more for a stream with
     no tool call, or the stop. A pass that opened no file re-read nothing, and
-    one whose return does not answer every finding validates none of them."""
+    one whose return does not answer every finding validates none of them.
+    The return is read against the findings the dispatch asked about: an
+    entry for one resolved since is set aside with its reason, an entry for
+    one never asked about still refuses the return."""
     node = validation_node(phase, head)
     held = writer_state(ctx, node, VALIDATE_KEY)
     ids = [f["id"] for f in candidates]
@@ -20257,6 +20309,8 @@ def validation_step(ctx, phase, head, candidates):
             ctx, node, VALIDATE_KEY, held, run, text, unread_why,
             "the validation session for %s" % (finding_list(ids),), phase["id"],
             {"scope": "validation", "head": head, "part": None})
+    answer, set_aside = set_aside_resolved(answer, resolved_since_dispatch(
+        phase, held.get("asked") or [], ids))
     got, problems = read_verdicts(answer, ids, unread_why)
     if problems:
         return None, _stopped(ctx, "validation session %s validated nothing: %s"
@@ -20279,7 +20333,12 @@ def validation_step(ctx, phase, head, candidates):
                                cost=run["cost"])) for fid, v in got.items())
     held = writer_state(ctx, node, VALIDATE_KEY)
     held[VERDICTS_FIELD] = verdicts
+    if set_aside:
+        held[SET_ASIDE_FIELD] = dict(held.get(SET_ASIDE_FIELD) or {}, **set_aside)
     keep_writer(ctx, node, VALIDATE_KEY, held)
+    ctx["did"].extend("validation session %s: the verdict on %s is set aside - %s"
+                      % (run["session"][:8], fid, why)
+                      for fid, why in sorted(set_aside.items()))
     ctx["did"].append("validation session %s: %d confirmed, %d withdrawn "
                       "(total_cost_usd=%s)" % (
                           run["session"][:8],
