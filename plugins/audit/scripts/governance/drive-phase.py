@@ -13534,45 +13534,98 @@ def plan_ids(manifest):
                       if isinstance(r, dict) and r.get("id") not in (None, "")))
 
 
-def comment_scan(path, text, inside=False):
-    """`(part, inside)` of one source line: the part `path`'s language spells as
-    a comment, or None, and whether a `/* ... */` block is still open at the
-    line's end. `inside` says the line before left a block open, so this line
-    is comment from its start to the first `*/`, whatever it begins with. A
-    line opening with `*` is read as a block's continuation without opening
-    one, since the line that opened the block may not be among the lines
-    read. Quoted text is skipped, so a token inside a string literal opens
-    nothing."""
+# The delimiters of a string literal that may run past a line's end, each with
+# the languages that spell one; a triple quote is tried before a single one.
+MULTILINE_STRINGS = (('"""', (".py", ".toml")), ("'''", (".py", ".toml")),
+                     ("`", (".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx",
+                            ".go")))
+
+
+def _multiline_opener(ext, text, i):
+    """The multi-line string delimiter `ext`'s language opens at `text[i]`,
+    or None."""
+    for delim, exts in MULTILINE_STRINGS:
+        if ext in exts and text.startswith(delim, i):
+            return delim
+    return None
+
+
+def _string_end(text, i, delim):
+    """Index of the `delim` closing a string whose body starts at `text[i]`,
+    a backslash escaping the character after it; -1 when the line ends
+    first."""
+    while i < len(text):
+        if text[i] == "\\":
+            i += 2
+        elif text.startswith(delim, i):
+            return i
+        else:
+            i += 1
+    return -1
+
+
+def source_line_parts(path, text, state=False):
+    """`(comment, strings, state)` of one source line: the part `path`'s
+    language spells as a comment, or None; the bodies of the string literals
+    on it; and what is still open at its end - True for a `/* ... */` block,
+    a delimiter of `MULTILINE_STRINGS` for a string, False for nothing.
+    `state` is that value for the line before, so a line inside a
+    triple-quoted string or a template literal is string, never comment,
+    whatever it begins with. A line opening with `*` outside any open state is
+    read as a block's continuation without opening one, since the line that
+    opened the block may not be among the lines read."""
     ext = os.path.splitext(path)[1].lower()
     tokens = [tok for tok, exts in COMMENT_TOKENS.items() if ext in exts]
     block = ext in BLOCK_COMMENT_EXTS
-    if block and inside:
+    head, strings, i = "", [], 0
+
+    def joined(rest):
+        return (head + " " + rest) if head and rest else (head or rest or None)
+
+    if state is True and block:
         end = text.find("*/")
         if end < 0:
-            return text, True
-        rest, open_after = comment_scan(path, text[end + 2:])
-        return text[:end + 2] + (" " + rest if rest else ""), open_after
-    if block and text.lstrip().startswith("*"):
-        return text, False
-    if ext in (".html", ".htm", ".xml", ".vue", ".svelte"):
+            return text, strings, True
+        head, i = text[:end + 2], end + 2
+    elif state and state is not True:
+        end = _string_end(text, 0, state)
+        if end < 0:
+            return None, [text], state
+        strings.append(text[:end])
+        i = end + len(state)
+    elif block and text.lstrip().startswith("*"):
+        return text, strings, False
+    elif ext in (".html", ".htm", ".xml", ".vue", ".svelte"):
         at = text.find("<!--")
-        return (text[at:] if at >= 0 else None), False
-    quote, i = None, 0
+        return (text[at:] if at >= 0 else None), strings, False
     while i < len(text):
-        ch = text[i]
-        if quote:
-            if ch == "\\":
-                i += 1
-            elif ch == quote:
-                quote = None
-        elif ch in "'\"`":
-            quote = ch
+        delim = _multiline_opener(ext, text, i) or (
+            text[i] if text[i] in "'\"`" else None)
+        if delim:
+            end = _string_end(text, i + len(delim), delim)
+            if end < 0:
+                strings.append(text[i + len(delim):])
+                multi = _multiline_opener(ext, delim, 0) == delim
+                return joined(None), strings, (delim if multi else False)
+            strings.append(text[i + len(delim):end])
+            i = end + len(delim)
         elif block and text.startswith("/*", i):
-            return text[i:], text.find("*/", i + 2) < 0
+            return joined(text[i:]), strings, text.find("*/", i + 2) < 0
         elif any(text.startswith(tok, i) for tok in tokens):
-            return text[i:], False
-        i += 1
-    return None, False
+            return joined(text[i:]), strings, False
+        else:
+            i += 1
+    return joined(None), strings, False
+
+
+def comment_scan(path, text, inside=False):
+    """`(part, inside)` of one source line - `source_line_parts` without the
+    string bodies: the comment part or None, and the state open at the line's
+    end (True for a block comment, a string delimiter for a string still open,
+    False for nothing). Quoted text is skipped, so a token inside a string
+    literal opens nothing."""
+    comment, _strings, state = source_line_parts(path, text, inside)
+    return comment, state
 
 
 def comment_part(path, text):
@@ -13584,6 +13637,37 @@ def comment_part(path, text):
 def is_fixture_path(path):
     """True when a directory on `path` holds test fixtures."""
     return any(part in FIXTURE_DIRS for part in path.split("/")[:-1])
+
+
+TEST_DIRS = ("tests", "test", "__tests__", "spec", "specs")
+_TEST_NAME = re.compile(r"^(test_.*|conftest\.py|.*(_test|\.test|_spec|\.spec)\.[^.]+)$")
+
+
+def is_test_path(path):
+    """True when `path` is a test file: under a test directory, or named the
+    way a test runner collects one."""
+    parts = path.split("/")
+    return (any(part in TEST_DIRS for part in parts[:-1])
+            or bool(_TEST_NAME.match(parts[-1])))
+
+
+def _id_matcher(ids):
+    """One alternation matching any of `ids` as a whole id."""
+    return re.compile(_ID_EDGE % (
+        "(" + "|".join(re.escape(i) for i in ids) + ")",))
+
+
+def quoted_ids(path, lines, ids):
+    """The ids of `ids` that `lines` - one file's text, in order - use inside a
+    string literal, with string state carried line to line."""
+    if not ids:
+        return set()
+    matcher, state, found = _id_matcher(ids), False, set()
+    for text in lines:
+        _comment, strings, state = source_line_parts(path, text, state)
+        for body in strings:
+            found.update(m.group(1) for m in matcher.finditer(body))
+    return found
 
 
 _DIFF_HUNK = re.compile(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
@@ -13665,31 +13749,43 @@ def added_lines(diff_text):
     return diff_added_lines(diff_text)[0]
 
 
-def comment_id_findings(added, ids):
+def comment_id_findings(added, ids, quoted=None):
     """One med reviewer-shaped finding per added comment line naming a plan id,
     at its `file:line`; `added` as `added_lines` returns it. Fixture files and
-    string literals are never read. A `/* ... */` block's state runs over the
-    consecutive lines of one file, so a middle line that opens with neither
-    `/*` nor `*` is still read; a gap in the line numbers or another file
-    starts a line outside any block. The id matcher is one alternation,
-    compiled when the first comment line is found - a diff that adds no
-    comment never builds it."""
+    string literals are never read. A `/* ... */` block's state, and a
+    multi-line string's, runs over the consecutive lines of one file, so a
+    middle line that opens with neither `/*` nor `*` is still read and a line
+    inside a triple-quoted string or template literal is not; a gap in the
+    line numbers or another file starts a line outside both.
+
+    In a test file an id the same file also uses inside a string literal is
+    fixture vocabulary, not a citation, so it is not reported there: the
+    string uses are read off the file's added lines and off `quoted`, a
+    `{path: ids}` of the whole file's string uses when the caller read it. The
+    id matcher is compiled when the first comment line is found - a diff that
+    adds no comment never builds it."""
     matcher = None
-    found = []
-    prev_path, prev_number, inside = None, None, False
+    found, rows = [], []
+    used = dict((k, set(v)) for k, v in (quoted or {}).items())
+    prev_path, prev_number, state = None, None, False
     for path, number, text in added:
         if path != prev_path or number != (prev_number or 0) + 1:
-            inside = False
+            state = False
         prev_path, prev_number = path, number
         if is_fixture_path(path):
             continue
-        comment, inside = comment_scan(path, text, inside)
-        if not comment or not ids:
-            continue
-        if matcher is None:
-            matcher = re.compile(_ID_EDGE % (
-                "(" + "|".join(re.escape(i) for i in ids) + ")",))
+        comment, strings, state = source_line_parts(path, text, state)
+        if ids and strings and is_test_path(path):
+            matcher = matcher or _id_matcher(ids)
+            used.setdefault(path, set()).update(
+                m.group(1) for body in strings for m in matcher.finditer(body))
+        if comment and ids:
+            rows.append((path, number, comment))
+    for path, number, comment in rows:
+        matcher = matcher or _id_matcher(ids)
         hit = set(m.group(1) for m in matcher.finditer(comment))
+        if is_test_path(path):
+            hit -= used.get(path, set())
         named = [i for i in ids if i in hit]
         if named:
             found.append({
@@ -13702,12 +13798,18 @@ def comment_id_findings(added, ids):
     return found
 
 
-def tree_added_lines(where, project):
-    """`(added, None)` - the lines the uncommitted tree adds against HEAD, an
-    untracked file's every line included, each file spelled the way the plan
-    spells it (`_config.git_to_plan`) - or `(None, why)` when git cannot say."""
+def tree_added_sources(where, project, paths=None):
+    """`(added, texts, None)` - the lines the uncommitted tree adds against
+    HEAD, an untracked file's every line included, each file spelled the way
+    the plan spells it (`_config.git_to_plan`), and `texts`, the whole current
+    text of each test file among them (`is_test_path`) as a list of lines - or
+    `(None, None, why)` when git cannot say. `paths`, plan-spelled, narrows
+    both to those files; None reads the whole checkout, so another session's
+    uncommitted lines are read too."""
     hc = _loader.load_hooks_config(modname="audit__config")
     top = hc.checkout_top(where) or where
+    keep = (lambda label: True) if paths is None else (
+        lambda label: label in paths)
     # The prefixes and the quoting are pinned, because the user's git config
     # (diff.noprefix, diff.mnemonicPrefix, core.quotepath) would otherwise
     # change what a header says and a file's lines would be read as no file's.
@@ -13715,41 +13817,88 @@ def tree_added_lines(where, project):
         "-c", "core.quotepath=off", "diff", "HEAD", "--no-color",
         "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", "-U0"])
     if code != 0:
-        return None, why or "git diff exited %s" % (code,)
+        return None, None, why or "git diff exited %s" % (code,)
     read, unread = diff_added_lines(out.decode("utf-8", "replace"))
     if unread:
-        return None, ("%d added line(s) of the diff sit under a file header "
-                      "this could not read" % (unread,))
-    added = [(hc.git_to_plan(path, top, project), n, t) for path, n, t in read]
+        return None, None, ("%d added line(s) of the diff sit under a file "
+                            "header this could not read" % (unread,))
+    added, files = [], {}
+    for path, n, t in read:
+        label = hc.git_to_plan(path, top, project)
+        if keep(label):
+            added.append((label, n, t))
+            files[label] = os.path.join(top, path)
     code, names, why = _git_run(where, ["ls-files", "--others",
                                         "--exclude-standard", "-z"])
     if code != 0:
-        return None, why or "git ls-files exited %s" % (code,)
+        return None, None, why or "git ls-files exited %s" % (code,)
     for raw in [n for n in names.split(b"\0") if n]:
         rel = raw.decode("utf-8", "replace")
-        try:
-            with open(os.path.join(where, rel), "r", encoding="utf-8",
-                      errors="replace") as fh:
-                body = fh.read().split("\n")
-        except OSError:
-            continue
         label = hc.git_to_plan(rel, top, project, cwd=where)
+        if not keep(label):
+            continue
+        body = _read_lines(os.path.join(where, rel))
+        if body is None:
+            continue
         added += [(label, n, t) for n, t in enumerate(body, 1)]
-    return added, None
+        files[label] = os.path.join(where, rel)
+    texts = {}
+    for label, full in files.items():
+        body = _read_lines(full) if is_test_path(label) else None
+        if body is not None:
+            texts[label] = body
+    return added, texts, None
 
 
-def with_comment_findings(ctx, manifest, findings):
+def _read_lines(full):
+    """The lines of the file at `full`, or None when it cannot be read."""
+    try:
+        with open(full, "r", encoding="utf-8", errors="replace") as fh:
+            return fh.read().split("\n")
+    except OSError:
+        return None
+
+
+def tree_added_lines(where, project, paths=None):
+    """`(added, None)` of `tree_added_sources` - or `(None, why)` when git
+    cannot say."""
+    added, _texts, why = tree_added_sources(where, project, paths)
+    return added, why
+
+
+def task_comment_paths(task):
+    """The plan-spelled files the close of `task` may file a comment finding
+    on: the files it declares, line ranges dropped, and the paths its commit
+    carries beyond them - those an undeclared-change decision on its current
+    start answered `widen`. A wave sibling's or another session's
+    uncommitted lines sit in neither, so they are never filed against it."""
+    hc = _loader.load_hooks_config(modname="audit__config")
+    paths = set(hc.strip_line_suffix(e) for e in task.get("files") or []
+                if isinstance(e, str))
+    word = _fr.start_mark(task, UNDECLARED)
+    if isinstance(word, dict) and word.get("answer") == "widen":
+        paths.update(p for p in word.get("paths") or [] if isinstance(p, str))
+    return paths
+
+
+def with_comment_findings(ctx, manifest, findings, task=None):
     """`findings` with each added comment citing a plan id appended, numbered
-    past the reviewer's own ids. A git that cannot say files nothing - no
-    line was read, so no finding is known - and the step's did-lines say the
-    check did not run, so it never reads as a clean pass."""
-    added, why = tree_added_lines(ctx["gitRoot"],
-                                     ctx.get("project") or ctx["gitRoot"])
+    past the reviewer's own ids. With `task`, only the lines of the files its
+    close carries are read (`task_comment_paths`); with none, the whole
+    tree's. A git that cannot say files nothing - no line was read, so no
+    finding is known - and the step's did-lines say the check did not run,
+    so it never reads as a clean pass."""
+    paths = task_comment_paths(task) if task is not None else None
+    added, texts, why = tree_added_sources(
+        ctx["gitRoot"], ctx.get("project") or ctx["gitRoot"], paths)
     if why is not None:
         ctx.setdefault("did", []).append(
             "comment check not run - git could not read the diff: %s" % (why,))
         return list(findings)
-    extra = comment_id_findings(added, plan_ids(manifest))
+    ids = plan_ids(manifest)
+    quoted = dict((label, quoted_ids(label, body, ids))
+                  for label, body in texts.items())
+    extra = comment_id_findings(added, ids, quoted)
     ints = [f.get("id") for f in findings if isinstance(f.get("id"), int)]
     start = max(ints + [0]) + 1
     return list(findings) + [dict(f, id=start + n) for n, f in enumerate(extra)]
@@ -13765,7 +13914,8 @@ def close_task(ctx, phase, task, intent_basis=None):
     if problem:
         return E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], problem)
     findings = with_comment_findings(ctx, load_phase(ctx)[0],
-                                     (reviewer or {}).get("findings") or [])
+                                     (reviewer or {}).get("findings") or [],
+                                     plan_task(ctx, task))
     filing, _none = _close_plan("findings", {
         "findings": findings, "marked": lambda: findings_held(load_phase(ctx)[1],
                                                               findings)})

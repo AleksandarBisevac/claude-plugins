@@ -37571,6 +37571,86 @@ def _comment_block_cases(M, check):
           and files == [["a.py:1", "a.py:3", "a.py:4"], []])
 
 
+def _comment_scope_cases(check):
+    """The comment-id check at close reads only the lines of the files the
+    closing task carries; in a test file an id the file also uses inside a
+    string literal is fixture vocabulary; and a line inside a multi-line
+    string is string, never comment."""
+    M, why = _load("drive_comment_scope")
+    if M is None:
+        check("cis0 drive-phase.py loads: %s" % (why,), False)
+        return
+    manifest = {"phases": [{"id": "P1", "tasks": [{"id": "P1.1"},
+                                                  {"id": "P1.2"}]}]}
+    root = tempfile.mkdtemp(prefix="dp-cis-")
+    try:
+        os.makedirs(os.path.join(root, "src"))
+        with open(os.path.join(root, "src", "mine.py"), "w", encoding="utf-8",
+                  newline="") as fh:
+            fh.write("x = 1\n")
+        _harness.git(root, "init", "-q")
+        with open(os.path.join(root, ".git", "config"), "a", encoding="utf-8",
+                  newline="\n") as fh:
+            fh.write(_FIXTURE_IDENTITY)
+        for argv in (("add", "-A"), ("commit", "-qm", "base")):
+            _harness.git(root, *argv)
+        with open(os.path.join(root, "src", "mine.py"), "a", encoding="utf-8",
+                  newline="") as fh:
+            fh.write("# kept for P1.1\n")
+        with open(os.path.join(root, "src", "sibling.py"), "w",
+                  encoding="utf-8", newline="") as fh:
+            fh.write("# a sibling's P1.2 line\n")
+        task = {"id": "P1.1", "files": ["src/mine.py:1-3"]}
+        try:
+            scoped = sorted(f["file"] for f in M.with_comment_findings(
+                {"gitRoot": root, "did": []}, manifest, [], task))
+        except TypeError as exc:
+            scoped = "TypeError: %s" % (exc,)
+        whole = sorted(f["file"] for f in M.with_comment_findings(
+            {"gitRoot": root, "did": []}, manifest, []))
+        check("cis1 a task's close files a comment id only on its declared "
+              "file src/mine.py:2, never the untracked sibling's src/sibling.py:1 "
+              "line, which the unscoped twin does read: %r %r" % (scoped, whole),
+              scoped == ["src/mine.py:2"]
+              and whole == ["src/mine.py:2", "src/sibling.py:1"])
+    finally:
+        _harness.remove_tree(root)
+    ids = ["P1", "P1.1", "P1.2"]
+    fixture = [("tests/test_x.py", 1, 'got = run("P1.1")'),
+               ("tests/test_x.py", 2, "# reads P1.1 pending")]
+    as_test = [f["file"] for f in M.comment_id_findings(fixture, ids)]
+    as_src = [f["file"] for f in M.comment_id_findings(
+        [("src/x.py", n, t) for _p, n, t in fixture], ids)]
+    unquoted = [f["file"] for f in M.comment_id_findings(
+        [("tests/test_y.py", 2, "# reads P1.1 pending")], ids)]
+    try:
+        whole_file = [f["file"] for f in M.comment_id_findings(
+            [("tests/test_y.py", 9, "# reads P1.1 pending")], ids,
+            {"tests/test_y.py": set(["P1.1"])})]
+    except TypeError as exc:
+        whole_file = "TypeError: %s" % (exc,)
+    check("cis2 in a test file an id the file also quotes is fixture data "
+          "(no finding), while the same lines in src/x.py, an unquoted id in "
+          "tests/test_y.py, are filed, and a whole-file quote clears it: "
+          "%r %r %r %r" % (as_test, as_src, unquoted, whole_file),
+          as_test == [] and as_src == ["src/x.py:2"]
+          and unquoted == ["tests/test_y.py:2"] and whole_file == [])
+    py = [("a.py", 1, 'doc = """'), ("a.py", 2, "# P1.1 is text here"),
+          ("a.py", 3, '"""'), ("a.py", 4, "# P1.2 is a comment")]
+    js = [("a.js", 1, "const t = `"), ("a.js", 2, "// P1.1 inside"),
+          ("a.js", 3, "`;"), ("a.js", 4, "// P1.2 after")]
+    got = [f["file"] for f in M.comment_id_findings(py + js, ids)]
+    check("cis3 a line inside a triple-quoted string or a template literal is "
+          "not a comment, the comment after the string closes is: %r" % (got,),
+          got == ["a.py:4", "a.js:4"])
+    states = (M.comment_scan("a.py", 'x = """open', False),
+              M.comment_scan("a.py", 'x = "one line', False),
+              M.comment_scan("a.py", 'end""" # P1', '"""'))
+    check("cis4 comment_scan carries a triple quote open past the line, not a "
+          "single quote, and reads the comment after it closes: %r" % (states,),
+          states == ((None, '"""'), (None, False), ("# P1", False)))
+
+
 def _diff_header_cases(check):
     """The lines a tree adds are read the same under any git config: a user's
     `diff.noprefix` or `diff.mnemonicPrefix`, a quoted or non-ASCII path, and
@@ -37809,7 +37889,8 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("ewr-block", "_ewr_cases"),
           ("frb-block", "_fix_base_red_cases"),
           ("cid-block", "_comment_id_cases"),
-          ("dh-block", "_diff_header_cases"))
+          ("dh-block", "_diff_header_cases"),
+          ("cis-block", "_comment_scope_cases"))
 
 
 def _ewr_no_json_cases(check):
