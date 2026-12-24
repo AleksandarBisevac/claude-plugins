@@ -17605,6 +17605,67 @@ def _amend_cases(check):
         check("am10 amend with no correction is refused: %r" % (n_txt[-160:],),
               n_code != 0 and "at least one correction" in n_txt
               and "P1.6" not in tasks(mpath))
+
+        # ---- the links a successor inherits move to it, minted suffixed ----
+        # A bug-fix task with a finding to fix, amended on a phase branch: the
+        # bug's taskId and the finding's fixTask must name the successor (the
+        # validator rolled the write back over the bug; the finding was freed
+        # while the successor kept `fixes`), and the id carries the branch
+        # suffix `add` and `move` mint. am1 above, outside any repository, is
+        # the quiet twin of the suffix: P1.5, unsuffixed.
+        import subprocess
+        import _id_shape
+        genv = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
+                    GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+        lproj, lmpath = project("linked", [
+            tk("P1.1", "in_progress", 1, bugId="BUG-1", fixes=["P1-R1"]),
+            tk("P1.2", "pending", 0, fixes=["P1-R2"])])
+        lplan = _mio.read_json(lmpath)
+        lplan["bugs"] = [{
+            "id": "BUG-1", "title": "b", "status": "in_progress",
+            "severity": "low", "reportedAt": "2026-01-01T00:00:00Z",
+            "reportedBy": None, "description": "d", "repro": None,
+            "expected": None, "actual": None, "files": ["src/P1.1.ts"],
+            "taskId": "P1.1", "fixedIn": None, "notes": None}]
+        lplan["phases"][0]["review"] = {"status": "pending", "findings": [
+            {"id": "P1-R1", "severity": "med", "file": "src/P1.1.ts",
+             "issue": "i", "resolution": "r", "fixTask": "P1.1"},
+            {"id": "P1-R2", "severity": "med", "file": "src/P1.2.ts",
+             "issue": "i", "resolution": "r", "fixTask": "P1.2"}]}
+        _panel_write._atomic_write_json(lmpath, lplan)
+        for argv in (["init", "-q", "-b", "main"],
+                     ["commit", "-q", "--allow-empty", "-m", "base"],
+                     ["checkout", "-q", "-b", "audit/p1-side"]):
+            subprocess.run(["git", "-C", lproj] + argv, env=genv,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        sfx = _id_shape.branch_suffix("audit/p1-side", lplan)
+        succ_id = "P1.3-%s" % (sfx,)
+        l_code, l_txt = verb(lproj, "amend", "P1.1", "--reason", "brief was "
+                             "wrong", "--description", "fix it properly")
+        lplan2 = _mio.load_manifest(lmpath)
+        lby = _mio.tasks_by_id(lplan2)
+        lbug = (lplan2.get("bugs") or [{}])[0]
+        lfind = dict((f.get("id"), f) for f in
+                     ((lplan2["phases"][0].get("review") or {})
+                      .get("findings") or []))
+        check("am11 amend of a bug-fix task is not rolled back: exits 0 and "
+              "the successor %s exists: %r" % (succ_id, l_txt[-400:]),
+              l_code == 0 and succ_id in lby
+              and lby[succ_id].get("bugId") == "BUG-1")
+        check("am12 the bug's taskId names the successor: %r"
+              % (lbug.get("taskId"),), lbug.get("taskId") == succ_id)
+        check("am13 the finding's fixTask names the successor, which keeps "
+              "fixes: %r" % ((lfind.get("P1-R1"), lby.get(succ_id, {})
+                              .get("fixes")),),
+              (lfind.get("P1-R1") or {}).get("fixTask") == succ_id
+              and lby.get(succ_id, {}).get("fixes") == ["P1-R1"])
+        check("am14 QUIET TWIN: a finding naming another task keeps it: %r"
+              % (lfind.get("P1-R2"),),
+              (lfind.get("P1-R2") or {}).get("fixTask") == "P1.2")
+        check("am15 the successor's id carries the phase branch's suffix "
+              "(%s), not the bare P1.3 the development branch mints: %r"
+              % (sfx, sorted(lby)),
+              bool(sfx) and succ_id in lby and "P1.3" not in lby)
     finally:
         shutil.rmtree(root, ignore_errors=True)
 

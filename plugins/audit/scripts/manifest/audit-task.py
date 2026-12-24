@@ -5048,10 +5048,13 @@ def _drop_start_records(git_root, markers):
             sys.stderr.write("[audit-task] %s\n" % (why,))
 
 
-def _release_findings(assembled, tids):
+def _release_findings(assembled, tids, to=None):
     """`(phase_ids, changes)` after taking each id in `tids` off every finding
     that names it as its fix task and carries no commit, in every phase -
-    mutating those phases' reviews in place.
+    mutating those phases' reviews in place. With `to`, the finding is pointed
+    at that id instead of freed: `amend`'s successor inherits `fixes`, and a
+    finding left naming no task would never resolve when the successor lands
+    and could be claimed by a second task meanwhile.
 
     A CANCELLED TASK FIXES NOTHING, and a finding still naming it is refused by
     `add --fixes` and by the drive's `--answer fix` alike, so the finding was
@@ -5072,10 +5075,13 @@ def _release_findings(assembled, tids):
                     or not was.get("fixTask") or was.get("fixTask") not in tids:
                 continue
             entry = dict(was)
-            entry.pop("fixTask")
+            if to is None:
+                entry.pop("fixTask")
+            else:
+                entry["fixTask"] = to
             findings[i] = entry
             freed.append({"id": was.get("id"), "field": "fixTask",
-                          "from": was.get("fixTask"), "to": None})
+                          "from": was.get("fixTask"), "to": to})
         if freed:
             ph["review"] = dict(review, findings=findings)
             phase_ids.append(ph.get("id"))
@@ -5330,6 +5336,18 @@ def _successor_of(task, new_id, fields, reason, now):
     return succ
 
 
+def _move_bug_link(assembled, bug_id, old_id, new_id):
+    """`[change]` after pointing the bug `bug_id`'s `taskId` from `old_id` to
+    `new_id`, mutating it in place; `[]` when no bug names `old_id` back."""
+    for bug in (assembled.get("bugs") or []) if bug_id else ():
+        if isinstance(bug, dict) and bug.get("id") == bug_id \
+                and bug.get("taskId") == old_id:
+            bug["taskId"] = new_id
+            return [{"id": bug_id, "field": "taskId", "from": old_id,
+                     "to": new_id}]
+    return []
+
+
 def _rewire_dependants(assembled, old_id, new_id):
     """`(phase_ids, changes)` after pointing every unfinished task's
     `dependsOn`/`blockedBy` entry naming `old_id` at `new_id`, in every phase.
@@ -5406,7 +5424,9 @@ def _locked_amend(args, project, config, mpath, tid, reason, fields, out):
 
     now = _utc_stamp.utc_stamp()
     phase_id = phase.get("id")
-    new_id = _allocate_id(assembled, phase_id)
+    # The branch suffix, as `add` and `move` mint: an unsuffixed id minted on a
+    # phase branch is one the development branch can mint too.
+    new_id = _allocate_id(assembled, phase_id, _mint_suffix(mpath, assembled))
     succ = _successor_of(node, new_id, fields, reason, now)
     spent = _cancel_task(node, "amended as %s: %s" % (new_id, reason), now)
     node["supersededBy"] = new_id
@@ -5418,8 +5438,16 @@ def _locked_amend(args, project, config, mpath, tid, reason, fields, out):
         if new_id not in entry:
             entry.append(new_id)
     rewired_in, rewired = _rewire_dependants(assembled, tid, new_id)
-    freed_in, released = _release_findings(assembled, [tid])
-    phase_ids = [phase_id] + [p for p in rewired_in + freed_in if p != phase_id]
+    # RECIPROCAL LINKS MOVE WITH THE SUCCESSOR, in this one write: it inherits
+    # `bugId` and `fixes`, and the validator refuses a task naming a bug whose
+    # `taskId` does not name it back - the cancelled task included, so it
+    # gives the bug up.
+    bug_moved = _move_bug_link(assembled, succ.get("bugId"), tid, new_id)
+    if bug_moved:
+        bug_moved.append({"id": tid, "field": "bugId",
+                          "from": node.pop("bugId"), "to": None})
+    refound_in, retargeted = _release_findings(assembled, [tid], to=new_id)
+    phase_ids = [phase_id] + [p for p in rewired_in + refound_in if p != phase_id]
     phase_ids = [p for i, p in enumerate(phase_ids) if p not in phase_ids[:i]]
     snap = _snapshot([path for pid in phase_ids
                       for path in _write_paths(project, mpath, raw_index, pid)])
@@ -5427,7 +5455,9 @@ def _locked_amend(args, project, config, mpath, tid, reason, fields, out):
         written = []
         for pid in phase_ids:
             for rel in _write_add(project, mpath, raw_index, assembled, pid,
-                                  pid == phase_id and bool(succ.get("files"))):
+                                  pid == phase_id and bool(succ.get("files")),
+                                  index_fields=("bugs",)
+                                  if bug_moved and pid == phase_id else ()):
                 if rel not in written:
                     written.append(rel)
     except Exception as exc:
@@ -5452,7 +5482,7 @@ def _locked_amend(args, project, config, mpath, tid, reason, fields, out):
                  "to": "cancelled"}]
                + [{"id": new_id, "field": k, "from": node.get(k), "to": v}
                   for k, v in sorted(fields.items())]
-               + rewired + list(released))
+               + rewired + list(retargeted) + bug_moved)
     jres = _journal_row(project, config, mpath, "task.amend",
                         "%s amended as %s: %s" % (tid, new_id, reason),
                         {"taskId": tid, "phaseId": phase_id, "reason": reason,
@@ -5465,7 +5495,9 @@ def _locked_amend(args, project, config, mpath, tid, reason, fields, out):
         result = {"ok": True, "id": tid, "successor": new_id,
                   "phase": phase_id, "reason": reason, "at": now,
                   "corrected": sorted(fields), "rewired": rewired_ids,
-                  "releasedFindings": [c["id"] for c in released],
+                  "retargetedFindings": [c["id"] for c in retargeted],
+                  "movedBug": [c["id"] for c in bug_moved
+                               if c["field"] == "taskId"],
                   "written": written,
                   "warnings": _wg.collapse_machine(warnings, written_manifest)}
         result.update(jres)
@@ -5478,6 +5510,12 @@ def _locked_amend(args, project, config, mpath, tid, reason, fields, out):
     out("  corrected: %s" % ", ".join(sorted(fields)))
     if rewired_ids:
         out("  dependants now on %s: %s" % (new_id, ", ".join(rewired_ids)))
+    for label, moved in (("findings", retargeted),
+                         ("bug", [c for c in bug_moved
+                                  if c["field"] == "taskId"])):
+        if moved:
+            out("  %s now fixed by %s: %s"
+                % (label, new_id, ", ".join(c["id"] for c in moved)))
     for line in _wg.collapse(warnings, written_manifest):
         out("WARNING: " + line)
     if not jres.get("journaled") and jres.get("journaledWhy") == "failed":
