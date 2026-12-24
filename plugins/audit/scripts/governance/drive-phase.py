@@ -13482,18 +13482,29 @@ def plan_ids(manifest):
                       if isinstance(r, dict) and r.get("id") not in (None, "")))
 
 
-def comment_part(path, text):
-    """The part of one source line `path`'s language spells as a comment, or
-    None. Quoted text is skipped, so a token inside a string literal opens
-    nothing; a line opening with `*` continues a block comment."""
+def comment_scan(path, text, inside=False):
+    """`(part, inside)` of one source line: the part `path`'s language spells as
+    a comment, or None, and whether a `/* ... */` block is still open at the
+    line's end. `inside` says the line before left a block open, so this line
+    is comment from its start to the first `*/`, whatever it begins with. A
+    line opening with `*` is read as a block's continuation without opening
+    one, since the line that opened the block may not be among the lines
+    read. Quoted text is skipped, so a token inside a string literal opens
+    nothing."""
     ext = os.path.splitext(path)[1].lower()
     tokens = [tok for tok, exts in COMMENT_TOKENS.items() if ext in exts]
     block = ext in BLOCK_COMMENT_EXTS
+    if block and inside:
+        end = text.find("*/")
+        if end < 0:
+            return text, True
+        rest, open_after = comment_scan(path, text[end + 2:])
+        return text[:end + 2] + (" " + rest if rest else ""), open_after
     if block and text.lstrip().startswith("*"):
-        return text
+        return text, False
     if ext in (".html", ".htm", ".xml", ".vue", ".svelte"):
         at = text.find("<!--")
-        return text[at:] if at >= 0 else None
+        return (text[at:] if at >= 0 else None), False
     quote, i = None, 0
     while i < len(text):
         ch = text[i]
@@ -13504,11 +13515,18 @@ def comment_part(path, text):
                 quote = None
         elif ch in "'\"`":
             quote = ch
-        elif any(text.startswith(tok, i) for tok in tokens) or (
-                block and text.startswith("/*", i)):
-            return text[i:]
+        elif block and text.startswith("/*", i):
+            return text[i:], text.find("*/", i + 2) < 0
+        elif any(text.startswith(tok, i) for tok in tokens):
+            return text[i:], False
         i += 1
-    return None
+    return None, False
+
+
+def comment_part(path, text):
+    """The part of one source line `path`'s language spells as a comment, or
+    None (`comment_scan` for a line that follows no open block)."""
+    return comment_scan(path, text)[0]
 
 
 def is_fixture_path(path):
@@ -13598,12 +13616,29 @@ def added_lines(diff_text):
 def comment_id_findings(added, ids):
     """One med reviewer-shaped finding per added comment line naming a plan id,
     at its `file:line`; `added` as `added_lines` returns it. Fixture files and
-    string literals are never read."""
-    edges = [(i, re.compile(_ID_EDGE % (re.escape(i),))) for i in ids]
+    string literals are never read. A `/* ... */` block's state runs over the
+    consecutive lines of one file, so a middle line that opens with neither
+    `/*` nor `*` is still read; a gap in the line numbers or another file
+    starts a line outside any block. The id matcher is one alternation,
+    compiled when the first comment line is found - a diff that adds no
+    comment never builds it."""
+    matcher = None
     found = []
+    prev_path, prev_number, inside = None, None, False
     for path, number, text in added:
-        comment = None if is_fixture_path(path) else comment_part(path, text)
-        named = [i for i, rx in edges if comment and rx.search(comment)]
+        if path != prev_path or number != (prev_number or 0) + 1:
+            inside = False
+        prev_path, prev_number = path, number
+        if is_fixture_path(path):
+            continue
+        comment, inside = comment_scan(path, text, inside)
+        if not comment or not ids:
+            continue
+        if matcher is None:
+            matcher = re.compile(_ID_EDGE % (
+                "(" + "|".join(re.escape(i) for i in ids) + ")",))
+        hit = set(m.group(1) for m in matcher.finditer(comment))
+        named = [i for i in ids if i in hit]
         if named:
             found.append({
                 "severity": "med", "file": "%s:%d" % (path, number),

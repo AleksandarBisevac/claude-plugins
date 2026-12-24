@@ -37403,6 +37403,69 @@ def _comment_id_cases(check):
               and "(P1.11)" in line5[0])
     finally:
         _harness.remove_tree(root)
+    _comment_block_cases(M, check)
+
+
+def _comment_block_cases(M, check):
+    """A `/* ... */` block's middle lines are read as comment whatever they
+    open with, and the id matcher is built once, and only for a comment."""
+    ids = ["P1.1", "P1-R2"]
+    middle = [("a.js", 1, "/* first line"), ("a.js", 2, "  cites P1.1 here"),
+              ("a.js", 3, "  and nothing in this one */")]
+    got = [f["file"] for f in M.comment_id_findings(middle, ids)]
+    check("cid3 an id on the middle line of a block comment, a line opening "
+          "with neither `/*` nor `*`, is a finding at its line: %r" % (got,),
+          got == ["a.js:2"])
+    # THE QUIET TWIN: the same lines once the block has closed, after a gap
+    # in the numbers, or in another file are code, and a closing line's
+    # remainder after `*/` is not read as comment either.
+    closed = [("a.js", 1, "/* one */"), ("a.js", 2, "  cites P1.1 here")]
+    gap = [("a.js", 1, "/* one"), ("a.js", 5, "  cites P1.1 here")]
+    other = [("a.js", 1, "/* one"), ("b.js", 2, "  cites P1.1 here")]
+    tail = [("a.js", 1, "/* one"), ("a.js", 2, "two */ x = 'P1.1';")]
+    quiet = [M.comment_id_findings(lines, ids)
+             for lines in (closed, gap, other, tail)]
+    check("cid4 a line after the block closed, after a gap, in another file, "
+          "or past a closing `*/` is not read as comment: %r" % (quiet,),
+          quiet == [[], [], [], []])
+    inside = M.comment_scan("a.js", "  cites P1.1 here", True)
+    outside = M.comment_scan("a.js", "  cites P1.1 here", False)
+    check("cid5 comment_scan says a block stays open on a line with no `*/` "
+          "and none on a line that closes it: %r %r"
+          % (inside, M.comment_scan("a.js", "end */", True)),
+          inside == ("  cites P1.1 here", True) and outside == (None, False)
+          and M.comment_scan("a.js", "end */", True) == ("end */", False)
+          and M.comment_scan("a.js", "/* open", False) == ("/* open", True))
+
+    class _CountingRe(object):
+        """The `re` module, counting the patterns compiled through it."""
+        compiled = 0
+
+        def __getattr__(self, name):
+            return getattr(re, name)
+
+        def compile(self, *args, **kw):
+            _CountingRe.compiled += 1
+            return re.compile(*args, **kw)
+
+    many = ["P%d.%d" % (n, n) for n in range(300)]
+    comments = [("a.py", 1, "# P3.3 first"), ("a.py", 2, "x = 1"),
+                ("a.py", 3, "# P4.4 second"), ("a.py", 4, "# P5.5 third")]
+    code = [("a.py", 1, "x = 'P3.3'"), ("a.py", 2, "y = 2")]
+    real, counts, files = M.re, [], []
+    try:
+        M.re = _CountingRe()
+        for lines in (comments, code):
+            _CountingRe.compiled = 0
+            files.append([f["file"] for f in M.comment_id_findings(lines, many)])
+            counts.append(_CountingRe.compiled)
+    finally:
+        M.re = real
+    check("cid6 one pattern is compiled for a diff that adds comments, however "
+          "many ids the plan holds, and none for a diff that adds none: "
+          "counts %r findings %r" % (counts, files),
+          counts == [1, 0]
+          and files == [["a.py:1", "a.py:3", "a.py:4"], []])
 
 
 def _diff_header_cases(check):
