@@ -27297,6 +27297,37 @@ def _red_run_surface_cases(check):
           said == [])
 
 
+def _files_half_row_cases(check):
+    """A function that tests a path against a task's enumerated `files` carries
+    a row in `test__config.py`'s files-alone table, and the table is held both
+    ways: the commit verb's `predecessor_carries` (whose before-half is the
+    replaced task's declaration) is excused today, and the walk names it the
+    moment its row is taken out - so the row is what excuses it."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "files_half_suite", os.path.join(_output.TESTS_DIR, "test__config.py"))
+    suite = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(suite)
+    sources = suite._plugin_sources()
+    table = suite._FILES_ALONE_EXEMPT
+    held = suite._files_half_report(sources, table)
+    check("fh1 the walk over the shipped scripts and hooks names no unexcused "
+          "files-half call and no stale row: unexcused %r, stale %r"
+          % (held["unexcused"], held["stale"]),
+          held["unexcused"] == [] and held["stale"] == [])
+    rows = [r for r in table if r[:2] == ("commit-task-work.py",
+                                          "predecessor_carries")]
+    check("fh2 the commit verb's predecessor reader carries exactly one row: "
+          "%r" % (rows,), len(rows) == 1)
+    bare = [r for r in table if r not in rows]
+    named = [(f, fn) for f, fn, _line, _callee
+             in suite._files_half_report(sources, bare)["unexcused"]]
+    check("fh3 SECOND DIRECTION: with that row taken out the walk names "
+          "`predecessor_carries` and nothing else of commit-task-work.py's "
+          "own: %r" % (named,),
+          named == [("commit-task-work.py", "predecessor_carries")])
+
+
 def _acceptance_reading_cases(check):
     """`add` and `scope` say how an Acceptance list was read when it was not
     the parenthesised form.
@@ -27522,7 +27553,8 @@ STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("
           ("wgt-block", "_settle_task_scope_cases"),
           ("cis-block", "_ci_schema_cases"),
           ("cbm-block", "_ci_bug_mark_cases"),
-          ("rrs-block", "_red_run_surface_cases"))
+          ("rrs-block", "_red_run_surface_cases"),
+          ("fh-block", "_files_half_row_cases"))
 
 
 if __name__ == "__main__":

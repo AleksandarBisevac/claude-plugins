@@ -5176,6 +5176,10 @@ _FILES_ALONE_EXEMPT = (
      "the hand-over check: which other attempted task's enumerated `files` "
      "hold a path - whose unfinished work it is, never whether a change is "
      "declared"),
+    ("commit-task-work.py", "predecessor_carries", False,
+     "the replaced predecessor's enumerated `files` against the paths the "
+     "commit holds - whose declaration the before-half of a mixed file is, "
+     "never whether a change is declared"),
     ("commit-task-work.py", "work_names", False,
      _WORK_NAMES + "narrowed to the git-root paths the commit holds as work"),
     ("commit-task-work.py", "earlier_attempt", False,
