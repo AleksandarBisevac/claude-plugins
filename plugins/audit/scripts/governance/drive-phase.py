@@ -13471,13 +13471,24 @@ FIXTURE_DIRS = ("fixtures", "fixture", "__fixtures__", "testdata", "test-data",
 _ID_EDGE = r"(?<![A-Za-z0-9_.-])%s(?![A-Za-z0-9_-]|\.[A-Za-z0-9])"
 
 
+def _citable_finding_id(fid):
+    """Whether a recorded finding id is distinctive enough to find in a comment.
+    The schema lets an id be an integer, and a bare `1` (or the string "1")
+    is ordinary comment text - `# step 1` - so only a string holding a
+    non-digit, such as `P1-R2`, is admitted."""
+    return isinstance(fid, str) and not fid.isdigit()
+
+
 def plan_ids(manifest):
-    """Every id the plan holds exactly: its phases, their tasks and findings,
-    and its bugs."""
+    """Every id the plan holds exactly: its phases, their tasks and the
+    findings of each phase's review, and its bugs. A finding id is read from
+    `phase.review.findings[*].id`, and only when `_citable_finding_id`."""
     phases = [p for p in manifest.get("phases") or [] if isinstance(p, dict)]
+    findings = [f for p in phases
+                for f in (p.get("review") or {}).get("findings") or []
+                if isinstance(f, dict) and _citable_finding_id(f.get("id"))]
     rows = (phases + [t for p in phases for t in p.get("tasks") or []]
-            + [f for p in phases for f in p.get("findings") or []]
-            + list(manifest.get("bugs") or []))
+            + findings + list(manifest.get("bugs") or []))
     return sorted(set(str(r.get("id")) for r in rows
                       if isinstance(r, dict) and r.get("id") not in (None, "")))
 

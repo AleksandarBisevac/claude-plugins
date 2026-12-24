@@ -37373,7 +37373,8 @@ def _comment_id_cases(check):
             fh.write("# P1.1 fixture text\n")
         manifest = {"phases": [{"id": "P1", "tasks": [{"id": "P1.1"},
                                                       {"id": "P1.11"}],
-                                "findings": [{"id": "P1-R2"}]}],
+                                "review": {"findings": [{"id": "P1-R2"},
+                                                        {"id": 1}]}}],
                     "bugs": [{"id": "BUG-7-ab"}]}
         with_findings = getattr(M, "with_comment_findings", None)
         found = (with_findings({"gitRoot": root}, manifest,
@@ -37396,6 +37397,27 @@ def _comment_id_cases(check):
         quiet = [f["file"] for f in added
                  if f["file"] in ("src/a.py:2", "src/a.py:3", "src/b.js:1")
                  or "fixtures" in f["file"]]
+        # A finding id as the plan really stores it (`phase.review.findings`)
+        # is read; an integer id, which would match `# step 1`, is not.
+        real = {"phases": [{"id": "P1", "review": {"findings": [
+            {"id": "P1-R12"}, {"id": 3}, {"id": "7"}]}}]}
+        cited = M.comment_id_findings(
+            [("src/d.py", 1, "# fixes P1-R12 and step 3 and 7")],
+            M.plan_ids(real))
+        check("cid7 a comment citing a finding id held at phase.review.findings "
+              "is reported, and the integer ids 3 and 7 beside it are not "
+              "read: ids=%r found=%r" % (M.plan_ids(real), cited),
+              M.plan_ids(real) == ["P1", "P1-R12"] and len(cited) == 1
+              and "(P1-R12)" in cited[0]["issue"])
+        check("cid8 a finding id of a phase with no review, a review with no "
+              "findings and a finding that is not an object is skipped, not "
+              "raised on: %r" % (M.plan_ids({"phases": [
+                  {"id": "P2"}, {"id": "P3", "review": {}},
+                  {"id": "P4", "review": {"findings": ["x", None]}}]}),),
+              M.plan_ids({"phases": [
+                  {"id": "P2"}, {"id": "P3", "review": {}},
+                  {"id": "P4", "review": {"findings": ["x", None]}}]})
+              == ["P2", "P3", "P4"])
         line5 = [f["issue"] for f in added if f["file"] == "src/a.py:5"]
         check("cid2 a string literal, a removed line, a fixture file and a "
               "longer id are not reported: quiet=%r line5=%r" % (quiet, line5),
