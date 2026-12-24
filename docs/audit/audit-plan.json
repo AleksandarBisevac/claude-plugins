@@ -6756,7 +6756,8 @@
       "P209.6-9dw",
       "P210.24-meb",
       "P215.29",
-      "P224.16-m69"
+      "P224.16-m69",
+      "P224.44-m69"
     ],
     "plugins/audit/scripts/manifest/_manifest_phases.py": [
       "P22.4",
@@ -7255,7 +7256,8 @@
       "P224.38-m69",
       "P224.41-m69",
       "P224.39-m69",
-      "P224.43-m69"
+      "P224.43-m69",
+      "P224.44-m69"
     ],
     "plugins/audit/scripts/manifest/merge-manifest.py": [
       "P60.2",
@@ -16024,7 +16026,8 @@
       "P210.24-meb",
       "P215.29",
       "P217.12-2b2",
-      "P224.16-m69"
+      "P224.16-m69",
+      "P224.44-m69"
     ],
     "tests/test__manifest_phases.py": [
       "P131.1",
@@ -16909,7 +16912,8 @@
       "P224.35-m69",
       "P224.38-m69",
       "P224.41-m69",
-      "P224.43-m69"
+      "P224.43-m69",
+      "P224.44-m69"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",

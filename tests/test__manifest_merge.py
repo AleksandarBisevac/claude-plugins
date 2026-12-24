@@ -1440,6 +1440,14 @@ _CO_WRITES_APART = {
         "`amend` builds the successor, a record created under a new id with a fresh "
         "run record; it arrives in the task list as one element, so there is no "
         "other side holding the same id to merge against",
+    ("task", ("bugId", "supersededBy")):
+        "`amend` cancels a task: it takes `supersededBy` and gives up `bugId` to the "
+        "successor, which inherits it. Each is a value of its own on the cancelled "
+        "task; the other end of the link, the bug's `taskId`, is a leaf on another "
+        "record that the same write moves. The cost: a branch that cancels the task "
+        "this way against one that edits its `bugId` conflicts on `bugId` alone, "
+        "and the validator, not the merge, refuses a task and a bug left naming "
+        "each other unreciprocated",
     ("task", ("description", "fixes", "title")): "authored fields of a task being drafted",
     ("task", ("files", "tests")): "authored fields copied into a brief",
     ("task", ("model", "skills")): "a panel edit applying the fields it is given",
