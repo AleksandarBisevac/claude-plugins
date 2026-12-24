@@ -16656,7 +16656,7 @@
     {
       "id": "P224.33-m69",
       "title": "A resumed writer is told the operator's reason and the notes added since its start, above the failing lines",
-      "status": "in_progress",
+      "status": "done",
       "description": "An operator's correction must reach the writer on every path, not only the first brief. Today `next <phase> --answer resume --reason \"<text>\"` writes a resume prompt (drive-phase.py resume_writer -> resume_prompt, and the second writer of resume_prompt near line 21032) that holds only the failing lines and a head: the --reason is dropped, and so is any `audit-task.py note` added to the task after its start. Observed: a writer raised a cost ceiling the operator's --reason forbade, because neither the reason nor the note reached its resumed session. Make both resume-prompt writers put, above the failing lines, the operator's reason given with the answer (when one was given) and every task note dated after the start the session belongs to, marked as operator corrections that take precedence. Reuse the note selection the writer brief already uses for notes since the start (find it; do not write a second copy - if it lives in an entry script, move it to an importable helper in the same task and delete the old copy). A resume with no reason and no new note prints exactly what it prints today.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -16691,14 +16691,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "0f1409bccc79",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P224.33-m69.fixed.md, plugins/audit/scripts/governance/drive-phase.py, plugins/audit/scripts/manifest/_filed_returns.py, plugins/audit/scripts/status/audit-lookup.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P224.33-m69 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-24T16:45:07Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-24T17:56:23Z",
+      "verifiedBy": [
+        "tests/test_drive_phase.py: a resume answered with --reason, and a task note appended after the session's start, both reach the resume prompt file verbatim, above the failing lines; red at the phase head, where the prompt holds neither"
+      ],
       "notes": [
         {
           "at": "2026-12-24T16:44:05Z",
@@ -17003,17 +17005,23 @@
             "ms": 383971,
             "basis": "durationMs in run 2026-12-24T17:55:46Z.12800e's record (run-test-gate --record)",
             "runId": "2026-12-24T17:55:46Z.12800e"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-24T17:55:46Z.12800e",
+            "kind": "wait",
+            "ms": 12000,
+            "startedAt": "2026-12-24T17:48:37Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 0f1409bccc79",
+            "kind": "commit",
+            "ms": 4877,
+            "startedAt": "2026-12-24T17:56:13Z"
           }
         ],
         "firstStartedAt": "2026-12-24T16:45:07Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-24T16:45:07Z",
-        "dirtyPaths": 3,
-        "record": "264da3ee7a476518d00974eea77c3dd7"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -17494,19 +17502,79 @@
             "returnDigest": "sha256:4670d296ad03e3300cfb919d80541b2665fb24d2d51d060bdfd5f869a26c63d9"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "0f1409bccc79",
+        "at": "2026-12-24T17:56:23Z",
+        "return": "P224.33-m69 `reviewerRecord` (start 2026-12-24T16:45:07Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-24T17:45:07Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py` in a throwaway tree at HEAD: the run timed out after 465 s and its process group was torn down; could-not-prove branch `not-run` - the change that would make the proof possible: make the declared test command run in a throwaway tree at HEAD - declare the command that does (`/audit:task build-command test ...`) and what it needs installed; run without CLAUDE_PROJECT_DIR, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: case rsc1 sits in _rsc_resume_correction_cases, which no STAGES row names, so it could not be placed in one block (in tests/test_drive_phase.py); deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:e6bb2dd4dbbb6159bf9c3b6481a26edabd1032209aa7a1c392ed03e662293637; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "7aa3251ece7cf2573b190d2f4d8605db09daf674",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "changelog.d/P224.33-m69.fixed.md",
+              "sha256": "sha256:10499279c39babdf914a0da7bc2f107ef06100f85bade8e35a1447304bacd90c"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/drive-phase.py",
+              "sha256": "sha256:15baf2b88ee44f9f148040cc1866f8851c569f149ccfb107a3882f17b4d9d658"
+            },
+            {
+              "path": "plugins/audit/scripts/manifest/_filed_returns.py",
+              "sha256": "sha256:7fe41fdceb21bc8dc3f9a8a3234b5b73ee38db5a71d539678b1f461c251f1b39"
+            },
+            {
+              "path": "plugins/audit/scripts/status/audit-lookup.py",
+              "sha256": "sha256:03ad3bfb688c0989596511ceca3c63c2fd983d1ece1e804ec26e441445b45dd6"
+            },
+            {
+              "path": "tools/affected.py",
+              "sha256": "sha256:e85dd36912d03dba0578bd722e509068f326b219137740e63f4b5bd9529c3ce3"
+            }
+          ],
+          "sha256": "sha256:7868de1c714c6de7157bce3eba6bacace7f3e0c92d9d9602f08c0b7339a595e9"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__evidence_io.py",
+              "sha256": "sha256:347f0679b026d5a1c56e770a2b06400e6d60e24b327cea362a38bc4a790a8029"
+            },
+            {
+              "path": "tests/test__refs.py",
+              "sha256": "sha256:a028b35f29fade800f35a237c017e9690e054aba80f04f5ea0239f11d198592d"
+            },
+            {
+              "path": "tests/test_audit_lookup.py",
+              "sha256": "sha256:3fc0c8c516365deea2bb6f3ab024f204eb2e787548a183033af39c3cf0240b64"
+            },
+            {
+              "path": "tests/test_drive_phase.py",
+              "sha256": "sha256:cd64154af504b6106f8352cface9dea66f8dfaa8d2a0bb56ae1d652c1b5824b7"
+            }
+          ],
+          "sha256": "sha256:bee5159efe092b97a01981885a423ca38c24ef43d333dec4c2e2de6b334230ef"
+        }
       }
     },
     {
       "id": "P224.34-m69",
       "title": "launch reads the project from the hand-out's place under stateDir, so a project below its git root launches",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Code review of this phase: handout_project (drive-phase.py ~2614) returns git rev-parse --show-toplevel of the hand-out's directory, and launch_refusal/undo_launch use it as the project dir, ahead of --project-dir. When the project is a subdirectory of its git root (config gitRoot '..'), the git top holds no .claude/audit.config.json nor docs/audit/audit-plan.json, project_context raises, and every launch exits 2: every session of such a project is refused and the drive stalls (reproduced by the reviewer with mono/ + mono/proj and gitRoot '..'). Derive the project from the hand-out's own location - the directory whose stateDir holds it (walk up to the directory holding .claude/audit.config.json, or strip the known stateDir suffix) - never the git toplevel. Add a case with a project one level below its git root whose launch is accepted and whose refusal (task not in_progress) is still given. Write the changelog fragment changelog.d/P224.34-m69.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
         "tests/test_drive_phase.py",
         "tests/test__refs.py",
         "tools/affected.py",
-        "changelog.d/P224.34-m69.fixed.md"
+        "changelog.d/P224.34-m69.fixed.md",
+        "tests/test__evidence_io.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -17515,7 +17583,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__refs.py"
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__refs.py tests/test__evidence_io.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -17528,14 +17596,14 @@
       "risk": "high",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-24T18:10:29Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -17556,8 +17624,25 @@
           "reader": "tests/test__refs.py",
           "reads": "tests/test_drive_phase.py",
           "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-24T18:10:19Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-24T18:10:29Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-24T18:10:29Z",
+        "dirtyPaths": 3,
+        "record": "bd3b89efff1e5338f1343d404430d3d3"
+      }
     },
     {
       "id": "P224.35-m69",
@@ -17993,7 +18078,7 @@
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
   "openChoices": [],
   "drive": {
-    "waves": 3,
+    "waves": 4,
     "stop": {
       "at": "2026-12-24T17:47:51Z",
       "decision": "commit-refused",
@@ -18035,7 +18120,8 @@
         "P224.25-m69": "2026-12-24T12:54:13Z.5d3f49",
         "P224.27-m69": "2026-12-24T13:25:41Z.2b18da",
         "P224.28-m69": "2026-12-24T14:15:54Z.f5d70b",
-        "P224.29-m69": "2026-12-24T14:45:27Z.cbf26d"
+        "P224.29-m69": "2026-12-24T14:45:27Z.cbf26d",
+        "P224.33-m69": "2026-12-24T17:56:02Z.a75a95"
       }
     },
     "signOff": {
@@ -18056,6 +18142,19 @@
         "P224-R27": "BUG-163-m69",
         "P224-R28": "BUG-163-m69"
       }
+    },
+    "wave": {
+      "id": "P224-w4",
+      "base": "0f1409bccc79ae1df804e225015d29776b9487a6",
+      "tasks": [
+        "P224.34-m69",
+        "P224.37-m69",
+        "P224.39-m69",
+        "P224.40-m69"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
