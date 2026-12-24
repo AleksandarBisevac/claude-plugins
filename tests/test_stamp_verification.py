@@ -5339,6 +5339,86 @@ _UNREAD_NPM = (
     "npm notice\n")
 
 
+# A pnpm workspace as the field ran it: jest run inside apps/api prints the
+# failing suite relative to that package, while the task declares it from the
+# repository root, and a sibling package carries a file at the same
+# package-relative path - the shape that left every tdd outcome unproved.
+_MONO_FILES = (
+    ("package.json", '{"private": true}\n'),
+    ("pnpm-workspace.yaml", "packages:\n  - apps/*\n"),
+    ("apps/api/package.json", '{"name": "api", "scripts": {"test": "jest"}}\n'),
+    ("apps/web/package.json", '{"name": "web", "scripts": {"test": "jest"}}\n'))
+
+
+def _monorepo_cases(check):
+    new, sibling, printed = ("apps/api/test/app.spec.ts", "apps/web/test/app.spec.ts",
+                             "test/app.spec.ts")
+    text = _jest_fail(printed, ["math", "adds two numbers"])
+    head_green = {"code": 0, "problem": None,
+                  "text": " PASS  test/app.spec.ts\nTests:       1 passed, 1 total\n"}
+    fix_green = {"code": 0, "problem": None,
+                 "text": " PASS  test/app.spec.ts\nTests:       2 passed, 2 total\n"}
+    root = _harness.fixture_root("stamp-monorepo-")
+    try:
+        for rel, body in _MONO_FILES + ((new, _JS_NEW), (sibling, _JS_OTHER)):
+            path = os.path.join(root, *rel.split("/"))
+            if not os.path.isdir(os.path.dirname(path)):
+                os.makedirs(os.path.dirname(path))
+            _write(path, body)
+        ctx = {"root": root, "implementation": ["apps/api/src/add.ts"],
+               "tests": [new], "cases": [], "symbols": [], "dropped": [],
+               "new": [new], "head_defs": {}, "head_modules": {}, "path": None,
+               "head_files": [rel for rel, _b in _MONO_FILES]
+               + ["apps/api/src/add.ts", sibling],
+               "head_js": M.js_test_definitions({sibling: _JS_OTHER})}
+
+        def verdict(cmd, problem=None):
+            run = {"cmd": cmd, "code": 1, "text": text, "problem": problem,
+                   "second": None, "head": head_green, "fix": fix_green}
+            code, _v, block, _n = M.red_verdict(run, ctx)
+            return code, block or {}
+        in_pkg = verdict(["pnpm", "-C", "apps/api", "test"])
+        in_cd = verdict(["sh", "-c", "cd apps/api && npx jest"])
+        other_pkg = verdict(["pnpm", "-C", "apps/web", "test"])
+        unnamed = verdict(["pnpm", "--filter", "api", "test"])
+        not_run = verdict(["pnpm", "-C", "apps/api", "test"],
+                          problem="node_modules is missing")
+    finally:
+        _harness.remove_tree(root)
+    check("mr1 a jest case failing in a workspace package, printed relative to "
+          "the package the command ran in (`pnpm -C apps/api`, `cd apps/api &&`), "
+          "is credited to the declared root-relative file and the verdict is "
+          "proved: %r" % ((in_pkg[0], in_pkg[1].get("status"), in_cd[0],
+                           in_pkg[1].get("basis", "")[:300]),),
+          in_pkg[0] == M.E_PROVED and in_pkg[1].get("status") == M.RED_PROVED
+          and in_cd[0] == M.E_PROVED and in_cd[1].get("status") == M.RED_PROVED)
+    check("mr2 THE QUIET TWIN: the same printed path from a command run in the "
+          "sibling package resolves to its undeclared file and is not credited, "
+          "and with no run directory named the sibling's same-path file refuses "
+          "it: %r" % ((other_pkg[0], unnamed[0]),),
+          other_pkg[0] == M.E_CANNOT_PROVE and unnamed[0] == M.E_CANNOT_PROVE
+          and "none is the task's own" in other_pkg[1].get("basis", "")
+          and "none is the task's own" in unnamed[1].get("basis", ""))
+    lead = ("could-not-prove branch `%s` - the change that would make the proof "
+            "possible: ")
+    owed = (
+        (not_run[1].get("basis", ""), "not-run",
+         "make the declared test command run in a throwaway tree at HEAD"),
+        (other_pkg[1].get("basis", ""), "not-own",
+         "put the new case in a declared test file (apps/api/test/app.spec.ts)"),
+        (unnamed[1].get("basis", ""), "not-own",
+         "run the test command in the declared file's package (`pnpm -C "
+         "<package> test`"),
+        (_unread_basis(1, _UNREAD_NPM, ["npm", "test"]), "no-tally",
+         "declare a test command whose runner prints a tally"))
+    got = [(branch, basis.count(lead % (branch,) + change))
+           for basis, branch, change in owed]
+    check("mr3 each could-not-prove basis names its branch and the one change "
+          "that would make the proof possible, once: %r" % (got,),
+          got == [(branch, 1) for _b, branch, _c in owed]
+          and all(M.CANNOT_CHANGES.values()))
+
+
 def _unread_basis(code, text, cmd):
     """The basis `red_verdict` writes for a run made with no HEAD baseline."""
     run = {"cmd": cmd, "code": code, "text": text, "problem": None,
@@ -5366,7 +5446,8 @@ def _decisive_cases(check):
     check("sr196 THE ALLOW CASE for sr195: a run whose pytest tally is read still "
           "quotes that tally line as decisive, and says nothing of an unread run: "
           "%r" % (pytest_basis,),
-          pytest_basis.endswith(" - %s; run without nothing" % (tally_line,))
+          (" - %s; could-not-prove branch `baseline`" % (tally_line,)) in pytest_basis
+          and pytest_basis.endswith("; run without nothing")
           and "reader matched" not in pytest_basis)
     traceback = ("Traceback (most recent call last):\n"
                  "  File \"tests/test_mine.py\", line 1, in <module>\n"
@@ -8645,6 +8726,7 @@ STAGES = (
     ("sr-run-confirm", "_run_confirmation_cases"),
     ("su-records", "_su_records_cases"),
     ("sr-red", "_red_cases"),
+    ("sr-monorepo", "_monorepo_cases"),
     ("sr-leg-store", "_leg_store_cases"),
     ("sr-leg-inputs", "_leg_inputs_cases"),
     ("sr-leg-reuse", "_leg_reuse_cases"),

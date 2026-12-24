@@ -1284,6 +1284,12 @@ SCOPE_REQUEST_LINES = (
 # showing it stays quiet, and a fixture the code before the change also passes
 # all read green while proving nothing, and the brief said nothing about any of
 # them. One constant, so the per-task reviewer can be asked in these words too.
+# How red-first is proved: `stamp-verification.py` runs the declared test
+# command over HEAD's code and credits only a failing case the runner locates
+# in a declared test file, so a case added anywhere else proves nothing.
+RED_AT_HEAD_LINE = (
+    "- the drive proves red by running the declared test command at HEAD, so "
+    "the new case must fail there and live in a declared test file.")
 TEST_SHAPE_LINES = (
     "Each test you add has this shape:",
     "- each Tests to add entry is asserted by at least one literal assertion "
@@ -1291,7 +1297,8 @@ TEST_SHAPE_LINES = (
     "- a check that must fire has a twin case on a near input where it must "
     "stay quiet;",
     "- fixture values are chosen so that the code before the change fails "
-    "the case.")
+    "the case;",
+    RED_AT_HEAD_LINE)
 # The modes that owe a new test; a gate-only task adds none, so it is told no
 # rule about the shape of one.
 TEST_SHAPE_MODES = tuple(m for m in _vocab.TESTS_MODE if m != "gate-only")

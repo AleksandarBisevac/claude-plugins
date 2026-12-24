@@ -4029,6 +4029,20 @@ def _test_shape_cases(check):
           and listed == ["- tests/test_refund.py: sums exactly",
                          "- tests/test_refund.py: the remainder rule"]
           and follows == [""] + shape)
+    red_line = ("- the drive proves red by running the declared test command at "
+                "HEAD, so the new case must fail there and live in a declared "
+                "test file.")
+    check("ts8 the driven brief's test-shape lines state, once, that the drive "
+          "proves red at HEAD with the declared test command: count=%r"
+          % (driven.count(red_line),),
+          driven.count(red_line) == 1 and red_line in shape)
+    gate_only = _wp_manifest(add=())
+    gate_only["phases"][0]["tasks"][0]["tests"].update(mode="gate-only",
+                                                       expectRedFirst=False)
+    bare_brief = _driven(gate_only)
+    check("ts9 THE QUIET TWIN: a gate-only task, which proves no red, is told "
+          "no red-at-HEAD line: count=%r" % (bare_brief.count(red_line),),
+          bare_brief.count(red_line) == 0)
 
     plain = _wp_text(man).split("\n")[:-1]
     base = _wp_text(_wp_manifest()).split("\n")[:-1]

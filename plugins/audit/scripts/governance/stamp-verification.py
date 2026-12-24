@@ -1949,6 +1949,90 @@ def _house_script(cmd):
     return None
 
 
+# The flags that run a package manager in another directory, so the runner it
+# starts prints paths relative to that directory, not the repository root.
+_RUN_DIR_FLAGS = ("-C", "--dir", "--prefix", "--cwd")
+
+
+def command_dir(cmd):
+    """The repository-relative directory `cmd` runs its runner in, or None when
+    the command does not say: a package manager's `-C`/`--dir`/`--prefix`/
+    `--cwd` value, or a leading `cd DIR &&` inside an `sh -c` string."""
+    argv = list(cmd or ())
+    if len(argv) >= 3 and os.path.basename(argv[0]) in ("sh", "bash") and argv[1] == "-c":
+        try:
+            words = shlex.split(argv[2])
+        except ValueError:
+            return None
+        if len(words) >= 3 and words[0] == "cd" and words[2] == "&&":
+            return _as_rel(words[1], ())
+        argv = words
+    for i, word in enumerate(argv):
+        for flag in _RUN_DIR_FLAGS:
+            if word == flag and i + 1 < len(argv):
+                return _as_rel(argv[i + 1], ())
+            if flag.startswith("--") and word.startswith(flag + "="):
+                return _as_rel(word[len(flag) + 1:], ())
+    return None
+
+
+def _is_package(rel_dir, roots):
+    """True when `rel_dir` holds a package.json under one of `roots`."""
+    return bool(rel_dir) and any(
+        os.path.isfile(os.path.join(r, rel_dir, "package.json")) for r in roots if r)
+
+
+def package_root(rel, roots):
+    """The nearest directory at or above `rel` holding a package.json under one
+    of `roots`, or "" (the repository root) when none below the root does."""
+    d = rel
+    while d and d != ".":
+        if _is_package(d, roots):
+            return d
+        d = posixpath.dirname(d)
+    return ""
+
+
+def package_declared(path, tests, cmd, roots, others=()):
+    """The ONE declared test file a runner-printed relative `path` resolves to
+    inside a workspace package, or None.
+
+    jest and vitest print a suite path relative to the package they ran in
+    (`test/x.spec.ts`) while the task declares it from the repository root
+    (`apps/api/test/x.spec.ts`), so a sibling package holding the same
+    package-relative file made `_one_declared`'s tail match refuse it. When
+    the command names the directory it runs in (`command_dir`), `path` is
+    resolved against that directory and its nearest package root, and a
+    resolution equal to a declared file is that file - the runner resolved
+    the path there. When it does not, `path` is resolved against each declared
+    file's own package root, and refused if another package carries a file at
+    the same package-relative path (the runner may have run that one) or the
+    tree could not be listed. Only an exact resolution to a declared file is
+    ever credited."""
+    if not path or posixpath.isabs(path) or path.split("/")[0] == "..":
+        return None
+    run_dir = command_dir(cmd)
+    if run_dir is not None:
+        bases = set([run_dir, package_root(run_dir, roots)])
+    else:
+        bases = set(package_root(t, roots) for t in tests)
+    bases.discard("")
+    bases.discard(".")
+    hits = sorted(set(t for t in tests for b in bases
+                      if posixpath.normpath(posixpath.join(b, path)) == t))
+    if len(hits) != 1:
+        return None
+    if run_dir is not None:
+        return hits[0]
+    if others is None:
+        return None
+    tail = "/" + path
+    if any(o != hits[0] and o.endswith(tail) and _is_package(o[:-len(tail)], roots)
+           for o in others):
+        return None
+    return hits[0]
+
+
 def _as_rel(path, roots):
     """`path` as a repository-relative posix path: `./` and `..` folded, an
     absolute path made relative to the first of `roots` it lies under; None
@@ -2005,13 +2089,16 @@ def case_site(failure, runner, tests, cmd, roots=(), others=()):
     vitest case is located by the suite path its `FAIL` header or line prints,
     read as a real path, so an exact match is the file and a tail matches only
     when exactly one declared file ends with it and no other file does (a config
-    that moved the root prints a path relative to a package); `classes` is its
+    that moved the root prints a path relative to a package), and failing that
+    when it resolves exactly to one inside a workspace package
+    (`package_declared`); `classes` is its
     describe titles and `name` the test's own title. A suite that never ran a
     test has no chain and is located nowhere."""
     if runner in JS_RUNNERS:
         chain = list(failure.get("chain") or [])
-        rel = _one_declared(_as_rel(failure.get("suite"), roots), tests, others,
-                            real_path=True)
+        printed = _as_rel(failure.get("suite"), roots)
+        rel = (_one_declared(printed, tests, others, real_path=True)
+               or package_declared(printed, tests, cmd, roots, others))
         return (rel, chain[:-1], chain[-1]) if rel and chain else None
     name = (failure.get("id") or "").split("[")[0]
     script = _as_rel(failure.get("script") or _house_script(cmd), roots)
@@ -3552,6 +3639,53 @@ def _refused_clause(refused):
             % (", ".join(refused),) if refused else "")
 
 
+def _not_own_change(failing, tests, cmd):
+    """The one change that lets a failing case be credited: the runner flag
+    when a printed path is only a package-relative tail of a declared file,
+    else the file to declare. A command that already names the directory it
+    runs in is owed no flag: what it printed was located there."""
+    tails = [] if command_dir(cmd) is not None else sorted(set(f.get("suite") for f in failing if f.get("suite") and any(
+        t.endswith("/" + f["suite"]) for t in tests)))
+    if tails:
+        return ("run the test command in the declared file's package (`pnpm -C "
+                "<package> test`, `npm --prefix <package> test`, or `sh -c 'cd "
+                "<package> && ...'`) so the path it prints (%s) resolves to the "
+                "declared file" % (", ".join(tails),))
+    return ("put the new case in a declared test file (%s), or declare the file "
+            "the runner located it in" % (", ".join(tests) or "none declared",))
+
+
+# Each could-not-prove branch of `red_verdict`, and the one change that would
+# make the proof possible there. `not-own` is computed (`_not_own_change`).
+CANNOT_CHANGES = {
+    "not-run": "make the declared test command run in a throwaway tree at HEAD "
+               "- declare the command that does (`/audit:task build-command test "
+               "...`) and what it needs installed",
+    "inline-pass": "move the new cases into a test file of their own and declare "
+                   "that file",
+    "baseline": "make what that names green at HEAD or on the working tree - the "
+                "proof needs HEAD's own tests green on HEAD's code and the "
+                "declared test files green on the fix",
+    "case-not-own": "pass --case the id of a case the runner prints from a "
+                    "declared test file",
+    "mixed": "declare a test command that names the one runner it starts",
+    "collect": "declare a test command whose run at HEAD reaches an assertion - "
+               "import only what HEAD has, or name the symbol the task adds with "
+               "--introduces",
+    "playwright": "declare the test command with --reporter=json",
+    "no-tally": "declare a test command whose runner prints a tally it reads "
+                "(pytest, unittest -v, jest, vitest, or the `N/M cases passed` "
+                "contract)",
+}
+
+
+def cannot_clause(branch, change=None):
+    """The clause every could-not-prove basis carries: which branch refused
+    the proof and the one change that would make it possible."""
+    return ("; could-not-prove branch `%s` - the change that would make the proof "
+            "possible: %s" % (branch, change or CANNOT_CHANGES[branch]))
+
+
 def red_verdict(run, ctx):
     """`(exit, verdict, block, note)` - what the run in the throwaway proved.
 
@@ -3587,8 +3721,9 @@ def red_verdict(run, ctx):
     if run["problem"] is not None:
         return E_CANNOT_PROVE, V_NOT_RUN, {
             "status": RED_CANNOT, "at": at,
-            "basis": "`%s` in a throwaway tree at HEAD: %s%s"
-                     % (shown, run["problem"], env_clause)}, None
+            "basis": "`%s` in a throwaway tree at HEAD: %s%s%s"
+                     % (shown, run["problem"], cannot_clause("not-run"),
+                        env_clause)}, None
     code, text = run["code"], run["text"]
     verdict, tally = classify_run(code, text, run["cmd"])
     line = _decisive_line(text, tally)
@@ -3603,8 +3738,9 @@ def red_verdict(run, ctx):
             "basis": "%s (%s) with its %s: no new case failed on HEAD's "
                      "implementation, and an inline suite's test hunks are told "
                      "from its fix only by the definitions they lie in, so a pass "
-                     "cannot be told from a misread split%s"
-                     % (where, line, laid, env_clause)}, None
+                     "cannot be told from a misread split%s%s"
+                     % (where, line, laid, cannot_clause("inline-pass"),
+                        env_clause)}, None
     if verdict == V_GREEN:
         return E_NOT_RED, verdict, None, (
             "%s (%s): the test PASSED in the throwaway - HEAD's implementation with "
@@ -3649,8 +3785,9 @@ def red_verdict(run, ctx):
         if problem is not None:
             return E_CANNOT_PROVE, verdict, {
                 "status": RED_CANNOT, "at": at,
-                "basis": "%s with failing cases %s, but %s - %s%s"
-                         % (where, _ids(failing), problem, line, env_clause)}, None
+                "basis": "%s with failing cases %s, but %s - %s%s%s"
+                         % (where, _ids(failing), problem, line,
+                            cannot_clause("baseline"), env_clause)}, None
         files = ctx.get("head_files")
         others = (None if files is None else sorted(
             (set(files) | set(_throwaway_files(ctx["path"]) if ctx.get("path") else ()))
@@ -3677,9 +3814,13 @@ def red_verdict(run, ctx):
                 "status": RED_CANNOT, "at": at,
                 "basis": "%s with failing cases %s, but none is the task's own (%s) "
                          "- a case is the task's only when the runner locates it in "
-                         "a declared test file (%s) %s - %s%s"
+                         "a declared test file (%s) %s - %s%s%s"
                          % (where, _ids(failing), uncredited or "none asserted",
-                            ", ".join(ctx["tests"]), rule, line, env_clause)}, None
+                            ", ".join(ctx["tests"]), rule, line,
+                            cannot_clause("not-own",
+                                          _not_own_change(failing, ctx["tests"],
+                                                          run["cmd"])),
+                            env_clause)}, None
         if own and by_gate:
             return E_PROVED, verdict, {
                 "status": RED_PROVED, "at": at,
@@ -3702,10 +3843,11 @@ def red_verdict(run, ctx):
         return E_CANNOT_PROVE, verdict, {
             "status": RED_CANNOT, "at": at,
             "basis": "%s, but no case --case names failed an assertion as the "
-                     "task's own: %s%s - %s%s%s"
+                     "task's own: %s%s - %s%s%s%s"
                      % (where, _ids(failing),
                         " (%s)" % (uncredited,) if uncredited else "", line,
-                        refused_clause, env_clause)}, None
+                        refused_clause, cannot_clause("case-not-own"),
+                        env_clause)}, None
     why_not = [baseline] if baseline and verdict == V_COLLECT else []
     runner = tally["runner"] if tally is not None else None
     sources = ctx.get("sources") or ctx["implementation"]
@@ -3763,15 +3905,19 @@ def red_verdict(run, ctx):
                   "whose failing cases are its own - cannot be told"
                   % ("; ".join("%s: %s" % (r, _decisive_line(text, {"runner": r}))
                                for r in tally["mixed"]),))
+        branch = "mixed"
     elif verdict == V_COLLECT and inline and unresolved_name(text):
         reason = ("an inline suite's applied test hunks reach %r, which stays "
                   "unresolved - no hunk outside its test definitions binds it as "
                   "an import or a new top-level definition that applies without "
                   "the fix - so the run stopped on a NameError before an "
                   "assertion (%s)" % (unresolved_name(text), laid))
+        branch = "inline-pass"
     elif verdict == V_COLLECT:
         reason = "no test was collected or none reached an assertion"
+        branch = "collect"
         if tally and tally.get("runner") == "playwright":
+            branch = "playwright"
             reason += (" - playwright's line reporter cannot tell an assertion "
                        "from a timeout or a crash, so run it with "
                        "--reporter=json")
@@ -3779,13 +3925,15 @@ def red_verdict(run, ctx):
         reason = ("its output carries no test tally this command reads, so an "
                   "assertion failure cannot be told from a crash - no test is "
                   "known to have been collected")
+        branch = "no-tally"
     if failing:
         reason += "; failing without an assertion: %s" % (_ids(failing),)
     return E_CANNOT_PROVE, verdict, {
         "status": RED_CANNOT, "at": at,
-        "basis": "%s, but %s: %s%s%s" % (where, reason, line,
-                                         ("; " + "; ".join(why_not)) if why_not
-                                         else "", env_clause)}, None
+        "basis": "%s, but %s: %s%s%s%s" % (where, reason, line,
+                                           ("; " + "; ".join(why_not)) if why_not
+                                           else "", cannot_clause(branch),
+                                           env_clause)}, None
 
 
 def _at_head(root, rels, deadline):
