@@ -2949,10 +2949,11 @@
       "P224.13",
       "P224.14",
       "P224.15-m69",
-      "P224.16-m69",
       "P224.17-m69",
+      "P224.16-m69",
       "P224.18-m69",
-      "P224.21-m69"
+      "P224.21-m69",
+      "P224.26-m69"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -11102,9 +11103,10 @@
       "P224.17-m69",
       "P224.18-m69",
       "P224.19-m69",
-      "P224.20-m69",
       "P224.21-m69",
-      "P224.22-m69"
+      "P224.20-m69",
+      "P224.22-m69",
+      "P224.26-m69"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -12782,7 +12784,13 @@
       "P224.14",
       "P224.15-m69",
       "P224.19-m69",
-      "P224.21-m69"
+      "P224.21-m69",
+      "P224.23-m69",
+      "P224.24-m69",
+      "P224.25-m69",
+      "P224.27-m69",
+      "P224.28-m69",
+      "P224.29-m69"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -13808,8 +13816,13 @@
       "P224.9",
       "P224.14",
       "P224.15-m69",
+      "P224.21-m69",
       "P224.20-m69",
-      "P224.21-m69"
+      "P224.23-m69",
+      "P224.25-m69",
+      "P224.27-m69",
+      "P224.28-m69",
+      "P224.29-m69"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -15279,7 +15292,8 @@
       "P220.3",
       "P222.7",
       "P222.16-zia",
-      "P224.20-m69"
+      "P224.20-m69",
+      "P224.26-m69"
     ],
     "tests/test__areas.py": [
       "P131.1",
@@ -15611,7 +15625,8 @@
       "P221.16",
       "P221.19",
       "P221.25-sgf",
-      "P222.8"
+      "P222.8",
+      "P224.26-m69"
     ],
     "tests/test__evidence_io.py": [
       "P131.1",
@@ -15753,7 +15768,12 @@
       "P224.9",
       "P224.14",
       "P224.15-m69",
-      "P224.21-m69"
+      "P224.21-m69",
+      "P224.23-m69",
+      "P224.25-m69",
+      "P224.27-m69",
+      "P224.28-m69",
+      "P224.29-m69"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -16225,8 +16245,15 @@
       "P224.15-m69",
       "P224.17-m69",
       "P224.18-m69",
+      "P224.21-m69",
       "P224.20-m69",
-      "P224.21-m69"
+      "P224.23-m69",
+      "P224.24-m69",
+      "P224.25-m69",
+      "P224.26-m69",
+      "P224.27-m69",
+      "P224.28-m69",
+      "P224.29-m69"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -17316,8 +17343,15 @@
       "P224.9",
       "P224.14",
       "P224.15-m69",
+      "P224.21-m69",
       "P224.20-m69",
-      "P224.21-m69"
+      "P224.23-m69",
+      "P224.24-m69",
+      "P224.25-m69",
+      "P224.27-m69",
+      "P224.28-m69",
+      "P224.29-m69",
+      "P224.26-m69"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -23108,6 +23142,25 @@
       "expected": "Each finding fixed or closed with its reason in the next low batch.",
       "actual": null,
       "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-163-m69",
+      "title": "Low findings left by phase P224's review: launch and explain edge cases, a duplicated fixture-directory table, missing monorepo and phase-handout cases",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-24T09:48:28Z",
+      "reportedBy": null,
+      "description": "Carried from phase P224's sign-off triage, to be fixed in one task of the next phase: (1) the supersession check for a phase-level validation or review hand-out has no case; (2) auto_end writes its kept explain text with no step, so the next plain next rewrites it even for the same stop; (3) kept_explain_path checks only that the file exists, so a failed write leaves an older step's text named as the whole text; (4) a second FIXTURE_DIRS table in drive-phase.py duplicates the one in _manifest_phases.py with different members; (5) no case covers tree_added_lines when the project is a subdirectory of the git root.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py"
+      ],
       "taskId": null,
       "fixedIn": null,
       "notes": null

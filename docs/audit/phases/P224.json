@@ -29,21 +29,24 @@
         "severity": "low",
         "file": "plugins/audit/scripts/governance/drive-phase.py:2574-2592",
         "issue": "The 'already launched' stamp is written before the exec, and nothing clears it or the claim. wait_said reprints the same run: line for a session that wrote no record, and launch_words can read 'not started'. If the exec fails, or the session dies before the runner creates its stream, that same hand-out is now refused with 'already launched'. The refusal names no way out. The wait text and the refusal then contradict each other. Separately, the claim base-launch-<stem> is never released after a successful exec, so one stale lock file is left per hand-out. The base-<phase>. sweep (release_orphaned_launches) does not match the base-launch- prefix.",
-        "resolution": "Make the 'already launched' refusal name the recovery, such as a new dispatch. Optionally clear the stamp when the exec itself fails. Extend the orphan sweep, or document why the stale claims are harmless."
+        "resolution": "Make the 'already launched' refusal name the recovery, such as a new dispatch. Optionally clear the stamp when the exec itself fails. Extend the orphan sweep, or document why the stale claims are harmless.",
+        "fixTask": "P224.23-m69"
       },
       {
         "id": "P224-R2",
         "severity": "low",
         "file": "tests/test_drive_phase.py:2080-2113",
         "issue": "The 'under the start the hand-out names' refusal (the start != start_key(task) branch) has no case. The task clause names it explicitly: 'in_progress under the start the hand-out names'. The claim-held-while-running half is also untested, which the executor admitted.",
-        "resolution": "Add a hand-out named with another start key for the in_progress task, and assert the refusal text 'handed out under start' together with a quiet twin."
+        "resolution": "Add a hand-out named with another start key for the in_progress task, and assert the refusal text 'handed out under start' together with a quiet twin.",
+        "fixTask": "P224.24-m69"
       },
       {
         "id": "P224-R3",
         "severity": "med",
         "file": "plugins/audit/scripts/governance/drive-phase.py:2597-2625 (launch_refusal) against 4505-4560 (launch_words / wait_said)",
         "issue": "The stamp is written before the exec, but the wait step still tells the main loop to launch the same hand-out again. `launch_words` says 'not started: run the run: line' and 'cannot tell whether it started: wait if it runs, else run the run: line'. `tests/test_drive_phase.py:36913` pins that text. A runner that stamps and then dies before it opens a stream gives a wait that reads 'not started'. A launched session that ended with no record gives 'cannot tell ... pid has ended'. In both cases the loop is told to relaunch, and the relaunch is refused with 'it was already launched at <stamp>; a hand-out is one session'. That refusal gives no way out. A failed `os.execv` after the stamp burns the hand-out the same way. The task text asks for a second launch to be refused 'while or after the first ran', so the refusal is right. What is missing is a way past it for a session that never ran. The wait's advice and the refusal now contradict each other, and nothing says how to get a fresh dispatch.",
-        "resolution": "Either make the 'already launched' refusal name the way to a fresh dispatch (the drive's next step for that task), or make `session_launch`/`launch_words` read `launchedAt` so a stamped hand-out is never told to 'run the run: line'. Add one case for the dead-session-with-no-record wait after a launch."
+        "resolution": "Either make the 'already launched' refusal name the way to a fresh dispatch (the drive's next step for that task), or make `session_launch`/`launch_words` read `launchedAt` so a stamped hand-out is never told to 'run the run: line'. Add one case for the dead-session-with-no-record wait after a launch.",
+        "fixTask": "P224.25-m69"
       },
       {
         "id": "P224-R4",
@@ -77,15 +80,18 @@
         "severity": "high",
         "file": "tests/test__deps.py, plugins/audit/scripts/manifest/audit-task.py, tests/test_audit_task.py, plugins/audit/commands/task.md, PLUGIN-BUILD-GUIDE.md, tests/test__refs.py, tools/prove-gates.py, plugins/audit/scripts/manifest/_manifest_vocab.py, plugins/audit/schema/audit-plan.schema.json",
         "issue": "tests/test__deps.py is red at 8677162; the task gate of P224.6 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__deps.py names a path at a line; the run reported failing tests/test__deps.py, cases tests/test__deps.py: FAIL e1 the real, shipped guide names no scripts/hooks .py fil...; tests/test__deps.py: FAIL pw1 ALLOW: the committed tree - every function deciding a...; tests/test__deps.py: FAIL pw14c THE MERGE HAS ONE HOME: the table names `merge_byte...; tests/test__deps.py: FAIL pw14d EVERY DECIDER IN THE DRIVE HAS A ROW: `resume_for_j...",
-        "resolution": "make tests/test__deps.py pass at the phase head; the cause is in what P224.6 changed",
-        "fixTask": "P224.17-m69"
+        "resolution": "fixed in P224.16-m69 (64a0cfa5e): make tests/test__deps.py pass at the phase head; the cause is in what P224.6 changed",
+        "fixTask": "P224.16-m69",
+        "commit": "64a0cfa5e",
+        "status": "fixed"
       },
       {
         "id": "P224-R8",
         "severity": "low",
         "file": "PLUGIN-BUILD-GUIDE.md:9488-9492",
         "issue": "The new paragraph says 'A done task is refused'. `_locked_amend` in plugins/audit/scripts/manifest/audit-task.py also refuses a cancelled task, and `_rewire_dependants` skips cancelled dependants as well as done ones. The paragraph is narrower than the code.",
-        "resolution": "Say 'a done or cancelled task is refused, and a done or cancelled dependant keeps the edge it actually waited on'."
+        "resolution": "Say 'a done or cancelled task is refused, and a done or cancelled dependant keeps the edge it actually waited on'.",
+        "fixTask": "P224.26-m69"
       },
       {
         "id": "P224-R9",
@@ -126,7 +132,8 @@
         "severity": "low",
         "file": "plugins/audit/scripts/governance/drive-phase.py:13395-13415 (added_lines) and tree_added_lines",
         "issue": "added_lines only recognises `+++ b/<path>` headers. A user's git config with diff.noprefix or diff.mnemonicPrefix, or a quoted path (core.quotepath, spaces, non-ASCII), makes path None and every added line is dropped with no did-line: the check reads as a clean pass. An added content line starting `++ ` is also read as a header.",
-        "resolution": "Pass --src-prefix=a/ --dst-prefix=b/ and -c core.quotepath=off to the git diff, or read --numstat/-z paths; report in ctx['did'] when a diff with hunks yields no added lines."
+        "resolution": "Pass --src-prefix=a/ --dst-prefix=b/ and -c core.quotepath=off to the git diff, or read --numstat/-z paths; report in ctx['did'] when a diff with hunks yields no added lines.",
+        "fixTask": "P224.27-m69"
       },
       {
         "id": "P224-R14",
@@ -140,14 +147,16 @@
         "severity": "low",
         "file": "plugins/audit/scripts/governance/drive-phase.py:comment_part",
         "issue": "Block-comment bodies are only read when a line opens with `/*` or `*`, so a middle line of a /* ... */ block that starts otherwise is not read, and an id there passes silently. Also plan_ids compiles one regex per id (thousands in this plan) on every close even when no added line is a comment.",
-        "resolution": "Track block-comment state across the added lines of a hunk, and build the id matcher lazily or as a single alternation only when a comment line is found."
+        "resolution": "Track block-comment state across the added lines of a hunk, and build the id matcher lazily or as a single alternation only when a comment line is found.",
+        "fixTask": "P224.28-m69"
       },
       {
         "id": "P224-R16",
         "severity": "med",
         "file": "plugins/audit/scripts/governance/drive-phase.py:13381-13385 (plan_ids); tests/test_drive_phase.py:37236-37238 (cid1 manifest fixture)",
         "issue": "contradicts task clause \"for the ids the plan knows exactly - task ids, phase ids, finding ids, bug ids\". `plan_ids` reads finding ids from `p.get(\"findings\")` on each phase. A real plan has no such key. The schema's phase properties have no `findings`, and `findings_held` in the same file reads `(phase.get(\"review\") or {}).get(\"findings\")`. Finding ids sit at `phase.review.findings[*].id`. So against a real plan the check never reads finding ids: a comment citing `P224-R12` or a numbered finding is not reported. cid1 hides this because its fixture puts `findings` directly on the phase, a shape no plan has. It passes while the real-plan case is untested. The changelog fragment claims finding ids are read. The claim `tree_added_lines + comment_id_findings reported []` could not catch this either.",
-        "resolution": "Read finding ids from `(p.get(\"review\") or {}).get(\"findings\")`. The schema lets a finding id be an integer, and a bare `1` would match ordinary comment text such as `# step 1`. Admit only ids that are strings with a non-digit, or that carry a prefix. Rebuild the cid1 fixture on the real `review.findings` shape. Add an assertion that a comment citing such a finding id is reported, plus a quiet twin for an integer id."
+        "resolution": "Read finding ids from `(p.get(\"review\") or {}).get(\"findings\")`. The schema lets a finding id be an integer, and a bare `1` would match ordinary comment text such as `# step 1`. Admit only ids that are strings with a non-digit, or that carry a prefix. Rebuild the cid1 fixture on the real `review.findings` shape. Add an assertion that a comment citing such a finding id is reported, plus a quiet twin for an integer id.",
+        "fixTask": "P224.29-m69"
       },
       {
         "id": "P224-R17",
@@ -164,8 +173,10 @@
         "severity": "high",
         "file": "tests/test__deps.py, plugins/audit/scripts/status/audit-lookup.py, plugins/audit/scripts/governance/drive-phase.py, plugins/audit/agents/audit-reviewer.md, tests/test_audit_lookup.py, tests/test_drive_phase.py, PLUGIN-BUILD-GUIDE.md, tests/test__refs.py, tests/test__evidence_io.py, tools/affected.py, tools/prove-gates.py",
         "issue": "tests/test__deps.py is red at 882aefd; the task gate of P224.14 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test__deps.py names a path at a line; the run reported failing tests/test__deps.py, cases tests/test__deps.py: FAIL gb1 git_path_base_violations names audit-lookup.py:_phase...",
-        "resolution": "make tests/test__deps.py pass at the phase head; the cause is in what P224.14 changed",
-        "fixTask": "P224.21-m69"
+        "resolution": "fixed in P224.20-m69 (00436b3ee): make tests/test__deps.py pass at the phase head; the cause is in what P224.14 changed",
+        "fixTask": "P224.20-m69",
+        "commit": "00436b3ee",
+        "status": "fixed"
       },
       {
         "id": "P224-R19",
@@ -179,10 +190,13 @@
         "severity": "low",
         "file": "tools/measure-context.py:111-114",
         "issue": "The reviewer ceiling is widened from 7000 to 7500 to fit a prompt that grew, instead of trimming the prompt. The reviewer prompt starts at 7480 bytes, so about 20 bytes of headroom remain and the next added sentence breaches again. The design document's 7000 target is left untouched and now disagrees with the code.",
-        "resolution": "Record the widening as a deliberate decision where the design target lives (docs/research/pipeline-cost-design.md), or trim the new section back under 7000."
+        "resolution": "fixed in P224.22-m69 (e6ec53407): Record the widening as a deliberate decision where the design target lives (docs/research/pipeline-cost-design.md), or trim the new section back under 7000.",
+        "fixTask": "P224.22-m69",
+        "commit": "e6ec53407",
+        "status": "fixed"
       }
     ],
-    "outcome": "[findings: 20 - 7 high, 2 med, 11 low; 5 with a recorded fix commit]"
+    "outcome": "[findings: 20 - 7 high, 2 med, 11 low; 8 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -10662,7 +10676,7 @@
     {
       "id": "P224.22-m69",
       "title": "The reviewer's start is back under its 7000-byte ceiling by a shorter comment rule, not a raised ceiling",
-      "status": "in_progress",
+      "status": "done",
       "description": "A fix in this phase raised AGENT_CEILINGS['reviewer'] in tools/measure-context.py from 7000 to 7500 so the reviewer prompt (7480 bytes after the comment rule was added) fits; the ceiling is the pipeline-cost design and must not move. Restore 7000 and shorten the comment rule wherever the reviewer reads it (agents/audit-reviewer.md and the per-task reviewer brief in status/audit-lookup.py) until measure-context.py --gate shows the reviewer under 7000, keeping the rule's meaning: comments describe the code only, precisely and briefly; no plan, task, phase, finding or bug ids, no history, no process narration. Write the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "tools/measure-context.py",
@@ -10693,14 +10707,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "e6ec53407afd",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P224.22-m69.fixed.md, plugins/audit/agents/audit-reviewer.md, plugins/audit/scripts/status/audit-lookup.py, tools/measure-context.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P224.22-m69 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-24T09:27:56Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-24T09:46:45Z",
+      "verifiedBy": [
+        "tools/measure-context.py: (--selftest) the reviewer ceiling is 7000 and the shipped reviewer start is under it; red at the phase head where the ceiling is 7500 and the start 7480"
+      ],
       "notes": [
         {
           "at": "2026-12-24T09:19:49Z",
@@ -10763,17 +10779,35 @@
             "ms": 775908,
             "basis": "durationMs in run 2026-12-24T09:45:22Z.e781a6's record (run-test-gate --record)",
             "runId": "2026-12-24T09:45:22Z.e781a6"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 2.62 s, task 2.56 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 15713,
+            "startedAt": "2026-12-24T09:31:36Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-24T09:45:22Z.e781a6",
+            "kind": "wait",
+            "ms": 2000,
+            "startedAt": "2026-12-24T09:31:55Z"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline not run (reused, key 546c83dec1b85942, recorded at 2026-12-24T09:31:50Z), task not run (reused, key 5deaaa67ad3040bb, recorded at 2026-12-24T09:31:51Z), fix 2.56 s (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 15190,
+            "startedAt": "2026-12-24T09:46:07Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit e6ec53407afd",
+            "kind": "commit",
+            "ms": 4743,
+            "startedAt": "2026-12-24T09:46:36Z"
           }
         ],
         "firstStartedAt": "2026-12-24T09:27:56Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-24T09:27:56Z",
-        "dirtyPaths": 3,
-        "record": "cd37d4a14a9b6b0497aaee18b22fd81f"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -11191,27 +11225,621 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "e6ec53407afd",
+        "at": "2026-12-24T09:46:45Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-24T09:46:22Z",
+        "basis": "`python3 tools/sweep-selftests.py tools/measure-context.py` in a throwaway tree at HEAD exited 1 with 1 of 41 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code, the task's run with its inline suite tools/measure-context.py laid over as HEAD's copy plus its 1 test hunk(s), 1 other hunk(s) held at HEAD), each passing with the working tree's implementation - mc19b (house FAIL): SELFTEST FAILED: 40/41 cases passed; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tools/measure-context.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: no time held back, .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; task leg keyed on the declared tests' code without comments (sha256:fbb30727f49f20cf04a65bd469d73f75ea1c0682df61b5b5343a11443920d8c5; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; the fix leg was made here because the task gate could not stand for it: run 2026-12-24T09:45:22Z.e781a6 (whose verdict held run 2026-12-24T09:45:39Z.746c4b repeated) ran no step of the gate entry `python3 tools/sweep-selftests.py tools/measure-context.py tests/test_audit_lookup.py`, which the proof's command `python3 tools/sweep-selftests.py tools/measure-context.py` was made from, so it did not show every proof file passing",
+        "head": "00436b3ee8a879b3d565ec685c959ab75eef80a1",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "changelog.d/P224.22-m69.fixed.md",
+              "sha256": "sha256:81d864ba018e7e03ee95e1dadcec36d638e563cf6811d699ccbc95ad8461eafa"
+            },
+            {
+              "path": "plugins/audit/agents/audit-reviewer.md",
+              "sha256": "sha256:1135dea64f736c21c60c33423f8a1e203658deb2244898572126c524909dcdeb"
+            },
+            {
+              "path": "plugins/audit/scripts/status/audit-lookup.py",
+              "sha256": "sha256:404cbf4e20211d0b2713a058752df35ee4e66d48d8f9c76c2f2cb89e9b206382"
+            },
+            {
+              "path": "tools/prove-gates.py",
+              "sha256": "sha256:bffe089fd8043a30380abab55d410cab590dc294286ab949acd71bdfd712d236"
+            }
+          ],
+          "sha256": "sha256:b936d2233645ef0b3bba5974c949f229e2af16d5b591a008a90f497ff8e7ca2f"
+        },
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test_audit_lookup.py",
+              "sha256": "sha256:3fc0c8c516365deea2bb6f3ab024f204eb2e787548a183033af39c3cf0240b64"
+            },
+            {
+              "path": "tools/measure-context.py",
+              "sha256": "sha256:981df31b3fe5747ae686be7883eb306c590ae23be6d97373967fdfd1ff91e5ee"
+            }
+          ],
+          "sha256": "sha256:6a9bec2c3290dd374988371fc2f3188295b2e2a3139deef28729fcfd64592212"
+        }
       }
+    },
+    {
+      "id": "P224.23-m69",
+      "title": "fix P224-R1: The 'already launched' stamp is written before the exec, and not...",
+      "status": "in_progress",
+      "description": "The 'already launched' stamp is written before the exec, and nothing clears it or the claim. wait_said reprints the same run: line for a session that wrote no record, and launch_words can read 'not started'. If the exec fails, or the session dies before the runner creates its stream, that same hand-out is now refused with 'already launched'. The refusal names no way out. The wait text and the refusal then contradict each other. Separately, the claim base-launch-<stem> is never released after a successful exec, so one stale lock file is left per hand-out. The base-<phase>. sweep (release_orphaned_launches) does not match the base-launch- prefix.\n\nAcceptance:\n(1) Make the 'already launched' refusal name the recovery, such as a new dispatch. Optionally clear the stamp when the exec itself fails. Extend the orphan sweep, or document why the stale claims are harmless.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "tests/test__refs.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: Make the 'already launched' refusal name the recovery, such as a new dispatch"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py tests/test__refs.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-24T09:51:58Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-24T09:49:35Z",
+          "text": "scope: plugins/audit/scripts/governance/drive-phase.py, every path the finding(s) P224-R1 name"
+        },
+        {
+          "at": "2026-12-24T09:49:35Z",
+          "text": "scope: tests/test_drive_phase.py, the suite that tests plugins/audit/scripts/governance/drive-phase.py (python: its import closure reaches plugins/audit/scripts/governance/drive-phase.py)"
+        },
+        {
+          "at": "2026-12-24T09:49:39Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-24T09:51:12Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-24T09:51:12Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-24T09:51:12Z",
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
+        }
+      ],
+      "fixes": [
+        "P224-R1"
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-24T09:51:58Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-24T09:51:58Z",
+        "dirtyPaths": 3,
+        "record": "41693e1200aef9bd363ed24235c3e326"
+      }
+    },
+    {
+      "id": "P224.24-m69",
+      "title": "fix P224-R2: The 'under the start the hand-out names' refusal (the start != s...",
+      "status": "pending",
+      "description": "The 'under the start the hand-out names' refusal (the start != start_key(task) branch) has no case. The task clause names it explicitly: 'in_progress under the start the hand-out names'. The claim-held-while-running half is also untested, which the executor admitted.\n\nAcceptance:\n(1) Add a hand-out named with another start key for the in_progress task, and assert the refusal text 'handed out under start' together with a quiet twin.",
+      "files": [
+        "tests/test_drive_phase.py",
+        "tools/affected.py",
+        "tests/test__refs.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_drive_phase.py: the case P224-R2 asks for, locking the behaviour at HEAD"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__refs.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-24T09:49:39Z",
+          "text": "scope: tests/test_drive_phase.py, every path the finding(s) P224-R2 name"
+        },
+        {
+          "at": "2026-12-24T09:49:39Z",
+          "text": "no test runner in this task's gate for the test P224-R2 asks for: the gate is ['python3 tools/sweep-selftests.py tests/test_drive_phase.py'], derived as narrowed to this task's tests.add paths, in the spelling meta.phaseGate.derived.spelling records; name the runner with `retarget --gate-set`, or the test will have nothing that runs it"
+        },
+        {
+          "at": "2026-12-24T09:51:12Z",
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-24T09:51:12Z",
+          "reader": "tools/affected.py",
+          "reads": "tests/test_drive_phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
+        }
+      ],
+      "fixes": [
+        "P224-R2"
+      ]
+    },
+    {
+      "id": "P224.25-m69",
+      "title": "fix P224-R3: The stamp is written before the exec, but the wait step still te...",
+      "status": "pending",
+      "description": "The stamp is written before the exec, but the wait step still tells the main loop to launch the same hand-out again. `launch_words` says 'not started: run the run: line' and 'cannot tell whether it started: wait if it runs, else run the run: line'. `tests/test_drive_phase.py:36913` pins that text. A runner that stamps and then dies before it opens a stream gives a wait that reads 'not started'. A launched session that ended with no record gives 'cannot tell ... pid has ended'. In both cases the loop is told to relaunch, and the relaunch is refused with 'it was already launched at <stamp>; a hand-out is one session'. That refusal gives no way out. A failed `os.execv` after the stamp burns the hand-out the same way. The task text asks for a second launch to be refused 'while or after the first ran', so the refusal is right. What is missing is a way past it for a session that never ran. The wait's advice and the refusal now contradict each other, and nothing says how to get a fresh dispatch.\n\nAcceptance:\n(1) Either make the 'already launched' refusal name the way to a fresh dispatch (the drive's next step for that task), or make `session_launch`/`launch_words` read `launchedAt` so a stamped hand-out is never told to 'run the run: line'. Add one case for the dead-session-with-no-record wait after a launch.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "tests/test__refs.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: Either make the 'already launched' refusal name the way to a fresh dispatch (the drive's next step for that task), or make `session_launch`/`launch_words` read ..."
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py tests/test__refs.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-24T09:49:46Z",
+          "text": "scope: plugins/audit/scripts/governance/drive-phase.py, every path the finding(s) P224-R3 name"
+        },
+        {
+          "at": "2026-12-24T09:49:46Z",
+          "text": "scope: tests/test_drive_phase.py, the suite that tests plugins/audit/scripts/governance/drive-phase.py (python: its import closure reaches plugins/audit/scripts/governance/drive-phase.py)"
+        },
+        {
+          "at": "2026-12-24T09:49:51Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-24T09:51:12Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-24T09:51:12Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-24T09:51:12Z",
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
+        }
+      ],
+      "fixes": [
+        "P224-R3"
+      ]
+    },
+    {
+      "id": "P224.26-m69",
+      "title": "fix P224-R8: The new paragraph says 'A done task is refused'. `_locked_amend`...",
+      "status": "pending",
+      "description": "The new paragraph says 'A done task is refused'. `_locked_amend` in plugins/audit/scripts/manifest/audit-task.py also refuses a cancelled task, and `_rewire_dependants` skips cancelled dependants as well as done ones. The paragraph is narrower than the code.\n\nAcceptance:\n(1) Say 'a done or cancelled task is refused, and a done or cancelled dependant keeps the edge it actually waited on'.",
+      "files": [
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__refs.py",
+        "tests/test__affected_tests.py",
+        "tests/test__doctor_trail.py",
+        "tests/test_drive_phase.py",
+        "tools/prove-gates.py"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__refs.py tests/test__affected_tests.py tests/test__doctor_trail.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "files"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-24T09:49:51Z",
+          "text": "scope: PLUGIN-BUILD-GUIDE.md, every path the finding(s) P224-R8 name"
+        },
+        {
+          "at": "2026-12-24T09:49:51Z",
+          "text": "no suite: PLUGIN-BUILD-GUIDE.md - a document, so no test of it is inferred; the files that name it, the checks that read it, are tests/test__affected_tests.py, tests/test__config.py, tests/test__deps.py, tests/test__doctor_trail.py, tests/test__output.py, tests/test__refs.py and 6 more"
+        },
+        {
+          "at": "2026-12-24T09:49:51Z",
+          "text": "gate-only, not tdd: every file P224-R8 names is a document (PLUGIN-BUILD-GUIDE.md) with no test of its own, so there is no case to write first and no red to show; the gate the task carries is its check"
+        },
+        {
+          "at": "2026-12-24T09:51:12Z",
+          "reader": "tests/test__affected_tests.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test__affected_tests.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: 'related listing'"
+        },
+        {
+          "at": "2026-12-24T09:51:12Z",
+          "reader": "tests/test__doctor_trail.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test__doctor_trail.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: \"**It grades each copy's own age\""
+        },
+        {
+          "at": "2026-12-24T09:51:12Z",
+          "reader": "tests/test__refs.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test__refs.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: 'Registration stays optional'"
+        },
+        {
+          "at": "2026-12-24T09:51:12Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: '# --- deciding a step on facts'"
+        },
+        {
+          "at": "2026-12-24T09:51:12Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tools/prove-gates.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: '**Its spelling is a fixed literal in the scope position**...'"
+        }
+      ],
+      "fixes": [
+        "P224-R8"
+      ]
+    },
+    {
+      "id": "P224.27-m69",
+      "title": "fix P224-R13: added_lines only recognises `+++ b/<path>` headers. A user's gi...",
+      "status": "pending",
+      "description": "added_lines only recognises `+++ b/<path>` headers. A user's git config with diff.noprefix or diff.mnemonicPrefix, or a quoted path (core.quotepath, spaces, non-ASCII), makes path None and every added line is dropped with no did-line: the check reads as a clean pass. An added content line starting `++ ` is also read as a header.\n\nAcceptance:\n(1) Pass --src-prefix=a/ --dst-prefix=b/ and -c core.quotepath=off to the git diff, or read --numstat/-z paths; report in ctx['did'] when a diff with hunks yields no added lines.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "tests/test__refs.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: Pass --src-prefix=a/ --dst-prefix=b/ and -c core.quotepath=off to the git diff, or read --numstat/-z paths"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py tests/test__refs.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-24T09:49:56Z",
+          "text": "scope: plugins/audit/scripts/governance/drive-phase.py, every path the finding(s) P224-R13 name"
+        },
+        {
+          "at": "2026-12-24T09:49:56Z",
+          "text": "scope: tests/test_drive_phase.py, the suite that tests plugins/audit/scripts/governance/drive-phase.py (python: its import closure reaches plugins/audit/scripts/governance/drive-phase.py)"
+        },
+        {
+          "at": "2026-12-24T09:50:01Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-24T09:51:12Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-24T09:51:12Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-24T09:51:12Z",
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
+        }
+      ],
+      "fixes": [
+        "P224-R13"
+      ]
+    },
+    {
+      "id": "P224.28-m69",
+      "title": "fix P224-R15: Block-comment bodies are only read when a line opens with `/*` ...",
+      "status": "pending",
+      "description": "Block-comment bodies are only read when a line opens with `/*` or `*`, so a middle line of a /* ... */ block that starts otherwise is not read, and an id there passes silently. Also plan_ids compiles one regex per id (thousands in this plan) on every close even when no added line is a comment.\n\nAcceptance:\n(1) Track block-comment state across the added lines of a hunk, and build the id matcher lazily or as a single alternation only when a comment line is found.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "tests/test__refs.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: Track block-comment state across the added lines of a hunk, and build the id matcher lazily or as a single alternation only when a comment line is found"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py tests/test__refs.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-24T09:50:06Z",
+          "text": "scope: plugins/audit/scripts/governance/drive-phase.py, every path the finding(s) P224-R15 name"
+        },
+        {
+          "at": "2026-12-24T09:50:06Z",
+          "text": "scope: tests/test_drive_phase.py, the suite that tests plugins/audit/scripts/governance/drive-phase.py (python: its import closure reaches plugins/audit/scripts/governance/drive-phase.py)"
+        },
+        {
+          "at": "2026-12-24T09:50:11Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-24T09:51:12Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-24T09:51:12Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-24T09:51:12Z",
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
+        }
+      ],
+      "fixes": [
+        "P224-R15"
+      ]
+    },
+    {
+      "id": "P224.29-m69",
+      "title": "fix P224-R16: contradicts task clause \"for the ids the plan knows exactly - t...",
+      "status": "pending",
+      "description": "contradicts task clause \"for the ids the plan knows exactly - task ids, phase ids, finding ids, bug ids\". `plan_ids` reads finding ids from `p.get(\"findings\")` on each phase. A real plan has no such key. The schema's phase properties have no `findings`, and `findings_held` in the same file reads `(phase.get(\"review\") or {}).get(\"findings\")`. Finding ids sit at `phase.review.findings[*].id`. So against a real plan the check never reads finding ids: a comment citing `P224-R12` or a numbered finding is not reported. cid1 hides this because its fixture puts `findings` directly on the phase, a shape no plan has. It passes while the real-plan case is untested. The changelog fragment claims finding ids are read. The claim `tree_added_lines + comment_id_findings reported []` could not catch this either.\n\nAcceptance:\n(1) Read finding ids from `(p.get(\"review\") or {}).get(\"findings\")`. The schema lets a finding id be an integer, and a bare `1` would match ordinary comment text such as `# step 1`. Admit only ids that are strings with a non-digit, or that carry a prefix. Rebuild the cid1 fixture on the real `review.findings` shape. Add an assertion that a comment citing such a finding id is reported, plus a quiet twin for an integer id.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "tests/test__refs.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: Read finding ids from `(p.get(\"review\") or {}).get(\"findings\")`"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py tests/test__refs.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-24T09:50:16Z",
+          "text": "scope: plugins/audit/scripts/governance/drive-phase.py, tests/test_drive_phase.py, every path the finding(s) P224-R16 name"
+        },
+        {
+          "at": "2026-12-24T09:50:16Z",
+          "text": "scope: tests/test_drive_phase.py, the suite that tests plugins/audit/scripts/governance/drive-phase.py (python: its import closure reaches plugins/audit/scripts/governance/drive-phase.py)"
+        },
+        {
+          "at": "2026-12-24T09:50:16Z",
+          "text": "no test runner in this task's gate for the test P224-R16 asks for: the gate is ['python3 tools/sweep-selftests.py tests/test_drive_phase.py'], derived as narrowed to this task's tests.add paths, in the spelling meta.phaseGate.derived.spelling records; name the runner with `retarget --gate-set`, or the test will have nothing that runs it"
+        },
+        {
+          "at": "2026-12-24T09:50:21Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-24T09:51:12Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-24T09:51:12Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-24T09:51:12Z",
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
+        }
+      ],
+      "fixes": [
+        "P224-R16"
+      ]
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
   "openChoices": [],
   "drive": {
-    "waves": 1,
+    "waves": 2,
     "stop": {
-      "at": "2026-12-24T09:25:58Z",
-      "decision": "clauses-uncovered-writer",
-      "subject": "P224.21-m69",
-      "basis": "clause 1: path-not-in-diff tests/test__deps.py; clause 2: path-not-in-diff plugins/audit/scripts/governance/drive-phase.py",
+      "at": "2026-12-24T09:47:01Z",
+      "decision": "triage",
+      "subject": "P224",
+      "basis": "no phase review is due; 15 finding(s) open",
       "options": [
-        "resume",
-        "block"
+        "sign-off",
+        "fix",
+        "carry",
+        "leave",
+        "accept",
+        "decline",
+        "re-review"
       ]
     },
     "answer": {
-      "word": "resume",
-      "reason": "revert the reviewer ceiling in tools/measure-context.py to 7000 - the ceiling is the cost design and must not be raised; shorten the comment rule text in agents/audit-reviewer.md and the reviewer brief until the reviewer start is under 7000 bytes, which also turns tests/test_audit_task.py fb15 green with no edit to that file",
-      "at": "2026-12-24T08:54:23Z"
+      "word": "fix",
+      "reason": "",
+      "at": "2026-12-24T09:49:25Z"
     },
     "deferredRun": {
       "checked": {
@@ -11239,6 +11867,17 @@
       "continued": [
         "P224.14 intent diverges: ok, nastavi samostalno, prihvatam predlog!"
       ]
+    },
+    "wave": {
+      "id": "P224-w2",
+      "base": "e6ec53407afd57e1924cd5a82ddcbe046f05ad13",
+      "tasks": [
+        "P224.23-m69",
+        "P224.26-m69"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
@@ -11249,79 +11888,11 @@
   },
   "startedAt": "2026-12-23T12:46:04Z",
   "ci": {
-    "runId": "51542524793",
-    "sha": "882aefd3333a85301b7f4000ca6607b41bfdaaa9",
-    "at": "2026-12-24T09:01:48Z",
-    "conclusion": "failure",
-    "failing": [
-      {
-        "job": "lint + manifests + e2e (linux)",
-        "steps": [
-          "verify slices"
-        ]
-      },
-      {
-        "job": "selftests (linux, stress 1)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, plain 1)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, floor 1)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, cp1252 2)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, stress 2)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, plain 1)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, plain 3)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, plain 2)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, plain 5)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, floor 2)",
-        "steps": [
-          "verify slice"
-        ]
-      }
-    ],
-    "supersedes": "51530864006",
+    "runId": "51551172436",
+    "sha": "00436b3ee8a879b3d565ec685c959ab75eef80a1",
+    "at": "2026-12-24T09:46:48Z",
+    "conclusion": "success",
+    "supersedes": "51542524793",
     "history": [
       {
         "runId": "51343179044",
@@ -11632,6 +12203,12 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "51551172436",
+        "sha": "00436b3ee8a879b3d565ec685c959ab75eef80a1",
+        "conclusion": "success",
+        "at": "2026-12-24T09:46:48Z"
       }
     ],
     "red": {
@@ -11707,7 +12284,10 @@
           ]
         }
       ],
-      "openedBy": "51542524793"
+      "openedBy": "51542524793",
+      "closedBy": "51551172436",
+      "closedSha": "00436b3ee8a879b3d565ec685c959ab75eef80a1",
+      "closedAt": "2026-12-24T09:46:48Z"
     }
   }
 }
