@@ -10509,6 +10509,16 @@ def cmd_note(args, out):
                            args, project, config, mpath, tid, text, out))
 
 
+# Who wrote a note the `note` verb appends: an operator, unless the drive says
+# it is its own record (`--from-drive`). The field is what the writer's brief
+# and a resumed writer's prompt select an operator's notes on
+# (`audit-lookup.unseen_operator_notes`), so no reader has to guess a note's
+# author from its words.
+NOTE_ORIGIN_FIELD = "origin"
+NOTE_ORIGIN_OPERATOR = "operator"
+NOTE_ORIGIN_DRIVE = "drive"
+
+
 def _locked_note(args, project, config, mpath, tid, text, out):
     plan = _read_plan(mpath, out)
     if isinstance(plan, int):
@@ -10525,7 +10535,9 @@ def _locked_note(args, project, config, mpath, tid, text, out):
             % (tid, type(notes).__name__))
         return E_USAGE
     phase_id = phase.get("id")
-    entry = {"at": _utc_stamp.utc_stamp(), "text": text}
+    entry = {"at": _utc_stamp.utc_stamp(), "text": text,
+             NOTE_ORIGIN_FIELD: (NOTE_ORIGIN_DRIVE if getattr(args, "from_drive", False)
+                                 else NOTE_ORIGIN_OPERATOR)}
     node["notes"] = list(notes or []) + [entry]
     stages, _refusal = _stage_values(args)
     _append_stages(node, stages)
@@ -18560,8 +18572,9 @@ VERB_FLAGS = {
     # `set-model` names the model and may record why.
     "set-model": ("model", "reason"),
     # `note` appends one entry, and its text is its one flag; the drive's
-    # timing stages ride the same write on `--stage`.
-    "note": ("text", "stage"),
+    # timing stages ride the same write on `--stage`, and `--from-drive`
+    # records that the drive, not an operator, wrote it (`NOTE_ORIGIN_FIELD`).
+    "note": ("text", "stage", "from_drive"),
     # `couple` writes `meta.coupling`: the test, what it is coupled to, and
     # the run that taught it. `--phases` is the only learning flag that may
     # be absent -- a coupling learned off a run with no phase scope narrows
@@ -18943,6 +18956,12 @@ def build_parser():
     p.add_argument("--to", default=None, metavar="PHASE")
     # `note` only. The note itself, appended to `notes[]` verbatim.
     p.add_argument("--text", default=None, metavar="TEXT", help=_PROSE_HELP)
+    # `note` only. The drive's own record, so no reader quotes it as an
+    # operator's correction (`NOTE_ORIGIN_FIELD`).
+    p.add_argument("--from-drive", dest="from_drive", action="store_true",
+                   default=False,
+                   help="note: the drive writes this note as its own record, "
+                        "not as an operator's correction of the task")
     # `add` only. Build and validate the task in memory and write nothing.
     p.add_argument("--dry-run", dest="dry_run", action="store_true", default=False,
                    help="add: build the task and validate the plan with it, and "

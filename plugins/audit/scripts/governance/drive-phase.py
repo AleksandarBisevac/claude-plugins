@@ -4321,7 +4321,8 @@ def note_task(ctx, task, text, stages=()):
     of a session, and no step waits on it."""
     clean = _journal_io.redacted_free_text(ctx["project"], text)
     code, out, err = run_verb(ctx, "audit-task.py", _task_args(
-        ctx, "note", task["id"]) + ["--text", "-"] + list(stages), stdin=clean)
+        ctx, "note", task["id"], "--from-drive") + ["--text", "-"] + list(stages),
+        stdin=clean)
     if code == 0:
         return None
     return _clip(" ".join((out + err).split()) or "exit %d" % (code,), 160)
@@ -5150,15 +5151,17 @@ CORRECTIONS_LEAD = ("These come from the operator and take precedence over the "
 
 def correction_lines(reason=None, task=None):
     """The section a resumed writer's prompt carries ABOVE the failing lines:
-    the operator's `--reason` given with the answer, then every note on `task`
-    since its current start (`_filed_returns.operator_notes`, the selection
-    the writer's brief quotes), each verbatim, under `CORRECTIONS_TITLE` and
+    the operator's `--reason` given with the answer, then every operator note
+    on `task` no writer was shown yet (`audit-lookup.unseen_operator_notes`,
+    the selection the writer's brief quotes, loaded rather than restated),
+    each verbatim, under `CORRECTIONS_TITLE` and
     `CORRECTIONS_LEAD` - or [] when there is neither, so an uncorrected
     resume keeps its prompt's bytes."""
     items = ["- Reason given with this answer: %s" % (reason,)] \
         if isinstance(reason, str) and reason.strip() else []
+    lookup = _loader.load_script("audit-lookup.py", modname="drive_phase_lookup")
     items += ["- Note of %s: %s" % (at, text)
-              for at, text in _fr.operator_notes(task or {})]
+              for at, text in lookup.unseen_operator_notes(task or {})]
     if not items:
         return []
     return ["%s:" % (CORRECTIONS_TITLE,), CORRECTIONS_LEAD] + items + [""]
@@ -11758,7 +11761,7 @@ def widen_task(ctx, task, paths, basis):
     if stop is not None:
         return stop
     _out, stop = _verb_with_text(
-        ctx, "audit-task.py", _task_args(ctx, "note", task["id"]), "--text",
+        ctx, "audit-task.py", _task_args(ctx, "note", task["id"], "--from-drive"), "--text",
         "files widened by %s: %s" % (", ".join(new), basis))
     if stop is not None:
         return stop

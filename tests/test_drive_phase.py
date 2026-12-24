@@ -37946,11 +37946,16 @@ def _rsc_resume_correction_cases(check):
     after = [{"at": "2999-01-01T00:00:01Z", "text": mark}] + [
         {"at": "2999-01-01T00:00:02Z", "text": text} for text in drive] + [
         {"at": "2999-01-01T00:00:03Z", "text": "scope: x", "reader": "y"}]
-    noted = _step_task(notes=[
-        {"at": "2000-01-01T00:00:00Z", "text": old_note},
-        {"at": "2999-01-01T00:00:00Z", "text": note}] + after)
-    stale = _step_task(notes=[
-        {"at": "2000-01-01T00:00:00Z", "text": old_note}] + after)
+    # The old note is an operator's, and an earlier writer hand-out came after
+    # it, so a writer was already shown it; the note the verb wrote after that
+    # hand-out carries the operator's origin, as `audit-task.py note` stamps it.
+    shown = [{"at": "2000-01-01T00:00:00Z", "text": old_note, "origin": "operator"},
+             {"at": "2000-01-01T00:00:01Z", "text": M.stop_note_text(
+                 dict(_step_task(), startedAt="2000-01-01T00:00:00Z"),
+                 "executor", "session"), "origin": "drive"}]
+    noted = _step_task(notes=shown + [
+        {"at": "2999-01-01T00:00:00Z", "text": note, "origin": "operator"}] + after)
+    stale = _step_task(notes=shown + after)
     texts = {}
     try:
         for name, task, pending in (

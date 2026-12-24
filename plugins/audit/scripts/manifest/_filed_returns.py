@@ -1558,62 +1558,6 @@ def start_mark(task, kind):
     return held[-1] if held else None
 
 
-# The note families the plugin's own tools write onto a started task - the
-# drive's marks and stop notes, its per-round session notes (`session_note`,
-# `cap_note` and the opened-no-file note in `drive-phase.py`), its proof,
-# re-proof, scope-request, clause-coverage, set-aside and review-round notes,
-# and `audit-task.py`'s scope and no-suite notes. None of them is a person
-# correcting the task, so `operator_notes` quotes none of them as one. Both
-# readers of the selection - the writer's brief and a resumed writer's prompt
-# - read it from here, so a family added to a writer of notes is added here
-# once; `_rsc_resume_correction_cases` holds the families it can build.
-TOOL_NOTE_RE = re.compile("|".join([
-    r"drive (?:mark|stop): ",
-    r"(?:writer|reviewer|executor) session ",
-    r"the executor's red-first proof ran for ",
-    r"test files changed after the red proof \(",
-    r"the writer asked for .*, outside the task's files \(",
-    r"clause coverage left out the carried commit",
-    r"set aside before the commit, outside the task's files: ",
-    r"review round \d+ of \d+ spent with the confirmed finding",
-    r"scope: ",
-    r"no suite: ",
-    r"no test runner in this task's gate ",
-]))
-
-
-def tool_note(note):
-    """Whether `note` was written by the plugin rather than by a person: a
-    note carrying any field beside `at` and `text` (a reading's `reader`, a
-    `waives`) is a structured record, and a text of a `TOOL_NOTE_RE` family
-    is the tools' own bookkeeping."""
-    if set(note) - set(["at", "text"]):
-        return True
-    return bool(TOOL_NOTE_RE.match(note.get("text") or ""))
-
-
-def operator_notes(task):
-    """The `(at, text)` notes on `task` an operator added since its current
-    start, in the order noted - the one selection both the writer's brief
-    (`audit-lookup.operator_note_lines`) and a resumed writer's prompt
-    (`drive-phase.correction_lines`) quote. A note stamped before
-    `startedAt` belongs to an earlier start (or to the add) and a note the
-    plugin wrote itself (`tool_note`) is bookkeeping, so neither is one; a task with no `startedAt` has no current start for a note to be
-    since, and gets none. Both stamps are `_utc_stamp`'s fixed-width UTC form,
-    so string order is time order."""
-    start = task.get("startedAt")
-    if not isinstance(start, str) or not start:
-        return []
-    found = []
-    for note in task.get("notes") or []:
-        text = note.get("text") if isinstance(note, dict) else None
-        at = note.get("at") if isinstance(note, dict) else None
-        if (isinstance(text, str) and text.strip() and isinstance(at, str)
-                and at >= start and not tool_note(note)):
-            found.append((at, text))
-    return found
-
-
 def executor_return(evidence_dir, task, rows, checkout):
     """`(where, body, problem, unchecked)` - `task`'s executor return for its
     current start, the one read every reader of it makes.

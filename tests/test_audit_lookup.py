@@ -2441,7 +2441,8 @@ def _operator_note_cases(check):
     bare = M.compose_writer_prompt(man, phase, task)
     earlier_start = dict(task, startedAt="2025-12-31T00:00:00Z")
     quiet = [
-        {"at": "2025-12-31T00:05:00Z", "text": earlier},
+        {"at": "2025-12-31T00:05:00Z", "text": earlier, "origin": "operator"},
+        {"at": "2025-12-31T00:06:00Z", "text": _handout(earlier_start)},
         {"at": "2025-12-31T00:05:00Z", "text": _fr.mark_note_text(
             None, earlier_start, _fr.RETRY_REASON_MARK, old_reason)},
         {"at": "2026-01-01T00:01:00Z", "text": _fr.mark_note_text(
@@ -2449,7 +2450,7 @@ def _operator_note_cases(check):
     task["notes"] = quiet + [
         {"at": "2026-01-01T00:00:00Z", "text": _fr.mark_note_text(
             None, task, _fr.RETRY_REASON_MARK, reason)},
-        {"at": "2026-01-01T00:01:35Z", "text": after}]
+        {"at": "2026-01-01T00:01:35Z", "text": after, "origin": "operator"}]
     lines = M.compose_writer_prompt(man, phase, task)
     head = "%s:" % (M.OPERATOR_NOTES_TITLE,)
     note_line = "- Note of 2026-01-01T00:01:35Z: %s" % (after,)
@@ -2468,7 +2469,7 @@ def _operator_note_cases(check):
           lines.count(reason_line) == 1
           and 0 <= head_at < lines.index(reason_line) < desc_at)
     text = "\n".join(lines)
-    check("op3 THE QUIET TWIN: a note of an earlier start, an earlier start's "
+    check("op3 THE QUIET TWIN: a note an earlier start's writer was shown, an earlier start's "
           "retry reason and a machine mark note are absent from the prompt: %r"
           % (lines[:desc_at + 1],),
           earlier not in text and old_reason not in text
@@ -2479,6 +2480,86 @@ def _operator_note_cases(check):
           "mark gets no operator-notes section: its prompt is the bytes of one "
           "with no notes: %r" % (only_quiet[:6],),
           only_quiet == bare and head not in only_quiet)
+    _unseen_note_cases(check)
+
+
+def _handout(task, kind="session"):
+    """A writer hand-out note exactly as the drive writes it for `task`."""
+    drive = _loader.load_script("drive-phase.py", "drive_phase_unseen")
+    return drive.stop_note_text(task, "executor", kind)
+
+
+def _unseen_note_cases(check):
+    """The notes a writer is shown are those an operator wrote (the `origin`
+    `audit-task.py note` stamps) that no writer was handed yet - after the
+    newest writer hand-out of ANY start, not after `startedAt`, which a retry
+    re-stamps before its brief is written. Every case's fixture is one the
+    selection by `startedAt` and by text prefix answers otherwise."""
+    man = _wp_manifest(gate=("selftests",))
+    phase = man["phases"][0]
+    task = phase["tasks"][0]
+    first = dict(task, startedAt="2025-12-30T00:00:00Z")
+    tag = "Do not create a git tag for this task; the release owns tags."
+    # The field case: hand-out, an operator's note, then `--answer retry`
+    # re-stamped `startedAt` past the note before this brief was written.
+    task["notes"] = [
+        {"at": "2025-12-30T00:00:05Z", "text": _handout(first), "origin": "drive"},
+        {"at": "2025-12-31T09:00:00Z", "text": tag, "origin": "operator"}]
+    text = "\n".join(M.compose_writer_prompt(man, phase, task))
+    line = "- Note of 2025-12-31T09:00:00Z: %s" % (tag,)
+    check("un1 a note written before a retry re-stamped startedAt, after the "
+          "last writer hand-out, reaches the retry's brief once: %r"
+          % (M.unseen_operator_notes(task),),
+          text.count(line) == 1
+          and M.unseen_operator_notes(task) == [("2025-12-31T09:00:00Z", tag)])
+    # The drive's own notes, made after the start: through the verb (origin
+    # `drive`), by its other writers (no origin, a structured `reader` or
+    # `waives` record) - none an operator's, whatever its words begin with.
+    drive_texts = ["writer session 1 cost 0.42 USD",
+                   "files widened by src/a.py: the reading needs it",
+                   "declared to answer a reading of src/b.py",
+                   "waived the gate step for this start"]
+    told = "Keep the public name; only the body changes."
+    task["notes"] = [
+        {"at": "2026-01-01T00:00:10Z", "text": drive_texts[0], "origin": "drive"},
+        {"at": "2026-01-01T00:00:11Z", "text": drive_texts[1]},
+        {"at": "2026-01-01T00:00:12Z", "text": drive_texts[2], "reader": "x"},
+        {"at": "2026-01-01T00:00:13Z", "text": drive_texts[3], "waives": ["y"]},
+        {"at": "2026-01-01T00:00:14Z", "text": told, "origin": "operator"}]
+    text = "\n".join(M.compose_writer_prompt(man, phase, task))
+    check("un2 no note the drive or another tool wrote reaches the brief, "
+          "whatever its text: %r" % (M.unseen_operator_notes(task),),
+          not [t for t in drive_texts if t in text]
+          and M.unseen_operator_notes(task) == [("2026-01-01T00:00:14Z", told)])
+    check("un2b THE TWIN: the same words, written by the note verb for an "
+          "operator, do reach it: %r" % (M.unseen_operator_notes(dict(
+              task, notes=[dict(n, origin="operator") for n in task["notes"]])),),
+          [t for _at, t in M.unseen_operator_notes(dict(
+              task, notes=[dict(n, origin="operator") for n in task["notes"]]))]
+          == drive_texts + [told])
+    # Shown already: a note before this start's own hand-out (both after
+    # `startedAt`) went out in that brief; one after it did not.
+    seen = "Round to cents, not to whole units."
+    new = "Also keep the CSV header unchanged."
+    task["notes"] = [
+        {"at": "2026-01-01T00:00:20Z", "text": seen, "origin": "operator"},
+        {"at": "2026-01-01T00:00:30Z", "text": _handout(task, "agent"),
+         "origin": "drive"},
+        {"at": "2026-01-01T00:00:40Z", "text": new, "origin": "operator"}]
+    text = "\n".join(M.compose_writer_prompt(man, phase, task))
+    check("un3 a note an earlier brief already showed is not repeated, and one "
+          "written after that hand-out is shown once: %r"
+          % (M.unseen_operator_notes(task),),
+          seen not in text and text.count(new) == 1
+          and M.unseen_operator_notes(task) == [("2026-01-01T00:00:40Z", new)])
+    check("un4 THE PIN: the hand-out shape restated here matches the note "
+          "drive-phase writes for a writer, as an agent and as a session, and "
+          "not the reviewer's",
+          bool(M.WRITER_HANDOUT_RE.match(_handout(task, "agent")))
+          and bool(M.WRITER_HANDOUT_RE.match(_handout(task, "session")))
+          and not M.WRITER_HANDOUT_RE.match(_loader.load_script(
+              "drive-phase.py", "drive_phase_unseen").stop_note_text(
+                  task, "reviewer", "agent")))
 
 
 def _writer_prompt_cases(check):

@@ -10909,6 +10909,15 @@ def _record_cases(check):
               == ["BE replied: endpoint ships Friday", "Friday slipped to Monday"]
               and all(isinstance(n.get("at"), str) for n in _nt_notes)
               and _nt_t.get("description") == "" and len(_nt_rows) == 2)
+        # Who wrote it rides on the note: an operator's by default, the drive's
+        # only on `--from-drive` - what the writer's brief selects on.
+        code3, _txt3 = run(["note", "P2.4", "--text", "drive record", "--from-drive",
+                            "--project-dir", projnt])
+        _nt_origins = [n.get("origin") for n in
+                       ((task_in(mpnt, "P2.4") or {}).get("notes") or [])]
+        check("nt1b `note` stamps origin `operator` on an operator's note and "
+              "`drive` only beside --from-drive: %r" % (_nt_origins,),
+              code3 == 0 and _nt_origins == ["operator", "operator", "drive"])
         with open(mpnt, "rb") as _fh:
             _nt_before = _fh.read()
         _nt_empty = run(["note", "P2.4", "--text", "", "--project-dir", projnt])
