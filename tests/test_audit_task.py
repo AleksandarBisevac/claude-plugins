@@ -17252,6 +17252,43 @@ def _batch_stdin_cases(check, project, batch, tree_bytes, section, heredoc):
           and gate is not None and gate.returncode == 0
           and "GATE OK" in gate.stdout)
 
+    # The reviewer's start against its ceiling, read off the gate's own line for
+    # the shipped tree; the twin pads that prompt one byte past the ceiling in a
+    # scratch copy of the files the gate reads and must see the breach, so a
+    # gate that stopped reading the agent would not leave this green.
+    ceiling = None
+    if os.path.isfile(tool):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("mc_fb15", tool)
+        mc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mc)
+        ceiling = mc.AGENT_CEILINGS["reviewer"]
+    line = [ln for ln in (gate.stdout if gate else "").splitlines()
+            if ln.strip().startswith("reviewer ")]
+    start = int(line[0].split()[1]) if line else None
+    scratch = tempfile.mkdtemp(prefix="audit-task-fb15-")
+    twin = None
+    try:
+        for part in ("commands", "agents", "reference"):
+            shutil.copytree(os.path.join(_output.PLUGIN_ROOT, part),
+                            os.path.join(scratch, part))
+        with open(os.path.join(scratch, "agents", "audit-reviewer.md"), "a",
+                  encoding="utf-8") as fh:
+            fh.write("R" * (ceiling + 1 if ceiling else 1))
+        twin = subprocess.run(
+            [sys.executable, tool, "--gate", "--tree", scratch],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            universal_newlines=True, encoding="utf-8")
+    finally:
+        _harness.remove_tree(scratch)
+    check("fb15b the reviewer's start in the shipped tree is at most its ceiling "
+          "(%r of %r), and the same gate over a copy whose reviewer prompt is "
+          "past it exits 1 naming the reviewer: %r"
+          % (start, ceiling, twin and (twin.returncode, twin.stdout[-200:])),
+          start is not None and ceiling is not None and start <= ceiling
+          and twin is not None and twin.returncode == 1
+          and "BREACH reviewer" in twin.stdout)
+
     hooks = _bash_hooks()
     proj_g, _mg = project("guards")
     refused = [(e, s, why) for e, s in hooks

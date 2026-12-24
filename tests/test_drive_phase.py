@@ -37265,7 +37265,7 @@ def _comment_id_cases(check):
               bool(added) and quiet == [] and len(line5) == 1
               and "(P1.11)" in line5[0])
     finally:
-        shutil.rmtree(root, ignore_errors=True)
+        _harness.remove_tree(root)
 
 
 STAGES = (("e2e-steps", "_e2e_steps_cases"),

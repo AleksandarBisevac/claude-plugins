@@ -13470,15 +13470,18 @@ def comment_id_findings(added, ids):
     return found
 
 
-def tree_added_lines(where):
+def tree_added_lines(where, project):
     """`(added, None)` - the lines the uncommitted tree adds against HEAD, an
-    untracked file's every line included - or `(None, why)` when git cannot
-    say."""
+    untracked file's every line included, each file spelled the way the plan
+    spells it (`_config.git_to_plan`) - or `(None, why)` when git cannot say."""
+    hc = _loader.load_hooks_config(modname="audit__config")
+    top = hc.checkout_top(where) or where
     code, out, why = _git_run(where, ["diff", "HEAD", "--no-color",
                                       "--no-ext-diff", "-U0"])
     if code != 0:
         return None, why or "git diff exited %s" % (code,)
-    added = added_lines(out.decode("utf-8", "replace"))
+    added = [(hc.git_to_plan(path, top, project), n, t) for path, n, t in
+             added_lines(out.decode("utf-8", "replace"))]
     code, names, why = _git_run(where, ["ls-files", "--others",
                                         "--exclude-standard", "-z"])
     if code != 0:
@@ -13491,7 +13494,8 @@ def tree_added_lines(where):
                 body = fh.read().split("\n")
         except OSError:
             continue
-        added += [(rel, n, t) for n, t in enumerate(body, 1)]
+        label = hc.git_to_plan(rel, top, project, cwd=where)
+        added += [(label, n, t) for n, t in enumerate(body, 1)]
     return added, None
 
 
@@ -13500,7 +13504,8 @@ def with_comment_findings(ctx, manifest, findings):
     past the reviewer's own ids. A git that cannot say files nothing - no
     line was read, so no finding is known - and the step's did-lines say the
     check did not run, so it never reads as a clean pass."""
-    added, why = tree_added_lines(ctx["gitRoot"])
+    added, why = tree_added_lines(ctx["gitRoot"],
+                                     ctx.get("project") or ctx["gitRoot"])
     if why is not None:
         ctx.setdefault("did", []).append(
             "comment check not run - git could not read the diff: %s" % (why,))

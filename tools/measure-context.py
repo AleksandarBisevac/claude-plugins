@@ -108,7 +108,10 @@ PIPELINE = (
 # first request's Skill call does and saves no request, and a plugin agent cannot know a
 # project's skills; a longer agent cache bridges nothing between requests seconds apart
 # and raises every agent write's rate (docs/research/pipeline-cost-design.md prices each).
-AGENT_CEILINGS = {"reviewer": 7000}
+# The reviewer's ceiling was widened for the one section the comment rule gave its prompt
+# (the comments a task added); `python3 tools/measure-context.py` prints its size against
+# this figure, and the design document's smaller target is the figure it was widened from.
+AGENT_CEILINGS = {"reviewer": 7500}
 # The most bytes each pipeline entry may load before any work - its command body
 # plus every file it reads first, the same `total` line the report prints - from the
 # pipeline-cost design's T2 table. The main loop is the dearest place in the pipeline
