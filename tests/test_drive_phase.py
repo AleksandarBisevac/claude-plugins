@@ -2346,6 +2346,31 @@ def _launch_cases(check):
           unbegun.returncode == 5 and unbegun.stdout.strip() == "launched 5"
           and begun.returncode == 2 and "already launched at" in begun.stdout
           and "launched 6" not in begun.stdout)
+    # A hand-out named with another start key than the one P1.1 runs under -
+    # a restart since gave the task a new start - is refused naming both
+    # starts; the twin is the same task, role and sequence shape under the
+    # start it runs under, which launches. Another start shares no supersession
+    # with the running one, so only the start decides.
+    other_start = "20261201T151702Z"
+    foreign_rel = "%s/P1.1.%s.0.dispatch.json" % (drive, other_start)
+    with open(os.path.join(root, foreign_rel), "w", encoding="utf-8") as fh:
+        json.dump({"seq": 0, "argv": [
+            "python3", "-c", "print('launched foreign'); raise SystemExit(5)"]},
+            fh)
+    foreign = launch(foreign_rel)
+    own = launch(handout("P1.1", 9))
+    check("la9 the hand-out of an in_progress task named with another start "
+          "key is refused as handed out under that start while the task runs "
+          "under its own, and its command never runs; the twin under the "
+          "task's own start launches: %r" % ((
+              foreign.returncode, foreign.stdout[-300:], own.returncode,
+              own.stdout[-200:]),),
+          foreign.returncode == 2
+          and "handed out under start %s and task P1.1 runs under start %s now"
+          % (other_start, skey) in foreign.stdout
+          and "launched foreign" not in foreign.stdout
+          and own.returncode == 5 and own.stdout.strip() == "launched P1.1#9"
+          and "handed out under start" not in own.stdout)
 
 
 def _writer_handout_path(record):
