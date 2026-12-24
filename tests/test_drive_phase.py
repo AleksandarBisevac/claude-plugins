@@ -2301,6 +2301,20 @@ def _launch_cases(check):
         check("la7 the driver loads", False, why)
         return
     stale = [n for n in os.listdir(ld) if n.startswith("base-launch-P1.1.")]
+    if os.name != "posix":
+        # `run_launch` starts the command with `subprocess.call` where there is
+        # no exec and gives its own claim back when the session ends, so the
+        # launches above left none: say that, then seed the claims an exec
+        # leaves - a holder that has exited - so the sweep is still asked to
+        # give back two of them.
+        check("la7 a launch on a platform without exec gives its own claim back "
+              "when the session ends, and leaves none for the sweep: %r" % (
+                  (stale,),), stale == [])
+        for seq in (1, 2):
+            _locks.acquire(root, "base-launch-P1.1.%s.%d" % (skey, seq),
+                           note="la7 seeded", wait=0, per_call=True,
+                           pid=_dead_pid(), out=lambda _line: None)
+        stale = [n for n in os.listdir(ld) if n.startswith("base-launch-P1.1.")]
     live_name = "base-launch-P1.1.%s.99" % (skey,)
     other_phase = "base-launch-P2.1.%s.0" % (skey,)
     _locks.acquire(root, live_name, note="la7 live", wait=0, per_call=True,
