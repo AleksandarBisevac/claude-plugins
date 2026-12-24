@@ -1894,6 +1894,10 @@ NOT_AN_EXEMPTION = {
                     "panel's usage tab prints beside a person's figure - labels "
                     "served in the payload for a reader, excusing nothing from "
                     "any rule",
+    "CANNOT_CHANGES": "the one change that would make a red-first proof possible, "
+                      "printed beside the could-not-prove branch that refused it - "
+                      "the opposite of an exemption: a branch with no row would "
+                      "print less of a remedy, and no row excuses a check",
 }
 
 # The reason has to be a SENTENCE. A one-word value is a label - `{"P1": "done"}` -
