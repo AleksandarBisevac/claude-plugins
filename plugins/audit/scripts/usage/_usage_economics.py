@@ -128,6 +128,25 @@ def coverage_sentence(cov):
             "not attributed to a task." % (cov.get("done", 0), cov.get("priced", 0)))
 
 
+def _dated_apart(pb, basis, as_of):
+    """` (<id> <date>; ...)` for the shipped rows the table's date is not the
+    date of, or "". Said of the shipped table only: a project's `asOf` dates
+    what the project declared, and names no page's rows. The answer's own
+    `rowAsOf` says which rows; one that carries none is read against
+    `PRICING_ROW_AS_OF`, the rows the shipped table is made of, so a surface
+    that copied only `{basis, asOf, source}` into its payload still prints a
+    date true of every row."""
+    if basis != "shipped":
+        return ""
+    rows = pb.get("rowAsOf")
+    if not isinstance(rows, dict):
+        rows = _core.PRICING_ROW_AS_OF
+    apart = sorted((model, day.strip()) for model, day in rows.items()
+                   if isinstance(day, str) and day.strip() not in ("", as_of))
+    return (" (%s)" % "; ".join("%s %s" % pair for pair in apart)
+            if apart else "")
+
+
 def rate_basis_phrase(pricing_basis):
     """`resolve_pricing`'s `{basis, asOf, source}` as the one phrase every
     surface prints beside a cost - the report, its Markdown twin,
@@ -135,6 +154,10 @@ def rate_basis_phrase(pricing_basis):
     caller hands in the answer it already resolved; this never resolves a
     table itself, so no surface can name a basis other than the one that
     priced its rows.
+
+    A shipped row the resolver dates apart from its table (`rowAsOf`) is named
+    beside the table's date, because one date printed for a table says that
+    date of every row in it.
 
     The date is the resolver's: the shipped table's own `PRICING_AS_OF` when
     the shipped table priced the rows, so a project that declared nothing is
@@ -178,7 +201,8 @@ def rate_basis_phrase(pricing_basis):
     as_of = as_of.strip() if isinstance(as_of, str) else ""
     source = pb.get("source")
     source = source.strip() if isinstance(source, str) else ""
-    when = ("rates as of %s" % as_of) if as_of else "rates undated"
+    when = ("rates as of %s%s" % (as_of, _dated_apart(pb, basis, as_of))
+            if as_of else "rates undated")
     if basis == "shipped":
         where = "the plugin's shipped table" + (
             " (%s)" % source if source else "")

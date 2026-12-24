@@ -193,6 +193,19 @@ CONFIG_REL = ".claude/audit.config.json"
 # from, and a project that overrides them has its own source to answer to.
 PRICING_SOURCE_URL = "https://platform.claude.com/docs/en/about-claude/pricing"
 
+# A shipped row's OWN as-of date where it differs from the table's
+# `pricingAsOf`: a row added after the table was last re-read from the page is
+# dated by the day it was transcribed, because the table's date is checked in
+# as an excerpt (tests/fixtures/pricing-page-<date>.md) that holds no such row.
+# Keyed by the exact model id of a row in DEFAULTS["usage"]["pricing"]; a row
+# named nowhere here is as old as the table. `_usage_core.rate_as_of()` is the
+# one reader, so every surface that prints a rate's date asks it rather than
+# printing `pricingAsOf` for a row it does not cover.
+PRICING_ROW_AS_OF = {
+    "claude-opus-5-6": "2026-12-23",
+    "claude-sonnet-5-6": "2026-12-23",
+}
+
 # A model's entry is either a flat rate row (legacy shape: in effect always) or a
 # list of `{"effectiveFrom": "YYYY-MM-DD", "rates": {...}}` rows, picked by the
 # usage date - `scripts/usage/_usage_core.rates_for()` reads both shapes, and
@@ -319,7 +332,8 @@ DEFAULTS = {
             "claude-mythos-5-1": {"in": 10.0, "out": 50.0, "cacheW5m": 12.50, "cacheW1h": 20.0, "cacheR": 0.25},
             "claude-opus-5":     {"in":  5.0, "out": 25.0, "cacheW5m":  6.25, "cacheW1h": 10.0, "cacheR": 0.5},
             "claude-opus-5-5":   {"in":  4.0, "out": 20.0, "cacheW5m":  5.00, "cacheW1h":  8.0, "cacheR": 0.2},
-            # The two 5.6 rows were transcribed from the page on 2026-12-23.
+            # The two 5.6 rows were transcribed from the page on a later day than
+            # the table's date: PRICING_ROW_AS_OF carries it.
             "claude-opus-5-6":   {"in":  4.0, "out": 20.0, "cacheW5m":  5.00, "cacheW1h":  8.0, "cacheR": 0.2},
             "claude-opus-4-8":   {"in":  5.0, "out": 25.0, "cacheW5m":  6.25, "cacheW1h": 10.0, "cacheR": 0.5},
             "claude-opus-4-7":   {"in":  5.0, "out": 25.0, "cacheW5m":  6.25, "cacheW1h": 10.0, "cacheR": 0.5},

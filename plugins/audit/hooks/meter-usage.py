@@ -486,6 +486,7 @@ def meter(data, ul=None, cfg=None, root=None, notices=None):
             # later price change can never rewrite what an OLD row claims it
             # was priced at.
             "pricingAsOf": resolved_pricing.get("asOf"),
+            "pricingRowAsOf": resolved_pricing.get("rowAsOf"),
             "pricingSource": resolved_pricing.get("source"),
             "backfillOnFirstRun": bool(ucfg.get("backfillOnFirstRun", True)),
             # `if is None`, NOT `or`, and the difference is a setting the user can

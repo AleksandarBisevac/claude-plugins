@@ -18734,7 +18734,7 @@
     {
       "id": "P224.39-m69",
       "title": "A finding path or a declared file with bracket characters is read as the literal path it names",
-      "status": "in_progress",
+      "status": "done",
       "description": "Code review of this phase: (1) _filed_returns.path_problems(one_file=True) refuses any '*', '?' or '[' as a glob, so a real path such as app/[id]/page.tsx (Next.js) or src/routes/[...slug]/+page.svelte (SvelteKit) is refused in a reviewer return and the reviewer is resumed for a correction it cannot make, until the redispatch cap; accept a path that names an existing file whatever its characters, and refuse a pattern only when no such file exists. (2) _impact.py covered_by/patterns match a task's declared files with fnmatch, while the plan gate and commit scope read files literally (_task_outputs.covers: exact path or directory prefix), so a reader matched by 'tests/test_*.py' is skipped as covered though the task cannot edit it, and 'app/[id]/page.tsx' covers 'app/d/page.tsx'; use the same literal rule as _task_outputs.covers. A case for each, also in tests/test__impact.py. Write the changelog fragment changelog.d/P224.39-m69.fixed.md.",
       "files": [
         "plugins/audit/scripts/manifest/_filed_returns.py",
@@ -18770,14 +18770,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "885c847274f6",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P224.39-m69.fixed.md, plugins/audit/scripts/governance/drive-phase.py, plugins/audit/scripts/manifest/_filed_returns.py, plugins/audit/scripts/manifest/audit-task.py, plugins/audit/scripts/status/_impact.py, tests/test__filed_returns.py, tests/test__impact.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P224.39-m69 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-24T18:12:34Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-24T19:55:25Z",
+      "verifiedBy": [
+        "tests/test__filed_returns.py: the case(s) the description names, each red at the phase head"
+      ],
       "notes": [
         {
           "at": "2026-12-24T16:56:29Z",
@@ -19046,17 +19048,23 @@
             "ms": 66590,
             "basis": "durationMs in run 2026-12-24T19:54:51Z.a5ac8a's record (run-test-gate --record)",
             "runId": "2026-12-24T19:54:51Z.a5ac8a"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-24T19:52:55Z.d051db",
+            "kind": "wait",
+            "ms": 16000,
+            "startedAt": "2026-12-24T19:51:12Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 885c847274f6",
+            "kind": "commit",
+            "ms": 4865,
+            "startedAt": "2026-12-24T19:55:15Z"
           }
         ],
         "firstStartedAt": "2026-12-24T18:12:34Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-24T18:12:34Z",
-        "dirtyPaths": 3,
-        "record": "13d89d30d6d22a6abe90cf857cad5c90"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -19453,6 +19461,65 @@
             "returnDigest": "sha256:4ad12a9b63f8a8e7d94b2d04c15e99f3fd0ea53cf3a4c7d5e7f5260fd40e6ab6"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "885c847274f6",
+        "at": "2026-12-24T19:55:25Z",
+        "return": "P224.39-m69 `reviewerRecord` (start 2026-12-24T18:12:34Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-24T19:45:13Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test__filed_returns.py` in a throwaway tree at HEAD exited 1, but no test was collected or none reached an assertion: SELFTEST FAILED: 170/171 cases passed; '_names_file' is not introduced by this task: HEAD already carries it in plugins/audit/scripts/manifest/audit-task.py; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names '_declared_covers': TypeError: return_problems() got an unexpected keyword argument 'root'; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names '_doc_listed': TypeError: return_problems() got an unexpected keyword argument 'root'; could-not-prove branch `collect` - the change that would make the proof possible: declare a test command whose run at HEAD reaches an assertion - import only what HEAD has, or name the symbol the task adds with --introduces; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__filed_returns.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:8e4a2bef69d1a7f96a1790d5536f29781a6f88deadce7edb60b1fcef2e7daffd; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "d8ae0e5aca044c571900292d291ba05e497c7f1c",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "changelog.d/P224.39-m69.fixed.md",
+              "sha256": "sha256:262535a31a268d977730fd2dc2e7439857cf0b22a9c116f7254b37130c3420d9"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/drive-phase.py",
+              "sha256": "sha256:a116decc6352d4f67d8d7317163a425386aa87db8f67bdfe95db6f4d405ad9fc"
+            },
+            {
+              "path": "plugins/audit/scripts/manifest/_filed_returns.py",
+              "sha256": "sha256:e870b934e094e8e48db387e9a6d6094928699a5f91fb729eba8ac2e743588605"
+            },
+            {
+              "path": "plugins/audit/scripts/manifest/audit-task.py",
+              "sha256": "sha256:9a9eff67e01fcc3bd610fef172f64cdeeff5398ae60818718590446a61e2a050"
+            },
+            {
+              "path": "plugins/audit/scripts/status/_impact.py",
+              "sha256": "sha256:09dcb26c23715fed4f59a193a408b3c8f193a88bc3ea2c7f50a2c2bfd0e53556"
+            },
+            {
+              "path": "tools/lints/_deps.py",
+              "sha256": "sha256:29ea97d8c152ce665c7d98f8934df42f75245230cbfa428a7af262efbfa483df"
+            },
+            {
+              "path": "tools/sweep-selftests.py",
+              "sha256": "sha256:722b2560b611fe47d9b7d5fa2c2e4381542f07e5db202204c147ee8c5d004aab"
+            }
+          ],
+          "sha256": "sha256:ca03d2dd4a62ae9f4c57e05d6af7a7708d92bc2123a285277a9b8b9f997662fb"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__filed_returns.py",
+              "sha256": "sha256:c49a059e5cd3ac60157be7528f7a143e89f443691639aa105c7a01b5710c6122"
+            },
+            {
+              "path": "tests/test__impact.py",
+              "sha256": "sha256:e8933f3ad27f6fd8ba0e5407ee2188c0c6bccdaea8eb84858561426f76a9cc20"
+            }
+          ],
+          "sha256": "sha256:8be7336bd5762bc0d81c0ee00f264c9b987b4cfcca9c8ee4bfe6c614226af63a"
+        }
       }
     },
     {
@@ -19467,7 +19534,13 @@
         "tests/test__config.py",
         "changelog.d/P224.40-m69.fixed.md",
         "tests/test__refs.py",
-        "tools/sweep-selftests.py"
+        "tools/sweep-selftests.py",
+        "plugins/audit/scripts/usage/usage_ledger.py",
+        "plugins/audit/hooks/meter-usage.py",
+        "plugins/audit/scripts/usage/_usage_economics.py",
+        "tests/test_usage_ledger.py",
+        "tests/test__usage_economics.py",
+        "tests/test__usage_overview.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -19531,6 +19604,58 @@
         {
           "at": "2026-12-24T18:40:23Z",
           "text": "writer session 63cd35d3-3cf3-4d30-a772-4c3a26cc7ff1 round 0: total_cost_usd=0.7680587999999999 (from its own result; stream P224.40-m69.writer.20261224T181426Z.16420.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-24T19:56:13Z",
+          "text": "files widened by plugins/audit/scripts/usage/usage_ledger.py, plugins/audit/hooks/meter-usage.py, plugins/audit/scripts/usage/_usage_economics.py, tests/test_usage_ledger.py, tests/test__usage_economics.py: asked for by the writer: usage_ledger.py must re-export the new public names PRICING_ROW_AS_OF and rate_as_of (tests/test_usage_ledger.py rx1-rx3 are red until it does) and stamp each row's rateAsOf from rate_as_of() instead of the table date. meter-usage.py must pass resolved_pricing's rowAsOf into scan_transcripts. _usage_economics.rate_basis_phrase must print the dated-apart rows beside the table date so the phrase is true for every row. The two test files pin those surfaces."
+        },
+        {
+          "at": "2026-12-24T19:56:16Z",
+          "text": "drive mark: scopeAccepted for the start of 2026-12-24T18:13:44Z: {\"scope\":[\"changelog.d/P224.40-m69.fixed.md\",\"plugins/audit/hooks/_config.py\",\"plugins/audit/hooks/meter-usage.py\",\"plugins/audit/scripts/usage/_usage_core.py\",\"plugins/audit/scripts/usage/_usage_economics.py\",\"plugins/audit/scripts/usage/usage_ledger.py\",\"tests/test__config.py\",\"tests/test__refs.py\",\"tests/test__usage_core.py\",\"tests/test__usage_economics.py\",\"tests/test_usage_ledger.py\",\"tools/sweep-selftests.py\"],\"why\":\"asked for by the writer: usage_ledger.py must re-export the new public names PRICING_ROW_AS_OF and rate_as_of (tests/test_usage_ledger.py rx1-rx3 are red until it does) and stamp each row's rateAsOf from rate_as_of() instead of the table date. meter-usage.py must pass resolved_pricing's rowAsOf into scan_transcripts. _usage_economics.rate_basis_phrase must print the dated-apart rows beside the table date so the phrase is true for every row. The two test files pin those surfaces.\"}"
+        },
+        {
+          "at": "2026-12-24T19:56:19Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-24T18:13:44Z over scope 3a5fc2d980f8"
+        },
+        {
+          "at": "2026-12-24T19:56:29Z",
+          "text": "drive stop: named the untrusted edits for the start of 2026-12-24T18:13:44Z (5f21146de6c1)"
+        },
+        {
+          "at": "2026-12-24T20:07:44Z",
+          "text": "writer session 63cd35d3-3cf3-4d30-a772-4c3a26cc7ff1 round 1: total_cost_usd=1.710329 (from its own result; stream P224.40-m69.writer.20261224T195631Z.13155.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-24T20:09:47Z",
+          "text": "drive mark: measured for the start of 2026-12-24T18:13:44Z: \"2026-12-24T20:09:30Z.284bdf:sha256-68f74240a8b0032c6641864511791285\""
+        },
+        {
+          "at": "2026-12-24T20:09:56Z",
+          "text": "drive mark: measured for the start of 2026-12-24T18:13:44Z: \"2026-12-24T20:09:50Z.b14d0c:sha256-cb9a9b227677eafda0755c7e84c8d9f2\""
+        },
+        {
+          "at": "2026-12-24T20:11:38Z",
+          "text": "drive mark: undeclared for the start of 2026-12-24T18:13:44Z: {\"answer\":\"widen\",\"paths\":[\"tests/test__usage_overview.py\"]}"
+        },
+        {
+          "at": "2026-12-24T20:11:53Z",
+          "text": "files widened by tests/test__usage_overview.py: widened by the integration answer"
+        },
+        {
+          "at": "2026-12-24T20:11:56Z",
+          "text": "drive mark: scopeAccepted for the start of 2026-12-24T18:13:44Z: {\"scope\":[\"changelog.d/P224.40-m69.fixed.md\",\"plugins/audit/hooks/_config.py\",\"plugins/audit/hooks/meter-usage.py\",\"plugins/audit/scripts/usage/_usage_core.py\",\"plugins/audit/scripts/usage/_usage_economics.py\",\"plugins/audit/scripts/usage/usage_ledger.py\",\"tests/test__config.py\",\"tests/test__refs.py\",\"tests/test__usage_core.py\",\"tests/test__usage_economics.py\",\"tests/test__usage_overview.py\",\"tests/test_usage_ledger.py\",\"tools/sweep-selftests.py\"],\"why\":\"widened by the integration answer\"}"
+        },
+        {
+          "at": "2026-12-24T20:12:01Z",
+          "text": "drive mark: integrated for the start of 2026-12-24T18:13:44Z: {\"followers\":[],\"head\":\"885c847274f6fff570dc38b1d01a7e735f7f3d28\",\"over\":\"2026-12-24T20:09:50Z.b14d0c\",\"paths\":[\"changelog.d/P224.40-m69.fixed.md\",\"plugins/audit/hooks/_config.py\",\"plugins/audit/hooks/meter-usage.py\",\"plugins/audit/scripts/usage/_usage_core.py\",\"plugins/audit/scripts/usage/_usage_economics.py\",\"plugins/audit/scripts/usage/usage_ledger.py\",\"tests/test__usage_core.py\",\"tests/test__usage_economics.py\",\"tests/test__usage_overview.py\",\"tests/test_usage_ledger.py\"],\"regate\":true}"
+        },
+        {
+          "at": "2026-12-24T20:13:51Z",
+          "text": "drive mark: measured for the start of 2026-12-24T18:13:44Z: \"2026-12-24T20:13:35Z.6794ae:sha256-549ecf8397fdfcf659e150c78f6ac2e4\""
+        },
+        {
+          "at": "2026-12-24T20:15:26Z",
+          "text": "drive mark: measured for the start of 2026-12-24T18:13:44Z: \"2026-12-24T20:15:21Z.a43c30:sha256-0edab7c5eb00bf1bb0a0a6de56ef31e4\""
         }
       ],
       "timing": {
@@ -19547,6 +19672,61 @@
             "ms": 213874,
             "round": 1,
             "startedAt": "2026-12-24T18:14:26Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P224.40-m69.20261224T181344Z.1.jsonl",
+            "kind": "wait",
+            "ms": 9000,
+            "startedAt": "2026-12-24T19:56:22Z"
+          },
+          {
+            "basis": "durationMs in session record P224.40-m69.20261224T181344Z.1.jsonl",
+            "kind": "writer",
+            "ms": 662112,
+            "round": 2,
+            "startedAt": "2026-12-24T19:56:31Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-24T20:08:09Z",
+            "ms": 39810,
+            "basis": "selectionMs in run 2026-12-24T20:09:30Z.284bdf's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-24T20:09:30Z.284bdf"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-24T20:08:49Z",
+            "ms": 41592,
+            "basis": "durationMs in run 2026-12-24T20:09:30Z.284bdf's record (run-test-gate --record)",
+            "runId": "2026-12-24T20:09:30Z.284bdf"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-24T20:12:18Z",
+            "ms": 33693,
+            "basis": "selectionMs in run 2026-12-24T20:13:35Z.6794ae's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-24T20:13:35Z.6794ae"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-24T20:12:52Z",
+            "ms": 42581,
+            "basis": "durationMs in run 2026-12-24T20:13:35Z.6794ae's record (run-test-gate --record)",
+            "runId": "2026-12-24T20:13:35Z.6794ae"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-24T20:13:52Z",
+            "ms": 46017,
+            "basis": "selectionMs in run 2026-12-24T20:15:21Z.a43c30's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-24T20:15:21Z.a43c30"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-24T20:14:39Z",
+            "ms": 42375,
+            "basis": "durationMs in run 2026-12-24T20:15:21Z.a43c30's record (run-test-gate --record)",
+            "runId": "2026-12-24T20:15:21Z.a43c30"
           }
         ],
         "firstStartedAt": "2026-12-24T18:13:44Z"
@@ -19572,8 +19752,305 @@
           "head": "0f1409bccc79ae1df804e225015d29776b9487a6",
           "startedAt": "2026-12-24T18:14:26Z",
           "ms": 213874
+        },
+        {
+          "role": "writer",
+          "start": "20261224T181344Z",
+          "seq": 1,
+          "round": 1,
+          "sessionId": "63cd35d3-3cf3-4d30-a772-4c3a26cc7ff1",
+          "record": ".claude/state/sessions/drive/P224.40-m69.20261224T181344Z.1.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 1.710329,
+          "stream": ".claude/state/sessions/P224.40-m69.writer.20261224T195631Z.13155.jsonl",
+          "head": "0f1409bccc79ae1df804e225015d29776b9487a6",
+          "startedAt": "2026-12-24T19:56:31Z",
+          "ms": 662112
         }
-      ]
+      ],
+      "lastRun": {
+        "runId": "2026-12-24T20:15:21Z.a43c30",
+        "status": "passed",
+        "durationMs": 42375,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test__usage_core.py tests/test__config.py tests/test__refs.py), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test__config.py",
+            "tests/test__refs.py",
+            "tests/test__usage_core.py"
+          ],
+          "coverageBasis": "the runner named 10 path(s); the work under test declares 13 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 6 more; declared but not named by the run: changelog.d/P224.40-m69.fixed.md, plugins/audit/hooks/_config.py, plugins/audit/hooks/meter-usage.py, plugins/audit/scripts/usage/_usage_core.py and 6 more; breadth: the run named 4 suite path(s) and this task declares 13 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": false,
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:727b1a3eba959deb258e6fe184ba914a6493935c47cc980b33b5d5bbcc76440c",
+        "deferred": [
+          ".claude/hooks/arm-release-bypass.py",
+          ".claude/hooks/guard-release.py",
+          ".claude/hooks/guard-uncommitted.py",
+          ".claude/hooks/require-claim-block.py",
+          "tests/test__ado_connect.py",
+          "tests/test__ado_conventions.py",
+          "tests/test__ado_drift.py",
+          "tests/test__ado_fetch.py",
+          "tests/test__ado_fields.py",
+          "tests/test__ado_parent.py",
+          "tests/test__ado_tracked.py",
+          "tests/test__affected_tests.py",
+          "tests/test__areas.py",
+          "tests/test__branch.py",
+          "tests/test__claude_home.py",
+          "tests/test__clause_coverage.py",
+          "tests/test__cli_fmt.py",
+          "tests/test__commit_trail.py",
+          "tests/test__config_rules.py",
+          "tests/test__config_rules_lints.py",
+          "tests/test__decide.py",
+          "tests/test__demo_cast.py",
+          "tests/test__deps.py",
+          "tests/test__doctor_ado.py",
+          "tests/test__doctor_completions.py",
+          "tests/test__doctor_hygiene.py",
+          "tests/test__doctor_policy.py",
+          "tests/test__doctor_report.py",
+          "tests/test__doctor_setup.py",
+          "tests/test__doctor_trail.py",
+          "tests/test__evidence_io.py",
+          "tests/test__evidence_view.py",
+          "tests/test__excerpt.py",
+          "tests/test__filed_returns.py",
+          "tests/test__fmt.py",
+          "tests/test__gate_derive.py",
+          "tests/test__gate_feed.py",
+          "tests/test__help.py",
+          "tests/test__help_lints.py",
+          "tests/test__id_refs.py"
+        ],
+        "deferredDropped": 158,
+        "reuseKey": "1:sha256:cf1a12729964df6b3587b99db945537e4261f81b54f704f1ba2744a136469bdc",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "9207ad91-de09-40c7-94cf-37b727513947",
+        "startedAt": "2026-12-24T20:14:39Z",
+        "selectionMs": 46017,
+        "at": "2026-12-24T20:15:21Z",
+        "testedState": {
+          "head": "885c84727",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:5374848e043a75089f12fc8274a0a4aa789c6975f8ad679ba7f9fdb58170f3cb",
+          "scopeBasis": "13 declared file(s); 13 read, 0 missing",
+          "scopeListDigest": "sha256:942d2449e1eb59f481237a94562f812aae61f13a83955d8253ec358293c7acd4",
+          "dirtyDigest": "sha256:b751295af24875cb389f454d07039d312c55f91218c9fd47a5c3bb17300d210a",
+          "dirtyBasis": "git described the tree before the run; 10 dirty path(s)",
+          "treeKey": "30bcd1a333e2"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 20536,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test__usage_core.py tests/test__config.py tests/test__refs.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 21781,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 913,
+              "files": [
+                {
+                  "path": "tests/test__usage_core.py",
+                  "cases": 142,
+                  "seconds": 0.5
+                },
+                {
+                  "path": "tests/test__config.py",
+                  "cases": 455,
+                  "seconds": 15.0
+                },
+                {
+                  "path": "tests/test__refs.py",
+                  "cases": 316,
+                  "seconds": 21.6
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (3 timed); tests/test__refs.py 21.6s; tests/test__config.py 15.0s; tests/test__usage_core.py 0.5s",
+            "command": "python3 tools/sweep-selftests.py tests/test__usage_core.py tests/test__config.py tests/test__refs.py"
+          }
+        ],
+        "machine": "this run had the machine to itself",
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-24T20:13:35Z.6794ae",
+            "launch": "2026-12-24T20:12:05Z-40b6ecb3",
+            "status": "passed",
+            "at": "2026-12-24T20:13:35Z"
+          },
+          {
+            "runId": "2026-12-24T20:09:30Z.284bdf",
+            "launch": "2026-12-24T20:08:08Z-235993ca",
+            "status": "passed",
+            "at": "2026-12-24T20:09:30Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-24T20:15:21Z.a43c30",
+        "status": "passed",
+        "at": "2026-12-24T20:15:21Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-24T18:13:44Z",
+        "round": 2,
+        "at": "2026-12-24T20:15:40Z",
+        "scopeDigest": "sha256:5374848e043a75089f12fc8274a0a4aa789c6975f8ad679ba7f9fdb58170f3cb",
+        "scope": [
+          "plugins/audit/hooks/_config.py",
+          "plugins/audit/scripts/usage/_usage_core.py",
+          "tests/test__usage_core.py",
+          "tests/test__config.py",
+          "changelog.d/P224.40-m69.fixed.md",
+          "tests/test__refs.py",
+          "tools/sweep-selftests.py",
+          "plugins/audit/scripts/usage/usage_ledger.py",
+          "plugins/audit/hooks/meter-usage.py",
+          "plugins/audit/scripts/usage/_usage_economics.py",
+          "tests/test_usage_ledger.py",
+          "tests/test__usage_economics.py",
+          "tests/test__usage_overview.py"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P224.40-m69.fixed.md, plugins/audit/hooks/_config.py, plugins/audit/hooks/meter-usage.py, plugins/audit/scripts/usage/_usage_core.py, plugins/audit/scripts/usage/_usage_economics.py, plugins/audit/scripts/usage/usage_ledger.py, tests/test__usage_core.py, tests/test__usage_economics.py, tests/test__usage_overview.py, tests/test_usage_ledger.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P224.40-m69 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test__usage_core.py: the case(s) the description names, each red at the phase head"
+          ],
+          "redFirst": {
+            "at": "2026-12-24T20:10:49Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test__usage_core.py` in a throwaway tree at HEAD exited 1 with 8 of 47 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code), each passing with the working tree's implementation - ra1 (house FAIL), ra2 (house FAIL), ra3 (house FAIL), ra4 (house FAIL), ra5 (house FAIL), ra6 (house FAIL), ra7 (house FAIL), ra8 (house FAIL): SELFTEST FAILED: 38/47 cases passed; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__usage_core.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: no time held back, .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; task leg keyed on the declared tests' code without comments (sha256:8f2978bddea83b536d931fe6ed31558a8ec7eff69b04fae961598554eeab2dae; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; the fix leg was made here because the task gate could not stand for it: run 2026-12-24T20:09:30Z.284bdf's steps `python3 tools/sweep-selftests.py tests/test__usage_core.py tests/test__config.py tests/test__refs.py` printed no count of its own for tests/test__usage_economics.py, tests/test_usage_ledger.py, and its total spans suites the proof did not run, so it cannot show the proof's cases passing",
+            "head": "885c847274f6fff570dc38b1d01a7e735f7f3d28",
+            "implementationDigest": {
+              "files": [
+                {
+                  "path": "changelog.d/P224.40-m69.fixed.md",
+                  "sha256": "sha256:2b7620cb2d4a52565f9f03f096b433f30d2ecd189deb632a426c9d252c4933df"
+                },
+                {
+                  "path": "plugins/audit/hooks/_config.py",
+                  "sha256": "sha256:1206c061f1128c6bb28d7a58d98da77a0683e8581383638cf0a2adff1f2c587f"
+                },
+                {
+                  "path": "plugins/audit/hooks/meter-usage.py",
+                  "sha256": "sha256:bffecde53b8a1a77b91851c3d56cab43bae86d6d63396377cdf6fb696ecfd829"
+                },
+                {
+                  "path": "plugins/audit/scripts/usage/_usage_core.py",
+                  "sha256": "sha256:5695f0a76909e4bde765b76d6946d4e63f516b72768d94270c2d8fb7d31b021e"
+                },
+                {
+                  "path": "plugins/audit/scripts/usage/_usage_economics.py",
+                  "sha256": "sha256:57bdddb9becf4abe7a2d3eb1b523abb1ae65f7d62f5ee3ee00fb61017b73b2d9"
+                },
+                {
+                  "path": "plugins/audit/scripts/usage/usage_ledger.py",
+                  "sha256": "sha256:1d44e507918dd3867e0dce279ca8af341862eb3c81b4be185f0bf29217f6b6e3"
+                },
+                {
+                  "path": "tools/sweep-selftests.py",
+                  "sha256": "sha256:722b2560b611fe47d9b7d5fa2c2e4381542f07e5db202204c147ee8c5d004aab"
+                }
+              ],
+              "sha256": "sha256:e5d10b208fc279c067d38f2074c198358e11b67176d6e7d7b9591b9c638d70bc"
+            },
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__config.py",
+                  "sha256": "sha256:8e49d8bc302004c4f96962f1fa028ad55d60a2016b77817146a70c5c13f0f952"
+                },
+                {
+                  "path": "tests/test__refs.py",
+                  "sha256": "sha256:a028b35f29fade800f35a237c017e9690e054aba80f04f5ea0239f11d198592d"
+                },
+                {
+                  "path": "tests/test__usage_core.py",
+                  "sha256": "sha256:0cf9e531339f016cc1c8b788566f8e71723e38aeff8dd7e6706b0510599dbadf"
+                },
+                {
+                  "path": "tests/test__usage_economics.py",
+                  "sha256": "sha256:6f69b710bcca446cf931e4d711b154843d4a4803b11f20727755ab775e051573"
+                },
+                {
+                  "path": "tests/test_usage_ledger.py",
+                  "sha256": "sha256:a047c31a11dc1627ba37f187dde08ca071d4a761550bfb238644937b056c08dc"
+                }
+              ],
+              "sha256": "sha256:0499c1f3c8000e72202d0d443fdfb5ac734ca63ec271ede43e34cc1fdd9a1e33"
+            }
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:6f03b2a8fc1bb37979a97123b646a3fcf9a9dee0a842826d7ac59103e95d90e1\",\"dirtyDigest\":\"sha256:feba5b4436392bc963900e0a3e227151fe73c6ce00e55ea374771fbf4578edd5\",\"dirtyPaths\":{\"changelog.d/P224.40-m69.fixed.md\":\"2b7620cb2d4a5256\",\"plugins/audit/hooks/_config.py\":\"1206c061f1128c6b\",\"plugins/audit/hooks/meter-usage.py\":\"bffecde53b8a1a77\",\"plugins/audit/scripts/usage/_usage_core.py\":\"5695f0a76909e4bd\",\"plugins/audit/scripts/usage/_usage_economics.py\":\"57bdddb9becf4abe\",\"plugins/audit/scripts/usage/usage_ledger.py\":\"1d44e507918dd386\",\"tests/test__usage_core.py\":\"0cf9e531339f016c\",\"tests/test__usage_economics.py\":\"6f69b710bcca446c\",\"tests/test__usage_overview.py\":\"ef573e654f6ad600\",\"tests/test_usage_ledger.py\":\"a047c31a11dc1627\"},\"head\":\"885c84727\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"changelog.d/P224.40-m69.fixed.md\",\"plugins/audit/hooks/_config.py\",\"plugins/audit/hooks/meter-usage.py\",\"plugins/audit/scripts/usage/_usage_core.py\",\"plugins/audit/scripts/usage/_usage_economics.py\",\"plugins/audit/scripts/usage/usage_ledger.py\",\"tests/test__config.py\",\"tests/test__refs.py\",\"tests/test__usage_core.py\",\"tests/test__usage_economics.py\",\"tests/test_usage_ledger.py\",\"tools/sweep-selftests.py\"],\"scopeDigest\":\"sha256:fb14fa6ae002913c24d6712cce2e4a2c7dab973282df787cbd65ae01a378964c\",\"v\":2}",
+          "writerClaim": "The per-row as-of date now reaches every surface this task could reach. The 43 usage-related suites pass (8562 cases), and the register-citations and prose-numbers lints are clean.\n\n**What changed since the first pass**\n- **Ledger rows:** `scan_transcripts` in `usage_ledger.py` stamps each row's `rateAsOf` from `rate_as_of()`. `usage_ledger.py` also re-exports `PRICING_ROW_AS_OF` and `rate_as_of`, which turned the three `rx` cases back to green.\n- **Metering hook:** `meter-usage.py` passes `pricingRowAsOf` (the resolver's `rowAsOf`) into the scan.\n- **Phrase:** `rate_basis_phrase` in `_usage_economics.py` now prints `rates as of 2026-10-10 (claude-opus-5-6 2026-12-23; claude-sonnet-5-6 2026-12-23), the plugin's shipped table …`.\n  - It does this for the shipped table only. A project's own date names what the project declared, so its phrase keeps the form `rates as of <date>,` that three suites pin.\n  - Surfaces that copy only `{basis, asOf, source}` into their payload read the shipped rows' dates from `PRICING_ROW_AS_OF`.\n- **Tests added:** `st3` in `tests/test_usage_ledger.py` (the 5.6 row is stamped 2026-12-23, the 5.5 row 2026-10-10), and `rb1a` and `rb1b` in `tests/test__usage_economics.py`.\n\n**One edit outside the declared files**\nI changed `tests/test__usage_overview.py` (`uo32` and `uo34`). Those cases required the page to print exactly one date for the shipped table. The page now legitimately prints the dated-apart rows as well, so the expected set is the table date plus those row dates. Without this edit the suite is red. I could not ask first, because this turn asked for no scope request. If the drive rejects it, the alternative is dropping the row dates from the shipped phrase, which leaves the printed basis false for the 5.6 rows.\n\n**Left over**\n- A project's own overlay table still gets the project's date in its phrase (see above).\n- Rate values are unchanged.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test__usage_core.py\", \"line\": 366}, \"2\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/usage/usage_ledger.py\", \"line\": 1019}, \"3\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/usage/_usage_core.py\", \"line\": 482}, \"4\": {\"delivered\": true, \"file\": \"plugins/audit/hooks/_config.py\", \"line\": 337}, \"5\": {\"delivered\": true, \"file\": \"changelog.d/P224.40-m69.fixed.md\", \"line\": 1}, \"casesAdded\": [[\"ra1\", \"ra2\", \"ra3\", \"ra4\", \"ra5\", \"ra6\", \"ra7\", \"ra8\", \"ra9\"]]}",
+          "diffPaths": [
+            "changelog.d/P224.40-m69.fixed.md",
+            "plugins/audit/hooks/_config.py",
+            "plugins/audit/hooks/meter-usage.py",
+            "plugins/audit/scripts/usage/_usage_core.py",
+            "plugins/audit/scripts/usage/_usage_economics.py",
+            "plugins/audit/scripts/usage/usage_ledger.py",
+            "tests/test__usage_core.py",
+            "tests/test__usage_economics.py",
+            "tests/test__usage_overview.py",
+            "tests/test_usage_ledger.py"
+          ],
+          "reproofs": [],
+          "casesAdded": [
+            [
+              "ra1",
+              "ra2",
+              "ra3",
+              "ra4",
+              "ra5",
+              "ra6",
+              "ra7",
+              "ra8",
+              "ra9"
+            ]
+          ],
+          "testsAddGaps": [],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps",
+          "reboundByDrive": {
+            "act": "widen: the declared files grew by tests/test__usage_overview.py after the writer's claim was filed; and its integration: the member's tree was carried into the phase tree",
+            "by": "drive-phase.py",
+            "at": "2026-12-24T20:15:39Z",
+            "head": "885c847274f6fff570dc38b1d01a7e735f7f3d28",
+            "from": "sha256:fb14fa6ae002913c24d6712cce2e4a2c7dab973282df787cbd65ae01a378964c",
+            "round": 1,
+            "why": "the drive moved the declared-work digest, not the writer: the files the claim was filed over still hash to its digest in the tree the writer wrote"
+          }
+        }
+      }
     },
     {
       "id": "P224.41-m69",
@@ -19645,10 +20122,10 @@
   "drive": {
     "waves": 4,
     "stop": {
-      "at": "2026-12-24T19:50:08Z",
+      "at": "2026-12-24T20:11:07Z",
       "decision": "undeclared-change",
-      "subject": "P224.39-m69",
-      "basis": "tests/test_drive_phase.py",
+      "subject": "P224.40-m69",
+      "basis": "tests/test__usage_overview.py",
       "options": [
         "widen",
         "discard",
@@ -19657,8 +20134,8 @@
     },
     "answer": {
       "word": "widen",
-      "reason": "stubs follow submitted_shape's new root parameter, and brp holds the drive's bracket-path lookup in the handed tree",
-      "at": "2026-12-24T19:50:39Z"
+      "reason": "uo32 now expects the shipped phrase to print each row's own date beside the table's; the assertion is widened to exactly those dates, not loosened",
+      "at": "2026-12-24T20:11:34Z"
     },
     "deferredRun": {
       "checked": {
@@ -19959,7 +20436,8 @@
       ],
       "retired": [
         "P224.37-m69",
-        "P224.34-m69"
+        "P224.34-m69",
+        "P224.39-m69"
       ]
     }
   },
@@ -19971,11 +20449,11 @@
   },
   "startedAt": "2026-12-23T12:46:04Z",
   "ci": {
-    "runId": "51638936013",
-    "sha": "0f1409bccc79ae1df804e225015d29776b9487a6",
-    "at": "2026-12-24T18:50:16Z",
+    "runId": "51647267646",
+    "sha": "7900dca4d2884aad7a52af5d2ac1da4f6fb872e1",
+    "at": "2026-12-24T19:55:28Z",
     "conclusion": "success",
-    "supersedes": "51624583944",
+    "supersedes": "51638936013",
     "history": [
       {
         "runId": "51343179044",
@@ -20536,6 +21014,12 @@
         "sha": "0f1409bccc79ae1df804e225015d29776b9487a6",
         "conclusion": "success",
         "at": "2026-12-24T18:50:16Z"
+      },
+      {
+        "runId": "51647267646",
+        "sha": "7900dca4d2884aad7a52af5d2ac1da4f6fb872e1",
+        "conclusion": "success",
+        "at": "2026-12-24T19:55:28Z"
       }
     ],
     "red": {

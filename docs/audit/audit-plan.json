@@ -4593,7 +4593,8 @@
       "P131.2",
       "P169.9",
       "P199.13",
-      "P224.1"
+      "P224.1",
+      "P224.40-m69"
     ],
     "plugins/audit/hooks/py-launch.sh": [
       "P1.2",
@@ -8394,7 +8395,8 @@
       "P125.107-0h5",
       "P130.8",
       "P131.1",
-      "P131.2"
+      "P131.2",
+      "P224.40-m69"
     ],
     "plugins/audit/scripts/usage/audit-usage.py": [
       "P10.3",
@@ -8489,7 +8491,8 @@
       "P199.15",
       "P209.20-eiv",
       "P211.4",
-      "P224.1"
+      "P224.1",
+      "P224.40-m69"
     ],
     "plugins/audit/templates/audit-plan.starter.json": [
       "P1.5"
@@ -16500,7 +16503,8 @@
       "P211.5"
     ],
     "tests/test__usage_economics.py": [
-      "P131.1"
+      "P131.1",
+      "P224.40-m69"
     ],
     "tests/test__usage_load.py": [
       "P131.1",
@@ -16518,7 +16522,8 @@
       "P131.1",
       "P199.14",
       "P211.2",
-      "P211.5"
+      "P211.5",
+      "P224.40-m69"
     ],
     "tests/test__usage_routing.py": [
       "P131.1"
@@ -17913,7 +17918,8 @@
       "P199.13",
       "P199.15",
       "P209.20-eiv",
-      "P211.4"
+      "P211.4",
+      "P224.40-m69"
     ],
     "tests/test_validate_config.py": [
       "P131.1",

@@ -179,6 +179,11 @@ def _cases(check):
     _root = tempfile.mkdtemp(prefix="audit-usage-overview-stale-")
     try:
         _near = _day_after(_ul.PRICING_AS_OF, 10)
+        # The shipped table's phrase names its date and, beside it, the dates
+        # of the rows dated apart: still one table, and every date it prints
+        # is true of the rows it covers.
+        _shipped_dates = {_ul.PRICING_AS_OF} | set(
+            _ul.PRICING_ROW_AS_OF.values())
         _u32, _ctx32, _nt32 = _loaded_page(
             _root, "dated-no-table", {"pricingAsOf": "2025-01-01"}, _near)
         check("uo32 a manifest `pricingAsOf` with NO manifest table dates "
@@ -187,7 +192,7 @@ def _cases(check):
               "a table that priced nothing: dates %r, notices %r"
               % (sorted(_dates(_ctx32 + _nt32) - {_near}), _nt32),
               _u32 is not None and _u32["pricingBasis"]["basis"] == "shipped"
-              and _dates(_ctx32 + _nt32) - {_near} == {_ul.PRICING_AS_OF}
+              and _dates(_ctx32 + _nt32) - {_near} == _shipped_dates
               and "more than 90 days older" not in _nt32)
         _old_table = {"claude-opus-5": {"in": 1.0, "out": 2.0, "cacheW5m": 1.0,
                                         "cacheW1h": 1.0, "cacheR": 0.1}}
@@ -212,7 +217,7 @@ def _cases(check):
               _u34 is not None and _u34["pricingBasis"]["basis"] == "shipped"
               and _nt34.count("more than 90 days older") == 1
               and _viz.e(_ul.rate_basis_phrase(_u34["pricingBasis"])) in _nt34
-              and _dates(_ctx34 + _nt34) - {_far} == {_ul.PRICING_AS_OF})
+              and _dates(_ctx34 + _nt34) - {_far} == _shipped_dates)
     finally:
         shutil.rmtree(_root, ignore_errors=True)
     out = M._usage_notices(_u(coverage={"attributedPct": 0.4,

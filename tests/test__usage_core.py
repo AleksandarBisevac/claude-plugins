@@ -352,6 +352,82 @@ def _cases(check):
           "source URL, and neither is blank",
           _pv_diff == [], " | ".join(_pv_diff))
 
+    # --- ra: a row's own as-of date, where it differs from the table's -----
+    # Values are typed here, not read off the table, so a drift in the table
+    # cannot also move the expectation. At the commit before `rate_as_of`
+    # existed every case below fails: nothing answered a row's date, and the
+    # one date the table printed was 2026-10-10 for the 5.6 rows too.
+    def _ra_ask(fn):
+        try:
+            return fn()
+        except Exception as exc:     # a missing reader is a red case, not a crash
+            return "raised %r" % (exc,)
+
+    check("ra1 the as-of reported for claude-opus-5-6 is 2026-12-23 and for "
+          "claude-opus-5-5 is 2026-10-10",
+          _ra_ask(lambda: M.rate_as_of("claude-opus-5-6")) == "2026-12-23"
+          and _ra_ask(lambda: M.rate_as_of("claude-opus-5-5")) == "2026-10-10",
+          "got %r / %r" % (_ra_ask(lambda: M.rate_as_of("claude-opus-5-6")),
+                           _ra_ask(lambda: M.rate_as_of("claude-opus-5-5"))))
+    check("ra2 ...claude-sonnet-5-6 is dated with its row too, and its 5.5 "
+          "sibling with the table",
+          _ra_ask(lambda: M.rate_as_of("claude-sonnet-5-6")) == "2026-12-23"
+          and _ra_ask(lambda: M.rate_as_of("claude-sonnet-5-5")) == "2026-10-10")
+    check("ra3 a dated or [1m] spelling of a row is dated as the row is, and "
+          "the quiet twin: a 5.5 spelling keeps the table's date",
+          _ra_ask(lambda: M.rate_as_of("claude-opus-5-6-20261201[1m]"))
+          == "2026-12-23"
+          and _ra_ask(lambda: M.rate_as_of("claude-opus-5-5-20261001"))
+          == "2026-10-10")
+    check("ra4 an id no row prices is dated by the table, never by a row "
+          "its name resembles (claude-opus-5-7 is not claude-opus-5-6)",
+          _ra_ask(lambda: M.rate_as_of("claude-opus-5-7")) == "2026-10-10"
+          and _ra_ask(lambda: M.rate_as_of(None)) == "2026-10-10")
+    _ra_ship = M.resolve_pricing(None, None)
+    check("ra5 the shipped answer carries the row dates, a copy: writing to "
+          "it does not redate the next caller",
+          _ra_ship.get("rowAsOf") == {"claude-opus-5-6": "2026-12-23",
+                                      "claude-sonnet-5-6": "2026-12-23"}
+          and _ra_ship.get("rowAsOf") is not M.PRICING_ROW_AS_OF
+          and _ra_ship.get("asOf") == "2026-10-10")
+    _ra_over = M.resolve_pricing(
+        {"meta": {"usage": {"pricing": {"claude-opus-5-6": {"in": 1.0}},
+                            "pricingAsOf": "2027-01-15"}}}, None)
+    check("ra6 a project that replaces the claude-opus-5-6 row owns its date "
+          "(the project's 2027-01-15); the 5.6 row it left alone keeps the "
+          "shipped one",
+          _ra_ask(lambda: M.rate_as_of("claude-opus-5-6", _ra_over))
+          == "2027-01-15"
+          and _ra_ask(lambda: M.rate_as_of("claude-sonnet-5-6", _ra_over))
+          == "2026-12-23"
+          and _ra_ask(lambda: M.rate_as_of("claude-opus-5-5", _ra_over))
+          == "2027-01-15")
+    _ra_undated = M.resolve_pricing(
+        None, {"usage": {"pricing": {"claude-opus-5-5": {"in": 1.0}}}})
+    check("ra7 an overlay that gives no date leaves a row it replaced "
+          "undated (None) and the shipped 5.6 row dated",
+          _ra_ask(lambda: M.rate_as_of("claude-opus-5-5", _ra_undated)) is None
+          and _ra_ask(lambda: M.rate_as_of("claude-opus-5-6", _ra_undated))
+          == "2026-12-23")
+    _ra_why = M.unpriced_reason("claude-opus-5-7")
+    check("ra8 the shipped table's name in an unpriced reason prints the "
+          "table's date AND the rows dated apart, so no printed date is false "
+          "for a row: %r" % (_ra_why,),
+          isinstance(_ra_why, str) and "as of 2026-10-10" in _ra_why
+          and "claude-opus-5-6 2026-12-23" in _ra_why
+          and "claude-sonnet-5-6 2026-12-23" in _ra_why)
+    _ra_hooks, _ra_err = _load_hooks_module()
+    check("ra9 PRICING_ROW_AS_OF is read off hooks/_config.py, and every key "
+          "names a shipped row whose date differs from the table's and is a "
+          "calendar date",
+          _ra_err is None
+          and M.PRICING_ROW_AS_OF == _ra_hooks.PRICING_ROW_AS_OF
+          and M.PRICING_ROW_AS_OF
+          and all(model in M.DEFAULT_PRICING and M.stamp_problem(day + "T00:00:00Z") is None
+                  and day != M.PRICING_AS_OF
+                  for model, day in M.PRICING_ROW_AS_OF.items()),
+          _ra_err)
+
     # Sonnet 5.5 and Haiku 5.5 carry their OWN rows now (fixtures/
     # pricing-page-2026-10-10.md is the checked-in excerpt both are transcribed
     # from) - Sonnet 5.5's cache-read rate is HALF of Sonnet 5's (0.10 vs 0.2),

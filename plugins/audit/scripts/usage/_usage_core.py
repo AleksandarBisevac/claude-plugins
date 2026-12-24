@@ -117,9 +117,18 @@ def _shipped_pricing_from(mod):
             mod.PRICING_SOURCE_URL)
 
 
+def _shipped_row_as_of_from(mod):
+    """The shipped rows' own as-of dates off a loaded hooks config module: a
+    copy of `PRICING_ROW_AS_OF`, `{model id: "YYYY-MM-DD"}`, holding only the
+    rows dated apart from the table."""
+    return dict((model, day.strip())
+                for model, day in mod.PRICING_ROW_AS_OF.items())
+
+
 _hooks_config = _load_hooks_config_module()
 DEFAULT_PRICING, PRICING_AS_OF, PRICING_SOURCE_URL = _shipped_pricing_from(
     _hooks_config)
+PRICING_ROW_AS_OF = _shipped_row_as_of_from(_hooks_config)
 
 TOKEN_KEYS = ("in", "out", "cacheW5m", "cacheW1h", "cacheR")
 
@@ -147,6 +156,16 @@ def _lookup_keys(model):
     return keys
 
 
+def _entry_key(model, table):
+    """The name of the row of `table` that prices `model` by exact name -
+    `_lookup_keys` order - or None. A `_default` answer has no such name."""
+    if isinstance(model, str) and model:
+        for key in _lookup_keys(model):
+            if not key.startswith("_") and table.get(key) is not None:
+                return key
+    return None
+
+
 def _resolve_entry(model, table):
     """The pricing table ENTRY for `model`, or None.
 
@@ -160,15 +179,16 @@ def _resolve_entry(model, table):
     overcharged every 5.6 session), and the next release would be mispriced
     the same way. A model with no row is UNPRICED and `unpriced_reason` says
     so. Shared by `rates_for` and `rate_for_stamp`."""
-    entry = None
-    if isinstance(model, str) and model:
-        for key in _lookup_keys(model):
-            if not key.startswith("_") and table.get(key) is not None:
-                entry = table[key]
-                break
-    if entry is None:
-        entry = table.get("_default")
-    return entry
+    key = _entry_key(model, table)
+    return table[key] if key is not None else table.get("_default")
+
+
+def _dated_apart_clause():
+    """`; <id> <date>, ...` for the shipped rows dated apart from the table,
+    or "" when none is - so a date printed beside the shipped table is true
+    of every row in it."""
+    return "".join("; %s %s" % (model, day)
+                   for model, day in sorted(PRICING_ROW_AS_OF.items()))
 
 
 def unpriced_reason(model, pricing=None, table_name=None):
@@ -182,8 +202,9 @@ def unpriced_reason(model, pricing=None, table_name=None):
     if _resolve_entry(model, table) is not None:
         return None
     if table_name is None:
-        table_name = ("the shipped pricing table (hooks/_config.py, as of %s)"
-                      % PRICING_AS_OF if table is DEFAULT_PRICING
+        table_name = ("the shipped pricing table (hooks/_config.py, as of %s%s)"
+                      % (PRICING_AS_OF, _dated_apart_clause())
+                      if table is DEFAULT_PRICING
                       else "the pricing table in use")
     if not isinstance(model, str) or not model:
         return "no model id to price, so no row in %s answers it" % table_name
@@ -454,6 +475,34 @@ def _declared_as_of(block):
     return (value.strip() or None) if isinstance(value, str) else None
 
 
+def _shipped_rows_kept(declared):
+    """`PRICING_ROW_AS_OF` without the rows a project's `declared` table names:
+    those rows are the project's, not the ones transcribed on that day."""
+    return dict((model, day) for model, day in PRICING_ROW_AS_OF.items()
+                if model not in declared)
+
+
+def rate_as_of(model, pricing_basis=None):
+    """The date the rate `model` is priced at was read from the page.
+
+    `pricing_basis` is `resolve_pricing`'s answer (None asks for the shipped
+    one). A row the answer's `rowAsOf` dates apart answers its own date, and
+    every other model - a row dated with its table, a `_default`, an id no
+    row prices - answers the answer's `asOf`, which is the table's date and
+    is None for a project table that gives none. The row is found the way
+    `rates_for` finds it, by exact name after the CLI's suffixes are
+    stripped, so `claude-opus-5-6-20261201[1m]` is dated as `claude-opus-5-6`
+    is."""
+    basis = pricing_basis if isinstance(pricing_basis, dict) \
+        else resolve_pricing(None, None)
+    table = basis.get("table")
+    key = _entry_key(model, table if isinstance(table, dict) else {})
+    row_as_of = basis.get("rowAsOf")
+    if key is not None and isinstance(row_as_of, dict) and key in row_as_of:
+        return row_as_of[key]
+    return basis.get("asOf")
+
+
 def _copy_table(table):
     return dict((k, dict(v) if isinstance(v, dict) else v)
                 for k, v in table.items())
@@ -465,7 +514,8 @@ def resolve_pricing(manifest, config):
     -> {"table":  the rate table, a copy the caller may keep,
         "basis":  one of PRICING_BASES,
         "asOf":   the date the declaring place gives its rates, or None,
-        "source": the page the rates were read from, or None}
+        "source": the page the rates were read from, or None,
+        "rowAsOf": {model id: date} of the shipped rows dated apart}
 
     Precedence, first match wins:
       * `manifest` - the plan's `meta.usage.pricing`;
@@ -483,9 +533,13 @@ def resolve_pricing(manifest, config):
 
     `asOf` is the declaring place's own `pricingAsOf`, None when it gives
     none - an overlay's unnamed rows are still the shipped ones, but the
-    date names what the project declared. Only the shipped table carries a
-    source; a project's own table answers to whatever page it was copied from,
-    which neither file names.
+    date names what the project declared. `rowAsOf` is the shipped rows'
+    own dates (`PRICING_ROW_AS_OF`) that still hold: every one for the
+    shipped table, and for an overlay all but the rows it names, because a
+    row the project replaced is no longer the one transcribed on that day.
+    `rate_as_of()` reads it. Only the shipped table carries a source; a
+    project's own table answers to whatever page it was copied from, which
+    neither file names.
 
     The config must be the raw file: a config already merged with defaults
     always carries a table, and the basis would read `config` for a project
@@ -497,15 +551,17 @@ def resolve_pricing(manifest, config):
     if declared is not None:
         table.update(_copy_table(declared))
         return {"table": table, "basis": "manifest",
-                "asOf": _declared_as_of(meta_usage), "source": None}
+                "asOf": _declared_as_of(meta_usage), "source": None,
+                "rowAsOf": _shipped_rows_kept(declared)}
     cfg_usage = config.get("usage") if isinstance(config, dict) else None
     overlay = _declared_table(cfg_usage)
     if overlay is not None:
         table.update(_copy_table(overlay))
         return {"table": table, "basis": "config",
-                "asOf": _declared_as_of(cfg_usage), "source": None}
+                "asOf": _declared_as_of(cfg_usage), "source": None,
+                "rowAsOf": _shipped_rows_kept(overlay)}
     return {"table": table, "basis": "shipped", "asOf": PRICING_AS_OF,
-            "source": PRICING_SOURCE_URL}
+            "source": PRICING_SOURCE_URL, "rowAsOf": dict(PRICING_ROW_AS_OF)}
 
 
 # --- timestamps -----------------------------------------------------------------

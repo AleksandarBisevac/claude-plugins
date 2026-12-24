@@ -151,6 +151,25 @@ def _cases(check):
           % (_rb_shipped,),
           "rates as of 2026-10-06" in _rb_shipped and _url in _rb_shipped
           and "shipped" in _rb_shipped and "undated" not in _rb_shipped)
+    _rb_rows = M.rate_basis_phrase(
+        {"basis": "shipped", "asOf": "2026-10-10", "source": _url,
+         "rowAsOf": {"claude-opus-5-6": "2026-12-23"}})
+    check("rb1a a row the resolver dates apart is named beside the table's "
+          "date, so the date is true of every row: %r" % (_rb_rows,),
+          "rates as of 2026-10-10 (claude-opus-5-6 2026-12-23)," in _rb_rows)
+    _rb_shipped_bare = M.rate_basis_phrase(
+        {"basis": "shipped", "asOf": "2026-10-10", "source": _url})
+    check("rb1b ...a shipped answer carrying no rowAsOf is read against the "
+          "shipped rows' own dates, and a project's table is not: %r"
+          % (_rb_shipped_bare,),
+          "claude-opus-5-6 2026-12-23" in _rb_shipped_bare
+          and "claude-sonnet-5-6 2026-12-23" in _rb_shipped_bare
+          and "(" not in M.rate_basis_phrase(
+              {"basis": "manifest", "asOf": "2026-10-10", "source": None})
+          .split(";")[0]
+          and "(" not in M.rate_basis_phrase(
+              {"basis": "shipped", "asOf": "2026-12-23", "source": None,
+               "rowAsOf": {"claude-opus-5-6": "2026-12-23"}}).split(";")[0])
     _rb_man = M.rate_basis_phrase(
         {"basis": "manifest", "asOf": "2026-08-06", "source": None})
     check("rb2 a plan's own table names its date and where it was declared: %r"

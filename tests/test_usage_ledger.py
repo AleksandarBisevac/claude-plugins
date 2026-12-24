@@ -1079,6 +1079,29 @@ def _cases(check):
               and st_rows[0].get("rateSource")
               == "https://example.invalid/pricing"
               and st_rows[0].get("rateAsOf") == "2026-10-10")
+        # A row dated apart from its table is stamped with ITS date: the
+        # 5.6 row 2026-12-23, the 5.5 row beside it the table's 2026-10-10.
+        # `pricingRowAsOf` is what meter-usage hands in off the resolver.
+        st56_table = {"claude-opus-5-5": st_table["claude-opus-5"],
+                      "claude-opus-5-6": st_table["claude-opus-5"]}
+        st56_main = os.path.join(st_proj, "sess-stamp56.jsonl")
+        with open(st56_main, "w", encoding="utf-8") as fh:
+            fh.write(entry("m55", "2026-12-24T10:00:00Z", 100, "claude-opus-5-5")
+                     + "\n"
+                     + entry("m56", "2026-12-24T10:00:00Z", 100, "claude-opus-5-6")
+                     + "\n")
+        st56_rows, _ = M.scan_transcripts(
+            st56_main, "sess-stamp56", {}, {},
+            {"backfillOnFirstRun": True, "pricing": st56_table,
+             "pricingAsOf": "2026-10-10",
+             "pricingRowAsOf": {"claude-opus-5-6": "2026-12-23"}})
+        st56_by = dict((r["model"], r.get("rateAsOf")) for r in st56_rows)
+        check("st3 a row's rateAsOf is its own row's date where the table "
+              "dates that row apart (claude-opus-5-6 2026-12-23), and the "
+              "table's for a row it does not (claude-opus-5-5 2026-10-10): %r"
+              % (st56_by,),
+              st56_by == {"claude-opus-5-5": "2026-10-10",
+                          "claude-opus-5-6": "2026-12-23"})
         st_written_cost = st_rows[0]["costUSD"]
         st_changed_table = {"claude-opus-5": {"in": 999.0, "out": 999.0,
                                               "cacheW5m": 999.0, "cacheW1h": 999.0,
