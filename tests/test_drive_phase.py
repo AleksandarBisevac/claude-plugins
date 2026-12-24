@@ -2307,7 +2307,7 @@ def _launch_cases(check):
         # launches above left none: say that, then seed the claims an exec
         # leaves - a holder that has exited - so the sweep is still asked to
         # give back two of them.
-        check("la7 a launch on a platform without exec gives its own claim back "
+        check("la7w a launch on a platform without exec gives its own claim back "
               "when the session ends, and leaves none for the sweep: %r" % (
                   (stale,),), stale == [])
         for seq in (1, 2):
