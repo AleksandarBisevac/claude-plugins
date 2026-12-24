@@ -2612,16 +2612,27 @@ def newer_handouts(path, task, start, role, seq):
 
 
 def handout_project(path):
-    """The work tree holding the hand-out at `path` - the checkout whose
-    `stateDir` the drive wrote it under, so its plan is the one the drive
-    runs - or None when git names none. NOT THE SHELL'S: a `run:` line prints
-    the hand-out's absolute path so a main loop may launch it standing in a
-    wave member's tree, whose committed plan need not read the task as
-    running."""
-    code, out, _err = carry_git(os.path.dirname(path),
-                                ["rev-parse", "--show-toplevel"])
-    top = out.decode("utf-8", "replace").strip() if code == 0 else ""
-    return top or None
+    """The project holding the hand-out at `path` - the nearest directory at or
+    above it whose `stateDir`, read from that directory's own config, holds the
+    hand-out, so its plan is the one the drive runs - or None when no directory
+    above it does, as for a `stateDir` set outside the project. NOT THE
+    SHELL'S: a `run:` line prints the hand-out's absolute path so a main loop
+    may launch it standing in a wave member's tree, whose committed plan need
+    not read the task as running. NOT GIT'S TOP LEVEL EITHER: a project whose
+    `gitRoot` is above it keeps its config and plan below the git top, which
+    holds neither."""
+    hc = _loader.load_hooks_config(modname="audit__config")
+    folder = os.path.realpath(os.path.dirname(os.path.abspath(path)))
+    probe = folder
+    while True:
+        state = os.path.realpath(str(hc.state_dir(pathlib.Path(probe),
+                                                  hc.load(probe))))
+        if folder == state or folder.startswith(state.rstrip(os.sep) + os.sep):
+            return probe
+        parent = os.path.dirname(probe)
+        if parent == probe:
+            return None
+        probe = parent
 
 
 def never_began(ctx, body):
@@ -2641,7 +2652,7 @@ def never_began(ctx, body):
 def launch_refusal(args, path):
     """None once the hand-out at `path` may start - its task (none for a
     phase's validation or review session) is in_progress,
-    in the plan of the tree holding the hand-out (`handout_project`), under the
+    in the plan of the project holding the hand-out (`handout_project`), under the
     start the hand-out names, no later hand-out of that task and role
     supersedes it, and this call holds its launch claim and stamped it
     launched - else the sentence naming the reason and the state found.

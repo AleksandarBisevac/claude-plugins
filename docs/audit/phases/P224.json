@@ -309,9 +309,16 @@
         "file": "plugins/audit/scripts/manifest/_filed_returns.py:1582-1587",
         "issue": "The `operator_notes` docstring has an unwrapped over-long line (`...so neither is one; a task with no `startedAt` has no current start for a note to be`), left over from editing the old text.",
         "resolution": "Re-wrap the docstring."
+      },
+      {
+        "id": "P224-R35",
+        "severity": "low",
+        "file": "PLUGIN-BUILD-GUIDE.md:6600",
+        "issue": "The guide still says launch reads the plan of 'the work tree holding the hand-out (`handout_project`)'. Since this diff, `handout_project` returns the directory whose `stateDir` holds the hand-out, not a git work tree. The writer noted this and did not edit it because the file was not declared.",
+        "resolution": "Reword that sentence to 'the project whose stateDir holds the hand-out'. A follow-up doc task can do it."
       }
     ],
-    "outcome": "[findings: 34 - 8 high, 4 med, 22 low; 16 with a recorded fix commit]"
+    "outcome": "[findings: 35 - 8 high, 4 med, 23 low; 16 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -17650,6 +17657,18 @@
         {
           "at": "2026-12-24T18:48:56Z",
           "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-24T18:10:29Z over round {\"at\":\"2026-12-24T18:48:38Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-24T18:51:29Z",
+          "text": "reviewer session 0a5dd703-9d3e-4c7a-80e1-2930f11a0bca round 0: total_cost_usd=0.2472324 (from its own result; stream P224.34-m69.reviewer.20261224T185037Z.37582.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-24T18:52:37Z",
+          "text": "drive mark: confirmed for the start of 2026-12-24T18:10:29Z"
+        },
+        {
+          "at": "2026-12-24T18:52:51Z",
+          "text": "drive mark: integrated for the start of 2026-12-24T18:10:29Z: {\"followers\":[],\"head\":\"7900dca4d2884aad7a52af5d2ac1da4f6fb872e1\",\"over\":\"2026-12-24T18:48:13Z.b94b74\",\"paths\":[\"changelog.d/P224.34-m69.fixed.md\",\"plugins/audit/scripts/governance/drive-phase.py\",\"tests/test_drive_phase.py\"],\"regate\":false}"
         }
       ],
       "timing": {
@@ -17692,6 +17711,19 @@
             "kind": "wait",
             "ms": 65000,
             "startedAt": "2026-12-24T18:39:22Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P224.34-m69.20261224T181029Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 99000,
+            "startedAt": "2026-12-24T18:48:58Z"
+          },
+          {
+            "basis": "durationMs in session record P224.34-m69.20261224T181029Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 26051,
+            "round": 1,
+            "startedAt": "2026-12-24T18:50:37Z"
           }
         ],
         "firstStartedAt": "2026-12-24T18:10:29Z"
@@ -17717,6 +17749,20 @@
           "head": "0f1409bccc79ae1df804e225015d29776b9487a6",
           "startedAt": "2026-12-24T18:14:26Z",
           "ms": 198781
+        },
+        {
+          "role": "reviewer",
+          "start": "20261224T181029Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "0a5dd703-9d3e-4c7a-80e1-2930f11a0bca",
+          "record": ".claude/state/sessions/drive/P224.34-m69.20261224T181029Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.2472324,
+          "stream": ".claude/state/sessions/P224.34-m69.reviewer.20261224T185037Z.37582.jsonl",
+          "head": "0f1409bccc79ae1df804e225015d29776b9487a6",
+          "startedAt": "2026-12-24T18:50:37Z",
+          "ms": 26051
         }
       ],
       "lastRun": {
@@ -17980,6 +18026,39 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
         }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-24T18:10:29Z",
+        "at": "2026-12-24T18:51:32Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "PLUGIN-BUILD-GUIDE.md:6600",
+              "issue": "The guide still says launch reads the plan of 'the work tree holding the hand-out (`handout_project`)'. Since this diff, `handout_project` returns the directory whose `stateDir` holds the hand-out, not a git work tree. The writer noted this and did not edit it because the file was not declared.",
+              "resolution": "Reword that sentence to 'the project whose stateDir holds the hand-out'. A follow-up doc task can do it."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Task clause: 'Derive the project from the hand-out's own location - the directory whose stateDir holds it ... never the git toplevel.' The diff replaces the `git rev-parse --show-toplevel` call in `handout_project` (drive-phase.py:2614). It now walks up from the hand-out's folder. At each level it reads that directory's own config with `hc.load(probe)` and `hc.state_dir`, and it returns the nearest directory whose realpath'd `stateDir` contains the hand-out. It returns None when none does, so `launch_refusal` and `undo_launch` fall back to `--project-dir` through the existing `or args.project_dir`. The signature and return shape are unchanged, and the only callers are `undo_launch` (line 2519) and `launch_refusal` (line 2667). Task clause: 'Add a case with a project one level below its git root whose launch is accepted and whose refusal (task not in_progress) is still given.' `_launch_subdir_cases` builds `mono/proj` with `gitRoot` set to `..` and runs the shell at the git top. `lsub1` asserts that the in_progress task's hand-out runs (exit 5, stdout exactly `launched P1.1`). `lsub2` is the quiet twin: the held task is refused with exit 2 and 'task P1.2 is held, not in_progress', and its command never runs. Task clause: write the changelog fragment. `changelog.d/P224.34-m69.fixed.md` exists and describes the fix. The executor's claim matches the diff. It touches `drive-phase.py`, `tests/test_drive_phase.py` and the fragment, and it leaves `tests/test__refs.py`, `tools/affected.py` and `tests/test__evidence_io.py` untouched, as stated. The claim that `la3`, the existing launch-from-member-tree case, still passes is not something I ran, but the logic supports it. A member tree's default `stateDir` yields the same project as git's top. One behaviour change to note: a `stateDir` set outside the project used to resolve through git's top level, and now resolves to None and falls back to `--project-dir`. The docstring states this on purpose.",
+            "missing": [],
+            "redFirst": "could-not-prove",
+            "redFirstBasis": "The filed basis says the declared command `python3 tools/sweep-selftests.py tests/test_drive_phase.py` 'timed out after 464 s and its process group was torn down; could-not-prove branch `not-run`', so no red was recorded. By reading the code at the base, `handout_project` returned the git top (`mono`), which holds no config or plan, so `project_context` raises and launch returns 2 with 'no plan to check'. That makes `lsub1` fail (it expects exit 5) and `lsub2` fail (it expects the 'is held' text). The writer says it swapped in HEAD's `drive-phase.py` by hand and saw 'no manifest at ...' for both cases, but that is a claim, not a recorded red.",
+            "inheritedTests": "not-asked",
+            "inheritedTestsBasis": "`tests.gate` is `python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__refs.py tests/test__evidence_io.py`. It runs whole suite files, which cover about 1700 cases in `test_drive_phase.py` alone. I did not read them case by case to ask whether each would pass with the launch project resolution deleted."
+          },
+          "verdict": "findings",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-24T18:10:29Z",
+            "round": 1,
+            "tag": "2026-12-24T18:10:29Z round 1 sha256:200a12a9915e741e19d12c16208c71a05eac8efe528f23d001ff459b465f487b",
+            "returnDigest": "sha256:f61164308b3fa482358b0b2d6d031e66df659edcf4a0050527b249fed9867bf6"
+          }
+        }
       }
     },
     {
@@ -18124,7 +18203,7 @@
     {
       "id": "P224.37-m69",
       "title": "A successor's commit carries a file only for a predecessor that was replaced by it and had run",
-      "status": "in_progress",
+      "status": "done",
       "description": "Code review of this phase: commit-task-work.py predecessor_carries (~731) grants the mixed-file allowance on the predecessor's declaration alone. It never checks that the predecessor is cancelled, that its supersededBy names this task, nor that it ever started - and amend accepts a pending task that never ran. So the owner's or another task's uncommitted edit in a file the predecessor declares is committed by the successor with a Carries-Predecessor trailer attributing it to a predecessor that never ran (ctw-at13's tree plus a replaces lineage is carried, where it was refused before). Require all three: predecessor status cancelled, predecessor supersededBy == this task id, and evidence the predecessor ran (find what amend keeps - attempts, startedAt or the cancel reason - and use the firmest; if amend keeps none, say so and refuse). Otherwise the file is mixed and refused as before. A case for each missing condition. Write the changelog fragment changelog.d/P224.37-m69.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/commit-task-work.py",
@@ -18153,14 +18232,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "7900dca4d288",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P224.37-m69.fixed.md, plugins/audit/scripts/governance/commit-task-work.py, tests/test_commit_task_work.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P224.37-m69 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-24T18:11:28Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-24T18:50:13Z",
+      "verifiedBy": [
+        "tests/test_commit_task_work.py: the case(s) the description names, each red at the phase head"
+      ],
       "notes": [
         {
           "at": "2026-12-24T16:56:15Z",
@@ -18217,17 +18298,29 @@
             "ms": 86958,
             "basis": "durationMs in run 2026-12-24T18:42:26Z.092b71's record (run-test-gate --record)",
             "runId": "2026-12-24T18:42:26Z.092b71"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 19.59 s, task 20.02 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 34175,
+            "startedAt": "2026-12-24T18:39:31Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-24T18:42:26Z.092b71",
+            "kind": "wait",
+            "ms": 17000,
+            "startedAt": "2026-12-24T18:40:10Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 7900dca4d288",
+            "kind": "commit",
+            "ms": 4437,
+            "startedAt": "2026-12-24T18:50:04Z"
           }
         ],
         "firstStartedAt": "2026-12-24T18:11:28Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-24T18:11:28Z",
-        "dirtyPaths": 2,
-        "record": "5fb199075a222866d54029e781316697"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -18471,6 +18564,30 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "7900dca4d288",
+        "at": "2026-12-24T18:50:13Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-24T18:40:03Z",
+        "basis": "`python3 tests/test_commit_task_work.py --selftest --stage ae-block` in a throwaway tree at HEAD exited 1 with 4 of 27 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - ctw-lin2 (house FAIL), ctw-lin4 (house FAIL), ctw-lin5 (house FAIL), ctw-lin6 (house FAIL): SELFTEST FAILED: 23/27 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran blocks ae-block of tests/test_commit_task_work.py, the blocks holding the task's new cases ctw-lin2, ctw-lin3, ctw-lin4, ctw-lin5, ctw-lin6; deadline: 480s, the default - the command is not a sweep naming suites, so there is no recorded cost to size it from; task leg keyed on the declared tests' code without comments (sha256:8cf17638609902b9366693e65b9d026a19a0f1e6dcc8f1998f385d123e2f7c78; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-24T18:42:26Z.092b71, held for this start as run 2026-12-24T18:49:12Z.e6582c, which repeated its verdict, ran the proof's command `python3 tools/sweep-selftests.py tests/test_commit_task_work.py` as a step of its own, exit 0 over 318 check(s) - no fewer than the task leg's 27 collected - and named tests/test_commit_task_work.py, its recorded digest of the declared files matching them as filed",
+        "fixLeg": "task-gate",
+        "head": "0f1409bccc79ae1df804e225015d29776b9487a6",
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test_commit_task_work.py",
+              "sha256": "sha256:3dd5b64fa1a935abddd5138c8817be836e1b6a50853b1f847cdb23a6bdb86f3d"
+            }
+          ],
+          "sha256": "sha256:66be12b965c61a1029aeb2494f046e4cd4dbe9a0cb6aa65cf30e0f65dbeaba3b"
+        },
+        "fixLegRunId": "2026-12-24T18:42:26Z.092b71"
       }
     },
     {
@@ -18840,20 +18957,19 @@
   "drive": {
     "waves": 4,
     "stop": {
-      "at": "2026-12-24T17:47:51Z",
-      "decision": "commit-refused",
-      "subject": "P224.33-m69",
-      "basis": "exit 1: the task's commit was refused at its gate verdict",
+      "at": "2026-12-24T18:51:44Z",
+      "decision": "high-risk",
+      "subject": "P224.34-m69",
+      "basis": "decide high-risk P224.34-m69: risk is high, so a human confirms before its commit",
       "options": [
-        "rerun",
-        "override",
+        "confirm",
         "block"
       ]
     },
     "answer": {
-      "word": "rerun",
-      "reason": "",
-      "at": "2026-12-24T17:48:22Z"
+      "word": "confirm",
+      "reason": "owner's standing high-risk approval (2026-10-13/14); diff read: handout_project walks up to the directory whose own stateDir holds the hand-out, never the git top; lsub1/lsub2 cover the subdirectory project; reviewer intent matches",
+      "at": "2026-12-24T18:52:33Z"
     },
     "deferredRun": {
       "checked": {
@@ -19151,6 +19267,9 @@
         "docs/audit/phases/P223.json",
         "docs/audit/journal",
         "docs/audit/evidence/returns"
+      ],
+      "retired": [
+        "P224.37-m69"
       ]
     }
   },
@@ -19162,11 +19281,11 @@
   },
   "startedAt": "2026-12-23T12:46:04Z",
   "ci": {
-    "runId": "51624583944",
-    "sha": "7aa3251ece7cf2573b190d2f4d8605db09daf674",
-    "at": "2026-12-24T16:42:57Z",
+    "runId": "51638936013",
+    "sha": "0f1409bccc79ae1df804e225015d29776b9487a6",
+    "at": "2026-12-24T18:50:16Z",
     "conclusion": "success",
-    "supersedes": "51617411006",
+    "supersedes": "51624583944",
     "history": [
       {
         "runId": "51343179044",
@@ -19721,6 +19840,12 @@
         "sha": "7aa3251ece7cf2573b190d2f4d8605db09daf674",
         "conclusion": "success",
         "at": "2026-12-24T16:42:57Z"
+      },
+      {
+        "runId": "51638936013",
+        "sha": "0f1409bccc79ae1df804e225015d29776b9487a6",
+        "conclusion": "success",
+        "at": "2026-12-24T18:50:16Z"
       }
     ],
     "red": {

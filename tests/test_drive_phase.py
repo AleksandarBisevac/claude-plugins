@@ -1793,6 +1793,7 @@ def _session_print_bound_cases(check):
     _fixture_case(check, "ek1", lambda: _explain_whole_text_case(check, M))
     _fixture_case(check, "ek3", lambda: _explain_earlier_step_case(check, M))
     _launch_cases(check)
+    _launch_subdir_cases(check)
 
 
 def _dispatch_bound_case(check, M):
@@ -2385,6 +2386,72 @@ def _launch_cases(check):
           and "launched foreign" not in foreign.stdout
           and own.returncode == 5 and own.stdout.strip() == "launched P1.1#9"
           and "handed out under start" not in own.stdout)
+
+
+def _launch_subdir_cases(check):
+    """A project one level below its git root (config `gitRoot` `..`) keeps its
+    config and plan below the git top, which holds neither: `launch` reads the
+    project from the hand-out's place under the project's `stateDir`, so the
+    hand-out of an in_progress task starts and a held task's is still refused
+    by its status - never refused as having no plan to check against."""
+    src, _mpath = _repo("launch-subdir", task_ids=TASKS[:2])
+    started = "2026-12-23T10:00:00Z"
+    skey = re.sub(r"[^0-9A-Za-z]", "", started)
+
+    def edit(plan):
+        first, second = plan["phases"][0]["tasks"][:2]
+        first.update(status="in_progress", startedAt=started)
+        second.update(status="held", startedAt=started)
+    _commit_plan(src, _mpath, edit, "P1.1 running, P1.2 held")
+    mono = os.path.realpath(_harness.fixture_root("drive-launch-mono-"))
+    proj = os.path.join(mono, "proj")
+    shutil.copytree(src, proj, symlinks=True,
+                    ignore=shutil.ignore_patterns(".git"))
+    cfg_path = os.path.join(proj, ".claude", "audit.config.json")
+    with open(cfg_path, encoding="utf-8") as fh:
+        cfg = json.load(fh)
+    cfg["gitRoot"] = ".."
+    with open(cfg_path, "w", encoding="utf-8") as fh:
+        json.dump(cfg, fh)
+    _harness.git(mono, "init", "-q")
+    with open(os.path.join(mono, ".git", "config"), "a", encoding="utf-8",
+              newline="\n") as fh:
+        fh.write(_FIXTURE_IDENTITY)
+    for argv in (["add", "-A"], ["commit", "-qm", "fixture"]):
+        _harness.git(mono, *argv)
+    drive = os.path.join(proj, ".claude", "state", "sessions", "drive")
+    if not os.path.isdir(drive):
+        os.makedirs(drive)
+
+    def handout(task_id):
+        path = os.path.join(drive, "%s.%s.0.dispatch.json" % (task_id, skey))
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump({"seq": 0, "argv": [
+                "python3", "-c", "import sys; print('launched ' + sys.argv[1]);"
+                " sys.exit(5)", task_id]}, fh)
+        return path
+    env = dict((k, v) for k, v in os.environ.items()
+               if k != "CLAUDE_PROJECT_DIR")
+    # The shell stands at the git top, which holds no plan: only the hand-out's
+    # own place can name the project.
+    runs = [subprocess.run(
+        [sys.executable, _loader.script_path("drive-phase.py"), "launch",
+         handout(task_id)], cwd=mono, env=env, stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT, universal_newlines=True, encoding="utf-8")
+        for task_id in ("P1.1", "P1.2")]
+    ran, held = runs
+    check("lsub1 a project one level below its git root (gitRoot ..) launches the "
+          "hand-out of its in_progress task, the project read from the "
+          "hand-out's place under its stateDir, not the git top: %r" % (
+              (ran.returncode, ran.stdout[-300:]),),
+          ran.returncode == 5 and ran.stdout.strip() == "launched P1.1"
+          and "no plan to check" not in ran.stdout)
+    check("lsub2 THE TWIN: in that project the hand-out of a held task is still "
+          "refused naming its status, and its command never runs: %r" % (
+              (held.returncode, held.stdout[-300:]),),
+          held.returncode == 2
+          and "task P1.2 is held, not in_progress" in held.stdout
+          and "launched P1.2" not in held.stdout)
 
 
 def _writer_handout_path(record):
