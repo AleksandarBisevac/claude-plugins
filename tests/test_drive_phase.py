@@ -37203,6 +37203,71 @@ def _fix_base_red_cases(check):
         shutil.rmtree(state, ignore_errors=True)
 
 
+def _comment_id_cases(check):
+    """At close an ADDED comment naming one of the plan's ids is a med finding
+    at its file:line; the same id in a string literal, on a removed line, in a
+    fixture file, or as the prefix of a longer id is not."""
+    M, why = _load("drive_comment_ids")
+    if M is None:
+        check("cid0 drive-phase.py loads: %s" % (why,), False)
+        return
+    root = tempfile.mkdtemp(prefix="dp-cid-")
+    try:
+        os.makedirs(os.path.join(root, "src"))
+        os.makedirs(os.path.join(root, "tests", "fixtures"))
+        with open(os.path.join(root, "src", "a.py"), "w", encoding="utf-8",
+                  newline="") as fh:
+            fh.write("x = 1\n# see P1.1 for why\ny = 2\n")
+        _harness.git(root, "init", "-q")
+        with open(os.path.join(root, ".git", "config"), "a", encoding="utf-8",
+                  newline="\n") as fh:
+            fh.write(_FIXTURE_IDENTITY)
+        for argv in (("add", "-A"), ("commit", "-qm", "base")):
+            _harness.git(root, *argv)
+        with open(os.path.join(root, "src", "a.py"), "w", encoding="utf-8",
+                  newline="") as fh:
+            fh.write("x = 1\ny = 2\nlabel = \"P1.1 # P1.1\"\n"
+                     "z = 3  # rounds down, P1.1\n# kept for P1.11 only\n")
+        with open(os.path.join(root, "src", "b.js"), "w", encoding="utf-8",
+                  newline="") as fh:
+            fh.write("const s = 'P1-R2 // P1-R2';\n// BUG-7-ab guard\n")
+        with open(os.path.join(root, "tests", "fixtures", "c.py"), "w",
+                  encoding="utf-8", newline="") as fh:
+            fh.write("# P1.1 fixture text\n")
+        manifest = {"phases": [{"id": "P1", "tasks": [{"id": "P1.1"},
+                                                      {"id": "P1.11"}],
+                                "findings": [{"id": "P1-R2"}]}],
+                    "bugs": [{"id": "BUG-7-ab"}]}
+        with_findings = getattr(M, "with_comment_findings", None)
+        found = (with_findings({"gitRoot": root}, manifest,
+                               [{"id": 4, "severity": "low", "file": "q:1"}])
+                 if with_findings else [])
+        added = [f for f in found if f.get("file") != "q:1"]
+        at = sorted(f["file"] for f in added)
+        own = [f["issue"] for f in added if f["file"] == "src/a.py:4"]
+        check("cid1 an added comment holding the task's own id is a med finding "
+              "naming src/a.py:4, the longer id P1.11 on its own line at "
+              "src/a.py:5, and an untracked file's bug-id comment at "
+              "src/b.js:2, numbered past the reviewer's own: %r" % (found,),
+              at == ["src/a.py:4", "src/a.py:5", "src/b.js:2"]
+              and [f["severity"] for f in added] == ["med"] * 3
+              and sorted(f["id"] for f in added) == [5, 6, 7]
+              and len(own) == 1 and "(P1.1)" in own[0])
+        # THE QUIET TWIN, on the same tree: the removed comment line, the id
+        # inside the string literals of a.py:3 and b.js:1, the fixture file,
+        # and the task's id read inside the longer id are each reported nowhere.
+        quiet = [f["file"] for f in added
+                 if f["file"] in ("src/a.py:2", "src/a.py:3", "src/b.js:1")
+                 or "fixtures" in f["file"]]
+        line5 = [f["issue"] for f in added if f["file"] == "src/a.py:5"]
+        check("cid2 a string literal, a removed line, a fixture file and a "
+              "longer id are not reported: quiet=%r line5=%r" % (quiet, line5),
+              bool(added) and quiet == [] and len(line5) == 1
+              and "(P1.11)" in line5[0])
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
 STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("ws-block", "_writer_session_cases"),
           ("bg-block", "_background_gate_cases"),
@@ -37343,7 +37408,8 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("ap-block", "_argv_floor_cases"),
           ("ib-block", "_index_busy_cases"),
           ("ewr-block", "_ewr_cases"),
-          ("frb-block", "_fix_base_red_cases"))
+          ("frb-block", "_fix_base_red_cases"),
+          ("cid-block", "_comment_id_cases"))
 
 
 def _ewr_no_json_cases(check):

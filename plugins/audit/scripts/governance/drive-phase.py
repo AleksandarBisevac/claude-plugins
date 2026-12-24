@@ -13363,6 +13363,154 @@ def close_carrying(ctx, task, args, send=None):
     return None
 
 
+# --- comments that cite the plan -----------------------------------------------
+# A writer copies the ids its brief hands it into the comments it writes, and a
+# comment naming a task, phase, finding or bug id means nothing in the user's
+# code. Read mechanically at close: only ADDED lines, only the part the file's
+# language spells as a comment, and only ids the plan itself holds - so prose
+# that merely looks like an id is never reported.
+COMMENT_TOKENS = {
+    "#": (".py", ".sh", ".bash", ".zsh", ".rb", ".yml", ".yaml", ".toml",
+          ".pl", ".r", ".ps1", ".cfg", ".ini", ".mk"),
+    "//": (".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".java", ".c", ".h",
+           ".cc", ".cpp", ".hpp", ".go", ".rs", ".swift", ".kt", ".kts", ".cs",
+           ".scala", ".dart", ".php", ".scss", ".less"),
+    "--": (".sql", ".lua", ".hs"),
+}
+# The languages above whose block comments open with `/*`, plus CSS, which has
+# no line comment at all.
+BLOCK_COMMENT_EXTS = COMMENT_TOKENS["//"] + (".css",)
+# A fixture's bytes are data a test reads, so an id in one is not a comment.
+FIXTURE_DIRS = ("fixtures", "fixture", "__fixtures__", "testdata", "test-data",
+                "__snapshots__")
+_ID_EDGE = r"(?<![A-Za-z0-9_.-])%s(?![A-Za-z0-9_-]|\.[A-Za-z0-9])"
+
+
+def plan_ids(manifest):
+    """Every id the plan holds exactly: its phases, their tasks and findings,
+    and its bugs."""
+    phases = [p for p in manifest.get("phases") or [] if isinstance(p, dict)]
+    rows = (phases + [t for p in phases for t in p.get("tasks") or []]
+            + [f for p in phases for f in p.get("findings") or []]
+            + list(manifest.get("bugs") or []))
+    return sorted(set(str(r.get("id")) for r in rows
+                      if isinstance(r, dict) and r.get("id") not in (None, "")))
+
+
+def comment_part(path, text):
+    """The part of one source line `path`'s language spells as a comment, or
+    None. Quoted text is skipped, so a token inside a string literal opens
+    nothing; a line opening with `*` continues a block comment."""
+    ext = os.path.splitext(path)[1].lower()
+    tokens = [tok for tok, exts in COMMENT_TOKENS.items() if ext in exts]
+    block = ext in BLOCK_COMMENT_EXTS
+    if block and text.lstrip().startswith("*"):
+        return text
+    if ext in (".html", ".htm", ".xml", ".vue", ".svelte"):
+        at = text.find("<!--")
+        return text[at:] if at >= 0 else None
+    quote, i = None, 0
+    while i < len(text):
+        ch = text[i]
+        if quote:
+            if ch == "\\":
+                i += 1
+            elif ch == quote:
+                quote = None
+        elif ch in "'\"`":
+            quote = ch
+        elif any(text.startswith(tok, i) for tok in tokens) or (
+                block and text.startswith("/*", i)):
+            return text[i:]
+        i += 1
+    return None
+
+
+def is_fixture_path(path):
+    """True when a directory on `path` holds test fixtures."""
+    return any(part in FIXTURE_DIRS for part in path.split("/")[:-1])
+
+
+def added_lines(diff_text):
+    """`(path, line number, text)` of each line a unified diff ADDS - deleted
+    and context lines are neither."""
+    found, path, number = [], None, 0
+    for line in diff_text.split("\n"):
+        if line.startswith("+++ "):
+            name = line[4:].strip()
+            path = name[2:] if name.startswith("b/") else None
+        elif line.startswith("@@"):
+            hunk = re.match(r"@@ -\S+ \+(\d+)", line)
+            number = int(hunk.group(1)) if hunk else 0
+        elif path and line.startswith("+"):
+            found.append((path, number, line[1:]))
+            number += 1
+        elif path and line.startswith(" "):
+            number += 1
+    return found
+
+
+def comment_id_findings(added, ids):
+    """One med reviewer-shaped finding per added comment line naming a plan id,
+    at its `file:line`; `added` as `added_lines` returns it. Fixture files and
+    string literals are never read."""
+    edges = [(i, re.compile(_ID_EDGE % (re.escape(i),))) for i in ids]
+    found = []
+    for path, number, text in added:
+        comment = None if is_fixture_path(path) else comment_part(path, text)
+        named = [i for i, rx in edges if comment and rx.search(comment)]
+        if named:
+            found.append({
+                "severity": "med", "file": "%s:%d" % (path, number),
+                "issue": "an added comment cites the plan (%s); a comment in "
+                         "the code describes the code, never the task, phase, "
+                         "finding or bug that changed it" % (", ".join(named),),
+                "resolution": "state what the code does or why, without the "
+                              "id, or delete the comment"})
+    return found
+
+
+def tree_added_lines(where):
+    """`(added, None)` - the lines the uncommitted tree adds against HEAD, an
+    untracked file's every line included - or `(None, why)` when git cannot
+    say."""
+    code, out, why = _git_run(where, ["diff", "HEAD", "--no-color",
+                                      "--no-ext-diff", "-U0"])
+    if code != 0:
+        return None, why or "git diff exited %s" % (code,)
+    added = added_lines(out.decode("utf-8", "replace"))
+    code, names, why = _git_run(where, ["ls-files", "--others",
+                                        "--exclude-standard", "-z"])
+    if code != 0:
+        return None, why or "git ls-files exited %s" % (code,)
+    for raw in [n for n in names.split(b"\0") if n]:
+        rel = raw.decode("utf-8", "replace")
+        try:
+            with open(os.path.join(where, rel), "r", encoding="utf-8",
+                      errors="replace") as fh:
+                body = fh.read().split("\n")
+        except OSError:
+            continue
+        added += [(rel, n, t) for n, t in enumerate(body, 1)]
+    return added, None
+
+
+def with_comment_findings(ctx, manifest, findings):
+    """`findings` with each added comment citing a plan id appended, numbered
+    past the reviewer's own ids. A git that cannot say files nothing - no
+    line was read, so no finding is known - and the step's did-lines say the
+    check did not run, so it never reads as a clean pass."""
+    added, why = tree_added_lines(ctx["gitRoot"])
+    if why is not None:
+        ctx.setdefault("did", []).append(
+            "comment check not run - git could not read the diff: %s" % (why,))
+        return list(findings)
+    extra = comment_id_findings(added, plan_ids(manifest))
+    ints = [f.get("id") for f in findings if isinstance(f.get("id"), int)]
+    start = max(ints + [0]) + 1
+    return list(findings) + [dict(f, id=start + n) for n, f in enumerate(extra)]
+
+
 def close_task(ctx, phase, task, intent_basis=None):
     """Findings, commit and close for a task whose returns are filed; None when
     the drive goes on, else the instruction or stop to print. The review it
@@ -13372,7 +13520,8 @@ def close_task(ctx, phase, task, intent_basis=None):
     reviewer, problem = filed(ctx, task, "reviewer")
     if problem:
         return E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], problem)
-    findings = (reviewer or {}).get("findings") or []
+    findings = with_comment_findings(ctx, load_phase(ctx)[0],
+                                     (reviewer or {}).get("findings") or [])
     filing, _none = _close_plan("findings", {
         "findings": findings, "marked": lambda: findings_held(load_phase(ctx)[1],
                                                               findings)})

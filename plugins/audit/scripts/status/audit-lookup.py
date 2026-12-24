@@ -1310,6 +1310,21 @@ TEST_SHAPE_ASK = ("(3) does each test this task added have the shape its writer 
                   "a firing check with no quiet twin, is a med finding.")
 
 
+# What a comment in the code may say, told to every driven writer whatever its
+# tests mode - the prompt hands it ids and causes, and a writer told nothing
+# copies them into comments; the plain prompt stays the measured baseline - and
+# asked of the per-task reviewer in the same words, as the shape
+# lines are. The drive also reads each added comment for the plan's own ids at
+# close (`drive-phase.py`'s `comment_id_findings`).
+COMMENT_RULE = (
+    "Comments you write describe the code itself, precisely and concisely.",
+    "- no task, phase, finding or bug id, and no history of the change;",
+    "- no narration of the process and no restating of the task.")
+COMMENT_ASK = ("Does every comment this task added keep to the rule its writer "
+               "was given, below? Name the comment's file:line - a comment "
+               "breaking it is a med finding.")
+
+
 def test_shape_lines(task):
     """`TEST_SHAPE_LINES` when `task` owes a new test by its `tests.mode` - read
     from the mode, not from `tests.add`, since a tdd or regression task listing
@@ -1453,6 +1468,7 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     lines += ["- %s" % (a,) for a in added] or ["- none"]
     shape = test_shape_lines(task) if driven else []
     lines += [""] + shape if shape else []
+    lines += [""] + list(COMMENT_RULE) if driven else []
     pre_command, pre_problem = pre_gate_reading(manifest)
     if pre_command is not None:
         lines += ["", PRE_GATE_WRITER_HEAD, "- %s" % (pre_command,)]
@@ -2299,6 +2315,7 @@ def compose_reviewer_brief(manifest, phase, task, ctx, filed, for_session,
     lines += _section("The intent question", CLAUSE_QUOTING_LINES)
     lines += _section("tests.add", _tests_add_review_lines(task, filed_obj,
                                                            per_task=True))
+    lines += _section("Comments", [COMMENT_ASK] + list(COMMENT_RULE))
     # A reviewer launched beside the gate (`beside_gate`) is told the run is
     # measuring the tree it reads, and is shown no earlier run.
     lines += _section("The recorded gate run", list(BESIDE_GATE_LINES)

@@ -4254,6 +4254,46 @@ def _review_shape_cases(check):
           and "never by claiming a run you did not make" in floor)
 
 
+def _comment_rule_cases(check):
+    """Every driven writer prompt, in every tests mode, carries the comment
+    rule's lines once each while the plain baseline carries none, and the per-task reviewer brief asks the
+    same question in those words under its own section."""
+    rule = list(getattr(M, "COMMENT_RULE", None) or ())
+    ask = getattr(M, "COMMENT_ASK", "no COMMENT_ASK")
+    counts = {}
+    for mode in ("tdd", "regression", "gate-only"):
+        man = _wp_manifest(add=("tests/test_refund.py: sums exactly",))
+        man["phases"][0]["tasks"][0]["tests"].update(mode=mode)
+        phase = man["phases"][0]
+        counts[(mode, "driven")] = _shape_counts(_driven(man), rule)
+        counts[(mode, "plain")] = _shape_counts(
+            M.compose_writer_prompt(man, phase, phase["tasks"][0]), rule)
+    check("cr1 every driven writer prompt, in tdd, regression and gate-only "
+          "mode, holds each COMMENT_RULE line exactly once, the plain baseline "
+          "none, and the rule is three lines naming ids and history: rule=%r "
+          "counts=%r" % (rule, counts),
+          len(rule) == 3 and "no task, phase, finding or bug id" in rule[1]
+          and "no history of the change" in rule[1]
+          and all(c == ([1] if k[1] == "driven" else [0]) * len(rule)
+                  for k, c in counts.items()))
+
+    root = _harness.fixture_root("audit-lookup-cr-")
+    man = _wp_manifest(add=("tests/test_refund.py: sums exactly",))
+    proj, mpath = _di_project(root, "cr", man, _DI_FILES)
+    rpath = os.path.join(proj, "docs", "audit", "evidence", "returns",
+                         "P1.1", "20260101T000000Z.executor.json")
+    os.makedirs(os.path.dirname(rpath))
+    with open(rpath, "w", encoding="utf-8", newline="") as fh:
+        fh.write(_BF_EXEC)
+    code, text = _di_brief(proj, mpath, "reviewer")
+    section = [ln for ln in (_md_section(text, "## Comments") or []) if ln]
+    check("cr2 the per-task reviewer brief's Comments section is the ask, a "
+          "med finding on breach, then every COMMENT_RULE line in the writer's "
+          "words: code=%r section=%r" % (code, section),
+          code == M.E_OK and bool(rule) and section == [ask] + rule
+          and "is a med finding" in ask and "file:line" in ask)
+
+
 def _selftest():
     def body(check):
         # Each block staged, so one that raises still lets the other run.
@@ -4265,6 +4305,7 @@ def _selftest():
         _harness.stage(check, "ce-block", _ceiling_cases)
         _harness.stage(check, "sq-block", _scope_request_cases)
         _harness.stage(check, "rv-block", _review_shape_cases)
+        _harness.stage(check, "cr-block", _comment_rule_cases)
         _harness.stage(check, "al-block", _cases)
         _harness.stage(check, "sl-block", _success_line_cases)
         _harness.stage(check, "bf-block", _brief_cases)

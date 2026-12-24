@@ -65,6 +65,15 @@ assertion on the value it names, or a firing check with no quiet twin, is a **me
 finding with the case's `file:line`, which sends the task back to its writer before close. Judge by reading, never by
 claiming a run you did not make.
 
+### Comments the task added
+
+The per-task brief's `## Comments` section holds the rule every writer was given: a
+comment describes the code itself, precisely and concisely - no task, phase, finding or
+bug id, no history of the change, no narration of the process, no restating of the
+task. A comment breaking it is a **med** finding with its `file:line`. The drive
+already reports an added comment naming one of the plan's own ids, so read for the
+history and the narration the drive cannot see.
+
 ### The tests this task did not write
 
 > **Of the tests this task's own gate command selects — would any of them still pass if
