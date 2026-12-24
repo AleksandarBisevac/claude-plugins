@@ -5634,7 +5634,11 @@ function the task commit, the close and the writer's set-aside all ask: the plug
 directories and every row of `_manifest_io.PLUGIN_OWNED_IN_CLAUDE` are taken out there and named
 apart (`pluginOwned`), so a path the commit leaves out as plugin-owned is never one the close
 refuses. `commit-task-work.py` refuses older dirt in a declared file and a stray made during the
-attempt; `done --commit` refuses the stray too.
+attempt; `done --commit` refuses the stray too. A `mixed` declared file is refused with the adopt
+start as its way past, never a hand commit of the file, which would take the attempt's own half
+with it (`ctw-at13`); one the task's replaced predecessor declared (`replaces`, written by
+`/audit:task amend`) is carried whole instead, and the task commit names that predecessor in a
+`Carries-Predecessor:` trailer (`predecessor_carries()`, `ctw-lin1`).
 
 ### `plugins/audit/scripts/governance/commit-task-work.py`
 `commit-task-work.py <manifest> <taskId>` — **commit one task's work, staging what that task

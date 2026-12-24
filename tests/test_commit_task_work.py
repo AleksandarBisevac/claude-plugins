@@ -2961,6 +2961,19 @@ def _start(fx):
     return code, "\n".join(str(x) for x in lines)
 
 
+def _verb(fx, argv):
+    """`(code, text)` of one `/audit:task` verb in the fixture, in-process."""
+    lines = []
+    held = sys.stderr
+    sys.stderr = io.StringIO()
+    try:
+        code = AT.main(list(argv) + ["--project-dir", fx["root"]],
+                       out=lines.append)
+    finally:
+        sys.stderr = held
+    return code, "\n".join(str(x) for x in lines)
+
+
 @_own_repos
 def _attempt_cases(check, repos):
     """A task commit carries exactly its attempt: a declared file's change that
@@ -3019,14 +3032,46 @@ def _attempt_cases(check, repos):
            "a = 9  # another task's dirt\nb = 1  # and this attempt's\n")
     _gate(fx)
     code, text = _run(fx)
-    verdict = TAT._remedy_verdict(fx["root"], text)
-    check("ctw-at13 the mixed refusal names a way past no Bash guard refuses - "
-          "a `git -C` commit of the file on its own, naming what it holds: %r"
-          % ((scode, code, verdict, text[:700]),),
+    adopt = re.findall(r"`/audit:task start P1\.1 --adopt (\S+) --reason ", text)
+    check("ctw-at13 the mixed refusal, with no lineage and no adoption, still "
+          "refuses, and names the adopt way past once - never a hand commit of "
+          "the file, which would take the attempt's own half with it and leave "
+          "the task commit nothing to carry: %r"
+          % ((scode, code, adopt, text[:900]),),
           scode == 0 and code == 1 and _const("MIXED") in text
-          and TAT._remedies_pass(verdict)
-          and any("git -C " in c and "commit" in c and OWNED in c
-                  and "<" not in c for c in verdict["commands"]))
+          and adopt == [OWNED] and "commit it on its own" not in text
+          and _staged(fx) == [])
+
+    # THE SAME MIXED FILE WHOSE BEFORE-HALF IS THE REPLACED PREDECESSOR'S:
+    # P1.1's edit is dirty, `amend` replaces P1.1 with a successor declaring
+    # the same file, the successor edits it too - and its task commit carries
+    # the whole file with a trailer naming P1.1.
+    fx = repos.make()
+    _restartable(fx)
+    _write(os.path.join(fx["root"], OWNED), "a = 9  # the predecessor's edit\n")
+    acode, said = _verb(fx, ["amend", TASK, "--reason", "corrected scope",
+                                "--description", "the corrected task"])
+    succ = [t for t in _mio.read_json(fx["shard"])["tasks"]
+            if (t.get("replaces") or {}).get("id") == TASK]
+    succ_id = succ[0]["id"] if succ else None
+    TI._git(fx["root"], "add", "-A", "--", "docs/audit")
+    if _staged(fx):
+        TI._git(fx["root"], "commit", "-q", "-m", "fixture: amend P1.1")
+    scode, ssaid = _verb(fx, ["start", str(succ_id)])
+    _write(os.path.join(fx["root"], OWNED),
+           "a = 9  # the predecessor's edit\nb = 1  # and the successor's\n")
+    _gate(fx, task=succ_id)
+    code, text = _run(fx, succ_id)
+    body = TI._git(fx["root"], "log", "-1", "--format=%B")
+    trailer = "%s: %s (%s)" % (_const("PREDECESSOR_TRAILER"), TASK, OWNED)
+    check("ctw-lin1 a mixed file whose change from before the attempt is the "
+          "replaced predecessor's is carried whole by the successor's task "
+          "commit, whose message carries one trailer naming the predecessor: %r"
+          % ((acode, said[-200:], succ_id, scode, ssaid[-200:], code,
+              text[:900], body[-400:]),),
+          acode == 0 and succ_id is not None and scode == 0 and code == 0
+          and OWNED in _carried(fx, _head(fx)) and body.count(trailer) == 1
+          and _staged(fx) == [])
 
     # Whose work it is, when the plan says: a started, unfinished task
     # declaring the path is named - unblocked first when blocked - and in the

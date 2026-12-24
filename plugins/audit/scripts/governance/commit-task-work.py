@@ -701,6 +701,10 @@ def ignored_refusal(ignored, ignored_records):
 PREDATES = "changed before this attempt began"
 MIXED = ("changed before this attempt began AND again during it, so its diff "
          "holds both and this commit cannot carry one half of it")
+# The trailer a task commit carries when it holds a file whose change from
+# before the attempt is the replaced predecessor's: `Carries-Predecessor:
+# <id> (<paths>)`, so the log says whose work the before-half is.
+PREDECESSOR_TRAILER = "Carries-Predecessor"
 UNDATED_SHARED = ("changed, with no start record or start time to date the "
                   "change against, and another started, unfinished task "
                   "declares it too, so whose change it is cannot be told")
@@ -722,6 +726,50 @@ def _declarers(manifest, task, project, git_root, paths):
         if any(_scoped_commit.under_any(p, rels) for p in paths):
             found[str(node.get("id"))] = node.get("status")
     return found
+
+
+def predecessor_carries(manifest, task, project, git_root, paths):
+    """`(predecessor id, [path, ...])` - the paths of `paths` (git-root
+    relative) whose change from before this attempt the task's replaced
+    predecessor owns: the task names one in `replaces` (the lineage
+    `audit-task.py amend` writes), that task is still in the plan, and its own
+    `files` declare the path. `(None, [])` when the task replaces nothing.
+
+    THE PREDECESSOR'S DECLARATION, NOT ITS BYTES: amend drops the predecessor's
+    start record with the rest of its run, so nothing dates its edit; that it
+    declared the file and was replaced by this task is the evidence, and the
+    trailer the commit carries says so in the log."""
+    lineage = task.get("replaces")
+    pred_id = lineage.get("id") if isinstance(lineage, dict) else None
+    pred = _mio.tasks_by_id(manifest).get(pred_id) if pred_id else None
+    if not isinstance(pred, dict):
+        return None, []
+    names = [_vocab._strip_line_suffix(e).strip()
+             for e in pred.get("files") or [] if isinstance(e, str)]
+    rels = [_invariants._rel(os.path.join(project, n), git_root)
+            for n in names if n]
+    rels = [r for r in rels if r is not None]
+    return str(pred_id), [p for p in paths
+                          if _scoped_commit.under_any(p, rels)]
+
+
+def mixed_ways_past(task, paths):
+    """The ways past a mixed file (`MIXED`): adopt it at a start, so the
+    start record no longer holds it and the whole file is this attempt's,
+    or, when the before-half is a replaced task's, correct that task with
+    `amend` so its successor's commit carries the file with a trailer naming
+    it. Never a hand commit of the file: that would take the attempt's own
+    half with it, leave the task commit nothing to carry, and close the task
+    on a commit this verb did not make."""
+    return ("adopt %s at a start (`/audit:task start %s --adopt %s --reason "
+            "%s`), so the whole file is this attempt's work, then commit - or, "
+            "when the change from before the attempt is a task this one "
+            "replaces, that lineage (`/audit:task amend`) lets the commit carry "
+            "it with a %s trailer naming the predecessor"
+            % (_them(paths), task.get("id"),
+               shlex.quote(",".join(paths)),
+               shlex.quote("<why this change is %s's work>" % task.get("id")),
+               PREDECESSOR_TRAILER))
 
 
 def ways_past(manifest, task, project, git_root, paths, what, adopt=False):
@@ -773,6 +821,16 @@ def ways_past(manifest, task, project, git_root, paths, what, adopt=False):
             % (text, task.get("id"),
                shlex.quote(",".join(plan_spelling(p) for p in paths)),
                shlex.quote("<why this change is %s's work>" % task.get("id"))))
+
+
+def predecessor_trailer(attribution):
+    """`[line]` - the `PREDECESSOR_TRAILER` line for the predecessor
+    `attempt_refusal` let this commit carry a file of, or `[]` for none."""
+    carried = (attribution or {}).get("predecessor")
+    if not carried:
+        return []
+    return ["%s: %s (%s)" % (PREDECESSOR_TRAILER, carried["id"],
+                             ", ".join(carried["paths"]))]
 
 
 def _them(paths):
@@ -853,12 +911,23 @@ def attempt_refusal(manifest, task, project, git_root, config, targets,
             ", ".join(shared), UNDATED_SHARED, mine["basis"],
             ways_past(manifest, task, project, git_root, shared,
                       "uncommitted work no start could date")))
-    if mine["mixed"]:
-        parts.append("%s - %s (basis: %s). %s" % (
-            ", ".join(mine["mixed"]), MIXED, mine["basis"],
-            ways_past(manifest, task, project, git_root, mine["mixed"],
-                      "work from before the attempt, with the attempt's own "
-                      "on top")))
+    # A MIXED FILE THE REPLACED PREDECESSOR DECLARED is carried whole: its
+    # before-half is the predecessor's, which this task stands in for, and
+    # the commit names it in a trailer. Any other mixed file stays refused.
+    pred_id, carried = predecessor_carries(manifest, task, project, git_root,
+                                           mine["mixed"])
+    mixed = [p for p in mine["mixed"] if p not in carried]
+    if mixed:
+        parts.append("%s - %s (basis: %s). Either %s" % (
+            ", ".join(mixed), MIXED, mine["basis"],
+            mixed_ways_past(task, mixed)))
+    if carried:
+        notes.append("%s %s changed before this attempt by %s, which this task "
+                     "replaces, and during it; the commit carries %s whole with "
+                     "a %s trailer" % (", ".join(carried),
+                                       "was" if len(carried) == 1 else "were",
+                                       pred_id, _them(carried),
+                                       PREDECESSOR_TRAILER))
     # THE QUESTION IS `_scoped_commit.undeclared_changes`, ASKED OF THE SAME
     # FUNCTION THE CLOSE AND THE SET-ASIDE ASK. What this commit stages beside
     # the task's files is the only list this reader supplies; the plugin's own
@@ -909,7 +978,9 @@ def attempt_refusal(manifest, task, project, git_root, config, targets,
                    "predates": strays["predates"],
                    "pluginOwned": sorted(set(path for path, _why in named)),
                    "declaredPredates": mine["predates"],
-                   "mixed": mine["mixed"], "cleanAtStart": clean}
+                   "mixed": mixed, "cleanAtStart": clean,
+                   "predecessor": ({"id": pred_id, "paths": carried}
+                                   if carried else None)}
     refusal = ("%s. Nothing was staged" % ("; ".join(parts),)) if parts else ""
     return refusal, notes, attribution
 
@@ -1507,6 +1578,7 @@ def _commit_work(manifest, phase, task, manifest_path, project, git_root,
     trailers, why = _commit_trail.verdict_trailers(
         task_id, verdict.get("row") if verdict["state"] == "bound" or overriding
         else None, override if overriding else None)
+    trailers = list(trailers or []) + predecessor_trailer(attribution)
     if why:
         answer = _scoped_commit.answer(skipped, refused=(
             "%s. Nothing was staged" % (why,)))
