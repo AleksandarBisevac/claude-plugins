@@ -10610,6 +10610,51 @@ def _record_cases(check):
               "claims the task was LOOKED AT, and nothing records that it was: %s"
               % (txt,), code == 2 and "start" in txt)
 
+        # nc9: the first sentence of each refusal names the accepted form.
+        def _first_sentence(err):
+            body = err.split("REFUSED: ", 1)[-1]
+            return re.split(r"(?<!\.)\.(?: |$)", body, maxsplit=1)[0]
+        _nc5_reason = _first_sentence(_nc_stray_err)
+        check("nc9 `done --reason` without `--no-change` is refused with a first "
+              "sentence naming `done P2.4 --no-change --reason` AND the `--commit "
+              "<sha> --descriptive ... --technical ...` form: %r" % (_nc5_reason,),
+              "done P2.4 --no-change --reason" in _nc5_reason
+              and "--commit <sha> --descriptive ... --technical ..." in _nc5_reason)
+        # twin: the refusal that is NOT this one (a no-change close with no reason)
+        # does not borrow the sentence.
+        check("nc9b a `--no-change` close with no reason keeps its own first "
+              "sentence, which does not name the --commit form: %r"
+              % (_first_sentence(_nc_noreason_err),),
+              "--commit <sha> --descriptive" not in _first_sentence(_nc_noreason_err)
+              and "--reason" in _first_sentence(_nc_noreason_err))
+        projtm, mptm = mk("tm-none", base_manifest())
+        with open(mptm, "rb") as _fh:
+            _tm_before = _fh.read()
+        _tm_none, _tm_none_err = _stderr_of(run, [
+            "add", "Y", "--project-dir", projtm, "--tests-mode", "none"])
+        _tm_first = _first_sentence(_tm_none_err.splitlines()[0] + "\n"
+                                    if _tm_none_err else "")
+        with open(mptm, "rb") as _fh:
+            _tm_after = _fh.read()
+        check("tm1 `--tests-mode none` is refused, the FIRST line of stderr is the "
+              "refusal and its first sentence names `--tests-mode gate-only`, and "
+              "nothing is written: %r" % (_tm_none_err[:200],),
+              _tm_none[0] == 2 and _tm_none_err.startswith("REFUSED: ")
+              and "`--tests-mode gate-only`" in _tm_first
+              and _tm_after == _tm_before)
+        # twin: gate-only is accepted, and a different bad flag keeps argparse's
+        # own shape (usage first, no REFUSED line).
+        _tm_ok, _tm_ok_txt = run(["add", "Y", "--project-dir", projtm,
+                                  "--tests-mode", "gate-only"])
+        _tm_bogus, _tm_bogus_err = _stderr_of(run, [
+            "add", "Y", "--project-dir", projtm, "--no-such-flag"])
+        check("tm2 `--tests-mode gate-only` is accepted, and an unknown flag is "
+              "still argparse's own error with no REFUSED line: %r"
+              % (_tm_bogus_err[:120],),
+              _tm_ok == 0 and _tm_bogus[0] == 2
+              and "REFUSED" not in _tm_bogus_err
+              and _tm_bogus_err.startswith("usage:"))
+
         # ---- (bk) a task set blocked, with the reason it is waiting --------------
         projbk, mpbk = mk("bk-block", base_manifest())
         code, txt = run(["block", "P2.3", "--reason", "waiting on the BE endpoint",

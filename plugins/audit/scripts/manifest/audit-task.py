@@ -13983,9 +13983,12 @@ def _done_flags_refusal(args):
                 "needed to change>\" -- a close with no commit and no reason is "
                 "the state /audit:doctor reports, with nothing to tell it apart")
     if not args.no_change and args.reason is not None:
-        return ("[audit-task] done reads --reason only beside --no-change, where "
-                "it is why nothing needed to change; a close with a commit "
-                "records its account in --descriptive/--technical")
+        return ("[audit-task] done %s --no-change --reason \"<why>\" closes a task "
+                "that needed no change, and `--commit <sha> --descriptive ... "
+                "--technical ...` closes one whose work landed. --reason is read "
+                "only beside --no-change, and a close with a commit records its "
+                "account in --descriptive/--technical"
+                % ((args.title or "").strip() or "<id>",))
     if not args.no_change and not commit:
         # The whole point of the verb, and `cmd_cancel`'s `--reason` one door
         # down is the shape: a close with no commit is the state /audit:doctor
@@ -18635,6 +18638,43 @@ def _entry_help(lead):
             "never stored as one" % (lead,))
 
 
+# The first sentence of the refusal for a `--tests-mode` value that is no mode.
+# `none` is the value a caller reaches for when the task adds no test, and the
+# mode that says so is `gate-only`; argparse's own line names the choices after
+# the value and leaves that mapping to the reader.
+_TESTS_MODE_REFUSAL_HEAD = ("a task that adds no test takes `--tests-mode "
+                            "gate-only`")
+
+
+def _tests_mode_value(value):
+    """`--tests-mode`'s `type`: the value itself when it is a mode, else the
+    refusal that opens with the form to pass instead. The `choices` stay on the
+    argument, because `_help.command_choice_drift` asks the parser for them."""
+    if value in _vocab.TESTS_MODE:
+        return value
+    raise argparse.ArgumentTypeError(
+        "%s -- %r is no mode; the modes are %s" % (
+            _TESTS_MODE_REFUSAL_HEAD, value, "|".join(_vocab.TESTS_MODE)))
+
+
+class _RefusingParser(argparse.ArgumentParser):
+    """An `ArgumentParser` whose one custom refusal opens the stderr text.
+
+    argparse prints the usage block first, so a refusal that names the way past
+    in its first sentence would still be read after a screen of flags. Only the
+    `--tests-mode` refusal (`_tests_mode_value`) is moved; every other parse
+    error keeps argparse's own shape."""
+
+    def error(self, message):
+        marker = "argument --tests-mode: " + _TESTS_MODE_REFUSAL_HEAD
+        if not message.startswith(marker):
+            return argparse.ArgumentParser.error(self, message)
+        sys.stderr.write("REFUSED: " + message[len("argument --tests-mode: "):]
+                         + "\n")
+        self.print_usage(sys.stderr)
+        self.exit(2)
+
+
 def build_parser():
     """The parser, reachable without starting a process.
 
@@ -18646,7 +18686,7 @@ def build_parser():
     come to disagree about which flags exist; and a case can read the option
     surface without driving a command.
     """
-    p = argparse.ArgumentParser(prog="audit-task.py", add_help=True)
+    p = _RefusingParser(prog="audit-task.py", add_help=True)
     p.add_argument("command",
                    choices=["add", "add-phase", "cancel", "amend", "scope",
                             "retarget", "start", "done", "seed", "next-id",
@@ -18730,7 +18770,7 @@ def build_parser():
                    help="add-phase, retarget: the branch this phase forks "
                         "from, instead of meta.developmentBranch - an "
                         "existing local branch, or refused")
-    p.add_argument("--tests-mode", dest="tests_mode",
+    p.add_argument("--tests-mode", dest="tests_mode", type=_tests_mode_value,
                    choices=["tdd", "regression", "gate-only"], default=None)
     p.add_argument("--tests-add", dest="tests_add", action="append",
                    default=None,
