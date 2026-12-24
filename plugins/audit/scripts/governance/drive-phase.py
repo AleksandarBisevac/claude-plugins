@@ -13516,23 +13516,83 @@ def is_fixture_path(path):
     return any(part in FIXTURE_DIRS for part in path.split("/")[:-1])
 
 
-def added_lines(diff_text):
-    """`(path, line number, text)` of each line a unified diff ADDS - deleted
-    and context lines are neither."""
-    found, path, number = [], None, 0
+_DIFF_HUNK = re.compile(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+_C_ESCAPES = {"a": 7, "b": 8, "f": 12, "n": 10, "r": 13, "t": 9, "v": 11,
+              "\\": 92, '"': 34}
+
+
+def unquote_diff_name(name):
+    """`name` as git spells a file in a diff header: C-quoted when it holds a
+    quote, a backslash or a control byte (octal escapes are UTF-8 bytes), bare
+    otherwise, a trailing tab - which git adds after a name holding a space -
+    dropped."""
+    if name.endswith("\t"):
+        name = name[:-1]
+    if len(name) < 2 or not (name.startswith('"') and name.endswith('"')):
+        return name
+    body, out, i = name[1:-1], bytearray(), 0
+    while i < len(body):
+        ch = body[i]
+        octal = re.match(r"[0-7]{1,3}", body[i + 1:]) if ch == "\\" else None
+        if octal:
+            out.append(int(octal.group(0), 8) & 255)
+            i += 1 + len(octal.group(0))
+        elif ch == "\\" and body[i + 1:i + 2] in _C_ESCAPES:
+            out.append(_C_ESCAPES[body[i + 1]])
+            i += 2
+        else:
+            out.extend(ch.encode("utf-8"))
+            i += 1
+    return out.decode("utf-8", "replace")
+
+
+def diff_added_lines(diff_text):
+    """`(added, unread)` of a unified diff made with `--src-prefix=a/
+    --dst-prefix=b/`: `added` is `(path, line number, text)` of each line it
+    ADDS - deleted and context lines are neither - and `unread` the count of
+    added lines whose file header named no path this reads, which `added`
+    does not hold.
+
+    A header is recognised only between hunks: the hunk's own line counts say
+    where it ends, so an added line whose text starts `++ ` is a content
+    line, not a `+++ ` header."""
+    found, unread, path, number = [], 0, None, 0
+    old_left = new_left = 0
     for line in diff_text.split("\n"):
-        if line.startswith("+++ "):
-            name = line[4:].strip()
-            path = name[2:] if name.startswith("b/") else None
-        elif line.startswith("@@"):
-            hunk = re.match(r"@@ -\S+ \+(\d+)", line)
-            number = int(hunk.group(1)) if hunk else 0
-        elif path and line.startswith("+"):
-            found.append((path, number, line[1:]))
+        if old_left <= 0 and new_left <= 0:
+            if line.startswith("+++ "):
+                name = unquote_diff_name(line[4:])
+                path = name[2:] if name.startswith("b/") else None
+                continue
+            if line.startswith("diff "):
+                path = None
+                continue
+            hunk = _DIFF_HUNK.match(line)
+            if hunk:
+                old_left = int(hunk.group(1) if hunk.group(1) is not None else 1)
+                number = int(hunk.group(2))
+                new_left = int(hunk.group(3) if hunk.group(3) is not None else 1)
+            continue
+        if line.startswith("+"):
+            if path:
+                found.append((path, number, line[1:]))
+            else:
+                unread += 1
             number += 1
-        elif path and line.startswith(" "):
+            new_left -= 1
+        elif line.startswith("-"):
+            old_left -= 1
+        elif line.startswith(" "):
             number += 1
-    return found
+            old_left -= 1
+            new_left -= 1
+    return found, unread
+
+
+def added_lines(diff_text):
+    """`(path, line number, text)` of each line a unified diff ADDS
+    (`diff_added_lines`'s first half)."""
+    return diff_added_lines(diff_text)[0]
 
 
 def comment_id_findings(added, ids):
@@ -13561,12 +13621,19 @@ def tree_added_lines(where, project):
     spells it (`_config.git_to_plan`) - or `(None, why)` when git cannot say."""
     hc = _loader.load_hooks_config(modname="audit__config")
     top = hc.checkout_top(where) or where
-    code, out, why = _git_run(where, ["diff", "HEAD", "--no-color",
-                                      "--no-ext-diff", "-U0"])
+    # The prefixes and the quoting are pinned, because the user's git config
+    # (diff.noprefix, diff.mnemonicPrefix, core.quotepath) would otherwise
+    # change what a header says and a file's lines would be read as no file's.
+    code, out, why = _git_run(where, [
+        "-c", "core.quotepath=off", "diff", "HEAD", "--no-color",
+        "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", "-U0"])
     if code != 0:
         return None, why or "git diff exited %s" % (code,)
-    added = [(hc.git_to_plan(path, top, project), n, t) for path, n, t in
-             added_lines(out.decode("utf-8", "replace"))]
+    read, unread = diff_added_lines(out.decode("utf-8", "replace"))
+    if unread:
+        return None, ("%d added line(s) of the diff sit under a file header "
+                      "this could not read" % (unread,))
+    added = [(hc.git_to_plan(path, top, project), n, t) for path, n, t in read]
     code, names, why = _git_run(where, ["ls-files", "--others",
                                         "--exclude-standard", "-z"])
     if code != 0:

@@ -37405,6 +37405,101 @@ def _comment_id_cases(check):
         _harness.remove_tree(root)
 
 
+def _diff_header_cases(check):
+    """The lines a tree adds are read the same under any git config: a user's
+    `diff.noprefix` or `diff.mnemonicPrefix`, a quoted or non-ASCII path, and
+    an added line whose text starts `++ ` change no finding, and an added line
+    the reader could not place is said, never read as a clean pass."""
+    M, why = _load("drive_diff_header")
+    if M is None:
+        check("dh0 drive-phase.py loads: %s" % (why,), False)
+        return
+    head = "diff --git a/f.py b/f.py\n--- a/f.py\n+++ b/f.py\n"
+    text = head + "@@ -1 +1,2 @@\n x\n+++ y\n"
+    other = text + ("diff --git a/g.py b/g.py\n--- a/g.py\n+++ b/g.py\n"
+                    "@@ -0,0 +1 @@\n+z\n")
+    check("dh1 an added line whose text starts `++ ` is a content line at its "
+          "number, not a file header: %r" % (M.added_lines(text),),
+          M.added_lines(text) == [("f.py", 2, "++ y")])
+    # THE QUIET TWIN: the next file's header, after the hunk's last line, is
+    # still a header, and its line is the second file's.
+    check("dh2 a file header after a hunk that ended is read as one: %r"
+          % (M.added_lines(other),),
+          M.added_lines(other) == [("f.py", 2, "++ y"), ("g.py", 1, "z")])
+    quoted = ('diff --git "a/q.py" "b/q.py"\n+++ "b/d\\"r/\\303\\251 x.py"\n'
+              "@@ -0,0 +1 @@\n+v\n")
+    spaced = "+++ b/my dir/a b.py\t\n@@ -0,0 +1 @@\n+w\n"
+    check("dh3 a C-quoted header is decoded (escaped quote, octal UTF-8 byte) "
+          "and a name with a space loses git's trailing tab: %r"
+          % ((M.added_lines(quoted), M.added_lines(spaced)),),
+          M.added_lines(quoted) == [('d"r/\u00e9 x.py', 1, "v")]
+          and M.added_lines(spaced) == [("my dir/a b.py", 1, "w")])
+    unnamed = "+++ x/f.py\n@@ -0,0 +1,2 @@\n+a\n+b\n"
+    check("dh4 added lines under a header naming no b/ path are counted, not "
+          "dropped: %r" % (M.diff_added_lines(unnamed),),
+          M.diff_added_lines(unnamed) == ([], 2))
+    gone = "--- a/f.py\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-a\n-b\n"
+    check("dh5 a diff that only deletes has nothing unread: %r"
+          % (M.diff_added_lines(gone),), M.diff_added_lines(gone) == ([], 0))
+    manifest = {"phases": [{"id": "P1", "tasks": [{"id": "P1.1"}]}]}
+    real = M._git_run
+    try:
+        ctx = {"gitRoot": "/nowhere", "did": []}
+        M._git_run = lambda where, argv: (
+            0, b"" if argv[0] == "ls-files" else unnamed.encode("utf-8"), None)
+        got = M.with_comment_findings(ctx, manifest, [])
+        check("dh6 a diff whose added lines no header places files nothing and "
+              "says the comment check did not run: %r %r" % (got, ctx["did"]),
+              got == [] and len(ctx["did"]) == 1
+              and "comment check not run" in ctx["did"][0]
+              and "2 added line(s)" in ctx["did"][0])
+        ctx = {"gitRoot": "/nowhere", "did": []}
+        readable = (head + "@@ -0,0 +1 @@\n+# P1.1\n").encode("utf-8")
+        M._git_run = lambda where, argv: (
+            0, b"" if argv[0] == "ls-files" else readable, None)
+        got = M.with_comment_findings(ctx, manifest, [])
+        check("dh7 the same call on a readable diff says nothing extra and "
+              "files the added comment: %r %r" % (got, ctx["did"]),
+              ctx["did"] == [] and [f["file"] for f in got] == ["f.py:1"])
+    finally:
+        M._git_run = real
+    root = tempfile.mkdtemp(prefix="dp-dh-")
+    try:
+        os.makedirs(os.path.join(root, "src dir"))
+        names = ("src dir/\u00e9 a.py", "b.py")
+        for name in names:
+            with open(os.path.join(root, name), "w", encoding="utf-8",
+                      newline="") as fh:
+                fh.write("x = 1\ny = 2\n")
+        _harness.git(root, "init", "-q")
+        with open(os.path.join(root, ".git", "config"), "a", encoding="utf-8",
+                  newline="\n") as fh:
+            fh.write(_FIXTURE_IDENTITY)
+        for argv in (("add", "-A"), ("commit", "-qm", "base")):
+            _harness.git(root, *argv)
+        for name in names:
+            with open(os.path.join(root, name), "a", encoding="utf-8",
+                      newline="") as fh:
+                fh.write("# see P1.1 for why\n")
+        seen = {}
+        for label, key, value in (("plain", "diff.noprefix", "false"),
+                                  ("noprefix", "diff.noprefix", "true"),
+                                  ("mnemonic", "diff.mnemonicPrefix", "true"),
+                                  ("quoted", "core.quotepath", "true")):
+            _harness.git(root, "config", key, value)
+            got = M.with_comment_findings(
+                {"gitRoot": root, "did": []}, manifest, [])
+            seen[label] = sorted(f["file"] for f in got)
+            _harness.git(root, "config", "--unset", key)
+        want = sorted(["src dir/\u00e9 a.py:3", "b.py:3"])
+        check("dh8 the findings for two added comments, one under a spaced "
+              "non-ASCII path, are the same under diff.noprefix, "
+              "diff.mnemonicPrefix and core.quotepath: %r" % (seen,),
+              all(v == want for v in seen.values()) and len(seen) == 4)
+    finally:
+        _harness.remove_tree(root)
+
+
 STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("ws-block", "_writer_session_cases"),
           ("bg-block", "_background_gate_cases"),
@@ -37546,7 +37641,8 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("ib-block", "_index_busy_cases"),
           ("ewr-block", "_ewr_cases"),
           ("frb-block", "_fix_base_red_cases"),
-          ("cid-block", "_comment_id_cases"))
+          ("cid-block", "_comment_id_cases"),
+          ("dh-block", "_diff_header_cases"))
 
 
 def _ewr_no_json_cases(check):
