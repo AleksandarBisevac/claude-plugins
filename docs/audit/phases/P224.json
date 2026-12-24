@@ -165,8 +165,10 @@
         "severity": "med",
         "file": "plugins/audit/scripts/governance/drive-phase.py:13381-13385 (plan_ids); tests/test_drive_phase.py:37236-37238 (cid1 manifest fixture)",
         "issue": "contradicts task clause \"for the ids the plan knows exactly - task ids, phase ids, finding ids, bug ids\". `plan_ids` reads finding ids from `p.get(\"findings\")` on each phase. A real plan has no such key. The schema's phase properties have no `findings`, and `findings_held` in the same file reads `(phase.get(\"review\") or {}).get(\"findings\")`. Finding ids sit at `phase.review.findings[*].id`. So against a real plan the check never reads finding ids: a comment citing `P224-R12` or a numbered finding is not reported. cid1 hides this because its fixture puts `findings` directly on the phase, a shape no plan has. It passes while the real-plan case is untested. The changelog fragment claims finding ids are read. The claim `tree_added_lines + comment_id_findings reported []` could not catch this either.",
-        "resolution": "Read finding ids from `(p.get(\"review\") or {}).get(\"findings\")`. The schema lets a finding id be an integer, and a bare `1` would match ordinary comment text such as `# step 1`. Admit only ids that are strings with a non-digit, or that carry a prefix. Rebuild the cid1 fixture on the real `review.findings` shape. Add an assertion that a comment citing such a finding id is reported, plus a quiet twin for an integer id.",
-        "fixTask": "P224.29-m69"
+        "resolution": "fixed in P224.29-m69 (f7d6ce4a2058): Read finding ids from `(p.get(\"review\") or {}).get(\"findings\")`. The schema lets a finding id be an integer, and a bare `1` would match ordinary comment text such as `# step 1`. Admit only ids that are strings with a non-digit, or that carry a prefix. Rebuild the cid1 fixture on the real `review.findings` shape. Add an assertion that a comment citing such a finding id is reported, plus a quiet twin for an integer id.",
+        "fixTask": "P224.29-m69",
+        "commit": "f7d6ce4a2058",
+        "status": "fixed"
       },
       {
         "id": "P224-R17",
@@ -265,7 +267,7 @@
         "resolution": "Either expose context lines from `diff_added_lines` so state can run through them, or record the limit as a known gap in the `comment_id_findings` docstring. A case showing the context-line gap stays quiet would pin it."
       }
     ],
-    "outcome": "[findings: 28 - 8 high, 2 med, 18 low; 14 with a recorded fix commit]"
+    "outcome": "[findings: 28 - 8 high, 2 med, 18 low; 15 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -12821,7 +12823,7 @@
     {
       "id": "P224.26-m69",
       "title": "fix P224-R8: The new paragraph says 'A done task is refused'. `_locked_amend`...",
-      "status": "blocked",
+      "status": "in_progress",
       "description": "The new paragraph says 'A done task is refused'. `_locked_amend` in plugins/audit/scripts/manifest/audit-task.py also refuses a cancelled task, and `_rewire_dependants` skips cancelled dependants as well as done ones. The paragraph is narrower than the code.\n\nAcceptance:\n(1) Say 'a done or cancelled task is refused, and a done or cancelled dependant keeps the edge it actually waited on'.",
       "files": [
         "PLUGIN-BUILD-GUIDE.md",
@@ -12846,14 +12848,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 1,
+      "attempts": 2,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": "2026-12-24T09:52:57Z",
+      "startedAt": "2026-12-24T15:02:05Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -13280,8 +13282,7 @@
         "runId": "2026-12-24T11:01:26Z.1213de",
         "status": "failed",
         "at": "2026-12-24T11:01:26Z"
-      },
-      "blockedReason": "red at base: tests/test__deps.py pw1/pw14c/pw14d from P224.23-m69's undo_launch writes missing from OTHER_WRITERS; a fix task for that row is added, unblock and rerun after it lands"
+      }
     },
     {
       "id": "P224.27-m69",
@@ -14332,7 +14333,7 @@
     {
       "id": "P224.29-m69",
       "title": "fix P224-R16: contradicts task clause \"for the ids the plan knows exactly - t...",
-      "status": "in_progress",
+      "status": "done",
       "description": "contradicts task clause \"for the ids the plan knows exactly - task ids, phase ids, finding ids, bug ids\". `plan_ids` reads finding ids from `p.get(\"findings\")` on each phase. A real plan has no such key. The schema's phase properties have no `findings`, and `findings_held` in the same file reads `(phase.get(\"review\") or {}).get(\"findings\")`. Finding ids sit at `phase.review.findings[*].id`. So against a real plan the check never reads finding ids: a comment citing `P224-R12` or a numbered finding is not reported. cid1 hides this because its fixture puts `findings` directly on the phase, a shape no plan has. It passes while the real-plan case is untested. The changelog fragment claims finding ids are read. The claim `tree_added_lines + comment_id_findings reported []` could not catch this either.\n\nAcceptance:\n(1) Read finding ids from `(p.get(\"review\") or {}).get(\"findings\")`. The schema lets a finding id be an integer, and a bare `1` would match ordinary comment text such as `# step 1`. Admit only ids that are strings with a non-digit, or that carry a prefix. Rebuild the cid1 fixture on the real `review.findings` shape. Add an assertion that a comment citing such a finding id is reported, plus a quiet twin for an integer id.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -14360,14 +14361,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "f7d6ce4a2058",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P224.29-m69.fixed.md, plugins/audit/scripts/governance/drive-phase.py, tests/test_drive_phase.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P224.29-m69 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-24T14:29:57Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-24T14:46:19Z",
+      "verifiedBy": [
+        "tests/test_drive_phase.py: Read finding ids from `(p.get(\"review\") or {}).get(\"findings\")`"
+      ],
       "notes": [
         {
           "at": "2026-12-24T09:50:16Z",
@@ -14453,17 +14456,29 @@
             "ms": 375015,
             "basis": "durationMs in run 2026-12-24T14:45:10Z.f71ff1's record (run-test-gate --record)",
             "runId": "2026-12-24T14:45:10Z.f71ff1"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 3.11 s, task 3.08 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 22122,
+            "startedAt": "2026-12-24T14:37:55Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-24T14:45:10Z.f71ff1",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-24T14:38:21Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit f7d6ce4a2058",
+            "kind": "commit",
+            "ms": 4577,
+            "startedAt": "2026-12-24T14:46:09Z"
           }
         ],
         "firstStartedAt": "2026-12-24T14:29:57Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-24T14:29:57Z",
-        "dirtyPaths": 2,
-        "record": "7f7d55c6b1505c9894f9b04bc29f92e6"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -14725,6 +14740,38 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "f7d6ce4a2058",
+        "at": "2026-12-24T14:46:19Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-24T14:38:15Z",
+        "basis": "`python3 tests/test_drive_phase.py --selftest --stage cid-block` in a throwaway tree at HEAD exited 1 with 1 of 8 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - cid7 (house FAIL): SELFTEST FAILED: 7/8 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran blocks cid-block of tests/test_drive_phase.py, the blocks holding the task's new cases cid7, cid8; deadline: 480s, the default - the command is not a sweep naming suites, so there is no recorded cost to size it from; task leg keyed on the declared tests' code without comments (sha256:1e0cf616827050832c5b864c05a4ae6bc10679e584439ca93b442d308496790c; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-24T14:45:10Z.f71ff1, held for this start as run 2026-12-24T14:45:27Z.cbf26d, which repeated its verdict, ran the proof's command `python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py tests/test__refs.py` whole as step `python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py tests/test__refs.py`, a gate entry the proof ran cut to the task's own suites, printing tests/test__evidence_io.py: 682 case(s), tests/test__refs.py: 316 case(s), tests/test_drive_phase.py: 1718 case(s), exit 0 over 2716 check(s) - no fewer than the task leg's 8 collected - and named tests/test__evidence_io.py, tests/test__refs.py, tests/test_drive_phase.py, its recorded digest of the declared files matching them as filed",
+        "fixLeg": "task-gate",
+        "head": "f87b2a624029eec5f10d5a23443d3bac1f9373a8",
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__evidence_io.py",
+              "sha256": "sha256:347f0679b026d5a1c56e770a2b06400e6d60e24b327cea362a38bc4a790a8029"
+            },
+            {
+              "path": "tests/test__refs.py",
+              "sha256": "sha256:a028b35f29fade800f35a237c017e9690e054aba80f04f5ea0239f11d198592d"
+            },
+            {
+              "path": "tests/test_drive_phase.py",
+              "sha256": "sha256:222e911069d790544f9e882edb532df13a5168c1a78e0949cd92bc7e12314f26"
+            }
+          ],
+          "sha256": "sha256:0242872903c31d14761468fd705e9eafaa11d398bf9b1c0ecaeee345e97c05a4"
+        },
+        "fixLegRunId": "2026-12-24T14:45:10Z.f71ff1"
       }
     },
     {
@@ -15301,12 +15348,50 @@
         "head": "709c3cc94fdf266a3c22bb67d0d0412b6989b745",
         "status": "not-attempted"
       }
+    },
+    {
+      "id": "P224.31-m69",
+      "title": "The launch-claim sweep case holds on a platform without exec, where launch gives its own claim back",
+      "status": "pending",
+      "description": "CI run 51602754926 fails la7 in tests/test_drive_phase.py on both windows legs: the case expects at least two stale base-launch-P1.1.* claims left by earlier launches, but on a platform without os.execv run_launch calls subprocess.call and gives its own claim back (release_launch) after the session ends, so none is left (stale == []). Make the case hold on both shapes without weakening it: where os.execv is absent, seed the stale claims the case needs itself (holders gone) before the sweep, or assert there that launch left none and that the sweep still gives back seeded dead claims and keeps the live one and the other phase's. Change no code in drive-phase.py. The case must stay red against a sweep that gives back nothing.",
+      "files": [
+        "tests/test_drive_phase.py",
+        "changelog.d/P224.31-m69.fixed.md"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "files"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": []
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
   "openChoices": [],
   "drive": {
-    "waves": 2,
+    "waves": 3,
     "stop": {
       "at": "2026-12-24T14:06:51Z",
       "decision": "undeclared-change",
@@ -15347,13 +15432,24 @@
         "P224.24-m69": "2026-12-24T12:38:11Z.92c4c3",
         "P224.25-m69": "2026-12-24T12:54:13Z.5d3f49",
         "P224.27-m69": "2026-12-24T13:25:41Z.2b18da",
-        "P224.28-m69": "2026-12-24T14:15:54Z.f5d70b"
+        "P224.28-m69": "2026-12-24T14:15:54Z.f5d70b",
+        "P224.29-m69": "2026-12-24T14:45:27Z.cbf26d"
       }
     },
     "signOff": {
       "continued": [
         "P224.14 intent diverges: ok, nastavi samostalno, prihvatam predlog!"
       ]
+    },
+    "wave": {
+      "id": "P224-w3",
+      "base": "f7d6ce4a205894c0c1ade5606acff00ff265ddd3",
+      "tasks": [
+        "P224.26-m69"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
@@ -15364,9 +15460,9 @@
   },
   "startedAt": "2026-12-23T12:46:04Z",
   "ci": {
-    "runId": "51594543859",
-    "sha": "5de512cf508a377e661c2242366f52c6022794c6",
-    "at": "2026-12-24T14:16:21Z",
+    "runId": "51602754926",
+    "sha": "f87b2a624029eec5f10d5a23443d3bac1f9373a8",
+    "at": "2026-12-24T14:46:22Z",
     "conclusion": "failure",
     "failing": [
       {
@@ -15376,19 +15472,19 @@
         ]
       },
       {
-        "job": "selftests (windows, cp1252 1)",
+        "job": "selftests (windows, plain 3)",
         "steps": [
           "verify slice"
         ]
       },
       {
-        "job": "selftests (windows, plain 3)",
+        "job": "selftests (windows, cp1252 1)",
         "steps": [
           "verify slice"
         ]
       }
     ],
-    "supersedes": "51586950838",
+    "supersedes": "51594543859",
     "history": [
       {
         "runId": "51343179044",
@@ -15833,13 +15929,39 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "51602754926",
+        "sha": "f87b2a624029eec5f10d5a23443d3bac1f9373a8",
+        "conclusion": "failure",
+        "at": "2026-12-24T14:46:22Z",
+        "failing": [
+          {
+            "job": "lint + manifests + e2e (linux)",
+            "steps": [
+              "verify slices"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 3)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, cp1252 1)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "51594543859",
-      "sha": "5de512cf508a377e661c2242366f52c6022794c6",
+      "runId": "51602754926",
+      "sha": "f87b2a624029eec5f10d5a23443d3bac1f9373a8",
       "conclusion": "failure",
-      "at": "2026-12-24T14:16:21Z",
+      "at": "2026-12-24T14:46:22Z",
       "failing": [
         {
           "job": "lint + manifests + e2e (linux)",
@@ -15848,13 +15970,13 @@
           ]
         },
         {
-          "job": "selftests (windows, cp1252 1)",
+          "job": "selftests (windows, plain 3)",
           "steps": [
             "verify slice"
           ]
         },
         {
-          "job": "selftests (windows, plain 3)",
+          "job": "selftests (windows, cp1252 1)",
           "steps": [
             "verify slice"
           ]
