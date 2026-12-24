@@ -37148,6 +37148,20 @@ def _launch_evidence_cases(check):
               and os.path.basename(ended) in "\n".join(dead["lines"])
               and "wait if it runs" in dead["signal"]["next"]
               and "run the run: line" in dead["signal"]["next"])
+        # The run: line of a hand-out a session began behind is refused by its
+        # stamp, so the wait over such a stream says where the way on is; a wait
+        # whose stream was never seen says nothing of a refusal - there the
+        # stamp is written again and the line runs.
+        check("le4a a wait over a stream whose pid ended with no record says the "
+              "run: line is refused for a hand-out already launched and names the "
+              "refusal as the way to a new dispatch, and the wait with no stream "
+              "says no such thing: %r" % ((dead["signal"]["next"],
+                                           old["signal"]["next"]),),
+              "refused" in dead["signal"]["next"]
+              and "new dispatch" in dead["signal"]["next"]
+              and "wait if it runs" in dead["signal"]["next"]
+              and "refused" not in old["signal"]["next"]
+              and "new dispatch" not in old["signal"]["next"])
         # An unreadable sessions directory is a read that failed, not an empty one.
         blocked = os.path.join(scratch, "blocked")
         os.makedirs(blocked)

@@ -4552,6 +4552,13 @@ def wait_said(ctx, task_id, record, argv, step="wait-writer", at=None):
     basis = "no record at %s yet" % (record,)
     if state == LAUNCH_UNKNOWN:
         basis = "%s; %s" % (why, basis)
+        # A stream whose pid ended with no record is a launch that began, so
+        # the hand-out's stamp refuses the run: line (`launch_refusal`); the
+        # refusal carries the way to a new dispatch, and the wait says so
+        # rather than send the loop to a command it will be refused.
+        nxt = nxt.replace("else run the run: line", (
+            "else run the run: line - a hand-out already launched is refused "
+            "there, and the refusal names the way to a new dispatch"), 1)
     return instruction("wait", lines[:1] + ["  %s" % (why,)] + lines[1:],
                        signal_of(step, task_id, basis, nxt,
                                  runs=[command] if command else []))
