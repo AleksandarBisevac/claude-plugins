@@ -6593,7 +6593,7 @@ handle relative to the project made `launch` resolve it against `--project-dir`,
 shell stood in a wave member's tree was refused and the session never started; the absolute path
 starts it from any directory, and `launch` still reads a relative one against the project. It
 `exec`s the hand-out's command where the platform has `exec`, so a background kill reaches the
-session; an unreadable hand-out is refused naming its path. `explain_text` keeps every `run:` line whole whatever else it cuts - and, for
+session; an unreadable hand-out is refused naming its path. Before the `exec`, `launch_refusal` refuses a hand-out whose task is not `in_progress` under the start its file name carries - in the plan of the work tree holding the hand-out (`handout_project`), not of the tree the shell stands in, whose committed plan may not read the task as running; a phase's validation or phase-review hand-out, named after the phase rather than a task (`handout_identity`), has no task status to check - one a later hand-out of the same task and role supersedes, and one already launched: under the launch claim (`claim_launch`, which the exec'd session keeps holding) it stamps `launchedAt` into the hand-out, so a second launch is refused while the session runs and after it ended. Each refusal names its reason and the state it found. `explain_text` keeps every `run:` line whole whatever else it cuts - and, for
 `--explain <id>` over a wave's kept text, every line naming that member, so a wave too wide for one
 print still prints each member's own dispatch line when asked for by its id, and drops first every
 line that names another subject of the wave and not that member, `run:` lines included (a session

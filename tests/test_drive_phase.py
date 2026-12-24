@@ -2047,27 +2047,112 @@ def _wide_wave_explain_case(check, M, ctx):
 def _launch_cases(check):
     """`launch` starts the command a hand-out keeps, read relative to the
     project the shell stands in, and its exit is the command's; a hand-out
-    that is not there is refused by its path, never started as nothing."""
-    project = os.path.realpath(_harness.fixture_root("drive-launch-"))
-    rel = ".claude/state/sessions/drive/P1.1.0.dispatch.json"
-    os.makedirs(os.path.dirname(os.path.join(project, rel)))
-    with open(os.path.join(project, rel), "w", encoding="utf-8") as fh:
-        json.dump({"argv": ["python3", "-c", "import sys; print('launched "
-                            "' + sys.argv[1]); sys.exit(5)", "P1.1"]}, fh)
+    that is not there is refused by its path, never started as nothing. It
+    starts only a hand-out of a task running under the start the hand-out
+    names, never one a later hand-out of that task superseded, and never one
+    already launched: each refusal names its reason and the state found."""
+    root, _mpath = _repo("launch", task_ids=TASKS[:2])
+    started = "2026-12-23T10:00:00Z"
+    skey = re.sub(r"[^0-9A-Za-z]", "", started)
+
+    def edit(plan):
+        first, second = plan["phases"][0]["tasks"][:2]
+        first.update(status="in_progress", startedAt=started)
+        # Held after it was started: its hand-out stays on disk.
+        second.update(status="held", startedAt=started)
+    _commit_plan(root, _mpath, edit, "P1.1 running, P1.2 held")
+    drive = ".claude/state/sessions/drive"
+    os.makedirs(os.path.join(root, drive))
+
+    def handout(task_id, seq):
+        rel = "%s/%s.%s.%d.dispatch.json" % (drive, task_id, skey, seq)
+        with open(os.path.join(root, rel), "w", encoding="utf-8") as fh:
+            json.dump({"seq": seq, "argv": [
+                "python3", "-c", "import sys; print('launched ' + sys.argv[1]);"
+                " sys.exit(5)", "%s#%d" % (task_id, seq)]}, fh)
+        return rel
     env = dict((k, v) for k, v in os.environ.items()
                if k != "CLAUDE_PROJECT_DIR")
-    ran = [subprocess.run([sys.executable, _loader.script_path("drive-phase.py"),
-                           "launch", name], cwd=project, env=env,
-                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                          universal_newlines=True, encoding="utf-8")
-           for name in (rel, rel.replace("P1.1", "P1.9"))]
-    check("sp3 launch runs the command the hand-out keeps, from the project the "
-          "shell stands in, exiting with its code; a hand-out that is not "
-          "there is refused, exit %d, naming its path: %r"
-          % (2, [(r.returncode, r.stdout[-300:]) for r in ran]),
-          ran[0].returncode == 5 and ran[0].stdout.strip() == "launched P1.1"
+
+    def launch(rel):
+        return subprocess.run(
+            [sys.executable, _loader.script_path("drive-phase.py"), "launch",
+             rel], cwd=root, env=env, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, universal_newlines=True, encoding="utf-8")
+    first = handout("P1.1", 0)
+    ran = [launch(first), launch(first.replace("P1.1", "P1.9"))]
+    check("sp3 launch runs the command the hand-out of an in_progress task "
+          "keeps, from the project the shell stands in, exiting with its "
+          "code; a hand-out that is not there is refused, exit %d, naming its "
+          "path: %r" % (2, [(r.returncode, r.stdout[-300:]) for r in ran]),
+          ran[0].returncode == 5 and ran[0].stdout.strip() == "launched P1.1#0"
           and ran[1].returncode == 2
-          and "P1.9.0.dispatch.json" in ran[1].stdout)
+          and "P1.9.%s.0.dispatch.json" % (skey,) in ran[1].stdout)
+    held = launch(handout("P1.2", 0))
+    check("la1 the hand-out of a held task is refused naming its status, and "
+          "its command never runs: %r" % ((held.returncode, held.stdout[-300:]),),
+          held.returncode == 2
+          and "task P1.2 is held, not in_progress" in held.stdout
+          and "launched" not in held.stdout)
+    again = launch(first)
+    older, newer = handout("P1.1", 1), handout("P1.1", 2)
+    ran_old, ran_new = launch(older), launch(newer)
+    check("la2 a second launch of one hand-out is refused as already launched; "
+          "of two hand-outs for one task the older is refused as superseded by "
+          "the newer, which still launches: %r" % ([
+              (r.returncode, r.stdout[-300:]) for r in (again, ran_old, ran_new)],),
+          again.returncode == 2 and "already launched at" in again.stdout
+          and "launched P1.1" not in again.stdout
+          and ran_old.returncode == 2
+          and "writer dispatch 1 of P1.1, superseded by dispatch 2" in ran_old.stdout
+          and "launched P1.1" not in ran_old.stdout
+          and ran_new.returncode == 5
+          and ran_new.stdout.strip() == "launched P1.1#2")
+    # A member tree at the commit before P1.1 started: its committed plan
+    # reads P1.1 pending, and a main loop standing there still launches the
+    # phase checkout's hand-out by its absolute path.
+    tree = os.path.join(os.path.realpath(_harness.fixture_root(
+        "drive-launch-tree-")), "member")
+    _harness.git(root, "worktree", "add", "-q", "--detach", tree, "HEAD~1")
+    with open(os.path.join(tree, os.path.relpath(_mpath, root)),
+              encoding="utf-8") as fh:
+        tree_status = json.load(fh)["phases"][0]["tasks"][0].get("status")
+    latest = os.path.join(root, handout("P1.1", 3))
+    from_tree = subprocess.run(
+        [sys.executable, _loader.script_path("drive-phase.py"), "launch",
+         latest], cwd=tree, env=env, stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT, universal_newlines=True, encoding="utf-8")
+    check("la3 launched from a member tree whose committed plan reads the task "
+          "%s, the hand-out is judged by the plan of the tree holding it, where "
+          "the task is in_progress, and starts: %r" % (
+              tree_status, (from_tree.returncode, from_tree.stdout[-300:])),
+          tree_status != "in_progress" and from_tree.returncode == 5
+          and from_tree.stdout.strip() == "launched P1.1#3")
+    # The validation and phase-review sessions hand out under the phase's id
+    # (`validation_node`, `phase_review_node`): no task status gates them, the
+    # stamp still does.
+    phase_rels = []
+    for start in ("validate-abc123", "review-abc123-slice1of2"):
+        rel = "%s/P1.%s.reviewer.0.dispatch.json" % (
+            drive, re.sub(r"[^0-9A-Za-z]", "", start))
+        with open(os.path.join(root, rel), "w", encoding="utf-8") as fh:
+            json.dump({"seq": 0, "argv": [
+                "python3", "-c", "import sys; print('launched ' + sys.argv[1]);"
+                " sys.exit(5)", start]}, fh)
+        phase_rels.append((start, rel))
+    phase_runs = [(start, launch(rel), launch(rel)) for start, rel in phase_rels]
+    check("la4 a phase's validation and phase-review hand-outs, which name no "
+          "task, start once each, and a second launch of each is refused as "
+          "already launched: %r" % ([(start, a.returncode, a.stdout[-200:],
+                                      b.returncode, b.stdout[-200:])
+                                     for start, a, b in phase_runs],),
+          len(phase_runs) == 2 and all(
+              first.returncode == 5
+              and first.stdout.strip() == "launched %s" % (start,)
+              and second.returncode == 2
+              and "already launched at" in second.stdout
+              and "launched %s" % (start,) not in second.stdout
+              for start, first, second in phase_runs))
 
 
 def _writer_session_cases(check):

@@ -2482,11 +2482,141 @@ def run_launch(args, out):
             PREFIX, path, "it does not read as a hand-out" if held is None
             else "it keeps no command"))
         return E_USAGE
+    refusal = launch_refusal(args, path)
+    if refusal is not None:
+        out("%s launch: %s not started - %s" % (PREFIX, path, refusal))
+        return E_USAGE
     argv = auto_argv(" ".join(shlex.quote(word) for word in argv))
     sys.stdout.flush()
     if os.name == "posix":
         os.execv(argv[0], argv)
     return subprocess.call(argv)
+
+
+# The field a hand-out carries once `launch` started it, the stamp it started
+# at: a hand-out is one session, so a second launch of it is refused.
+LAUNCHED_FIELD = "launchedAt"
+# The `_locks` name a launch claims, before the hand-out's file stem - outside
+# `base-<phase>.`, so the sweep of base-run claims never reads it as one.
+LAUNCH_CLAIM_PREFIX = _locks.BASE_PREFIX + "launch-"
+
+
+# The start keys a phase-level session's node carries (`validation_node`,
+# `phase_review_node`): its hand-out is named after the phase, not a task.
+PHASE_SESSION_STARTS = ("validate", "review")
+
+
+def handout_identity(manifest, path):
+    """`(node, start, role, seq, phase_level)` the hand-out file `path` names
+    by its name (`session_record`'s stem), or a str saying why it names none of
+    the plan's tasks or phases. `node` is the task, or - `phase_level` - the
+    phase whose validation or phase-review session it is: a stem opening with a
+    phase id followed by a `PHASE_SESSION_STARTS` start. The node is the
+    longest id the stem opens with, since an id holds dots and the start key
+    never does."""
+    name = os.path.basename(path)
+    if not name.endswith(HANDOUT_SUFFIX):
+        return "its name does not end %s, so it names no task" % (HANDOUT_SUFFIX,)
+    stem = name[:-len(HANDOUT_SUFFIX)]
+    nodes = [(t, False) for t in _mio.tasks_by_id(manifest).values()] + [
+        (p, True) for p in manifest.get("phases") or [] if isinstance(p, dict)
+        and p.get("id")]
+    named = []
+    for node, phase_level in nodes:
+        sid = re.sub(r"[^A-Za-z0-9._-]", "_", str(node["id"]))
+        if not stem.startswith(sid + "."):
+            continue
+        parts = stem[len(sid) + 1:].split(".")
+        if phase_level and not parts[0].startswith(PHASE_SESSION_STARTS):
+            continue
+        named.append((len(sid), node, phase_level, parts))
+    if not named:
+        return ("its name %s opens with no task id of the plan, nor a phase id "
+                "before a validation or review start" % (name,))
+    _width, node, phase_level, parts = max(named, key=lambda row: row[0])
+    if len(parts) not in (2, 3) or not parts[-1].isdigit():
+        return "its name %s is not a dispatch's (<task>.<start>.[role.]<seq>)" % (
+            name,)
+    return (node, parts[0], parts[1] if len(parts) == 3 else "writer",
+            int(parts[-1]), phase_level)
+
+
+def newer_handouts(path, task, start, role, seq):
+    """The sequence numbers of hand-outs beside `path` for the same task, start
+    and role that were handed out after `seq` - each supersedes it."""
+    stem = "%s.%s.%s" % (re.sub(r"[^A-Za-z0-9._-]", "_", task["id"]), start,
+                         "" if role == "writer" else role + ".")
+    shape = re.compile(r"^%s(\d+)%s$" % (re.escape(stem),
+                                         re.escape(HANDOUT_SUFFIX)))
+    try:
+        names = os.listdir(os.path.dirname(path))
+    except OSError:
+        names = []
+    return sorted(int(hit.group(1)) for hit in map(shape.match, names)
+                  if hit and int(hit.group(1)) > seq)
+
+
+def handout_project(path):
+    """The work tree holding the hand-out at `path` - the checkout whose
+    `stateDir` the drive wrote it under, so its plan is the one the drive
+    runs - or None when git names none. NOT THE SHELL'S: a `run:` line prints
+    the hand-out's absolute path so a main loop may launch it standing in a
+    wave member's tree, whose committed plan need not read the task as
+    running."""
+    code, out, _err = carry_git(os.path.dirname(path),
+                                ["rev-parse", "--show-toplevel"])
+    top = out.decode("utf-8", "replace").strip() if code == 0 else ""
+    return top or None
+
+
+def launch_refusal(args, path):
+    """None once the hand-out at `path` may start - its task (none for a
+    phase's validation or review session) is in_progress,
+    in the plan of the tree holding the hand-out (`handout_project`), under the
+    start the hand-out names, no later hand-out of that task and role
+    supersedes it, and this call holds its launch claim and stamped it
+    launched - else the sentence naming the reason and the state found.
+
+    THE CLAIM SERIALISES, THE STAMP REMEMBERS. Two launches of one hand-out both
+    read it unstamped, so the claim lets one through, and the other reads the
+    stamp once it holds the claim. The claim names this process, which the
+    session's exec keeps, so it is held while the session runs; the stamp
+    refuses a launch after the session ended, when the claim is gone."""
+    named = argparse.Namespace(**vars(args))
+    named.project_dir = handout_project(path) or args.project_dir
+    try:
+        manifest, ctx = project_context(named)
+    except (ValueError, OSError) as exc:
+        return "no plan to check its task against: %s" % (exc,)
+    found = handout_identity(manifest, path)
+    if isinstance(found, str):
+        return found
+    task, start, role, seq, phase_level = found
+    status = task.get("status")
+    # A phase's validation or review session belongs to no task: only the
+    # supersession, the claim and the stamp below apply to it.
+    if not phase_level and status != "in_progress":
+        return "task %s is %s, not in_progress, so no session of it runs" % (
+            task["id"], status)
+    if not phase_level and start != start_key(task):
+        return ("it was handed out under start %s and task %s runs under start "
+                "%s now" % (start, task["id"], start_key(task) or "(none)"))
+    newer = newer_handouts(path, task, start, role, seq)
+    if newer:
+        return ("it is %s dispatch %d of %s, superseded by dispatch %d handed "
+                "out after it" % (role, seq, task["id"], newer[-1]))
+    name = LAUNCH_CLAIM_PREFIX + os.path.basename(path)[:-len(HANDOUT_SUFFIX)]
+    holder = claim_launch(ctx, name)
+    if holder is not None:
+        return "another launch of it holds its claim: %s" % (holder,)
+    body = read_handout(path) or {}
+    if body.get(LAUNCHED_FIELD):
+        release_launch(ctx, name)
+        return "it was already launched at %s; a hand-out is one session" % (
+            body[LAUNCHED_FIELD],)
+    body[LAUNCHED_FIELD] = _utc_stamp()
+    write_json_atomic(path, body)
+    return None
 
 
 # The one line a wave's dispatch print names its members on, each as its id and
@@ -24836,6 +24966,7 @@ def build_parser():
                      "relative to the project")
     lch.add_argument("--project-dir", dest="project_dir", default=None)
     lch.add_argument("--verbose", action="store_true")
+    lch.set_defaults(manifest=None)
     rst = sub.add_parser("restore", help="put a wave task tree's work back from "
                          "the copy a killed move left beside it, as a stop names")
     rst.add_argument("id", help="the task id whose tree the stop named")
