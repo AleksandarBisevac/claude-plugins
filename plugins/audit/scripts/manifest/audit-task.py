@@ -7033,8 +7033,14 @@ def _owed_now(project, config, mpath, node):
     waived = [s for s in (spec_of(p) for p in _waived_paths(node)) if s]
     plan_dir = _project_rel(os.path.dirname(os.path.abspath(mpath)), project)
     exclude = [s for s in [spec_of(plan_dir)] if s and s not in (".", "./")]
+    # A section heading makes a document owed only where the project declares
+    # that document a reader (`readerDocs`, paths or glob patterns relative to
+    # the checkout's top); with none declared, no heading is owed.
+    section_docs = [d for d in ((config or {}).get("readerDocs") or [])
+                    if isinstance(d, str) and d]
     found = _impact.owed(git_root, declared, exclude=exclude, regions=regions,
-                         readers=readers, removed=removed)
+                         readers=readers, removed=removed,
+                         section_docs=section_docs)
     return found, declared, waived, git_root
 
 
@@ -7081,9 +7087,12 @@ def _unanswered_readers(project, config, mpath, node):
     unread = found["errors"]
     unanswered, answers = [], []
     while True:
+        # A declared glob (`tests/test_*.py`) answers every reader it matches,
+        # which `covers` - a path and the tree under it - does not read.
         fresh = [row for row in found["owed"]
                  if not any(_touts.covers(entry, row["file"])
                             for entry in declared + waived)
+                 and not _impact.covered_by(declared + waived, row["file"])
                  and row["file"] not in [r["file"] for r in unanswered]]
         if not fresh:
             return unanswered, unread
@@ -7188,30 +7197,29 @@ def _reader_row_line(row):
 
 def _unanswered_refusal(tid, unanswered, unread, siblings=(), phase_id=None):
     """The refusal naming each reader `start` will not dispatch over, and how
-    each is answered. `siblings` is `[(taskId, unanswered, unread)]` for the
-    phase's other pending tasks that `start` would refuse over the same
-    question, each with its own remedy lines, so one round of answers covers
-    the phase rather than one task."""
+    each is answered - `tid`'s readers only. `siblings` is `[(taskId,
+    unanswered, unread)]` for the phase's other pending tasks that `start`
+    would refuse over the same question; they are not listed one by one (a
+    refusal naming every sibling's readers buried the starting task's own),
+    only folded into ONE line carrying the phase-wide scope command, so one
+    round of answers can still cover the phase."""
     lines = ["[audit-task] REFUSED: %s is not started - a file it declares is "
              "read by a tracked file it neither declares nor waives, and an "
              "edit to the declared file - or the delete or rename the task "
              "records - can reach that reader:" % (tid,)]
     lines += _reader_remedy_lines(tid, unanswered, unread)
     if siblings:
-        lines.append("Other pending tasks of this phase that `start` will "
-                     "refuse the same way - answer them in the same round:")
-        for sid, s_unanswered, s_unread in siblings:
-            lines.append("%s:" % (sid,))
-            lines += _reader_remedy_lines(sid, s_unanswered, s_unread)
         entries = []
         for _sid, s_unanswered, _s_unread in [(tid, unanswered, unread)] + list(
                 siblings):
             entries += [row["entry"] for row in s_unanswered
                         if row["entry"] not in entries]
         if phase_id and entries:
-            lines.append("Or answer them all in one call, each task taking "
-                         "only what it is owed: %s"
-                         % (_phase_scope_command(phase_id, entries),))
+            lines.append("Other pending tasks of this phase (%s) will be "
+                         "refused the same way; answer the whole phase in one "
+                         "call, each task taking only what it is owed: %s"
+                         % (", ".join(sid for sid, _u, _r in siblings),
+                            _phase_scope_command(phase_id, entries)))
     return "\n".join(lines + ["Nothing written."])
 
 

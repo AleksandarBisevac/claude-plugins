@@ -23352,6 +23352,7 @@ def _symlinked_project_cases(check):
             "startedAt": None, "completedAt": None, "verifiedBy": []}
         fx["fileIndex"]["src/a.py"] = ["P2.3"]
         proj, mp = mk("sym-real", fx, git=True)
+        _declare_reader_docs(proj, ["docs/*.md"])
         for rel, text in sources.items():
             full = os.path.join(proj, *rel.split("/"))
             os.makedirs(os.path.dirname(full), exist_ok=True)
@@ -24500,6 +24501,9 @@ def _dependant_dispatch_cases(check):
 
     try:
         proj, mp = mk("dd-repo", fixture(), git=True)
+        # The guide is a reader only because the project declares it one: a
+        # heading in an undeclared Markdown file owes nothing.
+        _declare_reader_docs(proj, ["docs/guide.md"])
         for rel, text in sources.items():
             full = os.path.join(proj, *rel.split("/"))
             os.makedirs(os.path.dirname(full), exist_ok=True)
@@ -24717,6 +24721,7 @@ def _reader_pass_cases(check):
         fx["fileIndex"]["docs/guide.md"] = ["P2.3", "P2.5"]
         fx["fileIndex"]["src/c.py"] = ["P2.4"]
         proj, mp = mk("rp-repo", fx, git=True)
+        _declare_reader_docs(proj, ["docs/guide.md"])
         for rel, text in sources.items():
             full = os.path.join(proj, *rel.split("/"))
             os.makedirs(os.path.dirname(full), exist_ok=True)
@@ -24737,7 +24742,12 @@ def _reader_pass_cases(check):
               code != 0 and refusals == 1
               and listed(txt, "tests/test_a.py", "src/a.py") == 1
               and listed(txt, "tools/pinsdoc.py", "docs/guide.md") == 1
-              and "\nP2.5:" in whole)
+              # The sibling reaches the refusal as one phase-wide line, not as
+              # a block of its own readers.
+              and "\nP2.5:" not in whole
+              and len([ln for ln in whole.splitlines()
+                       if ln.startswith("Other pending tasks of this phase (")
+                       and "P2.5" in ln and "scope --phase P2" in ln]) == 1)
         plus = remedy(txt, "P2.3")
         check("rp2 ...and its one remedy line declares both: %r"
               % ((plus, txt[-300:]),),
@@ -25001,6 +25011,20 @@ def _reader_spelling_cases(check):
         _harness.remove_tree(tmp)
 
 
+def _declare_reader_docs(proj, docs):
+    """Set `readerDocs` in `proj`'s audit config, keeping any key already there."""
+    path = os.path.join(proj, ".claude", "audit.config.json")
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            cfg = json.load(fh)
+    except (OSError, ValueError):
+        cfg = {}
+    cfg["readerDocs"] = list(docs)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(cfg, fh)
+
+
 def _sibling_reader_cases(check):
     """`start`'s reader refusal names the phase's other pending tasks that
     would be refused over the same question, each with its own remedy line, so
@@ -25086,20 +25110,28 @@ def _sibling_reader_cases(check):
         before = bytes_of(mp)
         code, txt = said(["start", "P2.3", "--project-dir", proj])
         lines = txt.splitlines()
-        check("sib1 the refusal of P2.3 names its own reader AND the pending "
-              "sibling P2.4 with its reader and P2.4's own remedy line, and "
-              "the plan is byte-identical after: %r"
-              % ((code, txt[-900:]),),
+        phase_lines = [ln for ln in lines
+                       if "each task taking only what it is owed: " in ln]
+        # A refusal naming every sibling's readers buried the starting task's
+        # own and stopped a drive; the siblings now reach it only through the
+        # one phase-wide command line, which still carries P2.4's reader.
+        check("sib1 the refusal of P2.3 names only P2.3's own reader and its "
+              "remedy - no reader line, no task header and no remedy of the "
+              "pending sibling P2.4 - plus exactly one line carrying the "
+              "phase-wide scope command, and the plan is byte-identical "
+              "after: %r" % ((code, txt[-900:]),),
               waived_ok and code != 0 and bytes_of(mp) == before
               and sum(1 for ln in lines
                       if ln.lstrip().startswith(
                           "- tests/test_a.py reads src/a.py")) == 1
-              and sum(1 for ln in lines if ln.strip() == "P2.4:") == 1
-              and sum(1 for ln in lines
-                      if ln.lstrip().startswith(
-                          "- tools/pinsc.py reads src/c.py")) == 1
-              and txt.count("scope P2.4 --files +tools/pinsc.py") == 1
-              and txt.count("scope P2.3 --files +tests/test_a.py") == 1)
+              and txt.count("scope P2.3 --files +tests/test_a.py") == 1
+              and not [ln for ln in lines
+                       if ln.lstrip().startswith("- tools/pinsc.py reads")]
+              and not [ln for ln in lines if ln.strip() == "P2.4:"]
+              and "scope P2.4 " not in txt
+              and len(phase_lines) == 1
+              and "/audit:task scope --phase P2 --files +" in phase_lines[0]
+              and "tools/pinsc.py" in phase_lines[0])
         # The two mutations this case is here for: a sibling filter that lets
         # anything through names the declared, waived, running and cancelled
         # tasks; one that lets nothing through is sib1's red.

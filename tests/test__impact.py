@@ -1248,6 +1248,80 @@ def _wave_scope_cases(check):
         _harness.remove_tree(os.path.dirname(root))
 
 
+# The field shapes a start refused over that no edit could break, each beside
+# the near input that must stay owed: the task's own declared suite, a heading
+# in a Markdown file the project does not declare a reader, and a passage
+# quoted in a comment - against the same passage quoted in code.
+_FIELD_PASSAGE = "the field passage stands here"
+_FIELD = {
+    "src/mod.py": 'def f():\n    return "%s"\n' % (_FIELD_PASSAGE,),
+    "tests/test_mod.py": "import mod\n",
+    ".claude/rules/mod.md": "# Rules\n\n## `src/mod.py`\n\nKeep it small.\n",
+    "docs/readers.md": "# Readers\n\n## `src/mod.py`\n\nWhat it does.\n",
+    "tools/comment_pin.py": ('# "src/mod.py" holds "%s"\nX = 1\n'
+                             % (_FIELD_PASSAGE,)),
+    "tools/code_pin.py": 'PIN = ("src/mod.py", "%s")\n' % (_FIELD_PASSAGE,),
+    "web/comment_pin.js": ('// "src/mod.py" holds "%s"\nconst x = 1;\n'
+                           % (_FIELD_PASSAGE,)),
+}
+
+
+def _field_cases(check):
+    root = os.path.join(_harness.fixture_root("impact-field-"), "repo")
+    os.makedirs(root)
+    try:
+        _harness.git(root, "init", "-q")
+        _write(root, _FIELD)
+        _harness.git(root, "add", "-A")
+        _harness.git(root, "commit", "-q", "-m", "fixture")
+        plain = _owed(root, ["src/mod.py"])
+        kinds = dict((r["file"], r["kind"]) for r in plain["owed"])
+        check("fs1 without the suite declared it is owed as the suite, and the "
+              "code pin as text, with no error: %r" % (plain,),
+              kinds.get("tests/test_mod.py") == "suite"
+              and kinds.get("tools/code_pin.py") == "text"
+              and not plain["errors"])
+        literal = _owed_files(_owed(root, ["src/mod.py", "tests/test_mod.py"]))
+        pattern = _owed_files(_owed(root, ["src/mod.py", "tests/test_*.py"]))
+        miss = _owed_files(_owed(root, ["src/mod.py", "tests/spec_*.py"]))
+        check("fs2 a suite a declared pattern covers is not owed, while a "
+              "pattern matching nothing leaves it owed; a literally declared "
+              "suite is still listed for audit-task to subtract (`start`'s "
+              "filter, the dd group): %r / %r / %r" % (pattern, miss, literal),
+              "tests/test_mod.py" not in pattern
+              and "tools/code_pin.py" in pattern
+              and "tests/test_mod.py" in miss
+              and "tests/test_mod.py" in literal
+              and M.covered_by(["tests/test_*.py"], "tests/test_mod.py")
+              and not M.covered_by(["tests/test_*.py"], "tools/code_pin.py"))
+        check("fs3 a heading of the path in a Markdown file the project does "
+              "not declare a reader (.claude/rules, any doc) is not owed: %r"
+              % (sorted(kinds),),
+              ".claude/rules/mod.md" not in kinds
+              and "docs/readers.md" not in kinds)
+        declared_doc = _owed(root, ["src/mod.py"],
+                             section_docs=["docs/*.md"])
+        dk = dict((r["file"], r["kind"]) for r in declared_doc["owed"])
+        check("fs4 THE QUIET TWIN: in a document the project declares a reader "
+              "the heading is owed as a section, and the rules file still is "
+              "not: %r" % (dk,),
+              dk.get("docs/readers.md") == "section"
+              and ".claude/rules/mod.md" not in dk)
+        check("fs5 a passage quoted beside the path inside a comment - Python's "
+              "`#`, JavaScript's `//` - is not owed: %r" % (sorted(kinds),),
+              "tools/comment_pin.py" not in kinds
+              and "web/comment_pin.js" not in kinds)
+        check("fs6 THE QUIET TWIN: the same passage quoted in code beside the "
+              "path stays owed, naming it: %r"
+              % ([r["basis"] for r in plain["owed"]
+                  if r["file"] == "tools/code_pin.py"],),
+              [r["basis"] for r in plain["owed"]
+               if r["file"] == "tools/code_pin.py"]
+              == ["quotes its text beside its path: %r" % (_FIELD_PASSAGE,)])
+    finally:
+        _harness.remove_tree(os.path.dirname(root))
+
+
 def _selftest():
     def body(check):
         _harness.stage(check, "im-block", _cases)
@@ -1256,6 +1330,7 @@ def _selftest():
         _harness.stage(check, "bd-block", _budget_cases)
         _harness.stage(check, "ow-block", _owed_cases)
         _harness.stage(check, "eb-block", _bounded_cases)
+        _harness.stage(check, "fs-block", _field_cases)
         _harness.stage(check, "ps-block", _parsing_cases)
         _harness.stage(check, "pr-block", _prose_cases)
         _harness.stage(check, "cp-block", _compact_cases)

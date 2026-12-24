@@ -85,6 +85,7 @@ This module carries no `--selftest` of its own; its cases live in
 Stdlib only, Python 3.8 compatible.
 """
 import ast
+import fnmatch
 import io
 import os
 import posixpath
@@ -683,8 +684,10 @@ def dependants(root, paths, cap=CAP, exclude=(), git=None, config_roots=()):
 #
 #   suite    - the file's own test suite by name (`test_<stem>`, `<stem>_test`,
 #              `<stem>.test`, `<stem>.spec`, `<stem>_spec`), among its dependants:
-#              it asserts on the behaviour the edit changes;
-#   text     - a code file quoting, within ANCHOR_WINDOW lines of the file's
+#              it asserts on the behaviour the edit changes. A reader a
+#              declared pattern covers is never owed of any kind; a literally
+#              declared one is listed and `audit-task` subtracts it;
+#   text     - a code file quoting, IN CODE (not in a comment of its language), within ANCHOR_WINDOW lines of the file's
 #              full path, a passage of the file's own text: a literal of at least
 #              ANCHOR_MIN characters holding whitespace and naming no path, found
 #              verbatim in the file - the shape of a mutation row or a source pin;
@@ -695,8 +698,10 @@ def dependants(root, paths, cap=CAP, exclude=(), git=None, config_roots=()):
 #              no line of. A path joined from pieces and then opened is not
 #              read this way: that shape names documents far more than it reads
 #              them;
-#   section  - a document with a Markdown heading naming the file's full path:
-#              prose that describes this file specifically;
+#   section  - a document the project declares as a reader (`section_docs`)
+#              with a Markdown heading naming the file's full path: prose that
+#              describes this file specifically. A heading in any other
+#              Markdown file is not owed;
 #   import   - for a file the task DELETES OR RENAMES (`removed`) only: a code
 #              file importing it - a Python `import`, a call to one of
 #              `BASENAME_LOADERS` with its basename, a relative JS/TS import.
@@ -792,10 +797,23 @@ def _within(spans, first, last):
     return spans is None or any(lo <= last and first <= hi for lo, hi in spans)
 
 
-def pinned_passage(reader_text, path, file_text, spans=None):
-    """The first passage of `file_text` that `reader_text` quotes within
+def _code_part(line, reader):
+    """The part of one line of `reader` that is code: the line up to where a
+    comment of the reader's language starts (`_code_comment_at`, which reads
+    the language's comment marker outside a quoted string). A quote inside a
+    comment pins nothing - the comment says what the code does, and an edit to
+    the quoted file cannot break a line nothing runs."""
+    ext = posixpath.splitext(reader or "")[1].lower()
+    cut = _code_comment_at(line, ext)
+    return line if cut is None else line[:cut]
+
+
+def pinned_passage(reader_text, path, file_text, spans=None, reader=None):
+    """The first passage of `file_text` that `reader_text` quotes in CODE within
     ANCHOR_WINDOW lines of a line naming `path` - and, given `spans`, that
-    occurs in `file_text` within one of those 1-based line spans - or None."""
+    occurs in `file_text` within one of those 1-based line spans - or None.
+    `reader` names the reader's file, whose extension says which comment
+    syntax `_code_part` reads; a literal inside a comment is not a pin."""
     if path not in reader_text:
         return None
     lines = reader_text.split("\n")
@@ -803,7 +821,7 @@ def pinned_passage(reader_text, path, file_text, spans=None):
         if path not in line:
             continue
         for near in lines[max(0, i - ANCHOR_WINDOW):i + ANCHOR_WINDOW + 1]:
-            for value in _literals(near):
+            for value in _literals(_code_part(near, reader)):
                 if _is_passage(value, path) and any(
                         _within(spans, first, last)
                         for first, last in _occurrences(file_text, value)):
@@ -908,18 +926,31 @@ def _read_text(root, path):
         return ""
 
 
-def _owed_reason(root, path, reader, file_text, read, spans=None):
+def covered_by(entries, path):
+    """Whether one of `entries` names `path` - literally, or as a declared
+    glob pattern (`tests/test_*.py`)."""
+    return any(entry == path or (any(c in entry for c in "*?[")
+                                 and fnmatch.fnmatchcase(path, entry))
+               for entry in entries)
+
+
+def _owed_reason(root, path, reader, file_text, read, spans=None,
+                 section_docs=()):
     """`(kind, basis)` when `reader` is a reader an edit to `path` can reach,
-    else None; `spans` bounds the passages a `text` pin may quote."""
+    else None; `spans` bounds the passages a `text` pin may quote, and
+    `section_docs` are the documents the project declares as readers - the
+    only ones whose heading naming `path` makes them owed. A heading in any
+    other Markdown file (an agent's rules, a note) describes, it does not read."""
     stem = posixpath.splitext(posixpath.basename(reader))[0]
     if stem in suite_stems(path):
         return "suite", "its own suite"
-    text = read(root, reader)
     if is_doc(reader):
-        if heads_section(text, path):
+        if covered_by(section_docs, reader) \
+                and heads_section(read(root, reader), path):
             return "section", "a section headed by its path"
         return None
-    passage = pinned_passage(text, path, file_text, spans)
+    text = read(root, reader)
+    passage = pinned_passage(text, path, file_text, spans, reader)
     if passage is not None:
         shown = passage.strip()
         shown = shown if len(shown) <= 60 else shown[:57] + "..."
@@ -952,20 +983,29 @@ def _unique(paths):
 
 
 def owed(root, paths, exclude=(), git=None, read=None, regions=None,
-         readers=(), removed=()):
+         readers=(), removed=(), section_docs=()):
     """The readers an edit to the declared `paths` can reach:
     `{"owed": [{"file", "reads", "kind", "basis"}], "errors": [{"path",
     "error"}]}`, one row per reader (the first declared path it reads), in the
     order `dependants` ranks them. `regions` maps a declared path to the
     1-based `(first, last)` line spans the task edits, None meaning all of it;
     `readers` are declared paths that answer a reading and are not scanned;
-    `removed` are paths the task deletes or renames, whose importers are owed.
-    A path not on disk is a creation and is skipped unless it is removed; a
+    `removed` are paths the task deletes or renames, whose importers are owed;
+    `section_docs` are the documents (paths or glob patterns) the project
+    declares as readers, the only ones a `section` heading makes owed. A reader
+    a declared pattern covers is never owed, its own suite included; a
+    literally declared one is still listed, for the caller to subtract. A path not on disk is a creation and is skipped unless it is removed; a
     path whose references could not be read is an error, never an empty
     answer."""
     run = git if git is not None else run_git
     read = read if read is not None else _read_text
     declared = _unique(_norm(p) for p in paths)
+    doc_readers = [_norm(p) for p in section_docs or ()]
+    # A reader a declared PATTERN covers is the task's already. A literally
+    # declared reader is still reported: `audit-task` reads these rows to tell
+    # which of a task's new entries answer a reading, and drops a declared one
+    # from what `start` asks itself.
+    patterns = [p for p in declared if any(c in p for c in "*?[")]
     answering = set(_norm(p) for p in readers)
     gone = set(_norm(p) for p in removed)
     bounds = dict((_norm(k), v) for k, v in (regions or {}).items())
@@ -996,9 +1036,10 @@ def owed(root, paths, exclude=(), git=None, read=None, regions=None,
         file_text = read(root, path)
         spans = _edit_spans(path, file_text, declared, bounds)
         for ref in refs:
-            if ref["file"] in seen:
+            if ref["file"] in seen or covered_by(patterns, ref["file"]):
                 continue
-            reason = _owed_reason(root, path, ref["file"], file_text, read, spans)
+            reason = _owed_reason(root, path, ref["file"], file_text, read,
+                                  spans, doc_readers)
             if reason is not None:
                 add(ref["file"], path, reason[0], reason[1])
     return {"owed": rows, "errors": errors}

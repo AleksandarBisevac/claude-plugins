@@ -1978,7 +1978,8 @@
       "P212.20-wn7",
       "P215.27",
       "P219.2",
-      "P218.12-jf5"
+      "P218.12-jf5",
+      "P224.8"
     ],
     "CONTRIBUTING.md": [
       "P2.2",
@@ -4333,7 +4334,8 @@
       "P219.11-hi8",
       "P218.12-jf5",
       "P224.1",
-      "P224.18-m69"
+      "P224.18-m69",
+      "P224.8"
     ],
     "plugins/audit/hooks/detect-plan-skip.py": [
       "P1.1",
@@ -5073,7 +5075,8 @@
       "P215.14",
       "P218.3",
       "P218.6",
-      "P219.2"
+      "P219.2",
+      "P224.8"
     ],
     "plugins/audit/schema/audit-plan.schema.json": [
       "P1.5",
@@ -14651,7 +14654,8 @@
       "P195.19-fj9",
       "P199.20-qq3",
       "P210.28-meb",
-      "P210.29-meb"
+      "P210.29-meb",
+      "P224.8"
     ],
     "plugins/audit/tests/test__usage_routing.py": [
       "P125.2",
@@ -19641,6 +19645,9 @@
     ],
     "changelog.d/P224.14.added.md": [
       "P224.14"
+    ],
+    "plugins/audit/schemas/audit.config.schema.json": [
+      "P224.8"
     ]
   },
   "bugs": [
