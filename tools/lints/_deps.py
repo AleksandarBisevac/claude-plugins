@@ -3193,8 +3193,11 @@ OTHER_WRITERS = (
     ("scripts/governance/drive-phase.py", "reviewer_dispatch",
      "<write>", _PW_DRIVE_FILE),
     ("scripts/governance/drive-phase.py", "run_launch",
-     "drive-phase.launch_refusal",
-     "the launched stamp on a hand-out, under the drive's "
+     ("drive-phase.launch_refusal", "drive-phase.undo_launch",
+      "drive-phase.undo_launch"),
+     "the launched stamp on a hand-out, written by `launch_refusal` and "
+     "removed again by `undo_launch` at each of its two calls (the command "
+     "never started, and the platform without exec), under the drive's "
      "`<state-dir>/sessions/drive/` - never a plan file"),
     ("scripts/governance/drive-phase.py", "set_aside", "<write>", _PW_DRIVE_FILE),
     ("scripts/governance/drive-phase.py", "sweep_base_trees",
