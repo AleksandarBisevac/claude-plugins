@@ -5126,8 +5126,34 @@ NO_RETURN_RESUME_LINE = ("Its edits are still in the tree. Check them against th
                          "acceptance clause.")
 
 
-def resume_prompt(lines, head=None):
-    return "\n".join([head or GATE_RED_HEAD, ""] + list(lines) + [
+# The operator's words given with `--answer resume --reason` ride on the
+# pending decision handed to `resume_writer` under this key, so every stub of
+# `resume_writer(ctx, task, pending, tree)` keeps its shape.
+OPERATOR_REASON_KEY = "operatorReason"
+CORRECTIONS_TITLE = "Operator corrections since your session started"
+CORRECTIONS_LEAD = ("These come from the operator and take precedence over the "
+                    "task's description and over anything said earlier in this "
+                    "session; where they disagree, the correction wins.")
+
+
+def correction_lines(reason=None, task=None):
+    """The section a resumed writer's prompt carries ABOVE the failing lines:
+    the operator's `--reason` given with the answer, then every note on `task`
+    since its current start (`_filed_returns.operator_notes`, the selection
+    the writer's brief quotes), each verbatim, under `CORRECTIONS_TITLE` and
+    `CORRECTIONS_LEAD` - or [] when there is neither, so an uncorrected
+    resume keeps its prompt's bytes."""
+    items = ["- Reason given with this answer: %s" % (reason,)] \
+        if isinstance(reason, str) and reason.strip() else []
+    items += ["- Note of %s: %s" % (at, text)
+              for at, text in _fr.operator_notes(task or {})]
+    if not items:
+        return []
+    return ["%s:" % (CORRECTIONS_TITLE,), CORRECTIONS_LEAD] + items + [""]
+
+
+def resume_prompt(lines, head=None, corrections=()):
+    return "\n".join(list(corrections) + [head or GATE_RED_HEAD, ""] + list(lines) + [
                          "", "Fix what fails. Leave the changes uncommitted: the "
                          "drive commits them. End with the same JSON object, one "
                          "entry per acceptance clause."]) + "\n"
@@ -5150,7 +5176,8 @@ def resume_writer(ctx, task, pending, tree=None):
     try:
         os.makedirs(os.path.dirname(prompt), exist_ok=True)
         with open(prompt, "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(resume_prompt(pending.get("failing") or [], pending.get("prompt")))
+            fh.write(resume_prompt(pending.get("failing") or [], pending.get("prompt"),
+                                   correction_lines(pending.get(OPERATOR_REASON_KEY), task)))
     except OSError as exc:
         return _stopped(ctx, paths_last(
             "the resume prompt for %s could not be written" % (task["id"],),
@@ -18840,15 +18867,16 @@ def apply_answer(ctx, manifest, phase, pending, answer, reason,
         stop = spend_run(ctx, task)
         if stop is not None:
             return stop
-        return resume_writer(ctx, task, pending,
-                             member_tree(ctx, task["id"]))
+        return resume_writer(ctx, task, dict(
+            pending, **{OPERATOR_REASON_KEY: reason}), member_tree(ctx, task["id"]))
     if answer == "resume" and pending["decision"] == "no-executor-return":
         # A session executor that returned nothing goes back to its recorded
         # session as a round, like a red gate's writer: there is no Agent to
         # message, and `answers_open` offers this only with a session recorded.
         return resume_writer(ctx, task, dict(
             pending, failing=[NO_RETURN_RESUME_LINE],
-            prompt=NO_RETURN_RESUME_HEAD), member_tree(ctx, task["id"]))
+            prompt=NO_RETURN_RESUME_HEAD, **{OPERATOR_REASON_KEY: reason}),
+            member_tree(ctx, task["id"]))
     if answer == "measure-base":
         # The start's base mark is dropped (`drop_base`), so the red's base is
         # due again: the gate's verdict is repeated rather than measured, its
@@ -21029,7 +21057,8 @@ def findings_dispatch(ctx, task, writer, brief, lines, head, last, tree=None,
                                         [("why", exc), ("brief", brief)]))
     os.makedirs(os.path.dirname(prompt), exist_ok=True)
     with open(prompt, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(resume_prompt(lines, head) if session else
+        fh.write(resume_prompt(lines, head, correction_lines(None, task))
+                 if session else
                  "%s\n\n%s\n\n%s\n" % (text.rstrip("\n"), head, "\n".join(lines)))
     said = "%s go to %s (%s)" % (what, "a resume of session %s" % (
         session,) if session else "a fresh writer session", why)

@@ -503,31 +503,10 @@ OPERATOR_NOTES_LEAD = ("These notes correct the description below; where a "
                        "note and the description disagree, the note wins.")
 
 
-def _operator_notes(task):
-    """The `{at, text}` notes on `task` an operator added since its current
-    start, in the order noted. A note stamped before `startedAt` belongs to an
-    earlier start (or to the add) and a `drive mark: ` note
-    (`_filed_returns.MARK_NOTE_PREFIX`) is the drive's bookkeeping, so neither
-    is one; a task with no `startedAt` has no current start for a note to be
-    since, and gets none. Both stamps are `_utc_stamp`'s fixed-width UTC form,
-    so string order is time order."""
-    start = task.get("startedAt")
-    if not isinstance(start, str) or not start:
-        return []
-    found = []
-    for note in task.get("notes") or []:
-        text = note.get("text") if isinstance(note, dict) else None
-        at = note.get("at") if isinstance(note, dict) else None
-        if (isinstance(text, str) and text.strip() and isinstance(at, str)
-                and at >= start and not text.startswith(_fr.MARK_NOTE_PREFIX)):
-            found.append((at, text))
-    return found
-
-
 def operator_note_lines(phase, task):
     """The section the writer's prompt carries ABOVE the description - the
     retry reason of the current start (`retry_reason`) and every operator note
-    since that start (`_operator_notes`), each verbatim, under
+    since that start (`_filed_returns.operator_notes`), each verbatim, under
     `OPERATOR_NOTES_TITLE` and `OPERATOR_NOTES_LEAD` - or [] when there is
     neither, so a task nobody corrected keeps its prompt's bytes. A retry
     reason whose note does not read is said to be unknown, with the reason it
@@ -538,7 +517,7 @@ def operator_note_lines(phase, task):
             if reason else []
     except _fr.MarkUnreadable as exc:
         items = ["- The retry reason of this start is not known: %s" % (exc,)]
-    items += ["- Note of %s: %s" % (at, text) for at, text in _operator_notes(task)]
+    items += ["- Note of %s: %s" % (at, text) for at, text in _fr.operator_notes(task)]
     if not items:
         return []
     return ["%s:" % (OPERATOR_NOTES_TITLE,), OPERATOR_NOTES_LEAD] + items + [""]

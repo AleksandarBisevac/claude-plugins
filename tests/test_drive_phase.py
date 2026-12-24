@@ -37835,6 +37835,95 @@ def _ewr_resume_kind_cases(check):
           kinds == [None, M.NO_JSON_KIND, "red gate", M.SCOPE_REQUEST_KIND])
 
 
+def _rsc_resume_correction_cases(check):
+    """A resume answered with `--reason`, of a task noted after its start,
+    puts the operator's words and that note in the resumed writer's prompt
+    file, verbatim and above the failing lines, marked as corrections that
+    take precedence; a note from before the start or a drive mark stays out,
+    and a resume with neither reason nor new note writes the bytes it always
+    wrote."""
+    M, why = _unit_driver("drive_phase_rsc")
+    if M is None:
+        check("rsc1 the driver loads", False, why)
+        return
+    scratch = tempfile.mkdtemp(prefix="rsc-")
+    held = {"resumes": 0, "seq": 1, "dispatches": []}
+    prompt = os.path.join(scratch, "rec.prompt.md")
+    M.unsettled_stop = lambda ctx, task, tree=None: None
+    M.task_writer = lambda ctx, task: ("writer", None)
+    M.writer_state = lambda ctx, task: dict(held)
+    M.session_record = lambda ctx, task, seq: os.path.join(scratch, "rec.jsonl")
+    M.open_dispatch = lambda ctx, task, round_n, build, tree, kind=None: (
+        {}, ["argv"])
+    M.keep_writer = lambda *a, **k: None
+    M.writer_said = lambda *a, **k: ("said",)
+    M.project_relative = lambda ctx, path: path
+    reason = "do not raise the cost ceiling above 2.0x - keep 1.6"
+    failing = "FAIL tests/test_cost.py: ceiling 2.4 > 1.6"
+    base = {"task": "P1.1", "session": WRITER_SESSION, "failing": [failing],
+            "decision": "gate-red-writer"}
+    note = "operator: the ceiling stays at 1.6x, whatever the gate says"
+    old_note = "a note from the earlier start, not a correction to this one"
+    mark = "drive mark: measured for the start of %s: \"x\"" % (_STEP_START,)
+    # What the drive itself notes on the task after the start - a writer
+    # round's cost (`session_note`, both shapes), its hand-out stop notes, a
+    # scope request it could not grant - built by the drive's own writers.
+    run = {"session": WRITER_SESSION, "cost": "0.42", "exit": 0,
+           "stream": "/scratch/rec.jsonl", "line": "boom"}
+    drive = [M.session_note(1, run), M.session_note(2, dict(run, session=None)),
+             M.stop_note_text(_step_task(), "writer", "session"),
+             M.REVIEW_NOTE % ("session", _STEP_START, 1),
+             M.SCOPE_REQUEST_NOTE % ("src/x.py", "needs it"),
+             "%s after the red proof (submit): tests/t.py" % (M.TESTS_DRIFT,)]
+    after = [{"at": "2999-01-01T00:00:01Z", "text": mark}] + [
+        {"at": "2999-01-01T00:00:02Z", "text": text} for text in drive] + [
+        {"at": "2999-01-01T00:00:03Z", "text": "scope: x", "reader": "y"}]
+    noted = _step_task(notes=[
+        {"at": "2000-01-01T00:00:00Z", "text": old_note},
+        {"at": "2999-01-01T00:00:00Z", "text": note}] + after)
+    stale = _step_task(notes=[
+        {"at": "2000-01-01T00:00:00Z", "text": old_note}] + after)
+    texts = {}
+    try:
+        for name, task, pending in (
+                ("reason", noted, dict(base, operatorReason=reason)),
+                ("blank", stale, dict(base, operatorReason="  ")),
+                ("none", _step_task(), dict(base))):
+            M.resume_writer(_step_ctx(), task, pending)
+            with open(prompt, "r", encoding="utf-8") as fh:
+                texts[name] = fh.read()
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    said = texts["reason"]
+    line = "- Reason given with this answer: %s" % (reason,)
+    noted_line = "- Note of 2999-01-01T00:00:00Z: %s" % (note,)
+    # Red at the phase head: the resume prompt held the failing lines and the
+    # head only, so the reason line and the note line occur zero times.
+    check("rsc1 a resume answered with --reason, of a task noted after its "
+          "start, carries the reason and the note verbatim, once each, above "
+          "the failing lines, under the correction title that says they take "
+          "precedence: %r" % (said,),
+          said.count(line) == 1 and said.count(noted_line) == 1
+          and said.count(failing) == 1
+          and said.index(line) < said.index(noted_line) < said.index(failing)
+          and said.index("Operator corrections since your session started:")
+          < said.index(line) and "take precedence" in said)
+    check("rsc3 a note from before the start, a drive mark and every note "
+          "the drive writes after a round are not corrections: %r" % (said,),
+          old_note not in said and mark not in said
+          and not [t for t in drive if t in said]
+          and said.count("- Note of ") == 1)
+    # The twin: no reason (or a blank one) and no operator note since the
+    # start - only the drive's own notes after the round - keeps today's bytes
+    # exactly.
+    today = M.resume_prompt([failing])
+    check("rsc2 a resume with no reason, or a blank one, and no note since "
+          "the start writes exactly the prompt it wrote before: %r"
+          % (texts["none"],),
+          texts["none"] == today and texts["blank"] == today
+          and "Operator corrections" not in texts["blank"])
+
+
 def _ewr_record_cases(check):
     """What the drive records about its own re-filing, integration and finish."""
     M, why = _unit_driver("drive_phase_ewr_record")
@@ -37997,6 +38086,7 @@ def _ewr_cases(check):
     and finish records."""
     _ewr_no_json_cases(check)
     _ewr_resume_kind_cases(check)
+    _rsc_resume_correction_cases(check)
     _ewr_record_cases(check)
     _ewr_said_cases(check)
 

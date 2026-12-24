@@ -4340,7 +4340,8 @@
       "P218.12-jf5",
       "P224.1",
       "P224.18-m69",
-      "P224.8"
+      "P224.8",
+      "P224.40-m69"
     ],
     "plugins/audit/hooks/detect-plan-skip.py": [
       "P1.1",
@@ -6274,7 +6275,8 @@
       "P215.2",
       "P222.3",
       "P224.7",
-      "P224.18-m69"
+      "P224.18-m69",
+      "P224.37-m69"
     ],
     "plugins/audit/scripts/governance/record-risk-confirmation.py": [
       "P42.6",
@@ -7247,7 +7249,10 @@
       "P224.10",
       "P224.11",
       "P224.17-m69",
-      "P224.18-m69"
+      "P224.18-m69",
+      "P224.35-m69",
+      "P224.38-m69",
+      "P224.41-m69"
     ],
     "plugins/audit/scripts/manifest/merge-manifest.py": [
       "P60.2",
@@ -8189,7 +8194,9 @@
       "P224.13",
       "P224.14",
       "P224.21-m69",
-      "P224.22-m69"
+      "P224.22-m69",
+      "P224.33-m69",
+      "P224.35-m69"
     ],
     "plugins/audit/scripts/status/audit-status.py": [
       "P3.2",
@@ -11107,7 +11114,10 @@
       "P224.21-m69",
       "P224.20-m69",
       "P224.22-m69",
-      "P224.26-m69"
+      "P224.26-m69",
+      "P224.35-m69",
+      "P224.38-m69",
+      "P224.41-m69"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -12794,7 +12804,13 @@
       "P224.29-m69",
       "P224.30-m69",
       "P224.31-m69",
-      "P224.32-m69"
+      "P224.32-m69",
+      "P224.33-m69",
+      "P224.34-m69",
+      "P224.35-m69",
+      "P224.36-m69",
+      "P224.38-m69",
+      "P224.41-m69"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -13067,7 +13083,8 @@
       "P131.2",
       "P199.15",
       "P209.1-9dw",
-      "P224.1"
+      "P224.1",
+      "P224.40-m69"
     ],
     "plugins/audit/tests/test__usage_core.py": [
       "P104.2",
@@ -13826,7 +13843,11 @@
       "P224.25-m69",
       "P224.27-m69",
       "P224.28-m69",
-      "P224.29-m69"
+      "P224.29-m69",
+      "P224.33-m69",
+      "P224.34-m69",
+      "P224.35-m69",
+      "P224.36-m69"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -14028,7 +14049,9 @@
       "P218.3",
       "P220.9",
       "P224.2",
-      "P224.4"
+      "P224.4",
+      "P224.33-m69",
+      "P224.39-m69"
     ],
     "plugins/audit/tests/test__filed_returns.py": [
       "P118.3",
@@ -15406,7 +15429,8 @@
       "P221.24-sgf",
       "P222.10-zia",
       "P224.1",
-      "P224.18-m69"
+      "P224.18-m69",
+      "P224.40-m69"
     ],
     "tests/test__config_rules.py": [
       "P131.1",
@@ -15779,7 +15803,8 @@
       "P224.25-m69",
       "P224.27-m69",
       "P224.28-m69",
-      "P224.29-m69"
+      "P224.29-m69",
+      "P224.33-m69"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -15823,7 +15848,8 @@
       "P218.3",
       "P220.9",
       "P224.4",
-      "P224.2"
+      "P224.2",
+      "P224.39-m69"
     ],
     "tests/test__fmt.py": [
       "P131.1",
@@ -16262,7 +16288,13 @@
       "P224.29-m69",
       "P224.30-m69",
       "P224.31-m69",
-      "P224.32-m69"
+      "P224.32-m69",
+      "P224.33-m69",
+      "P224.34-m69",
+      "P224.35-m69",
+      "P224.36-m69",
+      "P224.38-m69",
+      "P224.41-m69"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -16447,7 +16479,8 @@
       "P199.13",
       "P199.15",
       "P209.1-9dw",
-      "P224.1"
+      "P224.1",
+      "P224.40-m69"
     ],
     "tests/test__usage_coverage.py": [
       "P131.1"
@@ -16664,7 +16697,9 @@
       "P224.13",
       "P224.14",
       "P224.21-m69",
-      "P224.22-m69"
+      "P224.22-m69",
+      "P224.33-m69",
+      "P224.35-m69"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -16837,7 +16872,10 @@
       "P224.17-m69",
       "P224.18-m69",
       "P224.20-m69",
-      "P224.26-m69"
+      "P224.26-m69",
+      "P224.35-m69",
+      "P224.38-m69",
+      "P224.41-m69"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
@@ -16944,7 +16982,8 @@
       "P216.12",
       "P222.3",
       "P224.7",
-      "P224.18-m69"
+      "P224.18-m69",
+      "P224.37-m69"
     ],
     "tests/test_derive_phase_gate.py": [
       "P131.1",
@@ -17363,7 +17402,11 @@
       "P224.29-m69",
       "P224.26-m69",
       "P224.31-m69",
-      "P224.32-m69"
+      "P224.32-m69",
+      "P224.33-m69",
+      "P224.34-m69",
+      "P224.35-m69",
+      "P224.36-m69"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -18125,7 +18168,8 @@
       "P218.19-jf5",
       "P220.3",
       "P220.13-y84",
-      "P224.8"
+      "P224.8",
+      "P224.39-m69"
     ],
     "tests/test__impact.py": [
       "P131.18-dau",
@@ -18142,7 +18186,8 @@
       "P220.3",
       "P221.17",
       "P220.13-y84",
-      "P224.8"
+      "P224.8",
+      "P224.39-m69"
     ],
     ".claude/audit.config.json": [
       "P132.4"
@@ -19743,6 +19788,33 @@
     ],
     "changelog.d/P224.32-m69.fixed.md": [
       "P224.32-m69"
+    ],
+    "changelog.d/P224.33-m69.fixed.md": [
+      "P224.33-m69"
+    ],
+    "changelog.d/P224.34-m69.fixed.md": [
+      "P224.34-m69"
+    ],
+    "changelog.d/P224.35-m69.fixed.md": [
+      "P224.35-m69"
+    ],
+    "changelog.d/P224.36-m69.fixed.md": [
+      "P224.36-m69"
+    ],
+    "changelog.d/P224.37-m69.fixed.md": [
+      "P224.37-m69"
+    ],
+    "changelog.d/P224.38-m69.fixed.md": [
+      "P224.38-m69"
+    ],
+    "changelog.d/P224.39-m69.fixed.md": [
+      "P224.39-m69"
+    ],
+    "changelog.d/P224.40-m69.fixed.md": [
+      "P224.40-m69"
+    ],
+    "changelog.d/P224.41-m69.fixed.md": [
+      "P224.41-m69"
     ]
   },
   "bugs": [
@@ -23187,6 +23259,25 @@
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
         "tests/test_drive_phase.py"
+      ],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-164-m69",
+      "title": "Two selftest cases fail intermittently on linux CI legs and hold a phase's sign-off",
+      "status": "open",
+      "severity": "med",
+      "reportedAt": "2026-12-24T16:26:57Z",
+      "reportedBy": null,
+      "description": "Measured on ci/p224: bx1 in tests/test_drive_phase.py failed on runs 51607796647 (linux floor), 51614107333 and 51617411006 (linux stress) with 'the base run was no longer measuring when its walk ended: its pids read as gone', and passed on the rerun of 51617411006's failed jobs at the same SHA; it passes locally under --encoding cp1252 --spaced. The mentions-on-one-line growth case in tests/test__clause_coverage.py failed on 51617411006's floor and stress legs (first doubling 3.56x and 3.15x over timings floored at 0.001 s) and passed on the rerun. Neither file was changed by the phase the runs belong to. Each red holds sign-off through ci.cadence. Wanted: the measuring state in bx1 cannot end on its own during the walk (find what stops the base run's pids on linux), and the growth case does not read a ratio of timings near its floor.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [
+        "tests/test_drive_phase.py",
+        "tests/test__clause_coverage.py"
       ],
       "taskId": null,
       "fixedIn": null,
