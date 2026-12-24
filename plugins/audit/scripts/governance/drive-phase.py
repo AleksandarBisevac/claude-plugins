@@ -2490,17 +2490,70 @@ def run_launch(args, out):
         return E_USAGE
     argv = auto_argv(" ".join(shlex.quote(word) for word in argv))
     sys.stdout.flush()
-    if os.name == "posix":
-        os.execv(argv[0], argv)
-    return subprocess.call(argv)
+    try:
+        if os.name == "posix":
+            os.execv(argv[0], argv)
+        code = subprocess.call(argv)
+    except OSError as exc:
+        # The command never began, so the hand-out is still the one session it
+        # stands for: give the stamp and the claim back, or the same hand-out
+        # is refused as launched with nothing having run.
+        undo_launch(args, path)
+        out("%s launch: %s not started - %s could not be started (%s); the "
+            "hand-out is unstamped, so launch it again" % (
+                PREFIX, path, argv[0], exc.__class__.__name__))
+        return E_USAGE
+    # Only a platform without exec gets here with the session ended; the claim
+    # then names this process, which is still alive and holds it.
+    undo_launch(args, path, stamp=False)
+    return code
+
+
+def undo_launch(args, path, stamp=True):
+    """Give back the launch claim of the hand-out at `path` and - with `stamp` -
+    take its `LAUNCHED_FIELD` off, after a launch whose command could not be
+    started. Best effort, never raising: the refusal a stale stamp would
+    cause is the thing being avoided, and a failure here leaves exactly the
+    state the launch started from."""
+    named = argparse.Namespace(**vars(args))
+    named.project_dir = handout_project(path) or args.project_dir
+    try:
+        _manifest, ctx = project_context(named)
+        release_launch(ctx, launch_claim_name(path))
+        body = read_handout(path)
+        if stamp and body and LAUNCHED_FIELD in body:
+            del body[LAUNCHED_FIELD]
+            write_json_atomic(path, body)
+    except (ValueError, OSError):
+        return
 
 
 # The field a hand-out carries once `launch` started it, the stamp it started
 # at: a hand-out is one session, so a second launch of it is refused.
 LAUNCHED_FIELD = "launchedAt"
 # The `_locks` name a launch claims, before the hand-out's file stem - outside
-# `base-<phase>.`, so the sweep of base-run claims never reads it as one.
+# `base-<phase>.`, so a base run's own claim is never read as one; the sweep
+# reads this prefix as a second one.
 LAUNCH_CLAIM_PREFIX = _locks.BASE_PREFIX + "launch-"
+# THE LAUNCH CLAIM OUTLIVES A SESSION THAT STARTED. `launch` replaces itself
+# with the session, which keeps the claim's holder - its pid - so the claim
+# cannot be given back by the launch; when the session ends the holder is gone
+# and the claim is a stale file, read as reclaimable by the next launch of the
+# same name and given back by the drive's sweep (`release_orphaned_launches`).
+
+
+def launch_claim_name(path):
+    """The `_locks` name of the claim on the hand-out at `path`."""
+    return LAUNCH_CLAIM_PREFIX + os.path.basename(path)[:-len(HANDOUT_SUFFIX)]
+
+
+def node_phase_id(manifest, node):
+    """The id of the phase `node` - a task, or a phase itself - belongs to."""
+    for phase in manifest.get("phases") or []:
+        if isinstance(phase, dict) and (phase is node or any(
+                t is node for t in phase.get("tasks") or [])):
+            return phase.get("id")
+    return None
 
 
 # The start keys a phase-level session's node carries (`validation_node`,
@@ -2571,6 +2624,20 @@ def handout_project(path):
     return top or None
 
 
+def never_began(ctx, body):
+    """Whether the stamped hand-out `body` was launched and no session of it
+    began: the runner saves a stream the moment a session starts
+    (`session_launch`), and none of its task and role stamped since the
+    hand-out exists. A launch whose process died before the runner began, or
+    was killed by its caller, leaves the stamp with nothing behind it, and the
+    stamp then refuses the only command the wait prints. False when the
+    evidence cannot say - no task, role or moment to look for - so a hand-out
+    that cannot be judged stays one session."""
+    state_root(ctx)
+    state, _why = session_launch(ctx, body.get("argv") or [], body.get("at"))
+    return state == LAUNCH_NOT_STARTED
+
+
 def launch_refusal(args, path):
     """None once the hand-out at `path` may start - its task (none for a
     phase's validation or review session) is in_progress,
@@ -2583,7 +2650,8 @@ def launch_refusal(args, path):
     read it unstamped, so the claim lets one through, and the other reads the
     stamp once it holds the claim. The claim names this process, which the
     session's exec keeps, so it is held while the session runs; the stamp
-    refuses a launch after the session ended, when the claim is gone."""
+    refuses a launch after the session ended, when the claim is gone. A stamp
+    no session began behind (`never_began`) is stamped again, not refused."""
     named = argparse.Namespace(**vars(args))
     named.project_dir = handout_project(path) or args.project_dir
     try:
@@ -2607,15 +2675,19 @@ def launch_refusal(args, path):
     if newer:
         return ("it is %s dispatch %d of %s, superseded by dispatch %d handed "
                 "out after it" % (role, seq, task["id"], newer[-1]))
-    name = LAUNCH_CLAIM_PREFIX + os.path.basename(path)[:-len(HANDOUT_SUFFIX)]
+    name = launch_claim_name(path)
     holder = claim_launch(ctx, name)
     if holder is not None:
         return "another launch of it holds its claim: %s" % (holder,)
     body = read_handout(path) or {}
-    if body.get(LAUNCHED_FIELD):
+    if body.get(LAUNCHED_FIELD) and not never_began(ctx, body):
         release_launch(ctx, name)
-        return "it was already launched at %s; a hand-out is one session" % (
-            body[LAUNCHED_FIELD],)
+        return ("it was already launched at %s; a hand-out is one session. If "
+                "that session died without a record, hand out a new dispatch: "
+                "delete this hand-out, run next %s --signal and answer retry, "
+                "which spends an attempt" % (
+                    body[LAUNCHED_FIELD], node_phase_id(manifest, task)
+                    or "<phase>"))
     body[LAUNCHED_FIELD] = _utc_stamp()
     write_json_atomic(path, body)
     return None
@@ -7372,8 +7444,10 @@ def sweep_base_trees(ctx):
 
 def release_orphaned_launches(ctx):
     """Give back each base-run claim of this phase whose launch no mark of the
-    phase names, once `_locks` reads its holder as gone; each one given back,
-    or refused, is a did-line.
+    phase names, and each launch claim (`launch_claim_name`) of one of its
+    hand-outs, once `_locks` reads its holder as gone; each one given back, or
+    refused, is a did-line. A launch claim is left by every session that
+    started, whose exec kept the holder and could not give the claim back.
 
     A launch replaced while its run still measured keeps its claim then
     (`release_replaced`), and a run killed after that leaves it with no launch
@@ -7386,11 +7460,15 @@ def release_orphaned_launches(ctx):
         if isinstance(held, dict) and held.get("background"):
             named.add(base_lock_name(base_progress_path(ctx, task_id,
                                                         launch_key(held))))
-    prefix = _locks.BASE_PREFIX + _lock_alphabet("%s." % (ctx["phase"],))
+    phase = _lock_alphabet("%s." % (ctx["phase"],))
+    # A hand-out's launch claim (`launch_claim_name`) is named after the
+    # hand-out, which opens with a task's or a phase's id, so it opens with the
+    # phase's id after its own prefix; no mark names it.
+    prefixes = (_locks.BASE_PREFIX + phase, LAUNCH_CLAIM_PREFIX + phase)
     ld = _locks.lock_dir(ctx["project"])
     for row in _locks.collect(ctx["project"]):
         name = row["name"]
-        if not name.startswith(prefix) or name in named or not ld:
+        if not name.startswith(prefixes) or name in named or not ld:
             continue
         if not _locks.holder_gone(row["info"], _locks.claim_path(ld, name)):
             continue

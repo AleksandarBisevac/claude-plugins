@@ -2253,6 +2253,104 @@ def _launch_cases(check):
               and "already launched at" in second.stdout
               and "launched %s" % (start,) not in second.stdout
               for start, first, second in phase_runs))
+    # The refusal of a second launch names the way out; the refusal of a
+    # superseded hand-out is a different state and names none.
+    check("la5 the refusal of an already launched hand-out names the recovery - "
+          "a new dispatch, by deleting the hand-out, running next %s --signal "
+          "and answering retry - and the refusal of a superseded one does not: %r" % (
+              PHASE, (again.stdout[-400:], ran_old.stdout[-300:])),
+          "hand out a new dispatch: delete this hand-out, run next %s "
+          "--signal and answer retry" % (PHASE,) in again.stdout
+          and "new dispatch" not in ran_old.stdout)
+    # A command that cannot be started never ran, so its hand-out is not the
+    # session it stands for: no stamp, no claim, and a second launch starts.
+    bad_rel = "%s/P1.1.%s.4.dispatch.json" % (drive, skey)
+    bad_path = os.path.join(root, bad_rel)
+    with open(bad_path, "w", encoding="utf-8") as fh:
+        json.dump({"seq": 4, "argv": [os.path.join(root, "no-such-dir", "cmd"),
+                                      "x"]}, fh)
+    broken = launch(bad_rel)
+    with open(bad_path, encoding="utf-8") as fh:
+        after_fail = json.load(fh)
+    claim_name = "base-launch-P1.1.%s.4" % (skey,)
+    ld = _locks.lock_dir(root)
+    left_after_fail = [n for n in os.listdir(ld) if claim_name in n]
+    with open(bad_path, "w", encoding="utf-8") as fh:
+        json.dump({"seq": 4, "argv": ["python3", "-c", "print('launched 4');"
+                                      " raise SystemExit(5)"]}, fh)
+    retried = launch(bad_rel)
+    with open(bad_path, encoding="utf-8") as fh:
+        after_run = json.load(fh)
+    check("la6 a launch whose command cannot be started is refused saying so, "
+          "leaves the hand-out without its launch stamp and no claim, and the "
+          "same hand-out launches once its command can be started; a launch "
+          "that started is stamped: %r" % ((broken.returncode, broken.stdout[-300:],
+                                            after_fail, left_after_fail,
+                                            retried.returncode, after_run),),
+          broken.returncode == 2 and "could not be started" in broken.stdout
+          and "already launched" not in broken.stdout
+          and "launchedAt" not in after_fail and left_after_fail == []
+          and retried.returncode == 5
+          and retried.stdout.strip() == "launched 4"
+          and bool(after_run.get("launchedAt")))
+    # The session that started replaced the launching process, so its claim
+    # could not be given back there: the sweep of the drive gives it back once
+    # its holder is gone, and keeps one whose holder runs.
+    M, why = _load("drive_phase_launch_sweep")
+    if M is None:
+        check("la7 the driver loads", False, why)
+        return
+    stale = [n for n in os.listdir(ld) if n.startswith("base-launch-P1.1.")]
+    live_name = "base-launch-P1.1.%s.99" % (skey,)
+    other_phase = "base-launch-P2.1.%s.0" % (skey,)
+    _locks.acquire(root, live_name, note="la7 live", wait=0, per_call=True,
+                   out=lambda _line: None)
+    _locks.acquire(root, other_phase, note="la7 other", wait=0, per_call=True,
+                   out=lambda _line: None)
+    with _Env(root):
+        ctx = dict(M.context(argparse.Namespace(
+            phase=PHASE, manifest=_mpath, project_dir=root, verbose=False,
+            task_only=False)), phase=PHASE, did=[])
+        M.release_orphaned_launches(ctx)
+    kept = sorted(n for n in os.listdir(ld) if n.startswith("base-launch-"))
+    given = [d for d in ctx["did"] if "given back" in d]
+    check("la7 the sweep gives back each launch claim of the phase whose holder "
+          "is gone - one per session that started - and keeps the one whose "
+          "holder runs and the one of another phase: %r" % (
+              (stale, kept, given),),
+          len(stale) >= 2 and all(n not in kept for n in stale)
+          and any(live_name in n for n in kept)
+          and any(other_phase in n for n in kept)
+          and len(given) == len(stale))
+    # A stamp no session began behind is stamped again; one a session began
+    # behind stays refused, naming the way out.
+    def stamped(seq, moment):
+        rel = "%s/P1.1.%s.%d.dispatch.json" % (drive, skey, seq)
+        with open(os.path.join(root, rel), "w", encoding="utf-8") as fh:
+            json.dump({"seq": seq, "at": moment, "launchedAt": moment, "argv": [
+                "python3", "-c", "print('launched %d'); raise SystemExit(5)" % (
+                    seq,), "--task", "P1.1", "--role", "writer"]}, fh)
+        return rel
+    unbegun = launch(stamped(5, "2026-12-23T10:00:00Z"))
+    streams = os.path.join(root, ".claude", "state", "sessions")
+    os.makedirs(streams, exist_ok=True)
+    with open(os.path.join(streams, "P1.1.writer.20261223T100100Z.4242.jsonl"),
+              "w", encoding="utf-8") as fh:
+        fh.write("{}\n")
+    begun = launch(stamped(6, "2026-12-23T10:00:00Z"))
+    check("la8 a hand-out stamped launched with no stream of its task and role "
+          "since its hand-out is launched again, and one with such a stream "
+          "stays refused as already launched: %r" % ((
+              unbegun.returncode, unbegun.stdout[-200:], begun.returncode,
+              begun.stdout[-300:]),),
+          unbegun.returncode == 5 and unbegun.stdout.strip() == "launched 5"
+          and begun.returncode == 2 and "already launched at" in begun.stdout
+          and "launched 6" not in begun.stdout)
+
+
+def _writer_handout_path(record):
+    """The hand-out beside the session record `record` names."""
+    return record[:-len(".jsonl")] + ".dispatch.json"
 
 
 def _writer_session_cases(check):
