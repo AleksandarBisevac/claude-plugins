@@ -17976,6 +17976,10 @@
           "reader": "tools/sweep-selftests.py",
           "reads": "plugins/audit/scripts/manifest/_filed_returns.py",
           "text": "declared to answer a reading: tools/sweep-selftests.py reads plugins/audit/scripts/manifest/_filed_returns.py - names its path and parses source in `_claude_watch_cases()`"
+        },
+        {
+          "at": "2026-12-24T18:13:14Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-24T18:12:34Z over scope 0cc09968ef86"
         }
       ],
       "timing": {
@@ -17993,14 +17997,16 @@
     {
       "id": "P224.40-m69",
       "title": "The 5.6 price rows carry the date and source they were transcribed from",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Code review of this phase: hooks/_config.py keeps one pricingAsOf of 2026-10-10 for the whole table while the claude-opus-5-6 and claude-sonnet-5-6 rows were transcribed from the pricing page on 2026-12-23; that date flows into every ledger row's rateAsOf, the panel's 'rates accurate as of' and unpriced_reason, and the dated excerpt it points at holds no 5.6 row, so the stated basis of every 5.6 cost is false. Give a row its own as-of date where it differs from the table's and make every surface that prints a rate's as-of read the row's date (or bump the table date and add the dated excerpt fixture - whichever keeps every printed date true for every row). Keep every rate unchanged. Case: the as-of reported for claude-opus-5-6 is 2026-12-23 and for claude-opus-5-5 is 2026-10-10. Write the changelog fragment changelog.d/P224.40-m69.fixed.md.",
       "files": [
         "plugins/audit/hooks/_config.py",
         "plugins/audit/scripts/usage/_usage_core.py",
         "tests/test__usage_core.py",
         "tests/test__config.py",
-        "changelog.d/P224.40-m69.fixed.md"
+        "changelog.d/P224.40-m69.fixed.md",
+        "tests/test__refs.py",
+        "tools/sweep-selftests.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -18009,7 +18015,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test__usage_core.py tests/test__config.py"
+          "python3 tools/sweep-selftests.py tests/test__usage_core.py tests/test__config.py tests/test__refs.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -18022,14 +18028,14 @@
       "risk": "med",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-24T18:13:44Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -18044,8 +18050,31 @@
           "reader": "tests/test__usage_core.py",
           "reads": "plugins/audit/scripts/usage/_usage_core.py",
           "text": "declared to answer a reading: tests/test__usage_core.py reads plugins/audit/scripts/usage/_usage_core.py - its own suite"
+        },
+        {
+          "at": "2026-12-24T18:13:33Z",
+          "reader": "tests/test__refs.py",
+          "reads": "plugins/audit/hooks/_config.py",
+          "text": "declared to answer a reading: tests/test__refs.py reads plugins/audit/hooks/_config.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-24T18:13:33Z",
+          "reader": "tools/sweep-selftests.py",
+          "reads": "plugins/audit/hooks/_config.py",
+          "text": "declared to answer a reading: tools/sweep-selftests.py reads plugins/audit/hooks/_config.py - names its path and parses source in `_claude_watch_cases()`"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-24T18:13:44Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-24T18:13:44Z",
+        "dirtyPaths": 3,
+        "record": "384fb67a190bf4a8073a1311d77d7387"
+      }
     },
     {
       "id": "P224.41-m69",
@@ -18193,7 +18222,8 @@
       "widthBasis": "executor.waveWidth 5",
       "held": [
         "P224.34-m69",
-        "P224.37-m69"
+        "P224.37-m69",
+        "P224.39-m69"
       ],
       "records": [
         "docs/audit/audit-plan.json",
