@@ -5524,8 +5524,35 @@ def _attempt_ceiling(task):
     return value
 
 
+def _start_spends_attempt(task):
+    """Whether a start of `task` now spends an attempt.
+
+    `attempts` counts what ran, so a start spends one unless the start before
+    it spent one and no writer session ran under that start: parking a task and
+    resuming it (block, unblock, hold, release, start) put nothing through the
+    gate, and counting it would move the task toward its ceiling with no
+    failure behind the count. The first start of a task has no earlier start
+    (`attempts` 0 or no `startedAt`) and always spends.
+
+    A SESSION IS A `task.sessions` ENTRY OF THE ROLE `writer` whose `start` is
+    the earlier start's key (`_filed_returns.return_start_key`), the record the
+    drive writes for every outcome a runner left - one that left no result
+    included, which is a session that ran and failed, so it spends. Entries of
+    an older start are not this start's, and a reviewer's is not the writer's.
+    """
+    spent = _mio.recorded_attempt(task) or 0
+    began = (task or {}).get("startedAt")
+    if spent < 1 or not began:
+        return True
+    key = _fr.return_start_key(began)
+    held = task.get(_timing.SESSIONS_FIELD)
+    return any(isinstance(e, dict) and e.get("role") == "writer"
+               and e.get("start") == key
+               for e in (held if isinstance(held, list) else []))
+
+
 def _start_task(task, now):
-    """Promote one task to running; returns the three values it held before.
+    """Promote one task to running; returns the values it held before.
 
     THE FIELDS ARE THE ONES `reference/execute-task.md`'s STEP 2 NAMES -- it
     sets `task.status = "in_progress"`, stamps `startedAt`, and does
@@ -5562,11 +5589,12 @@ def _start_task(task, now):
     was = {"status": task.get("status"),
            "attempts": _mio.recorded_attempt(task),
            "startedAt": task.get("startedAt"),
-           "blockedReason": task.get("blockedReason")}
+           "blockedReason": task.get("blockedReason"),
+           "spent": _start_spends_attempt(task)}
     task["status"] = "in_progress"
     task["startedAt"] = _fr.next_start_at(was["startedAt"], now)
     task["timing"] = _timing.first_start(task, task["startedAt"])
-    task["attempts"] = (was["attempts"] or 0) + 1
+    task["attempts"] = (was["attempts"] or 0) + (1 if was["spent"] else 0)
     # A running task is not waiting, so the reason `block` recorded goes with the
     # status it explained; the task.start row keeps it as the `from` half.
     task.pop("blockedReason", None)
@@ -7418,7 +7446,8 @@ def _locked_start(args, project, config, mpath, tid, out):
         return E_USAGE
     ceiling = _attempt_ceiling(node)
     attempts = _mio.recorded_attempt(node) or 0
-    if attempts + 1 > ceiling:
+    if attempts + 1 > ceiling and (_start_spends_attempt(node)
+                                   or status == "blocked"):
         out("[audit-task] %s records %s attempt(s) against a maxAttempts of "
             "%s, so this start would spend one past the ceiling -- refused. "
             "The orchestrator's move here is `blocked` plus a human "
@@ -7752,7 +7781,10 @@ def _locked_start(args, project, config, mpath, tid, out):
     if was["status"] == "in_progress":
         out("[audit-task] %s RE-STARTED in %s -- it was already in_progress, so "
             "this is the retry step 2 of reference/execute-task.md prescribes, "
-            "and it spends an attempt" % (tid, phase_id))
+            "and it %s" % (tid, phase_id,
+                           "spends an attempt" if was["spent"] else
+                           "spends none: no writer session ran under the start "
+                           "it replaces"))
     else:
         out("[audit-task] %s started in %s -- was %s" % (tid, phase_id,
                                                          was["status"]))
@@ -9270,7 +9302,8 @@ def _locked_done(args, project, config, mpath, tid, out):
                 "declared files changed since its start cannot be told:\n%s\n"
                 "A no-change close claims that nothing moved, so it is never "
                 "made over a span nobody read. Re-start the task "
-                "(/audit:task start %s, which spends an attempt and records "
+                "(/audit:task start %s, which spends an attempt only when a "
+                "writer session ran under the start it replaces, and records "
                 "the head the branch stands on now), or close it --commit <sha> "
                 "naming the work. Nothing written."
                 % (tid, "\n".join(unasked), tid))
@@ -10141,10 +10174,12 @@ def _locked_unblock(args, project, config, mpath, tid, reason, out):
 # ready set skips it and the gate does not count it. The reason is mandatory for
 # the same cause `block`'s is, and rides in the same `blockedReason` key, so the
 # merge rule that carries a block's status and reason carries a hold's too. A hold
-# is refused on terminal work, on a running task (a task in motion is stopped by
-# `block`, not parked), on one already held, whose reason stands, and on a blocked
-# one: holding it would overwrite the block's reason, and `release` would then
-# return it to pending with the block cleared and no `unblock` recorded.
+# is refused on terminal work, on a running task whose phase has a live run (a
+# session in motion is stopped by `block`, not parked), on one already held, whose
+# reason stands, and on a blocked one: holding it would overwrite the block's
+# reason, and `release` would then return it to pending with the block cleared and
+# no `unblock` recorded. A running task with no live run is accepted and recorded
+# as `block` records one, so reordering it costs no attempt (`_start_spends_attempt`).
 def cmd_hold(args, out):
     project = _resolve_project(args)
     if not os.path.isdir(project):
@@ -10165,8 +10200,16 @@ def cmd_hold(args, out):
                            args, project, config, mpath, tid, reason, out))
 
 
-def _hold_refusal(node, tid):
-    """Why `node` cannot be held, or None."""
+def _hold_refusal(node, tid, holder=None):
+    """Why `node` cannot be held, or None.
+
+    `holder` is `_phase_holder`'s answer for the task's phase, asked only for a
+    running task. A running task is held when nothing says its phase has a live
+    run: `none`, `dead` and `ours` (the orchestrator's own lock) are the states
+    in which no other session is working it. `live` is refused, and so is
+    `unaskable`, because a hold that cannot tell whether a session is writing
+    the task would park one under that session's hands.
+    """
     status = node.get("status")
     if status in _mio.TERMINAL:
         return ("%s is already %s -- terminal work is not held; the follow-up "
@@ -10180,9 +10223,12 @@ def _hold_refusal(node, tid):
                 "--reason ...`, and held only once it is not blocked; a hold "
                 "would overwrite the reason on record"
                 % (tid, node.get("blockedReason") or "(no reason recorded)", tid))
-    if status == "in_progress":
-        return ("%s is running -- a task in motion is stopped with `block %s "
-                "--reason ...`, and held only once it is not running" % (tid, tid))
+    if status == "in_progress" and (holder or {}).get("state") not in (
+            "none", "dead", "ours"):
+        return ("%s is running and its phase has a live session (%s) -- a task "
+                "in motion is stopped with `block %s --reason ...`, and held "
+                "only once no session runs it"
+                % (tid, (holder or {}).get("basis") or "no lock reading", tid))
     return None
 
 
@@ -10193,7 +10239,11 @@ def _locked_hold(args, project, config, mpath, tid, reason, out):
     raw_index, assembled, vm = plan
     node, phase, refusal = _task_target(assembled, tid, "hold")
     if refusal is None:
-        refusal = _hold_refusal(node, tid)
+        git_root = os.path.abspath(os.path.join(
+            project, (config or {}).get("gitRoot") or "."))
+        refusal = _hold_refusal(
+            node, tid, _phase_holder(git_root, phase.get("id"))
+            if node.get("status") == "in_progress" else None)
     if refusal:
         out("[audit-task] " + refusal)
         return E_USAGE

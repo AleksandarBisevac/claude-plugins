@@ -9572,7 +9572,9 @@ Widening the map to read `pending` was the other repair and was rejected: the ma
 consumers, so that edit opens every file of every pending task in the running phase at once
 and deletes the per-task narrowing the gate's decision order exists for. It is deliberately
 NOT idempotent — `attempts` counts spawns, and a call on a running task is the retry step 4
-prescribes — and it refuses a terminal task, a phase id, and a start that would pass
+prescribes. A start spends an attempt unless the start it replaces spent one and the task's
+`sessions` record holds no writer session under it (`_start_spends_attempt`), so parking and
+resuming a task costs none; the ceiling refusal is unchanged for a start that spends — and it refuses a terminal task, a phase id, and a start that would pass
 `maxAttempts` (the `blocked` transition owes an ADO echo and a human, so it stays the
 orchestrator's). It also refuses a first start while a reader `_impact.owed` finds for a
 declared file is neither in `files` nor waived, naming each reader and its answers —
@@ -9806,7 +9808,8 @@ lifts the hold: `hold` writes `status: held` with the reason in `blockedReason` 
 `task.hold`), and `release` moves a held task back to `pending` and drops the reason (journaling
 `task.release`). A held task is outside the ready set and the gate's `blocked-tasks` count, and it
 is not finished work, so a task waiting on it keeps waiting. `hold` refuses terminal work, a
-running task and one already held; `release` refuses a task that is not held; `start` refuses a
+running task whose phase has a live run (`_hold_refusal` asks `_phase_holder`; a running task with
+none is held and journaled as `block` journals one) and one already held; `release` refuses a task that is not held; `start` refuses a
 held task even under `--force`, and `block` and `unblock` refuse one and name `release`.
 `set-model <taskId> --model NAME [--reason TEXT]` changes `model` on a task that is not running
 (`cmd_set_model`): the value is graded by `_config_rules.resolve_model` - an alias of the table or a

@@ -88,6 +88,23 @@ def _stderr_of(call, *args):
     return result, err.getvalue()
 
 
+def _plant_writer_session(mpath, tid, session_id="s-writer-1"):
+    """Record on `tid` that a writer session ran under its CURRENT start, as the
+    drive's `record_session` does: one `sessions` entry of role `writer` keyed by
+    the start (`return_start_key`). `session_id` None is a session that left no
+    result - it ran and failed, which is still a session. Either layout."""
+    plan = _mio.load_manifest(mpath)
+    task = _mio.tasks_by_id(plan)[tid]
+    task["sessions"] = [
+        {"role": "writer", "start": _fr.return_start_key(task["startedAt"]),
+         "seq": 0, "round": 0, "sessionId": session_id,
+         "record": "x/%s.json" % (tid,)}]
+    if any("shard" in (p or {}) for p in _mio.read_json(mpath).get("phases") or []):
+        _mio.save_sharded(mpath, plan)
+    else:
+        _panel_write._atomic_write_json(mpath, plan)
+
+
 # --- cases --------------------------------------------------------------------
 # Letters taken in this file (NEW file -- fresh letter space): a (add + phase
 # resolution), i (reserved/parked ids), t (template fields), s (skills
@@ -5121,6 +5138,7 @@ def _start_cases(check):
             _ts_raw["meta"]["trailSince"] = _ts_old
             with open(mpts, "w", encoding="utf-8") as fh:
                 json.dump(_ts_raw, fh, indent=2)
+            _plant_writer_session(mpts, "P2.4")
             code, txt = run(["start", "P2.4", "--project-dir", projts])
             _ts_after = _mio.load_manifest(mpts)["meta"].get("trailSince")
             check("ts2 (%s) a later start leaves the recorded `meta.trailSince` "
@@ -5317,6 +5335,10 @@ def _start_cases(check):
         # retry. A verb that returned 0 having written nothing would freeze the
         # count `blocked` is derived from, and a run could retry for ever while
         # the plan said it had been attempted once.
+        # ...WHEN A SESSION RAN: the retry step 4 sends back is one a writer
+        # session preceded, so one is recorded under the start being replaced
+        # (the `ns` group below holds the start no session ran under).
+        _plant_writer_session(mppr, "P2.4")
         code2, txt2 = run(["start", "P2.4", "--project-dir", projpr])
         tpr2 = task_in(mppr, "P2.4")
         check("pr4 a start on a task that is ALREADY in_progress spends an "
@@ -5333,8 +5355,10 @@ def _start_cases(check):
         # spawn. It refuses rather than writing `blocked`, which owes an ADO
         # echo and a human.
         projmx, mpmx = mk("st-ceiling", pr_fixture())
-        _pr_climb = [run(["start", "P2.4", "--project-dir", projmx])[0]
-                     for _prn in range(3)]
+        _pr_climb = []
+        for _prn in range(3):
+            _pr_climb.append(run(["start", "P2.4", "--project-dir", projmx])[0])
+            _plant_writer_session(mpmx, "P2.4")
         with open(mpmx, "rb") as _fh:
             _pr_at_ceiling = _fh.read()
         code3, txt3 = run(["start", "P2.4", "--project-dir", projmx])
@@ -5358,6 +5382,126 @@ def _start_cases(check):
               _pr_climb == [0, 0, 0]
               and (task_in(mpmx, "P2.4") or {}).get("attempts") == 3
               and (task_in(mpmx, "P2.4") or {}).get("status") == "in_progress")
+
+        # ---- (ns) a start spends an attempt only when a session ran ----------
+        # THE FIELD CASE: reordering a running task (block, unblock, hold,
+        # release, start) put no session through the gate and still moved
+        # `attempts` from 1 to 2. Each case here differs from the one before it
+        # in the one thing the rule reads - whether a writer session is recorded
+        # under the start being replaced.
+        def ns_repo(name):
+            """A git project with one commit, which a start needs to name the
+            base its phase forks from."""
+            proj, mpath = mk(name, pr_fixture(), git=True)
+            for argv in (["config", "user.email", "t@example.com"],
+                         ["config", "user.name", "Test User"],
+                         ["add", "-A"], ["commit", "-qm", "seed"]):
+                subprocess.run(["git", "-C", proj] + argv,
+                               stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL)
+            return proj, mpath
+
+        projns, mpns = ns_repo("ns-park")
+        _ns_first = run(["start", "P2.4", "--project-dir", projns])
+        _ns_hold = run(["hold", "P2.4", "--reason", "reordering the queue",
+                        "--project-dir", projns])
+        _ns_held = task_in(mpns, "P2.4") or {}
+        _ns_rel = run(["release", "P2.4", "--reason", "it can run now",
+                       "--project-dir", projns])
+        _ns_again = run(["start", "P2.4", "--project-dir", projns])
+        _ns_t = task_in(mpns, "P2.4") or {}
+        check("ns1 start, hold, release, start with NO session recorded leaves "
+              "`attempts` at 1 - the parked start put nothing through the gate: "
+              "%r" % ((_ns_first[0], _ns_hold[0], _ns_rel[0], _ns_again[0],
+                       _ns_t.get("attempts"), _ns_t.get("status")),),
+              [_ns_first[0], _ns_hold[0], _ns_rel[0], _ns_again[0]] == [0] * 4
+              and _ns_t.get("attempts") == 1
+              and _ns_t.get("status") == "in_progress")
+        check("ns2 `hold` accepts an in_progress task with no live session and "
+              "records it as `block` does: the status, the reason beside it and "
+              "one task.hold row whose `changes` say in_progress -> held: %r"
+              % (_ns_hold[1][-200:],),
+              _ns_held.get("status") == "held"
+              and _ns_held.get("blockedReason") == "reordering the queue"
+              and [(c.get("from"), c.get("to"))
+                   for r in _journal_io.read_all(projns)
+                   if r.get("action") == "task.hold"
+                   for c in ((r.get("details") or {}).get("changes") or [])
+                   if c.get("field") == "status"] == [("in_progress", "held")])
+        # THE TWIN: the same sequence with a writer session recorded under the
+        # first start spends the second - a failed session is a real attempt.
+        projnf, mpnf = ns_repo("ns-failed")
+        run(["start", "P2.4", "--project-dir", projnf])
+        _plant_writer_session(mpnf, "P2.4", session_id=None)
+        _nf_again = run(["start", "P2.4", "--project-dir", projnf])
+        _nf_t = task_in(mpnf, "P2.4") or {}
+        check("ns3 start, a failed writer session, start makes 2 - the quiet twin "
+              "of ns1, which a rule that stopped counting restarts altogether "
+              "would turn red: %r" % ((_nf_again[0], _nf_t.get("attempts")),),
+              _nf_again[0] == 0 and _nf_t.get("attempts") == 2
+              and "spends an attempt" in _nf_again[1])
+        # A reviewer's session, and a writer's of an OLDER start, are not a
+        # writer session under the start being replaced.
+        projnr, mpnr = ns_repo("ns-other")
+        run(["start", "P2.4", "--project-dir", projnr])
+        _plant_writer_session(mpnr, "P2.4")
+        _nr_raw = _mio.read_json(mpnr)
+        for _nr_task in _nr_raw["phases"][1]["tasks"]:
+            if _nr_task["id"] == "P2.4":
+                _nr_task["sessions"][0]["role"] = "reviewer"
+        _panel_write._atomic_write_json(mpnr, _nr_raw)
+        run(["start", "P2.4", "--project-dir", projnr])
+        _nr_rev = (task_in(mpnr, "P2.4") or {}).get("attempts")
+        _plant_writer_session(mpnr, "P2.4")
+        _nr_raw = _mio.read_json(mpnr)
+        for _nr_task in _nr_raw["phases"][1]["tasks"]:
+            if _nr_task["id"] == "P2.4":
+                _nr_task["sessions"][0]["start"] = "20200101T000000Z"
+        _panel_write._atomic_write_json(mpnr, _nr_raw)
+        run(["start", "P2.4", "--project-dir", projnr])
+        _nr_old = (task_in(mpnr, "P2.4") or {}).get("attempts")
+        check("ns4 only a WRITER session of the start being replaced spends: a "
+              "reviewer's entry and a writer's of an older start leave the count "
+              "at 1: %r" % ((_nr_rev, _nr_old),),
+              _nr_rev == 1 and _nr_old == 1)
+        # The ceiling is unchanged for real attempts: three that each ran a
+        # session reach it and the fourth is refused; a parked start at the
+        # ceiling is not a fourth attempt.
+        projnc, mpnc = ns_repo("ns-ceiling")
+        for _nc_n in range(3):
+            run(["start", "P2.4", "--project-dir", projnc])
+            _plant_writer_session(mpnc, "P2.4")
+        _nc_refused = run(["start", "P2.4", "--project-dir", projnc])
+        _nc_t = task_in(mpnc, "P2.4") or {}
+        check("ns5 the ceiling holds for real attempts: three sessions then a "
+              "fourth start is refused with `attempts` still 3: %r"
+              % ((_nc_refused[0], _nc_t.get("attempts")),),
+              _nc_refused[0] == 2 and "maxAttempts" in _nc_refused[1]
+              and _nc_t.get("attempts") == 3)
+        # `hold` stays refused where a session is live: a live `phase-P2` lock
+        # held by another session is a run working the task.
+        import _locks as _ns_locks
+        projnl, mpnl = ns_repo("ns-live")
+        run(["start", "P2.4", "--project-dir", projnl])
+        _ns_ld = _ns_locks.lock_dir(projnl)
+        os.makedirs(_ns_ld, exist_ok=True)
+        _panel_write._atomic_write_json(
+            os.path.join(_ns_ld, "phase-P2.lock"),
+            {"sessionId": "s-other-session", "pid": os.getpid(),
+             "hostname": __import__("platform").node(),
+             "startedAt": "2026-01-01T00:00:00Z", "handedOff": True,
+             "note": "phase run"})
+        with open(mpnl, "rb") as _fh:
+            _nl_before = _fh.read()
+        _nl_hold = run(["hold", "P2.4", "--reason", "r", "--project-dir", projnl])
+        with open(mpnl, "rb") as _fh:
+            _nl_after = _fh.read()
+        check("ns6 `hold` of a running task is REFUSED while another session's "
+              "live phase lock says a run is working it, naming `block` and "
+              "writing nothing - the twin of ns2: %r" % (_nl_hold,),
+              _nl_hold[0] == 2 and "block" in _nl_hold[1]
+              and _nl_after == _nl_before
+              and (task_in(mpnl, "P2.4") or {}).get("status") == "in_progress")
 
         # A ceiling nobody set is not a reason to refuse every start: the
         # template default answers, the way `recorded_attempt` refuses to invent
@@ -26246,6 +26390,9 @@ def _timing_cases(check):
             {"id": "P2.4", "title": "running", "status": "in_progress",
              "attempts": 1, "maxAttempts": 3,
              "startedAt": "2025-12-03T00:00:00Z", "completedAt": None,
+             "sessions": [{"role": "writer", "start": "20251203T000000Z",
+                           "seq": 0, "round": 0, "sessionId": "s-tmg",
+                           "record": "x/tmg.json"}],
              "timing": json.loads(json.dumps(record))})
         proj2, mp2 = mk("tmg-restart", fx2)
         code2, txt2 = run(["start", "P2.4", "--project-dir", proj2])

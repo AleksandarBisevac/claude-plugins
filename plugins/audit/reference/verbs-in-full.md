@@ -1200,8 +1200,8 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/manifest/audit-task.py" release P3.2 \
   --reason "<what changed>" [--json]
 ```
 
-**Refused:** no reason; `hold` on a terminal task, a running one (`block` stops it first) or
-one already held; `release` on a task that is not held; `start` on a held task, `--force`
+**Refused:** no reason; `hold` on a terminal task, a running one whose phase has a live run
+(`block` stops it first; a running task with none is held) or one already held; `release` on a task that is not held; `start` on a held task, `--force`
 included; `block` and `unblock` on one. Status shows a held task under its own marker with
 its reason beneath, and both surfaces word it `Held`. **The ADO echo is not sent by these
 verbs**; the built-in default maps `held` as it maps `blocked`, and `meta.ado.stateMap` may name it.
