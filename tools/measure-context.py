@@ -108,10 +108,8 @@ PIPELINE = (
 # first request's Skill call does and saves no request, and a plugin agent cannot know a
 # project's skills; a longer agent cache bridges nothing between requests seconds apart
 # and raises every agent write's rate (docs/research/pipeline-cost-design.md prices each).
-# The reviewer's ceiling was widened for the one section the comment rule gave its prompt
-# (the comments a task added); `python3 tools/measure-context.py` prints its size against
-# this figure, and the design document's smaller target is the figure it was widened from.
-AGENT_CEILINGS = {"reviewer": 7500}
+# `python3 tools/measure-context.py` prints the reviewer's size against this figure.
+AGENT_CEILINGS = {"reviewer": 7000}
 # The most bytes each pipeline entry may load before any work - its command body
 # plus every file it reads first, the same `total` line the report prints - from the
 # pipeline-cost design's T2 table. The main loop is the dearest place in the pipeline
@@ -1123,6 +1121,11 @@ def _cases(check):
           % ([(e["entry"], e["bytes"]) for e in shipped["entries"]
               if e["entry"] in AGENT_CEILINGS],),
           ceiling_breaches(shipped) == [])
+    reviewer_start = [e["bytes"] for e in shipped["entries"] if e["entry"] == "reviewer"]
+    check("mc19b the reviewer's ceiling is the design's 7000 and the shipped reviewer "
+          "start is under it: ceiling=%r start=%r" % (AGENT_CEILINGS["reviewer"], reviewer_start),
+          AGENT_CEILINGS["reviewer"] == 7000 and len(reviewer_start) == 1
+          and reviewer_start[0] < 7000)
     scratch = tempfile.mkdtemp(prefix="measure-context-ceiling-")
     try:
         _fx_plugin(scratch, agent_skills=False)

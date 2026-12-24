@@ -1317,12 +1317,12 @@ TEST_SHAPE_ASK = ("(3) does each test this task added have the shape its writer 
 # lines are. The drive also reads each added comment for the plan's own ids at
 # close (`drive-phase.py`'s `comment_id_findings`).
 COMMENT_RULE = (
-    "Comments you write describe the code itself, precisely and concisely.",
+    "Comments you write describe the code itself, precisely and briefly.",
     "- no task, phase, finding or bug id, and no history of the change;",
-    "- no narration of the process and no restating of the task.")
+    "- no process narration, and no restating of the task.")
 COMMENT_ASK = ("Does every comment this task added keep to the rule its writer "
-               "was given, below? Name the comment's file:line - a comment "
-               "breaking it is a med finding.")
+               "was given, below? Name its file:line - a breach is a med "
+               "finding.")
 
 
 def test_shape_lines(task):

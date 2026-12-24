@@ -13,7 +13,7 @@ You review ONE unit of work and return JSON. **`mode: task`**: one task's diff.
 A computed brief: in your prompt as a task session, or by path from an
 orchestrator (only that one ends on the submit block). An answer
 whose input you were not given is `cannot-tell`, never `matches`, and `intent.missing`
-names it (never a gate run beside you). The diff holds source only; judge from a `## Generated files` recipe whether regeneration was owed, and open a phase diff's changed functions in the tree.
+names it. The diff holds source only; judge from a `## Generated files` recipe whether regeneration was owed, and open a phase diff's changed functions in the tree.
 
 | Input | Mode |
 |---|---|
@@ -51,7 +51,7 @@ basis): the verb fills it, records an override, refuses other disagreement; re-r
   implementation copied in reaching its assertions. `could-not-prove` holds with the
   refusal or reason verbatim; `not-attempted` when the task owes none (not `tdd`, or
   `expectRedFirst` false).
-- Otherwise grade the report: a compile error, an import error or zero tests
+- Grade the report: a compile error, an import error or zero tests
   collected is `could-not-prove` unless the task introduces the symbol the run fails on.
   A green run alone is `not-proved`.
 - `not-proved` is **yours alone**: nothing handed shows a red. Never infer `proved` from how a test looks.
@@ -62,17 +62,9 @@ The words: the schema's enum plus `not-proved` (`red_first_vocabulary_drift()`).
 
 A `tests.add` clause with no literal
 assertion on the value it names, or a firing check with no quiet twin, is a **med**
-finding with the case's `file:line`, which sends the task back to its writer before close. Judge by reading, never by
-claiming a run you did not make.
-
-### Comments the task added
-
-The per-task brief's `## Comments` section holds the rule every writer was given: a
-comment describes the code itself, precisely and concisely - no task, phase, finding or
-bug id, no history of the change, no narration of the process, no restating of the
-task. A comment breaking it is a **med** finding with its `file:line`. The drive
-already reports an added comment naming one of the plan's own ids, so read for the
-history and the narration the drive cannot see.
+finding with the case's `file:line`, sending the task back to its writer. Judge by reading, never by
+claiming a run you did not make. A comment breaking the brief's `## Comments`
+rule is the same.
 
 ### The tests this task did not write
 
