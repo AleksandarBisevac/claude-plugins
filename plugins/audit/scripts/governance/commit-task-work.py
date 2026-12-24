@@ -728,17 +728,60 @@ def _declarers(manifest, task, project, git_root, paths):
     return found
 
 
+def lineage_refusal(manifest, task):
+    """Why the task's `replaces` lineage may NOT carry a predecessor's change,
+    or None when it may (and None when the task replaces nothing - there is
+    no lineage to refuse). The lineage is a claim the successor makes; it
+    carries only when the predecessor's own record agrees on all three
+    counts:
+
+    - it is `cancelled` - a live predecessor's edit is its own unfinished work;
+    - its `supersededBy` names THIS task - `amend` writes both ends, so a
+      `replaces` the predecessor does not answer is not amend's lineage;
+    - it spent an attempt (`recorded_attempt` >= 1). Of what `amend` keeps on
+      the cancelled task - `attempts`, `startedAt`, the cancel reason in
+      `outcome.descriptive` - the attempt count is the firmest: `start`
+      increments it, the cancel leaves it, and the reason says only that the
+      task was amended, never that it ran. A predecessor that never ran made
+      no edit, so a change in its file is somebody else's - the owner's, or
+      another task's - and attributing it to the predecessor in a trailer
+      would be a false entry in the log."""
+    lineage = task.get("replaces")
+    pred_id = lineage.get("id") if isinstance(lineage, dict) else None
+    if not pred_id:
+        return None
+    pred = _mio.tasks_by_id(manifest).get(pred_id)
+    if not isinstance(pred, dict):
+        return "%s, which it replaces, is not in the plan" % (pred_id,)
+    if pred.get("status") != "cancelled":
+        return ("%s, which it replaces, is %s, not cancelled"
+                % (pred_id, pred.get("status")))
+    if pred.get("supersededBy") != task.get("id"):
+        return ("%s, which it replaces, names %s as its successor, not %s"
+                % (pred_id, pred.get("supersededBy"), task.get("id")))
+    spent = _mio.recorded_attempt(pred)
+    if not spent:
+        return ("%s, which it replaces, records %s attempt, so it never ran "
+                "and made no edit to carry"
+                % (pred_id, "no" if spent is None else "a zero"))
+    return None
+
+
 def predecessor_carries(manifest, task, project, git_root, paths):
     """`(predecessor id, [path, ...])` - the paths of `paths` (git-root
     relative) whose change from before this attempt the task's replaced
     predecessor owns: the task names one in `replaces` (the lineage
-    `audit-task.py amend` writes), that task is still in the plan, and its own
-    `files` declare the path. `(None, [])` when the task replaces nothing.
+    `audit-task.py amend` writes), `lineage_refusal` finds that predecessor
+    cancelled, superseded by this task and having run, and its own `files`
+    declare the path. `(None, [])` when the task replaces nothing or the
+    lineage is refused.
 
     THE PREDECESSOR'S DECLARATION, NOT ITS BYTES: amend drops the predecessor's
     start record with the rest of its run, so nothing dates its edit; that it
-    declared the file and was replaced by this task is the evidence, and the
-    trailer the commit carries says so in the log."""
+    ran, declared the file and was replaced by this task is the evidence, and
+    the trailer the commit carries says so in the log."""
+    if lineage_refusal(manifest, task) is not None:
+        return None, []
     lineage = task.get("replaces")
     pred_id = lineage.get("id") if isinstance(lineage, dict) else None
     pred = _mio.tasks_by_id(manifest).get(pred_id) if pred_id else None
@@ -918,8 +961,11 @@ def attempt_refusal(manifest, task, project, git_root, config, targets,
                                            mine["mixed"])
     mixed = [p for p in mine["mixed"] if p not in carried]
     if mixed:
-        parts.append("%s - %s (basis: %s). Either %s" % (
+        refused = lineage_refusal(manifest, task)
+        parts.append("%s - %s (basis: %s).%s Either %s" % (
             ", ".join(mixed), MIXED, mine["basis"],
+            (" The lineage does not carry it: %s." % refused) if refused
+            else "",
             mixed_ways_past(task, mixed)))
     if carried:
         notes.append("%s %s changed before this attempt by %s, which this task "

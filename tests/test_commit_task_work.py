@@ -3043,11 +3043,12 @@ def _attempt_cases(check, repos):
           and _staged(fx) == [])
 
     # THE SAME MIXED FILE WHOSE BEFORE-HALF IS THE REPLACED PREDECESSOR'S:
-    # P1.1's edit is dirty, `amend` replaces P1.1 with a successor declaring
-    # the same file, the successor edits it too - and its task commit carries
-    # the whole file with a trailer naming P1.1.
+    # P1.1 is started (it ran), its edit is dirty, `amend` replaces P1.1 with
+    # a successor declaring the same file, the successor edits it too - and
+    # its task commit carries the whole file with a trailer naming P1.1.
     fx = repos.make()
     _restartable(fx)
+    pcode, psaid = _start(fx)
     _write(os.path.join(fx["root"], OWNED), "a = 9  # the predecessor's edit\n")
     acode, said = _verb(fx, ["amend", TASK, "--reason", "corrected scope",
                                 "--description", "the corrected task"])
@@ -3070,8 +3071,77 @@ def _attempt_cases(check, repos):
           % ((acode, said[-200:], succ_id, scode, ssaid[-200:], code,
               text[:900], body[-400:]),),
           acode == 0 and succ_id is not None and scode == 0 and code == 0
-          and OWNED in _carried(fx, _head(fx)) and body.count(trailer) == 1
+          and pcode == 0 and OWNED in _carried(fx, _head(fx))
+          and body.count(trailer) == 1 and _staged(fx) == [])
+
+    # THE SAME LINEAGE OVER A PREDECESSOR THAT NEVER RAN: `amend` takes a
+    # pending task with no attempt spent, so the dirt in its declared file is
+    # not its edit - the owner's, or another task's - and the successor's
+    # commit refuses the mixed file as it would with no lineage at all,
+    # naming why the lineage does not carry it. The twin is ctw-lin1, the
+    # same fixture with the predecessor started first.
+    fx = repos.make()
+    _restartable(fx)
+    _write(os.path.join(fx["root"], OWNED), "a = 9  # the owner's edit\n")
+    acode, said = _verb(fx, ["amend", TASK, "--reason", "corrected scope",
+                                "--description", "the corrected task"])
+    succ = [t for t in _mio.read_json(fx["shard"])["tasks"]
+            if (t.get("replaces") or {}).get("id") == TASK]
+    succ_id = succ[0]["id"] if succ else None
+    TI._git(fx["root"], "add", "-A", "--", "docs/audit")
+    if _staged(fx):
+        TI._git(fx["root"], "commit", "-q", "-m", "fixture: amend P1.1")
+    scode, ssaid = _verb(fx, ["start", str(succ_id)])
+    _write(os.path.join(fx["root"], OWNED),
+           "a = 9  # the owner's edit\nb = 1  # and the successor's\n")
+    _gate(fx, task=succ_id)
+    before = _head(fx)
+    code, text = _run(fx, succ_id)
+    body = TI._git(fx["root"], "log", "-1", "--format=%B")
+    check("ctw-lin2 a mixed file in the declared files of a replaced "
+          "predecessor that never ran is refused, not carried, and the refusal "
+          "says the predecessor never ran; no commit, no trailer: %r"
+          % ((acode, succ_id, scode, code, text[:900], body[-300:]),),
+          acode == 0 and succ_id is not None and scode == 0 and code == 1
+          and _const("MIXED") in text and "never ran" in text
+          and _head(fx) == before and _const("PREDECESSOR_TRAILER") not in body
           and _staged(fx) == [])
+
+    # THE OTHER TWO CONDITIONS, on the reader itself: the predecessor must be
+    # cancelled and must name this task in `supersededBy`, as well as having
+    # run. Each missing condition carries nothing; the twin with all three
+    # carries the declared path.
+    root = os.path.join(os.sep, "repo")
+
+    def _lineage(**pred):
+        node = {"id": TASK, "files": [OWNED], "status": "cancelled",
+                "supersededBy": "P1.2", "attempts": 1}
+        node.update(pred)
+        succ = {"id": "P1.2", "files": [OWNED], "status": "in_progress",
+                "attempts": 1, "replaces": {"id": TASK}}
+        plan = {"phases": [{"id": "P1", "tasks": [node, succ]}]}
+        refusal = getattr(M, "lineage_refusal", lambda m, t: None)(plan, succ)
+        return M.predecessor_carries(plan, succ, root, root, [OWNED]), refusal
+
+    carried, refusal = _lineage()
+    check("ctw-lin3 the twin: a predecessor cancelled, superseded by this task "
+          "and having spent an attempt carries its declared path: %r"
+          % ((carried, refusal),),
+          carried == (TASK, [OWNED]) and refusal is None)
+    carried, refusal = _lineage(status="in_progress")
+    check("ctw-lin4 a predecessor that is not cancelled carries nothing, and "
+          "the refusal says so: %r" % ((carried, refusal),),
+          carried == (None, []) and "not cancelled" in (refusal or ""))
+    carried, refusal = _lineage(supersededBy="P1.9")
+    check("ctw-lin5 a predecessor whose supersededBy names another task "
+          "carries nothing, and the refusal names both: %r"
+          % ((carried, refusal),),
+          carried == (None, []) and "P1.9" in (refusal or "")
+          and "P1.2" in (refusal or ""))
+    ran = [_lineage(attempts=0), _lineage(attempts=None)]
+    check("ctw-lin6 a predecessor recording a zero attempt, or none, carries "
+          "nothing, and the refusal says it never ran: %r" % (ran,),
+          all(c == (None, []) and "never ran" in (r or "") for c, r in ran))
 
     # Whose work it is, when the plan says: a started, unfinished task
     # declaring the path is named - unblocked first when blocked - and in the
