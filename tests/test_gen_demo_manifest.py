@@ -643,6 +643,27 @@ def _cases(check):
           "phase.reviewFindings" in M.schema_coverage(m, _shrunk)["stale"],
           repr(M.schema_coverage(m, _shrunk)["stale"]))
 
+    # The pair `/audit:task amend` writes - `task.supersededBy` on the cancelled
+    # task, `task.replaces` on its successor. The demo plan holds no amended task,
+    # so each is an exemption with a reason naming the verb, never a gap.
+    _amend_pair = ["task.replaces", "task.supersededBy"]
+    check("the schema declares the amend pair, the fixture carries neither, and "
+          "each is exempt with a reason that names the verb that writes it: %r"
+          % (_amend_pair,),
+          all(k in cov["defined"] and k not in cov["covered"]
+              and k not in cov["gaps"]
+              and "/audit:task amend" in M.SCHEMA_EXEMPTIONS.get(k, "")
+              for k in _amend_pair))
+    # The twin on a near input: once a task of the fixture DOES carry one of the
+    # pair, that one's exemption is stale and the other's still stands.
+    _amended = json.loads(json.dumps(m))
+    _amended["phases"][0]["tasks"][0]["supersededBy"] = "P1.99"
+    _amended_stale = M.schema_coverage(_amended, schema)["stale"]
+    check("a fixture task carrying `supersededBy` strands that exemption alone, "
+          "and `replaces` stays exempt: %r" % (_amended_stale,),
+          "task.supersededBy" in _amended_stale
+          and "task.replaces" not in _amended_stale)
+
     # A parked proposal's `payload` is a whole phase, `$ref`s and all, so a walk
     # that ENTERED it would let a phase nobody runs answer for the live plan.
     # Measured before OPAQUE_FIELDS existed: deleting `tests.add` from every live

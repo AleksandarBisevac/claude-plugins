@@ -1570,6 +1570,19 @@ SCHEMA_EXEMPTIONS = {
         "derives the demo's ledger from THIS manifest's current ids, so a "
         "`movedFrom` here would advertise a join to rows the demo does not have - "
         "the fixture would contradict itself.",
+    # A CORRECTED TASK AND ITS SUCCESSOR, written together by /audit:task amend:
+    # the cancelled task names the id that replaced it, the successor names it back.
+    # The demo plan has no task that was attempted and then corrected, and a
+    # pair invented for the fixture would be a cancelled task nobody ran.
+    "task.supersededBy":
+        "written by /audit:task amend on the task it cancels, naming the "
+        "successor that carries the corrected work. No rendered surface reads "
+        "the link, and the demo has no cancelled task with a successor to name.",
+    "task.replaces":
+        "written by /audit:task amend on the successor it adds, naming the task "
+        "it replaces with the reason and the moment. The demo plan has no "
+        "amended task, so a value here would name a cancelled task the fixture "
+        "does not hold.",
     # THREE KEYS THE VERBS FOR HAND EDITS WRITE, each on the argument its row
     # states: no rendered surface reads any of them, so a value here is a key
     # nobody sees. REVISIT when the report or the panel renders one.

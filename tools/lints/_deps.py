@@ -2862,6 +2862,7 @@ PLAN_WRITERS = (
     (_PW_AT, "_reviewer_record_door", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),
     (_PW_AT, "cmd_add", _PW_VERB_VIA, "tests/test__evidence_io.py pa10",
      _PW_VERB),
+    (_PW_AT, "cmd_amend", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),
     (_PW_AT, "cmd_block", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),
     (_PW_AT, "cmd_bug_add", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),
     (_PW_AT, "cmd_bug_close", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),

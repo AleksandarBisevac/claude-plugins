@@ -238,6 +238,8 @@ MERGE_UNITS = (
     ("task", ("intentCheck",), "whole",
      "one review verdict on the task's intent, re-recorded alone by its own verb"),
     ("task", ("movedFrom",), "whole", "one move: the id and phase it held, and when"),
+    ("task", ("replaces",), "whole",
+     "one amend: the task the successor replaces, the reason given and when"),
     ("task", ("ado",), "whole", "one sync's link to the task's work item"),
     ("task", ("adoParent",), "whole", "one declaration of the parent work item"),
     ("task", ("timing",), "container", "a first start set once beside stages appended"),

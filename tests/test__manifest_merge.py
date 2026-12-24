@@ -1432,6 +1432,14 @@ _CO_WRITES_APART = {
         "verb re-records alone",
     ("task", ("description", "files", "notes", "risk", "tests")):
         "scope sets the authored fields it is passed",
+    ("task", ("blockedBy", "dependsOn", "description", "risk")):
+        "`amend` collects the corrections it was handed: each is an authored value "
+        "of its own, set on the successor and never merged against the cancelled task",
+    ("task", ("attempts", "commit", "completedAt", "id", "outcome", "replaces",
+              "startedAt", "status", "verifiedBy")):
+        "`amend` builds the successor, a record created under a new id with a fresh "
+        "run record; it arrives in the task list as one element, so there is no "
+        "other side holding the same id to merge against",
     ("task", ("description", "fixes", "title")): "authored fields of a task being drafted",
     ("task", ("files", "tests")): "authored fields copied into a brief",
     ("task", ("model", "skills")): "a panel edit applying the fields it is given",
