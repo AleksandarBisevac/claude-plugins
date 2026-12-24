@@ -1046,6 +1046,8 @@ DISPATCH_PROMPT = ('Follow the brief this prints: python3 "%(script)s" brief '
                    '--manifest "%(manifest)s" --project-dir "%(project)s" '
                    '--role %(role)s ')
 EXPLAIN_SUFFIX = ".explain"
+# What the line that says the bound cut a text adds when the whole text is kept.
+EXPLAIN_WHOLE_AT = "; the whole text is kept at %s"
 
 # --- sign-off's constants -------------------------------------------------------
 # The triage print holds one line per open finding, so it is bounded per line
@@ -24313,7 +24315,7 @@ def names_subject(line, subject):
         re.escape(subject), START_STAMP_RE), line) is not None
 
 
-def explain_text(lines, member=None, others=()):
+def explain_text(lines, member=None, others=(), kept_at=None):
     """`lines` inside `EXPLAIN_BYTES` where it can be: every `run:` line and the
     session budget sentence whole wherever they stand - a session the main loop
     cannot read the line of is a session it cannot start - and, given a wave
@@ -24332,7 +24334,11 @@ def explain_text(lines, member=None, others=()):
     line is a second session for a member already running. The first line (the
     wave head names every member) and lines naming no subject (the wave's rules)
     stay, and a last line counts what was left out as another member's, apart
-    from what the bound cut."""
+    from what the bound cut.
+
+    Given `kept_at` - the file that holds the whole text (`kept_explain_path`)
+    - the line that says the bound cut something also names that file, so a
+    reader who needs what was cut reads it rather than guessing where it is."""
     foreign = set(i for i, ln in enumerate(lines) if member and i
                   and not names_subject(ln, member)
                   and any(names_subject(ln, o) for o in others if o != member))
@@ -24349,7 +24355,9 @@ def explain_text(lines, member=None, others=()):
                   if ln.startswith("answer:")) - whole - set([0])
     shown = dict((i, _fit(lines[i], 300)) for i in answers)
     shown.update((i, lines[i]) for i in whole)
-    budget = (EXPLAIN_BYTES - 80 - sum(_width(v) + 1 for v in shown.values())
+    where = EXPLAIN_WHOLE_AT % (kept_at,) if kept_at else ""
+    budget = (EXPLAIN_BYTES - 80 - _width(where)
+              - sum(_width(v) + 1 for v in shown.values())
               - sum(_width(v) + 1 for v in left))
     if 0 not in shown:
         shown[0] = _fit(lines[0], max(300, budget - 1))
@@ -24360,23 +24368,40 @@ def explain_text(lines, member=None, others=()):
             budget -= _width(line) + 1
     cut = len(lines) - len(shown) + sum(1 for i in shown if shown[i] != lines[i])
     return "\n".join([shown[i] for i in sorted(shown)] + [
-        "... %d line(s) cut or shortened to stay inside %d bytes" % (
-            cut, EXPLAIN_BYTES)] + left)
+        "... %d line(s) cut or shortened to stay inside %d bytes%s" % (
+            cut, EXPLAIN_BYTES, where)] + left)
 
 
 def explain_path(ctx):
     return os.path.join(drive_dir(ctx), ctx["phase"] + EXPLAIN_SUFFIX)
 
 
+def kept_explain_path(ctx):
+    """The file that holds the whole kept text, or None when none is there -
+    a pointer to a file that is not there is a claim with no basis."""
+    path = explain_path(ctx)
+    return path if os.path.isfile(path) else None
+
+
 def write_explain(ctx, said):
-    """Keep the text the last signal stands for; None, or why it was not kept."""
+    """Keep the text the last signal stands for, with the step it was written
+    for (`said["step"]`, None when the writer had none); None, or why it was
+    not kept."""
     path = explain_path(ctx)
     try:
         write_json_atomic(path, {"subjects": said["subjects"],
+                                 "step": said.get("step"),
                                  "text": said["explain"]})
     except OSError as exc:
         return "the text --explain prints was not kept at %s (%s)" % (path, exc)
     return None
+
+
+def kept_text_is_earlier(ctx, step):
+    """Whether a text is kept and was written for a step other than `step` - or
+    for no step it recorded, which no reader can tell from another's."""
+    kept = read_explain(ctx)
+    return kept is not None and kept.get("step") != step
 
 
 def read_explain(ctx):
@@ -24404,7 +24429,7 @@ def explain(ctx, subject):
         others = [s for s in members if s != subject] if subject in members else []
         return E_OK, explain_text(str(kept.get("text") or "").splitlines(),
                                   subject if len(kept["subjects"]) > 1 else None,
-                                  others)
+                                  others, kept_explain_path(ctx))
     manifest = _mio.load_manifest(ctx["manifest"])
     phase = next((p for p in manifest.get("phases") or [] if isinstance(p, dict)
                   and p.get("id") == ctx["phase"]), {})
@@ -24723,7 +24748,7 @@ def auto_end(ctx, out, said, name, words, warned=()):
     problem = write_explain(ctx, {"subjects": said["subjects"], "explain": text})
     if problem:
         sys.stderr.write("drive-phase.py: %s\n" % (problem,))
-    out(explain_text(text.splitlines()))
+    out(explain_text(text.splitlines(), kept_at=kept_explain_path(ctx)))
     return AUTO_STOP
 
 
@@ -24736,7 +24761,7 @@ def auto_ended(ctx, out, said, warned, code):
         problem = write_explain(ctx, dict(said, explain=text))
         if problem:
             sys.stderr.write("drive-phase.py: %s\n" % (problem,))
-    out(explain_text(lines))
+    out(explain_text(lines, kept_at=kept_explain_path(ctx)))
     return code
 
 
@@ -25260,11 +25285,15 @@ def main(argv, out=print, stdin=None):
     exit_code = next_exit(ctx, code, said, args.outcome_exit)
     if not args.signal:
         text = render(ctx, code, said, bound=True)
-        if isinstance(said, dict) and said.get("signal") is not None and (
-                said.get(DEFERS_TO_EXPLAIN) or text != render(ctx, code, said)):
+        if (isinstance(said, dict) and said.get("signal") is not None and (
+                said.get(DEFERS_TO_EXPLAIN) or text != render(ctx, code, said))
+                or kept_text_is_earlier(ctx, step_of(ctx, said))):
             # The print left part of itself to --explain - a did-line it cut,
             # a wave's members' own lines - so --explain answers for it as for
-            # a --signal one; any other plain print keeps no drive state.
+            # a --signal one; so does a print at another step than the kept
+            # text was written for, or --explain would print that earlier
+            # step's text as this one's. Any other plain print keeps no drive
+            # state.
             problem = write_explain(ctx, signal(ctx, code, said))
             if problem:
                 sys.stderr.write("drive-phase.py: %s\n" % (problem,))

@@ -1790,6 +1790,8 @@ def _session_print_bound_cases(check):
     _fixture_case(check, "sp7", lambda: _dispatch_bound_case(check, M))
     _fixture_case(check, "sp4", lambda: _launch_from_tree_case(check, M))
     _fixture_case(check, "sp5", lambda: _wide_wave_case(check, M))
+    _fixture_case(check, "ek1", lambda: _explain_whole_text_case(check, M))
+    _fixture_case(check, "ek3", lambda: _explain_earlier_step_case(check, M))
     _launch_cases(check)
 
 
@@ -1855,7 +1857,8 @@ def _wide_wave_case(check, M):
     """(sp5) A wave's dispatch print stays inside `INSTRUCTION_BYTES` however
     wide the wave - the members' own lines are `--explain`'s - and every
     member's line is still in what `--explain` prints for the wave."""
-    ctx = {"phase": PHASE, "manifest": "plan.json", "project": ".", "did": []}
+    ctx = {"phase": PHASE, "manifest": "plan.json", "project": ".", "did": [],
+           "stateDir": "no-such-state-dir"}
     sizes, missing = [], []
     for width in (2, 9, 40):
         members = [M.instruction("dispatch", [
@@ -1876,6 +1879,98 @@ def _wide_wave_case(check, M):
           all(n <= M.INSTRUCTION_BYTES for n in sizes) and not missing)
     _wide_wave_explain_case(check, M, ctx)
     _explain_member_case(check, M)
+
+
+def _explain_whole_text_case(check, M):
+    """(ek1, ek2) A kept text longer than `EXPLAIN_BYTES` prints cut, and the
+    line that says so ends with the path of the file holding the whole text -
+    a file that holds it. Its twin is a text that fits: printed whole, with no
+    path in it, since there is nothing left out to point at."""
+    root = os.path.realpath(_harness.fixture_root("drive-explain-whole-"))
+    ctx = {"phase": PHASE, "stateDir": root, "manifest": "plan.json",
+           "project": root, "did": []}
+    head = "[drive-phase] %s: the first line" % (PHASE,)
+    long_lines = [head] + ["a line of the step's text, number %03d, long enough "
+                           "to fill the bound" % (n,) for n in range(80)]
+    said = {"subjects": ["P1.1"], "step": "dispatch-writer",
+            "explain": "\n".join(long_lines)}
+    problem = M.write_explain(ctx, said)
+    code, printed = _caught(M.explain, ctx, "P1.1")
+    path = M.explain_path(ctx)
+    with open(path, encoding="utf-8") as fh:
+        keeps = json.load(fh).get("text")
+    last = printed.splitlines()[-1] if isinstance(printed, str) else ""
+    check("ek1 a kept text longer than EXPLAIN_BYTES prints cut, and its last "
+          "line names the file that holds the whole of it, which does: %r"
+          % ((problem, code, len(printed.encode("utf-8")), last, path),),
+          problem is None and code == 0 and len(said["explain"].encode("utf-8"))
+          > M.EXPLAIN_BYTES and "cut or shortened" in last
+          and last.endswith("the whole text is kept at %s" % (path,))
+          and keeps == said["explain"]
+          and len(printed.encode("utf-8")) <= M.EXPLAIN_BYTES + len(path) + 80)
+    short = dict(said, explain="\n".join(long_lines[:5]))
+    M.write_explain(ctx, short)
+    code, printed = _caught(M.explain, ctx, "P1.1")
+    check("ek2 TWIN: a kept text inside EXPLAIN_BYTES prints whole and names no "
+          "file, since nothing was left out: %r" % ((code, printed),),
+          code == 0 and printed == short["explain"] and path not in printed)
+
+
+def _explain_earlier_step_case(check, M):
+    """(ek3, ek4) `--explain` for a subject prints the text of the step the
+    drive is at, never an earlier step's: a kept text written for another step
+    (here a marker line planted into the one the dispatch kept) is rewritten by
+    the next plain `next` that prints a different step. Its twin is a plain
+    `next` at the step the text was written for, which leaves the file as it
+    was."""
+    root, mpath = _repo("explain-earlier", task_ids=TASKS[:1],
+                        executor=WRITER_EXECUTOR)
+    marker = "EARLIER-STEP-TEXT-MARKER"
+    _signal_next(M, root, mpath)
+    with _Env(root):
+        ctx = M.context(M.build_parser().parse_args(
+            ["next", PHASE, mpath, "--project-dir", root]))
+    path = M.explain_path(ctx)
+
+    def plant():
+        with open(path, encoding="utf-8") as fh:
+            body = json.load(fh)
+        body["step"] = "dispatch-reviewer"
+        body["text"] = body["text"] + "\n" + marker
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(body, fh)
+        return body
+
+    kept_before = plant()
+    _next_plain(M, root, mpath)
+    _c, after = _explain_raw(M, root, mpath, "P1.1")
+    with open(path, encoding="utf-8") as fh:
+        kept_after = json.load(fh)
+    check("ek3 a kept text written for another step is rewritten by the next "
+          "plain next that prints a different step, so --explain does not "
+          "print it as the current one: %r"
+          % ((kept_before["step"], kept_after.get("step"), after[-300:]),),
+          marker in kept_before["text"] and marker not in after
+          and kept_after.get("step") not in (None, "dispatch-reviewer")
+          and "P1.1" in kept_after["subjects"])
+    # The twin: a text written for the step the drive is at - a marker planted
+    # into it, so a rewrite shows - is the one a plain next at that step finds,
+    # and it leaves the file as it was.
+    with open(path, encoding="utf-8") as fh:
+        body = json.load(fh)
+    body["text"] = body["text"] + "\n" + marker
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(body, fh)
+    with open(path, "rb") as fh:
+        same_before = fh.read()
+    _next_plain(M, root, mpath)
+    with open(path, "rb") as fh:
+        same_after = fh.read()
+    check("ek4 TWIN: a plain next at the step the kept text was written for "
+          "leaves the kept file as it was, a planted line in it included: %r"
+          % ((body["step"], same_after[-120:]),),
+          same_before == same_after and body["step"]
+          and marker.encode("utf-8") in same_after)
 
 
 def _member_wave_lines(ids):
@@ -1968,7 +2063,8 @@ def _explain_member_case(check, M):
     # wave's signal line prints stands for the whole step, so asking for it
     # prints every member's lines - the quiet twin of sx1-sx3, red for a
     # driver that treats the composite as one more member to filter for.
-    ctx = {"phase": PHASE, "manifest": "plan.json", "project": ".", "did": []}
+    ctx = {"phase": PHASE, "manifest": "plan.json", "project": ".", "did": [],
+           "stateDir": "no-such-state-dir"}
     kept_text = "\n".join(text)
     kept_wide = "\n".join(long_text)
     keeps = {"two": {"subjects": ["P1.1,P1.2"] + ids, "text": kept_text},
@@ -2029,9 +2125,13 @@ def _wide_wave_explain_case(check, M, ctx):
                      + said["lines"] + sig["notes"]
                      + ["run: %s" % (r,) for r in sig["runs"]])
     own = members[asked - 1]["lines"][0]
+    saved = M.read_explain
     M.read_explain = lambda ctx_: {"subjects": ["P1.1+%d" % (width - 1,)]
                                    + list(sig["subjects"]), "text": text}
-    code, printed = _caught(M.explain, ctx, "P1.%d" % (asked,))
+    try:
+        code, printed = _caught(M.explain, ctx, "P1.%d" % (asked,))
+    finally:
+        M.read_explain = saved
     twin = M.explain_text(text.splitlines())
     check("sp6 a wave too wide for one print: --explain P1.%d prints that "
           "member's own dispatch line whole and once though every run: line "
@@ -36132,6 +36232,19 @@ def _lost_state_dir_cases(check):
           len(kept) == len(stale) and not stale_differ)
 
 
+def _whole_explain(block):
+    """`block`, or - when its last line says the bound cut it and names the
+    file that holds the whole text (`EXPLAIN_WHOLE_AT`) - that file's text, read
+    as a reader told where it is would read it. A case about a line the bound
+    may cut reads the whole text, not the room the pointer left it."""
+    marker = "; the whole text is kept at "
+    last = block.splitlines()[-1] if block else ""
+    if marker not in last:
+        return block
+    with open(last.split(marker, 1)[1], encoding="utf-8") as fh:
+        return json.load(fh).get("text") or ""
+
+
 def _lost_wave_cases(check):
     """(lsw) A drive state file lost mid-wave loses nothing: the next `next`
     names the same member trees - read off git's worktree list and the markers
@@ -36186,7 +36299,8 @@ def _lost_wave_cases(check):
           % ((lost["held"], kept["held"]),),
           lost["held"] == [] and kept["held"] == [])
     gone = _lw_drive(M, "gone", False, drop_wave=True)
-    resumed = [ln for ln in (gone["line"] + "\n" + gone["block"]).splitlines()
+    resumed = [ln for ln in (gone["line"] + "\n"
+                             + _whole_explain(gone["block"])).splitlines()
                if "wave resumed over" in ln]
     check("lsw4 with the wave taken off the plan's drive record mid-wave - a "
           "wave the plan does not hold, as an upgrade from a driver that kept it "

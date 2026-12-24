@@ -6609,7 +6609,12 @@ lines (`signal_of`'s `notes`), not a line of the dispatch print, which it carrie
 next dispatch and of the triage, and the dispatch line under it leaves that did-line almost no
 room, so on those prints alone (`fits_did`) `render` keeps the clauses that fit and ends with how
 many it left out and the `--explain` that holds the did-line whole (`fitted_did`); a plain `next`
-keeps the explanation as `--signal` does, so `--explain` answers for either print. A wave prints
+keeps the explanation as `--signal` does, so `--explain` answers for either print. The kept file
+(`<phase>.explain`) records the step its text was written for, and a plain `next` printing a
+different step rewrites it (`kept_text_is_earlier`), so `--explain` never prints an earlier step's
+text as the current one; the line that says the bound cut the text ends with the path of the file
+that holds the whole of it (`explain_text`'s `kept_at`). `ek1`-`ek4` in `tests/test_drive_phase.py`
+hold both. A wave prints
 its members' own dispatch lines while they fit the bound, and always for one member; past it, one line names each member by id and role
 (`WAVE_HEAD`), and the members' lines are notes `--explain` prints. `sp1`-`sp5` in
 `tests/test_drive_phase.py` hold these, and `lp7` holds the bound over a session drive's sign-off.
