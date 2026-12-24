@@ -3191,6 +3191,10 @@ OTHER_WRITERS = (
      "<write>", _PW_DRIVE_FILE),
     ("scripts/governance/drive-phase.py", "reviewer_dispatch",
      "<write>", _PW_DRIVE_FILE),
+    ("scripts/governance/drive-phase.py", "run_launch",
+     "drive-phase.launch_refusal",
+     "the launched stamp on a hand-out, under the drive's "
+     "`<state-dir>/sessions/drive/` - never a plan file"),
     ("scripts/governance/drive-phase.py", "set_aside", "<write>", _PW_DRIVE_FILE),
     ("scripts/governance/drive-phase.py", "sweep_base_trees",
      ("drive-phase.write_json_atomic", "drive-phase.write_json_atomic"),
