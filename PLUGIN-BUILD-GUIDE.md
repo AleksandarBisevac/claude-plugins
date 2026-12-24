@@ -162,7 +162,7 @@ claude-plugins/                           # this repo (personal, public)
           _id_refs.py                     # an id renamed everywhere the plan points at it, from one list of fields
           _warning_groups.py              # the SHAPE those warnings print in: many that differ only in the item they name, as one line
           validate-manifest.py            # the command over those rules: read a file, print, exit 0/1/2
-          audit-task.py                   # /audit:task + /audit:phase + /audit:bug doer: add/scope/start/done/cancel, add-phase/retarget, bug-add/bug-close, reindex, under the index lock
+          audit-task.py                   # /audit:task + /audit:phase + /audit:bug doer: add/scope/start/done/cancel/amend, add-phase/retarget, bug-add/bug-close, reindex, under the index lock
           migrate-manifest.py             # /audit:layout doer: --to=sharded|single-file (backup+restore)
           _manifest_merge.py              # three-way merge of one manifest document by RECORD: ids, not lines
           merge-manifest.py               # the git merge driver over it, plus install/uninstall/status and the shim

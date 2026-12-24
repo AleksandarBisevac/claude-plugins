@@ -5166,7 +5166,8 @@
       "P199.33-qq3",
       "P199.34-qq3",
       "P211.15-nnq",
-      "P215.18"
+      "P215.18",
+      "P224.6"
     ],
     "plugins/audit/scripts/_deps.py": [
       "P15.1",
@@ -6897,7 +6898,8 @@
       "P211.15-nnq",
       "P215.29",
       "P218.12-jf5",
-      "P219.2"
+      "P219.2",
+      "P224.6"
     ],
     "plugins/audit/scripts/manifest/_merge_install.py": [
       "P60.5",

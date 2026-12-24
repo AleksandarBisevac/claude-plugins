@@ -1618,6 +1618,35 @@
           ],
           "description": "Link to bugs[].id when this task was materialized via /audit:bug fix. The orchestrator flips that bug to 'fixed' (+fixedIn) when the task commits."
         },
+        "supersededBy": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Written by /audit:task amend on the task it cancels: the id of the successor that carries the corrected work. The successor's `replaces` names this task back, and the journal's task.amend row records both ids."
+        },
+        "replaces": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "Written by /audit:task amend on the successor it adds: the task this one replaces, why, and when. That task is cancelled with `supersededBy` naming this one, and keeps its own attempt record.",
+          "additionalProperties": true,
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The id of the cancelled task this one replaces."
+            },
+            "reason": {
+              "type": "string",
+              "description": "The operator's reason for the amend, verbatim."
+            },
+            "at": {
+              "type": "string",
+              "description": "ISO timestamp of the amend."
+            }
+          }
+        },
         "movedFrom": {
           "type": [
             "object",

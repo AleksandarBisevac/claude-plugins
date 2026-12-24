@@ -778,6 +778,10 @@ KNOWN_TASK = {"id", "title", "status", "model", "skills", "blockedBy",
               # the durable half of the mapping (the other half is the
               # journal's task.move row):
               "movedFrom",
+              # Written by /audit:task amend: the cancelled task names the id
+              # that replaced it (`supersededBy`), and the successor carries
+              # `{id, reason, at}` of the task it replaces (`replaces`):
+              "supersededBy", "replaces",
               # Why a task is `blocked`, beside the status `/audit:task block`
               # sets, and the append-only `{at, text}` log `/audit:task note`
               # writes - the one addition a started task still takes:

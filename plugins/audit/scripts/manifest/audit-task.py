@@ -371,6 +371,7 @@ Stdlib only, Python 3.8 compatible.
 """
 import argparse
 import ast
+import copy
 import json
 import os
 import pathlib
@@ -2203,9 +2204,9 @@ def _rescope_refusal(tid, task, blockers):
             "entries here -- pass the list the task holds plus the new ones. "
             "`--gate` and `--gate-clear` are still taken too, whichever way they "
             "move, because a gate is what the NEXT run measures and no record "
-            "was graded against it. For anything else, cancel the task and add "
-            "the work again."
-            % (head, "; ".join(blockers)))
+            "was graded against it. For anything else, `amend %s` cancels the "
+            "task into a corrected successor and moves its dependants onto it."
+            % (head, "; ".join(blockers), tid))
 
 
 # --- project resolution --------------------------------------------------------
@@ -5280,6 +5281,209 @@ def _journal_cancel(project, config, mpath, kind, tid, phase_id, reason,
         details["changes"] = changes
     return _journal_row(project, config, mpath, "%s.cancel" % kind, summary,
                         details)
+
+
+# --- amend: cancel a started task into a corrected successor --------------------
+# `scope` refuses description, risk, blockedBy and dependsOn on a started task,
+# because the attempt already made was graded against them. Before this verb the
+# way out was cancel, then add under a new id, then every dependant rewired by
+# hand -- three writes with no record joining them. `amend` is those writes under
+# one lock and one journal row, with the lineage written into both tasks.
+
+# What a successor does NOT inherit from the task it replaces: the record of
+# that task's run. Everything else -- files, tests, skills, model, outputs --
+# is the declaration, which the successor carries until a flag corrects it.
+_AMEND_RUN_KEYS = ("status", "attempts", "startedAt", "completedAt", "commit",
+                   "outcome", "verifiedBy", "notes", "blockedReason",
+                   "testEvidence", "testRun", "movedFrom", "ado",
+                   _scoped_commit.START_SNAPSHOT_KEY)
+
+
+def _amend_corrections(args):
+    """{field: value} for every correction `amend` was handed, in plan spelling.
+
+    A list flag counts as handed when it was passed at all, so `--depends-on ""`
+    is the way to clear a dependency rather than a silent no-op."""
+    fields = {}
+    if (args.description or "").strip():
+        fields["description"] = args.description.strip()
+    if args.risk:
+        fields["risk"] = args.risk
+    if args.depends_on is not None:
+        fields["dependsOn"] = _split_csv(args.depends_on)
+    if args.blocked_by is not None:
+        fields["blockedBy"] = _split_csv(args.blocked_by)
+    return fields
+
+
+def _successor_of(task, new_id, fields, reason, now):
+    """The task that replaces `task`: its declaration, a fresh run record, the
+    corrections, and `replaces` naming what it stands in for."""
+    succ = dict((k, v) for k, v in copy.deepcopy(task).items()
+                if k not in _AMEND_RUN_KEYS)
+    succ.update(copy.deepcopy(fields))
+    succ.update({"id": new_id, "status": "pending", "attempts": 0,
+                 "commit": None, "startedAt": None, "completedAt": None,
+                 "outcome": {"technical": None, "descriptive": None},
+                 "verifiedBy": [],
+                 "replaces": {"id": task.get("id"), "reason": reason, "at": now}})
+    return succ
+
+
+def _rewire_dependants(assembled, old_id, new_id):
+    """`(phase_ids, changes)` after pointing every unfinished task's
+    `dependsOn`/`blockedBy` entry naming `old_id` at `new_id`, in every phase.
+
+    A DONE OR CANCELLED DEPENDANT IS NOT TOUCHED: its edge records what it
+    actually waited on, and a finished task waits on nothing now."""
+    phase_ids, changes = [], []
+    for ph, t in _mio.iter_tasks(assembled):
+        if t.get("status") in ("done", "cancelled") or t.get("id") == new_id:
+            continue
+        for field in ("dependsOn", "blockedBy"):
+            held = t.get(field)
+            if not isinstance(held, list) or old_id not in held:
+                continue
+            t[field] = [new_id if x == old_id else x for x in held]
+            changes.append({"id": t.get("id"), "field": field,
+                            "from": old_id, "to": new_id})
+            if ph.get("id") not in phase_ids:
+                phase_ids.append(ph.get("id"))
+    return phase_ids, changes
+
+
+def cmd_amend(args, out):
+    project = _resolve_project(args)
+    if not os.path.isdir(project):
+        out("[audit-task] not a directory: %s" % project)
+        return E_USAGE
+    tid = (args.title or "").strip()          # positional: the id to amend
+    if not tid:
+        out("[audit-task] amend needs a task id")
+        return E_USAGE
+    reason = (args.reason or "").strip()
+    if not reason:
+        out("[audit-task] amend needs --reason \"<why>\" -- it cancels the task, "
+            "and a cancel records why")
+        return E_USAGE
+    fields = _amend_corrections(args)
+    if not fields:
+        out("[audit-task] amend needs at least one correction: --description, "
+            "--risk, --depends-on or --blocked-by -- with none, the "
+            "successor would be the same task under a new id")
+        return E_USAGE
+    return _under_lock(args, project, out,
+                       lambda config, mpath: _locked_amend(
+                           args, project, config, mpath, tid, reason, fields,
+                           out))
+
+
+def _locked_amend(args, project, config, mpath, tid, reason, fields, out):
+    try:
+        raw_index = _mio.read_json(mpath)
+        assembled = _mio.load_manifest(mpath)
+    except Exception as exc:
+        out("[audit-task] cannot read/assemble manifest: %s" % exc)
+        return E_USAGE
+    vm = _validator()
+    pre_findings, _w = vm.validate(assembled)
+    if pre_findings:
+        out("[audit-task] the manifest is already invalid -- nothing written; "
+            "fix these first:")
+        for line in pre_findings:
+            out("FINDING: " + line)
+        return E_INVALID
+    kind, node, phase = _find_target(assembled, tid)
+    if kind != "task":
+        out("[audit-task] no task with id %r in %s -- amend corrects a task; a "
+            "phase is changed with `retarget`" % (tid, mpath))
+        return E_USAGE
+    status = node.get("status")
+    if status in ("done", "cancelled"):
+        out("[audit-task] %s is already %s -- terminal work is not amended; "
+            "add the follow-up work as a new task" % (tid, status))
+        return E_USAGE
+
+    now = _utc_stamp.utc_stamp()
+    phase_id = phase.get("id")
+    new_id = _allocate_id(assembled, phase_id)
+    succ = _successor_of(node, new_id, fields, reason, now)
+    spent = _cancel_task(node, "amended as %s: %s" % (new_id, reason), now)
+    node["supersededBy"] = new_id
+    tasks = phase.setdefault("tasks", [])
+    tasks.insert(tasks.index(node) + 1, succ)
+    fidx = assembled.setdefault("fileIndex", {})
+    for fpath in succ.get("files") or []:
+        entry = fidx.setdefault(_vocab._strip_line_suffix(fpath), [])
+        if new_id not in entry:
+            entry.append(new_id)
+    rewired_in, rewired = _rewire_dependants(assembled, tid, new_id)
+    freed_in, released = _release_findings(assembled, [tid])
+    phase_ids = [phase_id] + [p for p in rewired_in + freed_in if p != phase_id]
+    phase_ids = [p for i, p in enumerate(phase_ids) if p not in phase_ids[:i]]
+    snap = _snapshot([path for pid in phase_ids
+                      for path in _write_paths(project, mpath, raw_index, pid)])
+    try:
+        written = []
+        for pid in phase_ids:
+            for rel in _write_add(project, mpath, raw_index, assembled, pid,
+                                  pid == phase_id and bool(succ.get("files"))):
+                if rel not in written:
+                    written.append(rel)
+    except Exception as exc:
+        _restore(snap)
+        out("[audit-task] write failed -- manifest restored: %s" % exc)
+        return E_INVALID
+    written_manifest = {}
+    try:
+        written_manifest = _mio.load_manifest(mpath)
+        findings, warnings = vm.validate(written_manifest)
+    except Exception as exc:
+        findings, warnings = ["cannot re-read the written manifest: %s" % exc], []
+    if findings:
+        _restore(snap)
+        out("[audit-task] REFUSED: the amend would leave the manifest invalid "
+            "-- every written file rolled back, nothing kept:")
+        for line in findings:
+            out("FINDING: " + line)
+        return E_INVALID
+
+    changes = ([{"id": tid, "field": "status", "from": status,
+                 "to": "cancelled"}]
+               + [{"id": new_id, "field": k, "from": node.get(k), "to": v}
+                  for k, v in sorted(fields.items())]
+               + rewired + list(released))
+    jres = _journal_row(project, config, mpath, "task.amend",
+                        "%s amended as %s: %s" % (tid, new_id, reason),
+                        {"taskId": tid, "phaseId": phase_id, "reason": reason,
+                         "fromId": tid, "toId": new_id, "changes": changes})
+    git_root = os.path.abspath(os.path.join(project,
+                                            (config or {}).get("gitRoot") or "."))
+    _drop_start_records(git_root, [spent])
+    rewired_ids = [c["id"] for c in rewired]
+    if args.as_json:
+        result = {"ok": True, "id": tid, "successor": new_id,
+                  "phase": phase_id, "reason": reason, "at": now,
+                  "corrected": sorted(fields), "rewired": rewired_ids,
+                  "releasedFindings": [c["id"] for c in released],
+                  "written": written,
+                  "warnings": _wg.collapse_machine(warnings, written_manifest)}
+        result.update(jres)
+        result.update(stdin_notes_key(args))
+        result.update(project_basis_key(args))
+        out(json.dumps(result, indent=2, sort_keys=True))
+        return 0
+    out("[audit-task] task %s cancelled and replaced by %s -- %s"
+        % (tid, new_id, reason))
+    out("  corrected: %s" % ", ".join(sorted(fields)))
+    if rewired_ids:
+        out("  dependants now on %s: %s" % (new_id, ", ".join(rewired_ids)))
+    for line in _wg.collapse(warnings, written_manifest):
+        out("WARNING: " + line)
+    if not jres.get("journaled") and jres.get("journaledWhy") == "failed":
+        out(_not_journaled_line(jres, "the task.amend row"))
+    out("  written: %s" % ", ".join(written))
+    return 0
 
 
 # --- start: the promotion the plan gate reads ------------------------------------
@@ -18233,6 +18437,8 @@ VERB_FLAGS = {
     "add-phase": ("phase_id", "outcome", "description", "area", "review_skill",
                   "blocked_by", "gate", "gate_clear", "park", "parent_branch"),
     "cancel": ("reason",),
+    "amend": ("reason", "description", "risk", "depends_on",
+              "blocked_by"),
     # `start` takes an id and writes the three fields `reference/orchestrator.md`
     # prescribes; its two flags are the exception to the readiness refusal, and
     # `cmd_start`'s door requires them together. `vf6` grades the row against
@@ -18384,7 +18590,7 @@ def build_parser():
     """
     p = argparse.ArgumentParser(prog="audit-task.py", add_help=True)
     p.add_argument("command",
-                   choices=["add", "add-phase", "cancel", "scope",
+                   choices=["add", "add-phase", "cancel", "amend", "scope",
                             "retarget", "start", "done", "seed", "next-id",
                             "signoff", "settle", "reopen", "move", "block",
                             "unblock", "hold", "release", "set-model", "note",
@@ -19382,7 +19588,8 @@ def _dispatch(args, argv, out):
     # map out of the AST and walks the call graph from each door, so the table and
     # the doors cannot describe different verbs.
     doors = {"add": cmd_add, "add-phase": cmd_phase_add,
-             "cancel": cmd_cancel, "scope": cmd_scope,
+             "cancel": cmd_cancel, "amend": cmd_amend,
+             "scope": cmd_scope,
              "retarget": cmd_retarget, "start": cmd_start,
              "done": cmd_done, "seed": cmd_seed, "next-id": cmd_next_id,
              "signoff": cmd_signoff, "settle": cmd_settle,

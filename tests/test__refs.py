@@ -3089,7 +3089,7 @@ def _cases(check):
           "copy of the script would each leave pf1 green over nothing at all: %r"
           % ((_pf_verbs, _pf_checked),),
           _pf_checked != [] and "--gate-clear" in _pf_checked
-          and _pf_verbs == ["add", "add-phase", "block", "build-command",
+          and _pf_verbs == ["add", "add-phase", "amend", "block", "build-command",
                             "cancel", "couple", "done", "hold", "move", "mute",
                             "note", "release", "reopen", "scope", "set-model",
                             "start", "trail-since", "unblock", "uncouple",
@@ -3109,7 +3109,7 @@ def _cases(check):
           "and a dest no verb declares is claimed by none: %r"
           % ((_at_mod.readers_of("risk"), _at_mod.readers_of("as_json"),
               _at_mod.readers_of("nonesuch")),),
-          _at_mod.readers_of("risk") == ["add", "scope"]
+          _at_mod.readers_of("risk") == ["add", "amend", "scope"]
           and _at_mod.readers_of("outcome") == ["add-phase", "retarget"]
           and _at_mod.readers_of("as_json") == sorted(_at_mod.VERB_FLAGS)
           and _at_mod.readers_of("nonesuch") == []

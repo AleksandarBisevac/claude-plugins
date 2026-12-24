@@ -4451,7 +4451,7 @@ def _flag_cases(check):
               "and wrote a phase with no risk on it: %r" % (txt[:200],),
               code == 2 and _vf_after == _vf_before
               and "does not read --risk" in txt
-              and "read by: `add`, `scope`" in txt)
+              and "read by: `add`, `amend`, `scope`" in txt)
         _vf_cells = {}
         for _vfargv, _vfwhat in (
                 (["scope", "P2.3", "--outcome", "o"], "scope/--outcome"),
@@ -4488,6 +4488,7 @@ def _flag_cases(check):
                    "next-id": ["next-id", "bug"],
                    "add-phase": ["add-phase", "T", "--outcome", "o"],
                    "cancel": ["cancel", "P2.3", "--reason", "r"],
+                   "amend": ["amend", "P2.3", "--reason", "r", "--risk", "low"],
                    "scope": ["scope", "P2.3", "--files", "src/a.ts"],
                    "retarget": ["retarget", "P2", "--gate", "true"],
                    # `start` reads only `--force`, `--reason` and `--adopt`, so its row
@@ -4754,6 +4755,13 @@ def _flag_cases(check):
         _vf_ok["default-skills/--skills"] = run(
             ["default-skills", "--skills", "writing-python", "--reason", "r",
              "--json", "--project-dir", _vf_ds_proj])[0]
+        # `amend` with every correction flag it reads, on a pending task whose
+        # dependency it rewrites to a done task.
+        _vf_am_proj, _vf_am_mp = mk("vf-amend", base_manifest())
+        _vf_ok["amend/--depends-on"] = run(
+            ["amend", "P2.3", "--reason", "r", "--description", "d",
+             "--risk", "low", "--depends-on", "P2.1", "--blocked-by", "",
+             "--json", "--project-dir", _vf_am_proj])[0]
         check("vf4 SECOND-DIRECTION CASE: every flag a verb DOES read still "
               "works, and `--json` / `--project-dir` reach every verb - a guard "
               "that fires on a correct call is a guard somebody routes around "
@@ -8343,6 +8351,10 @@ def _close_cases(check):
             ("done", ["done", "P2.3", "--commit", _tw_sha] + _NOT_ASKED),
             ("retarget", ["retarget", "P3", "--outcome", "changed its mind"]),
             ("cancel", ["cancel", "P3", "--reason", "dropped"]),
+            # `amend` on the task `add` above wrote, still pending: it cancels
+            # P2.4 into a successor and names the tree it wrote, like cancel.
+            ("amend", ["amend", "P2.4", "--reason", "corrected", "--risk",
+                       "low"]),
             ("seed", ["seed", "Fresh plan"]),
             # `next-id` writes nothing, and it still names the tree it READ: the
             # id it prints is only true of that tree's plan and branch.
@@ -17246,6 +17258,120 @@ def _unblock_cases(check):
               and "keeps" in _ub_flat)
     finally:
         _harness.remove_tree(root)
+
+
+def _amend_cases(check):
+    """`amend <id>`: a started task corrected in one verb - cancelled naming its
+    successor, the successor naming what it replaces, every unfinished dependant
+    moved onto the new id, one journal row. A done task is refused, and a done
+    dependant keeps the edge it actually waited on."""
+    root = _harness.fixture_root("audit-task-am-")
+
+    def tk(tid, status, attempts, **over):
+        task = {"id": tid, "title": tid, "status": status,
+                "description": "do " + tid, "files": ["src/%s.ts" % (tid,)],
+                "tests": {"mode": "gate-only", "add": [],
+                          "expectRedFirst": False, "gate": ["test"]},
+                "attempts": attempts, "maxAttempts": 3}
+        if attempts:
+            task["startedAt"] = "2026-01-01T00:00:00Z"
+        task.update(over)
+        return task
+
+    def project(name, tasks):
+        proj = os.path.join(root, name)
+        os.makedirs(os.path.join(proj, ".claude"))
+        _panel_write._atomic_write_json(
+            os.path.join(proj, ".claude", "audit.config.json"),
+            {"manifestPath": "docs/audit/audit-plan.json"})
+        mpath = os.path.join(proj, "docs", "audit", "audit-plan.json")
+        os.makedirs(os.path.dirname(mpath))
+        index = dict((t["files"][0], [t["id"]]) for t in tasks)
+        _panel_write._atomic_write_json(mpath, {
+            "meta": {"version": 2, "buildCommands": {"test": "true"}},
+            "phases": [{"id": "P1", "title": "P1", "status": "in_progress",
+                        "testGate": ["test"], "tasks": tasks}],
+            "fileIndex": index, "bugs": []})
+        return proj, mpath
+
+    def verb(proj, *argv):
+        lines = []
+        code = M.main(list(argv) + ["--project-dir", proj], out=lines.append)
+        return code, "\n".join(str(x) for x in lines)
+
+    def tasks(mpath):
+        return _mio.tasks_by_id(_mio.load_manifest(mpath))
+
+    def amend_rows(proj):
+        return [r for r in _journal_io.read_all(proj)
+                if r.get("action") == "task.amend"]
+
+    try:
+        proj, mpath = project("attempted", [
+            tk("P1.1", "blocked", 2, blockedReason="wrong description"),
+            tk("P1.2", "pending", 0, dependsOn=["P1.1"]),
+            tk("P1.3", "pending", 0, blockedBy=["P1.1"]),
+            tk("P1.4", "done", 1, commit="a" * 40, dependsOn=["P1.1"])])
+        # The scope refusal this verb answers: a started task's description
+        # is refused, and the refusal now names the verb.
+        sc_code, sc_txt = verb(proj, "scope", "P1.1", "--description", "x")
+        check("am0 scope refuses a started task's description and points at "
+              "`amend P1.1`: %r" % (sc_txt[-240:],),
+              sc_code != 0 and "`amend P1.1`" in sc_txt)
+        code, txt = verb(proj, "amend", "P1.1", "--reason", "brief was wrong",
+                         "--description", "do the corrected thing")
+        by = tasks(mpath)
+        old, new = by.get("P1.1") or {}, by.get("P1.5") or {}
+        check("am1 amend of an attempted task exits 0 and adds P1.5: %r"
+              % (txt[-300:],), code == 0 and bool(new))
+        check("am2 the old task is cancelled and names its successor: %r"
+              % ((old.get("status"), old.get("supersededBy")),),
+              old.get("status") == "cancelled"
+              and old.get("supersededBy") == "P1.5"
+              and "amended as P1.5: brief was wrong"
+              in ((old.get("outcome") or {}).get("descriptive") or ""))
+        check("am3 the successor carries the corrected description, a fresh "
+              "run record, and names what it replaces: %r" % (new,),
+              new.get("description") == "do the corrected thing"
+              and new.get("status") == "pending" and new.get("attempts") == 0
+              and (new.get("replaces") or {}).get("id") == "P1.1"
+              and new.get("files") == ["src/P1.1.ts"]
+              and "blockedReason" not in new)
+        check("am4 the attempt record of the old task is kept unchanged: %r"
+              % ((old.get("attempts"), old.get("startedAt")),),
+              old.get("attempts") == 2
+              and old.get("startedAt") == "2026-01-01T00:00:00Z")
+        check("am5 a pending dependant's dependsOn and blockedBy now name "
+              "P1.5: %r" % ((by["P1.2"].get("dependsOn"),
+                             by["P1.3"].get("blockedBy")),),
+              by["P1.2"].get("dependsOn") == ["P1.5"]
+              and by["P1.3"].get("blockedBy") == ["P1.5"])
+        check("am6 QUIET TWIN: a DONE dependant keeps the edge it waited on: "
+              "%r" % (by["P1.4"].get("dependsOn"),),
+              by["P1.4"].get("dependsOn") == ["P1.1"])
+        rows = amend_rows(proj)
+        check("am7 exactly one task.amend journal row, naming both ids: %r"
+              % (rows,), len(rows) == 1
+              and (rows[0].get("details") or {}).get("toId") == "P1.5"
+              and (rows[0].get("details") or {}).get("fromId") == "P1.1")
+        fidx = _mio.load_manifest(mpath).get("fileIndex") or {}
+        check("am8 the successor's files are indexed under its id: %r"
+              % (fidx.get("src/P1.1.ts"),), "P1.5" in (fidx.get("src/P1.1.ts")
+                                                      or []))
+        done_before = open(mpath, "rb").read()
+        d_code, d_txt = verb(proj, "amend", "P1.4", "--reason", "late",
+                             "--description", "redo")
+        check("am9 amend of a DONE task is refused and writes nothing: %r"
+              % (d_txt[-200:],),
+              d_code != 0 and "already done" in d_txt
+              and open(mpath, "rb").read() == done_before
+              and len(amend_rows(proj)) == 1)
+        n_code, n_txt = verb(proj, "amend", "P1.2", "--reason", "x")
+        check("am10 amend with no correction is refused: %r" % (n_txt[-160:],),
+              n_code != 0 and "at least one correction" in n_txt
+              and "P1.6" not in tasks(mpath))
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
 
 
 def _no_change_moved_cases(check):
@@ -27352,6 +27478,7 @@ STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("
           ("at7-block", "_record_cases"), ("sl-block", "_success_line_cases"),
           ("fr-block", "_return_cases"), ("fb-block", "_batch_cases"),
           ("hd-block", "_held_cases"), ("ub-block", "_unblock_cases"),
+          ("am-block", "_amend_cases"),
           ("ncm-block", "_no_change_moved_cases"),
           ("ncn-block", "_nested_no_change_cases"),
           ("lo-ce6-block", "_attempt_log_failure_cases"),
