@@ -498,64 +498,6 @@ def retry_reason(ctx, phase, task):
     return value if isinstance(value, str) and value.strip() else None
 
 
-# The field and value `audit-task.py note` stamps on a note an operator wrote
-# (`NOTE_ORIGIN_FIELD`, `NOTE_ORIGIN_OPERATOR` there); the drive's own notes
-# through the same verb carry another value, and every other writer of notes
-# writes none.
-NOTE_ORIGIN_FIELD = "origin"
-NOTE_ORIGIN_OPERATOR = "operator"
-# A writer hand-out as `drive-phase.py` records it on the task (its
-# `STOP_NOTE` with the role `executor`, as an Agent or as a session), whatever
-# start it was made for. `drive-phase.py` cannot be imported here, so the shape
-# is restated, and `test_audit_lookup` pins it against `stop_note_text`.
-WRITER_HANDOUT_RE = re.compile(r"^drive stop: handed out the executor "
-                               r"\((?:agent|session)\) for the start of ")
-
-
-def last_writer_handout(task):
-    """The `at` of the newest writer hand-out noted on `task`, of any start
-    (`WRITER_HANDOUT_RE`), or None when no writer was handed the task yet.
-    Stamps are `_utc_stamp`'s fixed-width UTC form, so string order is time
-    order."""
-    stamps = [note.get("at") for note in (task or {}).get("notes") or []
-              if isinstance(note, dict) and isinstance(note.get("at"), str)
-              and WRITER_HANDOUT_RE.match(str(note.get("text") or ""))]
-    return max(stamps) if stamps else None
-
-
-def unseen_operator_notes(task):
-    """`[(at, text)]` - the notes an operator wrote on `task` that no writer
-    has been shown yet, in the order noted: the one selection the writer's
-    brief (`operator_note_lines`) and both resumed-writer prompts
-    (`drive-phase.correction_lines`) quote.
-
-    An operator's note is one `audit-task.py note` stamped with
-    `NOTE_ORIGIN_OPERATOR`; it is never told from a tool's by its words. A
-    note with no `origin` field was written before the verb stamped one, by
-    the operator or by any tool, so it is assumed NOT to be an operator's:
-    the brief tells a writer that a note outranks the description, and a
-    note whose author is not known is never given that authority.
-
-    Not yet shown means stamped at or after the newest writer hand-out of any
-    start (`last_writer_handout`) - not after `startedAt`, which a retry
-    re-stamps before its brief is written, so a note made before the retry
-    is still new to that brief; with no hand-out yet, every operator note is.
-    A note stamped in the same second as a hand-out is shown again rather
-    than risk never showing it. A resume writes no hand-out, so a second
-    resume of one session repeats what the first one quoted."""
-    since = last_writer_handout(task)
-    found = []
-    for note in (task or {}).get("notes") or []:
-        if not isinstance(note, dict):
-            continue
-        text, at = note.get("text"), note.get("at")
-        if (note.get(NOTE_ORIGIN_FIELD) == NOTE_ORIGIN_OPERATOR
-                and isinstance(text, str) and text.strip()
-                and isinstance(at, str) and (since is None or at >= since)):
-            found.append((at, text))
-    return found
-
-
 OPERATOR_NOTES_TITLE = "Operator notes on this attempt"
 OPERATOR_NOTES_LEAD = ("These notes correct the description below; where a "
                        "note and the description disagree, the note wins.")
@@ -564,7 +506,7 @@ OPERATOR_NOTES_LEAD = ("These notes correct the description below; where a "
 def operator_note_lines(phase, task):
     """The section the writer's prompt carries ABOVE the description - the
     retry reason of the current start (`retry_reason`) and every operator note
-    no writer was shown yet (`unseen_operator_notes`), each verbatim, under
+    no writer was shown yet (`_filed_returns.unseen_operator_notes`), each verbatim, under
     `OPERATOR_NOTES_TITLE` and `OPERATOR_NOTES_LEAD` - or [] when there is
     neither, so a task nobody corrected keeps its prompt's bytes. A retry
     reason whose note does not read is said to be unknown, with the reason it
@@ -575,7 +517,7 @@ def operator_note_lines(phase, task):
             if reason else []
     except _fr.MarkUnreadable as exc:
         items = ["- The retry reason of this start is not known: %s" % (exc,)]
-    items += ["- Note of %s: %s" % (at, text) for at, text in unseen_operator_notes(task)]
+    items += ["- Note of %s: %s" % (at, text) for at, text in _fr.unseen_operator_notes(task)]
     if not items:
         return []
     return ["%s:" % (OPERATOR_NOTES_TITLE,), OPERATOR_NOTES_LEAD] + items + [""]

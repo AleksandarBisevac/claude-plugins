@@ -5152,16 +5152,15 @@ CORRECTIONS_LEAD = ("These come from the operator and take precedence over the "
 def correction_lines(reason=None, task=None):
     """The section a resumed writer's prompt carries ABOVE the failing lines:
     the operator's `--reason` given with the answer, then every operator note
-    on `task` no writer was shown yet (`audit-lookup.unseen_operator_notes`,
-    the selection the writer's brief quotes, loaded rather than restated),
+    on `task` no writer was shown yet (`_filed_returns.unseen_operator_notes`,
+    the selection the writer's brief quotes),
     each verbatim, under `CORRECTIONS_TITLE` and
     `CORRECTIONS_LEAD` - or [] when there is neither, so an uncorrected
     resume keeps its prompt's bytes."""
     items = ["- Reason given with this answer: %s" % (reason,)] \
         if isinstance(reason, str) and reason.strip() else []
-    lookup = _loader.load_script("audit-lookup.py", modname="drive_phase_lookup")
     items += ["- Note of %s: %s" % (at, text)
-              for at, text in lookup.unseen_operator_notes(task or {})]
+              for at, text in _fr.unseen_operator_notes(task or {})]
     if not items:
         return []
     return ["%s:" % (CORRECTIONS_TITLE,), CORRECTIONS_LEAD] + items + [""]

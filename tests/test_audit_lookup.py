@@ -2509,9 +2509,9 @@ def _unseen_note_cases(check):
     line = "- Note of 2025-12-31T09:00:00Z: %s" % (tag,)
     check("un1 a note written before a retry re-stamped startedAt, after the "
           "last writer hand-out, reaches the retry's brief once: %r"
-          % (M.unseen_operator_notes(task),),
+          % (M._fr.unseen_operator_notes(task),),
           text.count(line) == 1
-          and M.unseen_operator_notes(task) == [("2025-12-31T09:00:00Z", tag)])
+          and M._fr.unseen_operator_notes(task) == [("2025-12-31T09:00:00Z", tag)])
     # The drive's own notes, made after the start: through the verb (origin
     # `drive`), by its other writers (no origin, a structured `reader` or
     # `waives` record) - none an operator's, whatever its words begin with.
@@ -2528,13 +2528,13 @@ def _unseen_note_cases(check):
         {"at": "2026-01-01T00:00:14Z", "text": told, "origin": "operator"}]
     text = "\n".join(M.compose_writer_prompt(man, phase, task))
     check("un2 no note the drive or another tool wrote reaches the brief, "
-          "whatever its text: %r" % (M.unseen_operator_notes(task),),
+          "whatever its text: %r" % (M._fr.unseen_operator_notes(task),),
           not [t for t in drive_texts if t in text]
-          and M.unseen_operator_notes(task) == [("2026-01-01T00:00:14Z", told)])
+          and M._fr.unseen_operator_notes(task) == [("2026-01-01T00:00:14Z", told)])
     check("un2b THE TWIN: the same words, written by the note verb for an "
-          "operator, do reach it: %r" % (M.unseen_operator_notes(dict(
+          "operator, do reach it: %r" % (M._fr.unseen_operator_notes(dict(
               task, notes=[dict(n, origin="operator") for n in task["notes"]])),),
-          [t for _at, t in M.unseen_operator_notes(dict(
+          [t for _at, t in M._fr.unseen_operator_notes(dict(
               task, notes=[dict(n, origin="operator") for n in task["notes"]]))]
           == drive_texts + [told])
     # Shown already: a note before this start's own hand-out (both after
@@ -2549,15 +2549,15 @@ def _unseen_note_cases(check):
     text = "\n".join(M.compose_writer_prompt(man, phase, task))
     check("un3 a note an earlier brief already showed is not repeated, and one "
           "written after that hand-out is shown once: %r"
-          % (M.unseen_operator_notes(task),),
+          % (M._fr.unseen_operator_notes(task),),
           seen not in text and text.count(new) == 1
-          and M.unseen_operator_notes(task) == [("2026-01-01T00:00:40Z", new)])
+          and M._fr.unseen_operator_notes(task) == [("2026-01-01T00:00:40Z", new)])
     check("un4 THE PIN: the hand-out shape restated here matches the note "
           "drive-phase writes for a writer, as an agent and as a session, and "
           "not the reviewer's",
-          bool(M.WRITER_HANDOUT_RE.match(_handout(task, "agent")))
-          and bool(M.WRITER_HANDOUT_RE.match(_handout(task, "session")))
-          and not M.WRITER_HANDOUT_RE.match(_loader.load_script(
+          bool(M._fr.WRITER_HANDOUT_RE.match(_handout(task, "agent")))
+          and bool(M._fr.WRITER_HANDOUT_RE.match(_handout(task, "session")))
+          and not M._fr.WRITER_HANDOUT_RE.match(_loader.load_script(
               "drive-phase.py", "drive_phase_unseen").stop_note_text(
                   task, "reviewer", "agent")))
 
