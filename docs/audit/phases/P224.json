@@ -17833,6 +17833,10 @@
           "reader": "tests/test_commit_task_work.py",
           "reads": "plugins/audit/scripts/governance/commit-task-work.py",
           "text": "declared to answer a reading: tests/test_commit_task_work.py reads plugins/audit/scripts/governance/commit-task-work.py - its own suite"
+        },
+        {
+          "at": "2026-12-24T18:12:06Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-24T18:11:28Z over scope 6f62c5ce83c1"
         }
       ],
       "timing": {
@@ -17914,14 +17918,15 @@
     {
       "id": "P224.39-m69",
       "title": "A finding path or a declared file with bracket characters is read as the literal path it names",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Code review of this phase: (1) _filed_returns.path_problems(one_file=True) refuses any '*', '?' or '[' as a glob, so a real path such as app/[id]/page.tsx (Next.js) or src/routes/[...slug]/+page.svelte (SvelteKit) is refused in a reviewer return and the reviewer is resumed for a correction it cannot make, until the redispatch cap; accept a path that names an existing file whatever its characters, and refuse a pattern only when no such file exists. (2) _impact.py covered_by/patterns match a task's declared files with fnmatch, while the plan gate and commit scope read files literally (_task_outputs.covers: exact path or directory prefix), so a reader matched by 'tests/test_*.py' is skipped as covered though the task cannot edit it, and 'app/[id]/page.tsx' covers 'app/d/page.tsx'; use the same literal rule as _task_outputs.covers. A case for each, also in tests/test__impact.py. Write the changelog fragment changelog.d/P224.39-m69.fixed.md.",
       "files": [
         "plugins/audit/scripts/manifest/_filed_returns.py",
         "tests/test__filed_returns.py",
         "plugins/audit/scripts/status/_impact.py",
         "tests/test__impact.py",
-        "changelog.d/P224.39-m69.fixed.md"
+        "changelog.d/P224.39-m69.fixed.md",
+        "tools/sweep-selftests.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -17943,14 +17948,14 @@
       "risk": "med",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-24T18:12:34Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -17965,8 +17970,25 @@
           "reader": "tests/test__impact.py",
           "reads": "plugins/audit/scripts/status/_impact.py",
           "text": "declared to answer a reading: tests/test__impact.py reads plugins/audit/scripts/status/_impact.py - its own suite"
+        },
+        {
+          "at": "2026-12-24T18:12:24Z",
+          "reader": "tools/sweep-selftests.py",
+          "reads": "plugins/audit/scripts/manifest/_filed_returns.py",
+          "text": "declared to answer a reading: tools/sweep-selftests.py reads plugins/audit/scripts/manifest/_filed_returns.py - names its path and parses source in `_claude_watch_cases()`"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-24T18:12:34Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-24T18:12:34Z",
+        "dirtyPaths": 3,
+        "record": "13d89d30d6d22a6abe90cf857cad5c90"
+      }
     },
     {
       "id": "P224.40-m69",
@@ -18170,7 +18192,8 @@
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
       "held": [
-        "P224.34-m69"
+        "P224.34-m69",
+        "P224.37-m69"
       ],
       "records": [
         "docs/audit/audit-plan.json",
