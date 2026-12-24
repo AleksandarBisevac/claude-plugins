@@ -17489,8 +17489,8 @@ def _unblock_cases(check):
 def _amend_cases(check):
     """`amend <id>`: a started task corrected in one verb - cancelled naming its
     successor, the successor naming what it replaces, every unfinished dependant
-    moved onto the new id, one journal row. A done task is refused, and a done
-    dependant keeps the edge it actually waited on."""
+    moved onto the new id, one journal row. A done or cancelled task is refused,
+    and a done or cancelled dependant keeps the edge it actually waited on."""
     root = _harness.fixture_root("audit-task-am-")
 
     def tk(tid, status, attempts, **over):

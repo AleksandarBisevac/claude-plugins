@@ -9499,7 +9499,7 @@ suite, its cases in the file they test — makes the task `regression` and says 
 cancelled with `supersededBy` naming a successor, the successor is added with `replaces` naming the
 task, the reason and the moment, and every unfinished dependant's `dependsOn`/`blockedBy` entry is
 moved onto the new id in one write under the index lock, with one `task.amend` journal row. A done
-task is refused, and a done dependant keeps the edge it actually waited on.
+or cancelled task is refused, and a done or cancelled dependant keeps the edge it actually waited on.
 
 **A tdd task names its case, or the write is refused.** `add` and `scope --tests-mode` ask
 `_unnamed_case_refusal` of the `tests` block the call leaves: when `_expects_red_first` holds
