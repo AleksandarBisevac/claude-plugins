@@ -926,12 +926,34 @@ def _read_text(root, path):
         return ""
 
 
+def _declared_covers(entry, path):
+    """Whether a task's `files` entry covers `path`: the entry itself, or
+    anything under it as a directory. THE SAME RULE AS `_task_outputs.covers`,
+    which the plan gate and the commit scope read, and spelled here because
+    this module sits below `_task_outputs` and may not import it - the suite
+    holds the two to one answer. A `:line-range` suffix is dropped, and no
+    character of an entry is a pattern: `app/[id]/page.tsx` is one file."""
+    if not entry or not path:
+        return False
+    e = re.sub(r":[0-9][0-9,-]*\Z", "", str(entry).replace("\\", "/")).rstrip("/")
+    p = str(path).replace("\\", "/")
+    return bool(e) and (p == e or p.startswith(e + "/"))
+
+
 def covered_by(entries, path):
-    """Whether one of `entries` names `path` - literally, or as a declared
-    glob pattern (`tests/test_*.py`)."""
+    """Whether one of a task's declared `entries` covers `path`, by the rule
+    the plan gate reads (`_declared_covers`) - never as a glob, which the task
+    cannot edit under."""
+    return any(_declared_covers(entry, path) for entry in entries)
+
+
+def _doc_listed(patterns, path):
+    """Whether `path` is one of the documents the project declares as readers,
+    each a path or a glob pattern (`docs/*.md`) - a project setting, not a
+    task's `files`, so a pattern is meant here."""
     return any(entry == path or (any(c in entry for c in "*?[")
                                  and fnmatch.fnmatchcase(path, entry))
-               for entry in entries)
+               for entry in patterns)
 
 
 def _owed_reason(root, path, reader, file_text, read, spans=None,
@@ -945,7 +967,7 @@ def _owed_reason(root, path, reader, file_text, read, spans=None,
     if stem in suite_stems(path):
         return "suite", "its own suite"
     if is_doc(reader):
-        if covered_by(section_docs, reader) \
+        if _doc_listed(section_docs, reader) \
                 and heads_section(read(root, reader), path):
             return "section", "a section headed by its path"
         return None
@@ -1001,11 +1023,12 @@ def owed(root, paths, exclude=(), git=None, read=None, regions=None,
     read = read if read is not None else _read_text
     declared = _unique(_norm(p) for p in paths)
     doc_readers = [_norm(p) for p in section_docs or ()]
-    # A reader a declared PATTERN covers is the task's already. A literally
+    # A reader a declared DIRECTORY covers is the task's already. A literally
     # declared reader is still reported: `audit-task` reads these rows to tell
     # which of a task's new entries answer a reading, and drops a declared one
-    # from what `start` asks itself.
-    patterns = [p for p in declared if any(c in p for c in "*?[")]
+    # from what `start` asks itself. No entry is a glob: a reader a pattern
+    # shaped entry would match is one the task cannot edit.
+    directories = list(declared)
     answering = set(_norm(p) for p in readers)
     gone = set(_norm(p) for p in removed)
     bounds = dict((_norm(k), v) for k, v in (regions or {}).items())
@@ -1036,7 +1059,9 @@ def owed(root, paths, exclude=(), git=None, read=None, regions=None,
         file_text = read(root, path)
         spans = _edit_spans(path, file_text, declared, bounds)
         for ref in refs:
-            if ref["file"] in seen or covered_by(patterns, ref["file"]):
+            if ref["file"] in seen or any(
+                    p != ref["file"] and _declared_covers(p, ref["file"])
+                    for p in directories):
                 continue
             reason = _owed_reason(root, path, ref["file"], file_text, read,
                                   spans, doc_readers)

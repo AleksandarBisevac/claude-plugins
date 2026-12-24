@@ -722,7 +722,7 @@ def floor_contradicted_clause(findings):
     return out
 
 
-def _finding_path_problems(findings):
+def _finding_path_problems(findings, root=None):
     """A sentence per finding whose `file` the `finding` verb would refuse, the
     path named - asked when the return files, so the reviewer is resumed for a
     corrected return instead of the whole batch being refused after it, on every
@@ -730,15 +730,15 @@ def _finding_path_problems(findings):
     return ["`findings[%d].file` %s" % (n, why)
             for n, entry in enumerate(findings)
             if isinstance(entry, dict) and isinstance(entry.get("file"), str)
-            for why in path_problems([entry["file"]], one_file=True)]
+            for why in path_problems([entry["file"]], one_file=True, root=root)]
 
 
-def _reviewer_problems(body, task=None):
+def _reviewer_problems(body, task=None, root=None):
     problems = []
     if not isinstance(body.get("findings"), list):
         problems.append("`findings` is missing or not a list")
     else:
-        problems.extend(_finding_path_problems(body["findings"]))
+        problems.extend(_finding_path_problems(body["findings"], root))
     intent = body.get("intent")
     if not isinstance(intent, dict):
         problems.append("`intent` is missing or not an object")
@@ -757,7 +757,7 @@ def _reviewer_problems(body, task=None):
     return problems
 
 
-def return_problems(role, body, task=None):
+def return_problems(role, body, task=None, root=None):
     """Every way `body` falls short of the shape `role` files with, as sentences
     naming the field - the writer's return as `_executor_problems` states it
     and `agents/audit-reviewer.md`'s return block, plus the executor's `stamp`,
@@ -766,13 +766,15 @@ def return_problems(role, body, task=None):
     never a pass. `task` is the reviewed task (when the caller has one, in
     `mode: task`): a reviewer's `matches` answer whose `intent.note` quotes
     none of the task's own `description` is refused as unsupported, not
-    merely accepted as a shape match."""
+    merely accepted as a shape match. `root` is the tree a finding's path is
+    looked up in (the working directory when none is given): a path naming a
+    file there is never refused as a pattern."""
     if role not in RETURN_ROLES:
         return ["the role %r is not one of %s" % (role, ", ".join(RETURN_ROLES))]
     if not isinstance(body, dict):
         return ["the return is a JSON %s, not an object" % type(body).__name__]
     return _executor_problems(body, task) if role == "executor" \
-        else _reviewer_problems(body, task)
+        else _reviewer_problems(body, task, root)
 
 
 # --- what a path entry may be --------------------------------------------------
@@ -807,7 +809,16 @@ _FILE_REFUSALS = (
 _GLOB_CHARS = ("*", "?", "[")
 
 
-def path_problems(values, one_file=False):
+def _names_file(root, value):
+    """Whether `value` is, spelled literally, a file under `root` - whatever
+    characters it holds. `app/[id]/page.tsx` and `src/routes/[...slug]/+page.svelte`
+    are real routes whose names carry the glob characters, so a character test
+    alone would refuse a path that exists."""
+    parts = [seg for seg in value.replace("\\", "/").split("/") if seg]
+    return bool(parts) and os.path.isfile(os.path.join(root, *parts))
+
+
+def path_problems(values, one_file=False, root=None):
     """`["'<value>': <why>", ...]` for every entry that cannot be a
     repository-relative path - the one reading `--files`, a finding's `--file`,
     the `finding` verb's batch and a filed reviewer return share.
@@ -819,8 +830,12 @@ def path_problems(values, one_file=False):
     `one_file` IS FOR A FINDING'S PATH, which a fix task is scoped to: a glob
     character there names no one file, so the fix task built from it refuses
     with nothing to scope to - after the finding was filed. A task's `files` is
-    not asked this, since it is not where a glob was ever refused.
+    not asked this, since it is not where a glob was ever refused. A value that
+    names an existing file under `root` (the working directory when none is
+    given) is that file whatever characters it holds, so it is not refused as a
+    pattern; a value that names no file is.
     """
+    root = root if root is not None else os.getcwd()
     bad = []
     for value in (values or []):
         why = None
@@ -831,7 +846,8 @@ def path_problems(values, one_file=False):
         if why is None and ".." in value.replace("\\", "/").split("/"):
             why = ("a `..` segment resolves outside the path the plan records, "
                    "so the index would key one file under two names")
-        if why is None and one_file and any(c in value for c in _GLOB_CHARS):
+        if (why is None and one_file and any(c in value for c in _GLOB_CHARS)
+                and not _names_file(root, value)):
             why = ("a glob character (%s) names a pattern, not the one file a "
                    "fix task is scoped to" % ", ".join("`%s`" % c for c in _GLOB_CHARS))
         if why:
@@ -2575,14 +2591,14 @@ def _entry_problems(entry, label):
     return problems
 
 
-def phase_return_problems(body, phase, live, answered):
+def phase_return_problems(body, phase, live, answered, root=None):
     """Every way a phase-mode reviewer return falls short, as sentences: the
     reviewer's shape, then a `tasks` entry for each task owed an answer, whole,
     naming a task of this phase at the commit it records and at a commit no
     earlier filed return answers. Empty is the one answer that files."""
     if not isinstance(body, dict):
         return ["the return is a JSON %s, not an object" % type(body).__name__]
-    problems = _reviewer_problems(body)
+    problems = _reviewer_problems(body, root=root)
     tasks = dict((str(t.get("id")), t) for t in (phase.get("tasks") or [])
                  if isinstance(t, dict))
     owed = [tid for tid, t in tasks.items()

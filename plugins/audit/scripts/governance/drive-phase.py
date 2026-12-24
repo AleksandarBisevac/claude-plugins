@@ -4821,7 +4821,8 @@ def reviewer_session_step(ctx, manifest, task):
             task["id"], machine))
     target, phase = submit_target(manifest, task["id"])
     problems = submitted_shape("reviewer", body, [],
-                               _fr.described(target, phase, manifest))
+                               _fr.described(target, phase, manifest),
+                               root=ctx["project"])
     if problems:
         refusal = {"session": what[0]["session"], "refusal": "; ".join(problems),
                    "seq": seq}
@@ -19703,7 +19704,7 @@ def take_slice(ctx, phase, args, body):
         problems.append("the `tasks` entries answer %s and slice %d/%d is owed "
                         "%s" % (", ".join(answered) or "no task", number, total,
                                 ", ".join(mine.get("owed") or []) or "no task"))
-    problems += submitted_shape("reviewer", body, [])
+    problems += submitted_shape("reviewer", body, [], root=ctx["project"])
     if problems:
         return None, _stopped(ctx, "the slice return does not file. Nothing "
                               "filed:\n%s" % ("\n".join("  " + p for p in problems)))
@@ -23806,16 +23807,17 @@ def unavailable_skill_finding(manifest, phase, body, plan_path):
     return dict(body, findings=findings, verdict="findings")
 
 
-def submitted_shape(role, body, fills, task=None):
+def submitted_shape(role, body, fills, task=None, root=None):
     """The ways `body` falls short of `role`'s shape, judged with each field in
     `fills` set aside: those are `submit`'s to supply, not the agent's. `task`
     is passed through for a reviewer in `mode: task`, so an unsupported
-    `matches` is refused rather than filed."""
+    `matches` is refused rather than filed. `root` is the tree a finding's path
+    is looked up in, so a path naming a file there is no glob."""
     if not isinstance(body, dict):
-        return _fr.return_problems(role, body, task)
+        return _fr.return_problems(role, body, task, root)
     held = dict(body)
     held.update((name, _FILLED_LATER[name]) for name in fills)
-    return _fr.return_problems(role, held, task)
+    return _fr.return_problems(role, held, task, root)
 
 
 def string_fields(value, field=""):
@@ -24193,7 +24195,8 @@ def submit(ctx, manifest, args, cmd, text):
         body["redFirst"] = dict(unowed_red_first(task), at=_utc_stamp())
     fills = (["stamp"] + (["redFirst"] if cmd else [])) if executor else []
     problems = (submitted_shape(args.role, body, fills,
-                                _fr.described(task, phase, manifest))
+                                _fr.described(task, phase, manifest),
+                                root=ctx["project"])
                if task is not None else [])
     if problems:
         return _stopped(ctx, "the %s return for %s does not have the shape its "

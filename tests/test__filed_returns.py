@@ -23,7 +23,9 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sys
+import tempfile
 
 import _harness                                    # sets sys.path for scripts/ + hooks/
 from _output import safe_stdio                     # noqa: E402
@@ -1268,12 +1270,12 @@ def _finding_path_cases(check):
     import _loader                                 # noqa: E402  (load_script)
     at = _loader.load_script("audit-task.py", modname="audit_task_for_fp")
 
-    def filed(path):
+    def filed(path, root=None):
         body = _reviewer("matches")
         body["verdict"] = "findings"
         body["findings"] = [{"severity": "med", "file": path, "issue": "i",
                              "resolution": "r"}]
-        return M.return_problems("reviewer", body)
+        return M.return_problems("reviewer", body, root=root)
 
     def verb(path):
         return at._finding_problems({"severity": "med", "file": path,
@@ -1301,6 +1303,34 @@ def _finding_path_cases(check):
           % ((M.path_problems(["src/*.ts"]), M.path_problems(["../x.ts"])),),
           M.path_problems(["src/*.ts"]) == []
           and len(M.path_problems(["../x.ts"])) == 1)
+    # A framework route names its parameter in brackets, and the file is real.
+    routes = ("app/[id]/page.tsx", "src/routes/[...slug]/+page.svelte")
+    real = tempfile.mkdtemp(prefix="fr-fp-")
+    here = os.getcwd()
+    try:
+        for path in routes:
+            target = os.path.join(real, *path.split("/"))
+            os.makedirs(os.path.dirname(target))
+            with open(target, "w") as fh:
+                fh.write("x\n")
+        # The verb asks the working directory, as it has no tree to be handed.
+        os.chdir(real)
+        named = [(path, filed(path, real), verb(path)) for path in routes]
+        unnamed = [(path, filed(path, real), verb(path))
+                   for path in ("app/[id]/missing.tsx", "app/*/page.tsx",
+                                "src/routes/[...slug]/+page.sv?lte")]
+    finally:
+        os.chdir(here)
+        shutil.rmtree(real, ignore_errors=True)
+    check("fp5 a path naming an existing file is accepted whatever characters it "
+          "holds, at the verb's reading and in a filed reviewer return - a "
+          "bracketed route is no glob: %r" % (named,),
+          all(n[1] == [] and n[2] == [] for n in named))
+    check("fp6 THE QUIET TWIN: a bracketed or starred path that names no file "
+          "is still refused as a pattern, at both points: %r" % (unnamed,),
+          all(len(u[1]) == 1 and "glob character" in u[1][0]
+              and len(u[2]) == 1 and "glob character" in u[2][0]
+              for u in unnamed))
 
 
 def _run_outdated_cases(check):

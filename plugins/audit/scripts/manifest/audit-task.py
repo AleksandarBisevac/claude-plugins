@@ -7115,8 +7115,8 @@ def _unanswered_readers(project, config, mpath, node):
     unread = found["errors"]
     unanswered, answers = [], []
     while True:
-        # A declared glob (`tests/test_*.py`) answers every reader it matches,
-        # which `covers` - a path and the tree under it - does not read.
+        # `covered_by` reads a declared path as the plan gate does (the path
+        # and the tree under it); no declared glob answers a reader.
         fresh = [row for row in found["owed"]
                  if not any(_touts.covers(entry, row["file"])
                             for entry in declared + waived)
@@ -7938,7 +7938,8 @@ def _return_intake(args, tid, out, verb="file-return"):
         return E_USAGE
     # A PHASE return's shape is judged under the lock, against the phase it
     # names: whether an entry is owed depends on the plan as it stands.
-    problems = [] if head is not None else _fr.return_problems(role, body)
+    problems = [] if head is not None else _fr.return_problems(
+        role, body, root=_resolve_project(args))
     if problems:
         out("[audit-task] REFUSED: the %s return for %s does not have the shape "
             "its role declares -- nothing written:" % (role, tid))
@@ -7981,7 +7982,8 @@ def _phase_return_refusal(project, config, mpath, phase, role, head, body,
     body, _filled, problems = _fr.complete_phase_return(
         body, dict((tid, got[0]) for tid, got in computed.items()))
     problems += _fr.phase_return_problems(body, phase, live,
-                                          _fr.answered_entries(filed))
+                                          _fr.answered_entries(filed),
+                                          root=project)
     if problems:
         return None, ("[audit-task] REFUSED: the phase return for %s does not "
                       "answer what it owes -- nothing written:\n%s"

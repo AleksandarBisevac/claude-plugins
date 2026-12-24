@@ -53,6 +53,7 @@ import warnings
 import _harness                                    # sets sys.path for scripts/ + hooks/
 from _output import REPO_ROOT, safe_stdio          # noqa: E402
 import _impact as M                                # noqa: E402
+import _task_outputs as _touts                     # noqa: E402
 
 _REFUND = '''"""The refund module; refund.py names itself and is no dependant."""
 
@@ -1283,17 +1284,35 @@ def _field_cases(check):
               and not plain["errors"])
         literal = _owed_files(_owed(root, ["src/mod.py", "tests/test_mod.py"]))
         pattern = _owed_files(_owed(root, ["src/mod.py", "tests/test_*.py"]))
-        miss = _owed_files(_owed(root, ["src/mod.py", "tests/spec_*.py"]))
-        check("fs2 a suite a declared pattern covers is not owed, while a "
-              "pattern matching nothing leaves it owed; a literally declared "
-              "suite is still listed for audit-task to subtract (`start`'s "
-              "filter, the dd group): %r / %r / %r" % (pattern, miss, literal),
-              "tests/test_mod.py" not in pattern
+        directory = _owed_files(_owed(root, ["src/mod.py", "tests"]))
+        check("fs2 a suite under a declared DIRECTORY is not owed, a declared "
+              "glob covers nothing (the task cannot edit under it, so the suite "
+              "stays owed), and a literally declared suite is still listed for "
+              "audit-task to subtract (`start`'s filter, the dd group): "
+              "%r / %r / %r" % (directory, pattern, literal),
+              "tests/test_mod.py" not in directory
+              and "tools/code_pin.py" in directory
+              and "tests/test_mod.py" in pattern
               and "tools/code_pin.py" in pattern
-              and "tests/test_mod.py" in miss
-              and "tests/test_mod.py" in literal
-              and M.covered_by(["tests/test_*.py"], "tests/test_mod.py")
-              and not M.covered_by(["tests/test_*.py"], "tools/code_pin.py"))
+              and "tests/test_mod.py" in literal)
+        table = [("tests/test_*.py", "tests/test_mod.py"),
+                 ("tests/test_*.py", "tools/code_pin.py"),
+                 ("app/[id]/page.tsx", "app/d/page.tsx"),
+                 ("app/[id]/page.tsx", "app/[id]/page.tsx"),
+                 ("app/[id]/page.tsx", "app/[id]/page.tsx/x"),
+                 ("tests", "tests/test_mod.py"), ("tests/", "tests/test_mod.py"),
+                 ("tests", "tests-old/a.py"), ("src/mod.py:3-9", "src/mod.py"),
+                 ("", "src/mod.py")]
+        got = [M.covered_by([entry], path) for entry, path in table]
+        want = [_touts.covers(entry, path) for entry, path in table]
+        check("fs2b covered_by answers as `_task_outputs.covers` does - the "
+              "rule the plan gate and the commit scope read - over globs, "
+              "bracket paths, directories, a range suffix and an empty entry; "
+              "a glob covers no file and `app/[id]/page.tsx` does not cover "
+              "`app/d/page.tsx` while covering itself: %r vs %r" % (got, want),
+              got == want
+              and got == [False, False, False, True, True, True, True, False,
+                          True, False])
         check("fs3 a heading of the path in a Markdown file the project does "
               "not declare a reader (.claude/rules, any doc) is not owed: %r"
               % (sorted(kinds),),

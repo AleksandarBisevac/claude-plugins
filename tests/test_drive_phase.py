@@ -24386,7 +24386,7 @@ def _submit_mutant_units(check):
     M, _w = _unit_driver("drive_phase_submit_shape")
     said, ran, _d = submitted(M, bad)
     mutant, _w = _unit_driver("drive_phase_submit_no_shape")
-    mutant.submitted_shape = lambda role, body, fills, task_=None: []
+    mutant.submitted_shape = lambda role, body, fills, task_=None, root=None: []
     said_mu, ran_m, did_m = submitted(mutant, bad, {
         ("audit-task.py", "file-return"): (1, "[audit-task] REFUSED: shape\n", "")})
     check("ds4m RED TWIN: a return short of its shape stops the submit before "
@@ -25413,7 +25413,7 @@ def _rb_task_step(case, text):
     M.reviewer_json_resume = lambda c, t, session, said: c["did"].append(
         "resume %s: %s" % (session, said)) or "resumed"
     M.submit_target = lambda manifest, tid: (None, None)
-    M.submitted_shape = lambda *a: []
+    M.submitted_shape = lambda *a, **kw: []
     M._fr = types.SimpleNamespace(described=lambda *a: None)
     filed = []
     M.submit = _rb_submit(filed)
@@ -37804,6 +37804,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("lsd-block", "_lost_state_dir_cases"),
           ("rs-block", "_resume_from_shard_cases"),
           ("ap-block", "_argv_floor_cases"),
+          ("brp-block", "_bracket_path_cases"),
           ("ib-block", "_index_busy_cases"),
           ("ewr-block", "_ewr_cases"),
           ("frb-block", "_fix_base_red_cases"),
@@ -44826,6 +44827,49 @@ def _argv_floor_cases(check):
           "by its row, not passed over: %r" % (broke,),
           len(broke) >= 1 and all("refused" in line or "read" in line
                                   for line in broke))
+
+
+def _bracket_path_cases(check):
+    """(brp) The drive's own check of a reviewer return looks a finding's path up
+    in the tree it is handed, not in the process's working directory, so a
+    bracketed route that exists there is no glob and the reviewer is not
+    resumed for a correction it cannot make."""
+    M, why = _unit_driver("drive_phase_bk")
+    if M is None:
+        check("brp0 the driver loads: %s" % (why,), False)
+        return
+    route = "app/[id]/page.tsx"
+    tree = tempfile.mkdtemp(prefix="bk-tree-")
+    elsewhere = tempfile.mkdtemp(prefix="bk-cwd-")
+    here = os.getcwd()
+    try:
+        os.makedirs(os.path.join(tree, "app", "[id]"))
+        with open(os.path.join(tree, "app", "[id]", "page.tsx"), "w", encoding="utf-8") as fh:
+            fh.write("x\n")
+        os.chdir(elsewhere)
+
+        def judged(path, root):
+            body = {"verdict": "findings",
+                    "intent": {"answer": "matches", "note": "n"},
+                    "findings": [{"severity": "med", "file": path,
+                                  "issue": "i", "resolution": "r"}]}
+            return M.submitted_shape("reviewer", body, [], root=root)
+
+        held = judged(route, tree)
+        lost = judged(route, elsewhere)
+        absent = judged("app/[id]/gone.tsx", tree)
+    finally:
+        os.chdir(here)
+        shutil.rmtree(tree, ignore_errors=True)
+        shutil.rmtree(elsewhere, ignore_errors=True)
+    check("brp1 a bracketed path that exists in the tree handed to the drive's "
+          "check is accepted from a working directory that does not hold it: %r"
+          % (held,), held == [])
+    check("brp2 THE QUIET TWIN: the same path looked up where no such file "
+          "exists, and a bracketed path naming no file in the tree, are still "
+          "refused as globs: %r / %r" % (lost, absent),
+          len(lost) == 1 and "glob character" in lost[0]
+          and len(absent) == 1 and "glob character" in absent[0])
 
 
 
