@@ -2399,6 +2399,42 @@ def _affected_brief_cases(check):
           code == M.E_OK and items.count(near_line) == 1
           and items.count(far_line) == 1
           and M.AFFECTED_DEFERRED not in lines)
+    # No near suite listed: the selection widened, so the deferral sentence
+    # must not speak of suites "one import from the change".
+    defers = {"defers_arms": lambda *a, **k: True,
+              "defers_everything": lambda *a, **k: True}
+    code, lines, calls = _af_brief(man, dict(_af_answers(
+        [], widen="a listing could not answer - the task's gate widens to the "
+                  "phase gate"), **defers))
+    check("af3c a deferring task whose brief lists no near suite does not say "
+          "'beyond those one import from the change', and says once that the "
+          "suites are left to the phase gate: code=%r lines=%r"
+          % (code, [ln for ln in lines if "phase gate" in ln]),
+          code == M.E_OK and lines.count(M.AFFECTED_DEFERRED_NONE) == 1
+          and not any("beyond those one import from the change" in ln
+                      for ln in lines)
+          and M.AFFECTED_DEFERRED not in lines)
+    # A deferring task declaring only a suite and a document has no changed
+    # module, so no near suite can exist and nothing is gathered.
+    docs_only = _wp_manifest(gate=("onesuite",))
+    docs_only["phases"][0]["testGate"] = ["onesuite", "lint"]
+    docs_only["phases"][0]["tasks"][0]["files"] = [
+        "tests/test_refund.py", "docs/refunds.md"]
+    code, lines, calls = _af_brief(docs_only, dict(gathering, **defers))
+    check("af3d a deferring task declaring only suites and docs makes no "
+          "gather_facts call and no selection, and says the suites are left "
+          "to the phase gate: code=%r calls=%r" % (code, calls),
+          code == M.E_OK and calls.count("gather_facts") == 0
+          and calls.count("select") == 0
+          and lines.count(M.AFFECTED_DEFERRED_NONE) == 1)
+    code, lines, calls = _af_brief(docs_only, dict(
+        gathering, defers_arms=lambda *a, **k: False,
+        defers_everything=lambda *a, **k: True))
+    check("af3e THE OTHER DIRECTION: the same suites-and-docs task whose gate "
+          "defers nothing still gathers its selection: code=%r calls=%r"
+          % (code, calls),
+          code == M.E_OK and calls.count("gather_facts") == 1
+          and M.AFFECTED_DEFERRED_NONE not in lines)
 
     def broken(*a, **k):
         raise OSError("the listing could not start")
