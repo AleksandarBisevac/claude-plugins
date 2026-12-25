@@ -5322,19 +5322,19 @@
   "drive": {
     "waves": 2,
     "stop": {
-      "at": "2026-12-25T12:33:00Z",
-      "decision": "triage",
+      "at": "2026-12-25T13:30:53Z",
+      "decision": "not-fast-forward",
       "subject": "P225",
-      "basis": "no phase review is due; 1 finding(s) open",
+      "basis": "exit 3",
       "options": [
-        "sign-off",
-        "fix",
-        "carry",
-        "leave",
-        "accept",
-        "decline",
-        "re-review"
-      ]
+        "no-ff",
+        "leave"
+      ],
+      "parked": {
+        "decision": "not-fast-forward",
+        "task": null,
+        "start": null
+      }
     },
     "answer": {
       "word": "sign-off",
