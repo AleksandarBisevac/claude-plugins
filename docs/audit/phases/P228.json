@@ -1,0 +1,685 @@
+{
+  "id": "P228",
+  "title": "Every open low defect fixed before 4.1",
+  "status": "pending",
+  "description": "Owner decision 2026-12-25: fix the lows, then release. Triage of 101 carried findings at main: 60 still hold, 23 already fixed, 19 not defects, 12 duplicates; the 60 are grouped into 12 tasks by area, the drive-phase tasks chained LB.1-LB.5 and the audit-task tasks LB.6-LB.8.",
+  "desiredOutcome": "No low bug stays open at the 4.1 release: each still-holding finding of the six low batches is fixed, and the ones already fixed or not defects are closed with their evidence (wave6/triage.md).",
+  "testGate": [
+    "selftests",
+    "validate",
+    "plugin-validate",
+    "gate",
+    "report",
+    "lint",
+    "shots",
+    "interactive",
+    "vitest"
+  ],
+  "blockedBy": [],
+  "baseRef": null,
+  "branch": null,
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": []
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P228.1",
+      "title": "The drive's kept --explain text, launch-claim sweep line and clause-gap reason say what they hold",
+      "status": "pending",
+      "description": "Five items in drive-phase.py, all about a printed or kept sentence that names more or less than the state behind it. (1) auto_end keeps its stop text through write_explain with no `step`, so kept_text_is_earlier reads it as earlier and the next plain `next` rewrites the file even when it prints the same stop, replacing auto's own `stopped - <name>: <words>` text. Correct: auto_end records the step its stop stands for (the same key a plain next writes), so a plain next printing that stop leaves the file alone; one printing a different step still rewrites it. (2) auto_end and auto_ended print `kept_at=kept_explain_path(ctx)` even after write_explain returned a problem; kept_explain_path only tests that the file exists, so an older step's file is named as the whole text of this one. Correct: when write_explain reported a problem, the printed pointer is withheld (or says the text was not kept), never an older file. (3) release_orphaned_launches gives back `base-launch-` claims too, but both its did-lines say `base-run claim %s, of a launch no mark names`. Correct: a launch claim is worded as a launch claim (a session hand-out's claim), a base-run claim as before. (4) clauses_uncovered and clause_gap_why describe `left` as `carried commit(s) left out`, and their docstrings name only carried_paths, while answer_reading now appends the own commit's left-out shas (`left = left + own_left`). Correct: the reason and docstrings name both sources (or carry them apart) so a left-out own-commit sha is not called carried. (5) Test debt in the same area: the supersession refusal of a phase-level hand-out (validation or phase review) has no case - la2 covers only a task hand-out, la4 covers double launch; add a case where a later phase-level hand-out of the same start and role supersedes an earlier one and the earlier one's launch is refused naming the later. And delete the unused helper `_writer_handout_path` in tests/test_drive_phase.py (nothing calls it; it duplicates the driver's handout_path). Carried findings: P224-R4, P224-R10, P224-R11, P224-R21, P224-R24, P224-R23, P222-R12 (also BUG-163-m69 items 1-3).\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "changelog.d/P228.1.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: an auto-stop's kept explain file followed by a plain next printing the same stop leaves the file byte-identical; red at main",
+          "tests/test_drive_phase.py: when write_explain fails and an older explain file exists, auto_end's printed text names no kept file; red at main",
+          "tests/test_drive_phase.py: the orphan sweep's did-line for a base-launch- claim does not say base-run claim; red at main",
+          "tests/test_drive_phase.py: clause_gap_why given an own-commit left-out sha does not call it a carried commit; red at main",
+          "tests/test_drive_phase.py: a phase-level validation hand-out superseded by a later one of the same start is refused naming the later dispatch"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T14:46:26Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P228.2",
+      "title": "The comment-id scan and the deferred-red scoping read one fixture table, plain-text FAIL lines and the current head",
+      "status": "pending",
+      "description": "Seven items in drive-phase.py's comment-id scan and deferred-suite handling. (1) A second FIXTURE_DIRS tuple in drive-phase.py (beside COMMENT_TOKENS) duplicates _manifest_phases.FIXTURE_DIRS with different members (`__snapshots__` here; `__mocks__`, `test_data` there). drive-phase already imports _manifest_phases as _phases: use that one table (extend it if a member is missing) and delete the local copy, so 'fixture directory' has one definition. (2) tree_added_lines spells paths through git_to_plan with a project distinct from the checkout top, but cid1/cid2 run with project == gitRoot, where the old and new spellings agree; add a case with the project one directory below its git root, for a tracked and an untracked path. (3) comment_part is now a wrapper nothing calls (comment_id_findings calls comment_scan); delete it. (4) deferred_introducers' docstring lists the record's keys without `text`, which deferred_findings and text_clause now read; deferred_findings' docstring omits the prose-named files. Correct both docstrings. (5) text_named_files tests `line.startswith(\"FAIL \")` on the raw tail red_of stored, while tail_failed_suites and the case reader run `_ro.plain_text` first; a colour-forced runner's FAIL line then scopes nothing. Correct: strip escapes with _ro.plain_text before reading the lines. (6) table_definitions keeps a `not path.startswith(\"../\")` guard that cannot fire (git grep -C <project> with grep.fullName=false searches and prints only below the project); delete the guard and the docstring clause about a row climbing out, or show a case that reaches it. (7) fold_inconclusive scopes a row of inconclusive runs to one head and record set, but deferred_step reads `held.get(\"inconclusive\")` and asks deferred-inconclusive once it holds DEFERRED_INCONCLUSIVE_BOUND entries without checking that they belong to the current head and records, so a row from head A keeps asking after the head moved to B. Correct: deferred_step counts only the row entries matching the current head and records. Carried findings: P224-R14, P224-R19, P224-R27, P226-R1, P226-R10, P226-R11, P221-R14 (also BUG-163-m69 items 4-5).\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "plugins/audit/scripts/manifest/_manifest_phases.py",
+        "tests/test__manifest_phases.py",
+        "changelog.d/P228.2.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: an added comment naming the task's id in a file under __mocks__/ is not a finding (one fixture table); red at main",
+          "tests/test_drive_phase.py: tree_added_lines with the project one level below its git root reports the added line at the project-relative path, tracked and untracked",
+          "tests/test_drive_phase.py: a FAIL line wrapped in ANSI colour escapes naming a repository path scopes that file into the deferred finding; red at main",
+          "tests/test_drive_phase.py: an inconclusive row of two runs at an earlier head does not ask deferred-inconclusive at a new head; red at main"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__manifest_phases.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P228.1"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T14:46:31Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T14:46:31Z",
+          "reader": "tests/test__manifest_phases.py",
+          "reads": "plugins/audit/scripts/manifest/_manifest_phases.py",
+          "text": "declared to answer a reading: tests/test__manifest_phases.py reads plugins/audit/scripts/manifest/_manifest_phases.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P228.3",
+      "title": "The session-launch wait survives a malformed stream name and a recycled pid, and a missing brief is said",
+      "status": "pending",
+      "description": "Five items in drive-phase.py around session hand-outs and their records. (1) session_launch parses every stream name matching stream_pattern with datetime.strptime and no guard; a name that matches the regex but is no real date (month 99, hand-placed) raises ValueError inside an advisory wait and stops `next`. Correct: such a name is skipped (and named in the why when nothing else is found), never raised. (2) session_launch reads a stream whose pid is alive as started without asking whether that pid is still the runner; a recycled pid makes a dead launch read as started. Correct: a live pid alone is not enough - require evidence tied to the stream (for example the stream file written since the hand-out, or another identity _locks already reads); when no such evidence exists, answer cannot-tell rather than started. Stdlib only. (3) listed_reuse returns `{}` with nothing said when the writer brief of this start is missing (FileNotFoundError), so a request that would have widened parks with no hint, while the unreadable-brief branch warns. Correct: a missing brief warns too, naming its path. (4) In the session record writer (the `found = dict(session_model(...))` / `found.update({...})` block), the continuation lines of found.update are misindented and `dict(...)` copies a dict session_model already returned fresh; fix the indentation and drop the copy. (5) The submit path evaluates `reviewed_root(ctx, task)` for every role, including the executor, whose return has no finding paths - an extra `git worktree list` per executor filing, repeated by submit_tree a few lines later. Correct: compute it only for the role that reads it. Carried findings: P221-R4, P221-R5, P220-R7, P225-R3, P224-R44.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "changelog.d/P228.3.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a sessions/ entry matching the stream pattern with month 99 leaves session_launch answering (not raising); red at main",
+          "tests/test_drive_phase.py: a stream whose pid is alive but carries no evidence of this hand-out's run reads cannot-tell, not started; red at main",
+          "tests/test_drive_phase.py: a scope request under a start with no writer brief on disk warns naming the brief path; red at main",
+          "tests/test_drive_phase.py: an executor return filed through submit makes no worktree listing for reviewed_root (counted by a stub); red at main"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P228.2"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T14:46:35Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P228.4",
+      "title": "Drive cases pin the budget basis note, the brace-in-prose validation return, the scope-gap path, the reviewer's model source and the land relay",
+      "status": "pending",
+      "description": "Test-only work in tests/test_drive_phase.py; each case names behaviour the drive already has and that no case pins. Prove each red by breaking the line it covers and restoring it. (1) writer_said prints `The --budget-usd is read from <basis>.` when the setting carries budgetBasis; the config-rules cases check only the setting. Add a case on the printed dispatch note. (2) The validation reader (validation_step) now calls _cc.parse_answer, but no case feeds it a brace-in-prose return; add one that files the verdicts. Also add a brace-in-prose case for session_outcome's picker (every bip case stubs session_outcome). (3) The writer-brief scope-request example (bse1/bse2) is parsed, but no case feeds the brief-derived return into scope_request_step and checks that a scope-gap decision results; add it. (4) rv1 and prs1 compare the reviewer's --model with the task's model, but the fixture sets both review.model and the task model to sonnet, so they cannot tell the two sources apart (_reviewer_model_setting reads review.model first). Give the fixture distinct values in these cases and assert the phase review.model wins; correct prs1's title, which names the wrong source. (5) land() relays close-phase's reach refusal (exit 1) as a stop and exit 3 as the not-fast-forward decision; no case drives exit 1. Add one with a stubbed close-phase run. Carried findings: P218-R61, P218-R64, P220-R4, P225-R2, P222-R16.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "tests/test_drive_phase.py",
+        "changelog.d/P228.4.fixed.md"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_drive_phase.py: writer_said with a setting carrying budgetBasis prints the basis sentence; red when the notes= addition is removed",
+          "tests/test_drive_phase.py: validation_step files a brace-in-prose validation return; session_outcome picks a brace-in-prose message as read",
+          "tests/test_drive_phase.py: a return built from the brief's example reaches the scope-gap decision through scope_request_step",
+          "tests/test_drive_phase.py: rv1/prs1 with review.model opus and task model sonnet dispatch the reviewer on opus",
+          "tests/test_drive_phase.py: land() over a close-phase exit 1 stops (no not-fast-forward decision)"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P228.3"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": []
+    },
+    {
+      "id": "P228.5",
+      "title": "Drive suite helpers restore what they stub, wait no longer than the run lives, and keep docstrings in width",
+      "status": "pending",
+      "description": "Test-only hygiene in tests/test_drive_phase.py. (1) _own_judge replaces the shared `_journal_io.read_all` (one module object across `_load(cache=False)` copies) and never restores it, unlike _own_ask; the stub leaks into every later block in the process. Restore it (return a restore callable or use try/finally at the callers). (2) _run_base_until_measuring polls for the full 60 s even after the base run's process exited; stop polling once `proc.poll()` is not None so a run that dies early goes red at once. (3) bx7 asserts `still_measuring is True` twice over (bx1 already fails on it) and its `held_before is True` half passes whenever the wait ends before its timeout; reword bx7 to claim what it shows (the marker mechanism and its kill twin), not proof the measuring state survives the walk, and drop the duplicated conjunct. (4) wsr3b's block sleeps `time.sleep(1.1)` to order a note before the widen; write the note's stamp explicitly (or advance the clock the drive reads) so the block does not sleep. (5) _held_names_units' docstring ends in one line past the file's width; rewrap it. Carried findings: P222-R11, P226-R8, P226-R7, P224-R43, P221-R11.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "tests/test_drive_phase.py",
+        "changelog.d/P228.5.fixed.md"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_drive_phase.py: no behaviour change; _own_judge's stub is gone after its block (asserted by identity), and the suite passes with no 1.1 s sleep"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P228.4"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": []
+    },
+    {
+      "id": "P228.6",
+      "title": "A restart spends an attempt for a session that ran, and hold asks the phase claim as start does",
+      "status": "pending",
+      "description": "Four items in audit-task.py. (1) _start_spends_attempt decides a session ran only from task.sessions, which the drive notes a step after the session; a drive killed before that step, then a restart, spends no attempt. Correct: also read the evidence the session leaves before the note (the writer stream under the start's key in the sessions directory, or the hand-out stamped launched), so a session that ran spends. (2) hold treats holder state `none` as no live run and never consults the phase claim, unlike start (_holder_under_claim). Correct: hold reads the holder through _holder_under_claim, so a phase whose claim is held elsewhere refuses hold of an in_progress task the same way start refuses. (3) NOTE_ORIGIN_FIELD and NOTE_ORIGIN_OPERATOR are defined in both audit-task.py and _filed_returns.py; audit-task.py reads _filed_returns' constants (it already imports it as _fr) and keeps only NOTE_ORIGIN_DRIVE. (4) The readers loop tests `_touts.covers(entry, row[\"file\"])` and `_impact.covered_by(declared + waived, row[\"file\"])`, which compute the same rule; drop the second condition. Carried findings: BUG-165-m69 items 2, 3, 8; P224-R39.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test_audit_task.py",
+        "changelog.d/P228.6.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_task.py: a start whose previous start left a writer stream but no task.sessions entry spends an attempt; red at main",
+          "tests/test_audit_task.py: hold of an in_progress task under a phase claim held by another live run is refused naming it; red at main",
+          "tests/test_audit_task.py: audit-task.py defines no NOTE_ORIGIN_FIELD or NOTE_ORIGIN_OPERATOR of its own"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T14:46:41Z",
+          "reader": "tests/test_audit_task.py",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P228.7",
+      "title": "start --adopt refuses a taken path with nothing written, leaves no orphaned record, and prints paste-safe hints",
+      "status": "pending",
+      "description": "Six items around `audit-task.py start --adopt` and its hints. (1) _adoption's `taken` branch (a path another started task declares) and the retry of an in_progress task (which skips the start's own _held_reading and reaches the check only through _adoption) have no case; add both, each asserting the refusal and that nothing was written. (2) adopt_start_paths (_scoped_commit.py) writes the new start record before the plan write validates; when the write fails, validation finds a problem, or the branch cut is refused, _restore/undo_lock roll the plan back but the adopted record (and on a first start, the record take_start_snapshot wrote) stays in the state directory. Correct: every refusal or failure after the record write removes the record this start wrote. (3) commit-task-work.py's ways-past text joins every predating path into one `--adopt` value although it calls the command paste-ready; a path another started task declares, or one containing a comma, makes it refused or mis-split. Correct: leave out (and name) paths another started task declares, and refuse to print a joined value for a path holding a comma (name it instead). (4) For a phase with no branch the reach refusal prints `not an ancestor of HEAD (HEAD)`; print the label only when it differs from the ref, and update rch3's pinned string. (5) commands/task.md's `start` section still says a dirty declared file must be committed or set aside, omitting `--adopt --reason`; add the adoption way past (and the matching line in plugins/audit/README.md). (6) commands/task.md's `done` section ends `unaskable, NOT VERIFIED`; write it as a sentence (when the reach question cannot be asked, the sha is written and the close says NOT VERIFIED). Carried findings: P222-R1, P222-R5, P222-R6, P222-R7, P222-R14, P222-R4, P222-R13.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test_audit_task.py",
+        "plugins/audit/scripts/governance/_scoped_commit.py",
+        "plugins/audit/scripts/governance/commit-task-work.py",
+        "tests/test_commit_task_work.py",
+        "plugins/audit/commands/task.md",
+        "plugins/audit/README.md",
+        "changelog.d/P228.7.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_task.py: start --adopt of a path another started task declares is refused and the plan and state directory are unchanged",
+          "tests/test_audit_task.py: start --adopt on a retry of an in_progress task with a taken path is refused",
+          "tests/test_audit_task.py: a start --adopt whose plan write is refused leaves no new start record in the state directory; red at main",
+          "tests/test_commit_task_work.py: the printed adoption leaves out a path another started task declares and never joins a path holding a comma; red at main",
+          "tests/test_audit_task.py: rch3 the no-branch refusal names HEAD once"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py tests/test_commit_task_work.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P228.6"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T14:46:46Z",
+          "reader": "tests/test_audit_task.py",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T14:46:46Z",
+          "reader": "tests/test_commit_task_work.py",
+          "reads": "plugins/audit/scripts/governance/commit-task-work.py",
+          "text": "declared to answer a reading: tests/test_commit_task_work.py reads plugins/audit/scripts/governance/commit-task-work.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P228.8",
+      "title": "readerDocs is a documented config key, and fix tasks the drive adds declare the project's changelog fragment",
+      "status": "pending",
+      "description": "Two items. (1) config.readerDocs is read by audit-task.py (section_docs) and gates the section reader kind in _impact.py, but it is in neither the config schema nor reference/config.md, and the config check calls it an unknown key. Register it: schema (audit-config.schema.json), reference/config.md, hooks/_config.py DEFAULTS if keys are listed there, and COMPATIBILITY.md's key list (adding a key is free). (2) Fix tasks added through _fix_task_args (both `add --fixes` and the drive's add_fix_tasks, for `--answer fix` and deferred-red fixes) declare no changelog fragment, so fixes ship none in a project whose rule is a fragment per task. Correct: an optional config key naming the fragment path pattern for a fix task (for example `{id}` substituted, kind `fixed`); when set, _fix_task_args adds that path to the task's files and says so in a scope note; when unset, nothing changes. Register the key as in (1), and set it in this repository's .claude/audit.config.json to `changelog.d/{id}.fixed.md`. The drive's CHANGELOG_FRAGMENTS rule (an introducer's fragment never joins a fix's scope) stays as it is. Name the key by what it does. Carried findings: BUG-165-m69 items 1 and 7.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test_audit_task.py",
+        "plugins/audit/hooks/_config.py",
+        "tests/test__config.py",
+        "plugins/audit/schema/audit-config.schema.json",
+        "plugins/audit/reference/config.md",
+        "COMPATIBILITY.md",
+        ".claude/audit.config.json",
+        "PLUGIN-BUILD-GUIDE.md",
+        "changelog.d/P228.8.added.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_task.py: add --fixes in a project whose config names the fragment pattern declares changelog.d/<new id>.fixed.md; red at main",
+          "tests/test_audit_task.py: with the key unset the fix task's files are unchanged (quiet twin)",
+          "tests/test__config.py: a config carrying readerDocs draws no unknown-key finding; red at main"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py tests/test__config.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P228.7",
+        "P228.12"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T14:46:51Z",
+          "reader": "tests/test_audit_task.py",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T14:46:51Z",
+          "reader": "tests/test__config.py",
+          "reads": "plugins/audit/hooks/_config.py",
+          "text": "declared to answer a reading: tests/test__config.py reads plugins/audit/hooks/_config.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P228.9",
+      "title": "Stamp verification sees a root-level twin and reads only the package manager's run directory; the CI-step hint never aborts the gate write",
+      "status": "pending",
+      "description": "Two scripts. (1) stamp-verification.py package_declared looks for a sibling package's twin with `o.endswith(\"/\" + path)`, which misses a twin at the root-level path itself (o == path), so a root package holding the same package-relative file is not seen. Correct: a twin equal to `path` counts when the root is a package. (2) command_dir takes the first -C/--dir/--prefix/--cwd anywhere in argv, including one belonging to the runner's own arguments after the package manager's subcommand. Correct: read the flag only where it belongs to the package manager (before its run subcommand), else None. (3) derive-phase-gate.py computes the CI-step hint (_ci_workflows + ci_step_hints) before the write, outside any guard, so an exception there aborts an advisory path; an unreadable workflows directory gives silence; and a project below its git root reads workflows from the project, not the git root. Correct: the hint is advisory (fail-open with a line saying it could not be read), an unreadable directory is said, and workflows are read from the git root. Carried findings: BUG-165-m69 items 5 and 6.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/stamp-verification.py",
+        "tests/test_stamp_verification.py",
+        "plugins/audit/scripts/governance/derive-phase-gate.py",
+        "tests/test_derive_phase_gate.py",
+        "changelog.d/P228.9.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_stamp_verification.py: a declared file whose package-relative path also exists at the root package is refused as ambiguous; red at main",
+          "tests/test_stamp_verification.py: `pnpm run test -- --dir x` yields no command_dir from the runner's own --dir; red at main",
+          "tests/test_derive_phase_gate.py: a hint reader that raises still writes the derived gate and prints that the hint could not be read; red at main",
+          "tests/test_derive_phase_gate.py: a project below its git root reads .github/workflows at the git root"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_stamp_verification.py tests/test_derive_phase_gate.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T14:46:53Z",
+          "reader": "tests/test_stamp_verification.py",
+          "reads": "plugins/audit/scripts/governance/stamp-verification.py",
+          "text": "declared to answer a reading: tests/test_stamp_verification.py reads plugins/audit/scripts/governance/stamp-verification.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T14:46:53Z",
+          "reader": "tests/test_derive_phase_gate.py",
+          "reads": "plugins/audit/scripts/governance/derive-phase-gate.py",
+          "text": "declared to answer a reading: tests/test_derive_phase_gate.py reads plugins/audit/scripts/governance/derive-phase-gate.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P228.10",
+      "title": "Release notes cut sentences stay readable, the release step says notes are cut, and two tools read the tree they were given",
+      "status": "pending",
+      "description": "Tools only. (1) tools/release.py describe_body_plan quotes `plan['last']`, the whole first line of the last kept entry, with %r; CHANGELOG entries are long single bullets, so preflight, state detail and refusal lines carry a paragraph. Correct: quote a bounded prefix of the entry (an ellipsis past the bound), and add a selftest case with a long first line. (2) CONTRIBUTING.md's Release step still says the notes come from the version's section via `--notes-file <that version's section>`, not that a section over GitHub's limit is cut at an entry boundary and linked, which release.py does. Correct the step. (3) release.py origin_slug calls load_published_check() with no repo, so it loads tools/check-release-published.py from the module-level REPO instead of ctx.repo, unlike every other load_* caller; pass ctx.repo. (4) tools/check-rendered-artifacts.py drifted() reads `artifacts or ARTIFACTS`, so the selftests that pass `artifacts=[]` (ra5b, ra5d) also render every committed artifact and depend on its live drift state. Correct: `ARTIFACTS if artifacts is None else artifacts`. (5) tools/sweep-selftests.py's CLAUDE_LIVE_WRITES row exempts the whole `state/sessions` directory from the checkout watch, also in CI where no live session runs. Narrow the row to the session stream name shape the runner writes (_stream_path in run-agent-session.py), so another file there is still a finding. Carried findings: P221-R1, P221-R2, P221-R3, P221-R9, BUG-165-m69 item 4.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "tools/release.py",
+        "CONTRIBUTING.md",
+        "tools/check-rendered-artifacts.py",
+        "tools/sweep-selftests.py",
+        "changelog.d/P228.10.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tools/release.py: a plan whose last kept entry is a 600-character bullet describes the cut in a bounded sentence; red at main",
+          "tools/release.py: origin_slug loads the published check from ctx.repo; red at main",
+          "tools/check-rendered-artifacts.py: drifted(artifacts=[]) renders no committed artifact; red at main",
+          "tools/sweep-selftests.py: a non-stream file under .claude/state/sessions is a finding; a stream-shaped name is not; red at main"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tools/release.py tools/check-rendered-artifacts.py tools/sweep-selftests.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T14:47:05Z",
+          "reader": "tools/sweep-selftests.py",
+          "reads": "CONTRIBUTING.md",
+          "text": "declared to answer a reading: tools/sweep-selftests.py reads CONTRIBUTING.md - quotes its text beside its path: 'refuses to start'"
+        }
+      ]
+    },
+    {
+      "id": "P228.11",
+      "title": "The writer prompt's deferral sentence matches what it lists, and its comments sit above the constants they describe",
+      "status": "pending",
+      "description": "audit-lookup.py only. (1) The comment `What the prompt says when the affected selection could not be gathered at all...` now sits above AFFECTED_DEFERRED, not AFFECTED_UNREAD, which it describes; give each constant its own comment. (2) AFFECTED_DEFERRED says `the other suites ... beyond those one import from the change, are left to the phase gate` for every deferring task, also when no near suite is listed (the selection widened or was unread, or the task declares no non-suite .py). Correct: when no near suite is listed, print a sentence that does not imply one was. (3) A deferring task declaring only suites and docs gets AFFECTED_DEFERRED and a full gather_facts run although declares_near_source is false and near_suites can find nothing; skip the gathering for it. (4) The operator_note_lines docstring line naming _filed_returns.unseen_operator_notes runs past its neighbours' width; rewrap. Carried findings: P222-R23, P222-R24, P222-R21, P224-R41.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "tests/test_audit_lookup.py",
+        "changelog.d/P228.11.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_lookup.py: a deferring task whose brief lists no near suite does not print `beyond those one import from the change`; red at main",
+          "tests/test_audit_lookup.py: a deferring task declaring only suites and docs makes no gather_facts call (stub counts); red at main"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_lookup.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T14:47:06Z",
+          "reader": "tests/test_audit_lookup.py",
+          "reads": "plugins/audit/scripts/status/audit-lookup.py",
+          "text": "declared to answer a reading: tests/test_audit_lookup.py reads plugins/audit/scripts/status/audit-lookup.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P228.12",
+      "title": "Guide, schema, lint row and test claims say what the code does, and two shipped changes get their changelog lines",
+      "status": "pending",
+      "description": "Documentation and test-claim corrections. (1) PLUGIN-BUILD-GUIDE.md's launch paragraph says launch reads the plan of `the work tree holding the hand-out (handout_project)`; handout_project returns the nearest directory whose stateDir holds the hand-out, not a git work tree. Correct the sentence. (2) The guide's deferred-red paragraph (`its file the suite, every path its failing lines name and the introducer's declared work files`) omits that a repository path named in prose on a FAIL line, or a table constant's defining file (text_named_files), also joins the fix task's scope. Add it. (3) The guide's _locked_done section does not mention the reach check (a --commit sha the phase branch, else HEAD, lacks is refused) or the NOT VERIFIED line when it cannot be asked. Add both. (4) audit-plan.schema.json's session `model` description says an alias is never written there, but the schema constrains it only to a string; reword the description to say what writes it (the runner's resolved full id) and that the schema does not check the spelling. (5) tools/lints/_deps.py: the row for drive-phase.launch_refusal / undo_launch says the stamp is removed by undo_launch at each of its two calls; only the OSError call (stamp=True) rewrites the hand-out, the platform-without-exec call passes stamp=False and only releases the claim. Correct the reason text. (6) tests/test__clause_coverage.py: WIDE_SIGNIFICANT's comment claims growth under it shows at a longer length; add a case where a quadratic-shaped sequence ending just above WIDE_SIGNIFICANT at the longest length reads a growth fault. (7) tests/test__impact.py cq1 is weaker than cp1/cp2 (no first-line, no `(import)`, no equality of totals); assert the same totals cp1 read. (8) Two user-visible changes shipped without a fragment: the `resume` answer on a refused reviewer return that stated findings, and a stamped hand-out whose session never began is relaunched (the `already launched` refusal changed). Write changelog.d/P218.28-jf5.added.md and changelog.d/P224.23-m69.fixed.md describing them; `python3 tools/release.py changelog-check` must accept both. Carried findings: P224-R35, P226-R2, P222-R15, P225-R4, P224-R26, P226-R5, P220-R9, P218-R76, P224-R22.\nThe two earlier changes that shipped without a changelog line (the reviewer-return-unread decision and the launch refusal and relaunch of a stamped hand-out) are described in this task's own fragment, not in fragments named for other task ids.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "PLUGIN-BUILD-GUIDE.md",
+        "plugins/audit/schema/audit-plan.schema.json",
+        "tools/lints/_deps.py",
+        "tests/test__clause_coverage.py",
+        "tests/test__impact.py",
+        "changelog.d/P228.12.fixed.md"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test__clause_coverage.py: a quadratic sequence crossing WIDE_SIGNIFICANT at the longest length reads a growth fault; tests/test__impact.py: cq1's totals equal cp1's. The rest is prose, checked by the sweep and changelog-check"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__clause_coverage.py tests/test__impact.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": []
+    }
+  ],
+  "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
+  "openChoices": []
+}
