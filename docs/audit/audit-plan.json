@@ -18218,7 +18218,8 @@
       "P211.7",
       "P215.10",
       "P220.7",
-      "P225.1"
+      "P225.1",
+      "P225.8-aqu"
     ],
     "plugins/audit/scripts/governance/_clause_coverage.py": [
       "P131.7",
