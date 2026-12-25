@@ -1166,7 +1166,8 @@ WRITER_SESSION = "3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
 WRITER_EXECUTOR = {"writerModel": WRITER_MODEL, "writerBudgetUsd": 2.5}
 
 
-def _session_setting(model, basis="task.model sonnet, model table 2026-11-30"):
+def _session_setting(model, basis="task.model sonnet, an alias Claude Code "
+                                    "resolves when the session starts"):
     """A session dispatch's setting as the drive hands it to `writer_said`: the
     model and the basis it was read on - the longest basis the drive prints by
     default, so a bound read over it holds for the shorter ones."""
@@ -2758,16 +2759,17 @@ def _start_steps_once_cases(check):
 
 def _writer_own_model_cases(check):
     """Without `executor.writerModel` every writer is a session on its task's
-    own model, resolved through the one shipped table whose date and the alias
-    it resolved the dispatch prints; a set `executor.writerModel` still applies
-    to every task; an alias the table lacks and an absent
+    own model, an alias passed to the runner as written for Claude Code to
+    resolve, the dispatch printing that it does; a set `executor.writerModel` still applies
+    to every task; a name that is neither an alias nor a full id and an absent
     `executor.writerBudgetUsd` each stop the drive before the task starts, so
     no attempt is spent on a session that could not run."""
     M, why = _load("drive_phase_writer_own", )
     if M is None:
         check("om1 the driver loads", False, why)
         return
-    dated = getattr(M._config_rules, "MODEL_TABLE_DATE", None) or "(no table)"
+    resolves = getattr(M._config_rules, "ALIAS_BASIS", None) or "(no basis)"
+    resolves_short = getattr(M, "ALIAS_DISPATCH_BASIS", None) or "(no basis)"
     budget = {"writerBudgetUsd": 2.5}
     root, mpath = _repo("writer-own", task_ids=TASKS[:1], executor=budget)
     code, line = _signal_next(M, root, mpath)
@@ -2775,15 +2777,14 @@ def _writer_own_model_cases(check):
     argv = _run_argv(block) or []
     head = _dispatch_head(block)
     check("om1 with a budget and no executor.writerModel, a task whose model is "
-          "sonnet is dispatched as a writer session on the table's full id, the "
-          "dispatch line naming the alias and the table's date, and no executor "
+          "sonnet is dispatched as a writer session on the alias itself, the "
+          "dispatch line saying Claude Code resolves it, and no executor "
           "agent: %r" % ((code, line, head, argv),),
           code == 0 and "run-agent-session.py --role writer" in line
           and head.startswith("dispatch run-agent-session.py --role writer "
-                              "--task P1.1 --model claude-sonnet-5-5 ")
-          and "sonnet" in head.split("--model claude-sonnet-5-5", 1)[-1]
-          and dated in head
-          and _flag(argv, "--model") == "claude-sonnet-5-5"
+                              "--task P1.1 --model sonnet ")
+          and "task.model sonnet" in head and resolves_short in head
+          and _flag(argv, "--model") == "sonnet"
           and _flag(argv, "--budget-usd") == "2.5"
           and "audit-executor" not in line + block)
     foo_root, foo_mpath = _repo("writer-foo", task_ids=TASKS[:1], executor=budget)
@@ -2791,7 +2792,7 @@ def _writer_own_model_cases(check):
     code, line = _signal_next(M, foo_root, foo_mpath)
     _c, block = _explain_of(M, foo_root, foo_mpath, PHASE)
     task = tasks_of(foo_mpath).get("P1.1") or {}
-    check("om2 a task model the table lacks is a stop naming it, before the task "
+    check("om2 a task model that is neither an alias nor a full id is a stop naming it, before the task "
           "starts: nothing dispatched and no attempt spent: %r"
           % ((code, line, block, task.get("status"), task.get("attempts")),),
           code == 1 and "'foo'" in line + block and "task.model" in line + block
@@ -2817,14 +2818,14 @@ def _writer_own_model_cases(check):
     _c, block = _explain_of(M, pin_root, pin_mpath, "P1.1")
     head = _dispatch_head(block)
     check("om4 a set executor.writerModel applies to every task, even one whose "
-          "own model the table lacks, and the dispatch says the model came from "
+          "own model is no model name, and the dispatch says the model came from "
           "that key: %r" % ((code, line, head),),
           code == 0 and _flag(_run_argv(block), "--model") == WRITER_MODEL
           and head.startswith("dispatch run-agent-session.py --role writer "
                               "--task P1.1 --model %s " % (WRITER_MODEL,))
           and "executor.writerModel" in head)
-    task_writer = {"model": "claude-sonnet-5-5", "budget": "2.5",
-                   "basis": "task.model sonnet, model table %s" % (dated,)}
+    task_writer = {"model": "sonnet", "budget": "2.5",
+                   "basis": "task.model sonnet, %s" % (resolves,)}
     phase_scope = {"model": None, "budget": "2.5"}
     def _reviewer(phase, session):
         # A reading that is no `(setting, problem)` pair, or one that raises, is
@@ -2839,12 +2840,13 @@ def _writer_own_model_cases(check):
         ({"review": {"model": "foo"}}, task_writer),
         ({"id": "P1"}, task_writer),
         ({"id": "P1"}, phase_scope))]
-    check("om5 a phase's review.model alias resolves through the same table; one "
-          "the table lacks, or none with no writer model to fall back on, is a "
+    check("om5 a phase's review.model alias is kept as written, the basis saying "
+          "Claude Code resolves it; a name that is no model, or none with no writer model to fall back on, is a "
           "refusal naming review.model; unset beside a task's writer, the "
           "reviewer runs on the writer's model and basis: %r" % (got,),
-          got[0][0] is not None and got[0][0]["model"] == "claude-opus-5-5"
-          and "review.model opus" in got[0][0]["basis"] and got[0][1] is None
+          got[0][0] is not None and got[0][0]["model"] == "opus"
+          and "review.model opus" in got[0][0]["basis"]
+          and resolves in got[0][0]["basis"] and got[0][1] is None
           and got[1][0] is None and "'foo'" in (got[1][1] or "")
           and "review.model" in (got[1][1] or "")
           and got[2] == (task_writer, None)
@@ -7395,13 +7397,14 @@ def _reviewer_session_cases(check):
     check("rv1b the task reviewer's run: line carries --purpose task-review and "
           "--project naming the plan's project: %r" % (first,),
           _journal_named(first, root) == ("task-review", True))
+    _rv_model = (tasks_of(mpath).get("P1.1") or {}).get("model")
     check("rv1 the reviewer's dispatch names run-agent-session.py with the reviewer "
-          "role, the task and a full model id, and names no reviewer agent: %r"
-          % ((line, first),),
+          "role, the task and the model the task configures, as written, and "
+          "names no reviewer agent: %r" % ((line, first),),
           "run-agent-session.py --role reviewer" in line
           and "audit-reviewer" not in line + block
           and _flag(first, "--role") == "reviewer" and _flag(first, "--task") == "P1.1"
-          and (_flag(first, "--model") or "").startswith("claude-"))
+          and bool(_rv_model) and _flag(first, "--model") == _rv_model)
     fed = _flag(first, "--prompt-file")
     prompt = _read(fed).decode("utf-8", "replace") if fed and os.path.isfile(fed) else ""
     brief_head = "# Brief for P1.1 (reviewer, mode: task)"
@@ -8296,16 +8299,17 @@ def _phase_reviewer_session_cases(check):
     root, mpath = _prs_repo("prs")
     _stream, code, line, review = _pv_to_review(M, root, mpath, bindir, log)
     first = _run_argv(review) or []
+    _prs_model = (tasks_of(mpath).get("P1.1") or {}).get("model")
     check("prs1 sign-off under a session writer prints the run: line for a "
           "reviewer session at phase level - run-agent-session.py with the "
-          "reviewer role, the phase as its subject, a full model id and the "
-          "review skill once - and never a phase-review Agent dispatch: %r"
-          % ((code, line, first),),
+          "reviewer role, the phase as its subject, the model the plan's task "
+          "configures, as written, and the review skill once - and never a "
+          "phase-review Agent dispatch: %r" % ((code, line, first),),
           code == 0 and "run-agent-session.py --role reviewer" in line
           and "audit:audit-reviewer" not in line + review
           and "audit-reviewer" not in line
           and _flag(first, "--role") == "reviewer" and _flag(first, "--task") == PHASE
-          and (_flag(first, "--model") or "").startswith("claude-")
+          and bool(_prs_model) and _flag(first, "--model") == _prs_model
           and _skill_flags(first) == [PRS_SKILL])
     prompt = _prompt_text(first)
     check("prs1b the session's prompt is the phase reviewer Agent's own words - "
@@ -24031,8 +24035,8 @@ def _single_task_units(check):
           "the instruction, inside the bound: %r" % (first,),
           first.splitlines()[:1] == [
               "dispatch run-agent-session.py --role writer --task P1.2 --model "
-              "claude-sonnet-4-5-20250929 (task.model sonnet, model table "
-              "2026-11-30; executor.writerEffort unset: documented default "
+              "claude-sonnet-4-5-20250929 (task.model sonnet, an alias Claude Code resolves; "
+              "executor.writerEffort unset: documented default "
               "high) prompt=.claude/state/briefs/P1.2/b.md"]
           and first.splitlines()[1:] == list(M.STEPS["dispatch-writer"]["rule"])
           and len(first.encode("utf-8")) <= BOUND)
@@ -32969,6 +32973,7 @@ def _skill_units(check):
     _writer_effort_units(check, M, task_u)
     _review_skill_session_units(check, M)
     _skill_invoked_units(check, M)
+    _resolved_model_units(check, M)
     _phase_review_slice_units(check, M)
     _phase_review_lost_state_units(check, M)
     _phase_review_refused_units(check, M)
@@ -33624,6 +33629,57 @@ def _invoked_record(root, name, invoked, skills=("alpha-house", "audit:beta-hous
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(json.dumps(body) + "\n")
     return path
+
+
+def _model_entry(root, name, fields):
+    """The session entry the drive writes for a writer dispatched with
+    `--model opus` whose runner record carries `fields` beside its line."""
+    path = _invoked_record(root, name, None, skills=())
+    with open(path, "r", encoding="utf-8") as fh:
+        body = json.loads(fh.read())
+    body.update(fields)
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(body) + "\n")
+    return path
+
+
+def _resolved_model_units(check, M):
+    """A session entry names the model the runner resolved the dispatch's
+    `--model` to, read off the record, and never the alias as a model: a
+    record with only `modelAbsent` gives the alias as `modelAlias` and no
+    `model`."""
+    root = _harness.fixture_root("drive-resolved-model-")
+    task = {"id": "P1.1", "startedAt": "2026-01-01T00:00:00Z"}
+    try:
+        def entry(name, fields):
+            path = _model_entry(root, name, fields)
+            runs = M.read_sessions(path)
+            dispatch = {"seq": 1, "record": path,
+                        "argv": ["run-agent-session.py", "--model", "opus"]}
+            return M.session_entry(task, dispatch, runs[-1], "writer") if runs else {}
+        got = entry("r.jsonl", {"model": "claude-opus-5-6", "modelAlias": "opus"})
+        check("smr1 a session dispatched with --model opus whose record names "
+              "claude-opus-5-6 enters the plan with model claude-opus-5-6 and "
+              "modelAlias opus: %r" % (got,),
+              got.get("model") == "claude-opus-5-6"
+              and got.get("modelAlias") == "opus")
+        absent = entry("a.jsonl", {"modelAlias": "opus",
+                                   "modelAbsent": "no result event carried modelUsage"})
+        check("smr2 ...and a record with only modelAbsent gives the alias as "
+              "modelAlias and no model: %r" % (absent,),
+              "model" not in absent and absent.get("modelAlias") == "opus"
+              and absent.get("sessionId") == WRITER_SESSION)
+        full = entry("f.jsonl", {"model": "claude-haiku-5-5"})
+        check("smr3 a full id the record names is the model, with no alias "
+              "beside it, whatever the dispatch's --model said: %r" % (full,),
+              full.get("model") == "claude-haiku-5-5" and "modelAlias" not in full)
+        old = entry("o.jsonl", {})
+        check("smr4 a record carrying no resolution falls back to the dispatch's "
+              "--model, an alias placed as modelAlias and never as model: %r"
+              % (old,),
+              "model" not in old and old.get("modelAlias") == "opus")
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
 
 
 def _skill_invoked_units(check, M):

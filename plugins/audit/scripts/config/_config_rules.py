@@ -110,16 +110,14 @@ FULL_MODEL_ID = re.compile(r"^claude-[a-z][a-z0-9-]*[0-9][a-z0-9-]*$")
 # (`claude-3-5-sonnet-20241022`): a model id, but not in the shape the session
 # runner accepts, so it is refused under its own name rather than as no id.
 VERSION_FIRST_MODEL_ID = re.compile(r"^claude-[0-9][0-9-]*-[a-z][a-z0-9-]*$")
-# THE ONE SHIPPED MODEL TABLE: what each alias a plan writes (`task.model`,
-# `review.model`) names as a full id, as of `MODEL_TABLE_DATE`. A writer with no
-# `executor.writerModel` runs on its task's model through this table, and every
-# dispatch prints the alias and the date, so a run read back later says which
-# model the table meant that day. An alias missing here is refused by name
-# (`resolve_model`), never guessed. Moving an alias to a newer model is an edit
-# of this table and of its date together.
-MODEL_TABLE_DATE = "2026-11-30"
-MODEL_TABLE = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5",
-               "haiku": "claude-haiku-5-5", "fable": "claude-fable-5-2"}
+# The model aliases a plan may write (`task.model`, `review.model`,
+# `executor.writerModel`). An alias is passed to `claude --model` unchanged and
+# Claude Code resolves it to a model when the session starts, so which model it
+# names is Claude Code's choice; the session runner records the id it resolved
+# to. A full id pins the model. The session runner holds its own copy of this
+# tuple, and `wm6` in `tests/test__config_rules.py` holds the two equal.
+MODEL_ALIASES = ("fable", "haiku", "opus", "sonnet")
+ALIAS_BASIS = "an alias Claude Code resolves when the session starts"
 # Every run that writes needs `executor.writerBudgetUsd`; there is no default.
 # The refusal recommends an amount and says what it rests on: the writer
 # sessions this plugin's own drive had measured when the key became required.
@@ -345,14 +343,13 @@ def _positive_amount(value):
 
 def resolve_model(value, key):
     """`(model, basis, problem)` for the model `key` names as `value`: a full id
-    as written, or an alias through `MODEL_TABLE` - the basis naming the key,
-    the alias and the table's date. `(None, None, problem)` for an alias the
-    table lacks or a key left unset, naming both; never a default model."""
+    as written, or an alias as written, the basis saying Claude Code resolves
+    it. `(None, None, problem)` for a key left unset or a value that is neither,
+    naming both; never a default model."""
     if is_full_model_id(value):
         return value, "%s names the full id" % (key,), None
-    if isinstance(value, str) and value in MODEL_TABLE:
-        return MODEL_TABLE[value], "%s %s, model table %s" % (
-            key, value, MODEL_TABLE_DATE), None
+    if isinstance(value, str) and value in MODEL_ALIASES:
+        return value, "%s %s, %s" % (key, value, ALIAS_BASIS), None
     if value is None or value == "":
         return None, None, ("%s is unset, and no executor.writerModel names the "
                             "model instead" % (key,))
@@ -360,13 +357,10 @@ def resolve_model(value, key):
         return None, None, ("%s is %r, a model id of the older version-first "
                             "naming, which the session runner does not accept: "
                             "name it family first (claude-<family>-<version>) or "
-                            "by an alias the model table of %s holds (%s)" % (
-                                key, value, MODEL_TABLE_DATE,
-                                ", ".join(sorted(MODEL_TABLE))))
-    return None, None, ("%s is %r, which the model table of %s does not hold "
-                        "(%s) and is no full model id" % (
-                            key, value, MODEL_TABLE_DATE,
-                            ", ".join(sorted(MODEL_TABLE))))
+                            "by an alias (%s)" % (
+                                key, value, ", ".join(MODEL_ALIASES)))
+    return None, None, ("%s is %r, which is no alias (%s) and no full model id"
+                        % (key, value, ", ".join(MODEL_ALIASES)))
 
 
 def writer_session_setting(config):
@@ -374,16 +368,16 @@ def writer_session_setting(config):
     `{"model", "budget"}` from `executor.writerModel` and
     `executor.writerBudgetUsd`, the budget as the runner's argv spells it and
     the model None when no writer model is set - each task's own model is then
-    resolved (`writer_model`). `(None, problem)` naming the key that is not a
-    full model id, or a budget that is absent or no positive finite amount -
+    resolved (`writer_model`). `(None, problem)` naming the key that is neither
+    an alias nor a full model id, or a budget that is absent or no positive finite amount -
     never a default standing in for either."""
     block = (config or {}).get("executor")
     block = block if isinstance(block, dict) else {}
     model = block.get("writerModel")
-    if "writerModel" in block and not is_full_model_id(model):
-        return None, ("executor.writerModel is %r, not a full model id "
-                      "(claude-<family>-<version>); an alias names whatever is "
-                      "newest on the day" % (model,))
+    if "writerModel" in block:
+        _named, _basis, problem = resolve_model(model, "executor.writerModel")
+        if problem:
+            return None, problem
     budget = block.get("writerBudgetUsd")
     if not _positive_amount(budget):
         return None, ("executor.writerBudgetUsd is %s: every run that writes "
@@ -420,10 +414,10 @@ def writer_effort(config):
 
 def writer_model(setting, task_model):
     """`(model, basis, problem)` a writer under `setting` runs on: the set
-    `executor.writerModel`, whatever the task says, else `task_model` resolved
-    through the table (`resolve_model`)."""
+    `executor.writerModel`, whatever the task says, else `task_model` - each
+    graded by `resolve_model`, an alias passed on as written."""
     if setting.get("model"):
-        return setting["model"], "executor.writerModel", None
+        return resolve_model(setting["model"], "executor.writerModel")
     return resolve_model(task_model, "task.model")
 
 

@@ -1894,6 +1894,11 @@ NOT_AN_EXEMPTION = {
                     "panel's usage tab prints beside a person's figure - labels "
                     "served in the payload for a reader, excusing nothing from "
                     "any rule",
+    "_PROJECT_TABLE_NAMES": "the two project price-table sources (the plan's "
+                            "manifest, the project's config) with the words a "
+                            "cost basis prints to name which one priced a figure "
+                            "- a label for a reader, excusing nothing from any "
+                            "rule",
     "CANNOT_CHANGES": "the one change that would make a red-first proof possible, "
                       "printed beside the could-not-prove branch that refused it - "
                       "the opposite of an exemption: a branch with no row would "

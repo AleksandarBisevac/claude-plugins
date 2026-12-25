@@ -1741,13 +1741,23 @@ per session (`detect-plan-skip`) and blocks `/audit` at preflight.
 
 ## Outbound network
 
-The plugin makes **one** outbound request, and only when you ask for it: `/audit:version`
-(`scripts/status/audit-version.py`) asks the GitHub releases API for the newest release of the
-repository its own `plugin.json` names - an unauthenticated `GET
-https://api.github.com/repos/<owner>/<repo>/releases/latest` with a fixed user agent, a five-second
-timeout, and nothing about your project, plan, code or identity in it. No hook, gate or background
-path reaches the network. `--offline` skips the request, and an unreachable or refused one is
-reported as "could not be asked" rather than retried or guessed around.
+The plugin reaches the network from one command only, and only when you ask for it: `/audit:version`
+(`scripts/status/audit-version.py`) makes two unauthenticated `GET` requests, each with a fixed user
+agent, a five-second timeout, and nothing about your project, plan, code or identity in it:
+
+- the GitHub releases API, for the newest release of the repository its own `plugin.json` names -
+  `https://api.github.com/repos/<owner>/<repo>/releases/latest`;
+- the same repository's published price table on its default branch -
+  `https://raw.githubusercontent.com/<owner>/<repo>/HEAD/pricing.json`. A response that reads as a
+  price table is written to `audit/published-pricing.json` in your Claude home; anything else leaves
+  that file as it was. The cost surfaces read the cached file only when it is dated later than the
+  shipped table, and each names the table that priced it, so a tampered or stale file is visible in
+  every cost basis. A project's own `usage.pricing` still wins over it.
+
+No hook, gate or background path reaches the network; they read the cached file at most.
+`--offline` skips both requests and leaves the cache unchanged, and an unreachable or refused one
+is reported as "could not be asked" (or "could not be fetched") rather than retried or guessed
+around.
 
 ## Reporting a vulnerability
 

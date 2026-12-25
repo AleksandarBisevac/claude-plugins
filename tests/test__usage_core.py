@@ -28,6 +28,7 @@ rather than off this file - inline it was two `os.path.dirname` steps up from
 Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 """
 
+import json
 import os
 import sys
 
@@ -1268,6 +1269,164 @@ def _resolver_cases(check):
     check("sc5 no entry at all is unknown, never a zero: %r" % (got,),
           got["cost"] is None and got["recorded"] is None
           and got["sessions"] == 0)
+    _published_cases(check)
+
+
+_NEW_ROW = {"in": 7.0, "out": 35.0, "cacheW5m": 8.75, "cacheW1h": 14.0, "cacheR": 0.7}
+
+
+def _write_json(path, doc):
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(doc if isinstance(doc, str) else json.dumps(doc))
+
+
+def _stamp_basis(root, answer):
+    """The `rateBasis` of every row `usage_ledger.scan_transcripts` writes
+    for one assistant turn, priced with the opts the meter hands it off the
+    resolver's `answer`."""
+    import usage_ledger
+    transcript = os.path.join(root, "sess-%s.jsonl" % answer["basis"])
+    with open(transcript, "w", encoding="utf-8") as fh:
+        fh.write(json.dumps({
+            "type": "assistant", "timestamp": "2026-12-01T10:00:00Z",
+            "message": {"id": "msg-1", "model": "claude-new-9", "usage": {
+                "input_tokens": 1, "output_tokens": 1}}}) + "\n")
+    rows, _cursor = usage_ledger.scan_transcripts(
+        transcript, "sess-%s" % answer["basis"], {}, {},
+        {"backfillOnFirstRun": True, "pricing": answer["table"],
+         "pricingAsOf": answer["asOf"], "pricingRowAsOf": answer["rowAsOf"],
+         "pricingSource": answer["source"], "pricingBasis": answer["basis"]})
+    return [row.get("rateBasis") for row in rows]
+
+
+def _published_cases(check):
+    root = _harness.fixture_root("usage-published")
+    try:
+        path = os.path.join(root, "published-pricing.json")
+        newer = {"pricingAsOf": "2099-01-01", "source": "https://example.test/p",
+                 "pricing": {"claude-new-9": dict(_NEW_ROW)}}
+        _write_json(path, newer)
+        got = M.resolve_pricing(None, None, published_path=path)
+        counts = {"in": 1000000}
+        check("pub1 a cached published table dated later than the shipped one "
+              "prices a model the shipped table has no row for, and the basis "
+              "names the cached table: %r" % (got,),
+              "claude-new-9" not in M.DEFAULT_PRICING
+              and M.price(counts, "claude-new-9", got["table"]) == 7.0
+              and got["published"] == path and got["asOf"] == "2099-01-01"
+              and got["source"] == "https://example.test/p"
+              and "name" not in got
+              and M.rate_as_of("claude-new-9", got) == "2099-01-01"
+              and got["table"]["claude-haiku-4-5"]
+              == M.DEFAULT_PRICING["claude-haiku-4-5"])
+        older = dict(newer, pricingAsOf=M.PRICING_AS_OF)
+        _write_json(path, older)
+        got_o = M.resolve_pricing(None, None, published_path=path)
+        check("pub2 a cached table dated no later than the shipped one is not used, "
+              "and the shipped basis says why: %r" % (got_o.get("publishedWhy"),),
+              "claude-new-9" not in got_o["table"] and "published" not in got_o
+              and got_o["asOf"] == M.PRICING_AS_OF
+              and "no later than the shipped table's %s" % M.PRICING_AS_OF
+              in got_o["publishedWhy"]
+              and got_o["basis"] == "shipped")
+        check("pub8 a cached published table that prices answers its own basis, "
+              "and a cache dated no later answers the shipped one: %r"
+              % ([got["basis"], got_o["basis"]],),
+              got["basis"] == "published" and got_o["basis"] == "shipped"
+              and "published" in M.PRICING_BASES)
+        check("pub9 the table name the phrase prints names the published table, "
+              "its source and its cache file, and the shipped one stays shipped: "
+              "%r" % ([M.pricing_table_name(got), M.pricing_table_name(got_o)],),
+              M.pricing_table_name(got) == "the published price table "
+              "(https://example.test/p, cached at %s)" % path
+              and M.pricing_table_name(got_o) == "the plugin's shipped table "
+              "(%s)" % M.PRICING_SOURCE_URL)
+        stamped = dict((answer["basis"], _stamp_basis(root, answer))
+                       for answer in (got, got_o))
+        check("pub10 a ledger row priced by the published answer is stamped with "
+              "its basis, and one priced by the shipped answer with that one: %r"
+              % (stamped,),
+              stamped == {"published": ["published"], "shipped": ["shipped"]})
+        _write_json(path, "{not json")
+        got_b = M.resolve_pricing(None, None, published_path=path)
+        check("pub3 a cached table that does not parse is not used, and the reason "
+              "names it: %r" % (got_b.get("publishedWhy"),),
+              "claude-new-9" not in got_b["table"] and "published" not in got_b
+              and "does not parse" in got_b["publishedWhy"]
+              and got_b["basis"] == "shipped")
+        _write_json(path, dict(newer, pricing={"claude-new-9": {"in": 7.0}}))
+        got_m = M.resolve_pricing(None, None, published_path=path)
+        check("pub4 a newer table with a row missing a rate is malformed and the "
+              "shipped table prices: %r" % (got_m.get("publishedWhy"),),
+              "claude-new-9" not in got_m["table"]
+              and "malformed" in got_m["publishedWhy"]
+              and "cacheR" in got_m["publishedWhy"])
+        got_n = M.resolve_pricing(None, None,
+                                  published_path=os.path.join(root, "absent.json"))
+        check("pub5 no cache at all is said, not silent: %r"
+              % (got_n.get("publishedWhy"),),
+              "no published table cached" in got_n["publishedWhy"])
+        _write_json(path, newer)
+        got_c = M.resolve_pricing(
+            None, {"usage": {"pricing": {"claude-new-9": {"in": 1.0}}}},
+            published_path=path)
+        check("pub6 a project's own usage.pricing still wins over the published "
+              "table: %r" % (got_c.get("basis"),),
+              got_c["basis"] == "config" and got_c["table"]["claude-new-9"] == {"in": 1.0}
+              and "published" not in got_c)
+        opus6 = {"in": 11.0, "out": 55.0, "cacheW5m": 13.75, "cacheW1h": 22.0,
+                 "cacheR": 1.1}
+        x1 = {"in": 3.0, "out": 9.0, "cacheW5m": 3.75, "cacheW1h": 6.0,
+              "cacheR": 0.3}
+        _write_json(path, {"pricingAsOf": "2099-01-01",
+                           "source": "https://example.test/p",
+                           "pricing": {"claude-opus-6": dict(opus6)}})
+        got_l = M.resolve_pricing(
+            None, {"usage": {"pricing": {"claude-x-1": dict(x1)}}},
+            published_path=path)
+        check("pub11 a config declaring only claude-x-1 over a published table "
+              "pricing claude-opus-6 prices both, each by its own table, and "
+              "the name says both tables: %r" % (got_l,),
+              "claude-opus-6" not in M.DEFAULT_PRICING
+              and M.price(counts, "claude-opus-6", got_l["table"]) == 11.0
+              and M.price(counts, "claude-x-1", got_l["table"]) == 3.0
+              and got_l["basis"] == "config"
+              and M._row_pricing_basis("claude-opus-6", got_l) == "published"
+              and M._row_pricing_basis("claude-x-1", got_l) == "config"
+              and M._row_pricing_basis("claude-haiku-4-5", got_l) == "shipped"
+              and M.rate_as_of("claude-opus-6", got_l) == "2099-01-01"
+              and got_l["published"] == path
+              and M.pricing_table_name(got_l)
+              == "the project's usage.pricing in .claude/audit.config.json, "
+              "over the published price table (dated 2099-01-01, "
+              "https://example.test/p, cached at %s) for every model it does "
+              "not name" % path)
+        got_w = M.resolve_pricing(
+            {"meta": {"usage": {"pricing": {"claude-opus-6": dict(x1)}}}},
+            None, published_path=path)
+        check("pub12 a plan row for a model the published table also prices "
+              "wins, and the published table is named for no row: %r"
+              % (got_w,),
+              M.price(counts, "claude-opus-6", got_w["table"]) == 3.0
+              and got_w["basis"] == "manifest"
+              and M._row_pricing_basis("claude-opus-6", got_w) == "manifest"
+              and "published" not in got_w
+              and M.pricing_table_name(got_w)
+              == "the plan's own table in meta.usage.pricing")
+    finally:
+        _harness.remove_tree(root)
+    repo_file = os.path.join(_output.REPO_ROOT, "pricing.json")
+    with open(repo_file, encoding="utf-8") as fh:
+        repo_doc = json.load(fh)
+    check("pub7 the repository's pricing.json is a published table carrying every "
+          "shipped row, the 5.6 rows included, at the shipped rates: %r"
+          % (M.published_table_problem(repo_doc),),
+          M.published_table_problem(repo_doc) is None
+          and repo_doc["source"] == M.PRICING_SOURCE_URL
+          and M.pricing_divergences(repo_doc["pricing"], M.DEFAULT_PRICING,
+                                    "pricing.json", "shipped") == []
+          and "claude-opus-5-6" in repo_doc["pricing"]
+          and "claude-sonnet-5-6" in repo_doc["pricing"])
 
 
 def _selftest():

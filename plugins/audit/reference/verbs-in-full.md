@@ -1172,8 +1172,9 @@ A done or cancelled task and a phase id are refused, and so is a `held` task, wh
 ### Subcommand: `set-model <taskId> --model NAME [--reason "<why>"]`
 
 Changes `model` on a task that is not running, writing one `task.model` row. `--model` is an alias
-of the model table or a full id (`_config_rules.resolve_model`); anything else is refused with the
-table listed and nothing is written. `pending` (attempts spent or not), `blocked` and `held` take
+(`fable`, `haiku`, `opus`, `sonnet`), which Claude Code resolves when the session starts, or a full
+id (`_config_rules.resolve_model`); anything else is refused with the aliases listed and nothing is
+written. `pending` (attempts spent or not), `blocked` and `held` take
 it; `in_progress`, `done` and `cancelled` are refused naming the status. The model the task
 already has is reported and nothing is written. When `executor.writerModel` is set it overrides
 the task model for the writer, and the verb says so.

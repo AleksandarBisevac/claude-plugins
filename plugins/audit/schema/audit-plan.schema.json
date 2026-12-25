@@ -69,7 +69,7 @@
       ]
     },
     "model": {
-      "description": "The model this task's writer session runs on when executor.writerModel is unset: a full model id (claude-...), or an alias the plugin's dated model table resolves (opus, sonnet, haiku, fable). Any other name stops the drive before the task starts.",
+      "description": "The model this task's writer session runs on when executor.writerModel is unset: a full model id (claude-...), which pins the model, or an alias (fable, haiku, opus, sonnet), passed to claude --model unchanged for Claude Code to resolve; the session record names the id it resolved to. Any other name stops the drive before the task starts.",
       "type": "string"
     },
     "meta": {
@@ -1798,7 +1798,11 @@
               },
               "model": {
                 "type": "string",
-                "description": "The model the dispatch named."
+                "description": "The full model id the session ran on, as the runner's record resolved it. Absent when the result named no single model; an alias is never written here."
+              },
+              "modelAlias": {
+                "type": "string",
+                "description": "The alias the dispatch named (`opus`, `sonnet`, ...) when it named one; beside `model` when the runner resolved it, alone when the result named no single model."
               },
               "cost": {
                 "type": "number",

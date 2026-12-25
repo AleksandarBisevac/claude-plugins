@@ -159,12 +159,13 @@ import _usage_core as _core  # noqa: E402
 from _usage_core import (  # noqa: E402,F401  (re-exported, see above)
     DEFAULT_PRICING, GROUP_KEYS, LONG_PROMPT_RATES, LONG_PROMPT_SUFFIX,
     LONG_PROMPT_THRESHOLD_TOKENS, PRICING_AS_OF, PRICING_BASES,
-    PRICING_ROW_AS_OF, PRICING_SOURCE_URL, TOKEN_KEYS, UNTAGGED_AREA,
-    aggregate, aggregate_area, bucket_date, bucket_hour, bucket_month, heatmap,
-    hour_bucket, parse_ts, price, priced_at_read, pricing_divergences,
-    pricing_provenance_divergences, rate_as_of, rate_for_stamp, rates_for,
-    resolve_pricing, rows_for_area, stamp_problem, task_index,
-    tiered_model_key, totals, unpriced_reason)
+    PRICING_ROW_AS_OF, PRICING_SOURCE_URL, PUBLISHED_PRICING_FILE, TOKEN_KEYS,
+    UNTAGGED_AREA, aggregate, aggregate_area, bucket_date, bucket_hour,
+    bucket_month, heatmap, hour_bucket, parse_ts, price, priced_at_read,
+    pricing_divergences, pricing_provenance_divergences, pricing_table_name,
+    published_pricing_path, published_table_problem, rate_as_of, rate_for_stamp,
+    rates_for, read_published_pricing, resolve_pricing, rows_for_area,
+    stamp_problem, task_index, tiered_model_key, totals, unpriced_reason)
 from _usage_coverage import (  # noqa: E402,F401  (re-exported, see above)
     MONTHLY_PLAN_KEYS, POOR_COVERAGE_PCT, coverage, monthly_activity)
 from _usage_economics import (  # noqa: E402,F401  (re-exported, see above)
@@ -975,6 +976,9 @@ def scan_transcripts(transcript_path, session_id, cursor, manifest, opts):
     # `rowAsOf`): a row's stamp is ITS date, not the table's.
     pricing_row_as_of = opts.get("pricingRowAsOf")
     pricing_source = opts.get("pricingSource")
+    # Which `PRICING_BASES` member priced the table: the shipped and the
+    # published table can carry the same date shape and differ only here.
+    pricing_basis = opts.get("pricingBasis")
     author = cursor.get("author")
     repo = opts.get("repo")
 
@@ -1008,7 +1012,7 @@ def scan_transcripts(transcript_path, session_id, cursor, manifest, opts):
             row["maxContext"] = counts["maxContext"]
             # Priced at the rate in effect on the row's OWN date, and STAMPED
             # with that rate, its effectiveFrom (None for a flat/legacy row),
-            # and the table's own source/asOf - so a later price change can
+            # and the table's own source/asOf/basis - so a later price change can
             # never rewrite this figure: `priced_at_read` prices a stamped
             # row from its own stamp, never from whatever table it is handed.
             at_date = bucket_date(bucket)
@@ -1019,6 +1023,7 @@ def scan_transcripts(transcript_path, session_id, cursor, manifest, opts):
                 "table": pricing, "asOf": pricing_as_of,
                 "rowAsOf": pricing_row_as_of})
             row["rateSource"] = pricing_source
+            row["rateBasis"] = pricing_basis
             # Which entry answered, when it was the table's own `_default`
             # rather than a rate named for this model - the one stamp a reader
             # cannot recover later, since the table that priced the row may

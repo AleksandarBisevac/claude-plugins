@@ -13,9 +13,11 @@ the two side by side and see a difference rather than lose it.
 
 WHAT THE ARGV CARRIES, AND WHY EACH ONE:
 
-  * `--model` as a FULL id, refused when it is an alias (`ALIAS_SHAPE`): an alias
-    names whatever is newest on the day, so two runs under one plan could be two
-    models and their costs would not compare;
+  * `--model` as a full id, which pins the model, or as an alias
+    (`MODEL_ALIASES`), passed unchanged for Claude Code to resolve; the record and
+    the journal row name the id the result event's `modelUsage` says ran, with the
+    alias beside it (`resolved_model`), so two runs under one alias that ran two
+    models read as two models;
   * `--effort`, `--permission-mode auto` and `--max-budget-usd` from the caller -
     the budget is the per-session ceiling, enforced by the CLI itself;
   * `--output-format stream-json` with `--verbose`: claude 2.1.305 refuses the
@@ -320,10 +322,11 @@ REVIEWER = "audit-reviewer"
 # The effort levels `claude --help` lists (2.1.305, read 2026-10-21).
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
-# A full model id is `claude-<family...>` with a version digit in it. Anything
-# else - `opus`, `sonnet`, `fable`, `default`, `opusplan` - is an alias the CLI
-# resolves to whatever is current, which is the drift this refuses.
+# A full model id is `claude-<family...>` with a version digit in it, and pins
+# the model. An alias in `MODEL_ALIASES` is passed to the CLI as written and
+# resolved by it; any other name is refused. Both equal `_config_rules`' own.
 FULL_MODEL_ID = re.compile(r"^claude-[a-z][a-z0-9-]*[0-9][a-z0-9-]*$")
+MODEL_ALIASES = ("fable", "haiku", "opus", "sonnet")
 
 # The fence `_help.front_matter` reads; the body is what follows it. Kept to the
 # same pattern so the two cannot disagree on where the frontmatter ends.
@@ -333,6 +336,29 @@ _FENCE = re.compile(r"^---\r?\n(.*?)\r?\n---\r?\n", re.S)
 # --- the argv ------------------------------------------------------------------
 def is_full_model_id(model):
     return bool(FULL_MODEL_ID.match(model or ""))
+
+
+def is_model_alias(model):
+    return model in MODEL_ALIASES
+
+
+def resolved_model(model, result):
+    """`{"model": id, "modelAlias": alias}` for the session `--model model` ran:
+    a full id is the model as given, with no alias; an alias is the one
+    `modelUsage` key of the result event whose family is that alias. When no
+    single key names it, `{"modelAlias": alias, "modelAbsent": why}` - the alias
+    is never written as though it were the id."""
+    if not is_model_alias(model):
+        return {"model": model}
+    usage = (result or {}).get("modelUsage")
+    keys = sorted(str(k) for k in usage) if isinstance(usage, dict) else []
+    family = [k for k in keys if k.startswith("claude-%s-" % model)]
+    if len(family) == 1:
+        return {"model": family[0], "modelAlias": model}
+    why = ("no result event carried modelUsage" if not keys else
+           "modelUsage names %s, not exactly one %s model" % (
+               ", ".join(keys), model))
+    return {"modelAlias": model, "modelAbsent": why}
 
 
 def phase_level(purpose, task):
@@ -1005,7 +1031,9 @@ def build_parser():
                              "parent's temp directory, not under this)")
     parser.add_argument("--state-dir", dest="state_dir", required=True,
                         help="where the stream is saved, under sessions/")
-    parser.add_argument("--model", required=True, help="a full model id, never an alias")
+    parser.add_argument("--model", required=True,
+                        help="a full model id, which pins the model, or an alias "
+                             "(%s) Claude Code resolves" % ", ".join(MODEL_ALIASES))
     parser.add_argument("--effort", choices=EFFORTS, required=True)
     parser.add_argument("--budget-usd", dest="budget", required=True,
                         help="the session's ceiling, passed as --max-budget-usd")
@@ -1089,7 +1117,8 @@ def _read_prompt(args, stdin):
     return stdin.buffer.read().decode("utf-8") if hasattr(stdin, "buffer") else stdin.read()
 
 
-def write_record(path, line, code, skills=None, invoked=None, timing=None):
+def write_record(path, line, code, skills=None, invoked=None, timing=None,
+                 model=None):
     """Append `{"line", "exit"}` to `path` as one JSON line, making its
     directory, with a `"skills"` key beside them when the session was started with
     skills (`skills_record`) and no such key when it was not, and a
@@ -1099,7 +1128,8 @@ def write_record(path, line, code, skills=None, invoked=None, timing=None):
     (`session_timing`) adds its figures after those keys - `durationMs`,
     `durationApiMs`, `numTurns`, `startedAt` - and `timingAbsent`, each figure it
     could not record with the reason, when there is one; a run that started no
-    session carries none of them. None, or why it could not be written. Appended, so the
+    session carries none of them. `model` (`resolved_model`) adds the model the
+    session ran on, once claude ran. None, or why it could not be written. Appended, so the
     same command run twice keeps both outcomes; the one reader takes a last line
     that does not parse as one not written yet."""
     body = {"line": line, "exit": code}
@@ -1107,6 +1137,8 @@ def write_record(path, line, code, skills=None, invoked=None, timing=None):
         body["skills"] = skills
     if invoked is not None:
         body["skillsInvoked"] = invoked
+    if model:
+        body.update(model)
     if timing:
         body.update(timing["figures"])
         if timing["absent"]:
@@ -1214,9 +1246,13 @@ def session_event(args, code, ran, share=True):
     result = ran.get("result")
     heard = result or {}
     figures = (ran.get("timing") or {}).get("figures") or {}
+    ran_model = resolved_model(args.model, result)
     facts = (
         ("subject", args.task), ("role", args.role), ("purpose", args.purpose),
-        ("session", ran.get("session")), ("model", args.model),
+        ("session", ran.get("session")),
+        ("model", ran_model.get("model")),
+        ("modelAlias", ran_model.get("modelAlias")),
+        ("modelAbsent", ran_model.get("modelAbsent")),
         ("effort", args.effort),
         ("budgetUsd", float(args.budget) if _budget_ok(args.budget) else None),
         ("costUsd", heard.get("total_cost_usd")),
@@ -1274,7 +1310,9 @@ def main(argv, stdin=None, out=print):
         if args.record:
             problem = write_record(args.record, said[-1] if said else "", code,
                                    ran.get("skills"), ran.get("invoked"),
-                                   ran.get("timing"))
+                                   ran.get("timing"),
+                                   resolved_model(args.model, ran.get("result"))
+                                   if "timing" in ran else None)
             if problem:
                 sys.stderr.write("ERROR: %s\n" % problem)
     finally:
@@ -1296,9 +1334,10 @@ def _run(args, stdin, out, refuse, ran):
     `ran["result"]` is the result event the run ended on, set only when it ended on
     one, `ran["session"]` the session id its stream named, however it ended, and
     `ran["interrupted"]` marks a run a signal stopped."""
-    if not is_full_model_id(args.model):
-        return refuse("--model %r is not a full model id (claude-<family>-<version>); "
-                      "an alias resolves to whatever is newest on the day" % args.model)
+    if not is_full_model_id(args.model) and not is_model_alias(args.model):
+        return refuse("--model %r is neither a full model id "
+                      "(claude-<family>-<version>) nor an alias (%s)"
+                      % (args.model, ", ".join(MODEL_ALIASES)))
     if not _budget_ok(args.budget):
         return refuse("--budget-usd %r is not a finite positive amount" % args.budget)
     if not os.path.isdir(args.tree):

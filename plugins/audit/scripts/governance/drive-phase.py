@@ -163,7 +163,7 @@ its siblings and the phase's sign-off alone - the run `/audit:run` and
 
 THE WRITER IS A HEADLESS SESSION, NEVER AN AGENT. With
 `executor.writerBudgetUsd` set - and `executor.writerModel`, or else each
-task's own model through the shipped model table - the executor's
+task's own model, an alias passed on for Claude Code to resolve - the executor's
 dispatch is `dispatch-writer`: `brief --role writer` writes the driven writer
 prompt (`audit-lookup.compose_writer_prompt`'s `driven`: the task's own text,
 the commands for the suites the writer itself runs, and no command of the
@@ -198,7 +198,7 @@ each resumed run, and its `retry` starts a fresh session.
 
 THE PER-TASK REVIEWER IS A SESSION UNDER THE SAME KEYS, AND ITS STREAM IS READ.
 Its dispatch names `run-agent-session.py --role reviewer`, on the model
-`review.model` names through the shipped model table when it is set and the
+`review.model` names when it is set and the
 writer's otherwise, and its prompt
 says the session files nothing: the drive files its last message through
 `submit` (`reviewer_session_step`). It counts the `tool_use` blocks in the
@@ -2417,9 +2417,9 @@ def dispatch_prompt(ctx, role, node_id, part=None):
 def writer_said(ctx, task_id, setting, prompt, argv, resume=None, round_n=0,
                 role="writer", step=None):
     """The dispatch of a writer session for `task_id`: the line naming the
-    runner, the role, the task, the full model id `setting` names and the basis
-    it was read on (`task_writer`, `reviewer_session_setting`) - the key, and
-    for an alias the model table's date - and the `run:` line `--explain`
+    runner, the role, the task, the model `setting` names - a full id, or an
+    alias Claude Code resolves - and the basis it was read on (`task_writer`,
+    `reviewer_session_setting`), and the `run:` line `--explain`
     prints, the `launch` handle `session_command` builds; the print itself
     carries neither the command nor the handle. `resume` is the recorded session a red gate goes back to, in
     round `round_n` - round 0 is a phase review's confirmed findings going
@@ -3716,16 +3716,25 @@ def writer_setting(config):
     return dict(setting, effort=effort, effortBasis=basis), None
 
 
+# What a dispatch line says in place of `_config_rules.ALIAS_BASIS`: the line is
+# held to `BOUND` bytes by the suite, and the full sentence is in the basis the
+# explain block and the config rules carry.
+ALIAS_DISPATCH_BASIS = "an alias Claude Code resolves"
+
+
 def dispatch_why(setting):
     """The `why` of a session's dispatch line: the basis the model was read on,
-    then the basis the effort was."""
-    return "%s; %s" % (setting["basis"], setting["effortBasis"])
+    with an alias's basis in its short form (`ALIAS_DISPATCH_BASIS`), then the
+    basis the effort was."""
+    return "%s; %s" % (
+        setting["basis"].replace(_config_rules.ALIAS_BASIS, ALIAS_DISPATCH_BASIS),
+        setting["effortBasis"])
 
 
 def task_writer(ctx, task):
     """`(writer, problem)`: the writer setting with the model `task`'s writer
     runs on and the basis it was read on - `executor.writerModel` when set,
-    else the task's own `model` through the shipped model table
+    else the task's own `model`, each an alias or a full id
     (`_config_rules.writer_model`). `(None, problem)` for a setting or a model
     that does not read; `(None, None)` only where no setting is given at all."""
     setting, problem = writer_setting(ctx["config"])
@@ -3763,9 +3772,9 @@ def mcp_args(ctx):
 def preflight_problem(ctx, task):
     """What keeps `task`'s run from having every session it will need, or None:
     its writer (`task_writer` - no `executor.writerBudgetUsd`, a writer model
-    that is no full id, a task model the model table lacks), its per-task
+    or task model that is neither an alias nor a full id), its per-task
     reviewer and the phase reviewer (`reviewer_session_setting` - a
-    `review.model` the table lacks, or none with no writer model at phase
+    `review.model` that is neither, or none with no writer model at phase
     scope). Asked before the task starts, because the reviewers are otherwise
     only read after the writer has spent."""
     writer, problem = task_writer(ctx, task)
@@ -3888,10 +3897,10 @@ def writer_argv(ctx, task, writer, prompt, record, tree=None, resume=None,
 
 def reviewer_session_setting(phase, session, config=None):
     """`(setting, problem)`: the writer session's setting with the reviewer's
-    model - the phase's `review.model` through the shipped model table when it
-    is set, else the writer's own: a task's resolved model for a per-task
+    model - the phase's `review.model` when it is set, else the writer's own: a task's resolved model for a per-task
     reviewer, `executor.writerModel` at phase scope. `(None, problem)` for a
-    `review.model` the table lacks, or with neither to run on.
+    `review.model` that is neither an alias nor a full id, or with neither to
+    run on.
 
     A caller that passes the project's `config` is the per-task reviewer's: its
     budget is `review.budgetUsd` when that is set (`budgetBasis` names it), else
@@ -4146,7 +4155,10 @@ def read_sessions(path):
     runner's line prints for the result's (`absent` when the result carried
     none); `declared` the names of
     the skills the session was started with (`[]` for none), `invoked` the
-    runner's `skillsInvoked`, or None when the line carries no such list. Reading
+    runner's `skillsInvoked`, or None when the line carries no such list;
+    `model`, `modelAlias` and `modelAbsent` the runner's resolution of the
+    session's `--model` (`run-agent-session.resolved_model`), each None when the
+    record leaves it out. Reading
     stops at a line that does not parse: the runner may be part-way through
     writing it. `[]` when there is no record yet (the run has not happened, or is
     running)."""
@@ -4181,7 +4193,10 @@ def read_sessions(path):
                      "invoked": [str(n) for n in invoked]
                      if isinstance(invoked, list) else None,
                      "startedAt": body.get("startedAt"),
-                     "durationMs": body.get("durationMs")})
+                     "durationMs": body.get("durationMs"),
+                     "model": body.get("model"),
+                     "modelAlias": body.get("modelAlias"),
+                     "modelAbsent": body.get("modelAbsent")})
     return runs
 
 
@@ -4395,12 +4410,29 @@ def session_entry(task, dispatch, run, role):
     entry = {"role": role, "start": start_key(task), "seq": dispatch["seq"],
              "round": dispatch.get("round", 0), "sessionId": run.get("session"),
              "record": dispatch["record"]}
-    found = {"model": _argv_after(dispatch.get("argv"), "--model"),
-             "cost": _cost_number(run.get("cost")), "stream": stream,
+    found = dict(session_model(run, _argv_after(dispatch.get("argv"), "--model")))
+    found.update({"cost": _cost_number(run.get("cost")), "stream": stream,
              "head": dispatch.get("head"), "startedAt": run.get("startedAt"),
-             "ms": _length(run.get("durationMs"))}
+             "ms": _length(run.get("durationMs"))})
     entry.update((k, v) for k, v in found.items() if v is not None)
     return entry
+
+
+def session_model(run, argv_model):
+    """`{"model": id, "modelAlias": alias}` for the session `run`
+    (`read_sessions`) ran, read off the runner's resolution: `model` only when
+    the record names a resolved id, so a session whose result named no single
+    model (`modelAbsent`) gets its alias as `modelAlias` and no `model`. A record
+    carrying none of the three - a runner that predates the resolution - falls
+    back to the dispatch's `--model` `argv_model`, placed under `modelAlias`
+    when it is an alias (`_config_rules.MODEL_ALIASES`), never under `model`."""
+    if any(run.get(k) is not None for k in ("model", "modelAlias", "modelAbsent")):
+        found = {"model": run.get("model"), "modelAlias": run.get("modelAlias")}
+    elif argv_model in _config_rules.MODEL_ALIASES:
+        found = {"modelAlias": argv_model}
+    else:
+        found = {"model": argv_model}
+    return {k: v for k, v in found.items() if v is not None}
 
 
 def record_session(ctx, task, entry):

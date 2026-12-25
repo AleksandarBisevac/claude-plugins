@@ -1102,13 +1102,14 @@ def release_lock(project, handle):
 
 
 def backfill(args, project, ledger_dir, manifest, pricing, pricing_as_of=None,
-            pricing_source=None):
+            pricing_source=None, pricing_basis=None):
     """Re-scan every transcript from offset 0 and rebuild the affected months.
 
     Rows carry `sessionId`, so a rebuild drops exactly the sessions it re-reads and
     keeps everything else — which is what makes running it twice a no-op.
-    `pricing_as_of`/`pricing_source` are the resolved table's own date and page -
-    stamped onto every row this rebuild writes, alongside the rate itself."""
+    `pricing_as_of`/`pricing_source`/`pricing_basis` are the resolved table's
+    own date, page and `PRICING_BASES` member - stamped onto every row this
+    rebuild writes, alongside the rate itself."""
     transcripts = find_transcripts(project, args.transcript_dir)
     if not transcripts:
         return 2, ("no transcripts found for %s\n"
@@ -1130,6 +1131,7 @@ def backfill(args, project, ledger_dir, manifest, pricing, pricing_as_of=None,
                 manifest,
                 {"repo": os.path.basename(project) or "repo", "pricing": pricing,
                  "pricingAsOf": pricing_as_of, "pricingSource": pricing_source,
+                 "pricingBasis": pricing_basis,
                  "backfillOnFirstRun": True, "maxScanBytes": float("inf")})
             fresh += rows
             cursors[sid] = cursor
@@ -1538,7 +1540,8 @@ def main(argv):
 
     if args.backfill:
         code, message = backfill(args, project, ledger_dir, manifest, pricing,
-                                 resolved.get("asOf"), resolved.get("source"))
+                                 resolved.get("asOf"), resolved.get("source"),
+                                 resolved.get("basis"))
         (sys.stdout if code == 0 else sys.stderr).write(message + "\n")
         return code
 

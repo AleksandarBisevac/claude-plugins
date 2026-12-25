@@ -729,11 +729,17 @@ is still true of a nested key.
   describes; nothing checks the paragraph itself against them.
 
   **`executor.writerModel` keeps being read, and what its absence means changes in 4.0.0,
-  a major.** Absent used to mean the executor Agent; it now means each task's own model,
-  resolved through the shipped model table (`_config_rules.MODEL_TABLE`), whose date every
-  dispatch prints - a task model the table lacks stops the drive before the task starts,
-  naming it, and a phase's `review.model` resolves through the same table. Set, it still
-  names the one model every writer runs on.
+  a major.** Absent used to mean the executor Agent; it now means each task's own model - a
+  task model that is neither an alias nor a full id stops the drive before the task starts,
+  naming it, and a phase's `review.model` is read the same way. Set, it still names the one
+  model every writer runs on.
+
+  **A model alias (`fable`, `haiku`, `opus`, `sonnet`) keeps being accepted** in
+  `executor.writerModel`, `task.model` and `review.model`, and is passed to `claude --model`
+  unchanged. **Which model an alias resolves to is Claude Code's choice and is not
+  promised**: it can name a newer model on a later day with no plugin release, and the session
+  record names the id it resolved to, read off the result event's `modelUsage`. A full id
+  (`claude-<family>-<version>`) pins the model and keeps working as it does.
 
   **`review.model` is refused where it used to fall back, in 4.0.0, a major.** A
   `review.model` that is neither a full model id nor an alias the table holds (`opus-4`,
@@ -741,7 +747,7 @@ is still true of a nested key.
   writer starts, naming the value. So does a phase with no `review.model` on a config with
   no `executor.writerModel`, since its phase reviewer then has no model to run on. An id of the older
   version-first naming, such as `claude-3-5-sonnet-20241022`, is refused too: name the
-  model family first (`claude-<family>-<version>`) or by an alias the shipped model table holds.
+  model family first (`claude-<family>-<version>`) or by an alias (`fable`, `haiku`, `opus`, `sonnet`).
 
   **`executor.writerBudgetUsd` becomes required for any run that writes, in 4.0.0, a
   major.** A config that set neither key used to run its writers as subagents with no

@@ -85,6 +85,10 @@ def _stale_remedy(basis):
     if basis == "config":
         return ("Update <code>usage.pricing</code> and "
                 "<code>usage.pricingAsOf</code> in .claude/audit.config.json")
+    if basis == "published":
+        return ("Run <code>/audit:version</code> to refresh the cached published "
+                "price table, or declare <code>usage.pricing</code> with its "
+                "<code>usage.pricingAsOf</code>")
     if basis == "shipped":
         return ("Update the plugin, or declare <code>usage.pricing</code> "
                 "with its <code>usage.pricingAsOf</code>")

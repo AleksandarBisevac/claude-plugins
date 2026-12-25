@@ -222,6 +222,7 @@ import _output  # noqa: E402  (the anchor: install_path, py_files, safe_stdio)
 _output.install_path()
 
 import _claude_home  # noqa: E402  (a usage error names this copy and a newer installed one)
+import _config_rules  # noqa: E402  (MODEL_ALIASES: a session entry naming an alias names no model)
 import _commit_trail  # noqa: E402  (the verdict trailers a task commit carries, written as they are read)
 import _evidence_io  # noqa: E402  (where the evidence directory and its returns' folder live)
 import _filed_returns  # noqa: E402  (the executor's filed return, for its `claims`)
@@ -1168,8 +1169,13 @@ def executor_models(project, config, task):
 def session_models(task):
     """The model ids the writer sessions of `task`'s CURRENT start ran on, each
     once, sorted: read off the task's own session record (`sessions`), where the
-    drive wrote each session's `--model` as it read the outcome back. `[]` when
-    the record holds none.
+    drive wrote each session's resolved `model` as it read the outcome back.
+    `[]` when the record holds none.
+
+    Only a full id counts (`is_full_model_id`): an entry naming an alias - or
+    carrying the alias as `modelAlias` with no `model`, because the session's
+    result named no single model - contributes nothing, since a co-author
+    trailer naming `opus` names no model.
 
     The start is matched by the key the drive writes into every entry
     (`_filed_returns.return_start_key` of `startedAt`), not by the task id
@@ -1183,7 +1189,15 @@ def session_models(task):
     return sorted(set(
         e["model"] for e in held
         if isinstance(e, dict) and e.get("start") == key
-        and e.get("role") == "writer" and _ul.is_model_id(e.get("model"))))
+        and e.get("role") == "writer" and is_full_model_id(e.get("model"))))
+
+
+def is_full_model_id(model):
+    """Whether `model` is a model id a trailer may name: a model at all
+    (`usage_ledger.is_model_id`) and not one of the aliases Claude Code
+    resolves (`_config_rules.MODEL_ALIASES`), which name a family, not a
+    model."""
+    return _ul.is_model_id(model) and model not in _config_rules.MODEL_ALIASES
 
 
 SESSION_BASIS = "session record"

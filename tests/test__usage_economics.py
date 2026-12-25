@@ -170,6 +170,27 @@ def _cases(check):
           and "(" not in M.rate_basis_phrase(
               {"basis": "shipped", "asOf": "2026-12-23", "source": None,
                "rowAsOf": {"claude-opus-5-6": "2026-12-23"}}).split(";")[0])
+    _rb_pub = M.rate_basis_phrase(
+        {"basis": "published", "asOf": "2099-01-01",
+         "source": "https://example.test/p", "rowAsOf": {},
+         "published": "/cache/published-pricing.json"})
+    check("rb1c a cached published table is named as that table, with its "
+          "date, source and cache file, never as the plugin's shipped table: %r"
+          % (_rb_pub,),
+          _rb_pub.startswith("rates as of 2099-01-01, the published price table "
+                             "(https://example.test/p, cached at "
+                             "/cache/published-pricing.json); ")
+          and "shipped" not in _rb_pub)
+    _rb_pub_bare = M.rate_basis_phrase(
+        {"basis": "published", "asOf": "2099-01-01",
+         "source": "https://example.test/p"})
+    check("rb1d ...a surface's {basis, asOf, source} copy of a published answer "
+          "still names it, and dates no shipped row it cannot see: %r"
+          % (_rb_pub_bare,),
+          _rb_pub_bare.startswith("rates as of 2099-01-01, the published price "
+                                  "table (https://example.test/p); ")
+          and "the plugin's shipped table (%s)" % _url in _rb_shipped
+          and "published" not in _rb_shipped)
     _rb_man = M.rate_basis_phrase(
         {"basis": "manifest", "asOf": "2026-08-06", "source": None})
     check("rb2 a plan's own table names its date and where it was declared: %r"

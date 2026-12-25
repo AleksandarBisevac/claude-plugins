@@ -1,5 +1,5 @@
 ---
-description: 'Audit plugin version: which build is running, what the marketplace offers and whether it auto-updates, every installed copy, and the newest published release - each with where it was read - plus the exact commands to update. Read-only; one GitHub request unless --offline.'
+description: 'Audit plugin version: which build is running, what the marketplace offers and whether it auto-updates, every installed copy, and the newest published release - each with where it was read - plus the exact commands to update. Caches the published price table; two GitHub requests unless --offline.'
 argument-hint: '[--offline] [--json]'
 allowed-tools: Bash
 ---
@@ -32,6 +32,13 @@ Pass `$ARGUMENTS` through unchanged. `--offline` skips the network; `--json` pri
 - **published** — the newest release on the repository `plugin.json` names: one unauthenticated
   request to the GitHub API, five seconds at most, and nothing about your project is sent
   (`SECURITY.md` → *Outbound network*). An unreachable feed is reported as such.
+- **pricing** — the repository's published `pricing.json`, read off its default branch on
+  `raw.githubusercontent.com` with the same five-second limit and skipped by the same
+  `--offline`. A file that reads as a price table is cached in your Claude home
+  (`audit/published-pricing.json`), and the cost surfaces price from it when its `pricingAsOf` is
+  later than the shipped table's — so a new model is priced without a plugin release. Every cost
+  basis names which table priced it and as of when; a project's own `usage.pricing` still wins.
+  An unreachable or malformed file leaves the cache unchanged and says why; hooks never fetch it.
 
 ## What it concludes
 

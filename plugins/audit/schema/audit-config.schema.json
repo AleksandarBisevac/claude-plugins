@@ -500,8 +500,8 @@
         },
         "writerModel": {
           "type": "string",
-          "pattern": "^claude-[a-z][a-z0-9-]*[0-9][a-z0-9-]*$",
-          "description": "Every task's writer runs as a headless session through run-agent-session.py, at the effort executor.writerEffort sets; a red task gate resumes that session. Set: every writer runs on this FULL model id, whatever its task names. An alias (opus, sonnet) is refused: it names whatever is newest on the day. Absent: each writer runs on its task's own model, resolved through the plugin's dated model table (_config_rules.MODEL_TABLE), whose date and alias every dispatch prints; a task model the table lacks stops the drive by name."
+          "pattern": "^(claude-[a-z][a-z0-9-]*[0-9][a-z0-9-]*|fable|haiku|opus|sonnet)$",
+          "description": "Every task's writer runs as a headless session through run-agent-session.py, at the effort executor.writerEffort sets; a red task gate resumes that session. Set: every writer runs on this model, whatever its task names - a full model id, which pins it, or an alias (fable, haiku, opus, sonnet), passed to claude --model unchanged for Claude Code to resolve; the session record names the id it resolved to. Absent: each writer runs on its task's own model, an alias or a full id read the same way; a task model that is neither stops the drive by name."
         },
         "writerEffort": {
           "type": "string",

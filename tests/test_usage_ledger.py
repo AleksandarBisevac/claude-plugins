@@ -1070,15 +1070,25 @@ def _cases(check):
             st_main, "sess-stamp", {}, {},
             {"backfillOnFirstRun": True, "pricing": st_table,
              "pricingAsOf": "2026-10-10",
-             "pricingSource": "https://example.invalid/pricing"})
+             "pricingSource": "https://example.invalid/pricing",
+             "pricingBasis": "published"})
         check("st1 a row written today carries the rate it was priced at, "
               "the rate's own effectiveFrom (None for a flat/legacy row), "
-              "and the table's own source and asOf: %r" % (st_rows[0],),
+              "and the table's own source, asOf and basis: %r" % (st_rows[0],),
               st_rows[0].get("rate") == st_table["claude-opus-5"]
               and st_rows[0].get("rateEffectiveFrom") is None
               and st_rows[0].get("rateSource")
               == "https://example.invalid/pricing"
-              and st_rows[0].get("rateAsOf") == "2026-10-10")
+              and st_rows[0].get("rateAsOf") == "2026-10-10"
+              and st_rows[0].get("rateBasis") == "published")
+        st_bare, _ = M.scan_transcripts(
+            st_main, "sess-stamp-bare", {}, {},
+            {"backfillOnFirstRun": True, "pricing": st_table,
+             "pricingAsOf": "2026-10-10"})
+        check("st1b ...and a caller naming no basis stamps None, never a basis "
+              "filled in: %r" % ([r.get("rateBasis") for r in st_bare],),
+              len(st_bare) == 1 and "rateBasis" in st_bare[0]
+              and st_bare[0]["rateBasis"] is None)
         # A row dated apart from its table is stamped with ITS date: the
         # 5.6 row 2026-12-23, the 5.5 row beside it the table's 2026-10-10.
         # `pricingRowAsOf` is what meter-usage hands in off the resolver.
@@ -1786,6 +1796,18 @@ def _cases(check):
           and _analytics_public == _rx_analytics_src,
           "core %r vs source %r; analytics %r vs source %r"
           % (_core_public, _rx_core_src, _analytics_public, _rx_analytics_src))
+
+    # The published-table readers, named one by one: rx1 compares two lists the
+    # same filter produced, this reads each name off the module a caller imports.
+    _rx4_names = ["PUBLISHED_PRICING_FILE", "pricing_table_name",
+                  "published_pricing_path", "published_table_problem",
+                  "read_published_pricing"]
+    _rx4_wrong = [n for n in _rx4_names
+                  if getattr(M, n, None) is not getattr(_core_mod, n, object())]
+    check("rx4 the published-table names a price refresh reads are served by "
+          "usage_ledger as the very objects _usage_core defines",
+          _rx4_wrong == [] and M.PUBLISHED_PRICING_FILE == "published-pricing.json",
+          "not the core object: %r" % (_rx4_wrong,))
 
 
     # --- the CLI's own cost reading (cc) -----------------------------------

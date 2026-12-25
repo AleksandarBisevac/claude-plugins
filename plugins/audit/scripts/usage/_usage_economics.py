@@ -130,17 +130,19 @@ def coverage_sentence(cov):
 
 def _dated_apart(pb, basis, as_of):
     """` (<id> <date>; ...)` for the shipped rows the table's date is not the
-    date of, or "". Said of the shipped table only: a project's `asOf` dates
-    what the project declared, and names no page's rows. The answer's own
-    `rowAsOf` says which rows; one that carries none is read against
-    `PRICING_ROW_AS_OF`, the rows the shipped table is made of, so a surface
-    that copied only `{basis, asOf, source}` into its payload still prints a
-    date true of every row."""
-    if basis != "shipped":
+    date of, or "". Said of a table read off a page only, the shipped or the
+    published one: a project's `asOf` dates what the project declared, and
+    names no page's rows. The answer's own `rowAsOf` says which rows. A
+    shipped answer that carries none is read against `PRICING_ROW_AS_OF`, the
+    rows the shipped table is made of, so a surface that copied only
+    `{basis, asOf, source}` into its payload still prints a date true of every
+    row; a published answer that carries none names none, because which
+    shipped rows its table replaced is not in the copy."""
+    if basis not in ("shipped", "published"):
         return ""
     rows = pb.get("rowAsOf")
     if not isinstance(rows, dict):
-        rows = _core.PRICING_ROW_AS_OF
+        rows = _core.PRICING_ROW_AS_OF if basis == "shipped" else {}
     apart = sorted((model, day.strip()) for model, day in rows.items()
                    if isinstance(day, str) and day.strip() not in ("", as_of))
     return (" (%s)" % "; ".join("%s %s" % pair for pair in apart)
@@ -159,8 +161,13 @@ def rate_basis_phrase(pricing_basis):
     beside the table's date, because one date printed for a table says that
     date of every row in it.
 
+    The table is named by `_usage_core.pricing_table_name`, so a cached
+    published table is named as that table, with its source, and never as the
+    plugin's shipped table.
+
     The date is the resolver's: the shipped table's own `PRICING_AS_OF` when
-    the shipped table priced the rows, so a project that declared nothing is
+    the shipped table priced the rows, the published table's own date when it
+    did, so a project that declared nothing is
     shown the date and page its rates came from rather than "rates undated".
     "Undated" is said only of a project's own table that carries no date, with
     the key that dates it. An answer that is missing, or names no basis
@@ -199,20 +206,11 @@ def rate_basis_phrase(pricing_basis):
         return "rate basis not recorded" + tail
     as_of = pb.get("asOf")
     as_of = as_of.strip() if isinstance(as_of, str) else ""
-    source = pb.get("source")
-    source = source.strip() if isinstance(source, str) else ""
     when = ("rates as of %s%s" % (as_of, _dated_apart(pb, basis, as_of))
             if as_of else "rates undated")
-    if basis == "shipped":
-        where = "the plugin's shipped table" + (
-            " (%s)" % source if source else "")
-        hint = ""
-    elif basis == "manifest":
-        where = "the plan's own table in meta.usage.pricing"
-        hint = " - set meta.usage.pricingAsOf"
-    else:
-        where = "the project's usage.pricing in .claude/audit.config.json"
-        hint = " - set usage.pricingAsOf"
+    where = _core.pricing_table_name(pb)
+    hint = {"manifest": " - set meta.usage.pricingAsOf",
+            "config": " - set usage.pricingAsOf"}.get(basis, "")
     return "%s, %s%s; %s%s" % (when, where, "" if as_of else hint,
                                ROUTING_BASIS, tail)
 

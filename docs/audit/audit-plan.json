@@ -1420,7 +1420,7 @@
     {
       "id": "P225",
       "title": "Models and prices without a release: aliases resolved by Claude Code, a published price table, unpriced models named",
-      "status": "pending",
+      "status": "in_progress",
       "shard": "phases/P225.json"
     },
     {
@@ -3098,7 +3098,8 @@
       "P219.1",
       "P219.4",
       "P219.6",
-      "P219.11-hi8"
+      "P219.11-hi8",
+      "P225.2"
     ],
     "docs/audit/audit-plan.json": [
       "P2.7",
@@ -3326,7 +3327,8 @@
       "P215.28",
       "P216.11",
       "P218.21-jf5",
-      "P219.9-hi8"
+      "P219.9-hi8",
+      "P225.4-aqu"
     ],
     "examples/acme-store/acme-store-audit.html": [
       "P13.3",
@@ -4612,7 +4614,8 @@
       "P169.9",
       "P199.13",
       "P224.1",
-      "P224.40-m69"
+      "P224.40-m69",
+      "P225.6-aqu"
     ],
     "plugins/audit/hooks/py-launch.sh": [
       "P1.2",
@@ -5204,7 +5207,9 @@
       "P211.15-nnq",
       "P215.18",
       "P224.6",
-      "P224.17-m69"
+      "P224.17-m69",
+      "P225.1",
+      "P225.5-aqu"
     ],
     "plugins/audit/scripts/_deps.py": [
       "P15.1",
@@ -5991,7 +5996,8 @@
       "P199.32-qq3",
       "P199.34-qq3",
       "P211.3",
-      "P215.9"
+      "P215.9",
+      "P225.1"
     ],
     "plugins/audit/scripts/governance/_locks.py": [
       "P22.11",
@@ -6300,7 +6306,8 @@
       "P222.3",
       "P224.7",
       "P224.18-m69",
-      "P224.37-m69"
+      "P224.37-m69",
+      "P225.5-aqu"
     ],
     "plugins/audit/scripts/governance/record-risk-confirmation.py": [
       "P42.6",
@@ -6674,6 +6681,7 @@
       "P156.20-3st",
       "P218.12-jf5",
       "P219.2",
+      "P225.1",
       "P226.1"
     ],
     "plugins/audit/scripts/manifest/_commit_trail.py": [
@@ -7518,7 +7526,8 @@
       "P215.28",
       "P219.2",
       "P218.12-jf5",
-      "P218.6"
+      "P218.6",
+      "P225.1"
     ],
     "plugins/audit/scripts/panel/_panel_state.py": [
       "P12.3",
@@ -7980,7 +7989,9 @@
       "P199.20-qq3",
       "P209.11-9dw",
       "P215.13",
-      "P224.1"
+      "P224.1",
+      "P225.3",
+      "P225.7-aqu"
     ],
     "plugins/audit/scripts/status/_gate_feed.py": [
       "P48.3",
@@ -8430,7 +8441,8 @@
       "P130.8",
       "P131.1",
       "P131.2",
-      "P224.40-m69"
+      "P224.40-m69",
+      "P225.6-aqu"
     ],
     "plugins/audit/scripts/usage/audit-usage.py": [
       "P10.3",
@@ -8474,7 +8486,8 @@
       "P199.14",
       "P199.15",
       "P211.4",
-      "P215.22"
+      "P215.22",
+      "P225.6-aqu"
     ],
     "plugins/audit/scripts/usage/usage_ledger.py": [
       "P14.1",
@@ -8526,7 +8539,9 @@
       "P209.20-eiv",
       "P211.4",
       "P224.1",
-      "P224.40-m69"
+      "P224.40-m69",
+      "P225.4-aqu",
+      "P225.6-aqu"
     ],
     "plugins/audit/templates/audit-plan.starter.json": [
       "P1.5"
@@ -10933,7 +10948,8 @@
       "P219.4",
       "P219.6",
       "P219.11-hi8",
-      "P224.19-m69"
+      "P224.19-m69",
+      "P225.9-aqu"
     ],
     "tools/harvest-worktree.py": [
       "P43.3"
@@ -11158,6 +11174,8 @@
       "P224.38-m69",
       "P224.41-m69",
       "P224.43-m69",
+      "P225.1",
+      "P225.9-aqu",
       "P226.4-d37"
     ],
     "tools/redfirst.sh": [
@@ -12085,7 +12103,8 @@
       "P209.23-eiv",
       "P211.12-nnq",
       "P218.21-jf5",
-      "P219.9-hi8"
+      "P219.9-hi8",
+      "P225.4-aqu"
     ],
     "docs/screenshots/panel-blocks.png": [
       "P80.8",
@@ -12123,7 +12142,8 @@
       "P196.2",
       "P209.23-eiv",
       "P211.12-nnq",
-      "P219.9-hi8"
+      "P219.9-hi8",
+      "P225.4-aqu"
     ],
     "docs/screenshots/panel-composition-expanded.png": [
       "P80.8",
@@ -12161,7 +12181,8 @@
       "P196.2",
       "P209.23-eiv",
       "P211.12-nnq",
-      "P219.9-hi8"
+      "P219.9-hi8",
+      "P225.4-aqu"
     ],
     "docs/screenshots/panel-composition.png": [
       "P80.8",
@@ -12199,7 +12220,8 @@
       "P196.2",
       "P209.23-eiv",
       "P211.12-nnq",
-      "P219.9-hi8"
+      "P219.9-hi8",
+      "P225.4-aqu"
     ],
     "docs/screenshots/panel-confirm.png": [
       "P80.8",
@@ -12237,7 +12259,8 @@
       "P196.2",
       "P209.23-eiv",
       "P211.12-nnq",
-      "P219.9-hi8"
+      "P219.9-hi8",
+      "P225.4-aqu"
     ],
     "docs/screenshots/panel-dark.png": [
       "P80.8",
@@ -12275,7 +12298,8 @@
       "P196.2",
       "P209.23-eiv",
       "P211.12-nnq",
-      "P219.9-hi8"
+      "P219.9-hi8",
+      "P225.4-aqu"
     ],
     "docs/screenshots/panel-gate.png": [
       "P80.8",
@@ -12313,7 +12337,8 @@
       "P196.2",
       "P209.23-eiv",
       "P211.12-nnq",
-      "P219.9-hi8"
+      "P219.9-hi8",
+      "P225.4-aqu"
     ],
     "docs/screenshots/panel-guards.png": [
       "P80.8",
@@ -12351,7 +12376,8 @@
       "P196.2",
       "P209.23-eiv",
       "P211.12-nnq",
-      "P219.9-hi8"
+      "P219.9-hi8",
+      "P225.4-aqu"
     ],
     "docs/screenshots/panel-help.png": [
       "P80.8",
@@ -12389,7 +12415,8 @@
       "P196.2",
       "P209.23-eiv",
       "P211.12-nnq",
-      "P219.9-hi8"
+      "P219.9-hi8",
+      "P225.4-aqu"
     ],
     "docs/screenshots/panel-mobile.png": [
       "P80.8",
@@ -12427,7 +12454,8 @@
       "P196.2",
       "P209.23-eiv",
       "P211.12-nnq",
-      "P219.9-hi8"
+      "P219.9-hi8",
+      "P225.4-aqu"
     ],
     "docs/screenshots/panel-monthly.png": [
       "P80.8",
@@ -12466,7 +12494,8 @@
       "P209.23-eiv",
       "P211.12-nnq",
       "P215.38-8u5",
-      "P219.9-hi8"
+      "P219.9-hi8",
+      "P225.4-aqu"
     ],
     "docs/screenshots/panel-overview.png": [
       "P80.8",
@@ -12504,7 +12533,8 @@
       "P196.2",
       "P209.23-eiv",
       "P211.12-nnq",
-      "P219.9-hi8"
+      "P219.9-hi8",
+      "P225.4-aqu"
     ],
     "docs/screenshots/panel-person.png": [
       "P80.8",
@@ -12543,7 +12573,8 @@
       "P209.23-eiv",
       "P211.12-nnq",
       "P215.38-8u5",
-      "P219.9-hi8"
+      "P219.9-hi8",
+      "P225.4-aqu"
     ],
     "docs/screenshots/panel-policy-expanded.png": [
       "P80.8",
@@ -12582,7 +12613,8 @@
       "P196.2",
       "P209.23-eiv",
       "P211.12-nnq",
-      "P219.9-hi8"
+      "P219.9-hi8",
+      "P225.4-aqu"
     ],
     "docs/screenshots/panel-policy.png": [
       "P80.8",
@@ -12621,7 +12653,8 @@
       "P196.2",
       "P209.23-eiv",
       "P211.12-nnq",
-      "P219.9-hi8"
+      "P219.9-hi8",
+      "P225.4-aqu"
     ],
     "docs/screenshots/panel-proposals.png": [
       "P80.8",
@@ -12660,7 +12693,8 @@
       "P196.2",
       "P209.23-eiv",
       "P211.12-nnq",
-      "P219.9-hi8"
+      "P219.9-hi8",
+      "P225.4-aqu"
     ],
     "docs/screenshots/panel-usage.png": [
       "P80.8",
@@ -12698,7 +12732,8 @@
       "P196.2",
       "P209.23-eiv",
       "P211.12-nnq",
-      "P219.9-hi8"
+      "P219.9-hi8",
+      "P225.4-aqu"
     ],
     "tools/ui-tests/evidence-read-error.test.mjs": [
       "P80.15-rtb"
@@ -12860,6 +12895,9 @@
       "P224.43-m69",
       "P224.45-m69",
       "P224.46-m69",
+      "P225.4-aqu",
+      "P225.5-aqu",
+      "P225.9-aqu",
       "P226.2",
       "P226.3",
       "P226.4-d37",
@@ -13139,7 +13177,9 @@
       "P209.1-9dw",
       "P224.1",
       "P224.40-m69",
-      "P225.2"
+      "P225.2",
+      "P225.6-aqu",
+      "P225.7-aqu"
     ],
     "plugins/audit/tests/test__usage_core.py": [
       "P104.2",
@@ -13163,7 +13203,8 @@
       "P131.2",
       "P163.3",
       "P211.2",
-      "P211.5"
+      "P211.5",
+      "P225.6-aqu"
     ],
     "plugins/audit/scripts/report/_usage_markdown.py": [
       "P104.4",
@@ -13909,6 +13950,9 @@
       "P224.45-m69",
       "P224.46-m69",
       "P226.2",
+      "P225.1",
+      "P225.4-aqu",
+      "P225.5-aqu",
       "P226.5-d37"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
@@ -14240,7 +14284,8 @@
       "P218.32-jf5",
       "P222.3",
       "P224.10",
-      "P224.45-m69"
+      "P224.45-m69",
+      "P225.1"
     ],
     "docs/research/pipeline-cost-results.md": [
       "P118.19-v7t",
@@ -15082,7 +15127,8 @@
       "P224.15-m69",
       "P224.16-m69",
       "P224.30-m69",
-      "P224.39-m69"
+      "P224.39-m69",
+      "P225.2"
     ],
     "tools/lints/_refs.py": [
       "P130.8",
@@ -15684,7 +15730,8 @@
       "P169.32-6l3",
       "P209.11-9dw",
       "P215.41-8u5",
-      "P219.1"
+      "P219.1",
+      "P225.3"
     ],
     "tests/test__doctor_trail.py": [
       "P131.1",
@@ -15731,7 +15778,9 @@
       "P221.19",
       "P221.25-sgf",
       "P222.8",
-      "P224.26-m69"
+      "P224.26-m69",
+      "P225.3",
+      "P225.7-aqu"
     ],
     "tests/test__evidence_io.py": [
       "P131.1",
@@ -15887,6 +15936,8 @@
       "P224.42-m69",
       "P224.45-m69",
       "P224.46-m69",
+      "P225.4-aqu",
+      "P225.5-aqu",
       "P226.2",
       "P226.5-d37"
     ],
@@ -15952,7 +16003,8 @@
       "P215.7",
       "P215.41-8u5",
       "P224.12",
-      "P224.19-m69"
+      "P224.19-m69",
+      "P225.9-aqu"
     ],
     "tests/test__gate_feed.py": [
       "P131.1",
@@ -16113,6 +16165,8 @@
       "P218.12-jf5",
       "P219.2",
       "P224.19-m69",
+      "P225.1",
+      "P225.9-aqu",
       "P226.1"
     ],
     "tests/test__manifest_rules.py": [
@@ -16387,6 +16441,8 @@
       "P224.43-m69",
       "P224.45-m69",
       "P224.46-m69",
+      "P225.4-aqu",
+      "P225.5-aqu",
       "P226.1",
       "P226.2",
       "P226.3",
@@ -16578,7 +16634,9 @@
       "P209.1-9dw",
       "P224.1",
       "P224.40-m69",
-      "P225.2"
+      "P225.2",
+      "P225.6-aqu",
+      "P225.7-aqu"
     ],
     "tests/test__usage_coverage.py": [
       "P131.1"
@@ -16592,7 +16650,8 @@
     ],
     "tests/test__usage_economics.py": [
       "P131.1",
-      "P224.40-m69"
+      "P224.40-m69",
+      "P225.6-aqu"
     ],
     "tests/test__usage_load.py": [
       "P131.1",
@@ -16980,7 +17039,8 @@
       "P224.41-m69",
       "P224.43-m69",
       "P224.44-m69",
-      "P224.45-m69"
+      "P224.45-m69",
+      "P225.1"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
@@ -17089,7 +17149,8 @@
       "P222.3",
       "P224.7",
       "P224.18-m69",
-      "P224.37-m69"
+      "P224.37-m69",
+      "P225.5-aqu"
     ],
     "tests/test_derive_phase_gate.py": [
       "P131.1",
@@ -17520,6 +17581,9 @@
       "P224.46-m69",
       "P226.2",
       "P226.3",
+      "P225.1",
+      "P225.4-aqu",
+      "P225.5-aqu",
       "P226.4-d37",
       "P226.5-d37"
     ],
@@ -17703,7 +17767,8 @@
     "tests/test_meter_usage.py": [
       "P131.1",
       "P169.9",
-      "P199.13"
+      "P199.13",
+      "P225.6-aqu"
     ],
     "tests/test_migrate_json_encoding.py": [
       "P131.1"
@@ -18022,7 +18087,9 @@
       "P199.15",
       "P209.20-eiv",
       "P211.4",
-      "P224.40-m69"
+      "P224.40-m69",
+      "P225.4-aqu",
+      "P225.6-aqu"
     ],
     "tests/test_validate_config.py": [
       "P131.1",
@@ -18179,7 +18246,8 @@
       "P211.7",
       "P215.10",
       "P220.7",
-      "P225.1"
+      "P225.1",
+      "P225.8-aqu"
     ],
     "plugins/audit/scripts/governance/_clause_coverage.py": [
       "P131.7",
@@ -18274,7 +18342,8 @@
       "P168.8-icj",
       "P168.18-icj",
       "P168.19-icj",
-      "P224.19-m69"
+      "P224.19-m69",
+      "P225.9-aqu"
     ],
     "plugins/audit/scripts/status/_impact.py": [
       "P131.18-dau",
@@ -19966,6 +20035,21 @@
     ],
     "changelog.d/P226.3.fixed.md": [
       "P226.3"
+    ],
+    "changelog.d/P225.4-aqu.fixed.md": [
+      "P225.4-aqu"
+    ],
+    "changelog.d/P225.5-aqu.fixed.md": [
+      "P225.5-aqu"
+    ],
+    "changelog.d/P225.6-aqu.fixed.md": [
+      "P225.6-aqu"
+    ],
+    "changelog.d/P225.7-aqu.fixed.md": [
+      "P225.7-aqu"
+    ],
+    "changelog.d/P225.9-aqu.fixed.md": [
+      "P225.9-aqu"
     ],
     "changelog.d/P226.4-d37.fixed.md": [
       "P226.4-d37"
