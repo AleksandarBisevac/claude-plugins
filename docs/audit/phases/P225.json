@@ -5329,17 +5329,12 @@
       "options": [
         "no-ff",
         "leave"
-      ],
-      "parked": {
-        "decision": "not-fast-forward",
-        "task": null,
-        "start": null
-      }
+      ]
     },
     "answer": {
-      "word": "sign-off",
-      "reason": "P225: model aliases pass to claude --model unchanged and the record, journal row, session entry and co-author trailer name the id Claude Code resolved (MODEL_TABLE deleted); a published pricing.json is fetched by /audit:version, cached per user, named as the published table in every cost basis and ledger stamp, layered under a project's own rows; doctor names unpriced models with both remedies; phase code review found 3 med, fixed in P225.5-7; the gate-parity red fixed in P225.9 (CI 51783516918 green); lows carried to BUG-165-m69",
-      "at": "2026-12-25T12:34:17Z"
+      "word": "no-ff",
+      "reason": "",
+      "at": "2026-12-25T13:31:45Z"
     },
     "deferredRun": {
       "checked": {
@@ -5436,6 +5431,9 @@
         ],
         "queued": "P225.9-aqu"
       }
+    },
+    "signOff": {
+      "noFf": true
     }
   },
   "reviewPerTask": "signals",
