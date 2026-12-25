@@ -454,9 +454,9 @@ def pricing_provenance_divergences(mine, theirs, mine_name="mine",
     return out
 
 
-# Which of the three places a project's table can come from priced it. Data, not
+# Which place a project's table came from priced it. Data, not
 # a sentence: a surface that names its basis words it from these.
-PRICING_BASES = ("manifest", "config", "shipped")
+PRICING_BASES = ("manifest", "config", "published", "shipped")
 
 
 def _declared_table(block):
@@ -574,23 +574,30 @@ def read_published_pricing(path=None):
 
 
 def pricing_table_name(basis):
-    """The sentence a cost surface prints for which table priced it and as of
-    when, off `resolve_pricing`'s answer."""
-    if not isinstance(basis, dict):
-        return "an unknown pricing table"
-    where = basis.get("basis")
+    """Which table priced a cost, in the words `rate_basis_phrase` prints
+    after the date, off `resolve_pricing`'s answer or a surface's copy of its
+    `{basis, source, published}`. A published answer is named apart from the
+    shipped table, with its source and, when the answer carries it, the cache
+    file: a cached table is a file outside the release, and a figure it priced
+    must say so. None for a basis `PRICING_BASES` does not hold."""
+    pb = basis if isinstance(basis, dict) else {}
+    where = pb.get("basis")
+    source = pb.get("source")
+    source = source.strip() if isinstance(source, str) else ""
     if where == "manifest":
-        return "the plan's own pricing table (meta.usage.pricing, as of %s)" % (
-            basis.get("asOf") or "no date given")
+        return "the plan's own table in meta.usage.pricing"
     if where == "config":
-        return "the project's pricing table (usage.pricing, as of %s)" % (
-            basis.get("asOf") or "no date given")
-    if basis.get("published"):
-        return "the published pricing table (cached at %s from %s, as of %s)" % (
-            basis["published"], basis.get("source"), basis.get("asOf"))
-    return "the shipped pricing table (hooks/_config.py, as of %s%s)" % (
-        basis.get("asOf"), "; %s" % basis["publishedWhy"]
-        if basis.get("publishedWhy") else "")
+        return "the project's usage.pricing in .claude/audit.config.json"
+    if where == "published":
+        cached = pb.get("published")
+        detail = [part for part in (
+            source, "cached at %s" % cached if isinstance(cached, str) and cached
+            else "") if part]
+        return "the published price table" + (
+            " (%s)" % ", ".join(detail) if detail else "")
+    if where == "shipped":
+        return "the plugin's shipped table" + (" (%s)" % source if source else "")
+    return None
 
 
 def _copy_table(table):
@@ -606,7 +613,6 @@ def resolve_pricing(manifest, config, published_path=None):
         "asOf":   the date the declaring place gives its rates, or None,
         "source": the page the rates were read from, or None,
         "rowAsOf": {model id: date} of the shipped rows dated apart,
-        "name":   `pricing_table_name()` of this answer,
         "published": the cached published table's path when it priced,
         "publishedWhy": why it did not, for a shipped answer}
 
@@ -614,11 +620,13 @@ def resolve_pricing(manifest, config, published_path=None):
       * `manifest` - the plan's `meta.usage.pricing`;
       * `config`   - `usage.pricing` of the RAW `.claude/audit.config.json`
         (as parsed, not merged with defaults);
+      * `published` - the cached published table
+        (`read_published_pricing(published_path)`) laid over DEFAULT_PRICING
+        when that table is dated later than the shipped one, with the
+        published table's date and source, and `published` naming the cache
+        file;
       * `shipped`  - DEFAULT_PRICING, dated PRICING_AS_OF from
-        PRICING_SOURCE_URL, with the cached published table
-        (`read_published_pricing(published_path)`) laid over it when that
-        table is dated later; the answer then carries the published table's
-        date and source, and `published` names the cache file.
+        PRICING_SOURCE_URL.
 
     A declared table, from either place, is laid over the shipped table
     model by model: a named row replaces the shipped row whole, every other
@@ -633,7 +641,7 @@ def resolve_pricing(manifest, config, published_path=None):
     own dates (`PRICING_ROW_AS_OF`) that still hold: every one for the
     shipped table, and for an overlay all but the rows it names, because a
     row the project replaced is no longer the one transcribed on that day.
-    `rate_as_of()` reads it. Only the shipped table carries a source; a
+    `rate_as_of()` reads it. Only the shipped and published tables carry a source; a
     project's own table answers to whatever page it was copied from, which
     neither file names.
 
@@ -649,7 +657,6 @@ def resolve_pricing(manifest, config, published_path=None):
         answer = {"table": table, "basis": "manifest",
                   "asOf": _declared_as_of(meta_usage), "source": None,
                   "rowAsOf": _shipped_rows_kept(declared)}
-        answer["name"] = pricing_table_name(answer)
         return answer
     cfg_usage = config.get("usage") if isinstance(config, dict) else None
     overlay = _declared_table(cfg_usage)
@@ -658,23 +665,19 @@ def resolve_pricing(manifest, config, published_path=None):
         answer = {"table": table, "basis": "config",
                   "asOf": _declared_as_of(cfg_usage), "source": None,
                   "rowAsOf": _shipped_rows_kept(overlay)}
-        answer["name"] = pricing_table_name(answer)
         return answer
     doc, why = read_published_pricing(published_path)
     if doc is None:
-        answer = {"table": table, "basis": "shipped", "asOf": PRICING_AS_OF,
-                  "source": PRICING_SOURCE_URL, "rowAsOf": dict(PRICING_ROW_AS_OF),
-                  "publishedWhy": why}
-    else:
-        rows = doc["pricing"]
-        table.update(_copy_table(rows))
-        answer = {"table": table, "basis": "shipped",
-                  "asOf": doc["pricingAsOf"].strip(),
-                  "source": doc["source"].strip(),
-                  "rowAsOf": _shipped_rows_kept(rows),
-                  "published": published_path or published_pricing_path()}
-    answer["name"] = pricing_table_name(answer)
-    return answer
+        return {"table": table, "basis": "shipped", "asOf": PRICING_AS_OF,
+                "source": PRICING_SOURCE_URL, "rowAsOf": dict(PRICING_ROW_AS_OF),
+                "publishedWhy": why}
+    rows = doc["pricing"]
+    table.update(_copy_table(rows))
+    return {"table": table, "basis": "published",
+            "asOf": doc["pricingAsOf"].strip(),
+            "source": doc["source"].strip(),
+            "rowAsOf": _shipped_rows_kept(rows),
+            "published": published_path or published_pricing_path()}
 
 
 # --- timestamps -----------------------------------------------------------------

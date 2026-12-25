@@ -1070,15 +1070,25 @@ def _cases(check):
             st_main, "sess-stamp", {}, {},
             {"backfillOnFirstRun": True, "pricing": st_table,
              "pricingAsOf": "2026-10-10",
-             "pricingSource": "https://example.invalid/pricing"})
+             "pricingSource": "https://example.invalid/pricing",
+             "pricingBasis": "published"})
         check("st1 a row written today carries the rate it was priced at, "
               "the rate's own effectiveFrom (None for a flat/legacy row), "
-              "and the table's own source and asOf: %r" % (st_rows[0],),
+              "and the table's own source, asOf and basis: %r" % (st_rows[0],),
               st_rows[0].get("rate") == st_table["claude-opus-5"]
               and st_rows[0].get("rateEffectiveFrom") is None
               and st_rows[0].get("rateSource")
               == "https://example.invalid/pricing"
-              and st_rows[0].get("rateAsOf") == "2026-10-10")
+              and st_rows[0].get("rateAsOf") == "2026-10-10"
+              and st_rows[0].get("rateBasis") == "published")
+        st_bare, _ = M.scan_transcripts(
+            st_main, "sess-stamp-bare", {}, {},
+            {"backfillOnFirstRun": True, "pricing": st_table,
+             "pricingAsOf": "2026-10-10"})
+        check("st1b ...and a caller naming no basis stamps None, never a basis "
+              "filled in: %r" % ([r.get("rateBasis") for r in st_bare],),
+              len(st_bare) == 1 and "rateBasis" in st_bare[0]
+              and st_bare[0]["rateBasis"] is None)
         # A row dated apart from its table is stamped with ITS date: the
         # 5.6 row 2026-12-23, the 5.5 row beside it the table's 2026-10-10.
         # `pricingRowAsOf` is what meter-usage hands in off the resolver.

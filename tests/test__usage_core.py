@@ -1280,6 +1280,25 @@ def _write_json(path, doc):
         fh.write(doc if isinstance(doc, str) else json.dumps(doc))
 
 
+def _stamp_basis(root, answer):
+    """The `rateBasis` of every row `usage_ledger.scan_transcripts` writes
+    for one assistant turn, priced with the opts the meter hands it off the
+    resolver's `answer`."""
+    import usage_ledger
+    transcript = os.path.join(root, "sess-%s.jsonl" % answer["basis"])
+    with open(transcript, "w", encoding="utf-8") as fh:
+        fh.write(json.dumps({
+            "type": "assistant", "timestamp": "2026-12-01T10:00:00Z",
+            "message": {"id": "msg-1", "model": "claude-new-9", "usage": {
+                "input_tokens": 1, "output_tokens": 1}}}) + "\n")
+    rows, _cursor = usage_ledger.scan_transcripts(
+        transcript, "sess-%s" % answer["basis"], {}, {},
+        {"backfillOnFirstRun": True, "pricing": answer["table"],
+         "pricingAsOf": answer["asOf"], "pricingRowAsOf": answer["rowAsOf"],
+         "pricingSource": answer["source"], "pricingBasis": answer["basis"]})
+    return [row.get("rateBasis") for row in rows]
+
+
 def _published_cases(check):
     root = _harness.fixture_root("usage-published")
     try:
@@ -1291,13 +1310,12 @@ def _published_cases(check):
         counts = {"in": 1000000}
         check("pub1 a cached published table dated later than the shipped one "
               "prices a model the shipped table has no row for, and the basis "
-              "names the cached table: %r" % (got.get("name"),),
+              "names the cached table: %r" % (got,),
               "claude-new-9" not in M.DEFAULT_PRICING
               and M.price(counts, "claude-new-9", got["table"]) == 7.0
               and got["published"] == path and got["asOf"] == "2099-01-01"
               and got["source"] == "https://example.test/p"
-              and got["name"] == "the published pricing table (cached at %s from "
-              "https://example.test/p, as of 2099-01-01)" % path
+              and "name" not in got
               and M.rate_as_of("claude-new-9", got) == "2099-01-01"
               and got["table"]["claude-haiku-4-5"]
               == M.DEFAULT_PRICING["claude-haiku-4-5"])
@@ -1305,20 +1323,37 @@ def _published_cases(check):
         _write_json(path, older)
         got_o = M.resolve_pricing(None, None, published_path=path)
         check("pub2 a cached table dated no later than the shipped one is not used, "
-              "and the shipped basis says why: %r" % (got_o.get("name"),),
+              "and the shipped basis says why: %r" % (got_o.get("publishedWhy"),),
               "claude-new-9" not in got_o["table"] and "published" not in got_o
               and got_o["asOf"] == M.PRICING_AS_OF
               and "no later than the shipped table's %s" % M.PRICING_AS_OF
               in got_o["publishedWhy"]
-              and got_o["publishedWhy"] in got_o["name"]
-              and got_o["name"].startswith("the shipped pricing table"))
+              and got_o["basis"] == "shipped")
+        check("pub8 a cached published table that prices answers its own basis, "
+              "and a cache dated no later answers the shipped one: %r"
+              % ([got["basis"], got_o["basis"]],),
+              got["basis"] == "published" and got_o["basis"] == "shipped"
+              and "published" in M.PRICING_BASES)
+        check("pub9 the table name the phrase prints names the published table, "
+              "its source and its cache file, and the shipped one stays shipped: "
+              "%r" % ([M.pricing_table_name(got), M.pricing_table_name(got_o)],),
+              M.pricing_table_name(got) == "the published price table "
+              "(https://example.test/p, cached at %s)" % path
+              and M.pricing_table_name(got_o) == "the plugin's shipped table "
+              "(%s)" % M.PRICING_SOURCE_URL)
+        stamped = dict((answer["basis"], _stamp_basis(root, answer))
+                       for answer in (got, got_o))
+        check("pub10 a ledger row priced by the published answer is stamped with "
+              "its basis, and one priced by the shipped answer with that one: %r"
+              % (stamped,),
+              stamped == {"published": ["published"], "shipped": ["shipped"]})
         _write_json(path, "{not json")
         got_b = M.resolve_pricing(None, None, published_path=path)
         check("pub3 a cached table that does not parse is not used, and the reason "
               "names it: %r" % (got_b.get("publishedWhy"),),
               "claude-new-9" not in got_b["table"] and "published" not in got_b
               and "does not parse" in got_b["publishedWhy"]
-              and got_b["publishedWhy"] in got_b["name"])
+              and got_b["basis"] == "shipped")
         _write_json(path, dict(newer, pricing={"claude-new-9": {"in": 7.0}}))
         got_m = M.resolve_pricing(None, None, published_path=path)
         check("pub4 a newer table with a row missing a rate is malformed and the "
@@ -1336,7 +1371,7 @@ def _published_cases(check):
             None, {"usage": {"pricing": {"claude-new-9": {"in": 1.0}}}},
             published_path=path)
         check("pub6 a project's own usage.pricing still wins over the published "
-              "table: %r" % (got_c.get("name"),),
+              "table: %r" % (got_c.get("basis"),),
               got_c["basis"] == "config" and got_c["table"]["claude-new-9"] == {"in": 1.0}
               and "published" not in got_c)
     finally:

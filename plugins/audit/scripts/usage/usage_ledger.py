@@ -976,6 +976,9 @@ def scan_transcripts(transcript_path, session_id, cursor, manifest, opts):
     # `rowAsOf`): a row's stamp is ITS date, not the table's.
     pricing_row_as_of = opts.get("pricingRowAsOf")
     pricing_source = opts.get("pricingSource")
+    # Which `PRICING_BASES` member priced the table: the shipped and the
+    # published table can carry the same date shape and differ only here.
+    pricing_basis = opts.get("pricingBasis")
     author = cursor.get("author")
     repo = opts.get("repo")
 
@@ -1009,7 +1012,7 @@ def scan_transcripts(transcript_path, session_id, cursor, manifest, opts):
             row["maxContext"] = counts["maxContext"]
             # Priced at the rate in effect on the row's OWN date, and STAMPED
             # with that rate, its effectiveFrom (None for a flat/legacy row),
-            # and the table's own source/asOf - so a later price change can
+            # and the table's own source/asOf/basis - so a later price change can
             # never rewrite this figure: `priced_at_read` prices a stamped
             # row from its own stamp, never from whatever table it is handed.
             at_date = bucket_date(bucket)
@@ -1020,6 +1023,7 @@ def scan_transcripts(transcript_path, session_id, cursor, manifest, opts):
                 "table": pricing, "asOf": pricing_as_of,
                 "rowAsOf": pricing_row_as_of})
             row["rateSource"] = pricing_source
+            row["rateBasis"] = pricing_basis
             # Which entry answered, when it was the table's own `_default`
             # rather than a rate named for this model - the one stamp a reader
             # cannot recover later, since the table that priced the row may

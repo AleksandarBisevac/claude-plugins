@@ -4614,7 +4614,8 @@
       "P169.9",
       "P199.13",
       "P224.1",
-      "P224.40-m69"
+      "P224.40-m69",
+      "P225.6-aqu"
     ],
     "plugins/audit/hooks/py-launch.sh": [
       "P1.2",
@@ -8484,7 +8485,8 @@
       "P199.14",
       "P199.15",
       "P211.4",
-      "P215.22"
+      "P215.22",
+      "P225.6-aqu"
     ],
     "plugins/audit/scripts/usage/usage_ledger.py": [
       "P14.1",
@@ -8537,7 +8539,8 @@
       "P211.4",
       "P224.1",
       "P224.40-m69",
-      "P225.4-aqu"
+      "P225.4-aqu",
+      "P225.6-aqu"
     ],
     "plugins/audit/templates/audit-plan.starter.json": [
       "P1.5"
@@ -13188,7 +13191,8 @@
       "P131.2",
       "P163.3",
       "P211.2",
-      "P211.5"
+      "P211.5",
+      "P225.6-aqu"
     ],
     "plugins/audit/scripts/report/_usage_markdown.py": [
       "P104.4",
@@ -17735,7 +17739,8 @@
     "tests/test_meter_usage.py": [
       "P131.1",
       "P169.9",
-      "P199.13"
+      "P199.13",
+      "P225.6-aqu"
     ],
     "tests/test_migrate_json_encoding.py": [
       "P131.1"
@@ -18055,7 +18060,8 @@
       "P209.20-eiv",
       "P211.4",
       "P224.40-m69",
-      "P225.4-aqu"
+      "P225.4-aqu",
+      "P225.6-aqu"
     ],
     "tests/test_validate_config.py": [
       "P131.1",

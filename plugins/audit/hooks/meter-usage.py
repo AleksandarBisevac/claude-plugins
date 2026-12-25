@@ -488,6 +488,7 @@ def meter(data, ul=None, cfg=None, root=None, notices=None):
             "pricingAsOf": resolved_pricing.get("asOf"),
             "pricingRowAsOf": resolved_pricing.get("rowAsOf"),
             "pricingSource": resolved_pricing.get("source"),
+            "pricingBasis": resolved_pricing.get("basis"),
             "backfillOnFirstRun": bool(ucfg.get("backfillOnFirstRun", True)),
             # `if is None`, NOT `or`, and the difference is a setting the user can
             # write and this hook could not read. `_config_rules` accepts a

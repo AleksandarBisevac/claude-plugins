@@ -2573,7 +2573,7 @@
     {
       "id": "P225.5-aqu",
       "title": "A session entry and the commit's co-author trailer name the model a session resolved, never an alias",
-      "status": "in_progress",
+      "status": "done",
       "description": "drive-phase.session_entry (around line 4407) takes the model from the dispatch argv (`--model`), which is now an alias when the config names one. read_sessions never reads the resolved `model`/`modelAlias`/`modelAbsent` that run-agent-session.write_record now puts in the record. commit-task-work.session_models accepts the alias (usage_ledger.is_model_id rejects only angle-bracket ids) and _scoped_commit.task_coauthor writes `Co-Authored-By: opus <noreply@anthropic.com>` - a public authorship trailer naming no model. Fix: the session entry takes the record's resolved `model` (with `modelAlias` beside it); when the record has only `modelAbsent`, the entry carries the alias as `modelAlias` and no `model`; the co-author trailer is written only from a resolved full id, and a session with none contributes no trailer rather than the alias.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -2609,14 +2609,17 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "ae5fe8560f81",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P225.5-aqu.fixed.md, plugins/audit/schema/audit-plan.schema.json, plugins/audit/scripts/governance/commit-task-work.py, plugins/audit/scripts/governance/drive-phase.py, tests/test_commit_task_work.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P225.5-aqu written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-25T08:34:23Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-25T09:31:05Z",
+      "verifiedBy": [
+        "tests/test_drive_phase.py: a session dispatched with --model opus whose record names model claude-opus-5-6 enters the plan with model claude-opus-5-6 and modelAlias opus; red at the phase head where the entry carries opus",
+        "tests/test_commit_task_work.py: a session entry carrying only an alias (modelAbsent) contributes no co-author trailer, and a full id still does; red at the phase head where the trailer reads Co-Authored-By: opus"
+      ],
       "notes": [
         {
           "at": "2026-12-25T08:11:06Z",
@@ -2775,17 +2778,17 @@
             "ms": 40145,
             "round": 1,
             "startedAt": "2026-12-25T09:29:21Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit ae5fe8560f81",
+            "kind": "commit",
+            "ms": 7152,
+            "startedAt": "2026-12-25T09:30:51Z"
           }
         ],
         "firstStartedAt": "2026-12-25T08:34:23Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-25T08:34:23Z",
-        "dirtyPaths": 3,
-        "record": "ca5fed74a4c47d1761769c73571bdef7"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -3163,6 +3166,65 @@
             "returnDigest": "sha256:0319434588d0efbe1bf144dcc91dcd68c5babb7b72f75a77ade7e98fb483d146"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "ae5fe8560f81",
+        "at": "2026-12-25T09:31:05Z",
+        "return": "P225.5-aqu `reviewerRecord` (start 2026-12-25T08:34:23Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-25T09:14:34Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_commit_task_work.py` in a throwaway tree at HEAD: the run timed out after 460 s and its process group was torn down; could-not-prove branch `not-run` - the change that would make the proof possible: make the declared test command run in a throwaway tree at HEAD - declare the command that does (`/audit:task build-command test ...`) and what it needs installed; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: case smr1 sits in _resolved_model_units, which no STAGES row names, so it could not be placed in one block (in tests/test_drive_phase.py); deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:0872f87141dc932f2af5b65f1a8c185d2d14fe54512848cda7891d408956db51; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "9d47530bbec98329bd8cf84a2ff13f271a25e36b",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "changelog.d/P225.5-aqu.fixed.md",
+              "sha256": "sha256:e2b3f6c509d311fe0d1aa2b8b9d1cf03f25cd47ca860b262e7fd33bf9815b3c7"
+            },
+            {
+              "path": "plugins/audit/schema/audit-plan.schema.json",
+              "sha256": "sha256:5d4f3622247eec2a213b9116b5b129e286e4b68aa4e0678826160e7304852718"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/commit-task-work.py",
+              "sha256": "sha256:5a06a70f26ec366b7ec1c52939bcf6ae6ce76d1bcb0647b4bd99ecc6b4dea2ff"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/drive-phase.py",
+              "sha256": "sha256:0904961ad26cdeddfd2a205b65d1d8d2a254abc9af8e656ac755080c127aec79"
+            },
+            {
+              "path": "tools/affected.py",
+              "sha256": "sha256:e85dd36912d03dba0578bd722e509068f326b219137740e63f4b5bd9529c3ce3"
+            }
+          ],
+          "sha256": "sha256:5a516c7c4a3f1844b60dee5657e4ed9914fb3d08d7b50b593484c35f54b844af"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__evidence_io.py",
+              "sha256": "sha256:347f0679b026d5a1c56e770a2b06400e6d60e24b327cea362a38bc4a790a8029"
+            },
+            {
+              "path": "tests/test__refs.py",
+              "sha256": "sha256:a028b35f29fade800f35a237c017e9690e054aba80f04f5ea0239f11d198592d"
+            },
+            {
+              "path": "tests/test_commit_task_work.py",
+              "sha256": "sha256:1bd1add7f763fb05b0639a947e0d213e02f16fbc49b369416552bef812dc57cb"
+            },
+            {
+              "path": "tests/test_drive_phase.py",
+              "sha256": "sha256:ecc101aa62ddcbbba3a3f45ad734d3eb8dd54f7bf57e66f92c7e46f528460f63"
+            }
+          ],
+          "sha256": "sha256:057b90b6988a81004072e35ccbf3cac25466f3ae3a85f2908ff6a79a7e006b10"
+        }
       }
     },
     {
@@ -3175,7 +3237,13 @@
         "plugins/audit/scripts/usage/_usage_economics.py",
         "tests/test__usage_core.py",
         "tests/test__usage_economics.py",
-        "changelog.d/P225.6-aqu.fixed.md"
+        "changelog.d/P225.6-aqu.fixed.md",
+        "plugins/audit/scripts/usage/usage_ledger.py",
+        "plugins/audit/hooks/meter-usage.py",
+        "plugins/audit/scripts/usage/audit-usage.py",
+        "plugins/audit/scripts/report/_usage_overview.py",
+        "tests/test_usage_ledger.py",
+        "tests/test_meter_usage.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -3230,6 +3298,66 @@
           "at": "2026-12-25T09:04:03Z",
           "text": "writer session 0a0118ee-019d-4122-944d-2d3d29d9f2aa round 0: total_cost_usd=1.2866448000000001 (from its own result; stream P225.6-aqu.writer.20261225T083606Z.25131.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
           "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T09:32:06Z",
+          "text": "files widened by plugins/audit/scripts/usage/usage_ledger.py, plugins/audit/hooks/meter-usage.py, plugins/audit/scripts/usage/audit-usage.py, plugins/audit/scripts/report/_usage_overview.py, tests/test_usage_ledger.py: asked for by the writer: the stamp a ledger row is written with is built in usage_ledger.scan_transcripts from opts that meter-usage.py and audit-usage.py pass; writing a rateBasis key there needs the resolved basis passed in (pricingBasis) and a case in test_usage_ledger.py; _usage_overview._stale_remedy needs a remedy for the published basis (refresh the cache) instead of the unknown-basis fallback",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T09:32:10Z",
+          "text": "drive mark: scopeAccepted for the start of 2026-12-25T08:35:25Z: {\"scope\":[\"changelog.d/P225.6-aqu.fixed.md\",\"plugins/audit/hooks/meter-usage.py\",\"plugins/audit/scripts/report/_usage_overview.py\",\"plugins/audit/scripts/usage/_usage_core.py\",\"plugins/audit/scripts/usage/_usage_economics.py\",\"plugins/audit/scripts/usage/audit-usage.py\",\"plugins/audit/scripts/usage/usage_ledger.py\",\"tests/test__usage_core.py\",\"tests/test__usage_economics.py\",\"tests/test_usage_ledger.py\"],\"why\":\"asked for by the writer: the stamp a ledger row is written with is built in usage_ledger.scan_transcripts from opts that meter-usage.py and audit-usage.py pass; writing a rateBasis key there needs the resolved basis passed in (pricingBasis) and a case in test_usage_ledger.py; _usage_overview._stale_remedy needs a remedy for the published basis (refresh the cache) instead of the unknown-basis fallback\"}",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T09:32:14Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-25T08:35:25Z over scope d27d5c4e5db5",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T09:32:28Z",
+          "text": "drive stop: named the untrusted edits for the start of 2026-12-25T08:35:25Z (5f21146de6c1)",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T09:35:42Z",
+          "text": "writer session 0a0118ee-019d-4122-944d-2d3d29d9f2aa round 1: total_cost_usd=1.9870766000000002 (from its own result; stream P225.6-aqu.writer.20261225T093230Z.88250.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T09:36:12Z",
+          "text": "files widened by tests/test_meter_usage.py: asked for by the writer: case a6 lists every key a written ledger row may carry; the stamp's new rateBasis key must be added to that list (line 143), or a6 stays red",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T09:36:15Z",
+          "text": "drive mark: scopeAccepted for the start of 2026-12-25T08:35:25Z: {\"scope\":[\"changelog.d/P225.6-aqu.fixed.md\",\"plugins/audit/hooks/meter-usage.py\",\"plugins/audit/scripts/report/_usage_overview.py\",\"plugins/audit/scripts/usage/_usage_core.py\",\"plugins/audit/scripts/usage/_usage_economics.py\",\"plugins/audit/scripts/usage/audit-usage.py\",\"plugins/audit/scripts/usage/usage_ledger.py\",\"tests/test__usage_core.py\",\"tests/test__usage_economics.py\",\"tests/test_meter_usage.py\",\"tests/test_usage_ledger.py\"],\"why\":\"asked for by the writer: case a6 lists every key a written ledger row may carry; the stamp's new rateBasis key must be added to that list (line 143), or a6 stays red\"}",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T09:36:18Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-25T08:35:25Z over scope b1c45091add3",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T09:36:58Z",
+          "text": "writer session 0a0118ee-019d-4122-944d-2d3d29d9f2aa round 2: total_cost_usd=2.0683606000000005 (from its own result; stream P225.6-aqu.writer.20261225T093626Z.18449.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T09:40:56Z",
+          "text": "drive mark: measured for the start of 2026-12-25T08:35:25Z: \"2026-12-25T09:40:24Z.96f6c5:sha256-9ce247aa0abf3cb9654098098feee747\"",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T09:41:17Z",
+          "text": "drive mark: measured for the start of 2026-12-25T08:35:25Z: \"2026-12-25T09:41:04Z.80778e:sha256-98009b325aad2721b99d70de33ee3dfd\"",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T09:43:32Z",
+          "text": "drive mark: integrated for the start of 2026-12-25T08:35:25Z: {\"followers\":[],\"head\":\"ae5fe8560f814547d20319bb7d0a866d642af483\",\"over\":\"2026-12-25T09:41:04Z.80778e\",\"paths\":[\"changelog.d/P225.6-aqu.fixed.md\",\"plugins/audit/hooks/meter-usage.py\",\"plugins/audit/scripts/report/_usage_overview.py\",\"plugins/audit/scripts/usage/_usage_core.py\",\"plugins/audit/scripts/usage/_usage_economics.py\",\"plugins/audit/scripts/usage/audit-usage.py\",\"plugins/audit/scripts/usage/usage_ledger.py\",\"tests/test__usage_core.py\",\"tests/test__usage_economics.py\",\"tests/test_meter_usage.py\",\"tests/test_usage_ledger.py\"],\"regate\":false}",
+          "origin": "drive"
         }
       ],
       "timing": {
@@ -3246,6 +3374,46 @@
             "ms": 202469,
             "round": 1,
             "startedAt": "2026-12-25T08:36:06Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P225.6-aqu.20261225T083525Z.1.jsonl",
+            "kind": "wait",
+            "ms": 13000,
+            "startedAt": "2026-12-25T09:32:17Z"
+          },
+          {
+            "basis": "durationMs in session record P225.6-aqu.20261225T083525Z.1.jsonl",
+            "kind": "writer",
+            "ms": 179955,
+            "round": 2,
+            "startedAt": "2026-12-25T09:32:30Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P225.6-aqu.20261225T083525Z.2.jsonl",
+            "kind": "wait",
+            "ms": 5000,
+            "startedAt": "2026-12-25T09:36:21Z"
+          },
+          {
+            "basis": "durationMs in session record P225.6-aqu.20261225T083525Z.2.jsonl",
+            "kind": "writer",
+            "ms": 13772,
+            "round": 3,
+            "startedAt": "2026-12-25T09:36:26Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-25T09:37:47Z",
+            "ms": 99857,
+            "basis": "selectionMs in run 2026-12-25T09:40:24Z.96f6c5's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-25T09:40:24Z.96f6c5"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-25T09:39:27Z",
+            "ms": 56891,
+            "basis": "durationMs in run 2026-12-25T09:40:24Z.96f6c5's record (run-test-gate --record)",
+            "runId": "2026-12-25T09:40:24Z.96f6c5"
           }
         ],
         "firstStartedAt": "2026-12-25T08:35:25Z"
@@ -3271,8 +3439,376 @@
           "head": "9d47530bbec98329bd8cf84a2ff13f271a25e36b",
           "startedAt": "2026-12-25T08:36:06Z",
           "ms": 202469
+        },
+        {
+          "role": "writer",
+          "start": "20261225T083525Z",
+          "seq": 1,
+          "round": 1,
+          "sessionId": "0a0118ee-019d-4122-944d-2d3d29d9f2aa",
+          "record": ".claude/state/sessions/drive/P225.6-aqu.20261225T083525Z.1.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 1.9870766000000002,
+          "stream": ".claude/state/sessions/P225.6-aqu.writer.20261225T093230Z.88250.jsonl",
+          "head": "9d47530bbec98329bd8cf84a2ff13f271a25e36b",
+          "startedAt": "2026-12-25T09:32:30Z",
+          "ms": 179955
+        },
+        {
+          "role": "writer",
+          "start": "20261225T083525Z",
+          "seq": 2,
+          "round": 2,
+          "sessionId": "0a0118ee-019d-4122-944d-2d3d29d9f2aa",
+          "record": ".claude/state/sessions/drive/P225.6-aqu.20261225T083525Z.2.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 2.0683606000000005,
+          "stream": ".claude/state/sessions/P225.6-aqu.writer.20261225T093626Z.18449.jsonl",
+          "head": "9d47530bbec98329bd8cf84a2ff13f271a25e36b",
+          "startedAt": "2026-12-25T09:36:26Z",
+          "ms": 13772
         }
-      ]
+      ],
+      "lastRun": {
+        "runId": "2026-12-25T09:41:04Z.80778e",
+        "status": "passed",
+        "durationMs": 4429,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateSource": "task",
+        "gateDigest": "sha256:f1a2056eda6e1ed60d4e58cd6de4bd73375830b77ac9049fd99844c19ae5bdcd",
+        "deferredDropped": 159,
+        "reuseKey": "1:sha256:23c69048207e8238cb1584e6bf3c1105aaaf775da44862e03c83bda795eacdf5",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-25T09:40:24Z.96f6c5",
+          "ts": "2026-12-25T09:40:24Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "9207ad91-de09-40c7-94cf-37b727513947",
+        "selectionMs": 342,
+        "at": "2026-12-25T09:41:04Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-25T09:40:24Z.96f6c5",
+          "startedAt": "2026-12-25T09:39:27Z",
+          "durationMs": 56891,
+          "selectionMs": 99857,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:23c69048207e8238cb1584e6bf3c1105aaaf775da44862e03c83bda795eacdf5",
+          "gateDigest": "sha256:f1a2056eda6e1ed60d4e58cd6de4bd73375830b77ac9049fd99844c19ae5bdcd",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            ".claude/hooks/guard-uncommitted.py",
+            ".claude/hooks/require-claim-block.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__clause_coverage.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__commit_trail.py",
+            "tests/test__config.py",
+            "tests/test__config_rules.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__deps.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__doctor_trail.py",
+            "tests/test__evidence_io.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__filed_returns.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py"
+          ],
+          "deferredDropped": 159,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-25T09:37:46Z-2f1e7a1d",
+          "gateReach": {
+            "gaps": [
+              {
+                "path": "tests/test_usage_ledger.py",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__filed_returns.py",
+                  "tests/test__output.py",
+                  "tests/test__output_lints.py",
+                  "tests/test__refs.py",
+                  "tests/test_usage_ledger.py",
+                  "tools/_suite.py",
+                  "tests/test__affected_tests.py",
+                  "tests/test__help_lints.py",
+                  "tests/test__panel_settings.py",
+                  "tests/test_derive_phase_gate.py",
+                  "tests/test_drive_phase.py",
+                  "tests/test_run_test_gate.py",
+                  "tests/test_stamp_verification.py",
+                  "tools/affected.py",
+                  "tools/count-ui-pins.py",
+                  "tools/sweep-selftests.py"
+                ]
+              },
+              {
+                "path": "tests/test_meter_usage.py",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__filed_returns.py",
+                  "tests/test__output.py",
+                  "tests/test__output_lints.py",
+                  "tests/test__refs.py",
+                  "tests/test_meter_usage.py",
+                  "tools/_suite.py",
+                  "tests/test__affected_tests.py",
+                  "tests/test__help_lints.py",
+                  "tests/test__panel_settings.py",
+                  "tests/test_derive_phase_gate.py",
+                  "tests/test_drive_phase.py",
+                  "tests/test_run_test_gate.py",
+                  "tests/test_stamp_verification.py",
+                  "tools/affected.py",
+                  "tools/count-ui-pins.py",
+                  "tools/sweep-selftests.py"
+                ]
+              }
+            ]
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test__usage_economics.py tests/test__usage_core.py), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__usage_core.py",
+              "tests/test__usage_economics.py"
+            ],
+            "coverageBasis": "the runner named 9 path(s); the work under test declares 11 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 5 more; declared but not named by the run: changelog.d/P225.6-aqu.fixed.md, plugins/audit/hooks/meter-usage.py, plugins/audit/scripts/report/_usage_overview.py, plugins/audit/scripts/usage/_usage_core.py and 5 more; breadth: the run named 3 suite path(s) and this task declares 11 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": false,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "9207ad91-de09-40c7-94cf-37b727513947",
+          "at": "2026-12-25T09:40:24Z",
+          "testedState": {
+            "head": "ae5fe8560",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:6053ddbc05415132a1a03f7263ecc35fbc27f4cd288f72cf752181385aa46c3b",
+            "scopeBasis": "11 declared file(s); 11 read, 0 missing",
+            "scopeListDigest": "sha256:925daae621bc3994ba2db766a4619301c5fe121088981cbfd5d4749120979737",
+            "dirtyDigest": "sha256:90355a274b3b05082e699baeeef49df866a18c1e3e24a0ddb1118a812af88712",
+            "dirtyBasis": "git described the tree before the run; 11 dirty path(s)",
+            "treeKey": "6d7bcd9485fb"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 32324,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test__usage_economics.py tests/test__usage_core.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 24483,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 224,
+                "files": [
+                  {
+                    "path": "tests/test__usage_core.py",
+                    "cases": 152,
+                    "seconds": 0.8
+                  },
+                  {
+                    "path": "tests/test__usage_economics.py",
+                    "cases": 72,
+                    "seconds": 0.1
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (2 timed); tests/test__usage_core.py 0.8s; tests/test__usage_economics.py 0.1s",
+              "command": "python3 tools/sweep-selftests.py tests/test__usage_economics.py tests/test__usage_core.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "gateReach",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-25T09:40:24Z.96f6c5",
+            "launch": "2026-12-25T09:37:46Z-2f1e7a1d",
+            "status": "passed",
+            "at": "2026-12-25T09:40:24Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-25T09:41:04Z.80778e",
+        "status": "passed",
+        "at": "2026-12-25T09:41:04Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-25T08:35:25Z",
+        "round": 1,
+        "at": "2026-12-25T09:43:07Z",
+        "scopeDigest": "sha256:6053ddbc05415132a1a03f7263ecc35fbc27f4cd288f72cf752181385aa46c3b",
+        "scope": [
+          "plugins/audit/scripts/usage/_usage_core.py",
+          "plugins/audit/scripts/usage/_usage_economics.py",
+          "tests/test__usage_core.py",
+          "tests/test__usage_economics.py",
+          "changelog.d/P225.6-aqu.fixed.md",
+          "plugins/audit/scripts/usage/usage_ledger.py",
+          "plugins/audit/hooks/meter-usage.py",
+          "plugins/audit/scripts/usage/audit-usage.py",
+          "plugins/audit/scripts/report/_usage_overview.py",
+          "tests/test_usage_ledger.py",
+          "tests/test_meter_usage.py"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P225.6-aqu.fixed.md, plugins/audit/hooks/meter-usage.py, plugins/audit/scripts/report/_usage_overview.py, plugins/audit/scripts/usage/_usage_core.py, plugins/audit/scripts/usage/_usage_economics.py, plugins/audit/scripts/usage/audit-usage.py, plugins/audit/scripts/usage/usage_ledger.py, tests/test__usage_core.py, tests/test__usage_economics.py, tests/test_meter_usage.py, tests/test_usage_ledger.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P225.6-aqu written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test__usage_economics.py: with a newer published cache, rate_basis_phrase names the published table, its as-of date and source, not the plugin's shipped table; red at the phase head",
+            "tests/test__usage_core.py: resolve_pricing over a newer published cache returns its own basis (not shipped), and the ledger stamp of a row it priced records that basis; red at the phase head"
+          ],
+          "redFirst": {
+            "at": "2026-12-25T09:42:55Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test__usage_economics.py tests/test__usage_core.py` in a throwaway tree at HEAD exited 1 with 6 of 224 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code), each passing with the working tree's implementation - pub1 (house FAIL), pub8 (house FAIL), pub9 (house FAIL), pub10 (house FAIL), rb1c (house FAIL), rb1d (house FAIL): SELFTEST FAILED: 70/72 cases passed; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__usage_economics.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: no time held back, .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; task leg keyed on the declared tests' code without comments (sha256:53bd807dec49e69403d48af0ec4bf526c3c099c722a1fb38b46ce7f39a1b6b75; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; the fix leg was made here because the task gate could not stand for it: run 2026-12-25T09:40:24Z.96f6c5 (whose verdict held run 2026-12-25T09:41:04Z.80778e repeated) did not name tests/test_meter_usage.py, tests/test_usage_ledger.py",
+            "head": "ae5fe8560f814547d20319bb7d0a866d642af483",
+            "implementationDigest": {
+              "files": [
+                {
+                  "path": "changelog.d/P225.6-aqu.fixed.md",
+                  "sha256": "sha256:d1944f5c18109c5557189c6d1e3b0abaea32f4bd0af951511e091b8692c399f1"
+                },
+                {
+                  "path": "plugins/audit/hooks/meter-usage.py",
+                  "sha256": "sha256:9316da411234a756b707a381333220ac6ad204df99dc0345ed0bd53fcc54e957"
+                },
+                {
+                  "path": "plugins/audit/scripts/report/_usage_overview.py",
+                  "sha256": "sha256:f5c4db79caaf2cae1f2f503ea8a6d70f62394abab2fef68d0e15e667cac3f1ce"
+                },
+                {
+                  "path": "plugins/audit/scripts/usage/_usage_core.py",
+                  "sha256": "sha256:715e3650d3ecf0d938533ceae4f3a5380217467cc23c1022f33a29a25e4d6fa2"
+                },
+                {
+                  "path": "plugins/audit/scripts/usage/_usage_economics.py",
+                  "sha256": "sha256:277b8baaf26584d0052543b19bf48c3fb1b364d013734a944379928593435bd1"
+                },
+                {
+                  "path": "plugins/audit/scripts/usage/audit-usage.py",
+                  "sha256": "sha256:d36dd3d44637bf0c74b4cbf2cff3992abe82d9e103a4bf63ad5c04fdabd9f170"
+                },
+                {
+                  "path": "plugins/audit/scripts/usage/usage_ledger.py",
+                  "sha256": "sha256:179197dbecf395b4238ad8d5157958dcdc9e717699f4519ea668d8b7bdda3e21"
+                }
+              ],
+              "sha256": "sha256:1696b0ae020b57da424854780a146489947c48779f7294e2b68d33895cad29e4"
+            },
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__usage_core.py",
+                  "sha256": "sha256:d6c3935bd5494964c1d990d6e1f8ae3cfe22792a2e26e8e29ce395a3ac535712"
+                },
+                {
+                  "path": "tests/test__usage_economics.py",
+                  "sha256": "sha256:43a9316548d82ea185dcab7eca350dbb8cc0467d0f2cb72a5883f225fab6e656"
+                },
+                {
+                  "path": "tests/test_meter_usage.py",
+                  "sha256": "sha256:64c279254b9089aacf2a30f4e7aef1720f9ae19503aabb1593b5169c733fa2b7"
+                },
+                {
+                  "path": "tests/test_usage_ledger.py",
+                  "sha256": "sha256:08b359439404cf714cfd1e3c43fbaca73c79b7da032f77e5bc9923b3c0583422"
+                }
+              ],
+              "sha256": "sha256:9744091b0aff0fe6bd57145ab60d6ebb344b79eac3019a5e3aa3ba094c1acc07"
+            }
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:a27cb7fc7ef993ceebf8d0326f0812b09e04bc503237fd1ad21a93996c2ed0e4\",\"dirtyDigest\":\"sha256:90355a274b3b05082e699baeeef49df866a18c1e3e24a0ddb1118a812af88712\",\"dirtyPaths\":{\"changelog.d/P225.6-aqu.fixed.md\":\"d1944f5c18109c55\",\"plugins/audit/hooks/meter-usage.py\":\"9316da411234a756\",\"plugins/audit/scripts/report/_usage_overview.py\":\"f5c4db79caaf2cae\",\"plugins/audit/scripts/usage/_usage_core.py\":\"715e3650d3ecf0d9\",\"plugins/audit/scripts/usage/_usage_economics.py\":\"277b8baaf26584d0\",\"plugins/audit/scripts/usage/audit-usage.py\":\"d36dd3d44637bf0c\",\"plugins/audit/scripts/usage/usage_ledger.py\":\"179197dbecf395b4\",\"tests/test__usage_core.py\":\"d6c3935bd5494964\",\"tests/test__usage_economics.py\":\"43a9316548d82ea1\",\"tests/test_meter_usage.py\":\"64c279254b9089aa\",\"tests/test_usage_ledger.py\":\"08b359439404cf71\"},\"head\":\"ae5fe8560\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"changelog.d/P225.6-aqu.fixed.md\",\"plugins/audit/hooks/meter-usage.py\",\"plugins/audit/scripts/report/_usage_overview.py\",\"plugins/audit/scripts/usage/_usage_core.py\",\"plugins/audit/scripts/usage/_usage_economics.py\",\"plugins/audit/scripts/usage/audit-usage.py\",\"plugins/audit/scripts/usage/usage_ledger.py\",\"tests/test__usage_core.py\",\"tests/test__usage_economics.py\",\"tests/test_meter_usage.py\",\"tests/test_usage_ledger.py\"],\"scopeDigest\":\"sha256:6053ddbc05415132a1a03f7263ecc35fbc27f4cd288f72cf752181385aa46c3b\",\"v\":2}",
+          "writerClaim": "The last red suite is fixed: `a6` in `tests/test_meter_usage.py` now passes (71/71). It lists every key a meter-written ledger row may carry, and I added `\"rateBasis\"` to that list; nothing else in the file changed. Nothing is committed.\n\nAll four clauses are delivered:\n- **Published basis:** the resolver returns its own `published` basis when the cached published table prices.\n- **Phrase:** the phrase printed beside every cost names that table, with its date and source. `pricing_table_name` is now the only place the table's name is worded, and the unused `name` key is gone.\n- **Stamp:** every ledger row is stamped with the basis as `rateBasis`, from both the meter and `/audit:usage --backfill`.\n- **Stale-price notice:** for a published basis, it now says to run `/audit:version`.\n\nThe other suites were green at the end of last round. The only change since is this one line, so I reran just `test_meter_usage` and did not run the others again.\n\n**Declared files:** every file in all three lists was edited.\n\n**Dependants:** answered last round and unchanged. The only addition is `tests/test_meter_usage.py`, where the key list now matches what the ledger writes.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test__usage_economics.py\", \"line\": 177}, \"2\": {\"delivered\": true, \"file\": \"tests/test__usage_core.py\", \"line\": 1346}, \"3\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/usage/_usage_economics.py\", \"line\": 211}, \"4\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/usage/usage_ledger.py\", \"line\": 1026}, \"casesAdded\": [[\"rb1c\", \"rb1d\"], [\"pub8\", \"pub9\", \"pub10\"]]}",
+          "diffPaths": [
+            "changelog.d/P225.6-aqu.fixed.md",
+            "plugins/audit/hooks/meter-usage.py",
+            "plugins/audit/scripts/report/_usage_overview.py",
+            "plugins/audit/scripts/usage/_usage_core.py",
+            "plugins/audit/scripts/usage/_usage_economics.py",
+            "plugins/audit/scripts/usage/audit-usage.py",
+            "plugins/audit/scripts/usage/usage_ledger.py",
+            "tests/test__usage_core.py",
+            "tests/test__usage_economics.py",
+            "tests/test_meter_usage.py",
+            "tests/test_usage_ledger.py"
+          ],
+          "reproofs": [],
+          "casesAdded": [
+            [
+              "rb1c",
+              "rb1d"
+            ],
+            [
+              "pub8",
+              "pub9",
+              "pub10"
+            ]
+          ],
+          "testsAddGaps": [],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
+        }
+      }
     },
     {
       "id": "P225.7-aqu",
@@ -3340,10 +3876,10 @@
   "drive": {
     "waves": 2,
     "stop": {
-      "at": "2026-12-25T09:04:06Z",
+      "at": "2026-12-25T09:35:46Z",
       "decision": "scope-gap",
-      "subject": "P225.5-aqu",
-      "basis": "the writer asks to edit plugins/audit/schema/audit-plan.schema.json, outside the task's files: the sessions[].model description still reads 'The model the dispatch named' and modelAlias is undocumented; the entry now carries the resolved id and the ali...",
+      "subject": "P225.6-aqu",
+      "basis": "the writer asks to edit tests/test_meter_usage.py, outside the task's files: case a6 lists every key a written ledger row may carry; the stamp's new rateBasis key must be added to that list (line 143), or a6 stays red",
       "options": [
         "widen",
         "block"
@@ -3351,8 +3887,8 @@
     },
     "answer": {
       "word": "widen",
-      "reason": "the plan schema must describe the session entry's new model/modelAlias fields",
-      "at": "2026-12-25T09:04:25Z"
+      "reason": "a6 lists the keys a ledger row may carry; the new rateBasis key belongs in it",
+      "at": "2026-12-25T09:36:04Z"
     },
     "deferredRun": {
       "checked": {
@@ -3613,6 +4149,9 @@
         "docs/audit/phases/P226.json",
         "docs/audit/journal",
         "docs/audit/evidence/returns"
+      ],
+      "retired": [
+        "P225.5-aqu"
       ]
     }
   },
@@ -3624,11 +4163,11 @@
   },
   "startedAt": "2026-12-25T04:28:16Z",
   "ci": {
-    "runId": "51748342689",
-    "sha": "f4e99ffd94bdab10ec7eb3916498717fc4bf0462",
-    "at": "2026-12-25T08:06:24Z",
+    "runId": "51752477378",
+    "sha": "9d47530bbec98329bd8cf84a2ff13f271a25e36b",
+    "at": "2026-12-25T09:31:08Z",
     "conclusion": "success",
-    "supersedes": "51729154483",
+    "supersedes": "51748342689",
     "history": [
       {
         "runId": "51729154483",
@@ -3721,6 +4260,12 @@
         "sha": "f4e99ffd94bdab10ec7eb3916498717fc4bf0462",
         "conclusion": "success",
         "at": "2026-12-25T08:06:24Z"
+      },
+      {
+        "runId": "51752477378",
+        "sha": "9d47530bbec98329bd8cf84a2ff13f271a25e36b",
+        "conclusion": "success",
+        "at": "2026-12-25T09:31:08Z"
       }
     ],
     "red": {
