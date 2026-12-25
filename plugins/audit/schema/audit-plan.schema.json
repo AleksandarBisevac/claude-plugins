@@ -1798,7 +1798,7 @@
               },
               "model": {
                 "type": "string",
-                "description": "The full model id the session ran on, as the runner's record resolved it. Absent when the result named no single model; an alias is never written here."
+                "description": "The full model id the session ran on, as the runner's record resolved it. Absent when the result named no single model. The runner writes the resolved full id and never an alias; the schema constrains this only to a string and does not check the spelling."
               },
               "modelAlias": {
                 "type": "string",

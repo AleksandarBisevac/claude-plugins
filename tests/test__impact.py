@@ -1029,15 +1029,29 @@ def _compact_cases(check):
     finally:
         M.GIT_TIMEOUT = shipped
     tiny_text = "\n".join(tiny_listing)
+    tiny_lines = tiny_got["lines"]
+    tiny_totals = [ln for ln in tiny_lines if ln.endswith("- every one: LIST-ALL")]
+    tiny_found = re.search(r"names used elsewhere: (\d+) of (\d+) defined; named in "
+                           r"prose: (\d+) files", tiny_totals[0]) \
+        if len(tiny_totals) == 1 else None
+    tiny_names = re.search(r"names used elsewhere \((\d+) of (\d+) defined\): ", tiny_text)
+    tiny_prose = re.search(r"named in prose \((\d+) files\): ", tiny_text)
     check("cq1 cp1 and cp2 hold when git grep takes longer than "
-          "_impact.GIT_TIMEOUT: no call failed (%r %r), the totals line is "
-          "there and the listing names both totals: %r"
-          % (tiny_failures, tiny_listing_failures, tiny_got["lines"]),
+          "_impact.GIT_TIMEOUT: no call failed (%r %r), the first line leads "
+          "with the file and its import callers, no sampled name or prose file "
+          "is kept, the totals equal cp1's %r and the listing names both: %r"
+          % (tiny_failures, tiny_listing_failures, found and found.groups(),
+             tiny_lines),
           not tiny_failures and not tiny_listing_failures
-          and any(ln.endswith("- every one: LIST-ALL") and "names used elsewhere: "
-                  in ln for ln in tiny_got["lines"])
-          and re.search(r"names used elsewhere \(\d+ of \d+ defined\): ", tiny_text)
-          and re.search(r"named in prose \(\d+ files\): ", tiny_text))
+          and found is not None and tiny_found is not None
+          and tiny_found.groups() == found.groups()
+          and tiny_lines[0].startswith("- %s: " % (drive,))
+          and "(import)" in tiny_lines[0]
+          and not any("names used elsewhere (" in ln or "named in prose (" in ln
+                      for ln in tiny_lines)
+          and tiny_names is not None and tiny_prose is not None
+          and tiny_names.groups() == tiny_found.groups()[:2]
+          and tiny_prose.group(1) == tiny_found.group(3))
     check("cq2 the shipped runner under the same bound still says it did not "
           "finish, in its own words, and the block it feeds names no totals: "
           "%r %r" % (shipped_err, bare["lines"]),
