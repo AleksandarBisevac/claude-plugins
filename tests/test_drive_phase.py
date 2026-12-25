@@ -10984,6 +10984,114 @@ def _read(path):
         return fh.read()
 
 
+def _launch_brief_submit_cases(check):
+    """(lwx..) The session-launch wait reads `sessions/` without raising on a
+    name whose stamp is no real moment, and reads a live pid as the runner
+    only beside a stream file written since the hand-out; a scope request
+    under a start with no writer brief warns naming the brief; an executor's
+    filing makes no worktree listing for a reviewer's finding paths."""
+    M, why = _load("drive_phase_launch_brief")
+    if M is None:
+        check("lwx1 the driver loads", False, why)
+        return
+    stamp = "%Y%m%dT%H%M%SZ"
+    now = time.time()
+    since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 60))
+    argv = ["python3", "run-agent-session.py", "--role", "writer",
+            "--task", "P1.1"]
+    fresh = "P1.1.writer.%s.%d.jsonl" % (
+        time.strftime(stamp, time.gmtime(now)), os.getpid())
+    bogus = "P1.1.writer.20269901T000000Z.%d.jsonl" % (os.getpid(),)
+    base = tempfile.mkdtemp(prefix="lwx-")
+    try:
+        def launch(names, old=()):
+            """`session_launch` over a fresh `sessions/` holding `names`, the
+            ones in `old` dated an hour before the hand-out; an exception is
+            returned as its class name rather than raised."""
+            state = tempfile.mkdtemp(dir=base)
+            os.makedirs(os.path.join(state, "sessions"))
+            for name in names:
+                path = os.path.join(state, "sessions", name)
+                with open(path, "w", encoding="utf-8") as fh:
+                    fh.write("{}\n")
+                if name in old:
+                    os.utime(path, (now - 3600, now - 3600))
+            try:
+                return M.session_launch({"project": state, "stateDir": state},
+                                        argv, since)
+            except Exception as exc:  # noqa: BLE001 - the raise is the bug
+                return (exc.__class__.__name__, str(exc))
+
+        bad = launch([bogus])
+        good = launch([])
+        check("lwx1 a stream name the pattern matches with month 99 leaves "
+              "session_launch answering not-started, naming the skipped "
+              "name: %r" % (bad,),
+              bad[0] == M.LAUNCH_NOT_STARTED and bogus in bad[1])
+        check("lwx2 THE QUIET TWIN: with no such name the answer names no "
+              "skipped stream: %r" % (good,),
+              good[0] == M.LAUNCH_NOT_STARTED and "skipped" not in good[1])
+        stale = launch([fresh], old=(fresh,))
+        live = launch([fresh])
+        check("lwx3 a stream whose pid runs but whose file was not written "
+              "since the hand-out reads cannot-tell, not started: %r"
+              % (stale,), stale[0] == M.LAUNCH_UNKNOWN
+              and "reused pid" in stale[1])
+        check("lwx4 THE ALLOW TWIN: the same stream written since the "
+              "hand-out reads started: %r" % (live,),
+              live[0] == M.LAUNCH_STARTED)
+
+        task = {"id": "P1.1", "startedAt": "2026-12-25T00:00:00Z"}
+        ctx = {"project": base, "stateDir": base, "did": []}
+        shown, listed = M.listed_reuse(ctx, task)
+        warned = list(ctx.get("warnings") or [])
+        check("lwx5 a scope request under a start with no writer brief "
+              "warns naming the brief path %r: %r" % (shown, warned),
+              listed == {} and len(warned) == 1 and shown in warned[0]
+              and "missing" in warned[0])
+        path = os.path.join(base, shown)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("a brief\n")
+        ctx = {"project": base, "stateDir": base, "did": []}
+        M.listed_reuse(ctx, task)
+        check("lwx6 THE QUIET TWIN: the brief on disk warns of nothing: %r"
+              % (ctx.get("warnings"),), not ctx.get("warnings"))
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+    real = M.reviewed_root
+    calls = []
+
+    def counted(ctx, task):
+        """`reviewed_root`, counting each call."""
+        calls.append(task.get("id"))
+        return real(ctx, task)
+
+    M.reviewed_root = counted
+    try:
+        root, mpath, _t = _started(M, "lwx-exec")
+        _edit(root, "P1.1", "changed\n")
+        code, text = _submit(M, root, mpath, "P1.1", _executor_body("P1.1"))
+        on_executor = len(calls)
+        del calls[:]
+        rroot, rpath, _t = _started(M, "lwx-rev")
+        _submit(M, rroot, rpath, "P1.1", {
+            "verdict": "findings",
+            "intent": {"answer": "cannot-tell", "note": "n"},
+            "findings": [{"severity": "med", "file": "a.py", "issue": "i",
+                          "resolution": "r"}]}, role="reviewer")
+        on_reviewer = len(calls)
+    finally:
+        M.reviewed_root = real
+    check("lwx7 an executor return filed through submit makes no "
+          "reviewed_root call: %d call(s), filing %r" % (on_executor, text),
+          code == M.E_OK and on_executor == 0)
+    check("lwx8 THE ALLOW TWIN: a reviewer return still looks its finding "
+          "paths up through reviewed_root: %d call(s)" % (on_reviewer,),
+          on_reviewer >= 1)
+
+
 def _submit_cases(check):
     """`submit`: the executor's and the reviewer's last act. It takes the stamp,
     runs the red-first helper on a tdd task, and files through the write-once
@@ -38130,6 +38238,7 @@ def _diff_header_cases(check):
 
 
 STAGES = (("e2e-steps", "_e2e_steps_cases"),
+          ("lwx-block", "_launch_brief_submit_cases"),
           ("ws-block", "_writer_session_cases"),
           ("bg-block", "_background_gate_cases"),
           ("lt-block", "_launch_token_cases"),

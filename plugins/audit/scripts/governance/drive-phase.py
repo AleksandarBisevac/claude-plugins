@@ -4410,10 +4410,10 @@ def session_entry(task, dispatch, run, role):
     entry = {"role": role, "start": start_key(task), "seq": dispatch["seq"],
              "round": dispatch.get("round", 0), "sessionId": run.get("session"),
              "record": dispatch["record"]}
-    found = dict(session_model(run, _argv_after(dispatch.get("argv"), "--model")))
+    found = session_model(run, _argv_after(dispatch.get("argv"), "--model"))
     found.update({"cost": _cost_number(run.get("cost")), "stream": stream,
-             "head": dispatch.get("head"), "startedAt": run.get("startedAt"),
-             "ms": _length(run.get("durationMs"))})
+                  "head": dispatch.get("head"), "startedAt": run.get("startedAt"),
+                  "ms": _length(run.get("durationMs"))})
     entry.update((k, v) for k, v in found.items() if v is not None)
     return entry
 
@@ -4649,11 +4649,16 @@ def session_launch(ctx, argv, since):
     """`(state, why)`: whether the session `argv` runs, handed out at `since`,
     was started - read off `sessions/`, never off the hand-out. `started` when
     a stream of its task and role stamped at or after `since` names a pid that
-    runs (the newest such), `not-started` when no such stream exists - nor
-    does the directory - and `cannot-tell` otherwise: the stream's pid has
-    ended or could not be probed with no record to say how it ended, the
-    directory could not be read, or the hand-out names no task, role or
-    moment to look for. `why` names what was read."""
+    runs and was itself written at or after `since` (the newest such): a pid
+    can be reused by another process once its runner ends, so a live pid is
+    read as the runner only beside a stream file that run wrote.
+    `not-started` when no such stream exists - nor does the directory - and
+    `cannot-tell` otherwise: the stream's pid has ended or could not be
+    probed with no record to say how it ended, its pid runs but the file
+    was not written since the hand-out, the directory could not be read, or
+    the hand-out names no task, role or moment to look for. A name the
+    pattern matches whose stamp is no real moment is skipped and named when
+    nothing else is found. `why` names what was read."""
     task, role = _argv_after(argv, "--task"), _argv_after(argv, "--role")
     moment = _evio.stamp_moment(since) if since else None
     if not task or not role or moment is None:
@@ -4671,29 +4676,49 @@ def session_launch(ctx, argv, since):
             "cannot tell whether it started: %s could not be read (%s)" % (
                 project_relative(ctx, where), exc.__class__.__name__))
     shape = stream_pattern(task, role)
-    found = []
+    found, malformed = [], []
     for name in names:
         hit = shape.match(name)
         if not hit:
             continue
-        began = datetime.datetime.strptime(
-            hit.group(1), STREAM_STAMP_FORMAT).replace(
-                tzinfo=datetime.timezone.utc).timestamp()
+        try:
+            began = datetime.datetime.strptime(
+                hit.group(1), STREAM_STAMP_FORMAT).replace(
+                    tzinfo=datetime.timezone.utc).timestamp()
+        except ValueError:
+            malformed.append(name)
+            continue
         if began >= moment:
             found.append((began, int(hit.group(2)), name))
     if not found:
         return LAUNCH_NOT_STARTED, (
-            "not started: no stream of %s.%s since %s" % (task, role, since))
+            "not started: no stream of %s.%s since %s%s" % (
+                task, role, since, "" if not malformed else
+                " (skipped, stamp is no real moment: %s)" % (
+                    ", ".join(sorted(malformed)),)))
     found.sort()
     for _began, pid, name in reversed(found):
-        if _locks.pid_alive(pid) is True:
+        if _locks.pid_alive(pid) is True and _written_since(
+                os.path.join(where, name), moment):
             return LAUNCH_STARTED, "started (pid %d, stream %s)" % (pid, name)
     _began, pid, name = found[-1]
     alive = _locks.pid_alive(pid)
+    state = {False: "which has ended",
+             True: "which runs while the stream was not written since the "
+                   "hand-out, so it may be another process under a reused pid"
+             }.get(alive, "which could not be probed")
     return LAUNCH_UNKNOWN, (
         "cannot tell whether it started: stream %s names pid %d, %s, and "
-        "no record" % (name, pid, "which has ended" if alive is False
-                       else "which could not be probed"))
+        "no record" % (name, pid, state))
+
+
+def _written_since(path, moment):
+    """True when the file at `path` was modified at or after `moment` (epoch
+    seconds); False when it was not, or its time cannot be read."""
+    try:
+        return os.stat(path).st_mtime >= moment
+    except OSError:
+        return False
 
 
 # --- the reviewer's session ----------------------------------------------------------
@@ -9707,7 +9732,8 @@ def listed_reuse(ctx, task):
     the writer brief written for `task`'s current start - the one the asking
     session was handed - with that brief project-relative. A brief of an
     earlier start is another file and is never read; one this start has not
-    got, or cannot be read, lists nothing, so the request parks."""
+    got, or cannot be read, lists nothing and is warned of by its path, so
+    the request parks with the reason said."""
     path = _fr.task_brief_path(state_root(ctx), task["id"], "writer",
                                task.get("startedAt"))
     shown = os.path.relpath(path, ctx["project"])
@@ -9715,6 +9741,9 @@ def listed_reuse(ctx, task):
         with open(path, "r", encoding="utf-8") as fh:
             return shown, _fr.reuse_listed(fh.read())
     except FileNotFoundError:
+        warn(ctx, "%s: the writer brief %s of this start is missing, so no "
+                  "reuse candidate widens its scope request"
+             % (task["id"], shown))
         return shown, {}
     except (OSError, UnicodeDecodeError) as exc:
         warn(ctx, "%s: the writer brief %s could not be read (%s), so no "
@@ -24489,9 +24518,11 @@ def submit(ctx, manifest, args, cmd, text):
     if unowed:
         body["redFirst"] = dict(unowed_red_first(task), at=_utc_stamp())
     fills = (["stamp"] + (["redFirst"] if cmd else [])) if executor else []
+    # Only a reviewer's return carries finding paths, so only it pays for
+    # the worktree listing `reviewed_root` makes.
     problems = (submitted_shape(args.role, body, fills,
                                 _fr.described(task, phase, manifest),
-                                root=reviewed_root(ctx, task))
+                                root=None if executor else reviewed_root(ctx, task))
                if task is not None else [])
     if problems:
         return _stopped(ctx, "the %s return for %s does not have the shape its "
