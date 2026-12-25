@@ -40,6 +40,7 @@ Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 """
 
 import contextlib
+import errno
 import io
 import json
 import os
@@ -18786,18 +18787,27 @@ def _adopt_cases(check, project, task, write, read, run_in, git):
         task("P1.1", ["src/a.ts"], status="pending", attempts=0)])
     write(proj, "src/a.ts", "dirty\n")
     kept = records(proj)
-    plan_dir = os.path.dirname(mpath)
-    mode = os.stat(plan_dir).st_mode
-    os.chmod(plan_dir, 0o555)
+    real_replace, refused = os.replace, []
+
+    def refuse_plan(src, dst, *a, **k):
+        """os.replace, except that it fails with EIO (not a sharing denial,
+        which the writer would wait out) for the plan itself."""
+        if os.path.realpath(str(dst)) == os.path.realpath(mpath):
+            refused.append(dst)
+            raise OSError(errno.EIO, "plan write refused", str(dst))
+        return real_replace(src, dst, *a, **k)
+
+    os.replace = refuse_plan
     try:
         code, text = run_in(proj, ["start", "P1.1", "--adopt", "src/a.ts",
                                    "--reason", "r"])
     finally:
-        os.chmod(plan_dir, mode)
+        os.replace = real_replace
     check("adp11 a start --adopt whose plan write is refused leaves no start "
           "record it wrote in the state directory: %r"
           % ((code, kept, records(proj), text[-300:]),),
-          code != 0 and records(proj) == kept and held(mpath) is None)
+          refused and code != 0 and records(proj) == kept
+          and held(mpath) is None)
     code, text = run_in(proj, ["start", "P1.1", "--adopt", "src/a.ts",
                                "--reason", "r"])
     check("adp11b the twin: the same start with the plan writable keeps "
