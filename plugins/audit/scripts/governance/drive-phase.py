@@ -5143,6 +5143,9 @@ NO_RETURN_RESUME_LINE = ("Its edits are still in the tree. Check them against th
 # pending decision handed to `resume_writer` under this key, so every stub of
 # `resume_writer(ctx, task, pending, tree)` keeps its shape.
 OPERATOR_REASON_KEY = "operatorReason"
+# A pending answer's correction lines, read by the caller before a hand-out note
+# it writes in the same step; `resume_writer` reads the task only without them.
+CORRECTIONS_KEY = "corrections"
 CORRECTIONS_TITLE = "Operator corrections since your session started"
 CORRECTIONS_LEAD = ("These come from the operator and take precedence over the "
                     "task's description and over anything said earlier in this "
@@ -5190,8 +5193,10 @@ def resume_writer(ctx, task, pending, tree=None):
     try:
         os.makedirs(os.path.dirname(prompt), exist_ok=True)
         with open(prompt, "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(resume_prompt(pending.get("failing") or [], pending.get("prompt"),
-                                   correction_lines(pending.get(OPERATOR_REASON_KEY), task)))
+            fh.write(resume_prompt(
+                pending.get("failing") or [], pending.get("prompt"),
+                pending[CORRECTIONS_KEY] if CORRECTIONS_KEY in pending
+                else correction_lines(pending.get(OPERATOR_REASON_KEY), task)))
     except OSError as exc:
         return _stopped(ctx, paths_last(
             "the resume prompt for %s could not be written" % (task["id"],),
@@ -9688,13 +9693,18 @@ def widen_requested(ctx, task, pending):
     widened files as its prompt - so the edit is finished in its own tree and
     nothing leaves it. The hand-out is noted again under the scope the task
     now holds, since the resumed session was told it, and the start's newest
-    run is spent, as every resume's is."""
+    run is spent, as every resume's is. The prompt's corrections are read
+    BEFORE that hand-out is noted: `unseen_operator_notes` stops at the newest
+    writer hand-out, so read after it they would drop every operator note made
+    while the request waited - the correction the widen is meant to carry."""
     request = pending.get("request") or {}
     stop = widen_task(ctx, task, list(request.get("files") or []),
                       "asked for by the writer: %s" % (request.get("reason"),))
     if stop is not None:
         return stop
     fresh = plan_task(ctx, task)
+    pending = dict(pending, **{CORRECTIONS_KEY: correction_lines(
+        pending.get(OPERATOR_REASON_KEY), fresh)})
     refused = note_task(ctx, fresh, stop_note_text(fresh, "executor", "session"))
     if refused is not None:
         return _stopped(ctx, "the widened scope of %s could not be noted as the "

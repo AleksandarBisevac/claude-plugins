@@ -5602,6 +5602,10 @@ def _brief_scope_example_cases(check):
           renamed != ret and quiet == (None, None))
 
 
+_WSR_CORRECTION = ("operator: keep the aside file to one line, whatever "
+                   "the writer proposed")
+
+
 def _writer_scope_request_cases(check):
     """A writer that needs a file its task does not declare asks for it in its
     return, and the drive turns the ask into the `scope-gap` decision; `widen`
@@ -5640,6 +5644,13 @@ def _writer_scope_request_cases(check):
           "fails on it: %r" % ((why_m, mutant_said),),
           mutant_said is not None and mutant_said[1] and not mutant_said[2])
 
+    # An operator note made while the scope request waits, and a second
+    # later than it the widen: its hand-out note is newer than the operator's,
+    # so a prompt written after that note would leave the correction out.
+    with _Env(root):
+        _verb(root, "audit-task.py", ["note", "P1.1", mpath, "--project-dir",
+                                      root, "--text", _WSR_CORRECTION])
+    time.sleep(1.1)
     widen_code, widened = _signal_next(M, root, mpath, "--answer", "widen")
     argv, fed = _clause_prompt(M, root, mpath)
     task = tasks_of(mpath).get("P1.1") or {}
@@ -5652,6 +5663,22 @@ def _writer_scope_request_cases(check):
           and _flag(argv, "--resume") == WRITER_SESSION
           and _XS_ASIDE in fed and "no patch" in fed
           and _filed_body(mpath, "P1.1") is None)
+
+    # End to end, the prompt read the task as it stood before the hand-out
+    # note was written, so this held at the phase head too; `wrc1` is the
+    # case that fails when the hand-out is noted before the notes are read.
+    note_line = "- Note of "
+    check("wsr3b an operator note added before the widen reaches the resumed "
+          "writer's prompt, once, under the correction title: %r" % (fed[:600],),
+          fed.count(_WSR_CORRECTION) == 1 and fed.count(note_line) == 1
+          and fed.index("Operator corrections since your session started:")
+          < fed.index(_WSR_CORRECTION))
+    # THE OTHER DIRECTION: the widen's hand-out note now stands newest, so the
+    # same note is not quoted again by a resume made after it.
+    shown = M.correction_lines(None, tasks_of(mpath).get("P1.1") or {})
+    check("wsr3c once the widen's hand-out is noted, the note it carried is no "
+          "longer unseen - a later resume quotes nothing: %r" % (shown,),
+          shown == [])
 
     _code_f, line_f = _writer_round(M, root, mpath, bindir, log, "0.42",
                                     edit={_XS_ASIDE: _WSR_GUIDE},
@@ -37984,6 +38011,76 @@ def _ewr_resume_kind_cases(check):
           kinds == [None, M.NO_JSON_KIND, "red gate", M.SCOPE_REQUEST_KIND])
 
 
+def _wrc_widen_correction_cases(check):
+    """`widen` on a writer's scope request notes the resumed session's hand-out
+    and writes its resume prompt in one step. The prompt quotes the operator
+    notes no writer was shown, whose boundary is the newest writer hand-out,
+    so it must read them before the widen's own hand-out is noted - here the
+    plan the drive reads is the one the note is written to, as the verb's
+    write makes it for any later read."""
+    M, why = _unit_driver("drive_phase_wrc")
+    if M is None:
+        check("wrc1 the driver loads", False, why)
+        return
+    scratch = tempfile.mkdtemp(prefix="wrc-")
+    prompt = os.path.join(scratch, "rec.prompt.md")
+    handout = {"at": "2000-01-01T00:00:01Z", "origin": "drive",
+               "text": M.stop_note_text(_step_task(), "executor", "session")}
+    correction = "operator: the aside keeps one line, whatever was proposed"
+    stale = "operator: an earlier word a writer was already shown"
+    plan = {}
+    M.widen_task = lambda ctx, task, files, reason: None
+    M.plan_task = lambda ctx, task: plan["task"]
+    M.spend_run = lambda ctx, task: None
+    M.member_tree = lambda ctx, tid: None
+    M.note_task = lambda ctx, task, text, stages=(): plan["task"].setdefault(
+        "notes", []).append({"at": "2999-01-01T00:00:00Z", "text": text,
+                             "origin": "drive"})
+    M.unsettled_stop = lambda ctx, task, tree=None: None
+    M.task_writer = lambda ctx, task: ("writer", None)
+    M.writer_state = lambda ctx, task: {"resumes": 0, "seq": 1, "dispatches": []}
+    M.session_record = lambda ctx, task, seq: os.path.join(scratch, "rec.jsonl")
+    M.open_dispatch = lambda ctx, task, round_n, build, tree, kind=None: (
+        {}, ["argv"])
+    M.keep_writer = lambda *a, **k: None
+    M.writer_said = lambda *a, **k: ("said",)
+    M.project_relative = lambda ctx, path: path
+    pending = {"task": "P1.1", "session": WRITER_SESSION,
+               "decision": "scope-gap", "failing": ["GUIDE.md is now declared"],
+               "request": {"files": ["GUIDE.md"], "reason": "it states v"}}
+    texts = {}
+    try:
+        for name, at in (("after", "2000-01-01T00:00:02Z"),
+                         ("before", "2000-01-01T00:00:00Z")):
+            plan["task"] = _step_task(notes=[dict(handout), {
+                "at": at, "origin": "operator",
+                "text": correction if name == "after" else stale}])
+            M.widen_requested(_step_ctx(), _step_task(), dict(pending))
+            with open(prompt, "r", encoding="utf-8") as fh:
+                texts[name] = fh.read()
+            texts[name + "-notes"] = len(plan["task"].get("notes") or [])
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    said = texts["after"]
+    line = "- Note of 2000-01-01T00:00:02Z: %s" % (correction,)
+    # Red at the phase head: the widen noted its hand-out first, the prompt
+    # then read the notes past that newer hand-out, and the line occurred zero
+    # times.
+    check("wrc1 an operator note added after the last hand-out and before the "
+          "widen reaches the resume prompt, once, under the correction title, "
+          "and the widen's hand-out is still noted: %r" % (said,),
+          said.count(line) == 1 and said.count("- Note of ") == 1
+          and said.index("Operator corrections since your session started:")
+          < said.index(line) and texts["after-notes"] == 3)
+    # THE OTHER DIRECTION: a note from before the last hand-out was shown to a
+    # writer already, and the read made earlier does not bring it back.
+    check("wrc2 an operator note older than the last hand-out stays out of the "
+          "widen's resume prompt: %r" % (texts["before"],),
+          stale not in texts["before"]
+          and "Operator corrections" not in texts["before"]
+          and texts["before-notes"] == 3)
+
+
 def _rsc_resume_correction_cases(check):
     """A resume answered with `--reason`, of a task noted after its start,
     puts the operator's words and that note in the resumed writer's prompt
@@ -38241,6 +38338,7 @@ def _ewr_cases(check):
     _ewr_no_json_cases(check)
     _ewr_resume_kind_cases(check)
     _rsc_resume_correction_cases(check)
+    _wrc_widen_correction_cases(check)
     _ewr_record_cases(check)
     _ewr_said_cases(check)
 
