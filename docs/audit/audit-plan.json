@@ -1426,7 +1426,7 @@
     {
       "id": "P226",
       "title": "Faster gate: the registry suites run in every task gate, and a red fix task is scoped to what the failure names",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P226.json"
     }
   ],

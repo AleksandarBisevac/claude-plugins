@@ -1,7 +1,7 @@
 {
   "id": "P226",
   "title": "Faster gate: the registry suites run in every task gate, and a red fix task is scoped to what the failure names",
-  "status": "in_progress",
+  "status": "done",
   "description": "Measured on P224: a task gate deferred the registry and invariant suites six times, each costing a fix task and a deferred sweep of about 28 minutes. QR.1 executor.taskGateAlways, QR.2 deferred-red fix tasks scoped to the files and table constants the failing text names.",
   "desiredOutcome": "A task that breaks a registry or invariant suite sees it in its own gate instead of after the phase head's deferred sweep, and the fix task a deferred red adds already holds the table files its failing lines name.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "96658f223538fa5f5341c568fb4574532a745ace",
   "branch": "audit/p226-faster-gate-the-registry-suite",
-  "mergedAt": null,
+  "mergedAt": "2026-12-25T10:29:58Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -3857,5 +3857,6 @@
     "runId": "2026-12-25T10:21:21Z.cffcb1",
     "status": "passed",
     "at": "2026-12-25T10:21:21Z"
-  }
+  },
+  "mergedHead": "db19c0e48ab8c6d44e3c3210f99cc6ec7e3c09fc"
 }
