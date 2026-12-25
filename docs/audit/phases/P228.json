@@ -23,7 +23,16 @@
     "tool": null,
     "model": "sonnet",
     "status": "pending",
-    "findings": []
+    "findings": [
+      {
+        "id": "P228-R1",
+        "severity": "low",
+        "file": "plugins/audit/scripts/governance/drive-phase.py:25459-25468",
+        "issue": "The auto_ended half of item 2 has no case: ek7/ek8 exercise auto_end only. When auto_ended does not rewrite the file (text == said['explain']), `problem` stays None, so a write_explain failure already hit by auto_next for the same step is not reflected and kept_explain_path can still name an older step's file.",
+        "resolution": "Add a case for auto_ended with a failing write_explain and an older kept file, and carry auto_next's write problem into said (or into ctx) so auto_ended withholds the pointer then too."
+      }
+    ],
+    "outcome": "[findings: 1 - 0 high, 0 med, 1 low; 0 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -123,6 +132,16 @@
           "at": "2026-12-25T15:58:48Z",
           "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-25T14:51:24Z over round {\"at\":\"2026-12-25T15:58:29Z\",\"round\":1}",
           "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T16:35:15Z",
+          "text": "reviewer session 28acb098-9c8a-4248-b414-98c0f80d12c8 round 0: total_cost_usd=0.4294439 (from its own result; stream P228.1.reviewer.20261225T163340Z.27380.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T16:35:29Z",
+          "text": "drive mark: integrated for the start of 2026-12-25T14:51:24Z: {\"followers\":[],\"head\":\"27dc743799d6681424a22bf3d3dd7773aa237c48\",\"over\":\"2026-12-25T15:58:03Z.4812a5\",\"paths\":[\"changelog.d/P228.1.fixed.md\",\"plugins/audit/scripts/governance/drive-phase.py\",\"tests/test_drive_phase.py\"],\"regate\":false}",
+          "origin": "drive"
         }
       ],
       "timing": {
@@ -165,6 +184,19 @@
             "kind": "wait",
             "ms": 458000,
             "startedAt": "2026-12-25T15:23:02Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P228.1.20261225T145124Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 2090000,
+            "startedAt": "2026-12-25T15:58:50Z"
+          },
+          {
+            "basis": "durationMs in session record P228.1.20261225T145124Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 79277,
+            "round": 1,
+            "startedAt": "2026-12-25T16:33:40Z"
           }
         ],
         "firstStartedAt": "2026-12-25T14:51:24Z"
@@ -190,6 +222,21 @@
           "head": "273f49a2ee3cd5609edce122b067effa50c29a0b",
           "startedAt": "2026-12-25T14:55:42Z",
           "ms": 250399
+        },
+        {
+          "role": "reviewer",
+          "start": "20261225T145124Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "28acb098-9c8a-4248-b414-98c0f80d12c8",
+          "record": ".claude/state/sessions/drive/P228.1.20261225T145124Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "modelAlias": "sonnet",
+          "cost": 0.4294439,
+          "stream": ".claude/state/sessions/P228.1.reviewer.20261225T163340Z.27380.jsonl",
+          "head": "273f49a2ee3cd5609edce122b067effa50c29a0b",
+          "startedAt": "2026-12-25T16:33:40Z",
+          "ms": 79277
         }
       ],
       "lastRun": {
@@ -496,6 +543,39 @@
           "testsAddGaps": [],
           "testsAddUnchecked": [],
           "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-25T14:51:24Z",
+        "at": "2026-12-25T16:35:18Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "plugins/audit/scripts/governance/drive-phase.py:25459-25468",
+              "issue": "The auto_ended half of item 2 has no case: ek7/ek8 exercise auto_end only. When auto_ended does not rewrite the file (text == said['explain']), `problem` stays None, so a write_explain failure already hit by auto_next for the same step is not reflected and kept_explain_path can still name an older step's file.",
+              "resolution": "Add a case for auto_ended with a failing write_explain and an older kept file, and carry auto_next's write problem into said (or into ctx) so auto_ended withholds the pointer then too."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Each of the task's five items is done as asked. (1) auto_end now writes step=said.get('step'), the same key step_of/signal give a plain next. (2) auto_end and auto_ended pass kept_at=None when write_explain reports a problem. (3) release_orphaned_launches words a LAUNCH_CLAIM_PREFIX claim as 'launch claim ..., of a session hand-out' and keeps the base-run wording otherwise. (4) clause_gap_why and the two docstrings name carried_paths and own_commit_paths, and the reason reads 'commit(s) left out of coverage'. (5) la10 covers phase-level supersession, _writer_handout_path is deleted with no references left, and the fragment is present. The executor's claim matches the diff; its admission that the full suite was not re-run after the two fixes is accurate.",
+            "missing": [],
+            "redFirst": "could-not-prove",
+            "redFirstBasis": "Filed redFirst status could-not-prove: the declared command `python3 tools/sweep-selftests.py tests/test_drive_phase.py` in a throwaway tree at HEAD 'timed out after 464 s and its process group was torn down; could-not-prove branch `not-run`'. A timeout is a refusal with a stated reason, so it is could-not-prove. No red was seen.",
+            "inheritedTests": "not-asked",
+            "inheritedTestsBasis": "tests.gate is one command selecting three whole suites (tests/test_drive_phase.py, tests/test__evidence_io.py, tests/test__refs.py). test_drive_phase.py is about 44k lines and I did not read it for tests that would still pass with the behaviour deleted."
+          },
+          "verdict": "findings",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-25T14:51:24Z",
+            "round": 1,
+            "tag": "2026-12-25T14:51:24Z round 1 sha256:72a71874e0ccd749123fe1a0c20a1c56519afc439b3d4e9887893f5d63b1848d",
+            "returnDigest": "sha256:457b9a2fa6ca4f9842b8876e915fe29e2aa110890f3cbc5c9a868bcde578c674"
+          }
         }
       }
     },
@@ -2643,7 +2723,7 @@
     {
       "id": "P228.11",
       "title": "The writer prompt's deferral sentence matches what it lists, and its comments sit above the constants they describe",
-      "status": "in_progress",
+      "status": "done",
       "description": "audit-lookup.py only. (1) The comment `What the prompt says when the affected selection could not be gathered at all...` now sits above AFFECTED_DEFERRED, not AFFECTED_UNREAD, which it describes; give each constant its own comment. (2) AFFECTED_DEFERRED says `the other suites ... beyond those one import from the change, are left to the phase gate` for every deferring task, also when no near suite is listed (the selection widened or was unread, or the task declares no non-suite .py). Correct: when no near suite is listed, print a sentence that does not imply one was. (3) A deferring task declaring only suites and docs gets AFFECTED_DEFERRED and a full gather_facts run although declares_near_source is false and near_suites can find nothing; skip the gathering for it. (4) The operator_note_lines docstring line naming _filed_returns.unseen_operator_notes runs past its neighbours' width; rewrap. Carried findings: P222-R23, P222-R24, P222-R21, P224-R41.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/status/audit-lookup.py",
@@ -2673,14 +2753,17 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "27dc743799d6",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P228.11.fixed.md, plugins/audit/scripts/status/audit-lookup.py, tests/test_audit_lookup.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P228.11 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-25T14:54:59Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-25T16:33:29Z",
+      "verifiedBy": [
+        "tests/test_audit_lookup.py: a deferring task whose brief lists no near suite does not print `beyond those one import from the change`; red at main",
+        "tests/test_audit_lookup.py: a deferring task declaring only suites and docs makes no gather_facts call (stub counts); red at main"
+      ],
       "notes": [
         {
           "at": "2026-12-25T14:47:06Z",
@@ -2756,17 +2839,35 @@
             "ms": 85954,
             "basis": "durationMs in run 2026-12-25T16:31:10Z.50e0fc's record (run-test-gate --record)",
             "runId": "2026-12-25T16:31:10Z.50e0fc"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 34.85 s, task 34.04 s, second 33.50 s, fix not run (not owed: it follows a task run that showed a red over a sound baseline, and this one did not) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 81420,
+            "startedAt": "2026-12-25T15:29:12Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-25T15:35:08Z.4206f3",
+            "kind": "wait",
+            "ms": 0,
+            "startedAt": "2026-12-25T15:30:39Z"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 35.39 s, task 34.78 s, second 35.55 s, fix not run (not owed: it follows a task run that showed a red over a sound baseline, and this one did not) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 83921,
+            "startedAt": "2026-12-25T16:31:20Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 27dc743799d6",
+            "kind": "commit",
+            "ms": 4724,
+            "startedAt": "2026-12-25T16:33:19Z"
           }
         ],
         "firstStartedAt": "2026-12-25T14:54:59Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-25T14:54:59Z",
-        "dirtyPaths": 2,
-        "record": "3b1044143f6ed14256ca4d6ac2ed9308"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -3003,6 +3104,41 @@
           "testsAddGaps": [],
           "testsAddUnchecked": [],
           "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
+        }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "27dc743799d6",
+        "at": "2026-12-25T16:33:29Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-25T16:32:43Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_audit_lookup.py` in a throwaway tree at HEAD exited 1 on \"AttributeError: module 'audit_lookup' has no attribute 'AFFECTED_DEFERRED_NONE'. Did you mean: 'AFFECTED_DEFERRED'?\" (read as python), and the task introduces 'AFFECTED_DEFERRED_NONE': absent from HEAD's module-level bindings of plugins/audit/scripts/status/audit-lookup.py and bound in the working tree's; a second run with the working tree's implementation copied in exited 0 without that error, its tests reaching their assertions; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test_audit_lookup.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:9844aedfc63ee1fdb776793184e4e19c68f70e53e51a66fd6dd8098f0b685103; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "a225526fa7920ecd2456cb9ffa0a604a8b7a6463",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "changelog.d/P228.11.fixed.md",
+              "sha256": "sha256:693b9a8df6e6066f90fab2309e77afcf2b2ad58f04ec5eb2e5477aafed15d509"
+            },
+            {
+              "path": "plugins/audit/scripts/status/audit-lookup.py",
+              "sha256": "sha256:9d934fb2ef2b46acf85567fa4af7e42fc89be35a3c096de34c122fbc083bb960"
+            }
+          ],
+          "sha256": "sha256:e9269ce0ddc961f50009c705a04aed0119d7be3961398f406cc504103340f14d"
+        },
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test_audit_lookup.py",
+              "sha256": "sha256:da9d66937317b3681870de8b9559e2e1fca6cccfbc92ef716e7ebd139c71415f"
+            }
+          ],
+          "sha256": "sha256:1f7d24b7b2ec7e98d8593036a606f37b0fd2c2f4a02a2004b5fdeb13b0bad57f"
         }
       }
     },
@@ -3364,7 +3500,8 @@
       "retired": [
         "P228.6",
         "P228.9",
-        "P228.10"
+        "P228.10",
+        "P228.11"
       ]
     }
   },

@@ -7559,12 +7559,13 @@ def release_orphaned_launches(ctx):
             continue
         said = []
         code = _locks.release(ctx["project"], name, out=said.append)
+        kind = ("launch claim %s, of a session hand-out" % (name,)
+                if name.startswith(LAUNCH_CLAIM_PREFIX) else
+                "base-run claim %s, of a launch no mark names" % (name,))
         ctx["did"].append(
-            "base-run claim %s, of a launch no mark names, given back: %s"
-            % (name, row["basis"]) if code == 0 else
-            "base-run claim %s, of a launch no mark names, left: %s"
-            % (name, " ".join(ln.strip() for ln in said)
-               or "the lock answered %d" % (code,)))
+            "%s, given back: %s" % (kind, row["basis"]) if code == 0 else
+            "%s, left: %s" % (kind, " ".join(ln.strip() for ln in said)
+                              or "the lock answered %d" % (code,)))
 
 
 def gate_red_lines(text):
@@ -9106,8 +9107,10 @@ def clauses_uncovered(ctx, task, result, clauses, left=(), short=None):
     gate is launched (`writer_answer`): back to the session that wrote it
     while a round is left - the round counts toward `MAX_RESUME_ROUNDS`, as
     every resume does - else a fresh retry. Nothing is
-    filed and the held proof stays. `left` names each carried commit
-    `carried_paths` left out, which the reason carries after the gaps.
+    filed and the held proof stays. `left` names each commit clause coverage
+    left out - a carried commit `carried_paths` dropped, or one of the task's
+    own commits `own_commit_paths` dropped - which the reason carries after
+    the gaps.
 
     `short` is why the writer's session did not end on a message of its own
     (`writer_ended_short`, or why its last message could not be read), None
@@ -9166,19 +9169,21 @@ def clause_gap_why(result, left=()):
     bytes a reason takes. When every gap is `no-json` and the parser's reason
     ends in an instruction, the line still ends in it however long the quoted
     note or the carried-commit list is: those are clipped, the instruction is
-    not. `left` names each carried commit `carried_paths` left out."""
+    not. `left` names each commit coverage left out, carried
+    (`carried_paths`) or the task's own (`own_commit_paths`), so the reason
+    calls them left-out commits, not carried ones."""
     summary = _cc.gap_summary(result)
     end = _instruction_of(_cc.no_json_reason(result))
     if not end:
         why = _clip(summary, 160)
         if left:
-            why = "%s; carried commit(s) left out: %s" % (
+            why = "%s; commit(s) left out of coverage: %s" % (
                 why, _clip("; ".join(left), 160))
         return why
     # What the writer acts on stays whole and what it was told about the carried
     # commits stays visible: the quoted note, the one part of any length, is
     # what gives way.
-    kept = ("; carried commit(s) left out: %s" % (_clip("; ".join(left), 60),)
+    kept = ("; commit(s) left out of coverage: %s" % (_clip("; ".join(left), 60),)
             if left else "")
     room = 160 - len(kept.encode("utf-8")) - len(end.encode("utf-8"))
     return _clip(summary[:-len(end)], room) + kept + end
@@ -11202,7 +11207,7 @@ def file_writer_return(ctx, manifest, phase, task, tree=None, gate=True):
         ctx["did"].append("%s: red-first fix leg bound to the task gate's run %s"
                           % (task["id"], bound))
     if left:
-        said = ("clause coverage left out the carried commit(s) %s, so no clause "
+        said = ("clause coverage left out the commit(s) %s, so no clause "
                 "was covered by them" % ("; ".join(left),))
         refused = note_task(ctx, task, said)
         did_or_warn(ctx, refused, "%s: %s%s" % (
@@ -25434,10 +25439,12 @@ def auto_end(ctx, out, said, name, words, warned=()):
     `--explain` reads it."""
     text = "\n".join(auto_final_text(
         "%s %s: stopped - %s: %s" % (PREFIX, ctx["phase"], name, words), warned))
-    problem = write_explain(ctx, {"subjects": said["subjects"], "explain": text})
+    problem = write_explain(ctx, {"subjects": said["subjects"],
+                                  "step": said.get("step"), "explain": text})
     if problem:
         sys.stderr.write("drive-phase.py: %s\n" % (problem,))
-    out(explain_text(text.splitlines(), kept_at=kept_explain_path(ctx)))
+    out(explain_text(text.splitlines(),
+                     kept_at=None if problem else kept_explain_path(ctx)))
     return AUTO_STOP
 
 
@@ -25446,11 +25453,12 @@ def auto_ended(ctx, out, said, warned, code):
     where `--explain` reads it, which is only rewritten when they added to it."""
     lines = auto_final_text(said["explain"], warned)
     text = "\n".join(lines)
+    problem = None
     if text != said["explain"]:
         problem = write_explain(ctx, dict(said, explain=text))
         if problem:
             sys.stderr.write("drive-phase.py: %s\n" % (problem,))
-    out(explain_text(lines, kept_at=kept_explain_path(ctx)))
+    out(explain_text(lines, kept_at=None if problem else kept_explain_path(ctx)))
     return code
 
 

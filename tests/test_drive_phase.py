@@ -1793,6 +1793,7 @@ def _session_print_bound_cases(check):
     _fixture_case(check, "sp5", lambda: _wide_wave_case(check, M))
     _fixture_case(check, "ek1", lambda: _explain_whole_text_case(check, M))
     _fixture_case(check, "ek3", lambda: _explain_earlier_step_case(check, M))
+    _fixture_case(check, "ek5", lambda: _explain_auto_stop_case(check, M))
     _launch_cases(check)
     _launch_subdir_cases(check)
 
@@ -1973,6 +1974,67 @@ def _explain_earlier_step_case(check, M):
           % ((body["step"], same_after[-120:]),),
           same_before == same_after and body["step"]
           and marker.encode("utf-8") in same_after)
+
+
+def _explain_auto_stop_case(check, M):
+    """(ek5-ek8) auto's own stop keeps its text under the step it stopped at,
+    so a plain `next` printing that step leaves the file alone, and one at
+    another step rewrites it. A stop whose text could not be kept names no
+    kept file, though an older step's file is still there; its twin, kept,
+    names the file."""
+    root, mpath = _repo("explain-auto-stop", task_ids=TASKS[:1],
+                        executor=WRITER_EXECUTOR)
+    _signal_next(M, root, mpath)
+    # The step a plain next prints from here, read off the text it keeps.
+    _next_plain(M, root, mpath)
+    with _Env(root):
+        ctx = M.context(M.build_parser().parse_args(
+            ["next", PHASE, mpath, "--project-dir", root]))
+    path = M.explain_path(ctx)
+    with open(path, encoding="utf-8") as fh:
+        step = json.load(fh).get("step")
+
+    def stop_then_plain(at):
+        M.auto_end(ctx, lambda _text: None, {"subjects": ["P1.1"], "step": at},
+                   "auto-no-progress", "the same step came back")
+        with open(path, "rb") as fh:
+            before = fh.read()
+        _next_plain(M, root, mpath)
+        with open(path, "rb") as fh:
+            return before, fh.read()
+    same_before, same_after = stop_then_plain(step)
+    check("ek5 an auto stop's kept text, followed by a plain next printing the "
+          "step it stopped at, is left byte-identical: %r"
+          % ((step, same_before[-160:], same_after[-160:]),),
+          bool(step) and same_before == same_after
+          and b"stopped - auto-no-progress" in same_after)
+    other_before, other_after = stop_then_plain("dispatch-reviewer")
+    check("ek6 TWIN: an auto stop kept under another step is rewritten by a "
+          "plain next printing a different one: %r" % ((other_after[-160:],),),
+          b"stopped - auto-no-progress" in other_before
+          and b"stopped - auto-no-progress" not in other_after)
+    warned = ["warning number %03d, long enough to push the text past the "
+              "bound --explain prints" % (n,) for n in range(80)]
+    real = M.write_explain
+    failed = []
+    M.write_explain = lambda _ctx, _said: "the text was not kept (test)"
+    try:
+        M.auto_end(ctx, failed.append, {"subjects": ["P1.1"], "step": step},
+                   "auto-no-progress", "the same step came back", warned)
+    finally:
+        M.write_explain = real
+    kept = []
+    M.auto_end(ctx, kept.append, {"subjects": ["P1.1"], "step": step},
+               "auto-no-progress", "the same step came back", warned)
+    check("ek7 an auto stop whose text was not kept names no kept file, though "
+          "an older step's file is there: %r" % ((os.path.isfile(path),
+                                                   failed[-1][-200:]),),
+          os.path.isfile(path) and len(failed) == 1
+          and "cut or shortened" in failed[0] and path not in failed[0]
+          and "the whole text is kept at" not in failed[0])
+    check("ek8 TWIN: the same stop, kept, names the file holding it: %r"
+          % ((kept[-1][-200:],),),
+          len(kept) == 1 and kept[0].count(M.EXPLAIN_WHOLE_AT % (path,)) == 1)
 
 
 def _member_wave_lines(ids):
@@ -2255,6 +2317,29 @@ def _launch_cases(check):
               and "already launched at" in second.stdout
               and "launched %s" % (start,) not in second.stdout
               for start, first, second in phase_runs))
+    # A phase-level hand-out is superseded by a later one of the same start
+    # and role as a task's is.
+    vstart = "validate-def456"
+    vkey = re.sub(r"[^0-9A-Za-z]", "", vstart)
+    vrels = []
+    for seq in (1, 2):
+        rel = "%s/P1.%s.reviewer.%d.dispatch.json" % (drive, vkey, seq)
+        with open(os.path.join(root, rel), "w", encoding="utf-8") as fh:
+            json.dump({"seq": seq, "argv": [
+                "python3", "-c", "import sys; print('launched ' + sys.argv[1]);"
+                " sys.exit(5)", "%s#%d" % (vstart, seq)]}, fh)
+        vrels.append(rel)
+    v_old, v_new = launch(vrels[0]), launch(vrels[1])
+    check("la10 of two validation hand-outs of one start, the earlier is "
+          "refused as superseded naming the later dispatch, and the later "
+          "launches: %r" % ([(r.returncode, r.stdout[-300:])
+                             for r in (v_old, v_new)],),
+          v_old.returncode == 2
+          and "reviewer dispatch 1 of P1, superseded by dispatch 2"
+          in v_old.stdout
+          and "launched %s" % (vstart,) not in v_old.stdout
+          and v_new.returncode == 5
+          and v_new.stdout.strip() == "launched %s#2" % (vstart,))
     # The refusal of a second launch names the way out; the refusal of a
     # superseded hand-out is a different state and names none.
     check("la5 the refusal of an already launched hand-out names the recovery - "
@@ -2302,7 +2387,7 @@ def _launch_cases(check):
     if M is None:
         check("la7 the driver loads", False, why)
         return
-    stale = [n for n in os.listdir(ld) if n.startswith("base-launch-P1.1.")]
+    stale = [n for n in os.listdir(ld) if n.startswith("base-launch-P1.")]
     if os.name != "posix":
         # `run_launch` starts the command with `subprocess.call` where there is
         # no exec and gives its own claim back when the session ends, so the
@@ -2316,7 +2401,7 @@ def _launch_cases(check):
             _locks.acquire(root, "base-launch-P1.1.%s.%d" % (skey, seq),
                            note="la7 seeded", wait=0, per_call=True,
                            pid=_dead_pid(), out=lambda _line: None)
-        stale = [n for n in os.listdir(ld) if n.startswith("base-launch-P1.1.")]
+        stale = [n for n in os.listdir(ld) if n.startswith("base-launch-P1.")]
     live_name = "base-launch-P1.1.%s.99" % (skey,)
     other_phase = "base-launch-P2.1.%s.0" % (skey,)
     _locks.acquire(root, live_name, note="la7 live", wait=0, per_call=True,
@@ -2338,6 +2423,24 @@ def _launch_cases(check):
           and any(live_name in n for n in kept)
           and any(other_phase in n for n in kept)
           and len(given) == len(stale))
+    launch_said = [d for d in given if "base-launch-" in d]
+    check("la11 the sweep's did-line for a given-back launch claim calls it a "
+          "launch claim, never a base-run claim: %r" % ((launch_said,),),
+          bool(launch_said) and all(
+              d.startswith("launch claim base-launch-")
+              and "base-run claim" not in d for d in launch_said))
+    orphan = "base-%s.1.orphan" % (PHASE,)
+    _locks.acquire(root, orphan, note="la12 seeded", wait=0, per_call=True,
+                   pid=_dead_pid(), out=lambda _line: None)
+    with _Env(root):
+        ctx = dict(ctx, did=[])
+        M.release_orphaned_launches(ctx)
+    base_said = [d for d in ctx["did"] if orphan in d]
+    check("la12 TWIN: a base-run claim no mark names is still worded as a "
+          "base-run claim: %r" % ((ctx["did"],),),
+          len(base_said) == 1
+          and base_said[0].startswith("base-run claim %s" % (orphan,))
+          and "launch claim" not in base_said[0])
     # A stamp no session began behind is stamped again; one a session began
     # behind stays refused, naming the way out.
     def stamped(seq, moment):
@@ -2453,11 +2556,6 @@ def _launch_subdir_cases(check):
           held.returncode == 2
           and "task P1.2 is held, not in_progress" in held.stdout
           and "launched P1.2" not in held.stdout)
-
-
-def _writer_handout_path(record):
-    """The hand-out beside the session record `record` names."""
-    return record[:-len(".jsonl")] + ".dispatch.json"
 
 
 def _writer_session_cases(check):
@@ -38104,7 +38202,7 @@ def _ewr_no_json_cases(check):
           all(text.endswith(end) for text in seen["long"][:3])
           and len(seen["long"][0].encode("utf-8")) <= 160
           and len(seen["long"][1].encode("utf-8")) <= 160
-          and "carried commit(s) left out" in seen["long"][1]
+          and "commit(s) left out of coverage" in seen["long"][1]
           and seen["long"][2].startswith(M.NO_JSON_REASON)
           and len(seen["long"][2].encode("utf-8")) <= limit
           and "prose follow" in seen["long"][0] and "prose follow" in seen["long"][2])
@@ -38115,9 +38213,19 @@ def _ewr_no_json_cases(check):
           and seen["short"][2].endswith(end)
           and len(seen["short"][2].encode("utf-8")) <= limit
           and seen["short"][1].endswith(end)
-          and "carried commit(s) left out" in seen["short"][1]
+          and "commit(s) left out of coverage" in seen["short"][1]
           and seen["empty"][0] == seen["empty"][2]
           and seen["empty"][1] == M.NO_JSON_REASON + "the message is empty")
+    sha = "0123456789ab"
+    own = M._cc.check(clauses, "%s\n%s" % (_answer_json((1, 2, 3)), short_note), [])
+    with_own, without = M.clause_gap_why(own, [sha]), M.clause_gap_why(own)
+    check("ewr10 a left-out own-commit sha is named as a commit left out of "
+          "coverage, never as a carried commit: %r" % ((with_own,),),
+          with_own.count(sha) == 1 and "carried" not in with_own
+          and "commit(s) left out of coverage: %s" % (sha,) in with_own)
+    check("ewr11 TWIN: with nothing left out, the reason names no left-out "
+          "commit: %r" % ((without,),),
+          "left out" not in without and sha not in without)
 
 
 def _ewr_resume_kind_cases(check):
