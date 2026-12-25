@@ -921,7 +921,8 @@ CLAUDE_LIVE_WRITES = (
      "the drive's working files - a signal's explanation, a redo's held "
      "patch, a base run's progress (DRIVE_DIRNAME in "
      "scripts/manifest/_filed_returns.py)"),
-    ("^state/sessions(?:/|$)", "state/sessions/P1.1.writer.20260101T000000Z.42.jsonl",
+    ("^state/sessions/[A-Za-z0-9._-]+\\.\\d{8}T\\d{6}Z\\.\\d+\\.jsonl$",
+     "state/sessions/P1.1.writer.20260101T000000Z.42.jsonl",
      "the stream of each agent session the drive starts, appended while that "
      "session runs - a writer's own gate sweep included (_stream_path in "
      "scripts/governance/run-agent-session.py)"),
@@ -3689,6 +3690,19 @@ def _claude_watch_cases(check):
               % (misses, swallowed, tail_swallowed),
               len(examples) > 0 and misses == [] and swallowed == []
               and len(tails) == len(examples) and tail_swallowed == [])
+
+        # -- cw10c: a session stream is one name shape, not the whole directory ----
+        stream = "state/sessions/P1.1.writer.20260101T000000Z.42.jsonl"
+        strangers = ["state/sessions/notes.txt", "state/sessions/P1.1.writer.jsonl",
+                     "state/sessions/P1.1.writer.20260101T000000Z.42.jsonl.bak",
+                     "state/sessions/sub/" + stream.rsplit("/", 1)[1],
+                     "state/sessions/planted.jsonl"]
+        let_through = [x for x in strangers if claude_live_written(x)]
+        check("cw10c a file under state/sessions is skipped only when it has the "
+              "stream name shape `<task>.<role>.<stamp>.<pid>.jsonl`; any other "
+              "name there is a suite's and stays a finding: stream skipped %r, "
+              "let through %r" % (claude_live_written(stream), let_through),
+              claude_live_written(stream) is True and let_through == [])
 
         # -- cw10b: the rows against the writers' own spellings -------------------
         # Each name is FORMATTED from the constant its writer formats, read off
