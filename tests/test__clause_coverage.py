@@ -1724,6 +1724,11 @@ def measure_tick(clock, wall, spins, budget):
         largest = max(largest, now - start)
     return largest
 '''
+# A doubling whose later time is under this many seconds is not read as growth:
+# at that size a ratio is scheduler and cache noise on a shared runner (1 ms
+# against 3.5 ms reads 3.5x), and a reading that grows past it shows the growth
+# at a longer length, where WIDE_CEILING bounds it too.
+WIDE_SIGNIFICANT = 1e-2
 WIDE_CEILING = 1.0
 WIDE_BYTES = 2000
 WIDE_DEADLINE = 60.0
@@ -1772,15 +1777,18 @@ def _growth_floor(tick):
 def _growth_fault(kind, secs, tick):
     """The fault text for per-length times that grow faster than 2 ** WIDE_POWER per
     doubling, or None; each earlier time is floored at _growth_floor(tick), where
-    tick is the step the process clock was measured to move in."""
+    tick is the step the process clock was measured to move in, and a doubling
+    whose later time is under WIDE_SIGNIFICANT is not judged."""
     floor = _growth_floor(tick)
     growth = [b / max(a, floor) for a, b in zip(secs, secs[1:])]
-    if max(growth) <= 2 ** WIDE_POWER:
+    judged = [g for g, b in zip(growth, secs[1:]) if b >= WIDE_SIGNIFICANT]
+    if not judged or max(judged) <= 2 ** WIDE_POWER:
         return None
     return "%s grew %s per doubling (each earlier time floored at %gs: %d x the " \
-           "process clock's measured %gs tick, never below %gs)" % (
+           "process clock's measured %gs tick, never below %gs; a doubling ending " \
+           "under %gs is not judged)" % (
                kind, ", ".join("%.2fx" % g for g in growth), floor, WIDE_TICKS,
-               tick, WIDE_FLOOR)
+               tick, WIDE_FLOOR, WIDE_SIGNIFICANT)
 
 
 def _wide_timing_cases(check):
@@ -2068,6 +2076,16 @@ def _wide_growth_cases(check):
           "measured floor from the reported one",
           stepped is None and bool(reported) and "15.62x" in reported,
           "%r / %r" % (stepped, reported))
+    # Times near the floor: a first doubling of 1 ms to 3.56 ms is a 3.56x ratio of
+    # two readings the runner's noise decides; the same shape ten times longer is
+    # growth the reading does.
+    noise = _growth_fault("k", [0.0003, 0.00356, 0.0041, 0.0079], 1e-07)
+    grown = _growth_fault("k", [0.003, 0.0356, 0.041, 0.079], 1e-07)
+    check("cw24 a doubling ending under WIDE_SIGNIFICANT (0.0003 to 0.00356 s, 3.56x "
+          "over the 0.001 s floor) reads no growth fault, and the same shape ten times "
+          "longer (0.003 to 0.0356 s) still reads one",
+          noise is None and bool(grown) and "11.87x" in grown,
+          "%r / %r" % (noise, grown))
     space = {}
     exec(_TICK_SPIN, space)
     measure = space["measure_tick"]

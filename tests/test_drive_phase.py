@@ -39818,6 +39818,7 @@ if which == "base" and os.path.exists("gate-out/hold.txt"):
     with open("gate-out/hold.txt", encoding="utf-8") as fh:
         held = fh.read().strip()
     ceiling = time.monotonic() + 900
+    open(held + ".holding", "w").close()
     while os.path.exists(held) and time.monotonic() < ceiling:
         time.sleep(0.1)
 with open("gate-out/%s.txt" % (which,), encoding="utf-8") as fh:
@@ -39835,7 +39836,8 @@ def _base_measure_repo(M, prefix, base_text, task_text, sleep=None,
     then for as long as the file `hold` names exists, when given (the base
     run's tree is a copy at HEAD, so the file to remove lives outside it and
     the gate is handed its path; the wait is capped, so a run nobody released
-    still ends) - played up to the gate run after the writer's session: `(root,
+    still ends; on entering the wait the gate creates `hold` + ".holding",
+    which says the run is past its setup) - played up to the gate run after the writer's session: `(root,
     mpath, log, line, block)` - `line` the `next` that ran that gate, `block`
     the explain of the task after it; both None when `play_gate` is False and
     the fixture stops before that `next`. `seed_ms` records one run of the
@@ -40329,15 +40331,19 @@ def _base_claims(M, root):
             if r["name"].startswith(M._locks.BASE_PREFIX)]
 
 
-def _run_base_until_measuring(M, root, argv):
+def _run_base_until_measuring(M, root, argv, holding=None):
     """Start the printed base measurement and wait until its mark names its
-    tree and both pids: `(proc, mark)`, `proc` None when nothing was printed
-    to start."""
+    tree and both pids - and, given `holding`, until that file exists: the
+    gate's pid is named as soon as the gate runner starts, before it has read
+    the plan and the drive's state and started the gate, so only the gate's
+    own marker says nothing the run reads can change under it any more.
+    `(proc, mark)`, `proc` None when nothing was printed to start."""
     proc = _base_popen(root, argv) if argv else None
-    mark, deadline = {}, time.monotonic() + 30
+    mark, deadline = {}, time.monotonic() + 60
     while proc is not None and time.monotonic() < deadline:
         mark = _base_mark(root, M)
-        if mark.get("tree") and len(mark.get("pids") or []) >= 2:
+        if mark.get("tree") and len(mark.get("pids") or []) >= 2 \
+                and (holding is None or os.path.exists(holding)):
             break
         time.sleep(0.1)
     return proc, mark
@@ -41170,7 +41176,13 @@ def _base_answer_cases(check):
             M, "bx-running", k02, k02, seed_ms=slow_ms, hold=hold)
         r_argv = _base_run_argv(M, r_root, r_mpath)
         _signal_next(M, r_root, r_mpath)
-        proc, mark = _run_base_until_measuring(M, r_root, r_argv)
+        # The walk rewrites the plan and the drive's state in place; a run
+        # still in its setup reads them and can end on what it read, so the
+        # walk starts only once the gate holds.
+        holding = hold + ".holding"
+        proc, mark = _run_base_until_measuring(M, r_root, r_argv,
+                                               holding=holding)
+        held_before = os.path.exists(holding)
         try:
             r_code, r_held = _signal_next(M, r_root, r_mpath)
             first.append((r_code, r_held,
@@ -41181,10 +41193,26 @@ def _base_answer_cases(check):
             # invariant over a state it did not name.
             running, cut = M.base_liveness(_base_mark(r_root, M))
             still_measuring = bool(running)
+            # Whether the base run's own process had exited, and with what
+            # code, tells a run that ended on its own from a mark that stopped
+            # naming a live one.
+            ended = proc.poll() if proc is not None else "never started"
+            hold_there = os.path.exists(hold)
         finally:
             _kill_base(proc, mark, M, r_root)
             if os.path.exists(hold):
                 os.remove(hold)
+        # The same reading over a run that has ended reads it ended, so a
+        # measuring reading after the walk is not one it gives regardless.
+        after_kill = M.base_running(_base_mark(r_root, M))
+        check("bx7 THE MEASURING STATE CANNOT END ON ITS OWN DURING THE WALK: "
+              "the gate was holding before the walk began, and the base run "
+              "still read as measuring when it ended: holding %r / still "
+              "measuring %r / %s"
+              % (held_before, still_measuring, cut or "no cut"),
+              held_before is True and still_measuring is True)
+        check("bx7b TWIN: once the base run is stopped the same reading reads "
+              "it ended: %r" % (after_kill,), after_kill == [])
         walks.append(("stopped before it left a reading",
                       _bx_walk(M, r_root, r_mpath)))
         # The next call reads the stopped run as cut short and removes the
@@ -41202,8 +41230,12 @@ def _base_answer_cases(check):
     wrong = [(s,) + w for s, walk in walks for w in _bx_wrong(walk)]
     if hasattr(os, "killpg") and not still_measuring:
         wrong.append(("measuring", "the state", "the base run was no longer "
-                      "measuring when its walk ended: %s" % (
-                          cut or "its pids read as gone",)))
+                      "measuring when its walk ended: %s; its own process "
+                      "%s; held on %s, which %s" % (
+                          cut or "its pids read as gone",
+                          "still ran" if ended is None
+                          else "had exited with %s" % (ended,),
+                          hold, "was there" if hold_there else "was gone")))
     refused = sorted(set(r["answer"] for _s, r in rows if r["refused"]))
     check("bx1 THE INVARIANT, WALKED: each base state is first met as the drive "
           "meets it - wait-base, and no decision waiting - and then every "
