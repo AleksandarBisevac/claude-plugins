@@ -5121,6 +5121,18 @@ def _wave_rule_cases(check):
           and M.SESSION_BUDGET_RULE not in lines
           and "an agent's rule" not in lines
           and all(m["lines"][0] in lines + notes for m in gates + [writer, agent]))
+    based = M.writer_said(
+        ctx, "P1.3", dict(_session_setting(WRITER_MODEL),
+                          budgetBasis="review.budgetUsd"),
+        "p.md", ["python3", "run-agent-session.py"])
+    based_notes = based["signal"].get("notes") or []
+    plain_notes = writer["signal"].get("notes") or []
+    check("gw1b a session setting carrying budgetBasis prints the sentence "
+          "naming it among the dispatch notes, once; a setting without one "
+          "prints no such sentence: %r" % ((based_notes, plain_notes),),
+          based_notes.count("The --budget-usd is read from review.budgetUsd.")
+          == 1
+          and not any("--budget-usd is read from" in n for n in plain_notes))
     # THE ALLOW TWIN, for the mutation that carries every rule on every wave.
     plain_wave = M.wave_said(ctx, [agent, agent])
     plain = plain_wave["lines"] + (plain_wave["signal"].get("notes") or [])
@@ -5700,6 +5712,33 @@ def _brief_scope_example_cases(check):
     check("bse2 the example with its key renamed asks the drive for nothing: "
           "%r" % (quiet,),
           renamed != ret and quiet == (None, None))
+    if M is None:
+        return
+    # The same return handed to scope_request_step, the writer's session and
+    # the task's record stubbed: the brief's example reaches the scope-gap
+    # decision, and the renamed key reaches none.
+    parked, claim = [], {"text": ret}
+    M.writer_claim = lambda ctx, t: (claim["text"], None)
+    M.plan_task = lambda ctx, t: t
+    M.recorded_session = lambda t: "sess-bse"
+    M.writer_state = lambda ctx, t, key="writer": {"resumes": 0}
+    M.start_key = lambda t: "start-bse"
+    M.naming_clause = lambda t, ph, man, p: None
+    M.listed_reuse = lambda ctx, t: ("brief.md", {})
+    M.park = lambda ctx, pending: parked.append(pending) or ("parked",
+                                                             pending["decision"])
+    ctx = {"phase": "P1", "did": []}
+    gap = M.scope_request_step(ctx, {"phases": [phase]}, phase, task)
+    claim["text"] = renamed
+    none = M.scope_request_step(ctx, {"phases": [phase]}, phase, task)
+    check("bse3 the brief's example as the writer's return reaches the "
+          "scope-gap decision through scope_request_step, asking for its file "
+          "with its reason; the renamed key reaches no decision: %r"
+          % ((gap, none, parked),),
+          gap == ("parked", "scope-gap") and none is None and len(parked) == 1
+          and parked[0]["request"] == {"files": ["<path>"],
+                                       "reason": "<why the work needs them>"}
+          and parked[0]["session"] == "sess-bse")
 
 
 _WSR_CORRECTION = ("operator: keep the aside file to one line, whatever "
@@ -7462,11 +7501,15 @@ RV_SESSIONS = ("11111111-2222-4333-8444-555555555551",
                "11111111-2222-4333-8444-555555555553")
 
 
-def _reviewer_dispatch(M, bindir, log):
+def _reviewer_dispatch(M, bindir, log, review_model=None):
     """A tdd task whose writer session already ran and was filed by the drive,
-    so the step now printed dispatches its reviewer. Returns `(root, mpath,
-    line)`."""
+    so the step now printed dispatches its reviewer; `review_model`, when
+    given, is committed as the phase's `review.model` first. Returns `(root,
+    mpath, line)`."""
     root, mpath = _tdd_writer_repo("rv", (_wf_gate(),))
+    if review_model is not None:
+        _commit_plan(root, mpath, lambda p: p["phases"][0]["review"].update(
+            model=review_model), "the phase review model")
     _signal_next(M, root, mpath)
     code, line = _writer_round(M, root, mpath, bindir, log, "0.31",
                                edit={_WF_SRC: "v = 2\n", _WF_TEST: _WF_NEW_TEST},
@@ -7489,7 +7532,7 @@ def _reviewer_session_cases(check):
     bindir = _writer_stub(stubs)
     log = os.path.join(stubs, "runs.jsonl")
 
-    root, mpath, line = _reviewer_dispatch(M, bindir, log)
+    root, mpath, line = _reviewer_dispatch(M, bindir, log, review_model="opus")
     _c, block = _explain_of(M, root, mpath, "P1.1")
     first = _run_argv(block) or []
     check("rv1b the task reviewer's run: line carries --purpose task-review and "
@@ -7497,12 +7540,13 @@ def _reviewer_session_cases(check):
           _journal_named(first, root) == ("task-review", True))
     _rv_model = (tasks_of(mpath).get("P1.1") or {}).get("model")
     check("rv1 the reviewer's dispatch names run-agent-session.py with the reviewer "
-          "role, the task and the model the task configures, as written, and "
-          "names no reviewer agent: %r" % ((line, first),),
+          "role, the task and the model the phase's review.model names, as "
+          "written, over the task's own model, and names no reviewer agent: %r"
+          % ((line, first, _rv_model),),
           "run-agent-session.py --role reviewer" in line
           and "audit-reviewer" not in line + block
           and _flag(first, "--role") == "reviewer" and _flag(first, "--task") == "P1.1"
-          and bool(_rv_model) and _flag(first, "--model") == _rv_model)
+          and _rv_model == "sonnet" and _flag(first, "--model") == "opus")
     fed = _flag(first, "--prompt-file")
     prompt = _read(fed).decode("utf-8", "replace") if fed and os.path.isfile(fed) else ""
     brief_head = "# Brief for P1.1 (reviewer, mode: task)"
@@ -8352,14 +8396,17 @@ PRS_SESSIONS = ("33333333-4444-4555-8666-777777777771",
                 "33333333-4444-4555-8666-777777777773")
 
 
-def _prs_repo(prefix):
+def _prs_repo(prefix, review_model=None):
     """A one-task tdd plan under a writer session, reviewed at phase level only,
     whose plan names `PRS_SKILL` as its review skill, planted as a project skill
-    and committed with the fixture."""
+    and committed with the fixture; `review_model`, when given, is the phase's
+    `review.model`."""
     root, mpath = _tdd_writer_repo(prefix, (_wf_gate(),), per_task="phase")
     with open(mpath, encoding="utf-8") as fh:
         plan = json.load(fh)
     plan.setdefault("meta", {})["reviewSkill"] = PRS_SKILL
+    if review_model is not None:
+        plan["phases"][0]["review"]["model"] = review_model
     with open(mpath, "w", encoding="utf-8") as fh:
         json.dump(plan, fh, indent=2)
     where = os.path.join(root, ".claude", "skills", PRS_SKILL)
@@ -8394,20 +8441,21 @@ def _phase_reviewer_session_cases(check):
     bindir = _writer_stub(stubs)
     log = os.path.join(stubs, "runs.jsonl")
 
-    root, mpath = _prs_repo("prs")
+    root, mpath = _prs_repo("prs", review_model="opus")
     _stream, code, line, review = _pv_to_review(M, root, mpath, bindir, log)
     first = _run_argv(review) or []
     _prs_model = (tasks_of(mpath).get("P1.1") or {}).get("model")
     check("prs1 sign-off under a session writer prints the run: line for a "
           "reviewer session at phase level - run-agent-session.py with the "
-          "reviewer role, the phase as its subject, the model the plan's task "
-          "configures, as written, and the review skill once - and never a "
-          "phase-review Agent dispatch: %r" % ((code, line, first),),
+          "reviewer role, the phase as its subject, the model the phase's "
+          "review.model names, as written, over the task's own model, and the "
+          "review skill once - and never a phase-review Agent dispatch: %r"
+          % ((code, line, first, _prs_model),),
           code == 0 and "run-agent-session.py --role reviewer" in line
           and "audit:audit-reviewer" not in line + review
           and "audit-reviewer" not in line
           and _flag(first, "--role") == "reviewer" and _flag(first, "--task") == PHASE
-          and bool(_prs_model) and _flag(first, "--model") == _prs_model
+          and _prs_model == "sonnet" and _flag(first, "--model") == "opus"
           and _skill_flags(first) == [PRS_SKILL])
     prompt = _prompt_text(first)
     check("prs1b the session's prompt is the phase reviewer Agent's own words - "
@@ -12601,6 +12649,9 @@ def _landing_word_cases(check):
                    "  landing NOT settled: the stamp of P0 is not committed: "
                    "docs/audit/audit-plan.json differs from HEAD beyond phase "
                    "P1's stamp\n")
+    decided = []
+    M.decision = lambda ctx, name, task, why, extra=None: (
+        decided.append(name) or ("decided", name))
     M.run_verb = lambda ctx, script, args, stdin=None: (1, said["out"], "")
     ctx["did"], ctx["stop"] = [], None
     unsettled, stop = M.land(ctx, {"id": PHASE, "branch": "audit/p1"})
@@ -12609,6 +12660,25 @@ def _landing_word_cases(check):
           unsettled is None and stop is not None
           and "landing NOT settled" in stop[1] and "refused (exit 1)" in stop[1]
           and not any(str(w).startswith("landed") for w in ctx["did"]))
+    # A REACH REFUSAL (exit 1) is relayed as a stop with close-phase's words;
+    # only exit 3 is the not-fast-forward decision.
+    reach = ("[close-phase] refused: a commit in /p/wt would not reach main - "
+             "commit the stamp where main is checked out\n")
+    M.run_verb = lambda ctx, script, args, stdin=None: (1, reach, "")
+    ctx["did"] = []
+    refused, stop = M.land(ctx, {"id": PHASE, "branch": "audit/p1"})
+    check("lw3 a close-phase reach refusal (exit 1) is a stop carrying its own "
+          "words and records no not-fast-forward decision: %r"
+          % ((refused, stop, decided),),
+          refused is None and stop is not None and decided == []
+          and "would not reach main" in stop[1] and "refused (exit 1)" in stop[1]
+          and ctx["did"] == [])
+    M.run_verb = lambda ctx, script, args, stdin=None: (3, reach, "")
+    held, stop3 = M.land(ctx, {"id": PHASE, "branch": "audit/p1"})
+    check("lw3b THE TWIN: exit 3 over the same words is the not-fast-forward "
+          "decision, not a relayed stop: %r" % ((held, stop3, decided),),
+          held is None and decided == ["not-fast-forward"]
+          and stop3 == ("decided", "not-fast-forward"))
 
 
 def _unsettled_again_cases(check):
@@ -17752,6 +17822,23 @@ def _writer_answer_cases(check):
           % ((kind, text),),
           kind == "read" and text == _RB_TEXT
           and M._cc.parse_answer(text)[0] == _RB_BODY)
+    # The picker over two results: the brace-in-prose return, then a notice's
+    # reply. The return is picked over the newer message; a brace in prose
+    # with no object behind it is not, and the newest message stands.
+    _ctx, held_task = _wan_rig(M, [[_RB_TEXT, _WAN_NOTICE]], role="reviewer")
+    entry = held_task[M.SESSIONS_KEY][0]
+    kind, what = M.session_outcome({"dispatches": [{"record": entry["record"]}]})
+    picked = what[1] if kind == "read" else None
+    bare = "I read `if (ready) { return; }` and filed nothing."
+    _ctx, held_task = _wan_rig(M, [[bare, _WAN_NOTICE]], role="reviewer")
+    entry = held_task[M.SESSIONS_KEY][0]
+    kind2, what2 = M.session_outcome({"dispatches": [{"record": entry["record"]}]})
+    newest = what2[1] if kind2 == "read" else None
+    check("wan7 session_outcome picks a brace-in-prose return over the notice's "
+          "reply after it; a brace in prose with no object is not picked, and "
+          "the newest message stands: %r" % ((kind, picked, kind2, newest),),
+          kind == "read" and picked == _RB_TEXT
+          and kind2 == "read" and newest == _WAN_NOTICE)
 
 
 def _writer_claim_round_cases(check):
