@@ -23718,7 +23718,7 @@
     {
       "id": "BUG-167-o5v",
       "title": "validate-config warns that the published executor key taskGateAlways is unknown",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-25T16:38:23Z",
       "reportedBy": null,
@@ -23731,7 +23731,7 @@
         "tests/test_validate_config.py"
       ],
       "taskId": "P228.13-o5v",
-      "fixedIn": null,
+      "fixedIn": "095b8acb91a3",
       "notes": null
     }
   ],

@@ -29932,6 +29932,44 @@ def _deferred_run_units(check):
               and "deferred-inconclusive" not in later
               and later.startswith("dispatch drive-phase.py deferred-run"))
 
+        # A ROW HELD FROM AN EARLIER HEAD: two inconclusive runs at head C
+        # over the owed records are not counted at the current head, so the
+        # step dispatches instead of asking; the twin plants the same two
+        # runs at the current head, which asks.
+        M, _w = _unit_driver("drive_phase_deferred_stale_row")
+        phase = _step_phase([_deferring_task("P1.1", "R-A", [suite]),
+                             _deferring_task("P1.2", "R-B", [other]),
+                             _step_task("P1.3", status="pending")])
+        _deferred_rig(M, phase, state, lambda c: (0, ""))
+        owed_records = {"P1.1": "R-A", "P1.2": "R-B"}
+
+        def plant(head):
+            def change(held):
+                held.pop("launch", None)
+                held.pop("result", None)
+                held["inconclusive"] = [
+                    {"head": head, "records": owed_records, "code": -15,
+                     "cause": "signal 15", "token": "t%d" % n,
+                     "at": "2026-01-01T00:00:0%dZ" % n} for n in (1, 2)]
+                return held
+            M.put_deferred(_step_ctx(stateDir=state), change, "planted row")
+
+        plant("c" * 40)
+        stale = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
+                                    phase))
+        check("dfk5 a row of two inconclusive runs at an earlier head does "
+              "not ask deferred-inconclusive at the current head; the run is "
+              "dispatched again: %r" % (stale,),
+              "deferred-inconclusive" not in stale
+              and stale.startswith("dispatch drive-phase.py deferred-run"))
+        plant(_DEFERRED_HEAD)
+        same = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
+                                   phase))
+        check("dfk6 THE TWIN: the same two runs at the current head over the "
+              "owed records ask deferred-inconclusive: %r" % (same,),
+              same.startswith("decide deferred-inconclusive P1.1: 2 deferred "
+                              "runs in a row inconclusive"))
+
         # ORDINARY EXIT (the allow twin of dfk1): the run of both suites exits
         # 1 while each is green alone - a real failure in company, not a kill,
         # so it is still charged to every suite and a finding filed for each.
@@ -30331,6 +30369,24 @@ def _deferred_introducer_units(check):
               % (from_fail,),
               from_fail == [{"path": "tools/lints/_deps.py",
                              "line": named_fail, "by": "OTHER_WRITERS"}])
+        # A COLOUR-FORCED RUNNER: the FAIL line wrapped in escapes, naming a
+        # repository path, scopes that path; the twin is the same coloured
+        # line saying PASS, which scopes nothing.
+        coloured = "\x1b[31mFAIL\x1b[0m dw6 tools/lints/_deps.py lists a stale row"
+        ansi = M.text_named_files(
+            _step_ctx(project=repo, gitRoot=repo, stateDir=state), deps,
+            passing + coloured + "\n")
+        check("dfi14 a FAIL line in ANSI colour escapes naming "
+              "tools/lints/_deps.py scopes that path, read as the plain "
+              "line: %r" % (ansi,),
+              [(h["path"], h["by"]) for h in ansi]
+              == [("tools/lints/_deps.py", "path")]
+              and ansi[0]["line"].startswith("FAIL dw6 "))
+        green = M.text_named_files(
+            _step_ctx(project=repo, gitRoot=repo, stateDir=state), deps,
+            coloured.replace("FAIL", "PASS") + "\n")
+        check("dfi15 THE TWIN: the same coloured line saying PASS scopes "
+              "nothing: %r" % (green,), green == [])
 
         # PROJECT IN A SUBDIRECTORY: a constant's file is spelled from the
         # project, as a plan names it, and one defined outside it adds nothing.
@@ -37709,6 +37765,7 @@ def _comment_id_cases(check):
     try:
         os.makedirs(os.path.join(root, "src"))
         os.makedirs(os.path.join(root, "tests", "fixtures"))
+        os.makedirs(os.path.join(root, "src", "__mocks__"))
         with open(os.path.join(root, "src", "a.py"), "w", encoding="utf-8",
                   newline="") as fh:
             fh.write("x = 1\n# see P1.1 for why\ny = 2\n")
@@ -37728,6 +37785,9 @@ def _comment_id_cases(check):
         with open(os.path.join(root, "tests", "fixtures", "c.py"), "w",
                   encoding="utf-8", newline="") as fh:
             fh.write("# P1.1 fixture text\n")
+        with open(os.path.join(root, "src", "__mocks__", "m.js"), "w",
+                  encoding="utf-8", newline="") as fh:
+            fh.write("// P1.1 mocked module\n")
         manifest = {"phases": [{"id": "P1", "tasks": [{"id": "P1.1"},
                                                       {"id": "P1.11"}],
                                 "review": {"findings": [{"id": "P1-R2"},
@@ -37780,9 +37840,56 @@ def _comment_id_cases(check):
               "longer id are not reported: quiet=%r line5=%r" % (quiet, line5),
               bool(added) and quiet == [] and len(line5) == 1
               and "(P1.11)" in line5[0])
+        mocks = [f["file"] for f in added if "__mocks__" in f["file"]]
+        check("cid9 an added comment naming the task's id in a file under "
+              "__mocks__/ is not a finding, while src/b.js:2 beside it is: "
+              "mocks=%r found=%r" % (mocks, [f["file"] for f in added]),
+              mocks == [] and "src/b.js:2" in [f["file"] for f in added])
     finally:
         _harness.remove_tree(root)
+    _comment_subdir_cases(M, check)
     _comment_block_cases(M, check)
+
+
+def _comment_subdir_cases(M, check):
+    """With the project one directory below its git root, the added lines of
+    a tracked and an untracked file are spelled from the project."""
+    outer = tempfile.mkdtemp(prefix="dp-cid-sub-")
+    try:
+        app = os.path.join(outer, "app")
+        os.makedirs(os.path.join(app, "src"))
+        with open(os.path.join(app, "src", "a.py"), "w", encoding="utf-8",
+                  newline="") as fh:
+            fh.write("x = 1\n")
+        _harness.git(outer, "init", "-q")
+        with open(os.path.join(outer, ".git", "config"), "a",
+                  encoding="utf-8", newline="\n") as fh:
+            fh.write(_FIXTURE_IDENTITY)
+        for argv in (("add", "-A"), ("commit", "-qm", "base")):
+            _harness.git(outer, *argv)
+        with open(os.path.join(app, "src", "a.py"), "a", encoding="utf-8",
+                  newline="") as fh:
+            fh.write("# tracked addition\n")
+        with open(os.path.join(app, "src", "n.py"), "w", encoding="utf-8",
+                  newline="") as fh:
+            fh.write("# untracked addition\n")
+        added, why = M.tree_added_lines(outer, app)
+        # An untracked file's trailing newline is read back as an empty
+        # added line; only lines holding text are compared here.
+        got = sorted((p, n, t) for p, n, t in added or [] if t)
+        check("cid10 with the project in app/ of its git root, the added "
+              "line of tracked src/a.py and untracked src/n.py are reported "
+              "at the project-relative paths: %r %r" % (got, why),
+              why is None
+              and got == [("src/a.py", 2, "# tracked addition"),
+                          ("src/n.py", 1, "# untracked addition")])
+        top, _w = M.tree_added_lines(outer, outer)
+        check("cid11 THE TWIN: with the project at the git root the same "
+              "lines are spelled app/src/a.py and app/src/n.py: %r" % (top,),
+              sorted(p for p, _n, t in top or [] if t)
+              == ["app/src/a.py", "app/src/n.py"])
+    finally:
+        _harness.remove_tree(outer)
 
 
 def _comment_block_cases(M, check):

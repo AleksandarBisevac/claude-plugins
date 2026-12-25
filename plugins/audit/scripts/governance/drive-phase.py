@@ -13568,9 +13568,6 @@ COMMENT_TOKENS = {
 # The languages above whose block comments open with `/*`, plus CSS, which has
 # no line comment at all.
 BLOCK_COMMENT_EXTS = COMMENT_TOKENS["//"] + (".css",)
-# A fixture's bytes are data a test reads, so an id in one is not a comment.
-FIXTURE_DIRS = ("fixtures", "fixture", "__fixtures__", "testdata", "test-data",
-                "__snapshots__")
 _ID_EDGE = r"(?<![A-Za-z0-9_.-])%s(?![A-Za-z0-9_-]|\.[A-Za-z0-9])"
 
 
@@ -13690,15 +13687,11 @@ def comment_scan(path, text, inside=False):
     return comment, state
 
 
-def comment_part(path, text):
-    """The part of one source line `path`'s language spells as a comment, or
-    None (`comment_scan` for a line that follows no open block)."""
-    return comment_scan(path, text)[0]
-
-
 def is_fixture_path(path):
-    """True when a directory on `path` holds test fixtures."""
-    return any(part in FIXTURE_DIRS for part in path.split("/")[:-1])
+    """True when a directory on `path` holds test fixtures
+    (`_manifest_phases.FIXTURE_DIRS`): a fixture's bytes are data a test
+    reads, so an id in one is not a comment."""
+    return any(part in _phases.FIXTURE_DIRS for part in path.split("/")[:-1])
 
 
 TEST_DIRS = ("tests", "test", "__tests__", "spec", "specs")
@@ -23061,7 +23054,9 @@ def deferred_step(ctx, manifest, phase):
             return fold_deferred(ctx, manifest, phase, launch, result)
         fold_inconclusive(ctx, launch, result["inconclusive"])
         held = deferred_held(ctx)
-    runs = held.get("inconclusive") or []
+    runs = [r for r in held.get("inconclusive") or []
+            if isinstance(r, dict) and r.get("head") == head
+            and r.get("records") == records]
     if len(runs) >= DEFERRED_INCONCLUSIVE_BOUND:
         return deferred_inconclusive_decision(ctx, manifest, phase, runs)
     return launch_deferred(ctx, manifest, phase, owed, head, records,
@@ -23256,9 +23251,12 @@ def text_named_files(ctx, suite, tail):
     A failing line is a `FAIL ` line, the case's or the sweep's per-file one:
     the tail is mostly PASS lines, whose labels name paths and constants too,
     and in a run red only together every failing suite shares that tail. A
-    path is project-relative, as a plan names it."""
+    path is project-relative, as a plan names it. Colour escapes are
+    stripped first (`_ro.plain_text`), so a colour-forced runner's FAIL line
+    is read as the plain one."""
     found, names = [], []
-    for raw in str(tail or "").replace("\\", "/").splitlines():
+    text = _ro.plain_text(str(tail or ""))
+    for raw in text.replace("\\", "/").splitlines():
         line = raw.strip()
         if not line.startswith("FAIL "):
             continue
@@ -23282,7 +23280,7 @@ def table_definitions(top, names):
     """`{name: path}` - for each of `names`, the one tracked `.py` under `top`
     assigning it at the top level (`git grep`), relative to `top`; git run in
     a subdirectory of its checkout searches that directory alone and prints
-    paths from it, and a row climbing out of `top` is dropped. A name no file
+    paths from it (`grep.fullName=false`). A name no file
     or more than one file assigns is left out, and so is every name when git
     cannot say."""
     if not names:
@@ -23300,7 +23298,7 @@ def table_definitions(top, names):
     for row in done.stdout.splitlines() if done.returncode == 0 else []:
         path, _sep, rest = row.partition(":")
         name = re.match(r"\d+:([A-Z0-9_]+)", rest)
-        if name and not path.startswith("../"):
+        if name:
             files.setdefault(name.group(1), set()).add(path)
     return dict((n, sorted(p)[0]) for n, p in files.items() if len(p) == 1)
 
@@ -23347,13 +23345,15 @@ def work_files(ctx, phase, task):
 
 
 def deferred_introducers(ctx, phase, red):
-    """`{suite: {"tasks", "basis", "named", "files", "why", "fallback"}}` - for
+    """`{suite: {"tasks", "basis", "named", "files", "why", "text",
+    "fallback"}}` - for
     each failing suite of the red record `red`, the closed tasks of its records whose own
     commit touched a path a failing line names (`commit_touch`), in id order;
     each one's basis (the line and the path); every path the failing lines
     name; the introducers' work files (`work_files`); the deferring tasks' work
     files when neither a failing line nor an introducer gave a path
-    (`deferring_files`); and, when
+    (`deferring_files`); each file of the tree a failing line names in prose
+    rather than at a line (`text_named_files`), under `text`; and, when
     no task was read, why - never a guess, so the red then stays charged to the
     tasks that deferred the suite."""
     records = red.get("records") or {}
@@ -23572,8 +23572,10 @@ def widening_cover(red):
 
 def deferred_findings(red, merged=True):
     """The findings the red record `red` files: one per failing suite, its
-    file the suite (`finding_suites`), every path its failing lines name and
-    its introducers' work files (`deferred_introducers`) - the scope a fix
+    file the suite (`finding_suites`), every path its failing lines name, the
+    files they name in prose (`text_named_files`, each with the line that
+    named it in the words, `text_clause`) and its introducers' work files
+    (`deferred_introducers`) - the scope a fix
     task is given, so the cause is in it and the check is not the only thing a
     writer can edit (a finding with nothing else to name takes the deferring
     tasks' work files, `deferring_files`) - and its words the

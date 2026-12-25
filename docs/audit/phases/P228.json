@@ -737,6 +737,16 @@
           "at": "2026-12-25T17:34:38Z",
           "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-25T16:51:48Z over round {\"at\":\"2026-12-25T17:34:19Z\",\"round\":1}",
           "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T17:37:48Z",
+          "text": "reviewer session 80581201-e39c-4721-b9ca-f8dbed6e2c16 round 0: total_cost_usd=0.42687410000000003 (from its own result; stream P228.2.reviewer.20261225T173630Z.67906.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T17:38:02Z",
+          "text": "drive mark: integrated for the start of 2026-12-25T16:51:48Z: {\"followers\":[],\"head\":\"095b8acb91a3d7c10992e0442fac115c77a40ed9\",\"over\":\"2026-12-25T17:33:53Z.2cf489\",\"paths\":[\"changelog.d/P228.2.fixed.md\",\"plugins/audit/scripts/governance/drive-phase.py\",\"tests/test_drive_phase.py\"],\"regate\":false}",
+          "origin": "drive"
         }
       ],
       "timing": {
@@ -779,6 +789,19 @@
             "kind": "wait",
             "ms": 29000,
             "startedAt": "2026-12-25T17:24:29Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P228.2.20261225T165148Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 110000,
+            "startedAt": "2026-12-25T17:34:40Z"
+          },
+          {
+            "basis": "durationMs in session record P228.2.20261225T165148Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 52973,
+            "round": 1,
+            "startedAt": "2026-12-25T17:36:30Z"
           }
         ],
         "firstStartedAt": "2026-12-25T16:51:48Z"
@@ -804,6 +827,21 @@
           "head": "be2fa5f7f08d452b12a810d8b236c72a5a753ead",
           "startedAt": "2026-12-25T16:53:54Z",
           "ms": 1332598
+        },
+        {
+          "role": "reviewer",
+          "start": "20261225T165148Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "80581201-e39c-4721-b9ca-f8dbed6e2c16",
+          "record": ".claude/state/sessions/drive/P228.2.20261225T165148Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "modelAlias": "sonnet",
+          "cost": 0.42687410000000003,
+          "stream": ".claude/state/sessions/P228.2.reviewer.20261225T173630Z.67906.jsonl",
+          "head": "be2fa5f7f08d452b12a810d8b236c72a5a753ead",
+          "startedAt": "2026-12-25T17:36:30Z",
+          "ms": 52973
         }
       ],
       "lastRun": {
@@ -1123,6 +1161,39 @@
           "testsAddGaps": [],
           "testsAddUnchecked": [],
           "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-25T16:51:48Z",
+        "at": "2026-12-25T17:37:51Z",
+        "return": {
+          "findings": [],
+          "preExisting": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "plugins/audit/scripts/governance/drive-phase.py:13904-13905",
+              "issue": "tree_added_sources reads an untracked file with `fh.read().split(\"\\n\")`. A file ending in a newline gets a phantom empty last line, so a one-line file reports two added lines. The writer found this and cid10 works around it by skipping empty-text rows. The line is untouched by this diff.",
+              "resolution": "Drop the trailing empty element in _read_lines, or enumerate `splitlines()` for untracked files. Then remove the `if t` filter in cid10/cid11. File it as a fault."
+            }
+          ],
+          "intent": {
+            "answer": "matches",
+            "note": "Each clause is delivered. (1) The local FIXTURE_DIRS is deleted. is_fixture_path reads `_phases.FIXTURE_DIRS`, which already holds `__snapshots__`, `__mocks__` and `test_data`, so leaving _manifest_phases.py untouched is correct. I grepped plugins, tests, tools and the root .md files: nothing else reads the deleted constant or `comment_part`. (2) _comment_subdir_cases (cid10, cid11) puts the project at app/ below its git root and checks a tracked and an untracked path, with the project-at-root twin. (3) comment_part is deleted. (4) Both docstrings now list `text` and the prose-named files. (5) text_named_files runs `_ro.plain_text` before reading lines. `plain_text` strips CSI sequences, so the coloured FAIL line starts with \"FAIL \" again. (6) The `../` guard and its docstring clause are gone. For a `git -C <project> -c grep.fullName=false grep`, a path outside the project cannot appear, and dfi13 still covers the outside-the-project twin. (7) deferred_step filters the row to entries matching the current head and records. The filtered `runs` feeds both the bound check and `again=runs[-1]`, and deferred_inconclusive_decision now names only the matching runs. fold_inconclusive already resets the row on a head change, so the two agree. The changelog fragment is present and correct. The writer's claim matches the diff. It says _manifest_phases.py and the other declared files are untouched, and the diff agrees. It also says cid10 may pass at main, and that is stated honestly. I read no comment as breaking the comment rule: none names an id or narrates history, and the docstrings describe the code.",
+            "missing": [],
+            "redFirst": "could-not-prove",
+            "redFirstBasis": "The filed redFirst status is `could-not-prove`. The run of `python3 tools/sweep-selftests.py tests/test_drive_phase.py` in a throwaway tree at HEAD timed out after 464 s. The proof was also blocked because cid10 sits in _comment_subdir_cases, which no STAGES row names. By reading, cid9 (`__mocks__` was not in the old local tuple), dfi14 (the escaped line fails `startswith(\"FAIL \")`) and dfk5 (the old code counted any two-run row) should fail at main. That is my reading, not a run, and it is not proved.",
+            "inheritedTests": "not-asked",
+            "inheritedTestsBasis": "The gate is one command over four whole test files, including the very large tests/test_drive_phase.py. I read only the changed regions: the _deferred_run_units dfk block, _comment_id_cases, _comment_subdir_cases and the dfi8-dfi15 block. I did not read the rest of the files the gate selects, so I did not judge whether other tests would still pass with the behaviour deleted."
+          },
+          "verdict": "clean",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-25T16:51:48Z",
+            "round": 1,
+            "tag": "2026-12-25T16:51:48Z round 1 sha256:7bb1ccbacdaa2a3c2bf39852b257dddd8a70ad5bbbfedf05050832a8f7b49749",
+            "returnDigest": "sha256:6deb1a277d610a650bb0b20d7d96815baf0d96a86eaa7cd32f22323b0612af7b"
+          }
         }
       }
     },
@@ -3704,7 +3775,7 @@
     {
       "id": "P228.13-o5v",
       "title": "Fix BUG-167-o5v: validate-config accepts the documented executor key taskGateAlways",
-      "status": "in_progress",
+      "status": "done",
       "description": "Add taskGateAlways to KNOWN_EXECUTOR in scripts/config/_config_rules.py so validate-config stops warning on a key the schema, run-test-gate.py and COMPATIBILITY.md publish. Check every other key run-test-gate.py, drive-phase.py and the schema read under executor against KNOWN_EXECUTOR (and the other KNOWN_* sets) in the same change, so the class is closed, not the instance; a case in tests/test_validate_config.py derives the executor keys the schema lists and asserts each is known (red at main for taskGateAlways). Changelog fragment: changelog.d/P228.13-o5v.fixed.md.",
       "files": [
         "plugins/audit/scripts/config/_config_rules.py",
@@ -3733,14 +3804,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "095b8acb91a3",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P228.13-o5v.fixed.md, plugins/audit/scripts/config/_config_rules.py, tests/test_validate_config.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P228.13-o5v written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-25T16:53:12Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-25T17:36:11Z",
+      "verifiedBy": [
+        "tests/test_validate_config.py: every executor key audit-config.schema.json lists validates without an unknown-key warning; red at main for taskGateAlways"
+      ],
       "notes": [
         {
           "at": "2026-12-25T16:53:03Z",
@@ -3808,17 +3881,35 @@
             "ms": 107701,
             "basis": "durationMs in run 2026-12-25T17:27:23Z.b1b615's record (run-test-gate --record)",
             "runId": "2026-12-25T17:27:23Z.b1b615"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 1.19 s, task 1.13 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 14884,
+            "startedAt": "2026-12-25T17:24:38Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-25T17:27:23Z.b1b615",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-25T17:24:58Z"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline not run (reused, key 7f3d31334111a363, recorded at 2026-12-25T17:24:51Z), task not run (reused, key 29bbb5441c2979b0, recorded at 2026-12-25T17:24:52Z), fix 1.20 s (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 12577,
+            "startedAt": "2026-12-25T17:35:25Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 095b8acb91a3",
+            "kind": "commit",
+            "ms": 4752,
+            "startedAt": "2026-12-25T17:36:02Z"
           }
         ],
         "firstStartedAt": "2026-12-25T16:53:12Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-25T16:53:12Z",
-        "dirtyPaths": 3,
-        "record": "9b66dc6444660aa5cfe1502dc8de895a"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -4125,6 +4216,57 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "095b8acb91a3",
+        "at": "2026-12-25T17:36:11Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-25T17:35:37Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_validate_config.py` in a throwaway tree at HEAD exited 1 with 2 of 66 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code), each passing with the working tree's implementation - sk1 (house FAIL), sk4 (house FAIL): SELFTEST FAILED: 64/66 cases passed; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test_validate_config.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: no time held back, .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; task leg keyed on the declared tests' code without comments (sha256:d4312f0f9e8e160a92230536d600049c2e42df55d36ff24721af3e94994c0a3c; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; the fix leg was made here because the task gate could not stand for it: run 2026-12-25T17:27:23Z.b1b615 (whose verdict held run 2026-12-25T17:34:54Z.185f45 repeated) ran no step of the gate entry `python3 tools/sweep-selftests.py tests/test_validate_config.py tests/test__config_rules.py`, which the proof's command `python3 tools/sweep-selftests.py tests/test_validate_config.py` was made from, so it did not show every proof file passing",
+        "head": "be2fa5f7f08d452b12a810d8b236c72a5a753ead",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "changelog.d/P228.13-o5v.fixed.md",
+              "sha256": "sha256:e45a38adfbabfc1839048f26ed29dd373f09ef1ae9f8179595868c35db8ad186"
+            },
+            {
+              "path": "plugins/audit/hooks/_config.py",
+              "sha256": "sha256:ce1a1b0bc18330b5e12ee0d345ad016f2308e401ebff04ac84e36654f8783230"
+            },
+            {
+              "path": "plugins/audit/scripts/config/_config_rules.py",
+              "sha256": "sha256:a77d8e6d651de657f78f18af8ceac3073964c520efeaa9a4ddb8a2aa197471f9"
+            },
+            {
+              "path": "plugins/audit/scripts/panel/_panel_settings.py",
+              "sha256": "sha256:a86cc898176df12e0e748624b3f4936a2f71f338699aebff7c7a0e7f4c489d65"
+            }
+          ],
+          "sha256": "sha256:2b1ac424f8c8124658afd1dc8c8b2370b867fb3a955907129fafb9e1b67b02c2"
+        },
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__config_rules.py",
+              "sha256": "sha256:4a5fc937c135c411581fb312142635507ae2602daf6e6ea51d233bddea005ef0"
+            },
+            {
+              "path": "tests/test__panel_settings.py",
+              "sha256": "sha256:acdef5eec0f6d0cbc9fa316a255a9919beb5d3faf15726e8050f4ea9c8267399"
+            },
+            {
+              "path": "tests/test_validate_config.py",
+              "sha256": "sha256:f195ee8fb683c5c208156a037c86faaf9ef8a1d6b301e23b48328a55e0a9c56f"
+            }
+          ],
+          "sha256": "sha256:5495a37c221e3764f1b6c74601d029832e66f98650a2f865aaa045c3806423e2"
+        }
       }
     }
   ],
@@ -4388,6 +4530,9 @@
         "docs/audit/phases/P227.json",
         "docs/audit/journal",
         "docs/audit/evidence/returns"
+      ],
+      "retired": [
+        "P228.13-o5v"
       ]
     }
   },
@@ -4399,16 +4544,23 @@
   },
   "startedAt": "2026-12-25T14:51:24Z",
   "ci": {
-    "runId": "51811168888",
-    "sha": "34aeaac260e2615b368f096efdcc84c1b09d6016",
-    "at": "2026-12-25T16:28:38Z",
+    "runId": "51814628575",
+    "sha": "a225526fa7920ecd2456cb9ffa0a604a8b7a6463",
+    "at": "2026-12-25T17:36:14Z",
     "conclusion": "success",
+    "supersedes": "51811168888",
     "history": [
       {
         "runId": "51811168888",
         "sha": "34aeaac260e2615b368f096efdcc84c1b09d6016",
         "conclusion": "success",
         "at": "2026-12-25T16:28:38Z"
+      },
+      {
+        "runId": "51814628575",
+        "sha": "a225526fa7920ecd2456cb9ffa0a604a8b7a6463",
+        "conclusion": "success",
+        "at": "2026-12-25T17:36:14Z"
       }
     ]
   }
