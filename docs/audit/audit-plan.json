@@ -5494,7 +5494,8 @@
       "P219.2",
       "P219.5",
       "P219.13-hi8",
-      "P225.1"
+      "P225.1",
+      "P228.13-o5v"
     ],
     "plugins/audit/scripts/config/_help.py": [
       "P10.2",
@@ -18198,7 +18199,8 @@
       "P219.12-hi8",
       "P219.13-hi8",
       "P219.14-hi8",
-      "P221.20"
+      "P221.20",
+      "P228.13-o5v"
     ],
     "tests/test_validate_manifest.py": [
       "P131.1",
@@ -20197,6 +20199,9 @@
     ],
     "changelog.d/P228.12.fixed.md": [
       "P228.12"
+    ],
+    "changelog.d/P228.13-o5v.fixed.md": [
+      "P228.13-o5v"
     ]
   },
   "bugs": [
@@ -23704,6 +23709,25 @@
       ],
       "taskId": "P227.1",
       "fixedIn": "bcb6e535636a",
+      "notes": null
+    },
+    {
+      "id": "BUG-167-o5v",
+      "title": "validate-config warns that the published executor key taskGateAlways is unknown",
+      "status": "in_progress",
+      "severity": "low",
+      "reportedAt": "2026-12-25T16:38:23Z",
+      "reportedBy": null,
+      "description": "validate-config.py prints \"WARNING: unknown executor key 'taskGateAlways'\" for a config that sets executor.taskGateAlways, although the key is read by run-test-gate.py, published in audit-config.schema.json and promised in COMPATIBILITY.md. KNOWN_EXECUTOR in scripts/config/_config_rules.py lacks it, so every project that follows the documented key is told its config is wrong.",
+      "repro": "python3 plugins/audit/scripts/config/validate-config.py .claude/audit.config.json in this repository",
+      "expected": "no warning for a documented executor key",
+      "actual": "WARNING: unknown executor key 'taskGateAlways'",
+      "files": [
+        "plugins/audit/scripts/config/_config_rules.py",
+        "tests/test_validate_config.py"
+      ],
+      "taskId": "P228.13-o5v",
+      "fixedIn": null,
       "notes": null
     }
   ],
