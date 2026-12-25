@@ -256,6 +256,43 @@ def _cases(check):
               detail(rep_led, "usage ledger"))
         sh.rmtree(os.path.join(tmp, ".claude", "usage"))
 
+        # --- unpriced models: one line per id, in turns, with both remedies
+        _ul = M._load("usage_ledger", "usage_ledger.py")
+        _led = os.path.join(tmp, ".claude", "usage")
+        _ul.append_rows(_led, [
+            {"ts": "2026-12-01T10", "sessionId": "s-a", "model": "claude-opus-5-9",
+             "in": 11, "out": 22, "cacheW5m": 0, "cacheW1h": 0, "cacheR": 33,
+             "msgs": 3},
+            {"ts": "2026-12-01T11", "sessionId": "s-a", "model": "claude-opus-5-9",
+             "in": 44, "out": 55, "cacheW5m": 0, "cacheW1h": 0, "cacheR": 66,
+             "msgs": 4},
+            {"ts": "2026-12-01T11", "sessionId": "s-a", "model": "claude-opus-5-5",
+             "in": 7, "out": 8, "cacheW5m": 0, "cacheW1h": 0, "cacheR": 9,
+             "msgs": 5}])
+        _unp = [r for r in M.diagnose(tmp).rows if r["check"] == "unpriced models"]
+        _unp_line = " ".join("%s %s" % (r["detail"], r["fix"] or "") for r in _unp)
+        check("unpriced-turns: a ledger with claude-opus-5-9 turns yields one "
+              "line for that id, with its 7 turns and both remedies, and none "
+              "for the priced model beside it: %r" % (_unp,),
+              len(_unp) == 1 and _unp[0]["level"] == "WARNING"
+              and "claude-opus-5-9" in _unp[0]["detail"]
+              and "7 turn" in _unp[0]["detail"]
+              and "/audit:version" in _unp_line
+              and "usage.pricing.claude-opus-5-9" in _unp_line
+              and "claude-opus-5-5" not in _unp_line)
+        sh.rmtree(_led)
+        _ul.append_rows(_led, [
+            {"ts": "2026-12-01T11", "sessionId": "s-b", "model": "claude-opus-5-5",
+             "in": 7, "out": 8, "cacheW5m": 0, "cacheW1h": 0, "cacheR": 9,
+             "msgs": 5}])
+        _unp_ok = [r for r in M.diagnose(tmp).rows if r["check"] == "unpriced models"]
+        check("unpriced-turns: a ledger whose models all price yields no such "
+              "line - only the OK row: %r" % (_unp_ok,),
+              [r["level"] for r in _unp_ok] == ["OK"]
+              and "turn" not in _unp_ok[0]["detail"]
+              and "/audit:version" not in (_unp_ok[0]["fix"] or ""))
+        sh.rmtree(_led)
+
         # --- the ttl-trade row: wired beside the ledger it cannot read this from
         names_led = [r["check"] for r in rep_led.rows]
         check("the ttl-trade row is wired into diagnose() and sits directly "

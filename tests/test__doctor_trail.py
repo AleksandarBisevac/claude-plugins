@@ -189,18 +189,22 @@ def _cases(check):
         ul.append_rows(unpriced_ledger, [
             {"ts": "2026-01-01T00", "sessionId": "s-unpriced",
              "model": "claude-future-9", "in": 10, "out": 400, "cacheW5m": 0,
-             "cacheW1h": 0, "cacheR": 90}])
+             "cacheW1h": 0, "cacheR": 90, "msgs": 6}])
         rep = base.Report()
         M.check_unpriced_models(rep, tmp,
                                {"usage": {"ledgerDir": "unpriced-usage"}},
                                mrel, ul.DEFAULT_PRICING)
         check("dt-up2 a model the price table has no row for is named with its "
-              "own token count - %r" % (_detail(rep, "unpriced models"),),
+              "own turn and token counts - %r" % (_detail(rep, "unpriced models"),),
               _levels(rep, "unpriced models") == ["WARNING"]
               and "claude-future-9" in _detail(rep, "unpriced models")
+              and "6 turn" in _detail(rep, "unpriced models")
               and "500 token" in _detail(rep, "unpriced models"))
-        check("dt-up3 ...and the remedy names the config key that fixes it",
-              "usage.pricing" in _fix(rep, "unpriced models"))
+        check("dt-up3 ...and the remedy names both ways to price it: the "
+              "published table and the config key - %r"
+              % (_fix(rep, "unpriced models"),),
+              "/audit:version" in _fix(rep, "unpriced models")
+              and "usage.pricing.claude-future-9" in _fix(rep, "unpriced models"))
 
         check("dt-up3b ...and names `/audit:usage --backfill` as the step after "
               "adding the row, because a row stamped unpriced is never "
