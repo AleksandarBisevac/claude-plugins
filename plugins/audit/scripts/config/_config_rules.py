@@ -72,7 +72,7 @@ KNOWN_ROOT = {
     "trivialLineThreshold", "stateDir", "logsDir", "bypassKeyword",
     "secretPatterns", "guardEdits", "bashWriteCheck", "tddReminder", "usage",
     "journal", "evidence", "policy", "ui", "priority", "portability", "executor",
-    "review", "ci",
+    "review", "ci", "readerDocs", "fixChangelogFragment",
 }
 # The tiers `planGate` may pin. Mirror of hooks/_config.py PLAN_GATE_TIERS (that
 # module stays the source of truth for the gate itself); the selftest below pins
@@ -674,6 +674,15 @@ def validate_config(obj):
 
     if "exemptGlobs" in obj and not _is_str_list(obj["exemptGlobs"]):
         findings.append("exemptGlobs must be an array of strings")
+
+    if "readerDocs" in obj and not (_is_str_list(obj["readerDocs"])
+                                    and all(d.strip() for d in obj["readerDocs"])):
+        findings.append("readerDocs must be an array of non-empty strings")
+
+    if "fixChangelogFragment" in obj and not (
+            isinstance(obj["fixChangelogFragment"], str)
+            and obj["fixChangelogFragment"].strip()):
+        findings.append("fixChangelogFragment must be a non-empty string")
 
     # A truthy string here is the dangerous typo: "false" is truthy in most
     # languages a reader might be coming from, and the hook ignores a non-bool

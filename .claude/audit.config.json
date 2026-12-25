@@ -16,6 +16,7 @@
       "tools/gate-parity.py"
     ]
   },
+  "fixChangelogFragment": "changelog.d/{id}.fixed.md",
   "review": {
     "perTask": "signals"
   },

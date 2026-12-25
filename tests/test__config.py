@@ -5998,8 +5998,24 @@ def _slot_spender_cases(check):
           == ["agent a6773d750dcfc821b", "the main loop", M.SLOT_UNRECORDED_WHO])
 
 
+def _documented_key_cases(check):
+    """(dk) A key the plugin reads is one the config check knows."""
+    import _config_rules
+    for key, value in (("readerDocs", ["docs/*.md"]),
+                       ("fixChangelogFragment", "changelog.d/{id}.fixed.md")):
+        findings, warnings = _config_rules.validate_config({key: value})
+        check("dk1 a config carrying %s draws no finding and no unknown-key "
+              "warning, and DEFAULTS states it: %r" % (key, (findings, warnings)),
+              findings == [] and warnings == [] and key in M.DEFAULTS)
+    findings, warnings = _config_rules.validate_config({"readerDoc": []})
+    check("dk2 SECOND DIRECTION: a misspelt key still draws exactly one "
+          "unknown-key warning: %r" % (warnings,),
+          findings == [] and len(warnings) == 1 and "readerDoc" in warnings[0])
+
+
 def _all_cases(check):
     _cases(check)
+    _documented_key_cases(check)
     _unreadable_plan_state_cases(check)
     _resave_shard_cases(check)
     _slot_spender_cases(check)

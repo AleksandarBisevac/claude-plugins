@@ -15520,6 +15520,43 @@ def _held_cases(check):
           and ("P1", "review.outcome") in _dr_fields
           and ("P1.2", "commit") in _dr_fields)
 
+    # A project naming `fixChangelogFragment` gets the fix task's fragment in
+    # its files, under the id the add allocates; the twin with the key unset
+    # declares the finding's paths alone.
+    def fragment_fix(name, pattern):
+        proj, mpath = project(name, [ph("P1", [tk("P1.1")], review={
+            "findings": [finding("P1-R1")]})])
+        if pattern is not None:
+            cpath = os.path.join(proj, ".claude", "audit.config.json")
+            with open(cpath, encoding="utf-8") as fh:
+                body = json.load(fh)
+            body["fixChangelogFragment"] = pattern
+            _panel_write._atomic_write_json(cpath, body)
+        res = verb(proj, "add", "fix R1", "--phase", "P1", "--files", "src/f.ts",
+                   "--fixes", "P1-R1")
+        with open(mpath, encoding="utf-8") as fh:
+            plan = json.load(fh)
+        added = [t for p_ in plan["phases"] for t in p_["tasks"]
+                 if t["id"] == "P1.2"]
+        notes = " ".join(n.get("text", "") for n in
+                         (added[0].get("notes") or [] if added else []))
+        return res, (added[0]["files"] if added else None), notes
+    _cf_res, _cf_files, _cf_notes = fragment_fix("fix-fragment", "changelog.d/{id}.fixed.md")
+    check("cf1 `add --fixes` in a project whose config names "
+          "`fixChangelogFragment` declares changelog.d/P1.2.fixed.md, the "
+          "pattern under the new task's id, and a scope note names the key: %r"
+          % ((_cf_res[0], _cf_files),),
+          _cf_res[0] == 0 and _cf_files is not None
+          and _cf_files.count("changelog.d/P1.2.fixed.md") == 1
+          and "scope: changelog.d/P1.2.fixed.md" in _cf_notes
+          and "fixChangelogFragment" in _cf_notes)
+    _cq_res, _cq_files, _cq_notes = fragment_fix("fix-fragment-unset", None)
+    check("cf2 SECOND DIRECTION: with the key unset the fix task's files are "
+          "the typed file alone, no fragment and no fragment note: %r"
+          % ((_cq_res[0], _cq_files),),
+          _cq_res[0] == 0 and _cq_files == ["src/f.ts"]
+          and "fixChangelogFragment" not in _cq_notes)
+
     # Linked by `resolve-finding`, then reopened: the link is not the key.
     proj, mpath = project("relinked", [ph("P1", [tk("P1.1")], review={
         "findings": [finding("P1-R1")]})])

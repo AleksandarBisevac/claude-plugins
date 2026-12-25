@@ -4418,7 +4418,17 @@ def _leads_with_test(by_finding):
         f.get("paths") and _fr.is_test_path(f["paths"][0]) for f in by_finding)
 
 
-def _fix_task_args(args, targets, project, fixes, records=()):
+def _fix_fragment_path(project, task_id):
+    """The changelog fragment a fix task `task_id` declares: the project's
+    `fixChangelogFragment` pattern with `{id}` replaced, or None when the key
+    is unset, empty or not a string, or no id is known yet."""
+    pattern = _panel_write.read_config(project).get("fixChangelogFragment")
+    if not task_id or not isinstance(pattern, str) or not pattern.strip():
+        return None
+    return pattern.strip().replace("{id}", task_id)
+
+
+def _fix_task_args(args, targets, project, fixes, records=(), task_id=None):
     """`(args, notes)` for a task fixing the findings `targets` (`fixes`, their
     ids): `args` copied, widened onto every path the findings name, with the
     discipline they ask for when the caller picked none, and the notes that
@@ -4441,7 +4451,11 @@ def _fix_task_args(args, targets, project, fixes, records=()):
     task carries one tests.add clause per finding (`_fix_clauses`) unless the
     caller wrote its own or asked for gate-only: a red-first task with no case
     gave its executor nothing to write, and a test it could not declare stopped
-    it for a scope widening."""
+    it for a scope widening.
+
+    A PROJECT NAMING `fixChangelogFragment` GETS THAT FRAGMENT DECLARED: the
+    pattern with `{id}` replaced by `task_id` joins the files, with a note
+    saying so; with the key unset the files are the findings' alone."""
     scope = _fix_scope(targets, project, records)
     args = argparse.Namespace(**vars(args))
     sources = [p for p in scope["paths"] if not _fr.is_test_path(p)]
@@ -4453,6 +4467,11 @@ def _fix_task_args(args, targets, project, fixes, records=()):
             added.append(suite)
     args.files = list(args.files or []) + scope["paths"] + added
     notes = []
+    fragment = _fix_fragment_path(project, task_id)
+    if fragment and fragment not in args.files:
+        args.files.append(fragment)
+        notes.append("scope: %s, the changelog fragment this project's "
+                     "`fixChangelogFragment` names for a fix task" % fragment)
     if scope["paths"]:
         notes.append("scope: %s, every path the finding(s) %s name"
                      % (", ".join(scope["paths"]), ", ".join(fixes)))
@@ -4755,9 +4774,11 @@ def _locked_add(args, project, config, mpath, title, out):
             args = argparse.Namespace(**vars(args))
             args.tests_mode, bug_note = _bug_fix_discipline(bug)
 
+    task_id = _allocate_id(assembled, phase_id, _mint_suffix(mpath, assembled))
     fix_notes = []
     if fixes:
-        args, fix_notes = _fix_task_args(args, targets, project, fixes, records)
+        args, fix_notes = _fix_task_args(args, targets, project, fixes, records,
+                                         task_id)
     # A tdd mode the caller typed over an inline suite stays theirs; the note
     # saying what the red-first helper will meet is printed with the add as
     # well as kept on the task.
@@ -4775,7 +4796,6 @@ def _locked_add(args, project, config, mpath, title, out):
     declared = _union_paths(_split_csv(args.files), _tests_add_paths(args.tests_add)[0])
     by_runner = _unit_runner_paths(phase, assembled, project, declared) if fixes else {}
     companions, companion_notes = _companions_for(project, declared, intent, by_runner)
-    task_id = _allocate_id(assembled, phase_id, _mint_suffix(mpath, assembled))
     mode_before_build = args.tests_mode
     task, unnamed_add, gate_basis = _build_task(task_id, title, args, phase,
                                                 assembled, failing_row,
@@ -12022,7 +12042,8 @@ def _batch_build_tasks(doc, ids, keys, phase, first, assembled, project, mpath,
             continue
         notes, companions = [], []
         if fixes:
-            args, notes = _fix_task_args(args, targets, project, fixes, records)
+            args, notes = _fix_task_args(args, targets, project, fixes, records,
+                                         tid)
             declared = _union_paths(_split_csv(args.files),
                                     _tests_add_paths(args.tests_add)[0])
             companions, _cn = _companions_for(

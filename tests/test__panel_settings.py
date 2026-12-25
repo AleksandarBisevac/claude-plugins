@@ -74,7 +74,12 @@ def _cases(check):
     # with a live preview, light/dark pairs and a contrast check. A text field
     # here holding a theme name beside it would be a second control writing the
     # same key, free to disagree with the tab about which theme is on.
-    _settings_exempt = {"policy", "enforce", "ui"}
+    #
+    # `readerDocs` and `fixChangelogFragment` are read by `audit-task.py` when it
+    # scopes a task; the form has no field for either yet, so they are left to
+    # the file and named here rather than failing the whole-set comparison.
+    _settings_exempt = {"policy", "enforce", "ui", "readerDocs",
+                        "fixChangelogFragment"}
     _expected = {k for k in _vc.KNOWN_ROOT
                  if k not in _containers and k not in _settings_exempt}
     for _parent, _keys in _containers.items():

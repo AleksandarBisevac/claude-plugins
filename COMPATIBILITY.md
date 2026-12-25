@@ -755,6 +755,11 @@ is still true of a nested key.
   recommended amount and the measured sessions it rests on. There is no default, and
   `/audit:init` asks for it.
 
+  **`readerDocs` and `fixChangelogFragment` are additive config keys.** `readerDocs` was
+  read before it was published, so a config that already set it means what it meant;
+  `fixChangelogFragment` makes a fix task declare the named changelog fragment. A config
+  setting neither scopes its fix tasks and its owed documents exactly as before.
+
   **`executor.writerEffort` is an additive config key.** It names the effort every session
   the drive runs is started at - each writer, each reviewer, the validation session - one of
   `low`, `medium`, `high`, `xhigh`, `max` (a pinned mirror of `run-agent-session.py`'s
