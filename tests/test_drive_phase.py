@@ -32878,6 +32878,7 @@ def _skill_units(check):
     _writer_effort_units(check, M, task_u)
     _review_skill_session_units(check, M)
     _skill_invoked_units(check, M)
+    _resolved_model_units(check, M)
     _phase_review_slice_units(check, M)
     _phase_review_lost_state_units(check, M)
     _phase_review_refused_units(check, M)
@@ -33533,6 +33534,57 @@ def _invoked_record(root, name, invoked, skills=("alpha-house", "audit:beta-hous
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(json.dumps(body) + "\n")
     return path
+
+
+def _model_entry(root, name, fields):
+    """The session entry the drive writes for a writer dispatched with
+    `--model opus` whose runner record carries `fields` beside its line."""
+    path = _invoked_record(root, name, None, skills=())
+    with open(path, "r", encoding="utf-8") as fh:
+        body = json.loads(fh.read())
+    body.update(fields)
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(body) + "\n")
+    return path
+
+
+def _resolved_model_units(check, M):
+    """A session entry names the model the runner resolved the dispatch's
+    `--model` to, read off the record, and never the alias as a model: a
+    record with only `modelAbsent` gives the alias as `modelAlias` and no
+    `model`."""
+    root = _harness.fixture_root("drive-resolved-model-")
+    task = {"id": "P1.1", "startedAt": "2026-01-01T00:00:00Z"}
+    try:
+        def entry(name, fields):
+            path = _model_entry(root, name, fields)
+            runs = M.read_sessions(path)
+            dispatch = {"seq": 1, "record": path,
+                        "argv": ["run-agent-session.py", "--model", "opus"]}
+            return M.session_entry(task, dispatch, runs[-1], "writer") if runs else {}
+        got = entry("r.jsonl", {"model": "claude-opus-5-6", "modelAlias": "opus"})
+        check("smr1 a session dispatched with --model opus whose record names "
+              "claude-opus-5-6 enters the plan with model claude-opus-5-6 and "
+              "modelAlias opus: %r" % (got,),
+              got.get("model") == "claude-opus-5-6"
+              and got.get("modelAlias") == "opus")
+        absent = entry("a.jsonl", {"modelAlias": "opus",
+                                   "modelAbsent": "no result event carried modelUsage"})
+        check("smr2 ...and a record with only modelAbsent gives the alias as "
+              "modelAlias and no model: %r" % (absent,),
+              "model" not in absent and absent.get("modelAlias") == "opus"
+              and absent.get("sessionId") == WRITER_SESSION)
+        full = entry("f.jsonl", {"model": "claude-haiku-5-5"})
+        check("smr3 a full id the record names is the model, with no alias "
+              "beside it, whatever the dispatch's --model said: %r" % (full,),
+              full.get("model") == "claude-haiku-5-5" and "modelAlias" not in full)
+        old = entry("o.jsonl", {})
+        check("smr4 a record carrying no resolution falls back to the dispatch's "
+              "--model, an alias placed as modelAlias and never as model: %r"
+              % (old,),
+              "model" not in old and old.get("modelAlias") == "opus")
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
 
 
 def _skill_invoked_units(check, M):

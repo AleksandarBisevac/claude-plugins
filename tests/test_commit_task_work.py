@@ -5833,6 +5833,42 @@ def _coauthor_cases(check, repos):
           mcode == 0 and _git_trailer(mine, msha, "Co-Authored-By")
           == ["claude-opus-5-5 <noreply@anthropic.com>"])
 
+    # AN ALIAS IS NOT A MODEL: a writer session whose result named no single
+    # model carries the alias as `modelAlias` and no `model`, and an entry
+    # naming the alias itself as `model` is read the same way. With no ledger
+    # beside them the commit has no trailer at all.
+    alias = repos.make()
+    alias_sessions = [_writer_session(None), _writer_session("opus", seq=2)]
+    alias_sessions[0]["modelAlias"] = "opus"
+    acode2, asha2, atext2 = _task_commit_with(alias, _FABLE, None,
+                                              sessions=alias_sessions)
+    check("co15 a writer session carrying only an alias (modelAlias, no model) "
+          "or the alias as its model contributes no co-author trailer, never "
+          "Co-Authored-By: opus: %r"
+          % ((acode2, _git_trailer(alias, asha2, "Co-Authored-By"),
+              atext2[-300:]),),
+          acode2 == 0 and _git_trailer(alias, asha2, "Co-Authored-By") == []
+          and "Co-Authored-By: opus" not in _message(alias, asha2))
+    resolved = repos.make()
+    resolved_sessions = [_writer_session("claude-opus-5-6")]
+    resolved_sessions[0]["modelAlias"] = "opus"
+    rcode, rsha, rtext = _task_commit_with(resolved, _FABLE, None,
+                                           sessions=resolved_sessions)
+    check("co16 ...and a session whose entry names the resolved full id beside "
+          "its alias still writes the trailer, naming the id: %r"
+          % ((rcode, _git_trailer(resolved, rsha, "Co-Authored-By")),),
+          rcode == 0 and _git_trailer(resolved, rsha, "Co-Authored-By")
+          == ["claude-opus-5-6 <noreply@anthropic.com>"])
+    check("co17 the record's reading asked directly: an alias as model or as "
+          "modelAlias alone is no model, a full id is: %r"
+          % (M.session_models({"startedAt": _STARTED,
+                               "sessions": alias_sessions + resolved_sessions}),),
+          M.session_models({"startedAt": _STARTED,
+                            "sessions": alias_sessions + resolved_sessions})
+          == ["claude-opus-5-6"]
+          and M.session_models({"startedAt": _STARTED,
+                                "sessions": alias_sessions}) == [])
+
     # THE FALLBACK says which reading named the model.
     fall = repos.make()
     fcode, fsha, ftext = _task_commit_with(

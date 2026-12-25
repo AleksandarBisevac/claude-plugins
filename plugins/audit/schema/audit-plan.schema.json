@@ -1798,7 +1798,11 @@
               },
               "model": {
                 "type": "string",
-                "description": "The model the dispatch named."
+                "description": "The full model id the session ran on, as the runner's record resolved it. Absent when the result named no single model; an alias is never written here."
+              },
+              "modelAlias": {
+                "type": "string",
+                "description": "The alias the dispatch named (`opus`, `sonnet`, ...) when it named one; beside `model` when the runner resolved it, alone when the result named no single model."
               },
               "cost": {
                 "type": "number",

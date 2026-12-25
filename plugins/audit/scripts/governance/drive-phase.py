@@ -4155,7 +4155,10 @@ def read_sessions(path):
     runner's line prints for the result's (`absent` when the result carried
     none); `declared` the names of
     the skills the session was started with (`[]` for none), `invoked` the
-    runner's `skillsInvoked`, or None when the line carries no such list. Reading
+    runner's `skillsInvoked`, or None when the line carries no such list;
+    `model`, `modelAlias` and `modelAbsent` the runner's resolution of the
+    session's `--model` (`run-agent-session.resolved_model`), each None when the
+    record leaves it out. Reading
     stops at a line that does not parse: the runner may be part-way through
     writing it. `[]` when there is no record yet (the run has not happened, or is
     running)."""
@@ -4190,7 +4193,10 @@ def read_sessions(path):
                      "invoked": [str(n) for n in invoked]
                      if isinstance(invoked, list) else None,
                      "startedAt": body.get("startedAt"),
-                     "durationMs": body.get("durationMs")})
+                     "durationMs": body.get("durationMs"),
+                     "model": body.get("model"),
+                     "modelAlias": body.get("modelAlias"),
+                     "modelAbsent": body.get("modelAbsent")})
     return runs
 
 
@@ -4404,12 +4410,29 @@ def session_entry(task, dispatch, run, role):
     entry = {"role": role, "start": start_key(task), "seq": dispatch["seq"],
              "round": dispatch.get("round", 0), "sessionId": run.get("session"),
              "record": dispatch["record"]}
-    found = {"model": _argv_after(dispatch.get("argv"), "--model"),
-             "cost": _cost_number(run.get("cost")), "stream": stream,
+    found = dict(session_model(run, _argv_after(dispatch.get("argv"), "--model")))
+    found.update({"cost": _cost_number(run.get("cost")), "stream": stream,
              "head": dispatch.get("head"), "startedAt": run.get("startedAt"),
-             "ms": _length(run.get("durationMs"))}
+             "ms": _length(run.get("durationMs"))})
     entry.update((k, v) for k, v in found.items() if v is not None)
     return entry
+
+
+def session_model(run, argv_model):
+    """`{"model": id, "modelAlias": alias}` for the session `run`
+    (`read_sessions`) ran, read off the runner's resolution: `model` only when
+    the record names a resolved id, so a session whose result named no single
+    model (`modelAbsent`) gets its alias as `modelAlias` and no `model`. A record
+    carrying none of the three - a runner that predates the resolution - falls
+    back to the dispatch's `--model` `argv_model`, placed under `modelAlias`
+    when it is an alias (`_config_rules.MODEL_ALIASES`), never under `model`."""
+    if any(run.get(k) is not None for k in ("model", "modelAlias", "modelAbsent")):
+        found = {"model": run.get("model"), "modelAlias": run.get("modelAlias")}
+    elif argv_model in _config_rules.MODEL_ALIASES:
+        found = {"modelAlias": argv_model}
+    else:
+        found = {"model": argv_model}
+    return {k: v for k, v in found.items() if v is not None}
 
 
 def record_session(ctx, task, entry):
