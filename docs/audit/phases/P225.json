@@ -60,11 +60,13 @@
         "severity": "high",
         "file": "tests/test_run_agent_session.py",
         "issue": "every suite (a deferred widening) is red at e88ef76; the task gate of P225.5-aqu, P225.6-aqu deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of every suite (a deferred widening) names a path at a line; the run reported failing tests/test_run_agent_session.py, cases tests/test_run_agent_session.py: FAIL ras73 a record with none of the new keys is read by the d...",
-        "resolution": "make every suite (a deferred widening) pass at the phase head; the cause is in what P225.5-aqu, P225.6-aqu changed",
-        "fixTask": "P225.8-aqu"
+        "resolution": "fixed in P225.8-aqu (562477a98f63): make every suite (a deferred widening) pass at the phase head; the cause is in what P225.5-aqu, P225.6-aqu changed",
+        "fixTask": "P225.8-aqu",
+        "commit": "562477a98f63",
+        "status": "fixed"
       }
     ],
-    "outcome": "[findings: 5 - 2 high, 0 med, 3 low; 1 with a recorded fix commit]"
+    "outcome": "[findings: 5 - 2 high, 0 med, 3 low; 2 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -3915,7 +3917,7 @@
     {
       "id": "P225.7-aqu",
       "title": "A project's own price rows win over the published table row by row, not by switching it off",
-      "status": "pending",
+      "status": "in_progress",
       "description": "_usage_core.resolve_pricing (around 643-661) returns as soon as meta.usage.pricing or usage.pricing declares any row, before read_published_pricing is called, so a project naming one model loses the published table for every other model, which falls back to the shipped rows. /audit:doctor then still advises running /audit:version, which changes nothing for that project. The stated rule is only that a project's own rows win. Fix: layer shipped, then published (when newer), then the project's rows, so each model is priced by the most specific table holding it, and the basis names the table that priced each row (with the published-basis work of the sibling task, P225.6).",
       "files": [
         "plugins/audit/scripts/usage/_usage_core.py",
@@ -3947,14 +3949,14 @@
         "P225.6-aqu"
       ],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-25T10:52:55Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -3969,13 +3971,325 @@
           "reader": "tests/test__doctor_trail.py",
           "reads": "plugins/audit/scripts/status/_doctor_trail.py",
           "text": "declared to answer a reading: tests/test__doctor_trail.py reads plugins/audit/scripts/status/_doctor_trail.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T10:53:31Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-25T10:52:55Z over scope 1344b72e8bb6",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T10:56:54Z",
+          "text": "writer session b0b7401c-86fd-4077-8d53-48833be45fd5 round 0: total_cost_usd=1.1920274 (from its own result; stream P225.7-aqu.writer.20261225T105333Z.40859.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T10:58:34Z",
+          "text": "drive mark: measured for the start of 2026-12-25T10:52:55Z: \"2026-12-25T10:58:20Z.383f86:sha256-68a521479987c7a49157706e1ff6172b\"",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T10:58:43Z",
+          "text": "drive mark: measured for the start of 2026-12-25T10:52:55Z: \"2026-12-25T10:58:38Z.5fb8cd:sha256-64ec4e3a4a55da223d333ee448b1ca15\"",
+          "origin": "drive"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P225.7-aqu.20261225T105255Z.0.jsonl",
+            "kind": "wait",
+            "ms": 0,
+            "startedAt": "2026-12-25T10:53:33Z"
+          },
+          {
+            "basis": "durationMs in session record P225.7-aqu.20261225T105255Z.0.jsonl",
+            "kind": "writer",
+            "ms": 191549,
+            "round": 1,
+            "startedAt": "2026-12-25T10:53:33Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-25T10:57:17Z",
+            "ms": 34565,
+            "basis": "selectionMs in run 2026-12-25T10:58:20Z.383f86's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-25T10:58:20Z.383f86"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-25T10:57:52Z",
+            "ms": 27734,
+            "basis": "durationMs in run 2026-12-25T10:58:20Z.383f86's record (run-test-gate --record)",
+            "runId": "2026-12-25T10:58:20Z.383f86"
+          }
+        ],
+        "firstStartedAt": "2026-12-25T10:52:55Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-25T10:52:55Z",
+        "dirtyPaths": 2,
+        "record": "344e4c630752ebd6cc3c2844256b5cb8"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261225T105255Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "b0b7401c-86fd-4077-8d53-48833be45fd5",
+          "record": ".claude/state/sessions/drive/P225.7-aqu.20261225T105255Z.0.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 1.1920274,
+          "stream": ".claude/state/sessions/P225.7-aqu.writer.20261225T105333Z.40859.jsonl",
+          "head": "562477a98f6371acab65a856473f182f210f175f",
+          "startedAt": "2026-12-25T10:53:33Z",
+          "ms": 191549
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-25T10:58:38Z.5fb8cd",
+        "status": "passed",
+        "durationMs": 1493,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:99a4240288ab93d014fb4c9e1703ff278720192b2c82af10611b9cdc04af2e9f",
+        "deferredDropped": 159,
+        "reuseKey": "1:sha256:6270e884844a6c5ea201b1217f752b5a1e5cbc380e9c4ca21bbb0c0cbb960356",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-25T10:58:20Z.383f86",
+          "ts": "2026-12-25T10:58:20Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "9207ad91-de09-40c7-94cf-37b727513947",
+        "selectionMs": 150,
+        "at": "2026-12-25T10:58:38Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-25T10:58:20Z.383f86",
+          "startedAt": "2026-12-25T10:57:52Z",
+          "durationMs": 27734,
+          "selectionMs": 34565,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:6270e884844a6c5ea201b1217f752b5a1e5cbc380e9c4ca21bbb0c0cbb960356",
+          "gateDigest": "sha256:99a4240288ab93d014fb4c9e1703ff278720192b2c82af10611b9cdc04af2e9f",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            ".claude/hooks/guard-uncommitted.py",
+            ".claude/hooks/require-claim-block.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__clause_coverage.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__commit_trail.py",
+            "tests/test__config.py",
+            "tests/test__config_rules.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__deps.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__evidence_io.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__filed_returns.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py",
+            "tests/test__id_refs.py"
+          ],
+          "deferredDropped": 159,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-25T10:57:16Z-a2ac6cb5",
+          "gateReach": {
+            "gaps": []
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test__usage_core.py tests/test__doctor_trail.py), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__doctor_trail.py",
+              "tests/test__usage_core.py"
+            ],
+            "coverageBasis": "the runner named 9 path(s); the work under test declares 5 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 5 more; declared but not named by the run: changelog.d/P225.7-aqu.fixed.md, plugins/audit/scripts/status/_doctor_trail.py, plugins/audit/scripts/usage/_usage_core.py; breadth: the run named 3 suite path(s) and this task declares 5 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "9207ad91-de09-40c7-94cf-37b727513947",
+          "at": "2026-12-25T10:58:20Z",
+          "testedState": {
+            "head": "562477a98",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:ac421a894fb95c50e90c6e33639cb5664685980ef5ee7a4d34ad707596d88d34",
+            "scopeBasis": "5 declared file(s); 5 read, 0 missing",
+            "scopeListDigest": "sha256:b68d73c6b3fc232b27e4a3c0b5ab3827cf95dc7447234a2cbbe31c00d41b089c",
+            "dirtyDigest": "sha256:7f1377b45fd506953319ecbd33004d6ce0ca6334ce1db1ba5af8e8a8ce4edaab",
+            "dirtyBasis": "git described the tree before the run; 5 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 20566,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test__usage_core.py tests/test__doctor_trail.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 7119,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 346,
+                "files": [
+                  {
+                    "path": "tests/test__usage_core.py",
+                    "cases": 154,
+                    "seconds": 0.5
+                  },
+                  {
+                    "path": "tests/test__doctor_trail.py",
+                    "cases": 192,
+                    "seconds": 6.9
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (2 timed); tests/test__doctor_trail.py 6.9s; tests/test__usage_core.py 0.5s",
+              "command": "python3 tools/sweep-selftests.py tests/test__usage_core.py tests/test__doctor_trail.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-25T10:58:20Z.383f86",
+            "launch": "2026-12-25T10:57:16Z-a2ac6cb5",
+            "status": "passed",
+            "at": "2026-12-25T10:58:20Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-25T10:58:38Z.5fb8cd",
+        "status": "passed",
+        "at": "2026-12-25T10:58:38Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-25T10:52:55Z",
+        "round": 1,
+        "at": "2026-12-25T10:59:11Z",
+        "scopeDigest": "sha256:ac421a894fb95c50e90c6e33639cb5664685980ef5ee7a4d34ad707596d88d34",
+        "scope": [
+          "plugins/audit/scripts/usage/_usage_core.py",
+          "tests/test__usage_core.py",
+          "plugins/audit/scripts/status/_doctor_trail.py",
+          "tests/test__doctor_trail.py",
+          "changelog.d/P225.7-aqu.fixed.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P225.7-aqu.fixed.md, plugins/audit/scripts/usage/_usage_core.py, tests/test__usage_core.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P225.7-aqu written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test__usage_core.py: a published cache pricing claude-opus-6 and a config declaring only claude-x-1 price both models, each by its own table; red at the phase head where claude-opus-6 is unpriced",
+            "tests/test__usage_core.py: a config row for a model the published table also prices wins (quiet twin)"
+          ],
+          "redFirst": {
+            "at": "2026-12-25T10:57:11Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test__usage_core.py` in a throwaway tree at HEAD exited 1 with 1 of 135 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - pub11 (house FAIL): SELFTEST FAILED: 133/135 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__usage_core.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:8db9702252e4d683c9401b35ce0401edf4507d607850bc0c1b4f20ad4ac35bf3; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-25T10:58:20Z.383f86, held for this start as run 2026-12-25T10:58:38Z.5fb8cd, which repeated its verdict, ran the proof's command `python3 tools/sweep-selftests.py tests/test__usage_core.py tests/test__doctor_trail.py` whole as step `python3 tools/sweep-selftests.py tests/test__usage_core.py tests/test__doctor_trail.py`, a gate entry the proof ran cut to the task's own suites, printing tests/test__doctor_trail.py: 192 case(s), tests/test__usage_core.py: 154 case(s), exit 0 over 346 check(s) - no fewer than the task leg's 135 collected - and named tests/test__doctor_trail.py, tests/test__usage_core.py, its recorded digest of the declared files matching them as filed",
+            "fixLeg": "task-gate",
+            "head": "562477a98f6371acab65a856473f182f210f175f",
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__doctor_trail.py",
+                  "sha256": "sha256:0c09d03084512d9b78667074847e112aaf0c23f15d8bccefe9a84eb534d1f50e"
+                },
+                {
+                  "path": "tests/test__usage_core.py",
+                  "sha256": "sha256:0b6b46d1d72f3e309d945ac7e8f1cb39e2a6b32b47c97d6ed6672a7e5c4e1025"
+                }
+              ],
+              "sha256": "sha256:28e4e85089ff68ee68aed14ab46e64368f7e3df4508403b16052d56ea82764e5"
+            },
+            "fixLegRunId": "2026-12-25T10:58:20Z.383f86"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:bf88a680bcc94946b049f267f6cc85a161ec944efe690f8f6486190118c4507c\",\"dirtyDigest\":\"sha256:a679f394f5759742c0152114576b1bf019cffa2525877cf9430b5ae4da5608ca\",\"dirtyPaths\":{\"changelog.d/P225.7-aqu.fixed.md\":\"80007fe5230eca53\",\"plugins/audit/scripts/usage/_usage_core.py\":\"1a25abfa32183640\",\"tests/test__usage_core.py\":\"0b6b46d1d72f3e30\"},\"head\":\"562477a98\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"changelog.d/P225.7-aqu.fixed.md\",\"plugins/audit/scripts/status/_doctor_trail.py\",\"plugins/audit/scripts/usage/_usage_core.py\",\"tests/test__doctor_trail.py\",\"tests/test__usage_core.py\"],\"scopeDigest\":\"sha256:ac421a894fb95c50e90c6e33639cb5664685980ef5ee7a4d34ad707596d88d34\",\"v\":2}",
+          "writerClaim": "Each model is now priced by the most specific table that holds it. Before this change, a project that declared even one price row lost the published table for every other model, and those models fell back to the shipped rows. Now `resolve_pricing` builds the table in layers: shipped rows, then the published table when it is newer, then the project's own rows (the plan's `meta.usage.pricing` if it declares any, otherwise the raw config's `usage.pricing`).\n\nThe required check passes: `python3 tools/sweep-selftests.py tests/test__usage_core.py` → 1/1 files ok. The pre-gate is clean (0 register citations, 0 prose number claims) and `changelog-check` accepts the fragment. I also ran `test__usage_economics.py` and `test_usage_ledger.py`, which read this code; they pass. I did not run `test__doctor_trail.py`, since the drive runs that itself.\n\n**What changed in `_usage_core.py`:**\n- **Per-row source:** the answer now carries `rowBasis` (which table priced each row). When the published table prices rows beneath the project's, it also carries `published`, `publishedAsOf` and `publishedSource`.\n- **Dates:** those published rows get the published table's date in `rowAsOf`.\n- **Naming:** when a project table sits over the published one, `pricing_table_name` names both, so the cost phrase no longer credits the project's table with rows it did not price.\n- **Lookup helper:** `_row_pricing_basis(model, answer)` finds a row the same way `rates_for` does and returns which table priced it. I first made it public, but `test_usage_ledger` (rx1–rx3) then failed because every public name must be re-exported by `usage_ledger.py`, which is outside my files. Keeping it private avoided that.\n- **Unchanged:** when both the plan and the config declare rows, the plan's table still replaces the config's whole, as before. I only placed the project's rows above the published table.\n\n**Red at HEAD:** with HEAD's `_usage_core.py` put back, pub11 fails because `claude-opus-6` has no price there, and pub12 then errors on the missing helper. I restored my version in the same command and cleared `__pycache__`. I did not separately try a mutation that puts the published layer above the project's rows; by reading, pub12 would fail on it, since the price would be 11.0 instead of 3.0.\n\n**Declared files left untouched:**\n- `plugins/audit/scripts/status/_doctor_trail.py`: the advice \"run /audit:version to refresh the published price table\" was wrong only because of the resolver. A project with its own rows now does get published rows for the models it doesn't name, so the advice is right as written.\n- `tests/test__doctor_trail.py`: nothing in the doctor changed, so it needs no new case.\n\n**Dependants:**\n- `_evidence_io.py`, `_journal_io.py`, `_trail_audit.py`, `audit-journal.py`, `drive-phase.py`, `_ado_drift.py`, `_manifest_merge.py`, `_task_timing.py` (import `_usage_core`): still correct. The answer keeps the same keys and meanings (`table`, `basis`, `asOf`, `source`, `rowAsOf`, plus `published`/`publishedWhy` when present). The new keys are only additions, and I found no reader of `published` or `publishedWhy` outside `_usage_core.py`.\n  - The one difference callers will see: for a project answer over a usable published table, `table` now holds the published rows and `rowAsOf` dates them. That is the fix itself.\n  - `usage_ledger.py` re-exports names from `_usage_core`. It still passes (rx1–rx3) because the new helper is private.\n- `tests/test__usage_core.py` dependants (`.github/sweep-costs.json`, `_config.py`, `_usage_core.py`, `tests/test__refs.py`, `PLUGIN-BUILD-GUIDE.md`, `tests/fixtures/pricing-page-2026-10-10.md`): still correct. The path, `_cases` and `_selftest` are unchanged, and the added cases are a few lines in the cost table's terms.\n- `_doctor_trail.py` dependants (`audit-doctor.py`, `test__doctor_report.py`, `test__doctor_setup.py`, `test__doctor_trail.py`, `test__evidence_io.py`, `test_audit_doctor.py`, `test__output.py`, `PLUGIN-BUILD-GUIDE.md`): still correct, because the file is unchanged.\n- `tests/test__doctor_trail.py` dependants (`sweep-costs.json`, `_doctor_trail.py`, `tools/affected.py`, `tools/prove-gates.py`): still correct, because the file is unchanged.\n- `changelog.d/P225.7-aqu.fixed.md`: new, and no file names it.\n\nclaims:\n- pub11 fails at HEAD on the price for claude-opus-6 (the config return skipped the published table): seen by running the suite with HEAD's `_usage_core.py`.\n- pub12 guards the project row winning: it asserts a price of 3.0 against the published table's 11.0, so the two orderings give different values.\n- The changelog fragment contains no number and no register id: both pre-gate lints and `changelog-check` are clean.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test__usage_core.py\", \"line\": 1387}, \"2\": {\"delivered\": true, \"file\": \"tests/test__usage_core.py\", \"line\": 1407}, \"3\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/usage/_usage_core.py\", \"line\": 697}, \"4\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/usage/_usage_core.py\", \"line\": 685}, \"casesAdded\": [\"pub11\", \"pub12\"]}",
+          "diffPaths": [
+            "changelog.d/P225.7-aqu.fixed.md",
+            "plugins/audit/scripts/usage/_usage_core.py",
+            "tests/test__usage_core.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n- pub11 fails at HEAD on the price for claude-opus-6 (the config return skipped the published table): seen by running the suite with HEAD's `_usage_core.py`.\n- pub12 guards the project row winning: it asserts a price of 3.0 against the published table's 11.0, so the two orderings give different values.\n- The changelog fragment contains no number and no register id: both pre-gate lints and `changelog-check` are clean.",
+          "casesAdded": [
+            "pub11",
+            "pub12"
+          ],
+          "testsAddGaps": [
+            "tests/test__usage_core.py: a config row for a model the published table also prices wins (quiet twin) - bound to `pub12`, which the suite did not print"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
+        }
+      }
     },
     {
       "id": "P225.8-aqu",
       "title": "fix P225-R5: every suite (a deferred widening) is red at e88ef76; the task ga...",
-      "status": "in_progress",
+      "status": "done",
       "description": "every suite (a deferred widening) is red at e88ef76; the task gate of P225.5-aqu, P225.6-aqu deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of every suite (a deferred widening) names a path at a line; the run reported failing tests/test_run_agent_session.py, cases tests/test_run_agent_session.py: FAIL ras73 a record with none of the new keys is read by the d...\n\nAcceptance:\n(1) make every suite (a deferred widening) pass at the phase head; the cause is in what P225.5-aqu, P225.6-aqu changed",
       "files": [
         "tests/test_run_agent_session.py"
@@ -3998,14 +4312,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "562477a98f63",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches tests/test_run_agent_session.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P225.8-aqu written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-25T10:31:03Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-25T10:38:29Z",
+      "verifiedBy": [
+        "tests/test_run_agent_session.py: the case P225-R5 asks for, locking the behaviour at HEAD"
+      ],
       "notes": [
         {
           "at": "2026-12-25T10:30:57Z",
@@ -4118,17 +4434,17 @@
             "ms": 30783,
             "round": 2,
             "startedAt": "2026-12-25T10:37:15Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 562477a98f63",
+            "kind": "commit",
+            "ms": 4743,
+            "startedAt": "2026-12-25T10:38:19Z"
           }
         ],
         "firstStartedAt": "2026-12-25T10:31:03Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-25T10:31:03Z",
-        "dirtyPaths": 3,
-        "record": "2889ab437e985090c79eff7834a48e1c"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -4332,6 +4648,18 @@
             "returnDigest": "sha256:a5558c3f4cf93535c380b73d807a0f3a5febb6cc7da4e857a59cc1ef039723ee"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "562477a98f63",
+        "at": "2026-12-25T10:38:29Z",
+        "return": "P225.8-aqu `reviewerRecord` (start 2026-12-25T10:31:03Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-25T10:33:49Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "e88ef76c0e297f5cba4a35b44f35d5aed5debea1",
+        "status": "not-attempted"
       }
     }
   ],
@@ -4359,90 +4687,10 @@
         "P225.1": "2026-12-25T05:00:27Z.2632a0",
         "P225.2": "2026-12-25T05:18:43Z.a1f14a",
         "P225.4-aqu": "2026-12-25T07:31:38Z.216664",
-        "P225.3": "2026-12-25T08:04:46Z.249c83"
-      },
-      "red": {
-        "head": "e88ef76c0e297f5cba4a35b44f35d5aed5debea1",
-        "records": {
-          "P225.5-aqu": "2026-12-25T09:28:14Z.192afb",
-          "P225.6-aqu": "2026-12-25T09:41:04Z.80778e"
-        },
-        "failing": {
-          "every suite (a deferred widening)": [
-            "P225.5-aqu",
-            "P225.6-aqu"
-          ]
-        },
-        "tails": {
-          "every suite (a deferred widening)": " (No such file or directory)); read off <outside-repo>, a file Claude Code writes and does not document\\n'\nPASS ras57 across every run this suite made, no parent temp directory (118 looked in) still holds a session directory: {}\n\nSELFTEST FAILED: 165/166 cases passed\n\nFAIL  tests/test_run_agent_session.py: exited 1\nskipped: 10 cases in 6 files, each counted as passed in the total below\n201/202 files ok, 22684 cases\ncoverage: 168 shipped and development modules, each with a suite in tests/ or a named exemption\n"
-        },
-        "failed": {
-          "every suite (a deferred widening)": [
-            "tests/test_run_agent_session.py"
-          ]
-        },
-        "cases": {
-          "every suite (a deferred widening)": [
-            "tests/test_run_agent_session.py: FAIL ras73 a record with none of the new keys is read by the d..."
-          ]
-        },
-        "at": "2026-12-25T10:29:33Z",
-        "held": [
-          ".claude/hooks/arm-release-bypass.py",
-          ".claude/hooks/guard-release.py",
-          ".claude/hooks/guard-uncommitted.py",
-          ".claude/hooks/require-claim-block.py",
-          "tests/test__ado_connect.py",
-          "tests/test__ado_conventions.py",
-          "tests/test__ado_drift.py",
-          "tests/test__ado_fetch.py",
-          "tests/test__ado_fields.py",
-          "tests/test__ado_parent.py",
-          "tests/test__ado_tracked.py",
-          "tests/test__affected_tests.py",
-          "tests/test__areas.py",
-          "tests/test__branch.py",
-          "tests/test__claude_home.py",
-          "tests/test__clause_coverage.py",
-          "tests/test__cli_fmt.py",
-          "tests/test__commit_trail.py",
-          "tests/test__config.py",
-          "tests/test__config_rules.py",
-          "tests/test__config_rules_lints.py",
-          "tests/test__decide.py",
-          "tests/test__demo_cast.py",
-          "tests/test__deps.py",
-          "tests/test__doctor_ado.py",
-          "tests/test__doctor_completions.py",
-          "tests/test__doctor_hygiene.py",
-          "tests/test__doctor_policy.py",
-          "tests/test__doctor_report.py",
-          "tests/test__doctor_setup.py",
-          "tests/test__doctor_trail.py",
-          "tests/test__evidence_io.py",
-          "tests/test__evidence_view.py",
-          "tests/test__excerpt.py",
-          "tests/test__filed_returns.py",
-          "tests/test__fmt.py",
-          "tests/test__gate_derive.py",
-          "tests/test__gate_feed.py",
-          "tests/test__help.py",
-          "tests/test__help_lints.py",
-          "tests/test__id_refs.py"
-        ],
-        "introducers": {
-          "every suite (a deferred widening)": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of every suite (a deferred widening) names a path at a line",
-            "fallback": []
-          }
-        },
-        "findings": [
-          "P225-R5"
-        ]
+        "P225.3": "2026-12-25T08:04:46Z.249c83",
+        "P225.5-aqu": "2026-12-25T09:28:14Z.192afb",
+        "P225.6-aqu": "2026-12-25T09:41:04Z.80778e",
+        "P225.8-aqu": "2026-12-25T10:34:50Z.c20c7d"
       }
     },
     "signOff": {
@@ -4459,11 +4707,37 @@
   },
   "startedAt": "2026-12-25T04:28:16Z",
   "ci": {
-    "runId": "51752477378",
-    "sha": "9d47530bbec98329bd8cf84a2ff13f271a25e36b",
-    "at": "2026-12-25T09:31:08Z",
-    "conclusion": "success",
-    "supersedes": "51748342689",
+    "runId": "51763417929",
+    "sha": "ae5fe8560f814547d20319bb7d0a866d642af483",
+    "at": "2026-12-25T10:38:32Z",
+    "conclusion": "failure",
+    "failing": [
+      {
+        "job": "selftests (windows, plain 4)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (linux, stress 1)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (linux, plain 1)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (linux, floor 1)",
+        "steps": [
+          "verify slice"
+        ]
+      }
+    ],
+    "supersedes": "51752477378",
     "history": [
       {
         "runId": "51729154483",
@@ -4562,34 +4836,48 @@
         "sha": "9d47530bbec98329bd8cf84a2ff13f271a25e36b",
         "conclusion": "success",
         "at": "2026-12-25T09:31:08Z"
+      },
+      {
+        "runId": "51763417929",
+        "sha": "ae5fe8560f814547d20319bb7d0a866d642af483",
+        "conclusion": "failure",
+        "at": "2026-12-25T10:38:32Z",
+        "failing": [
+          {
+            "job": "selftests (windows, plain 4)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, stress 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, plain 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, floor 1)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "51729154483",
-      "sha": "2685de386514f90c919c18eb5c8f8fa87b47e1ae",
+      "runId": "51763417929",
+      "sha": "ae5fe8560f814547d20319bb7d0a866d642af483",
       "conclusion": "failure",
-      "at": "2026-12-25T07:34:27Z",
+      "at": "2026-12-25T10:38:32Z",
       "failing": [
         {
-          "job": "selftests (linux, floor 2)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (linux, plain 2)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
           "job": "selftests (windows, plain 4)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (linux, floor 1)",
           "steps": [
             "verify slice"
           ]
@@ -4601,58 +4889,19 @@
           ]
         },
         {
-          "job": "selftests (windows, plain 5)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (windows, cp1252 1)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (windows, cp1252 3)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
           "job": "selftests (linux, plain 1)",
           "steps": [
             "verify slice"
           ]
         },
         {
-          "job": "selftests (windows, plain 2)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (linux, stress 2)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (windows, cp1252 2)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (windows, plain 1)",
+          "job": "selftests (linux, floor 1)",
           "steps": [
             "verify slice"
           ]
         }
       ],
-      "openedBy": "51729154483",
-      "closedBy": "51748342689",
-      "closedSha": "f4e99ffd94bdab10ec7eb3916498717fc4bf0462",
-      "closedAt": "2026-12-25T08:06:24Z"
+      "openedBy": "51763417929"
     }
   }
 }

@@ -1374,6 +1374,45 @@ def _published_cases(check):
               "table: %r" % (got_c.get("basis"),),
               got_c["basis"] == "config" and got_c["table"]["claude-new-9"] == {"in": 1.0}
               and "published" not in got_c)
+        opus6 = {"in": 11.0, "out": 55.0, "cacheW5m": 13.75, "cacheW1h": 22.0,
+                 "cacheR": 1.1}
+        x1 = {"in": 3.0, "out": 9.0, "cacheW5m": 3.75, "cacheW1h": 6.0,
+              "cacheR": 0.3}
+        _write_json(path, {"pricingAsOf": "2099-01-01",
+                           "source": "https://example.test/p",
+                           "pricing": {"claude-opus-6": dict(opus6)}})
+        got_l = M.resolve_pricing(
+            None, {"usage": {"pricing": {"claude-x-1": dict(x1)}}},
+            published_path=path)
+        check("pub11 a config declaring only claude-x-1 over a published table "
+              "pricing claude-opus-6 prices both, each by its own table, and "
+              "the name says both tables: %r" % (got_l,),
+              "claude-opus-6" not in M.DEFAULT_PRICING
+              and M.price(counts, "claude-opus-6", got_l["table"]) == 11.0
+              and M.price(counts, "claude-x-1", got_l["table"]) == 3.0
+              and got_l["basis"] == "config"
+              and M._row_pricing_basis("claude-opus-6", got_l) == "published"
+              and M._row_pricing_basis("claude-x-1", got_l) == "config"
+              and M._row_pricing_basis("claude-haiku-4-5", got_l) == "shipped"
+              and M.rate_as_of("claude-opus-6", got_l) == "2099-01-01"
+              and got_l["published"] == path
+              and M.pricing_table_name(got_l)
+              == "the project's usage.pricing in .claude/audit.config.json, "
+              "over the published price table (dated 2099-01-01, "
+              "https://example.test/p, cached at %s) for every model it does "
+              "not name" % path)
+        got_w = M.resolve_pricing(
+            {"meta": {"usage": {"pricing": {"claude-opus-6": dict(x1)}}}},
+            None, published_path=path)
+        check("pub12 a plan row for a model the published table also prices "
+              "wins, and the published table is named for no row: %r"
+              % (got_w,),
+              M.price(counts, "claude-opus-6", got_w["table"]) == 3.0
+              and got_w["basis"] == "manifest"
+              and M._row_pricing_basis("claude-opus-6", got_w) == "manifest"
+              and "published" not in got_w
+              and M.pricing_table_name(got_w)
+              == "the plan's own table in meta.usage.pricing")
     finally:
         _harness.remove_tree(root)
     repo_file = os.path.join(_output.REPO_ROOT, "pricing.json")
