@@ -38175,6 +38175,58 @@ def _rsc_resume_correction_cases(check):
           and "Operator corrections" not in texts["blank"])
 
 
+def _rsf_findings_correction_cases(check):
+    """A findings hand-out to a warm writer session writes the operator's
+    notes made since its last hand-out into the prompt file, verbatim and
+    above the findings lines; with no such note it writes the bytes
+    `resume_prompt` gives for the same findings."""
+    M, why = _unit_driver("drive_phase_rsf")
+    if M is None:
+        check("rsf1 the driver loads", False, why)
+        return
+    scratch = tempfile.mkdtemp(prefix="rsf-")
+    prompt = os.path.join(scratch, "rec.prompt.md")
+    brief = os.path.join(scratch, "brief.md")
+    with open(brief, "w", encoding="utf-8") as fh:
+        fh.write("the writer brief\n")
+    M.warm_session = lambda ctx, task, last, tree=None: (WRITER_SESSION, "warm")
+    M.writer_state = lambda ctx, task: {"resumes": 0, "seq": 1, "dispatches": []}
+    M.session_record = lambda ctx, task, seq: os.path.join(scratch, "rec.jsonl")
+    M.open_dispatch = lambda ctx, task, round_n, build, tree, kind=None: (
+        {}, ["argv"])
+    M.writer_said = lambda *a, **k: ("said",)
+    M.project_relative = lambda ctx, path: path
+    lines = ["- high src/f1.txt: the ceiling is read from the wrong key",
+             "  resolution asked: read it from the plan"]
+    head = "The review found these:"
+    note = "operator: keep the ceiling at 1.6x, whatever the review says"
+    noted = _step_task(notes=[{"at": "2999-01-01T00:00:00Z", "text": note,
+                               "origin": "operator"}])
+    texts = {}
+    try:
+        for name, task in (("noted", noted), ("quiet", _step_task())):
+            M.findings_dispatch(_step_ctx(), task, "writer", brief, lines, head,
+                                {"session": WRITER_SESSION}, what="findings")
+            with open(prompt, "r", encoding="utf-8") as fh:
+                texts[name] = fh.read()
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    said = texts["noted"]
+    line = "- Note of 2999-01-01T00:00:00Z: %s" % (note,)
+    check("rsf1 a findings hand-out to a warm session, of a task noted since "
+          "its last hand-out, holds the note verbatim once, above the "
+          "findings lines, under the correction title: %r" % (said,),
+          bool(lines) and said.count(line) == 1
+          and said.count(lines[0]) == 1 and said.count(head) == 1
+          and said.index("Operator corrections since your session started:")
+          < said.index(line) < said.index(head) < said.index(lines[0]))
+    check("rsf2 a findings hand-out to a warm session with no operator note "
+          "since writes exactly the bytes resume_prompt gives: %r"
+          % (texts["quiet"],),
+          texts["quiet"] == M.resume_prompt(lines, head)
+          and "Operator corrections" not in texts["quiet"])
+
+
 def _ewr_record_cases(check):
     """What the drive records about its own re-filing, integration and finish."""
     M, why = _unit_driver("drive_phase_ewr_record")
@@ -38338,6 +38390,7 @@ def _ewr_cases(check):
     _ewr_no_json_cases(check)
     _ewr_resume_kind_cases(check)
     _rsc_resume_correction_cases(check)
+    _rsf_findings_correction_cases(check)
     _wrc_widen_correction_cases(check)
     _ewr_record_cases(check)
     _ewr_said_cases(check)
