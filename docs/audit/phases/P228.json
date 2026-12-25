@@ -7749,7 +7749,7 @@
     {
       "id": "P228.15-o5v",
       "title": "adp11 refuses the plan write by a means every platform honours",
-      "status": "in_progress",
+      "status": "done",
       "description": "CI run 51849655803 (windows, plain 2) at 869fee8: tests/test_audit_task.py adp11 \"a start --adopt whose plan write is refused leaves no start record it wrote in the state directory\" fails, 242/243. The case refuses the plan write with os.chmod(plan_dir, 0o555), which POSIX honours and Windows does not (a directory read-only attribute does not stop creating or replacing files in it), so on Windows the write succeeds, exit 0, and the record is kept - the case asserts nothing about the product there. Make the refusal portable: provoke the plan write failure through something every platform refuses (for example the plan path replaced by a directory, or a file the write must replace held as a directory, or the documented write seam the other refused-write cases in this suite use - grep for how they do it and reuse that), keep adp11 and adp11b asserting the same behaviour, and prove the case red on macOS by breaking the product cleanup it guards (the orphaned start record removal added with start --adopt) and restoring it. No product change. Write the changelog fragment changelog.d/P228.15.fixed.md.",
       "files": [
         "tests/test_audit_task.py",
@@ -7775,14 +7775,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "c914cbc1e749",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P228.15-o5v.fixed.md, tests/test_audit_task.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P228.15-o5v written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-25T22:10:32Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-25T22:20:44Z",
+      "verifiedBy": [
+        "tests/test_audit_task.py: adp11 refuses the plan write by a means Windows honours too and still fails when the orphaned-record cleanup is removed"
+      ],
       "notes": [
         {
           "at": "2026-12-25T21:55:35Z",
@@ -7879,17 +7881,17 @@
             "ms": 27933,
             "round": 1,
             "startedAt": "2026-12-25T22:19:40Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit c914cbc1e749",
+            "kind": "commit",
+            "ms": 4844,
+            "startedAt": "2026-12-25T22:20:34Z"
           }
         ],
         "firstStartedAt": "2026-12-25T22:10:32Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-25T22:10:32Z",
-        "dirtyPaths": 3,
-        "record": "168d0727d1df263350ae6af8ef76f7b7"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -8186,13 +8188,339 @@
             "returnDigest": "sha256:f0e360c26c0de247a905a943cdb2f9224c9bc71c693bbe3fdc7e0b2372bc1e0c"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "c914cbc1e749",
+        "at": "2026-12-25T22:20:44Z",
+        "return": "P228.15-o5v `reviewerRecord` (start 2026-12-25T22:10:32Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-25T22:16:18Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "6af03b19383fdc8143d2aa9f5c19f2d239204087",
+        "status": "not-attempted"
       }
+    },
+    {
+      "id": "P228.16-o5v",
+      "title": "A live pid is read as the session runner only on evidence that tells a reused pid apart",
+      "status": "in_progress",
+      "description": "Phase code review: session_launch (drive-phase.py ~4701, ~4715) counts a live pid as started only when _written_since(stream, hand-out moment) holds, but a stream reaches that loop only when its name stamp is at or after the hand-out, and the stamp is taken when the runner creates the file, so the condition is always true and the cannot-tell branch (~4708, 'may be another process under a reused pid') is unreachable. A runner killed after writing its stream, its pid reused by the OS, still reads as 'started ... wait for it to exit'. The docstring claims more than the check proves. lwx3 backdates the file with os.utime to before its own name stamp, which cannot happen naturally, so it never exercised the real case. Fix: discriminate with evidence that changes when the runner dies - the stream's mtime against NOW (a live session appends; choose a bound from what the runner writes and how often - read run-agent-session.py to see whether it writes a heartbeat or only on events, and if a quiet live session can go longer than any safe bound, add a cheap heartbeat to the runner's stream or a sibling file rather than guessing), and say cannot-tell when the evidence is stale. Correct the docstring. Rewrite lwx3 to build the natural case (a stream written at hand-out, then left unwritten past the bound, its pid alive) and keep a live-session twin. DEPENDANTS: tests/test_drive_phase.py launch-wait cases (lw*), run-agent-session.py if a heartbeat is added (then add it and tests/test_run_agent_session.py to the task's files via a scope request).\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "changelog.d/P228.16-o5v.fixed.md",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "tests/test__refs.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: the case the description names; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py tests/test__refs.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-25T22:44:57Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T22:27:53Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T22:44:29Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-25T22:44:29Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-25T22:44:29Z",
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
+        }
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-25T22:44:57Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-25T22:44:57Z",
+        "dirtyPaths": 3,
+        "record": "b7f74cfecebd15a17e964e4703ab4ba4"
+      }
+    },
+    {
+      "id": "P228.17-o5v",
+      "title": "The sweep's live-session exemption covers the runner's stderr twin beside its stream",
+      "status": "pending",
+      "description": "Phase code review: the narrowed live-write row (tools/sweep-selftests.py ~924) matches only <task>.<role>.<stamp>.<pid>.jsonl under .claude/state/sessions/, but the same runner writes <same stem>.stderr beside it (run-agent-session.py ~899, ~1371) and the claude child's stderr goes to it for the whole session; claude_changes reports a change to an existing file as REWROTE, so stderr output from a live session during a writer's own gate sweep is charged to whichever suite's window it falls in - a false red that happens only locally, never in CI. Extend the row to the stderr twin of a stream the row already matches (same stem), nothing wider, and add the twin to cw10c's cases: a .stderr beside a matching stream is exempt, a .stderr with no matching stem is still a finding. Check whether sessions/drive/ needs an exemption by finding any writer of it that can run during a sweep; add one only on evidence, and say which. DEPENDANTS: tools/sweep-selftests.py --selftest (cw10 cases).\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "tools/sweep-selftests.py",
+        "changelog.d/P228.17-o5v.fixed.md",
+        "tools/affected.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/governance/stamp-verification.py",
+        "tests/test__runner_collects.py",
+        "tests/test_stamp_verification.py",
+        "tools/prove-gates.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tools/sweep-selftests.py: the case the description names; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tools/sweep-selftests.py tests/test__runner_collects.py tests/test_stamp_verification.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T22:28:06Z",
+          "text": "tdd as asked: tools/sweep-selftests.py is the task's only test file and is its own implementation (an inline suite), so a red run at HEAD would lay the fix over with the cases; the red-first helper may answer could-not-prove or not red for it, and --tests-mode regression files without a red-first proof"
+        },
+        {
+          "at": "2026-12-25T22:44:29Z",
+          "reader": "plugins/audit/scripts/governance/drive-phase.py",
+          "reads": "tools/sweep-selftests.py",
+          "text": "declared to answer a reading: plugins/audit/scripts/governance/drive-phase.py reads tools/sweep-selftests.py - quotes its text beside its path: 'machine budget:'"
+        },
+        {
+          "at": "2026-12-25T22:44:29Z",
+          "reader": "plugins/audit/scripts/governance/stamp-verification.py",
+          "reads": "tools/sweep-selftests.py",
+          "text": "declared to answer a reading: plugins/audit/scripts/governance/stamp-verification.py reads tools/sweep-selftests.py - quotes its text beside its path: 'no --selftest'"
+        },
+        {
+          "at": "2026-12-25T22:44:29Z",
+          "reader": "tests/test__runner_collects.py",
+          "reads": "tools/sweep-selftests.py",
+          "text": "declared to answer a reading: tests/test__runner_collects.py reads tools/sweep-selftests.py - quotes its text beside its path: 'SWEEP_DIRS = ('"
+        },
+        {
+          "at": "2026-12-25T22:44:29Z",
+          "reader": "tests/test_stamp_verification.py",
+          "reads": "tools/sweep-selftests.py",
+          "text": "declared to answer a reading: tests/test_stamp_verification.py reads tools/sweep-selftests.py - quotes its text beside its path: 'no --selftest'"
+        },
+        {
+          "at": "2026-12-25T22:44:29Z",
+          "reader": "tools/affected.py",
+          "reads": "tools/sweep-selftests.py",
+          "text": "declared to answer a reading: tools/affected.py reads tools/sweep-selftests.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-25T22:44:29Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "tools/sweep-selftests.py",
+          "text": "declared to answer a reading: tools/prove-gates.py reads tools/sweep-selftests.py - quotes its text beside its path: 'def _selftest():'"
+        }
+      ]
+    },
+    {
+      "id": "P228.18-o5v",
+      "title": "The paste-ready --adopt hint offers only a path start --adopt would accept",
+      "status": "pending",
+      "description": "Phase code review: ways_past (commit-task-work.py ~868) leaves out only paths declared by in_progress tasks, while start --adopt refuses through _adoption -> _held_reading (audit-task.py), which also counts blocked tasks with attempts and may release some in_progress pairings on evidence. For a path declared by a blocked task with attempts the hint prints a paste-ready --adopt value the start then refuses. One reading must decide both: make the hint use the same held reading start uses (move it to a module both may import if the layers require it - check tools/lints/_deps.py LAYERS - never copy it). Add a case with a blocked declarer with attempts: the hint does not offer that path, and start --adopt refuses it, so the two agree. DEPENDANTS: tests/test_audit_task.py adopt cases (adp*), tests/test_commit_task_work.py hint cases; if the reading moves, the module it moves to and its suite (request them by scope).\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/commit-task-work.py",
+        "tests/test_commit_task_work.py",
+        "changelog.d/P228.18-o5v.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_commit_task_work.py: the case the description names; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_commit_task_work.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P228.19-o5v"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T22:28:28Z",
+          "reader": "tests/test_commit_task_work.py",
+          "reads": "plugins/audit/scripts/governance/commit-task-work.py",
+          "text": "declared to answer a reading: tests/test_commit_task_work.py reads plugins/audit/scripts/governance/commit-task-work.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P228.19-o5v",
+      "title": "A restart spends an attempt only when the runner left evidence that its session ran",
+      "status": "pending",
+      "description": "Phase code review: _writer_ran_on_disk (audit-task.py ~5725) counts any hand-out stamped launchedAt as a session that ran, but the drive's own never_began docstring says a launch that died after exec, before the runner began, keeps the stamp with no session behind it; a restart then spends an attempt for a session that did not run and can reach the maxAttempts refusal one attempt early. Use the same evidence session_launch uses - the runner's stream for that hand-out (name stamp at or after the hand-out moment) - and share the reading rather than copying it (check _deps.LAYERS). Cases: a hand-out stamped launchedAt with no runner stream spends no attempt; with a runner stream it spends one. DEPENDANTS: tests/test_audit_task.py restart/attempt cases, tests/test_drive_phase.py never_began cases if the shared reading moves.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test_audit_task.py",
+        "changelog.d/P228.19-o5v.fixed.md",
+        "tests/test__refs.py",
+        "tools/prove-gates.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_task.py: the case the description names; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py tests/test__refs.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P228.16-o5v"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T22:28:39Z",
+          "reader": "tests/test_audit_task.py",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T22:44:29Z",
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_audit_task.py",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_audit_task.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-25T22:44:29Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "tests/test_audit_task.py",
+          "text": "declared to answer a reading: tools/prove-gates.py reads tests/test_audit_task.py - quotes its text beside its path: 'released = (\"A red CI run now opens one phase-level recor...'"
+        }
+      ]
+    },
+    {
+      "id": "P228.20-o5v",
+      "title": "Locating a package script's directory reads npm's own flags after the script name",
+      "status": "pending",
+      "description": "Phase code review: command_dir (stamp-verification.py ~1982) now stops at the first positional word, which is right for pnpm and yarn, but npm still reads its own flags after the script name unless they follow `--`, so `npm run test --prefix packages/api` used to resolve and now returns None (fails safe - twin-checked or not credited - but the docstring's claim is wrong for npm). Read flags per package manager: for npm, a --prefix (and -C if npm documents it) after the script name and before `--` still names the directory; pnpm/yarn keep the current rule. Check npm's documented behaviour (verifying-external-behavior: cite the npm docs for run-script flag parsing in a comment). Cases: npm run test --prefix packages/api resolves to packages/api; npm run test -- --prefix x does not; pnpm unchanged. DEPENDANTS: tests/test_stamp_verification.py command_dir cases.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/stamp-verification.py",
+        "tests/test_stamp_verification.py",
+        "changelog.d/P228.20-o5v.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_stamp_verification.py: the case the description names; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_stamp_verification.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T22:28:50Z",
+          "reader": "tests/test_stamp_verification.py",
+          "reads": "plugins/audit/scripts/governance/stamp-verification.py",
+          "text": "declared to answer a reading: tests/test_stamp_verification.py reads plugins/audit/scripts/governance/stamp-verification.py - its own suite"
+        }
+      ]
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
   "openChoices": [],
   "drive": {
-    "waves": 2,
+    "waves": 3,
     "deferredRun": {
       "checked": {
         "P228.1": "2026-12-25T15:58:03Z.4812a5",
@@ -8207,7 +8535,8 @@
         "P228.5": "2026-12-25T20:09:26Z.5eaa3c",
         "P228.7": "2026-12-25T20:46:21Z.c10270",
         "P228.12": "2026-12-25T21:18:15Z.895b32",
-        "P228.8": "2026-12-25T21:52:18Z.f856b8"
+        "P228.8": "2026-12-25T21:52:18Z.f856b8",
+        "P228.15-o5v": "2026-12-25T22:19:01Z.9a2b80"
       }
     },
     "stop": {
@@ -8224,6 +8553,18 @@
       "word": "widen",
       "reason": "",
       "at": "2026-12-25T21:44:33Z"
+    },
+    "wave": {
+      "id": "P228-w3",
+      "base": "c914cbc1e7492495b3b49f58b320cba361e911f6",
+      "tasks": [
+        "P228.16-o5v",
+        "P228.17-o5v",
+        "P228.20-o5v"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
@@ -8234,9 +8575,9 @@
   },
   "startedAt": "2026-12-25T14:51:24Z",
   "ci": {
-    "runId": "51849655803",
-    "sha": "869fee88076106090ce235c5ab91310ca47abed1",
-    "at": "2026-12-25T21:54:35Z",
+    "runId": "51853626187",
+    "sha": "6af03b19383fdc8143d2aa9f5c19f2d239204087",
+    "at": "2026-12-25T22:20:47Z",
     "conclusion": "failure",
     "failing": [
       {
@@ -8246,7 +8587,7 @@
         ]
       }
     ],
-    "supersedes": "51846068649",
+    "supersedes": "51849655803",
     "history": [
       {
         "runId": "51811168888",
@@ -8351,13 +8692,27 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "51853626187",
+        "sha": "6af03b19383fdc8143d2aa9f5c19f2d239204087",
+        "conclusion": "failure",
+        "at": "2026-12-25T22:20:47Z",
+        "failing": [
+          {
+            "job": "selftests (windows, plain 2)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "51849655803",
-      "sha": "869fee88076106090ce235c5ab91310ca47abed1",
+      "runId": "51853626187",
+      "sha": "6af03b19383fdc8143d2aa9f5c19f2d239204087",
       "conclusion": "failure",
-      "at": "2026-12-25T21:54:35Z",
+      "at": "2026-12-25T22:20:47Z",
       "failing": [
         {
           "job": "selftests (windows, plain 2)",

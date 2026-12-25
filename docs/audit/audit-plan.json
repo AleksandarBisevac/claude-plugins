@@ -6335,7 +6335,8 @@
       "P224.18-m69",
       "P224.37-m69",
       "P225.5-aqu",
-      "P228.7"
+      "P228.7",
+      "P228.18-o5v"
     ],
     "plugins/audit/scripts/governance/record-risk-confirmation.py": [
       "P42.6",
@@ -6658,7 +6659,9 @@
       "P221.13",
       "P224.13",
       "P228.9",
-      "P228.10"
+      "P228.10",
+      "P228.20-o5v",
+      "P228.17-o5v"
     ],
     "plugins/audit/scripts/governance/verify-invariants.py": [
       "P55.4",
@@ -7328,7 +7331,8 @@
       "P227.1",
       "P228.6",
       "P228.7",
-      "P228.8"
+      "P228.8",
+      "P228.19-o5v"
     ],
     "plugins/audit/scripts/manifest/merge-manifest.py": [
       "P60.2",
@@ -11220,7 +11224,9 @@
       "P228.8",
       "P228.10",
       "P228.12",
-      "P228.15-o5v"
+      "P228.15-o5v",
+      "P228.17-o5v",
+      "P228.19-o5v"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -11333,7 +11339,8 @@
       "P224.43-m69",
       "P226.1",
       "P228.10",
-      "P228.8"
+      "P228.8",
+      "P228.17-o5v"
     ],
     "tools/ui-tests/evidence-badge.test.mjs": [
       "P32.7",
@@ -12957,7 +12964,9 @@
       "P228.4",
       "P228.5",
       "P228.10",
-      "P228.12"
+      "P228.12",
+      "P228.16-o5v",
+      "P228.17-o5v"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -14014,7 +14023,9 @@
       "P228.1",
       "P228.2",
       "P228.3",
-      "P228.10"
+      "P228.10",
+      "P228.16-o5v",
+      "P228.17-o5v"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -16014,7 +16025,8 @@
       "P227.1",
       "P228.1",
       "P228.2",
-      "P228.3"
+      "P228.3",
+      "P228.16-o5v"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -16539,7 +16551,9 @@
       "P228.8",
       "P228.10",
       "P228.12",
-      "P228.15-o5v"
+      "P228.15-o5v",
+      "P228.16-o5v",
+      "P228.19-o5v"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -16626,7 +16640,8 @@
       "P199.2",
       "P199.12",
       "P215.5",
-      "P228.10"
+      "P228.10",
+      "P228.17-o5v"
     ],
     "tests/test__runner_output.py": [
       "P131.1",
@@ -17140,7 +17155,8 @@
       "P228.6",
       "P228.7",
       "P228.8",
-      "P228.15-o5v"
+      "P228.15-o5v",
+      "P228.19-o5v"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
@@ -17251,7 +17267,8 @@
       "P224.18-m69",
       "P224.37-m69",
       "P225.5-aqu",
-      "P228.7"
+      "P228.7",
+      "P228.18-o5v"
     ],
     "tests/test_derive_phase_gate.py": [
       "P131.1",
@@ -17694,7 +17711,8 @@
       "P228.3",
       "P228.4",
       "P228.5",
-      "P228.12"
+      "P228.12",
+      "P228.16-o5v"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -18180,7 +18198,9 @@
       "P221.13",
       "P224.13",
       "P228.9",
-      "P228.10"
+      "P228.10",
+      "P228.20-o5v",
+      "P228.17-o5v"
     ],
     "tests/test_usage_ledger.py": [
       "P131.1",
@@ -20219,6 +20239,21 @@
     ],
     "changelog.d/P228.15-o5v.fixed.md": [
       "P228.15-o5v"
+    ],
+    "changelog.d/P228.16-o5v.fixed.md": [
+      "P228.16-o5v"
+    ],
+    "changelog.d/P228.17-o5v.fixed.md": [
+      "P228.17-o5v"
+    ],
+    "changelog.d/P228.18-o5v.fixed.md": [
+      "P228.18-o5v"
+    ],
+    "changelog.d/P228.19-o5v.fixed.md": [
+      "P228.19-o5v"
+    ],
+    "changelog.d/P228.20-o5v.fixed.md": [
+      "P228.20-o5v"
     ]
   },
   "bugs": [
