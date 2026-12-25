@@ -111,9 +111,9 @@ its dependants.
 ## Subcommand: `scope <taskId> [--files a,b]`
 
 `T scope <taskId>` with the hint's flags. `--files=-a.py` drops a held path (the `=`: argparse
-reads a separate `-a.py` as an option). On a started task `--risk`, `--description`,
+reads a separate `-a.py` as an option). Once started, `--risk`, `--description`,
 `--tests-mode`, `--blocked-by` and `--depends-on` all keep the old refusal; `--files` and
-`--tests-add` may only grow, and `tests.gate` may be replaced outright - it is read forwards only
+`--tests-add` only grow (done: `reopen`), and `tests.gate` may be replaced outright - read forwards only
 (a `--gate` list leaving out a held entry needs `--replace`).
 `--gate*`, `--tests-add` and `--waive` take one entry per flag: a value whose every comma part
 reads as an entry is refused, naming the repeated spelling. On a task not started, a derived gate

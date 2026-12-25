@@ -4152,7 +4152,8 @@
       "P222.3",
       "P222.5",
       "P224.6",
-      "P224.17-m69"
+      "P224.17-m69",
+      "P224.41-m69"
     ],
     "plugins/audit/commands/usage.md": [
       "P26.2",
@@ -5902,7 +5903,8 @@
       "P197.35-m4f",
       "P209.13-9dw",
       "P210.3",
-      "P210.8-meb"
+      "P210.8-meb",
+      "P224.41-m69"
     ],
     "plugins/audit/scripts/governance/_journal_io.py": [
       "P29.3",

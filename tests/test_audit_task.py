@@ -2140,7 +2140,7 @@ def _reshape_cases(check):
               "started sentence: %r" % (txt[:120],),
               code == 2 and "is done" in txt
               and "graded against the files it names" in txt
-              and "a judgement that has already been made" in txt
+              and "reopen P2.1" in txt
               and "it is running against the scope" not in txt)
         code, txt = run(["scope", "P2", "--files", "src/b.ts",
                          "--project-dir", sc_proj])
@@ -3536,95 +3536,130 @@ def _reshape_cases(check):
                  ujk_code, ujk_txt[:160], ujh_code, ujh_txt[:160],
                  ujs_code, ujs_txt[:160]))
 
-        # ---- (st) `done` settles the RECORD, not the INDEX ---------------------
-        # The product prescribed a remedy and refused it in the same breath. At
-        # sign-off `_invariants.manifest_revalidated` prints, as its own repair,
-        # "run `/audit:task scope <id> --files ...` to re-derive the index" - and
-        # sign-off runs only when every task is `done`, which this verb refused.
-        # A live run spent 172,417 tokens on three fix-run subagents before that
-        # surfaced. The fix widened the STARTED rule five hours earlier and left the
-        # SETTLED one, so `done` was exactly the half that bites where it hurts.
-        #
-        # What licenses opening it was checked in the code rather than argued:
-        # `_invariants.commit_scope` reads `task.files` LIVE, so growing the list
-        # can only move a staged path INTO `allowed`. The pair st1/st4 is the
-        # point - a guard written around "terminal" alone lets neither through,
-        # and one written around "done" alone lets the wrong one through.
+        # ---- (st) a DONE task's scope is not rewritten after the fact ----------
+        # `_invariants.commit_scope` grades a task's RECORDED commit against its
+        # CURRENT `files`, so a path added once the commit exists turns a real
+        # scope breach into a pass with a journal row as the only trace -
+        # observed on three closed tasks. `scope` therefore refuses a change to
+        # `files` or `tests.add` on a done task and names `reopen`; `amend`
+        # refuses a done task too, so a refusal pointing there would be a second
+        # refusal. The gate is held to the same line: `_filed_returns
+        # .phase_answers` computes `inheritedTests` from a done task's gate.
         stm = base_manifest()
         stm["phases"][1]["tasks"][0].update({
             "status": "done", "attempts": 1, "files": ["src/known.ts"],
             "commit": "a" * 40,
+            "tests": {"mode": "gate-only", "expectRedFirst": False,
+                      "add": [], "gate": ["npm test"]},
             "outcome": {"technical": "graded against src/known.ts",
                         "descriptive": None}})
         stm["fileIndex"]["src/known.ts"] = ["P2.1"]
         st_proj, st_mp = mk("st-done", stm)
+        _st_before = json.dumps(_mio.load_manifest(st_mp), sort_keys=True)
+        _stmod = _panel_write._journalmod()
+        _st_rows = lambda proj: [r for r in (_stmod.read_all(proj) if _stmod else [])
+                                 if r.get("action") == "task.scope"]
         code, txt = run(["scope", "P2.1", "--files", "src/known.ts,src/late.ts",
                          "--project-dir", st_proj])
-        _st_task = task_in(st_mp, "P2.1") or {}
-        _st_idx = (_mio.load_manifest(st_mp).get("fileIndex") or {})
-        check("st1 a DONE task takes an append-only widening, and the index is "
-              "re-derived with it - which is the settlement sign-off asks for "
-              "and the whole reason the refusal was split: %r" % (txt[:120],),
-              code == 0
-              and _st_task.get("files") == ["src/known.ts", "src/late.ts"]
-              and _st_idx.get("src/late.ts") == ["P2.1"])
-        check("st2 ...and the report says WHAT it settled and what it did not: a "
-              "line that read like the mid-flight one would claim the plan gate "
-              "now matches paths nobody is editing, and silence would let a "
-              "reader take this for a record of new work: %r" % (txt[:200],),
-              "already done will take it" in txt
-              and "does NOT record new work" in txt
-              and "Follow-up work is a new task" in txt
-              and "the plan gate now matches" not in txt)
-        _stmod = _panel_write._journalmod()
-        _pr_rows = [r for r in (_stmod.read_all(st_proj) if _stmod else [])
-                    if r.get("action") == "task.scope"]
-        check("st3 ...and the row DATES it, because a settlement written into a "
-              "finished task's record is exactly the thing a reader will later "
-              "ask when happened: %r" % (_pr_rows[-1:],),
-              len(_pr_rows) == 1
-              and "WIDENED" in (_pr_rows[0].get("summary") or "")
-              and "done" in (_pr_rows[0].get("summary") or "")
-              and (_pr_rows[0].get("details") or {}).get("attempt") == 1)
+        check("st1 a WIDENING of a DONE task's `files` is refused, names `reopen` "
+              "as the way and writes nothing - no plan byte, no journal row: %r"
+              % (txt[:200],),
+              code == 2 and "is done" in txt and "`files`" in txt
+              and "reopen P2.1" in txt
+              and json.dumps(_mio.load_manifest(st_mp), sort_keys=True)
+              == _st_before
+              and not _st_rows(st_proj))
+        check("st2 ...and the refusal does not send the caller to `amend` as the "
+              "way, since `amend` refuses a done task: it says so instead: %r"
+              % (txt[:400],),
+              "amend` does not take a done task" in txt
+              and "amend P2.1" not in txt)
+        code_a, txt_a = run(["amend", "P2.1", "--reason", "r", "--risk", "low",
+                             "--project-dir", st_proj])
+        check("st2b THE CLAIM ABOUT `amend` IS TRUE: it exits non-zero on the "
+              "same done task: %r" % (txt_a[:160],), code_a != 0)
+        code, txt = run(["scope", "P2.1", "--tests-add", "src/late.test.ts: x",
+                         "--project-dir", st_proj])
+        check("st3 `--tests-add` on a done task is refused the same way - it "
+              "reaches `files` through the path it names: %r" % (txt[:200],),
+              code == 2 and "reopen P2.1" in txt
+              and json.dumps(_mio.load_manifest(st_mp), sort_keys=True)
+              == _st_before)
+        code, txt = run(["scope", "P2.1", "--gate", "npm test -- src/known.test.ts",
+                         "--replace", "--project-dir", st_proj])
+        _st_phase = {"tasks": [dict(task_in(st_mp, "P2.1") or {})], "testGate": []}
+        _st_whole = _fr.phase_answers(
+            tempfile.gettempdir(), _st_phase, {},
+            lambda entries: [(e, e) for e in entries])["P2.1"][0]
+        _st_named_task = json.loads(json.dumps(_st_phase))
+        _st_named_task["tasks"][0]["tests"]["gate"] = [
+            "npm test -- src/known.test.ts"]
+        _st_named = _fr.phase_answers(
+            tempfile.gettempdir(), _st_named_task, {},
+            lambda entries: [(e, e) for e in entries])["P2.1"][0]
+        check("st3b a GATE change on a done task is refused too, because a case "
+              "shows it moves a recorded verdict: the computed `inheritedTests` "
+              "answer of a task holding a commit is read off its gate, `not-asked` "
+              "for the whole-project gate and absent for one naming a test: "
+              "%r vs %r; refusal %r"
+              % (_st_whole.get("inheritedTests"), _st_named.get("inheritedTests"),
+                 txt[:160]),
+              _st_whole.get("inheritedTests") == "not-asked"
+              and "inheritedTests" not in _st_named
+              and code == 2 and "reopen P2.1" in txt and "`tests.gate`" in txt
+              and (task_in(st_mp, "P2.1") or {}).get("tests", {}).get("gate")
+              == ["npm test"])
+        # THE TWIN: a call that changes nothing on the same done task is the
+        # no-op it always was, not a refusal.
+        code, txt = run(["scope", "P2.1", "--files", "src/known.ts",
+                         "--project-dir", st_proj])
+        check("st3c THE TWIN: re-stating the scope the done task already holds "
+              "changes nothing and is not refused: %r" % (txt[:120],),
+              code == 0 and "already reads that way" in txt)
+        # A field outside the four still gets the done refusal, with the new
+        # tail: `reopen` and not the widening/`amend` tail of a running task.
+        code, txt = run(["scope", "P2.1", "--risk", "high",
+                         "--project-dir", st_proj])
+        check("st3d another field of a done task is refused with `reopen` as the "
+              "way, not the widening offer a running task gets: %r" % (txt[:300],),
+              code == 2 and "is done" in txt and "reopen P2.1" in txt
+              and "may still GAIN" not in txt and "cancels the task" not in txt
+              and json.dumps(_mio.load_manifest(st_mp), sort_keys=True)
+              == _st_before)
         stn_proj, stn_mp = mk("st-done-narrow", stm)
         code, txt = run(["scope", "P2.1", "--files", "src/other.ts",
                          "--project-dir", stn_proj])
-        check("st4 SECOND DIRECTION: a NARROWING on the same done task is still "
-              "refused, so opening the settled rule bought a settlement and not "
-              "a licence to rewrite what was graded - and the refusal names the "
-              "grading, which is the one thing true of a task that is finished "
-              "rather than running: %r" % (txt[:140],),
+        check("st4 a NARROWING of a done task is refused with the same way "
+              "named, and names the grading: %r" % (txt[:200],),
               code == 2 and "is done" in txt
               and "graded against the files it names" in txt
+              and "reopen P2.1" in txt
               and (task_in(stn_mp, "P2.1") or {}).get("files") == ["src/known.ts"])
-
-        # THE LIVE CLAIM, and the case that would have caught the original
-        # contradiction: the remedy `_invariants` PRINTS at sign-off has to be a
-        # command this verb accepts. Read out of the invariant's own text rather
-        # than restated here, so a reworded breach cannot drift away from the
-        # verb it names.
-        # READ, NOT CAUGHT. An earlier draft wrapped this in `except Exception:
-        # pass`, and a missing import made it swallow a NameError and assert on
-        # an empty string - the case reported PASS on nothing. A suite that
-        # cannot read the file it is comparing must fail, not shrug.
-        with open(os.path.join(_output.SCRIPTS_DIR, "governance",
-                               "_invariants.py"), "r", encoding="utf-8") as _fh:
-            _inv_src = _fh.read()
-        _names_scope = "/audit:task scope" in _inv_src \
-            and "re-derive the index" in _inv_src
-        # ...and the verb really takes it. `st1` proved the widening lands; this
-        # asserts the JOIN - that the command the invariant prints is the command
-        # this verb accepts on the status the invariant will be looking at.
-        sti_proj, sti_mp = mk("st-remedy", stm)
-        code, txt = run(["scope", "P2.1", "--files", "src/known.ts,src/paired.ts",
-                         "--project-dir", sti_proj])
-        check("st5 the repair `manifest_revalidated` PRINTS at sign-off names "
-              "`/audit:task scope … to re-derive the index`, and every id it can "
-              "name is `done` by then - so this verb has to accept it on a done "
-              "task. The two were written apart and contradicted each other in "
-              "production for five weeks: prints=%r accepts=%r"
-              % (_names_scope, code),
-              _names_scope and code == 0
+        # THE ALLOW TWIN OF st1: after the `reopen` the refusal names, the very
+        # call st1 made goes through - so the refusal sends the caller to a way
+        # that exists, and the guard is on the status, not on the call.
+        stw_proj, stw_mp = mk("st-reopen", stm)
+        code_r, txt_r = run(["reopen", "P2.1", "--reason", "scope was short",
+                             "--project-dir", stw_proj])
+        code, txt = run(["scope", "P2.1", "--files", "src/known.ts,src/late.ts",
+                         "--project-dir", stw_proj])
+        check("st4b THE ALLOW TWIN: `reopen` then the same `scope --files` call "
+              "lands - the way the refusal names is real: reopen=%r %r; scope=%r %r"
+              % (code_r, txt_r[:100], code, txt[:100]),
+              code_r == 0 and code == 0
+              and (task_in(stw_mp, "P2.1") or {}).get("files")
+              == ["src/known.ts", "src/late.ts"])
+        # What settles an unpaired `fileIndex` row on a done task is `reindex`,
+        # which changes no task's scope.
+        stm5 = json.loads(json.dumps(stm))
+        stm5["phases"][1]["tasks"][0]["files"] = ["src/known.ts", "src/paired.ts"]
+        sti_proj, sti_mp = mk("st-remedy", stm5)
+        code, txt = run(["reindex", "--project-dir", sti_proj])
+        check("st5 a done task's unpaired `fileIndex` row is settled by `reindex`, "
+              "which leaves its `files` as they are: %r" % (txt[:160],),
+              code == 0
+              and (task_in(sti_mp, "P2.1") or {}).get("files")
+              == ["src/known.ts", "src/paired.ts"]
               and (_mio.load_manifest(sti_mp).get("fileIndex") or {})
               .get("src/paired.ts") == ["P2.1"])
 

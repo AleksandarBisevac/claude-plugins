@@ -2136,8 +2136,8 @@ def manifest_revalidated(phase, git_root, project, index_rel, phase_file_rel,
             breaches.append(found(
                 "%d task commit(s) deferred this pairing, leaving %d row(s) "
                 "unpaired now, which step 4c makes unavoidable mid-phase; by "
-                "sign-off it has to be settled - run `/audit:task scope <id> "
-                "--files ...` to re-derive the index"
+                "sign-off it has to be settled - run `/audit:task reindex` to "
+                "re-derive the index from the files the shards declare"
                 % (pairing_deferred_commits, len(still)), "pairing deferred"))
 
     recorded = _recorded_states(project, phase_file_abs)

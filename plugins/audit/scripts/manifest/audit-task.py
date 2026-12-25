@@ -163,8 +163,9 @@ Usage:
   same three fields `_build_task` sets at creation, correctable
   afterwards while the task has not started -- once it has, only `--files`
   and `--tests-add` are still on offer and only as a WIDENING (`_locked_scope`
-  states why append-only is the exact operation that leaves
-  a past judgement standing). They need no
+  states why append-only leaves a running task's past judgement standing); a
+  task that is DONE takes neither, nor a gate change - `reopen` is the way.
+  They need no
   `--clear` twin -- `--blocked-by ""` empties the field, because a comma
   list of IDS has no value that reads as content the way `--gate ""` reads
   as an empty COMMAND, and `retarget --area ""` already draws that line.
@@ -2153,6 +2154,46 @@ def _narrowings(changes, project=None, git_root=None):
     return out
 
 
+# The fields a recorded verdict reads back off a DONE task: `files` and
+# `tests.add` are what `_invariants.commit_scope` grades the recorded commit
+# against, and the gate pair is what `_filed_returns.phase_answers` derives a
+# reviewer's computed answers from for every task holding a commit.
+_SETTLED_FIELDS = ("files", "tests.add") + _FORWARD_ONLY
+
+
+def _settled_refusal(tid, rows):
+    """The refusal for a `scope` call that would move a field a recorded
+    verdict reads, on a task that is done - or None.
+
+    A WIDENING USED TO BE TAKEN HERE, on the argument that growing `files` only
+    turns a breach into a pass. That is the defect, not the licence:
+    `_invariants.commit_scope` grades the recorded commit against the task's
+    CURRENT `files`, so a path added after the commit was staged converts a real
+    scope breach into a pass with a journal row as its only trace. Observed: one
+    call rewrote the files of three closed tasks. The gate pair is held to the
+    same line because a done task's gate is read backwards too -
+    `_filed_returns.phase_answers` computes `inheritedTests` from it for every
+    task with a commit - so no case shows a gate edit that cannot move a
+    recorded answer.
+
+    THE WAY IS `reopen`, never `amend`: `amend` refuses a done task, so a
+    refusal pointing at it would send the caller to a second refusal. `reopen`
+    puts the task back to pending with the reason on a row, after which the
+    scope is the pending task's to change and the next commit is graded against
+    it. Follow-up work that is not a correction is a new task."""
+    hit = [row for row in rows if row["field"] in _SETTLED_FIELDS]
+    if not hit:
+        return None
+    return ("[audit-task] %s is done -- the commit it recorded was graded "
+            "against the files it names, so changing %s now would turn a "
+            "judgement already made into one with nothing behind it. Refused; "
+            "nothing written. To correct the scope, `/audit:task reopen %s "
+            "--reason \"<why>\"` puts it back to pending and the change is "
+            "then an ordinary scope; `amend` does not take a done task, and "
+            "work that follows the finished one is a new task."
+            % (tid, ", ".join("`%s`" % (r["field"],) for r in hit), tid))
+
+
 def _rescope_refusal(tid, task, blockers):
     """The refusal for a change `scope` will not make to a task that has moved.
 
@@ -2188,8 +2229,12 @@ def _rescope_refusal(tid, task, blockers):
         # commit was measured against the list it holds, and a narrowing would
         # move that judgement after the fact.
         head = ("[audit-task] %s is done -- the commit it recorded was graded "
-                "against the files it names, so dropping one now would move a "
-                "judgement that has already been made." % (tid,))
+                "against the files it names, so changing what else it holds now "
+                "would move a judgement that has already been made." % (tid,))
+        return ("%s Refused: %s. A done task takes no scope change; "
+                "`/audit:task reopen %s --reason \"<why>\"` puts it back to "
+                "pending first (`amend` does not take a done task)."
+                % (head, "; ".join(blockers), tid))
     elif attempt:
         head = ("[audit-task] %s has already been attempted (%s) -- its outcome "
                 "describes work judged under the current scope, so rescoping it "
@@ -12371,29 +12416,34 @@ def _locked_scope(args, project, config, mpath, tid, out):
     gate to match. `fileIndex` is derived from those `files`, and a row of it
     alone opens no edit. Measured live before this existed.
 
-    SETTLED WORK ONLY IS REFUSED OUTRIGHT. A `done` or `cancelled` task
-    has a scope its commit was graded against and its sign-off accepted, and
-    nothing this verb could write to it would describe the run that happened.
-    Everything short of that -- `pending`, `in_progress`, `blocked`, with or
-    without attempts on it -- is reachable, but a task that has already STARTED
-    will take only a WIDENING or a new GATE: `files` and `tests.add` may gain
-    entries and never lose them, `tests.gate` may be replaced outright, and no
-    other field may move at all.
+    SETTLED WORK IS REFUSED OUTRIGHT. A `done` or `cancelled` task has a scope
+    its commit was graded against and its sign-off accepted, and nothing this
+    verb could write to it would describe the run that happened. For a done
+    task that covers `files`, `tests.add` and the gate (`_settled_refusal`),
+    each one a field a recorded verdict reads back; the way is `reopen`, since
+    `amend` refuses a done task. A call that changes nothing is still the no-op
+    it is. Everything short of settled -- `pending`, `in_progress`, `blocked`,
+    with or without attempts on it -- is reachable, but a task that has already
+    STARTED will take only a WIDENING or a new GATE: `files` and `tests.add`
+    may gain entries and never lose them, `tests.gate` may be replaced
+    outright, and no other field may move at all.
 
     THE OLD RULE WAS NOT WRONG, IT WAS TOO WIDE, and its own reason is what
     narrows it. It refused a started task because an `outcome` describes work
     judged under the OLD scope, so rescoping would make that record describe
-    something else. A widening cannot: `_invariants.commit_scope` grades a
-    recorded commit against the task's CURRENT `files`, so growing that list can
-    only turn a breach into a pass and never a pass into a breach, and the plan
-    gate reads it forward, so growing it only ALLOWS an edit it was refusing.
-    Append-only is therefore the exact operation that leaves every past
-    judgement standing -- see `_narrowings` for why no other field has a safe
-    direction.
+    something else. A widening of a task still running cannot: the plan
+    gate reads `files` forward, so growing it only ALLOWS an edit it was
+    refusing, and no commit of this task is recorded yet to be graded against
+    it. That holds only while the task is not done: once its commit is
+    recorded, `_invariants.commit_scope` grades that commit against the task's
+    CURRENT `files`, so growing the list turns a breach into a pass -- which is
+    why a done task takes no widening. See `_narrowings` for why no other field
+    has a safe direction.
 
-    AND `tests.gate` MOVES FREELY, WHICH IS A SECOND PERMISSION AND NOT A WIDER
-    FIRST ONE. Append-only answers a field that is read BACKWARDS; the gate has
-    no backwards reading to protect. It is the measurement the NEXT run will
+    AND `tests.gate` MOVES FREELY ON A TASK THAT IS NOT DONE, WHICH IS A SECOND
+    PERMISSION AND NOT A WIDER FIRST ONE. Append-only answers a field that is
+    read BACKWARDS; a started task's gate has no backwards reading to protect
+    (a done task's has one: `_filed_returns.phase_answers`). It is the measurement the NEXT run will
     make: `run-test-gate` builds that run's steps from it, an evidence row
     carries the commands that actually ran, and the pointer caches the run's id,
     verdict and time -- so replacing it, `--gate-clear` included, moves no
@@ -12470,31 +12520,16 @@ def _locked_scope(args, project, config, mpath, tid, out):
         out("[audit-task] scope takes a TASK id; %r is %s"
             % (tid, "not in this manifest" if kind is None else "a " + kind))
         return E_USAGE
-    # `cancelled` IS SETTLED; `done` IS NOT, AND THE DIFFERENCE WAS
-    # MEASURED RATHER THAN REASONED. This refusal used to cover `_mio.TERMINAL`
-    # whole, which made the plugin contradict itself out loud: at sign-off
-    # `_invariants.manifest_revalidated` prints, as its own repair,
+    # `cancelled` AND `done` ARE BOTH REFUSED, for different reasons. A done
+    # task's recorded commit was graded against the `files` it holds
+    # (`_invariants.commit_scope` reads them LIVE), so a widening after the fact
+    # turns a real breach into a pass - the refusal is `_settled_refusal`, asked
+    # once the call's `changes` are known so that a call changing nothing stays
+    # the no-op it is. The remedy `reopen` is named there; `reindex` is what
+    # settles a `fileIndex` row, and needs no scope change at all.
     #
-    #   "by sign-off it has to be settled - run `/audit:task scope <id>
-    #    --files ...` to re-derive the index"
-    #
-    # and every id it can name is `done` by then, so the command it hands you
-    # exits 2. A remedy the product prescribes and refuses in the same breath is
-    # worse than no remedy: a live run spent 172,417 tokens on three fix-run
-    # subagents before finding that out.
-    #
-    # WHAT A WIDENING ON A DONE TASK ACTUALLY MOVES, checked in the code rather
-    # than argued: `commit_scope` reads `task.files` LIVE and reports staged
-    # paths outside it, so growing the list can only move a path INTO `allowed` -
-    # it relaxes, never tightens. And the `fileIndex` re-derivation this write
-    # performs is exactly the settlement `manifest_revalidated` is asking for.
-    # The honest objection that remains is about the RECORD, not about any
-    # verdict: the task's `outcome` describes a run judged under the narrower
-    # list. So the row says which attempt it grew during and the report says the
-    # widening settles the index rather than describing new work.
-    #
-    # `cancelled` stays refused. Nothing settles an index for work that will not
-    # be done, and a cancelled task growing a scope is a record nobody can read.
+    # A cancelled task: nothing settles an index for work that will not be
+    # done, and a cancelled task growing a scope is a record nobody can read.
     if node.get("status") == "cancelled":
         out("[audit-task] %s is cancelled -- its scope cannot grow: nothing "
             "will be committed against it, so there is no pairing here to "
@@ -12867,6 +12902,13 @@ def _locked_scope(args, project, config, mpath, tid, out):
                             "to": was_held + [n[key] for n in fresh_notes]})
     if not changes:
         return _unchanged(args, out, tid)
+    # BEFORE the widening guard, and asked of the rows rather than the flags: a
+    # done task takes no change to a field a recorded verdict reads.
+    if node.get("status") == "done":
+        settled = _settled_refusal(tid, changes)
+        if settled:
+            out(settled)
+            return E_USAGE
 
     # THE WIDENING GUARD, and it is placed HERE for two reasons that both come from
     # what it grades. It asks about the CHANGE and not about the flags, so it
@@ -13080,24 +13122,13 @@ def _locked_scope(args, project, config, mpath, tid, out):
                 if item not in (row["from"] or []):
                     gained.append("%s +%s" % (row["field"], item))
         out("  WIDENED %s: %s" % (_attempt_phrase(node), ", ".join(gained)))
-        # WHY IT WAS TAKEN, and the reason differs by status because what the
-        # widening BUYS differs. Mid-flight it unblocks the plan gate, which is
-        # refusing an edit right now. On a finished task nothing is being edited:
-        # what it buys is the `fileIndex` settlement `manifest_revalidated` asks
-        # for at sign-off, and saying "the plan gate now matches" there would name
-        # a benefit nobody is collecting.
-        if node.get("status") == "done":
-            out("  append-only, which is why a task that is already done will "
-                "take it: nothing was released, so no commit graded against "
-                "this task's `files` can turn into a breach, and the `fileIndex` "
-                "re-derived below is the settlement sign-off asks for. This does "
-                "NOT record new work - the task's outcome still describes the "
-                "run that happened. Follow-up work is a new task.")
-        else:
-            out("  append-only, which is why a task that is not pending will "
-                "take it: nothing was released, so no commit already graded "
-                "against this task's `files` can turn into a breach, and the "
-                "plan gate now matches the paths it was refusing")
+        # WHY IT WAS TAKEN: a widening is the plan gate's remedy for an edit it
+        # is refusing right now. A done task never reaches this line - it is
+        # refused above (`_settled_refusal`).
+        out("  append-only, which is why a task that is not pending will "
+            "take it: nothing was released, so no commit already graded "
+            "against this task's `files` can turn into a breach, and the "
+            "plan gate now matches the paths it was refusing")
     if gate_changed:
         # THE BASIS FOR THE OTHER ACCEPTANCE, and it is a different one rather
         # than the same sentence about a second field. A widening is safe
