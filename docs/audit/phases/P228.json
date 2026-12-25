@@ -457,6 +457,11 @@
           "reader": "tools/prove-gates.py",
           "reads": "tests/test_audit_task.py",
           "text": "declared to answer a reading: tools/prove-gates.py reads tests/test_audit_task.py - quotes its text beside its path: 'released = (\"A red CI run now opens one phase-level recor...'"
+        },
+        {
+          "at": "2026-12-25T14:53:13Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-25T14:52:29Z over scope ccf5f19a42ba",
+          "origin": "drive"
         }
       ],
       "timing": {
@@ -670,7 +675,7 @@
     {
       "id": "P228.9",
       "title": "Stamp verification sees a root-level twin and reads only the package manager's run directory; the CI-step hint never aborts the gate write",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Two scripts. (1) stamp-verification.py package_declared looks for a sibling package's twin with `o.endswith(\"/\" + path)`, which misses a twin at the root-level path itself (o == path), so a root package holding the same package-relative file is not seen. Correct: a twin equal to `path` counts when the root is a package. (2) command_dir takes the first -C/--dir/--prefix/--cwd anywhere in argv, including one belonging to the runner's own arguments after the package manager's subcommand. Correct: read the flag only where it belongs to the package manager (before its run subcommand), else None. (3) derive-phase-gate.py computes the CI-step hint (_ci_workflows + ci_step_hints) before the write, outside any guard, so an exception there aborts an advisory path; an unreadable workflows directory gives silence; and a project below its git root reads workflows from the project, not the git root. Correct: the hint is advisory (fail-open with a line saying it could not be read), an unreadable directory is said, and workflows are read from the git root. Carried findings: BUG-165-m69 items 5 and 6.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/stamp-verification.py",
@@ -702,14 +707,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-25T14:53:18Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -725,7 +730,18 @@
           "reads": "plugins/audit/scripts/governance/derive-phase-gate.py",
           "text": "declared to answer a reading: tests/test_derive_phase_gate.py reads plugins/audit/scripts/governance/derive-phase-gate.py - its own suite"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-25T14:53:18Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-25T14:53:18Z",
+        "dirtyPaths": 2,
+        "record": "203200ae421fb1c9018f487af9098df7"
+      }
     },
     {
       "id": "P228.10",
@@ -993,7 +1009,8 @@
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
       "held": [
-        "P228.1"
+        "P228.1",
+        "P228.6"
       ],
       "records": [
         "docs/audit/audit-plan.json",
