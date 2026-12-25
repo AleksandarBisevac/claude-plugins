@@ -1378,7 +1378,7 @@
     {
       "id": "P225.3",
       "title": "doctor names a model the ledger saw that no table prices, with the command that fixes it",
-      "status": "in_progress",
+      "status": "done",
       "description": "When the usage ledger holds turns of a model no table prices (shipped, published cache or project override), /audit:doctor prints one line per such model id: how many turns, and the two ways to price it (run /audit:version to refresh the published table, or declare usage.pricing.<id> in the project config). Nothing is priced at a guess. Acceptance: a ledger with claude-opus-5-9 turns yields the line; a fully priced ledger yields none.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "plugins/audit/scripts/status/audit-doctor.py",
@@ -1414,14 +1414,17 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "9d47530bbec9",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P225.3.added.md, plugins/audit/scripts/status/_doctor_trail.py, tests/test__doctor_trail.py, tests/test_audit_doctor.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P225.3 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-25T07:55:39Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-25T08:06:21Z",
+      "verifiedBy": [
+        "tests/test_audit_doctor.py: a ledger holding turns of an unpriced model id yields one doctor line naming it, the turn count and both remedies; red at main",
+        "tests/test_audit_doctor.py: a ledger whose models all price yields no such line (quiet twin)"
+      ],
       "notes": [
         {
           "at": "2026-12-25T04:24:17Z",
@@ -1522,17 +1525,35 @@
             "ms": 41717,
             "basis": "durationMs in run 2026-12-25T08:04:28Z.4b16f1's record (run-test-gate --record)",
             "runId": "2026-12-25T08:04:28Z.4b16f1"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 29.38 s, task 29.58 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 43252,
+            "startedAt": "2026-12-25T08:02:25Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-25T08:04:28Z.4b16f1",
+            "kind": "wait",
+            "ms": 0,
+            "startedAt": "2026-12-25T08:03:13Z"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline not run (reused, key 4dc79b42e7110928, recorded at 2026-12-25T08:03:07Z), task not run (reused, key 54d05aaebdc6a5a2, recorded at 2026-12-25T08:03:08Z), fix 29.11 s (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 40827,
+            "startedAt": "2026-12-25T08:05:15Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 9d47530bbec9",
+            "kind": "commit",
+            "ms": 4752,
+            "startedAt": "2026-12-25T08:06:11Z"
           }
         ],
         "firstStartedAt": "2026-12-25T07:55:39Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-25T07:55:39Z",
-        "dirtyPaths": 2,
-        "record": "cbdabbf0cd3026efb396864f132ffeff"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -1843,6 +1864,57 @@
           "testsAddGaps": [],
           "testsAddUnchecked": [],
           "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
+        }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "9d47530bbec9",
+        "at": "2026-12-25T08:06:21Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-25T08:05:55Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_audit_doctor.py` in a throwaway tree at HEAD exited 1 with 1 of 175 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code), each passing with the working tree's implementation - unpriced-turns: a ledger with claude-opus-5-9 turns yields one line for that id, with its 7 turns and both remedies, and none for the priced model besi... [cut]: SELFTEST FAILED: 174/175 cases passed; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test_audit_doctor.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: no time held back, .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; task leg keyed on the declared tests' code without comments (sha256:f15f102992abaf6759b33bd0588bc26d8a5f907c53103c240c3bdbc7bb5fc033; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; the fix leg was made here because the task gate could not stand for it: run 2026-12-25T08:04:28Z.4b16f1's steps `python3 tools/sweep-selftests.py tests/test_audit_doctor.py tests/test__doctor_setup.py` printed no count of its own for tests/test__doctor_trail.py, and its total spans suites the proof did not run, so it cannot show the proof's cases passing",
+        "head": "f4e99ffd94bdab10ec7eb3916498717fc4bf0462",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "changelog.d/P225.3.added.md",
+              "sha256": "sha256:1b181349a0b724d8483a738e0baec2826bf32412c628e8085994350a53dc0cdf"
+            },
+            {
+              "path": "plugins/audit/scripts/status/_doctor_setup.py",
+              "sha256": "sha256:82d4c2cdfbc73d0224fd9ebab28e916230f63bbd01692c73106a3643aa7ca43d"
+            },
+            {
+              "path": "plugins/audit/scripts/status/_doctor_trail.py",
+              "sha256": "sha256:e7fd01906ef5ff0b6dd064dc84bda0f0a9aaaf0598d7810b58f72a78cbdd45ec"
+            },
+            {
+              "path": "plugins/audit/scripts/status/audit-doctor.py",
+              "sha256": "sha256:d828a576aa3ad78b2c0ab34f85e67bf6234a7db0b9c65078cbe1c4da6f212c30"
+            }
+          ],
+          "sha256": "sha256:25a5bba92458f1e315ff81eafe75ef6d11d2771d7d1a83545655edd3c1c667a7"
+        },
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__doctor_setup.py",
+              "sha256": "sha256:67c60e82f8050c0a206e8dafa4021a37b7d32e8ee294f82c81356b03e879b60f"
+            },
+            {
+              "path": "tests/test__doctor_trail.py",
+              "sha256": "sha256:0c09d03084512d9b78667074847e112aaf0c23f15d8bccefe9a84eb534d1f50e"
+            },
+            {
+              "path": "tests/test_audit_doctor.py",
+              "sha256": "sha256:3717c6eead975490532e4c449b580e4fef4360e77bada353cba6d842a4ad0837"
+            }
+          ],
+          "sha256": "sha256:57e5cad207435c39bf94194941a6f13b7ce71b34dfff3a811c2cb190a5a6ea64"
         }
       }
     },
@@ -2483,33 +2555,263 @@
         "head": "cc1b72e947f15f274c3687706206def939183c75",
         "status": "not-attempted"
       }
+    },
+    {
+      "id": "P225.5-aqu",
+      "title": "A session entry and the commit's co-author trailer name the model a session resolved, never an alias",
+      "status": "in_progress",
+      "description": "drive-phase.session_entry (around line 4407) takes the model from the dispatch argv (`--model`), which is now an alias when the config names one. read_sessions never reads the resolved `model`/`modelAlias`/`modelAbsent` that run-agent-session.write_record now puts in the record. commit-task-work.session_models accepts the alias (usage_ledger.is_model_id rejects only angle-bracket ids) and _scoped_commit.task_coauthor writes `Co-Authored-By: opus <noreply@anthropic.com>` - a public authorship trailer naming no model. Fix: the session entry takes the record's resolved `model` (with `modelAlias` beside it); when the record has only `modelAbsent`, the entry carries the alias as `modelAlias` and no `model`; the co-author trailer is written only from a resolved full id, and a session with none contributes no trailer rather than the alias.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/governance/commit-task-work.py",
+        "tests/test_drive_phase.py",
+        "tests/test_commit_task_work.py",
+        "changelog.d/P225.5-aqu.fixed.md",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "tests/test__refs.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a session dispatched with --model opus whose record names model claude-opus-5-6 enters the plan with model claude-opus-5-6 and modelAlias opus; red at the phase head where the entry carries opus",
+          "tests/test_commit_task_work.py: a session entry carrying only an alias (modelAbsent) contributes no co-author trailer, and a full id still does; red at the phase head where the trailer reads Co-Authored-By: opus"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_commit_task_work.py tests/test__evidence_io.py tests/test__refs.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-25T08:34:23Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T08:11:06Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T08:11:06Z",
+          "reader": "tests/test_commit_task_work.py",
+          "reads": "plugins/audit/scripts/governance/commit-task-work.py",
+          "text": "declared to answer a reading: tests/test_commit_task_work.py reads plugins/audit/scripts/governance/commit-task-work.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T08:34:13Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-25T08:34:13Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-25T08:34:13Z",
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
+        }
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-25T08:34:23Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-25T08:34:23Z",
+        "dirtyPaths": 3,
+        "record": "ca5fed74a4c47d1761769c73571bdef7"
+      }
+    },
+    {
+      "id": "P225.6-aqu",
+      "title": "Every cost surface names the published price table and its date when it priced the figure",
+      "status": "pending",
+      "description": "_usage_core.resolve_pricing (around 668-676) returns the published table's answer with basis \"shipped\", and _usage_economics.rate_basis_phrase (around 205), the one phrase the report, /audit:usage, /audit:status and the panel print, was not changed, so a cached published table is labelled \"the plugin's shipped table\". answer[\"name\"] (pricing_table_name) is computed and read by nobody. Ledger stamps record basis \"shipped\" too, so rows priced by the published table cannot be told apart later. SECURITY.md's sentence that a tampered or stale file is visible in every cost basis is false until this lands. Fix: a distinct basis for the published table, carried into the stamp and named by rate_basis_phrase with its as-of date and source; delete pricing_table_name or make it the phrase's one source, so no unused second spelling stays.",
+      "files": [
+        "plugins/audit/scripts/usage/_usage_core.py",
+        "plugins/audit/scripts/usage/_usage_economics.py",
+        "tests/test__usage_core.py",
+        "tests/test__usage_economics.py",
+        "changelog.d/P225.6-aqu.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__usage_economics.py: with a newer published cache, rate_basis_phrase names the published table, its as-of date and source, not the plugin's shipped table; red at the phase head",
+          "tests/test__usage_core.py: resolve_pricing over a newer published cache returns its own basis (not shipped), and the ledger stamp of a row it priced records that basis; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__usage_economics.py tests/test__usage_core.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T08:11:16Z",
+          "reader": "tests/test__usage_core.py",
+          "reads": "plugins/audit/scripts/usage/_usage_core.py",
+          "text": "declared to answer a reading: tests/test__usage_core.py reads plugins/audit/scripts/usage/_usage_core.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T08:11:16Z",
+          "reader": "tests/test__usage_economics.py",
+          "reads": "plugins/audit/scripts/usage/_usage_economics.py",
+          "text": "declared to answer a reading: tests/test__usage_economics.py reads plugins/audit/scripts/usage/_usage_economics.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P225.7-aqu",
+      "title": "A project's own price rows win over the published table row by row, not by switching it off",
+      "status": "pending",
+      "description": "_usage_core.resolve_pricing (around 643-661) returns as soon as meta.usage.pricing or usage.pricing declares any row, before read_published_pricing is called, so a project naming one model loses the published table for every other model, which falls back to the shipped rows. /audit:doctor then still advises running /audit:version, which changes nothing for that project. The stated rule is only that a project's own rows win. Fix: layer shipped, then published (when newer), then the project's rows, so each model is priced by the most specific table holding it, and the basis names the table that priced each row (with the published-basis work of the sibling task, P225.6).",
+      "files": [
+        "plugins/audit/scripts/usage/_usage_core.py",
+        "tests/test__usage_core.py",
+        "plugins/audit/scripts/status/_doctor_trail.py",
+        "tests/test__doctor_trail.py",
+        "changelog.d/P225.7-aqu.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__usage_core.py: a published cache pricing claude-opus-6 and a config declaring only claude-x-1 price both models, each by its own table; red at the phase head where claude-opus-6 is unpriced",
+          "tests/test__usage_core.py: a config row for a model the published table also prices wins (quiet twin)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__usage_core.py tests/test__doctor_trail.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [
+        "P225.6-aqu"
+      ],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T08:11:22Z",
+          "reader": "tests/test__usage_core.py",
+          "reads": "plugins/audit/scripts/usage/_usage_core.py",
+          "text": "declared to answer a reading: tests/test__usage_core.py reads plugins/audit/scripts/usage/_usage_core.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T08:11:22Z",
+          "reader": "tests/test__doctor_trail.py",
+          "reads": "plugins/audit/scripts/status/_doctor_trail.py",
+          "text": "declared to answer a reading: tests/test__doctor_trail.py reads plugins/audit/scripts/status/_doctor_trail.py - its own suite"
+        }
+      ]
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
   "openChoices": [],
   "drive": {
-    "waves": 1,
+    "waves": 2,
     "stop": {
-      "at": "2026-12-25T07:59:47Z",
-      "decision": "scope-gap",
-      "subject": "P225.3",
-      "basis": "the writer asks to edit plugins/audit/scripts/status/_doctor_trail.py, tests/test__doctor_trail.py, outside the task's files: check_unpriced_models there must report turns (sum of the ledger rows' msgs per model) instead of tokens and add the /audit:version remedy beside usage.prici...",
+      "at": "2026-12-25T08:07:13Z",
+      "decision": "triage",
+      "subject": "P225",
+      "basis": "no phase review is due; no finding open",
       "options": [
-        "widen",
-        "block"
+        "sign-off",
+        "fix",
+        "carry",
+        "leave",
+        "accept",
+        "decline",
+        "re-review"
       ]
     },
     "answer": {
-      "word": "widen",
-      "reason": "check_unpriced_models already lives in _doctor_trail.py; extending it there keeps one check instead of a second copy in _doctor_setup.py",
-      "at": "2026-12-25T08:00:07Z"
+      "word": "carry",
+      "reason": "low (owner rule D9: lows go to one batch task for the next release)",
+      "at": "2026-12-25T08:06:58Z"
     },
     "deferredRun": {
       "checked": {
         "P225.1": "2026-12-25T05:00:27Z.2632a0",
         "P225.2": "2026-12-25T05:18:43Z.a1f14a",
-        "P225.4-aqu": "2026-12-25T07:31:38Z.216664"
+        "P225.4-aqu": "2026-12-25T07:31:38Z.216664",
+        "P225.3": "2026-12-25T08:04:46Z.249c83"
       }
+    },
+    "signOff": {
+      "carried": {
+        "P225-R2": "BUG-165-m69"
+      }
+    },
+    "wave": {
+      "id": "P225-w2",
+      "base": "9d47530bbec98329bd8cf84a2ff13f271a25e36b",
+      "tasks": [
+        "P225.5-aqu",
+        "P225.6-aqu"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
@@ -2520,90 +2822,11 @@
   },
   "startedAt": "2026-12-25T04:28:16Z",
   "ci": {
-    "runId": "51729154483",
-    "sha": "2685de386514f90c919c18eb5c8f8fa87b47e1ae",
-    "at": "2026-12-25T07:34:27Z",
-    "conclusion": "failure",
-    "failing": [
-      {
-        "job": "selftests (linux, floor 2)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, plain 2)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, plain 4)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, floor 1)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, stress 1)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, plain 5)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, cp1252 1)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, cp1252 3)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, plain 1)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, plain 2)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, stress 2)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, cp1252 2)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, plain 1)",
-        "steps": [
-          "verify slice"
-        ]
-      }
-    ],
+    "runId": "51748342689",
+    "sha": "f4e99ffd94bdab10ec7eb3916498717fc4bf0462",
+    "at": "2026-12-25T08:06:24Z",
+    "conclusion": "success",
+    "supersedes": "51729154483",
     "history": [
       {
         "runId": "51729154483",
@@ -2690,6 +2913,12 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "51748342689",
+        "sha": "f4e99ffd94bdab10ec7eb3916498717fc4bf0462",
+        "conclusion": "success",
+        "at": "2026-12-25T08:06:24Z"
       }
     ],
     "red": {
@@ -2777,7 +3006,10 @@
           ]
         }
       ],
-      "openedBy": "51729154483"
+      "openedBy": "51729154483",
+      "closedBy": "51748342689",
+      "closedSha": "f4e99ffd94bdab10ec7eb3916498717fc4bf0462",
+      "closedAt": "2026-12-25T08:06:24Z"
     }
   }
 }

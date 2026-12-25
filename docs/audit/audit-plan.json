@@ -6304,7 +6304,8 @@
       "P222.3",
       "P224.7",
       "P224.18-m69",
-      "P224.37-m69"
+      "P224.37-m69",
+      "P225.5-aqu"
     ],
     "plugins/audit/scripts/governance/record-risk-confirmation.py": [
       "P42.6",
@@ -7986,7 +7987,8 @@
       "P209.11-9dw",
       "P215.13",
       "P224.1",
-      "P225.3"
+      "P225.3",
+      "P225.7-aqu"
     ],
     "plugins/audit/scripts/status/_gate_feed.py": [
       "P48.3",
@@ -8436,7 +8438,8 @@
       "P130.8",
       "P131.1",
       "P131.2",
-      "P224.40-m69"
+      "P224.40-m69",
+      "P225.6-aqu"
     ],
     "plugins/audit/scripts/usage/audit-usage.py": [
       "P10.3",
@@ -12882,7 +12885,8 @@
       "P224.43-m69",
       "P224.45-m69",
       "P224.46-m69",
-      "P225.4-aqu"
+      "P225.4-aqu",
+      "P225.5-aqu"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -13157,7 +13161,9 @@
       "P209.1-9dw",
       "P224.1",
       "P224.40-m69",
-      "P225.2"
+      "P225.2",
+      "P225.6-aqu",
+      "P225.7-aqu"
     ],
     "plugins/audit/tests/test__usage_core.py": [
       "P104.2",
@@ -13928,7 +13934,8 @@
       "P224.46-m69",
       "P226.2",
       "P225.1",
-      "P225.4-aqu"
+      "P225.4-aqu",
+      "P225.5-aqu"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -15751,7 +15758,8 @@
       "P221.25-sgf",
       "P222.8",
       "P224.26-m69",
-      "P225.3"
+      "P225.3",
+      "P225.7-aqu"
     ],
     "tests/test__evidence_io.py": [
       "P131.1",
@@ -15907,7 +15915,8 @@
       "P224.42-m69",
       "P224.45-m69",
       "P224.46-m69",
-      "P225.4-aqu"
+      "P225.4-aqu",
+      "P225.5-aqu"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -16406,7 +16415,8 @@
       "P224.43-m69",
       "P224.45-m69",
       "P224.46-m69",
-      "P225.4-aqu"
+      "P225.4-aqu",
+      "P225.5-aqu"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -16593,7 +16603,9 @@
       "P209.1-9dw",
       "P224.1",
       "P224.40-m69",
-      "P225.2"
+      "P225.2",
+      "P225.6-aqu",
+      "P225.7-aqu"
     ],
     "tests/test__usage_coverage.py": [
       "P131.1"
@@ -16607,7 +16619,8 @@
     ],
     "tests/test__usage_economics.py": [
       "P131.1",
-      "P224.40-m69"
+      "P224.40-m69",
+      "P225.6-aqu"
     ],
     "tests/test__usage_load.py": [
       "P131.1",
@@ -17105,7 +17118,8 @@
       "P222.3",
       "P224.7",
       "P224.18-m69",
-      "P224.37-m69"
+      "P224.37-m69",
+      "P225.5-aqu"
     ],
     "tests/test_derive_phase_gate.py": [
       "P131.1",
@@ -17537,7 +17551,8 @@
       "P226.2",
       "P226.3",
       "P225.1",
-      "P225.4-aqu"
+      "P225.4-aqu",
+      "P225.5-aqu"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -19986,6 +20001,15 @@
     ],
     "changelog.d/P225.4-aqu.fixed.md": [
       "P225.4-aqu"
+    ],
+    "changelog.d/P225.5-aqu.fixed.md": [
+      "P225.5-aqu"
+    ],
+    "changelog.d/P225.6-aqu.fixed.md": [
+      "P225.6-aqu"
+    ],
+    "changelog.d/P225.7-aqu.fixed.md": [
+      "P225.7-aqu"
     ]
   },
   "bugs": [
