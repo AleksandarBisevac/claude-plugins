@@ -5627,7 +5627,7 @@ def _attempt_ceiling(task):
     return value
 
 
-def _start_spends_attempt(task):
+def _start_spends_attempt(task, sessions=None):
     """Whether a start of `task` now spends an attempt.
 
     `attempts` counts what ran, so a start spends one unless the start before
@@ -5642,6 +5642,11 @@ def _start_spends_attempt(task):
     drive writes for every outcome a runner left - one that left no result
     included, which is a session that ran and failed, so it spends. Entries of
     an older start are not this start's, and a reviewer's is not the writer's.
+
+    OR WHAT THE SESSION LEFT ON DISK BEFORE THAT ENTRY (`_writer_ran_on_disk`),
+    read when `sessions` names the runner's sessions directory: the drive notes
+    the entry a step after the session ends, so a drive stopped between the two
+    leaves a session that ran with no entry, and a restart must still spend.
     """
     spent = _mio.recorded_attempt(task) or 0
     began = (task or {}).get("startedAt")
@@ -5649,12 +5654,60 @@ def _start_spends_attempt(task):
         return True
     key = _fr.return_start_key(began)
     held = task.get(_timing.SESSIONS_FIELD)
-    return any(isinstance(e, dict) and e.get("role") == "writer"
-               and e.get("start") == key
-               for e in (held if isinstance(held, list) else []))
+    if any(isinstance(e, dict) and e.get("role") == "writer"
+           and e.get("start") == key
+           for e in (held if isinstance(held, list) else [])):
+        return True
+    return bool(sessions) and _writer_ran_on_disk(sessions, task.get("id"), key)
 
 
-def _start_task(task, now):
+# A writer dispatch's files under the sessions directory's `drive/`, as
+# `drive-phase.session_record` and `handout_path` name them:
+# `<task>.<start key>.<seq>.jsonl` holds the runner's outcome, and
+# `<task>.<start key>.<seq>.dispatch.json` the hand-out, whose `launchedAt` the
+# launch stamps before the session runs. A reviewer's carries `reviewer.` before
+# the sequence, so the digits-only sequence excludes it.
+_WRITER_RECORD_RE = r"^%s\.%s\.[0-9]+\.jsonl$"
+_WRITER_HANDOUT_RE = r"^%s\.%s\.[0-9]+\.dispatch\.json$"
+_HANDOUT_LAUNCHED_FIELD = "launchedAt"
+
+
+def _writer_ran_on_disk(sessions, tid, key):
+    """Whether a writer session of `tid` under start `key` left a non-empty
+    outcome record, or a hand-out stamped launched, in `sessions`/drive.
+
+    An empty record is a file opened for a session that wrote nothing, and a
+    hand-out with no `launchedAt` was printed and never launched (a launch
+    whose command could not start takes the stamp off again), so neither is a
+    session that ran.
+    """
+    base = os.path.join(sessions, "drive")
+    try:
+        names = sorted(os.listdir(base))
+    except OSError:
+        return False
+    stem = (re.escape(re.sub(r"[^A-Za-z0-9._-]", "_", str(tid or ""))),
+            re.escape(key))
+    for name in names:
+        path = os.path.join(base, name)
+        if re.match(_WRITER_RECORD_RE % stem, name):
+            try:
+                if os.path.getsize(path) > 0:
+                    return True
+            except OSError:
+                continue
+        elif re.match(_WRITER_HANDOUT_RE % stem, name):
+            try:
+                with open(path, "r", encoding="utf-8") as fh:
+                    body = json.load(fh)
+            except (OSError, ValueError):
+                continue
+            if isinstance(body, dict) and body.get(_HANDOUT_LAUNCHED_FIELD):
+                return True
+    return False
+
+
+def _start_task(task, now, sessions=None):
     """Promote one task to running; returns the values it held before.
 
     THE FIELDS ARE THE ONES `reference/execute-task.md`'s STEP 2 NAMES -- it
@@ -5693,7 +5746,7 @@ def _start_task(task, now):
            "attempts": _mio.recorded_attempt(task),
            "startedAt": task.get("startedAt"),
            "blockedReason": task.get("blockedReason"),
-           "spent": _start_spends_attempt(task)}
+           "spent": _start_spends_attempt(task, sessions)}
     task["status"] = "in_progress"
     task["startedAt"] = _fr.next_start_at(was["startedAt"], now)
     task["timing"] = _timing.first_start(task, task["startedAt"])
@@ -7218,12 +7271,11 @@ def _unanswered_readers(project, config, mpath, node):
     unread = found["errors"]
     unanswered, answers = [], []
     while True:
-        # `covered_by` reads a declared path as the plan gate does (the path
+        # `_touts.covers` reads a declared path as the plan gate does (the path
         # and the tree under it); no declared glob answers a reader.
         fresh = [row for row in found["owed"]
                  if not any(_touts.covers(entry, row["file"])
                             for entry in declared + waived)
-                 and not _impact.covered_by(declared + waived, row["file"])
                  and row["file"] not in [r["file"] for r in unanswered]]
         if not fresh:
             return unanswered, unread
@@ -7549,7 +7601,8 @@ def _locked_start(args, project, config, mpath, tid, out):
         return E_USAGE
     ceiling = _attempt_ceiling(node)
     attempts = _mio.recorded_attempt(node) or 0
-    if attempts + 1 > ceiling and (_start_spends_attempt(node)
+    sessions = os.path.join(_run_state_dir(project, config), "sessions")
+    if attempts + 1 > ceiling and (_start_spends_attempt(node, sessions)
                                    or status == "blocked"):
         out("[audit-task] %s records %s attempt(s) against a maxAttempts of "
             "%s, so this start would spend one past the ceiling -- refused. "
@@ -7709,7 +7762,7 @@ def _locked_start(args, project, config, mpath, tid, out):
                       "readersUnread": ["%s (%s)" % (row["path"], row["error"])
                                         for row in unread]}
 
-        was = _start_task(node, now)
+        was = _start_task(node, now, sessions)
         # `review.perTask`, ONCE PER PHASE AND KEPT BY THE TASK: the phase's first
         # start records the live value, each task copies its phase's at its own
         # first start, and a later start keeps what is there - so a key switched
@@ -10308,8 +10361,9 @@ def cmd_hold(args, out):
 def _hold_refusal(node, tid, holder=None):
     """Why `node` cannot be held, or None.
 
-    `holder` is `_phase_holder`'s answer for the task's phase, asked only for a
-    running task. A running task is held when nothing says its phase has a live
+    `holder` is `_hold_holder`'s answer for the task's phase, asked only for a
+    running task: `_phase_holder`'s, read under another session's phase claim
+    as `start` reads it. A running task is held when nothing says its phase has a live
     run: `none`, `dead` and `ours` (the orchestrator's own lock) are the states
     in which no other session is working it. `live` is refused, and so is
     `unaskable`, because a hold that cannot tell whether a session is writing
@@ -10337,6 +10391,19 @@ def _hold_refusal(node, tid, holder=None):
     return None
 
 
+def _hold_holder(raw_index, phase, git_root):
+    """The phase holder a hold of a running task in `phase` reads: the phase
+    lock's, read as `start` reads it under a claim another session holds
+    (`_holder_under_claim`), so `none` with such a claim is `unaskable`."""
+    holder = _phase_holder(git_root, phase.get("id"))
+    held = phase.get("claim")
+    session = _journal_io.env_session_id()
+    if not _mio.is_sharded(raw_index) or not isinstance(held, dict) \
+            or (session and held.get("sessionId") == session):
+        return holder
+    return _holder_under_claim(holder, phase.get("id"), held)
+
+
 def _locked_hold(args, project, config, mpath, tid, reason, out):
     plan = _read_plan(mpath, out)
     if isinstance(plan, int):
@@ -10347,7 +10414,7 @@ def _locked_hold(args, project, config, mpath, tid, reason, out):
         git_root = os.path.abspath(os.path.join(
             project, (config or {}).get("gitRoot") or "."))
         refusal = _hold_refusal(
-            node, tid, _phase_holder(git_root, phase.get("id"))
+            node, tid, _hold_holder(raw_index, phase, git_root)
             if node.get("status") == "in_progress" else None)
     if refusal:
         out("[audit-task] " + refusal)
@@ -10616,9 +10683,8 @@ def cmd_note(args, out):
 # it is its own record (`--from-drive`). The field is what the writer's brief
 # and a resumed writer's prompt select an operator's notes on
 # (`_filed_returns.unseen_operator_notes`), so no reader has to guess a note's
-# author from its words.
-NOTE_ORIGIN_FIELD = "origin"
-NOTE_ORIGIN_OPERATOR = "operator"
+# author from its words. The field's name and the operator's value are
+# `_filed_returns`', which reads them; only the drive's value is this verb's.
 NOTE_ORIGIN_DRIVE = "drive"
 
 
@@ -10639,8 +10705,9 @@ def _locked_note(args, project, config, mpath, tid, text, out):
         return E_USAGE
     phase_id = phase.get("id")
     entry = {"at": _utc_stamp.utc_stamp(), "text": text,
-             NOTE_ORIGIN_FIELD: (NOTE_ORIGIN_DRIVE if getattr(args, "from_drive", False)
-                                 else NOTE_ORIGIN_OPERATOR)}
+             _fr.NOTE_ORIGIN_FIELD: (NOTE_ORIGIN_DRIVE
+                                     if getattr(args, "from_drive", False)
+                                     else _fr.NOTE_ORIGIN_OPERATOR)}
     node["notes"] = list(notes or []) + [entry]
     stages, _refusal = _stage_values(args)
     _append_stages(node, stages)
@@ -18678,7 +18745,7 @@ VERB_FLAGS = {
     "set-model": ("model", "reason"),
     # `note` appends one entry, and its text is its one flag; the drive's
     # timing stages ride the same write on `--stage`, and `--from-drive`
-    # records that the drive, not an operator, wrote it (`NOTE_ORIGIN_FIELD`).
+    # records that the drive, not an operator, wrote it (`_fr.NOTE_ORIGIN_FIELD`).
     "note": ("text", "stage", "from_drive"),
     # `couple` writes `meta.coupling`: the test, what it is coupled to, and
     # the run that taught it. `--phases` is the only learning flag that may
@@ -19063,7 +19130,7 @@ def build_parser():
     # `note` only. The note itself, appended to `notes[]` verbatim.
     p.add_argument("--text", default=None, metavar="TEXT", help=_PROSE_HELP)
     # `note` only. The drive's own record, so no reader quotes it as an
-    # operator's correction (`NOTE_ORIGIN_FIELD`).
+    # operator's correction (`_fr.NOTE_ORIGIN_FIELD`).
     p.add_argument("--from-drive", dest="from_drive", action="store_true",
                    default=False,
                    help="note: the drive writes this note as its own record, "

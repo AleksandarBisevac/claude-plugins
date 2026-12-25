@@ -5538,6 +5538,104 @@ def _start_cases(check):
               and _nl_after == _nl_before
               and (task_in(mpnl, "P2.4") or {}).get("status") == "in_progress")
 
+        # A SESSION THAT RAN BEFORE THE DRIVE NOTED IT still spends: the runner's
+        # outcome record under the start's key, or a hand-out stamped launched,
+        # stands for it when `task.sessions` holds no entry. An empty record, a
+        # reviewer's record and a hand-out never launched are the quiet twins.
+        def ns_disk_start(name, filename, body):
+            """`attempts` after start, one file planted under the start's key in
+            the runner's `sessions/drive`, start again."""
+            proj, mpath = ns_repo(name)
+            run(["start", "P2.4", "--project-dir", proj])
+            key = _fr.return_start_key(
+                (task_in(mpath, "P2.4") or {}).get("startedAt"))
+            drive = os.path.join(M._run_state_dir(proj, {}), "sessions", "drive")
+            os.makedirs(drive, exist_ok=True)
+            with open(os.path.join(drive, filename % key), "w",
+                      encoding="utf-8") as fh:
+                fh.write(body)
+            again = run(["start", "P2.4", "--project-dir", proj])
+            return again[0], (task_in(mpath, "P2.4") or {}).get("attempts")
+
+        _nd = {
+            "record": ns_disk_start("nd-record", "P2.4.%s.0.jsonl",
+                                    '{"session": "s-w", "result": null}\n'),
+            "launched": ns_disk_start(
+                "nd-launched", "P2.4.%s.0.dispatch.json",
+                '{"seq": 0, "launchedAt": "2026-01-01T00:00:00Z"}'),
+            "empty": ns_disk_start("nd-empty", "P2.4.%s.0.jsonl", ""),
+            "reviewer": ns_disk_start("nd-reviewer", "P2.4.%s.reviewer.0.jsonl",
+                                      '{"session": "s-r"}\n'),
+            "unlaunched": ns_disk_start("nd-unlaunched",
+                                        "P2.4.%s.0.dispatch.json", '{"seq": 0}'),
+        }
+        check("nd1 a restart whose previous start left a writer stream but no "
+              "task.sessions entry spends an attempt (attempts 2), as does one "
+              "whose hand-out was stamped launched: %r" % (_nd,),
+              _nd["record"] == (0, 2) and _nd["launched"] == (0, 2))
+        check("nd2 an empty writer record, a reviewer's record and a hand-out "
+              "never launched are not a writer session that ran: attempts stays "
+              "1 - the quiet twins of nd1: %r" % (_nd,),
+              _nd["empty"] == (0, 1) and _nd["reviewer"] == (0, 1)
+              and _nd["unlaunched"] == (0, 1))
+
+        # `hold` READS THE HOLDER UNDER THE PHASE CLAIM, as `start` does: with no
+        # phase lock in this clone, another session's claim on the sharded
+        # phase may be held from another clone, so the hold is refused naming
+        # that session; the same phase with no claim is held.
+        def nc_hold(name, claim):
+            proj, mpath = mk(name, pr_fixture(), sharded=True, git=True)
+            for argv in (["config", "user.email", "t@example.com"],
+                         ["config", "user.name", "Test User"],
+                         ["add", "-A"], ["commit", "-qm", "seed"]):
+                subprocess.run(["git", "-C", proj] + argv,
+                               stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL)
+            started = run(["start", "P2.4", "--project-dir", proj])
+            # No phase lock in this clone: the claim is all there is to read.
+            for lk in os.listdir(_ns_locks.lock_dir(proj)) \
+                    if os.path.isdir(_ns_locks.lock_dir(proj)) else []:
+                if lk.startswith("phase-"):
+                    os.remove(os.path.join(_ns_locks.lock_dir(proj), lk))
+            if claim is not None:
+                plan = _mio.load_manifest(mpath)
+                for ph in plan["phases"]:
+                    if ph.get("id") == "P2":
+                        ph["claim"] = claim
+                _mio.save_sharded(mpath, plan)
+            held = run(["hold", "P2.4", "--reason", "r", "--project-dir", proj])
+            return (started[0], held[0], held[1],
+                    (task_in(mpath, "P2.4") or {}).get("status"))
+
+        _nc_claimed = nc_hold("nc-claimed", {"sessionId": "s-elsewhere-77",
+                                             "branch": "main",
+                                             "at": "2026-01-01T00:00:00Z"})
+        _nc_free = nc_hold("nc-free", None)
+        check("hc1 hold of an in_progress task under a phase claim held by another "
+              "session, with no phase lock in this clone, is refused naming that "
+              "session and leaves the task in_progress: %r" % (_nc_claimed,),
+              _nc_claimed[0] == 0 and _nc_claimed[1] == 2
+              and "s-elsewhere-77" in _nc_claimed[2]
+              and _nc_claimed[3] == "in_progress")
+        check("hc2 the same sharded phase with no claim is held - the quiet twin "
+              "of hc1: %r" % (_nc_free,),
+              _nc_free[0] == 0 and _nc_free[1] == 0 and _nc_free[3] == "held")
+
+        # The note verb's origin field and operator value are `_filed_returns`'
+        # alone; a second definition here could drift from the one the readers
+        # select operator notes by.
+        import ast as _no_ast
+        with open(M.__file__, "r", encoding="utf-8") as _no_fh:
+            _no_tree = _no_ast.parse(_no_fh.read())
+        _no_defs = sorted(t.id for n in _no_tree.body
+                          if isinstance(n, _no_ast.Assign) for t in n.targets
+                          if isinstance(t, _no_ast.Name)
+                          and t.id.startswith("NOTE_ORIGIN_"))
+        check("no1 audit-task.py defines no NOTE_ORIGIN_FIELD or "
+              "NOTE_ORIGIN_OPERATOR of its own, only NOTE_ORIGIN_DRIVE: %r"
+              % (_no_defs,),
+              _no_defs == ["NOTE_ORIGIN_DRIVE"])
+
         # A ceiling nobody set is not a reason to refuse every start: the
         # template default answers, the way `recorded_attempt` refuses to invent
         # a count but this field has a documented default to fall back on.
