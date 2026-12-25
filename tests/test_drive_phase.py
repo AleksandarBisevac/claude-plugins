@@ -2769,6 +2769,7 @@ def _writer_own_model_cases(check):
         check("om1 the driver loads", False, why)
         return
     resolves = getattr(M._config_rules, "ALIAS_BASIS", None) or "(no basis)"
+    resolves_short = getattr(M, "ALIAS_DISPATCH_BASIS", None) or "(no basis)"
     budget = {"writerBudgetUsd": 2.5}
     root, mpath = _repo("writer-own", task_ids=TASKS[:1], executor=budget)
     code, line = _signal_next(M, root, mpath)
@@ -2782,7 +2783,7 @@ def _writer_own_model_cases(check):
           code == 0 and "run-agent-session.py --role writer" in line
           and head.startswith("dispatch run-agent-session.py --role writer "
                               "--task P1.1 --model sonnet ")
-          and "task.model sonnet" in head and resolves in head
+          and "task.model sonnet" in head and resolves_short in head
           and _flag(argv, "--model") == "sonnet"
           and _flag(argv, "--budget-usd") == "2.5"
           and "audit-executor" not in line + block)
@@ -7396,13 +7397,14 @@ def _reviewer_session_cases(check):
     check("rv1b the task reviewer's run: line carries --purpose task-review and "
           "--project naming the plan's project: %r" % (first,),
           _journal_named(first, root) == ("task-review", True))
+    _rv_model = (tasks_of(mpath).get("P1.1") or {}).get("model")
     check("rv1 the reviewer's dispatch names run-agent-session.py with the reviewer "
-          "role, the task and a full model id, and names no reviewer agent: %r"
-          % ((line, first),),
+          "role, the task and the model the task configures, as written, and "
+          "names no reviewer agent: %r" % ((line, first),),
           "run-agent-session.py --role reviewer" in line
           and "audit-reviewer" not in line + block
           and _flag(first, "--role") == "reviewer" and _flag(first, "--task") == "P1.1"
-          and (_flag(first, "--model") or "").startswith("claude-"))
+          and bool(_rv_model) and _flag(first, "--model") == _rv_model)
     fed = _flag(first, "--prompt-file")
     prompt = _read(fed).decode("utf-8", "replace") if fed and os.path.isfile(fed) else ""
     brief_head = "# Brief for P1.1 (reviewer, mode: task)"
@@ -8297,16 +8299,17 @@ def _phase_reviewer_session_cases(check):
     root, mpath = _prs_repo("prs")
     _stream, code, line, review = _pv_to_review(M, root, mpath, bindir, log)
     first = _run_argv(review) or []
+    _prs_model = (tasks_of(mpath).get("P1.1") or {}).get("model")
     check("prs1 sign-off under a session writer prints the run: line for a "
           "reviewer session at phase level - run-agent-session.py with the "
-          "reviewer role, the phase as its subject, a full model id and the "
-          "review skill once - and never a phase-review Agent dispatch: %r"
-          % ((code, line, first),),
+          "reviewer role, the phase as its subject, the model the plan's task "
+          "configures, as written, and the review skill once - and never a "
+          "phase-review Agent dispatch: %r" % ((code, line, first),),
           code == 0 and "run-agent-session.py --role reviewer" in line
           and "audit:audit-reviewer" not in line + review
           and "audit-reviewer" not in line
           and _flag(first, "--role") == "reviewer" and _flag(first, "--task") == PHASE
-          and (_flag(first, "--model") or "").startswith("claude-")
+          and bool(_prs_model) and _flag(first, "--model") == _prs_model
           and _skill_flags(first) == [PRS_SKILL])
     prompt = _prompt_text(first)
     check("prs1b the session's prompt is the phase reviewer Agent's own words - "
@@ -24032,7 +24035,7 @@ def _single_task_units(check):
           "the instruction, inside the bound: %r" % (first,),
           first.splitlines()[:1] == [
               "dispatch run-agent-session.py --role writer --task P1.2 --model "
-              "claude-sonnet-4-5-20250929 (task.model sonnet, an alias Claude Code resolves when the session starts; "
+              "claude-sonnet-4-5-20250929 (task.model sonnet, an alias Claude Code resolves; "
               "executor.writerEffort unset: documented default "
               "high) prompt=.claude/state/briefs/P1.2/b.md"]
           and first.splitlines()[1:] == list(M.STEPS["dispatch-writer"]["rule"])

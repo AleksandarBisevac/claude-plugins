@@ -159,12 +159,13 @@ import _usage_core as _core  # noqa: E402
 from _usage_core import (  # noqa: E402,F401  (re-exported, see above)
     DEFAULT_PRICING, GROUP_KEYS, LONG_PROMPT_RATES, LONG_PROMPT_SUFFIX,
     LONG_PROMPT_THRESHOLD_TOKENS, PRICING_AS_OF, PRICING_BASES,
-    PRICING_ROW_AS_OF, PRICING_SOURCE_URL, TOKEN_KEYS, UNTAGGED_AREA,
-    aggregate, aggregate_area, bucket_date, bucket_hour, bucket_month, heatmap,
-    hour_bucket, parse_ts, price, priced_at_read, pricing_divergences,
-    pricing_provenance_divergences, rate_as_of, rate_for_stamp, rates_for,
-    resolve_pricing, rows_for_area, stamp_problem, task_index,
-    tiered_model_key, totals, unpriced_reason)
+    PRICING_ROW_AS_OF, PRICING_SOURCE_URL, PUBLISHED_PRICING_FILE, TOKEN_KEYS,
+    UNTAGGED_AREA, aggregate, aggregate_area, bucket_date, bucket_hour,
+    bucket_month, heatmap, hour_bucket, parse_ts, price, priced_at_read,
+    pricing_divergences, pricing_provenance_divergences, pricing_table_name,
+    published_pricing_path, published_table_problem, rate_as_of, rate_for_stamp,
+    rates_for, read_published_pricing, resolve_pricing, rows_for_area,
+    stamp_problem, task_index, tiered_model_key, totals, unpriced_reason)
 from _usage_coverage import (  # noqa: E402,F401  (re-exported, see above)
     MONTHLY_PLAN_KEYS, POOR_COVERAGE_PCT, coverage, monthly_activity)
 from _usage_economics import (  # noqa: E402,F401  (re-exported, see above)

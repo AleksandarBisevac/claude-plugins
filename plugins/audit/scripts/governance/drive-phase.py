@@ -3716,10 +3716,19 @@ def writer_setting(config):
     return dict(setting, effort=effort, effortBasis=basis), None
 
 
+# What a dispatch line says in place of `_config_rules.ALIAS_BASIS`: the line is
+# held to `BOUND` bytes by the suite, and the full sentence is in the basis the
+# explain block and the config rules carry.
+ALIAS_DISPATCH_BASIS = "an alias Claude Code resolves"
+
+
 def dispatch_why(setting):
     """The `why` of a session's dispatch line: the basis the model was read on,
-    then the basis the effort was."""
-    return "%s; %s" % (setting["basis"], setting["effortBasis"])
+    with an alias's basis in its short form (`ALIAS_DISPATCH_BASIS`), then the
+    basis the effort was."""
+    return "%s; %s" % (
+        setting["basis"].replace(_config_rules.ALIAS_BASIS, ALIAS_DISPATCH_BASIS),
+        setting["effortBasis"])
 
 
 def task_writer(ctx, task):

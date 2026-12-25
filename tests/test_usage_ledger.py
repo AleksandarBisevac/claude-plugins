@@ -1787,6 +1787,18 @@ def _cases(check):
           "core %r vs source %r; analytics %r vs source %r"
           % (_core_public, _rx_core_src, _analytics_public, _rx_analytics_src))
 
+    # The published-table readers, named one by one: rx1 compares two lists the
+    # same filter produced, this reads each name off the module a caller imports.
+    _rx4_names = ["PUBLISHED_PRICING_FILE", "pricing_table_name",
+                  "published_pricing_path", "published_table_problem",
+                  "read_published_pricing"]
+    _rx4_wrong = [n for n in _rx4_names
+                  if getattr(M, n, None) is not getattr(_core_mod, n, object())]
+    check("rx4 the published-table names a price refresh reads are served by "
+          "usage_ledger as the very objects _usage_core defines",
+          _rx4_wrong == [] and M.PUBLISHED_PRICING_FILE == "published-pricing.json",
+          "not the core object: %r" % (_rx4_wrong,))
+
 
     # --- the CLI's own cost reading (cc) -----------------------------------
     import shutil
