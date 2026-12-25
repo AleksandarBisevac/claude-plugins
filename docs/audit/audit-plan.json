@@ -1426,7 +1426,7 @@
     {
       "id": "P226",
       "title": "Faster gate: the registry suites run in every task gate, and a red fix task is scoped to what the failure names",
-      "status": "pending",
+      "status": "in_progress",
       "shard": "phases/P226.json"
     }
   ],
@@ -6673,7 +6673,8 @@
       "P156.18-3st",
       "P156.20-3st",
       "P218.12-jf5",
-      "P219.2"
+      "P219.2",
+      "P226.1"
     ],
     "plugins/audit/scripts/manifest/_commit_trail.py": [
       "P69.4-j6r",
@@ -10716,7 +10717,8 @@
       "P215.1",
       "P215.34",
       "P217.3",
-      "P222.16-zia"
+      "P222.16-zia",
+      "P226.1"
     ],
     "tools/check-example-ledgers.py: a committed row whose status is not a schema enum member is a finding, and so is a passed verdict carrying a mutated tree": [
       "P32.10"
@@ -11265,7 +11267,8 @@
       "P224.18-m69",
       "P224.39-m69",
       "P224.40-m69",
-      "P224.43-m69"
+      "P224.43-m69",
+      "P226.1"
     ],
     "tools/ui-tests/evidence-badge.test.mjs": [
       "P32.7",
@@ -12855,7 +12858,9 @@
       "P224.42-m69",
       "P224.43-m69",
       "P224.45-m69",
-      "P224.46-m69"
+      "P224.46-m69",
+      "P226.2",
+      "P226.3"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -15490,7 +15495,8 @@
       "P222.10-zia",
       "P224.1",
       "P224.18-m69",
-      "P224.40-m69"
+      "P224.40-m69",
+      "P226.1"
     ],
     "tests/test__config_rules.py": [
       "P131.1",
@@ -15522,7 +15528,8 @@
       "P218.12-jf5",
       "P219.13-hi8",
       "P221.17",
-      "P225.1"
+      "P225.1",
+      "P226.1"
     ],
     "tests/test__demo_cast.py": [
       "P131.1",
@@ -15873,7 +15880,8 @@
       "P224.36-m69",
       "P224.42-m69",
       "P224.45-m69",
-      "P224.46-m69"
+      "P224.46-m69",
+      "P226.2"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -16097,7 +16105,8 @@
       "P212.1",
       "P218.12-jf5",
       "P219.2",
-      "P224.19-m69"
+      "P224.19-m69",
+      "P226.1"
     ],
     "tests/test__manifest_rules.py": [
       "P131.1",
@@ -16370,7 +16379,10 @@
       "P224.42-m69",
       "P224.43-m69",
       "P224.45-m69",
-      "P224.46-m69"
+      "P224.46-m69",
+      "P226.1",
+      "P226.2",
+      "P226.3"
     ],
     "tests/test__report_html.py": [
       "P131.1",

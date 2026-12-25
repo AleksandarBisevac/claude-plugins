@@ -1,7 +1,7 @@
 {
   "id": "P226",
   "title": "Faster gate: the registry suites run in every task gate, and a red fix task is scoped to what the failure names",
-  "status": "pending",
+  "status": "in_progress",
   "description": "Measured on P224: a task gate deferred the registry and invariant suites six times, each costing a fix task and a deferred sweep of about 28 minutes. QR.1 executor.taskGateAlways, QR.2 deferred-red fix tasks scoped to the files and table constants the failing text names.",
   "desiredOutcome": "A task that breaks a registry or invariant suite sees it in its own gate instead of after the phase head's deferred sweep, and the fix task a deferred red adds already holds the table files its failing lines name.",
   "testGate": [
@@ -16,8 +16,8 @@
     "vitest"
   ],
   "blockedBy": [],
-  "baseRef": null,
-  "branch": null,
+  "baseRef": "96658f223538fa5f5341c568fb4574532a745ace",
+  "branch": "audit/p226-faster-gate-the-registry-suite",
   "mergedAt": null,
   "review": {
     "tool": null,
@@ -30,7 +30,7 @@
     {
       "id": "P226.1",
       "title": "A project can name suites the task gate never defers, and this repository names its registry suites",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Measured in phase P224: four of fourteen tasks (a new writer function, a new verb and keys, a reader of the files half, a new reason table) broke suites that check tree-wide registries (tests/test__deps.py, tests/test__config.py, tests/test__manifest_merge.py, tests/test_gen_demo_manifest.py, tools/gate-parity.py), because the task gate deferred them to the phase head; the writer never saw them, and each cost a fix task (a writer session, a gate and a ~28-minute deferred sweep). Fix: a config key executor.taskGateAlways - a list of suite paths the task gate always runs and never defers, whatever the affected-suite selection says (register the key in hooks/_config.py DEFAULTS, the config schema, the config reference and COMPATIBILITY.md's list as an added key); the deferral record names a suite kept by this key. This repository's .claude/audit.config.json lists the five suites above. Find the deferral decision (run-test-gate / the drive's deferred list) and keep the change there. Acceptance: a task whose change would defer tests/test__deps.py runs it in its own gate when the key names it; without the key the deferral is unchanged.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "plugins/audit/hooks/_config.py",
@@ -40,7 +40,14 @@
         "plugins/audit/scripts/governance/run-test-gate.py",
         ".claude/audit.config.json",
         "tests/test_run_test_gate.py",
-        "changelog.d/P226.1.added.md"
+        "changelog.d/P226.1.added.md",
+        "tests/test__config.py",
+        "tests/test__refs.py",
+        "tools/sweep-selftests.py",
+        "plugins/audit/scripts/manifest/_branch.py",
+        "tests/test__config_rules.py",
+        "tests/test__manifest_phases.py",
+        "tools/check-example-ledgers.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -50,7 +57,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py"
+          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__config.py tests/test__refs.py tests/test__config_rules.py tests/test__manifest_phases.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -63,14 +70,14 @@
       "risk": "med",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-25T04:30:09Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -79,8 +86,61 @@
           "reader": "tests/test_run_test_gate.py",
           "reads": "plugins/audit/scripts/governance/run-test-gate.py",
           "text": "declared to answer a reading: tests/test_run_test_gate.py reads plugins/audit/scripts/governance/run-test-gate.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T04:26:59Z",
+          "reader": "tests/test__config.py",
+          "reads": "plugins/audit/hooks/_config.py",
+          "text": "declared to answer a reading: tests/test__config.py reads plugins/audit/hooks/_config.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T04:26:59Z",
+          "reader": "tests/test__refs.py",
+          "reads": "plugins/audit/hooks/_config.py",
+          "text": "declared to answer a reading: tests/test__refs.py reads plugins/audit/hooks/_config.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-25T04:26:59Z",
+          "reader": "tools/sweep-selftests.py",
+          "reads": "plugins/audit/hooks/_config.py",
+          "text": "declared to answer a reading: tools/sweep-selftests.py reads plugins/audit/hooks/_config.py - names its path and parses source in `_claude_watch_cases()`"
+        },
+        {
+          "at": "2026-12-25T04:26:59Z",
+          "reader": "plugins/audit/scripts/manifest/_branch.py",
+          "reads": "COMPATIBILITY.md",
+          "text": "declared to answer a reading: plugins/audit/scripts/manifest/_branch.py reads COMPATIBILITY.md - quotes its text beside its path: 'which one wins'"
+        },
+        {
+          "at": "2026-12-25T04:26:59Z",
+          "reader": "tests/test__config_rules.py",
+          "reads": "COMPATIBILITY.md",
+          "text": "declared to answer a reading: tests/test__config_rules.py reads COMPATIBILITY.md - quotes its text beside its path: '`claude-3-5-sonnet-20241022`, is refused'"
+        },
+        {
+          "at": "2026-12-25T04:26:59Z",
+          "reader": "tests/test__manifest_phases.py",
+          "reads": "COMPATIBILITY.md",
+          "text": "declared to answer a reading: tests/test__manifest_phases.py reads COMPATIBILITY.md - quotes its text beside its path: 'names no file'"
+        },
+        {
+          "at": "2026-12-25T04:26:59Z",
+          "reader": "tools/check-example-ledgers.py",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "text": "declared to answer a reading: tools/check-example-ledgers.py reads plugins/audit/scripts/governance/run-test-gate.py - quotes its text beside its path: 'the work under test declares no files'"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-25T04:30:09Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-25T04:30:09Z",
+        "dirtyPaths": 3,
+        "record": "2730ce6c62e3ac18eeb2977299e11f95"
+      }
     },
     {
       "id": "P226.2",
@@ -90,7 +150,10 @@
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
         "tests/test_drive_phase.py",
-        "changelog.d/P226.2.fixed.md"
+        "changelog.d/P226.2.fixed.md",
+        "tests/test__refs.py",
+        "tests/test__evidence_io.py",
+        "tools/affected.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -100,7 +163,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__refs.py tests/test__evidence_io.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -129,6 +192,24 @@
           "reader": "tests/test_drive_phase.py",
           "reads": "plugins/audit/scripts/governance/drive-phase.py",
           "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T04:26:59Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-25T04:26:59Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-25T04:26:59Z",
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
         }
       ]
     },
@@ -140,7 +221,9 @@
       "files": [
         "tests/test_drive_phase.py",
         "tests/test__clause_coverage.py",
-        "changelog.d/P226.3.fixed.md"
+        "changelog.d/P226.3.fixed.md",
+        "tests/test__refs.py",
+        "tools/affected.py"
       ],
       "tests": {
         "mode": "regression",
@@ -149,7 +232,7 @@
         ],
         "expectRedFirst": false,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__clause_coverage.py"
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__clause_coverage.py tests/test__refs.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -175,11 +258,44 @@
         {
           "at": "2026-12-25T04:25:12Z",
           "text": "regression, not tdd: every file BUG-164-m69 names is a test file (tests/test_drive_phase.py, tests/test__clause_coverage.py), so the defect is in the test itself and a red-first run at HEAD would pass with the fixed test; the gate proves it by the suite running"
+        },
+        {
+          "at": "2026-12-25T04:26:59Z",
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-25T04:26:59Z",
+          "reader": "tools/affected.py",
+          "reads": "tests/test_drive_phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
         }
       ],
       "bugId": "BUG-164-m69"
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
-  "openChoices": []
+  "openChoices": [],
+  "drive": {
+    "wave": {
+      "id": "P226-w1",
+      "base": "96658f223538fa5f5341c568fb4574532a745ace",
+      "tasks": [
+        "P226.1",
+        "P226.2"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
+    },
+    "waves": 1
+  },
+  "reviewPerTask": "signals",
+  "claim": {
+    "sessionId": "9207ad91-de09-40c7-94cf-37b727513947",
+    "branch": "audit/p226-faster-gate-the-registry-suite",
+    "at": "2026-12-25T04:30:09Z"
+  },
+  "startedAt": "2026-12-25T04:30:09Z"
 }
