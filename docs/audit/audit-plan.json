@@ -23545,6 +23545,25 @@
       "taskId": null,
       "fixedIn": null,
       "notes": null
+    },
+    {
+      "id": "BUG-166",
+      "title": "The drive stops instead of waiting when another phase holds the plan index lock for a moment",
+      "status": "open",
+      "severity": "med",
+      "reportedAt": "2026-12-25T13:48:51Z",
+      "reportedBy": null,
+      "description": "Two phases driven in parallel from separate checkouts share the plan index lock. On 2026-12-25 phase P225's drive stopped with \"the hand-out of P225.4-aqu's brief could not be recorded on the task ([audit-lock] index is HELD by a live run ... doing: task add)\" because phase P226's drive was adding a fix task at that instant. The task had already been started, nothing was dispatched, and the drive stopped; a plain rerun of next went on. A lock held by a live run for a short write is not a decision for the human: the drive should wait a bounded time for it (as the lock's other callers do, or with a stated ceiling) and stop only when it stays held, naming the holder. Parallel phases are the speed plan for development, so every such collision is a stall. Expected: next waits out a briefly held index lock and records the hand-out. Actual: next stops and the operator reruns it.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/manifest/_manifest_lock.py"
+      ],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {
