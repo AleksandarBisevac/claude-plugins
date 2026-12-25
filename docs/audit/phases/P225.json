@@ -1,7 +1,7 @@
 {
   "id": "P225",
   "title": "Models and prices without a release: aliases resolved by Claude Code, a published price table, unpriced models named",
-  "status": "in_progress",
+  "status": "done",
   "description": "Owner rule 2026-12-24: users must be able to use a new model without a plugin release. Three tasks: QM.1 aliases passed to claude --model with the resolved id recorded (MODEL_TABLE deleted), QM.2 a published pricing.json fetched by /audit:version, QM.3 doctor names unpriced models.",
   "desiredOutcome": "A new Claude model needs no plugin release: an alias runs the latest model and records the id that ran, prices come from a published table refreshed by /audit:version, and doctor names any model no table prices.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "96658f223538fa5f5341c568fb4574532a745ace",
   "branch": "audit/p225-models-and-prices-without-a-re",
-  "mergedAt": null,
+  "mergedAt": "2026-12-25T13:32:23Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -5431,9 +5431,6 @@
         ],
         "queued": "P225.9-aqu"
       }
-    },
-    "signOff": {
-      "noFf": true
     }
   },
   "reviewPerTask": "signals",
@@ -6391,5 +6388,6 @@
     "runId": "2026-12-25T12:57:08Z.74eebe",
     "status": "passed",
     "at": "2026-12-25T12:57:08Z"
-  }
+  },
+  "mergedHead": "1d6a12efbc2d92fd86ee7048f95b7f7b85bc8929"
 }

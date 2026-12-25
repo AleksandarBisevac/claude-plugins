@@ -1420,7 +1420,7 @@
     {
       "id": "P225",
       "title": "Models and prices without a release: aliases resolved by Claude Code, a published price table, unpriced models named",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P225.json"
     },
     {
