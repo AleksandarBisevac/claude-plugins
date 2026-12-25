@@ -1,7 +1,7 @@
 {
   "id": "P225",
   "title": "Models and prices without a release: aliases resolved by Claude Code, a published price table, unpriced models named",
-  "status": "pending",
+  "status": "in_progress",
   "description": "Owner rule 2026-12-24: users must be able to use a new model without a plugin release. Three tasks: QM.1 aliases passed to claude --model with the resolved id recorded (MODEL_TABLE deleted), QM.2 a published pricing.json fetched by /audit:version, QM.3 doctor names unpriced models.",
   "desiredOutcome": "A new Claude model needs no plugin release: an alias runs the latest model and records the id that ran, prices come from a published table refreshed by /audit:version, and doctor names any model no table prices.",
   "testGate": [
@@ -16,8 +16,8 @@
     "vitest"
   ],
   "blockedBy": [],
-  "baseRef": null,
-  "branch": null,
+  "baseRef": "96658f223538fa5f5341c568fb4574532a745ace",
+  "branch": "audit/p225-models-and-prices-without-a-re",
   "mergedAt": null,
   "review": {
     "tool": null,
@@ -30,7 +30,7 @@
     {
       "id": "P225.1",
       "title": "A model alias is resolved by Claude Code, and the session records the model id it resolved to",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Owner rule: a new Claude model must not need a plugin release. Today config/_config_rules.MODEL_TABLE translates `opus`/`sonnet`/`haiku`/`fable` into pinned ids (claude-*-5-5 as of 2026-11-30), and run-agent-session.py refuses an alias (`--model` must be a full id), so a user on an alias keeps the old model until we ship. `claude --model` accepts an alias and resolves it to the latest model itself, and the stream's final `result` event names the model that actually ran (`modelUsage` keys, e.g. claude-opus-5-5). Fix: an alias in executor.writerModel, task.model or review.model is passed to `claude --model` unchanged; run-agent-session accepts it, and the session record (and every surface that prints a session's model: the drive's dispatch line, the outcome record, the report) carries the RESOLVED id read from the result event's modelUsage, with the alias beside it; a full id keeps working exactly as today and pins the model. Delete MODEL_TABLE and its date and every reader of them in the same task (no second path left). COMPATIBILITY.md: an alias stays accepted; state that which model an alias resolves to is Claude Code's choice and not promised. Update the config reference, README and reference/execute-task.md where they describe the table. Dependants: every caller of _config_rules.writer_model / model resolution and every test pinning MODEL_TABLE (tests/test__config_rules.py, tests/test_drive_phase.py, audit-task.py). Acceptance: writerModel `opus` launches `claude --model opus` and the record names the resolved id; a full id is unchanged; no MODEL_TABLE remains.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
       "files": [
         "plugins/audit/scripts/config/_config_rules.py",
@@ -42,7 +42,11 @@
         "plugins/audit/reference/execute-task.md",
         "tests/test__config_rules.py",
         "tests/test_run_agent_session.py",
-        "changelog.d/P225.1.changed.md"
+        "changelog.d/P225.1.changed.md",
+        "tests/test_audit_task.py",
+        "plugins/audit/scripts/manifest/_branch.py",
+        "tests/test__manifest_phases.py",
+        "tools/prove-gates.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -53,7 +57,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_run_agent_session.py tests/test__config_rules.py"
+          "python3 tools/sweep-selftests.py tests/test_run_agent_session.py tests/test__config_rules.py tests/test_audit_task.py tests/test__manifest_phases.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -66,14 +70,14 @@
       "risk": "high",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-25T04:28:16Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -88,8 +92,43 @@
           "reader": "tests/test_run_agent_session.py",
           "reads": "plugins/audit/scripts/governance/run-agent-session.py",
           "text": "declared to answer a reading: tests/test_run_agent_session.py reads plugins/audit/scripts/governance/run-agent-session.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T04:26:17Z",
+          "reader": "tests/test_audit_task.py",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T04:26:17Z",
+          "reader": "plugins/audit/scripts/manifest/_branch.py",
+          "reads": "COMPATIBILITY.md",
+          "text": "declared to answer a reading: plugins/audit/scripts/manifest/_branch.py reads COMPATIBILITY.md - quotes its text beside its path: 'which one wins'"
+        },
+        {
+          "at": "2026-12-25T04:26:17Z",
+          "reader": "tests/test__manifest_phases.py",
+          "reads": "COMPATIBILITY.md",
+          "text": "declared to answer a reading: tests/test__manifest_phases.py reads COMPATIBILITY.md - quotes its text beside its path: 'names no file'"
+        },
+        {
+          "at": "2026-12-25T04:26:17Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "plugins/audit/README.md",
+          "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/README.md - quotes its text beside its path: '| step `decide-high-risk` |'"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-25T04:28:16Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-25T04:28:16Z",
+        "dirtyPaths": 3,
+        "record": "22f695bde7b978ed447ba938b4d411d0"
+      }
     },
     {
       "id": "P225.2",
@@ -161,7 +200,8 @@
         "plugins/audit/scripts/status/audit-doctor.py",
         "plugins/audit/scripts/status/_doctor_setup.py",
         "tests/test_audit_doctor.py",
-        "changelog.d/P225.3.added.md"
+        "changelog.d/P225.3.added.md",
+        "tests/test__doctor_setup.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -171,7 +211,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_audit_doctor.py"
+          "python3 tools/sweep-selftests.py tests/test_audit_doctor.py tests/test__doctor_setup.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -202,10 +242,37 @@
           "reader": "tests/test_audit_doctor.py",
           "reads": "plugins/audit/scripts/status/audit-doctor.py",
           "text": "declared to answer a reading: tests/test_audit_doctor.py reads plugins/audit/scripts/status/audit-doctor.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T04:26:17Z",
+          "reader": "tests/test__doctor_setup.py",
+          "reads": "plugins/audit/scripts/status/_doctor_setup.py",
+          "text": "declared to answer a reading: tests/test__doctor_setup.py reads plugins/audit/scripts/status/_doctor_setup.py - its own suite"
         }
       ]
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
-  "openChoices": []
+  "openChoices": [],
+  "drive": {
+    "wave": {
+      "id": "P225-w1",
+      "base": "96658f223538fa5f5341c568fb4574532a745ace",
+      "tasks": [
+        "P225.1",
+        "P225.2"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
+    },
+    "waves": 1
+  },
+  "reviewPerTask": "signals",
+  "claim": {
+    "sessionId": "9207ad91-de09-40c7-94cf-37b727513947",
+    "branch": "audit/p225-models-and-prices-without-a-re",
+    "at": "2026-12-25T04:28:16Z"
+  },
+  "startedAt": "2026-12-25T04:28:16Z"
 }

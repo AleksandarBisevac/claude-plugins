@@ -1420,7 +1420,7 @@
     {
       "id": "P225",
       "title": "Models and prices without a release: aliases resolved by Claude Code, a published price table, unpriced models named",
-      "status": "pending",
+      "status": "in_progress",
       "shard": "phases/P225.json"
     },
     {
@@ -6673,7 +6673,8 @@
       "P156.18-3st",
       "P156.20-3st",
       "P218.12-jf5",
-      "P219.2"
+      "P219.2",
+      "P225.1"
     ],
     "plugins/audit/scripts/manifest/_commit_trail.py": [
       "P69.4-j6r",
@@ -11155,7 +11156,8 @@
       "P224.35-m69",
       "P224.38-m69",
       "P224.41-m69",
-      "P224.43-m69"
+      "P224.43-m69",
+      "P225.1"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -15671,7 +15673,8 @@
       "P169.32-6l3",
       "P209.11-9dw",
       "P215.41-8u5",
-      "P219.1"
+      "P219.1",
+      "P225.3"
     ],
     "tests/test__doctor_trail.py": [
       "P131.1",
@@ -16097,7 +16100,8 @@
       "P212.1",
       "P218.12-jf5",
       "P219.2",
-      "P224.19-m69"
+      "P224.19-m69",
+      "P225.1"
     ],
     "tests/test__manifest_rules.py": [
       "P131.1",
@@ -16959,7 +16963,8 @@
       "P224.41-m69",
       "P224.43-m69",
       "P224.44-m69",
-      "P224.45-m69"
+      "P224.45-m69",
+      "P225.1"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
