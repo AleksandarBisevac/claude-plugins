@@ -1,0 +1,1004 @@
+{
+  "id": "P230",
+  "title": "Every item of the second field report fixed",
+  "status": "pending",
+  "description": "Field report addenda 2026-12-24/25 (quality-gates-internal reports/2026-12-25-feedback-4-0-0-field-addenda.md); triage wave8/field2-triage.md; spec reviewed in wave8/review-field2.md and revised (field2-tasks.changes.md). Owner: every item must be solved; 4.1 releases after this phase; runs before P229. The Maestro console reader waits for a real output fixture and is not in this phase.",
+  "desiredOutcome": "Every item a user reported from running audit 4.0.0 on a TypeScript monorepo works as the user asked: a cancelled task no longer fails the evidence gate, commits are bounded and fitted and a landed commit is never offered as refused, operator notes reach every writer session, a JUnit/Maestro failure reaches the writer, skills are proposed and written on every add path with areas and per-task skills editable, and reading the drive's next step says it changed nothing.",
+  "testGate": [
+    "selftests",
+    "validate",
+    "plugin-validate",
+    "gate",
+    "report",
+    "lint",
+    "shots",
+    "interactive",
+    "vitest"
+  ],
+  "blockedBy": [],
+  "baseRef": null,
+  "branch": null,
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": []
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P230.1",
+      "title": "A cancelled task or phase leaves every test-evidence condition, the gate says why, and its record stays",
+      "status": "pending",
+      "description": "Field report: a cancelled task keeps testEvidence status failed and `audit-status.py --gate --fail-on failing-tests` counts it forever (CI red: `GATE FAILED: failing-tests (1 subject(s): task P9.1 failed)`); no verb clears it. At main it is worse: `amend` cancels the predecessor through `_cancel_task` (audit-task.py ~5496) and `_AMEND_RUN_KEYS` (~5367) keep the evidence off the successor, so amending a task after a red gate - the verb's main use - makes the condition red for good. ROOT: scripts/status/_status_facts.py `test_evidence_summary` builds `failing` (~1213), `noVerdict`, `unrecognised` from every recorded row whatever `subjectStatus` (which `evidence_rows` ~1107 already carries); `missingOnDone` filters on done. CLASS AND FIX: one predicate - name it for what it answers, e.g. `evidence_subject_answerable(row)` - that every subject list of the block goes through: a subject whose WORKFLOW status (`subjectStatus`) is `cancelled` (task or phase) is out of `failing`, `noVerdict`, `unrecognised` and every GAP class. The predicate reads `subjectStatus`, never the pointer's own `testEvidence.status`: `cancelled` is also a word of that enum (a run the operator stopped, commands/status.md ~178), and a run recorded as `cancelled` on an in_progress task still trips `failing-tests` exactly as today. Add a list beside them (e.g. `leftOutCancelled`) naming each cancelled subject that carries a pointer, and make the gate's text surface print it: scripts/status/audit-status.py (the gate reads `evidence_subjects(summary, 'failing')` ~525) names each left-out subject and why, e.g. `P9.1 (cancelled; its failed pointer is history)`, so a CI log that turns green says what it left out (a basis, never a silent drop - the rule `LEFT_OUT_CANCELLED` ~1375 follows for completion). DO NOT touch the record: cancel and amend keep the pointer (the audit trail must not lose it). Do NOT exclude in_progress/pending/blocked subjects - an unfinished task's red is real news (the user's wider ask is refused for that reason; say so in the comment). Do not reshape the `NO_SIGN_OFF_EVIDENCE = frozenset({...})` assignment line: `_areas.py` anchors a claim in reference/orchestrator.md to that line's source text with a regex. COMPATIBILITY: this narrows an opt-in refusal into a pass, the direction the comment ~708-716 says must not happen quietly - add an explicit COMPATIBILITY.md entry beside the `failing-tests` paragraph (~490-500) stating that a cancelled subject's pointer is history and trips no evidence condition, and update commands/status.md's `failing-tests` and `no-test-evidence` bullets (~173-185). DEPENDANTS you answer for: tests/test__status_facts.py (~954 and ~1066 pin the block's exact sorted key list - both gain the new key), tests/test_audit_status.py (gate text and --json testEvidence block shape - EVIDENCE_SUBJECT_KEYS is derived from the block, so a new list key is picked up; check every reader of it), _doctor_completions and _invariants `evidence-committed` (they read the record; must be unchanged), the report and panel renderers reading testEvidence.failing (grep `failing` under scripts/report and scripts/panel), tools/verify.sh's status step in this repo (default conditions only - confirm unaffected). BASE: main after P228 has landed. This phase runs before P229 (on main, not started), which builds on it; assume no P229 code is in the base. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "files": [
+        "plugins/audit/scripts/status/_status_facts.py",
+        "plugins/audit/scripts/status/audit-status.py",
+        "tests/test__status_facts.py",
+        "tests/test_audit_status.py",
+        "plugins/audit/commands/status.md",
+        "COMPATIBILITY.md",
+        "changelog.d/P230.1.changed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__status_facts.py: a cancelled task whose testEvidence.status is failed is in no subject list the gate reads and is named in the left-out list; `--fail-on failing-tests` passes; red at main",
+          "tests/test__status_facts.py: an amended task (predecessor cancelled with a failed pointer, successor pending) leaves failing-tests green and the predecessor's pointer unchanged on the record; red at main",
+          "tests/test__status_facts.py: an in_progress task with a failed pointer still trips failing-tests, and an in_progress task whose pointer status is `cancelled` still trips it too (the twins that keep the predicate on the workflow status and from widening)",
+          "tests/test_audit_status.py: `--gate --fail-on failing-tests` over a cancelled task with a failed pointer passes and its output names `P9.1 (cancelled; its failed pointer is history)`; red at main (gate fails)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__status_facts.py tests/test_audit_status.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T19:37:47Z",
+          "reader": "tests/test__status_facts.py",
+          "reads": "plugins/audit/scripts/status/_status_facts.py",
+          "text": "declared to answer a reading: tests/test__status_facts.py reads plugins/audit/scripts/status/_status_facts.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T19:37:47Z",
+          "reader": "tests/test_audit_status.py",
+          "reads": "plugins/audit/scripts/status/audit-status.py",
+          "text": "declared to answer a reading: tests/test_audit_status.py reads plugins/audit/scripts/status/audit-status.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P230.2",
+      "title": "Every commit header the plugin writes is fitted and normalised where git commit is called",
+      "status": "pending",
+      "description": "Field report: commit-task-work.py `message_parts` (~1244-1271) builds `<type>(<id>): audit - <task title>` unfitted, so a ~110-char title made a header longer than commitlint's header-max-length, and the drive's rerun asked the same header again; a title ending with a full stop gives a subject with a trailing period (commitlint subject-full-stop). Its siblings fit: `state_header` (~1796) and close-phase.py's record commit (~1791) call `_scoped_commit.fitted_header` (~1158, HEADER_MAX_CHARS 100). CLASS: fitting is a convention each caller must remember. FIX: fit and normalise in the one place git is asked to commit - `_scoped_commit.stage_and_commit` (~906) and `commit_from_index` (~767) are the only two `git commit` argv builders under scripts/ (verify by grep; drive-phase.py's `commit-tree` with `work of <id>` runs no hooks and is not a graded header): `paragraphs[0]` is made one line (newlines and runs of whitespace collapsed), a trailing `.` (and trailing whitespace) stripped from the subject, then cut IN THE SUBJECT to HEADER_MAX_CHARS with SUBJECT_TRUNCATED, the conventional lead `type(scope): ` never cut (fitted_header's rule). Fit, never refuse. Split the header's fixed lead from the caller's subject by passing them apart (e.g. a (lead, subject) pair) rather than re-parsing a joined string. Then `message_parts`, `state_header` and close-phase stop fitting themselves; delete their own calls in this task (no second path). A case scans _scoped_commit's two builders' callers so a header that reaches git unfitted is red. OUT OF SCOPE: body lines (commitlint config-conventional also bounds body-max-line-length at 100); only the header and the subject's full stop are fixed here - say so in the changelog fragment. DEPENDANTS: `_invariants.STATE_HEADER`/`INDEX_HEADER` readers (~984), drive-phase.py `_opens_task_header` (~13165) and `own_commit` match `type(<taskId>): ` - fitting cuts only the subject, keep a case proving the lead survives; tests/test_commit_task_work.py, tests/test__scoped_commit.py, tests/test_close_phase.py pin current headers - update the ones whose subject was long. BASE: main after P228 has landed. This phase runs before P229 (on main, not started), which builds on it; assume no P229 code is in the base. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/_scoped_commit.py",
+        "plugins/audit/scripts/governance/commit-task-work.py",
+        "plugins/audit/scripts/git/close-phase.py",
+        "tests/test__scoped_commit.py",
+        "tests/test_commit_task_work.py",
+        "tests/test_close_phase.py",
+        "changelog.d/P230.2.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_commit_task_work.py: a task titled with 110 characters commits with a header of at most HEADER_MAX_CHARS that opens `feat(<id>): audit - ` and ends with the truncation marker; red at main (the header is longer than HEADER_MAX_CHARS)",
+          "tests/test_commit_task_work.py: a title ending in `.` and one holding a newline commit with a one-line subject and no trailing full stop; red at main",
+          "tests/test__scoped_commit.py: fit - no argv that stage_and_commit or commit_from_index hands git carries a first paragraph longer than HEADER_MAX_CHARS, and the `type(scope): ` lead survives intact"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_commit_task_work.py tests/test__scoped_commit.py tests/test_close_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T19:37:52Z",
+          "reader": "tests/test__scoped_commit.py",
+          "reads": "plugins/audit/scripts/governance/_scoped_commit.py",
+          "text": "declared to answer a reading: tests/test__scoped_commit.py reads plugins/audit/scripts/governance/_scoped_commit.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T19:37:52Z",
+          "reader": "tests/test_commit_task_work.py",
+          "reads": "plugins/audit/scripts/governance/commit-task-work.py",
+          "text": "declared to answer a reading: tests/test_commit_task_work.py reads plugins/audit/scripts/governance/commit-task-work.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T19:37:52Z",
+          "reader": "tests/test_close_phase.py",
+          "reads": "plugins/audit/scripts/git/close-phase.py",
+          "text": "declared to answer a reading: tests/test_close_phase.py reads plugins/audit/scripts/git/close-phase.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P230.3",
+      "title": "One commit bound, from config, that every caller honours; the inner bound tears down the hook and fires first",
+      "status": "pending",
+      "description": "Field report: close-phase.py gives the landing-mark commit 300 s; a project pre-commit hook running the API suite outlived it, and the hook kept running holding index.lock. ROOT: `close-phase._commit_verb` (~1815-1834) runs commit-task-work.py --state through `subprocess.run(timeout=300)`, which kills only the Python verb. The verb runs `git commit` through `_scoped_commit.run_git_group` (~131) with a 600 s bound (`COMMIT_SECONDS` ~128) in git's OWN SESSION (`_proc_group.group_kwargs()` is start_new_session, `_proc_group.py` ~62-81), so the outer 300 s always fires first, the inner teardown never runs, and git plus the hook survive. A kill of the verb's process group never reaches git either: only the verb's own SIGTERM handler (`arm_interrupt` -> `stop_and_drain`: SIGTERM, GRACE_SECONDS, SIGKILL) tears git down, and an outer SIGKILL after its own grace preempts that. The bound is a CLI flag (`--commit-timeout`, commit-task-work.py ~1414) that neither close-phase nor the drive's `commit_args` (drive-phase.py ~12455) passes, and no config key exists. CLASS: nested bounds on a process that starts children in their own session. FIX: (1) an additive config key `executor.commitSeconds` (how long one `git commit`, hooks included, may run; positive number; absent = the built-in 600) read by commit-task-work.py when `--commit-timeout` is not passed - the flag still wins. ONE source for 600: either `hooks/_config.py` DEFAULTS['executor']['commitSeconds'] with `COMMIT_SECONDS` derived from it, or `COMMIT_SECONDS` as the source with the key left out of DEFAULTS (absent = COMMIT_SECONDS) - choose, say which in a comment at both places, never two literals. No upper cap: a huge value only lengthens a wait and a tiny one fails loudly - do not invent one. (2) The INNER bound (`commitSeconds`, enforced by `run_git_group`, which tears down git and the hook) is the one that must fire. close-phase's outer bound on the verb becomes a backstop derived from the same config: at least `commitSeconds + 2 * _proc_group.GRACE_SECONDS +` a margin for the verb's own work; close-phase passes the configured bound and reports an overrun the verb answered. The outer kill, if it ever fires, uses `_proc_group` teardown of the verb so its SIGTERM handler runs first. (3) The drive's commit_args need no flag once the verb reads config - confirm and pin. Do NOT add --no-verify anywhere: close-phase.py ~30 promises a hook is only skipped by a person typing it; the user's 'commit the mark without hooks' ask is refused for that reason. Register the key: KNOWN_EXECUTOR in scripts/config/_config_rules.py, audit-config.schema.json, reference/config.md, hooks/_config.py DEFAULTS (per the one-source choice above), COMPATIBILITY.md (adding is free; state the default), and a Settings control in scripts/panel/_panel_settings.py or a reasoned exemption in tests/test__panel_settings.py (a control forces screenshot re-capture). TESTS run in seconds, never minutes: configure tiny bounds and short hook sleeps; the sweep's per-file hang detector forbids a real 300 s wait. DEPENDANTS: tests/test_close_phase.py, tests/test_commit_task_work.py, tests/test_validate_config.py (a case that every schema executor key is known), tests/test__config_rules.py (KNOWN_EXECUTOR and value findings), tests/test__config.py (the DEFAULTS accessor), tools/gate-parity.py exemption tables. BASE: main after P228 has landed. This phase runs before P229 (on main, not started), which builds on it; assume no P229 code is in the base. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/git/close-phase.py",
+        "plugins/audit/scripts/governance/commit-task-work.py",
+        "plugins/audit/scripts/config/_config_rules.py",
+        "plugins/audit/schema/audit-config.schema.json",
+        "plugins/audit/reference/config.md",
+        "plugins/audit/scripts/panel/_panel_settings.py",
+        "plugins/audit/hooks/_config.py",
+        "COMPATIBILITY.md",
+        "tests/test_close_phase.py",
+        "tests/test_commit_task_work.py",
+        "tests/test_validate_config.py",
+        "tests/test__panel_settings.py",
+        "tests/test__config_rules.py",
+        "tests/test__config.py",
+        "changelog.d/P230.3.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_close_phase.py: with executor.commitSeconds 2 and a pre-commit hook that traps SIGTERM and sleeps 6 s, the landing's commit is stopped by the inner bound first (the verb reports the overrun, not the outer backstop), no hook process survives and no index.lock it created remains, checked within a hard test-side wait of a few seconds; red at main (the config is ignored and the hook outlives the configured 2 s bound)",
+          "tests/test_close_phase.py: with executor.commitSeconds 8 and a hook sleeping 3 s the landing commits, and close-phase's outer bound is derived from the config (at least commitSeconds + 2*GRACE_SECONDS); red at main (the outer bound is a literal 300 that ignores config)",
+          "tests/test_commit_task_work.py: with no --commit-timeout the verb bounds git by executor.commitSeconds; --commit-timeout still wins over it",
+          "tests/test_validate_config.py: executor.commitSeconds is a known key; a non-positive or non-number value is a finding"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_close_phase.py tests/test_commit_task_work.py tests/test_validate_config.py tests/test__panel_settings.py tests/test__config_rules.py tests/test__config.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P230.1",
+        "P230.2"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T19:37:59Z",
+          "reader": "tests/test_close_phase.py",
+          "reads": "plugins/audit/scripts/git/close-phase.py",
+          "text": "declared to answer a reading: tests/test_close_phase.py reads plugins/audit/scripts/git/close-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T19:37:59Z",
+          "reader": "tests/test_commit_task_work.py",
+          "reads": "plugins/audit/scripts/governance/commit-task-work.py",
+          "text": "declared to answer a reading: tests/test_commit_task_work.py reads plugins/audit/scripts/governance/commit-task-work.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T19:37:59Z",
+          "reader": "tests/test__config_rules.py",
+          "reads": "plugins/audit/scripts/config/_config_rules.py",
+          "text": "declared to answer a reading: tests/test__config_rules.py reads plugins/audit/scripts/config/_config_rules.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T19:37:59Z",
+          "reader": "tests/test__panel_settings.py",
+          "reads": "plugins/audit/scripts/panel/_panel_settings.py",
+          "text": "declared to answer a reading: tests/test__panel_settings.py reads plugins/audit/scripts/panel/_panel_settings.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T19:37:59Z",
+          "reader": "tests/test__config.py",
+          "reads": "plugins/audit/hooks/_config.py",
+          "text": "declared to answer a reading: tests/test__config.py reads plugins/audit/hooks/_config.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P230.4",
+      "title": "A commit that landed is closed on, never offered as a plain commit-refused, in the drive and at landing",
+      "status": "pending",
+      "description": "Field report: the drive offered `commit-refused` (rerun|block) for a task whose commit had landed; rerun found nothing to commit. ROOT: `_scoped_commit.stage_and_commit` has a committed-and-refused state (commit on a moved HEAD ~957-964; a kill that landed after git moved HEAD, `commit_stopped` ~972-977; no SHA printed ~982) returning committed True with `refused` set; the text renderer prints only `REFUSED:` and not the SHA (~2233-2240) and the verb exits 1. drive-phase.py `writer_commit` (~13019) and `executor_commit` (~13059) then read the refusal by RUNNING THE COMMIT VERB A SECOND TIME (`refusal_answer` ~12687) - a mutation used as a read - which sees a clean tree; the accept test demands `committed and commit and not refused`; and `own_commit` (~13147, written for a close refused after the commit landed) is asked only when the commit step returned no decision (~14036-14041), never before `commit_refused`. The same class sits in close-phase.py `_commit_verb` (~1829-1831: `if done.returncode != 0 or answer.get('refused'): return None, '... refused'`), which discards a landing-mark commit that committed and was then refused, and `_commit_stamp` reports `landingCommitWhy`. CLASS: a mutating verb's outcome is read by re-running it, and a refusal is decided before asking whether the work landed. INVARIANT: a run that committed, whatever else it says, is a landed commit. FIX: (1) the drive runs commit-task-work.py once per ask, with --json, and decides on that answer (the did-line text is rendered from the same answer); `refusal_answer`'s second run is deleted (no second path). The one re-ask after `settle_undeclared` set files aside (~13050-13053, the tree changed, so a refusal now names what it still holds) stays: it is a new question, not a read. (2) An answer with committed true and a SHA is a landed commit: when `own_commit` confirms it is this attempt's commit, close on it and print the refusal sentence as a did-line. Otherwise stop at `commit-refused` carrying a `landed` field naming the SHA and why it is not confirmed - NO new decision word. When `landed` is set, `rerun` closes on that SHA and `override` is withheld from the options. The options vocabulary is `_decide.py` ~156 (`('rerun', 'override', 'block')`); change `_decide.py` only if offering the options conditionally on a field needs it, and then its suite. (3) Before any commit-refused decision is written, ask `own_commit`. (4) The verb's text form prints `committed <sha>` beside REFUSED in the committed-and-refused state. (5) close-phase `_commit_verb`: an answer with committed true and a SHA is the landing commit; the refusal is a warning line beside it, never `landingCommitWhy`. Document the `landed` field where reference/orchestrator.md lists commit-refused. DEPENDANTS: tests/test_drive_phase.py commit-refused cases (cr*), tests/test__decide.py, tests/test_close_phase.py landing cases, commands/resume.md mentions commit-refused (check, edit only if it lists the options), tests/test_commit_task_work.py and tests/test__scoped_commit.py render cases. BASE: main after P228 has landed. This phase runs before P229 (on main, not started), which builds on it; assume no P229 code is in the base. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/governance/_scoped_commit.py",
+        "plugins/audit/scripts/governance/commit-task-work.py",
+        "plugins/audit/scripts/git/close-phase.py",
+        "plugins/audit/scripts/governance/_decide.py",
+        "plugins/audit/reference/orchestrator.md",
+        "tests/test_drive_phase.py",
+        "tests/test_commit_task_work.py",
+        "tests/test__scoped_commit.py",
+        "tests/test_close_phase.py",
+        "tests/test__decide.py",
+        "changelog.d/P230.4.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a commit verb answering committed true with a SHA and a refusal (HEAD moved) closes the task on that SHA when own_commit names it, and offers no commit-refused; red at main",
+          "tests/test_drive_phase.py: no commit-task-work run is made only to read a refusal - one run per ask; the one re-ask after settle_undeclared set files aside still happens; red at main (refusal_answer runs it again)",
+          "tests/test_drive_phase.py: a committed-and-refused answer own_commit does not confirm stops at commit-refused carrying `landed: <sha>` without the override option, and `rerun` over it closes on that SHA instead of finding nothing to commit; red at main",
+          "tests/test_close_phase.py: a landing-mark commit made on a moved HEAD (committed, then refused) is recorded as the landing commit with the refusal as a warning, not as landingCommitWhy; red at main",
+          "tests/test_commit_task_work.py: the text form of a committed-and-refused run prints the SHA it made"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_close_phase.py tests/test_commit_task_work.py tests/test__scoped_commit.py tests/test__decide.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P230.3"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T19:38:09Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T19:38:09Z",
+          "reader": "tests/test__scoped_commit.py",
+          "reads": "plugins/audit/scripts/governance/_scoped_commit.py",
+          "text": "declared to answer a reading: tests/test__scoped_commit.py reads plugins/audit/scripts/governance/_scoped_commit.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T19:38:09Z",
+          "reader": "tests/test_commit_task_work.py",
+          "reads": "plugins/audit/scripts/governance/commit-task-work.py",
+          "text": "declared to answer a reading: tests/test_commit_task_work.py reads plugins/audit/scripts/governance/commit-task-work.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T19:38:09Z",
+          "reader": "tests/test_close_phase.py",
+          "reads": "plugins/audit/scripts/git/close-phase.py",
+          "text": "declared to answer a reading: tests/test_close_phase.py reads plugins/audit/scripts/git/close-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T19:38:09Z",
+          "reader": "tests/test__decide.py",
+          "reads": "plugins/audit/scripts/governance/_decide.py",
+          "text": "declared to answer a reading: tests/test__decide.py reads plugins/audit/scripts/governance/_decide.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P230.5",
+      "title": "amend --rename and scope --rename for a pending task, and a successor keeps its predecessor's operator notes",
+      "status": "pending",
+      "description": "Report item 2 (re-shape a pending task) is fixed at main by `amend` (audit-task.py ~5438); three gaps remain, two here (the third, the predecessor's red evidence, is FR2.1). (1) A task title cannot change: `scope` takes no title (VERB_FLAGS ~18687), `retarget --rename` is phase-only, `amend` takes description/risk/dependsOn/blockedBy only (`_amend_corrections` ~5373). The title becomes the commit subject, so a title commitlint refuses is unfixable today. Add `--rename TITLE` to `amend` (a correction like the others; the successor carries it) and to `scope` for a task that was never started (status pending, attempts 0, no startedAt) - a started task is refused naming `amend`, the same reason scope refuses description on one. Reuse the parser's existing `--rename` (its comment explains why it is not `--title`); update `VERB_FLAGS`, the verbs' help drift (`command_choice_drift` in tools/lints/_help_lints.py ~332), `vf*` VERB_FLAGS cases. Validate the title as `add` does (free-text check, non-empty). A task linked to Azure DevOps carries `ado`: the rename reaches the work item title only through the sync's own rule on its next run - do not call the sync from here; say so in task.md. (2) `amend` drops the predecessor's notes (`notes` is in `_AMEND_RUN_KEYS` ~5367): the operator's corrections do not reach the successor, whose writer starts fresh. Carry every note whose origin is operator onto the successor (each keeps its `at` and text, and records which task it was written on, e.g. `from: <predecessor id>`), never the drive's own notes and never an origin-less note as an operator's (FR2.6 shows those under their own heading); FR2.6 reads carried notes as the successor's notes. Docs: commands/task.md (amend and scope argument-hint and sections), reference/verbs-in-full.md. DEPENDANTS: tests/test_audit_task.py amend cases (am*), scope cases, journal rows `task.amend` details (changes list gains the title change), tests/test__manifest_merge.py if a note field is added (notes merge as a list - check MERGE_UNITS), schema: note items allow additionalProperties, so `from` validates without an edit - still document it in audit-plan.schema.json's note item (and tests/test_validate_manifest.py). BASE: main after P228 has landed. This phase runs before P229 (on main, not started), which builds on it; assume no P229 code is in the base. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test_audit_task.py",
+        "plugins/audit/commands/task.md",
+        "plugins/audit/reference/verbs-in-full.md",
+        "plugins/audit/schema/audit-plan.schema.json",
+        "tests/test_validate_manifest.py",
+        "changelog.d/P230.5.added.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_task.py: `amend <T> --rename X --reason r` writes a successor titled X; red at main (amend refuses --rename)",
+          "tests/test_audit_task.py: `scope <T> --rename X` renames a never-started task and is refused on a started one naming amend; red at main",
+          "tests/test_audit_task.py: an amended task's operator notes are on the successor with their at and text and the predecessor's id; drive notes and origin-less notes are not carried as operator notes; red at main"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py tests/test_validate_manifest.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T19:38:16Z",
+          "reader": "tests/test_audit_task.py",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P230.6",
+      "title": "Every fresh writer session is shown every operator note on every prompt path; notes with no recorded author are shown apart, never dropped",
+      "status": "pending",
+      "description": "Field report (second time): operator notes still do not reach the writer. At main resume prompts carry `correction_lines`, notes carry an origin, and one selection `_filed_returns.unseen_operator_notes` (~1586) decides; a note added after a red gate does reach the next round. What is still broken, all read at main: (1) `unseen_operator_notes` treats 'not yet shown' as stamped after the newest writer hand-out OF ANY START (~1599-1615), but a new start or a cold send-back opens a FRESH session with no memory - so a note shown to round 1 is absent from every later fresh brief while the description it overrides is still there; `un3` in tests/test_audit_lookup.py (~2586) pins exactly that and must be inverted. (2) The cold send-back / review-fix path (drive-phase.py ~21279-21283) sends the brief file written at the original hand-out plus the findings, with no `correction_lines`: notes added since that hand-out are missing. (3) Notes written by 4.0.0's `note` carry no origin and are assumed not an operator's (~1592-1597, ~1612), so they are dropped. CLASS: what a writer has seen is a property of the session holding the context, not of the plan. FIX: one function computes a prompt's correction section from (task, session): FRESH (any new session - first hand-out, new start, cold send-back) = every operator note of the task, of every start, plus any carried from an amended predecessor (FR2.5); RESUMED(session) = operator notes added after that session's NEWEST PROMPT, whether that prompt was its hand-out or an earlier resume, so a second resume of one session does not repeat what the first quoted. A resume writes no hand-out note today (`_filed_returns.py` ~1606-1608) and a hand-out note carries no session id: record the moment of each prompt a session receives (hand-out and every resume) in the drive's writer state for that session (it already counts `resumes`; `warm_session` ~21259 maps tree to session) and read the newest from there - name that place in the function's docstring. Every prompt path calls the one function: the brief (`audit-lookup.operator_note_lines`), `resume_writer` (~5236), the widen resume, the warm send-back, and the cold send-back (which must re-render the corrections instead of replaying a stale file). ORIGIN-LESS NOTES: every note without a recorded origin is shown under its own heading saying its author is not recorded, below the operator notes and WITHOUT the 'a note wins over the description' authority, and never dropped. Do NOT attribute them from the journal: before origins were stamped, a drive run through Bash in the owner's session journaled its own notes with the same actor as an operator's note, so the actor cannot tell them apart. (An explicit, journaled adopt verb could promote one later; not in this task.) Keep the hand-out-before-brief ordering the widen path documents. The note-origin constants stay where they are (`NOTE_ORIGIN_FIELD`/`_OPERATOR` in `_filed_returns.py` ~1565, `NOTE_ORIGIN_DRIVE` in audit-task.py ~10688). DEPENDANTS: tests/test_audit_lookup.py (`_unseen_note_cases`, `_operator_note_cases`, un1-un4; update un2 deliberately for the new heading; un4's hand-out pin stays), tests/test_drive_phase.py (correction/resume/send-back cases, the case 'a later resume quotes nothing'), tests/test__filed_returns.py, audit-lookup.py's brief-bytes budget cases (a fresh brief now repeats notes - run `python3 tools/measure-context.py --gate`, check the brief size bound and say what happens past it). BASE: main after P228 has landed. This phase runs before P229 (on main, not started), which builds on it; assume no P229 code is in the base. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/manifest/_filed_returns.py",
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_audit_lookup.py",
+        "tests/test_drive_phase.py",
+        "tests/test__filed_returns.py",
+        "changelog.d/P230.6.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_lookup.py: a note shown in attempt 1's brief is in attempt 2's fresh brief once; red at main (un3 pins its absence)",
+          "tests/test_drive_phase.py: a cold send-back (no warm session) prompt carries every operator note, including one written after the original hand-out; red at main",
+          "tests/test_audit_lookup.py: an origin-less note is shown under the author-not-recorded heading, below the operator notes and without their authority, in a fresh brief, a resume and a cold send-back; red at main (dropped)",
+          "tests/test_drive_phase.py: a second resume of one session quotes only notes added since the first resume, and the first quotes only notes since the hand-out (the twin that keeps resumes from repeating)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_lookup.py tests/test_drive_phase.py tests/test__filed_returns.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P230.4",
+        "P230.5"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T19:38:26Z",
+          "reader": "tests/test__filed_returns.py",
+          "reads": "plugins/audit/scripts/manifest/_filed_returns.py",
+          "text": "declared to answer a reading: tests/test__filed_returns.py reads plugins/audit/scripts/manifest/_filed_returns.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T19:38:26Z",
+          "reader": "tests/test_audit_lookup.py",
+          "reads": "plugins/audit/scripts/status/audit-lookup.py",
+          "text": "declared to answer a reading: tests/test_audit_lookup.py reads plugins/audit/scripts/status/audit-lookup.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T19:38:26Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P230.7",
+      "title": "A red step that wrote a JUnit report (Maestro's included) hands the writer its failing cases and artifact paths",
+      "status": "pending",
+      "description": "Field report: gate feedback to the writer names Playwright output, never Maestro (tablet e2e): no failing flow, step or screenshot path. ROOT: the writer's red lines come from the run's row (`failing_lines`, drive-phase.py ~5129; a raw tail is refused by design), and `step.failing` from `_runner_output`'s readers, an enumeration (jest, vitest, mocha, pytest, playwright - `_FAILURE_READERS` ~193-222; `read_run_tally`/`run_failing_cases` ~968-996). No JUnit-XML reader exists, so a Maestro step reaches the writer as `basis: no failing case readable from step <name>` (written in run-test-gate.py `failing_lines` ~1649-1685). CLASS: failure reading is an enumeration, and an unknown runner gives the writer nothing. FIX: (1) a JUnit-XML failure reader for a report the step wrote, for any runner writing JUnit (pytest --junitxml, Maestro and others): failing testcase name, classname/suite, the failure message's first line, file/line attributes when present. Maestro's documented flag (docs.maestro.dev, Test Suites and Reports): `maestro test --format junit --output <file>`; without `--output` it writes `report.xml` in the working directory. How run-test-gate learns the report's path - parsed from the step's own argv (`--output` with `--format junit`, `--junitxml`) with Maestro's documented default, or a documented config hint - is your choice with evidence. Stdlib `xml.etree.ElementTree` (no external entities is its default; never enable them), Python 3.8, a maximum byte size read; a report that is too big, missing or unparsable is said in the basis, never a silent empty. (2) STALE REPORT: read a report only when its mtime is at or after the step's start; otherwise the basis says `report <path> predates this step; not read`. (3) Artifact paths a failure names (Maestro writes screenshots, logs and commands under <outside-repo><run>/ by default, or under `--test-output-dir`) are carried in the case text in a form that survives the recorded row's redaction (`_evidence_io`, `failing_lines`' docstring) usefully - a `~`-relative or project-relative path, never a redacted placeholder. (4) A JUnit report with zero testcases is not a passing tally. (5) A gate hint: a red step whose argv runs `maestro test` without `--format junit` gets a basis telling the project how to get readable failures (add `--format junit --output <file>`). Wire through `read_run_tally` and `run_failing_cases` and the runner detection; the two-table consistency rule (`_runner_output.py` comment ~183-188) means a new row is owed in run-test-gate's `_RUNNER_WORDS` and `_SUMMARY_READERS` too. A reader for Maestro's PLAIN CONSOLE output is FR2.7b, not this task. Fixtures: JUnit XML fixtures may be written by hand from the JUnit schema; keep them inline in the suite or under tests/fixtures/junit/. DEPENDANTS: tests/test__runner_output.py, tests/test_run_test_gate.py (tally/no-checks grading), drive-phase.py `failing_lines` reads `step.failing` unchanged (no edit expected; confirm with a case in test_run_test_gate), stamp-verification.py and _gate_derive.py name runners (check whether a new runner needs a row), COMPATIBILITY.md only if a promised runner list is extended (check; if so it becomes a file and a dependency on FR2.1). Stdlib only, no annotations, %-formatting. BASE: main after P228 has landed. This phase runs before P229 (on main, not started), which builds on it; assume no P229 code is in the base. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/governance/_runner_output.py",
+        "plugins/audit/scripts/governance/run-test-gate.py",
+        "tests/test__runner_output.py",
+        "tests/test_run_test_gate.py",
+        "changelog.d/P230.7.added.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__runner_output.py: a JUnit XML report with one failing testcase yields that case with its suite, name and message's first line; one with no testcases is not read as a passing tally; red at main (no case)",
+          "tests/test__runner_output.py: a failure naming a screenshot under <outside-repo><run>/ carries that path in a ~-relative form that survives redaction of the recorded row",
+          "tests/test_run_test_gate.py: a red step whose argv is `maestro test --format junit --output <f>` records the report's failing cases on the step and a basis naming the report; red at main",
+          "tests/test_run_test_gate.py: a report whose mtime is before the step started is not read and the basis says it predates the step",
+          "tests/test_run_test_gate.py: a red step running `maestro test` without --format junit gets the basis that names `--format junit --output <file>`"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__runner_output.py tests/test_run_test_gate.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T19:38:30Z",
+          "reader": "tests/test__runner_output.py",
+          "reads": "plugins/audit/scripts/governance/_runner_output.py",
+          "text": "declared to answer a reading: tests/test__runner_output.py reads plugins/audit/scripts/governance/_runner_output.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T19:38:30Z",
+          "reader": "tests/test_run_test_gate.py",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "text": "declared to answer a reading: tests/test_run_test_gate.py reads plugins/audit/scripts/governance/run-test-gate.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P230.8",
+      "title": "meta.areas is written through a verb, the headless twin of the panel's areas editor, with one portability refusal shared by every skill writer",
+      "status": "pending",
+      "description": "Field report A4(3): the user found no verb to register or edit `meta.areas` (root, skills, reviewSkill, owner). The panel already writes it: `_panel_write.write_areas` (`PUT /api/areas`, ~595-623) validates through `_areas.validate_registry` and writes through `apply_composition` (lock, revalidate, journal), and the panel assigns phase areas (~2203-2226). So the gap is a headless verb plus discoverability. FIX: (1) a verb `audit-task.py area <tag> [--root PATH] [--skills a,b|null] [--review-skill NAME|null] [--owner NAME] [--replace] [--remove] --reason TEXT [<manifest>] [--json]` modelled on `default-skills` (set refuses an existing entry without --replace, --remove refuses other flags, journal row with the changes). It is the twin of `write_areas`: validate the resulting registry with the same `_areas.validate_registry` call, and keep the journal change rows in the shape the panel's write produces where one exists, so the two writers cannot disagree. Root: require a repo-relative path inside the repository - refuse an absolute root or one with a `..` segment, IN `validate_registry` (so the panel refuses it too) if it does not already. Say (warning, not refusal) a root that does not exist on disk (`_areas.missing_roots` ~536); a tag no phase carries is legal (phases are tagged with `add-phase`/`retarget --area`), and say how to tag one. Normalise the tag with `_areas._norm_tag`. Revalidate via validate-manifest as every mutating verb does. meta.areas has MERGE_UNITS rows (`_manifest_merge.py` ~143-144) - confirm the verb's writes fit. (2) SHARED PORTABILITY REFUSAL: the panel refuses a skill name that would not survive a clone when `portability` is strict (`_panel_write._reject_stranded` ~2108-2165, over `_config_rules.portability_mode` and `_skill_places.loaded_verdict`). Move its per-name verdict loop (resolve_skill + loaded_verdict over an inventory, returning each stranded name with its basis) into `scripts/status/_skill_places.py` (layer 3 in `_deps.LAYERS`; it may not import its layer-mate `_claude_home` nor `_config_rules`/`_panel_discovery` above it, so the inventory, home and plugin root arrive as arguments). `_reject_stranded` keeps its signature and message (tests/test__doctor_policy.py ~721 calls it) and calls the shared function; the CLI writers call it too: under strict a stranded name on an explicit flag is refused, under warn it is written with a warning, under off nothing is said. Do not copy the loop. FR2.9 and FR2.10 use the same function. (3) Docs: commands/task.md (argument-hint and a short section for `area`, and `default-skills` in the argument-hint too - it is documented only in verbs-in-full.md ~1669), with one sentence that /audit:panel already edits areas; reference/verbs-in-full.md. DEPENDANTS: tests/test_audit_task.py (VERB_FLAGS rows vf*, help drift via `command_choice_drift` in tools/lints/_help_lints.py), tests/test__areas.py (root refusal), tests/test__skill_places.py, tests/test__panel_write.py (~652 `_reject_stranded` cases must stay green unchanged), the `command` choices list in build_parser, tests/test_validate_manifest.py (areas validation unchanged otherwise). BASE: main after P228 has landed. This phase runs before P229 (on main, not started), which builds on it; assume no P229 code is in the base. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test_audit_task.py",
+        "plugins/audit/commands/task.md",
+        "plugins/audit/reference/verbs-in-full.md",
+        "plugins/audit/scripts/manifest/_areas.py",
+        "tests/test__areas.py",
+        "plugins/audit/scripts/status/_skill_places.py",
+        "tests/test__skill_places.py",
+        "plugins/audit/scripts/panel/_panel_write.py",
+        "tests/test__panel_write.py",
+        "changelog.d/P230.8.added.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_task.py: `area backend --root services/api --skills writing-python --reason r` writes meta.areas.backend and a journal row; a second set without --replace is refused writing nothing; red at main (no verb)",
+          "tests/test_audit_task.py: a root that does not exist is written with a warning naming it; an invalid entry per validate_registry is refused",
+          "tests/test__areas.py: validate_registry refuses an absolute root and a root with a `..` segment",
+          "tests/test_audit_task.py: under portability strict `area x --skills <user-only skill>` is refused with the same basis the panel gives; under warn it is written with a warning; red at main",
+          "tests/test__skill_places.py: the shared stranded-names function returns a personal-only name with its basis and passes a project-vendored and an unknown name"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py tests/test__areas.py tests/test__skill_places.py tests/test__panel_write.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P230.5"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T19:38:39Z",
+          "reader": "tests/test_audit_task.py",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T19:38:39Z",
+          "reader": "tests/test__areas.py",
+          "reads": "plugins/audit/scripts/manifest/_areas.py",
+          "text": "declared to answer a reading: tests/test__areas.py reads plugins/audit/scripts/manifest/_areas.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T19:38:39Z",
+          "reader": "tests/test__skill_places.py",
+          "reads": "plugins/audit/scripts/status/_skill_places.py",
+          "text": "declared to answer a reading: tests/test__skill_places.py reads plugins/audit/scripts/status/_skill_places.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T19:38:39Z",
+          "reader": "tests/test__panel_write.py",
+          "reads": "plugins/audit/scripts/panel/_panel_write.py",
+          "text": "declared to answer a reading: tests/test__panel_write.py reads plugins/audit/scripts/panel/_panel_write.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P230.9",
+      "title": "scope --skills sets the skills of any task that is not running or finished, one task or a whole phase",
+      "status": "pending",
+      "description": "Field report A4(4): no verb sets skills on an existing task (the user's pending tasks all had []; some were retried). `scope` (VERB_FLAGS ~18687) reads no skills. FIX: `scope <T> --skills a,b|null` with the three states `_parse_skills` (~936) already spells (`null` = the opt-out that stops the area fallback, empty = unconsidered). ELIGIBILITY mirrors `set-model` (`_set_model_refusal`, audit-task.py ~10556-10570), because skills are session configuration like the model, not part of the brief an attempt was judged against: allowed on pending (attempts or not), blocked and held tasks; refused on in_progress naming the stop/restart route `set-model` names, and on terminal tasks (done, cancelled). Never refuse toward `amend`, which takes no --skills. Bulk: `scope --phase <id> --tasks all|IDS --skills ...` applies to each eligible task of the phase, skipping and naming each one it skipped with why, the way `--tasks` works for files. This CHANGES a stated design: `_phase_scope_refusal` and `_PHASE_SCOPE_OTHER_FLAGS` (~13694-13727) say `scope --phase` answers readers only; allow `skills` there explicitly, rewrite that docstring to say why skills is the exception, and update the refusal case that pins it. Every write goes through FR2.8's shared portability function (strict refuses a stranded name, warn writes it with a warning). Journal row as every scope write. Docs: commands/task.md scope argument-hint and section, reference/verbs-in-full.md. DEPENDANTS: tests/test_audit_task.py scope cases (including the scope --phase refusal case) and VERB_FLAGS rows, `command_choice_drift` (tools/lints/_help_lints.py). BASE: main after P228 has landed. This phase runs before P229 (on main, not started), which builds on it; assume no P229 code is in the base. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test_audit_task.py",
+        "plugins/audit/commands/task.md",
+        "plugins/audit/reference/verbs-in-full.md",
+        "changelog.d/P230.9.added.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_task.py: `scope <T> --skills writing-python` on a pending task with attempts writes skills [writing-python]; `--skills null` writes null; on an in_progress task it is refused naming the set-model route, and on a done task it is refused; red at main",
+          "tests/test_audit_task.py: `scope --phase P --tasks all --skills writing-python` writes every eligible task and names each one it skipped (in_progress, done) with why; red at main (scope --phase refuses --skills)",
+          "tests/test_audit_task.py: under portability strict `scope <T> --skills <user-only skill>` is refused with the shared basis"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P230.8"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T19:38:43Z",
+          "reader": "tests/test_audit_task.py",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P230.10",
+      "title": "Every add path writes the portable skills one pure proposer finds, prints the rest with an offer to vendor them, and a fix task inherits its source task's skills",
+      "status": "pending",
+      "description": "Field report A4(1) and (7), the high item: skills are attached only by /audit:init's prose step 6.1 (commands/init.md ~551-600); `add` without --skills writes [] silently (`_parse_skills` ~936), commands/phase.md and commands/bug.md never mention skills, and `add --fixes`, the drive's fix tasks (`_fix_task_args` ~4421, reached from drive-phase.py `add_fix_tasks` ~20447 through the verb), `add --bug`, `add --from-file` (which /audit:phase add uses, commands/phase.md ~42) and materialize write none - every task of the user's plan ran with no conventions loaded. CLASS: a property the quality claim depends on is attached by one prose procedure. FIX: (1) ONE proposer, a new helper module scripts/manifest/_skill_proposals.py: `propose(manifest, phase, task, inventory)` PURE over the inventory argument, returning [{name, why, source, portable}]: area defaults are not repeated (they resolve anyway), inventory skills whose name/description match the task's files (language by extension, framework, path under an area root) or its subject - the rules init.md 6.1 states, now in code. It imports only `_areas` and `_skill_places` (layer 3), so it sits in layer 4 of `_deps.LAYERS`, below `_proposals` and `_doctor_policy` (layer 6) so FR2.12's doctor may import it. Callers fetch the inventory (`_panel_discovery.discover`, the walk `audit-status.py --discovery` reads; audit-task.py is layer 9 and may import it) - never copy the walk. `portable` is FR2.8's shared stranded-names verdict (`_skill_places.loaded_verdict`, the call the panel and doctor make), never a second check. (2) WRITING: `add` without --skills WRITES the PORTABLE proposals, each with its basis printed. A non-portable proposal (a skill only the user's <outside-repo> holds) is NEVER written: it is printed with its basis and an offer to vendor it into the project's .claude/skills - an offer, never an automatic copy (a user-only skill in a committed plan trips `stranded-skills` in CI and ties the plan to one machine). `--skills` wins (an empty `--skills ''` writes none on purpose and prints nothing); `--no-skill-proposal` opts out (writes [] as before). Add `--no-skill-proposal` to `VERB_FLAGS['add']`, commands/task.md's argument-hint, reference/verbs-in-full.md. A plan with no inventory match writes [] as today and says so. Delete every sentence or comment saying add without --skills writes [] as the unconsidered default where it no longer does. (3) All add paths go through it: `add`; `add --from-file` (a batch task with no `skills` key goes through the proposer; one with an explicit key, `[]` included, does not); `add --bug`; `add --fixes` and the drive's fix tasks, which INHERIT the source task's explicit skills (deterministic, written, said in the scope note) plus the portable proposal for their own files; materialize, whose rule lives in scripts/manifest/_proposals.py (materialize-proposal.py says its rule is `_proposals.py`, and the panel calls `_proposals.run` in process via `_panel_write.proposal_action`) - so the change is in `_proposals.py`: a payload's skills are kept, a task carrying none gets the portable proposals. (4) SHOWING: `add --dry-run` and `add --from-file --dry-run` print each task's proposals with their basis and portability, writing nothing; commands/init.md 6.1, commands/phase.md (phase add: also offer area defaults and `/audit:task area`) and commands/bug.md run that dry-run and relay its output to ask the user, as init does today. (5) COMPATIBILITY.md: an unchanged `add` call without --skills used to write [] and now writes the portable proposals - read 'Absence keeps meaning the documented default' (~568), take the exception route it describes, and add an entry naming `--no-skill-proposal` as the way to keep the old result. New module owes (CLAUDE.md): suite tests/test__skill_proposals.py, a `_deps.LAYERS` row (layer 4), a tree line and a section in PLUGIN-BUILD-GUIDE.md, `_output_lints.PATH_PREAMBLE` pasted after the stdlib imports (it imports siblings); no `safe_stdio` (no __main__). DEPENDANTS: tests/test_audit_task.py add/from-file/fixes/bug/dry-run cases (output gains lines - check exact-output pins), tests/test__proposals.py, tests/test_materialize_proposal.py (should stay green - the entry point does not change), tests/test_drive_phase.py add_fix_tasks cases (fix task gains skills), tools/measure-context.py ceilings if add's output is read by the main loop (run `--gate`). BASE: main after P228 has landed. This phase runs before P229 (on main, not started), which builds on it; assume no P229 code is in the base. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "files": [
+        "plugins/audit/scripts/manifest/_skill_proposals.py",
+        "tests/test__skill_proposals.py",
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "plugins/audit/scripts/manifest/_proposals.py",
+        "tests/test__proposals.py",
+        "tests/test_audit_task.py",
+        "tests/test_drive_phase.py",
+        "plugins/audit/commands/task.md",
+        "plugins/audit/commands/phase.md",
+        "plugins/audit/commands/bug.md",
+        "plugins/audit/commands/init.md",
+        "plugins/audit/reference/verbs-in-full.md",
+        "COMPATIBILITY.md",
+        "tools/lints/_deps.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "changelog.d/P230.10.changed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__skill_proposals.py: a task declaring src/a.py with an inventory holding writing-python proposes writing-python with its basis; an area default is not repeated; a user-only skill is marked not portable; the function reads nothing but its arguments",
+          "tests/test_audit_task.py: `add` without --skills over such an inventory writes skills [writing-python] and prints its basis; a user-only proposal is not written and is printed with the offer to vendor it into .claude/skills; red at main (writes [] and prints nothing)",
+          "tests/test_audit_task.py: `add --skills ''` writes [] and `add --no-skill-proposal` writes [] with no proposal written; `add --dry-run` prints the proposals and writes nothing",
+          "tests/test_audit_task.py: `add --from-file` writes proposals for a task with no skills key and keeps an explicit `skills: []`; red at main",
+          "tests/test_audit_task.py: `add --fixes` for a finding of a task with skills [writing-python] writes the fix task with skills [writing-python] and says so; red at main (writes [])",
+          "tests/test__proposals.py: materializing a proposal whose task carries no skills writes the portable proposals; one carrying skills keeps them; red at main"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__skill_proposals.py tests/test_audit_task.py tests/test__proposals.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P230.9",
+        "P230.6"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T19:38:53Z",
+          "reader": "tests/test_audit_task.py",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T19:38:53Z",
+          "reader": "tests/test__proposals.py",
+          "reads": "plugins/audit/scripts/manifest/_proposals.py",
+          "text": "declared to answer a reading: tests/test__proposals.py reads plugins/audit/scripts/manifest/_proposals.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T19:38:53Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "tools/lints/_deps.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads tools/lints/_deps.py - quotes its text beside its path: 'an OTHER_WRITERS row'"
+        }
+      ]
+    },
+    {
+      "id": "P230.11",
+      "title": "A task resolves the skills of every area whose root holds one of its declared files",
+      "status": "pending",
+      "description": "Field report A4(2) assumes area skills are inherited by file path at resolve time; they are not: `_areas.resolve_skills` (~257-290) reads `areas_of(phase['area'])` only, so a task of an untagged phase whose files sit under a registered area root resolves none of that area's skills. FIX: add a level to the ONE resolver - after the phase's tagged areas and before the task's own list, every registered area whose `root` (`_areas.root_of` ~143) holds one of the task's declared files, in registry order, deduped first-wins as today; `skills: null` on the task still stops everything. MATCHING: strip a declared entry's `:line` suffix with `_manifest_vocab._strip_line_suffix` (~1118) and test containment with the existing segment-aware path-covering rule `_task_outputs.covers` (~170), the same reading `scope` uses - so `api` does not match `api-v2/`; a glob entry matches an area only when its fixed prefix lies under the root. Do not write a third matcher. Every reader goes through resolve_skills already (session_skills, _help, _doctor_policy, _manifest_typos), so no caller changes - prove it by grep. This can make a plan load MORE skills after an upgrade: add a COMPATIBILITY.md entry (additive resolution; how to opt a task out) and a `changed` fragment. DOCS AND PINS that state the resolution order, all of which gain the new level: `SKILLS_RULE` (`_areas.py` ~562) and the pinned claim in reference/execute-task.md (~66, `CLAIM_ANCHORS` row `skills-rule`, ~714 - claim_drift goes red otherwise); reference/manifest-conventions.md's 'Executor skills' bullet (pinned by `co1`, tests/test_audit_lookup.py ~5135-5154, to the order plan, area, task); scripts/config/_help.py (~590 prints SKILLS_RULE in panel help) and tests/test__help.py (~388); scripts/status/audit-lookup.py, whose brief Skills section names every level the resolver read when none answered (tests/test_audit_lookup.py ~5156-5158) - the new level must be named there; reference/verbs-in-full.md (~1672-1680 states the order) and scripts/manifest/_manifest_vocab.py (~495 comment); the resolve_skills docstring; plugins/audit/README.md; commands/init.md 6.1's area-default sentence. DEPENDANTS: tests/test__areas.py, tests/test__manifest_typos.py (_check_skills reads resolve_skills), tests/test__doctor_policy.py, tests/test_drive_phase.py session-skills cases (expected unchanged - confirm). BASE: main after P228 has landed. This phase runs before P229 (on main, not started), which builds on it; assume no P229 code is in the base. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "files": [
+        "plugins/audit/scripts/manifest/_areas.py",
+        "tests/test__areas.py",
+        "COMPATIBILITY.md",
+        "plugins/audit/README.md",
+        "plugins/audit/commands/init.md",
+        "plugins/audit/reference/execute-task.md",
+        "plugins/audit/reference/manifest-conventions.md",
+        "plugins/audit/scripts/config/_help.py",
+        "tests/test__help.py",
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "tests/test_audit_lookup.py",
+        "plugins/audit/reference/verbs-in-full.md",
+        "plugins/audit/scripts/manifest/_manifest_vocab.py",
+        "changelog.d/P230.11.changed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__areas.py: a task of an untagged phase declaring services/api/x.py resolves the skills of the area rooted at services/api; red at main",
+          "tests/test__areas.py: a root services/api does not match services/api-v2/x.py; `services/api/x.py:12` matches; a glob `services/api/**/*.py` matches and `services/*.py` does not; skills null on the task still resolves to []",
+          "tests/test_audit_lookup.py: a brief whose task resolves no skills names the file-root area level among the levels read; red at main"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__areas.py tests/test_audit_lookup.py tests/test__help.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P230.13"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T19:38:58Z",
+          "reader": "tests/test__areas.py",
+          "reads": "plugins/audit/scripts/manifest/_areas.py",
+          "text": "declared to answer a reading: tests/test__areas.py reads plugins/audit/scripts/manifest/_areas.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T19:38:58Z",
+          "reader": "tests/test__help.py",
+          "reads": "plugins/audit/scripts/config/_help.py",
+          "text": "declared to answer a reading: tests/test__help.py reads plugins/audit/scripts/config/_help.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T19:38:58Z",
+          "reader": "tests/test_audit_lookup.py",
+          "reads": "plugins/audit/scripts/status/audit-lookup.py",
+          "text": "declared to answer a reading: tests/test_audit_lookup.py reads plugins/audit/scripts/status/audit-lookup.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P230.12",
+      "title": "The doctor says when tasks resolve to no skills and the inventory has matching ones",
+      "status": "pending",
+      "description": "Field report A4(5): /audit:doctor checks that named skills resolve but says nothing when a plan names none. ROOT: the plan-wide check `_manifest_typos._check_skills` returns early unless `_skills_in_use` (~178-200) - and a plan where every task holds [] is by definition 'not in use', so it reports nothing at all; the doctor's `check_plan_skills` (_doctor_policy.py ~407) reads only named skills. Keep the validator gated (its docstring's back-compat contract for per-task warnings on every validate is right). FIX in the doctor: one line block that says how many tasks resolve to no skills (computed, printed by the check - not written in prose), whether meta.defaultSkills and meta.areas are both absent, and how many of those tasks the proposer has proposals for (FR2.10's `_skill_proposals.propose`, layer 4, imported by `_doctor_policy` at layer 6, over the inventory `_doctor_policy` already runtime-loads through `_panel_discovery`), with the verbs that fix it (`default-skills`, `area`, `scope --skills`, `add --dry-run` to preview); a plan where every task resolves, or the inventory proposes nothing, prints the all-clear with its basis. Advisory (fail-open per SECURITY.md's table for advisory paths): a scan failure is said, never an all-clear. Docs: commands/doctor.md's list of checks AND its frontmatter `description`, which enumerates the checks. DEPENDANTS: tests/test__doctor_policy.py, tests/test_audit_doctor.py output pins, tools/measure-context.py ceiling for doctor output if it is measured. BASE: main after P228 has landed. This phase runs before P229 (on main, not started), which builds on it; assume no P229 code is in the base. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/status/_doctor_policy.py",
+        "tests/test__doctor_policy.py",
+        "tests/test_audit_doctor.py",
+        "plugins/audit/commands/doctor.md",
+        "changelog.d/P230.12.added.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__doctor_policy.py: a plan whose tasks all hold [] with no defaultSkills and no areas, over an inventory with a matching skill, reports the unresolved tasks and the proposals; red at main (silent)",
+          "tests/test__doctor_policy.py: a failed inventory scan is reported as not checked, never as all-clear"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__doctor_policy.py tests/test_audit_doctor.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P230.10"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T19:38:59Z",
+          "reader": "tests/test__doctor_policy.py",
+          "reads": "plugins/audit/scripts/status/_doctor_policy.py",
+          "text": "declared to answer a reading: tests/test__doctor_policy.py reads plugins/audit/scripts/status/_doctor_policy.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P230.13",
+      "title": "The reviewer grades the diff against the resolved skills and sees which the writer actually invoked",
+      "status": "pending",
+      "description": "Field report A4(6). Most of the measurement exists: the writer and per-task reviewer sessions start with the same resolved list (`drive-phase.session_skills` ~3815-3828); the session runner records `skillsInvoked` from the stream - which declared skills the writer actually loaded through the Skill tool (run-agent-session.py ~1125-1139); the drive files it under `INVOKED_FIELD = 'skillsInvoked'` (drive-phase.py ~4143, ~19673) and judges it (`uninvoked_skills` ~4274, `skills_said` ~4302: 'declared skill(s) never invoked through the Skill tool'). That record is stronger than a self-report and is the source of truth here. FIX: (1) the per-task reviewer's brief carries the runner's reading - skills declared, invoked, and never invoked - and lists the resolved skills as rule sources, asking the reviewer to report a breach of a loaded skill's stated rule as a finding naming the skill and the rule; a finding's text carries it, so the findings shape gains nothing. (2) The writer prompt's closing, only when resolve_skills is non-empty, asks the writer to name the skills it applied in its JSON return under the SAME field name `INVOKED_FIELD` (no third field name). The drive cross-checks that self-report against the runner's record: a name claimed but never invoked, or invoked but not claimed, is shown to the reviewer as a discrepancy, never treated as a failure by itself; when the runner has no record (no stream read), say so rather than trusting the self-report. The return is stored inside `return` (`RECORD_KEYS` wraps it, `_filed_returns.py` ~1032), so neither audit-plan.schema.json nor MERGE_UNITS changes - confirm. (3) Keep the byte budgets: add the lines only when skills resolve (an unskilled task keeps its prompts' bytes, the rule operator_note_lines follows). After FR2.10 most tasks will resolve skills, so run `python3 tools/measure-context.py --gate` and state the change in the return. DEPENDANTS: tests/test_audit_lookup.py writer-prompt and reviewer-brief cases (byte pins), tests/test__filed_returns.py return parsing, tests/test_drive_phase.py return filing and the cross-check, agents/audit-reviewer.md if it states what a review checks, tools/measure-context.py ceilings for the briefs. BASE: main after P228 has landed. This phase runs before P229 (on main, not started), which builds on it; assume no P229 code is in the base. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "plugins/audit/scripts/manifest/_filed_returns.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_audit_lookup.py",
+        "tests/test__filed_returns.py",
+        "tests/test_drive_phase.py",
+        "plugins/audit/agents/audit-reviewer.md",
+        "changelog.d/P230.13.added.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_lookup.py: a task resolving writing-python gets a reviewer brief listing writing-python as a rule source with the runner's declared/invoked/never-invoked reading, and a writer prompt asking for the applied skills under skillsInvoked; a task resolving none keeps both prompts' bytes; red at main",
+          "tests/test_drive_phase.py: a writer return claiming writing-python that the runner's record shows never invoked reaches the reviewer brief as a discrepancy, and the task is not failed for it; red at main",
+          "tests/test__filed_returns.py: a writer return naming applied skills is recorded with the return"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_lookup.py tests/test_drive_phase.py tests/test__filed_returns.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P230.10"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T19:39:08Z",
+          "reader": "tests/test_audit_lookup.py",
+          "reads": "plugins/audit/scripts/status/audit-lookup.py",
+          "text": "declared to answer a reading: tests/test_audit_lookup.py reads plugins/audit/scripts/status/audit-lookup.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T19:39:08Z",
+          "reader": "tests/test__filed_returns.py",
+          "reads": "plugins/audit/scripts/manifest/_filed_returns.py",
+          "text": "declared to answer a reading: tests/test__filed_returns.py reads plugins/audit/scripts/manifest/_filed_returns.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T19:39:08Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P230.14",
+      "title": "Reading the next step never looks like starting it: --explain says it changed nothing, and next says what it changed",
+      "status": "pending",
+      "description": "Field report A7: an operator reading the drive's next step with `next <P> --explain <T>` or `next <P> --signal` saw a writer start and concluded a read verb changes state. Triage found --explain itself writes nothing (drive-phase.py ~25958-25969; the branch returns before `one_next`) and --signal is the output form of `next`, which drives by design - the dispatch came from running the `run:` line --explain prints. The defect is the interface, which lets a careful operator draw the wrong conclusion. Fix the class 'a verb's output does not say whether it changed state': (1) --explain's output starts with one line saying it is read-only and changed nothing, fitting `EXPLAIN_BYTES` (~1037), and labels its `run:` line as the step that STARTS work (a writer session / a gate run), with what it will write. (2) `next --signal` stays ONE line of at most `SIGNAL_BYTES` (~1036): its existing did field (`audit <phase> <verb> <subject> [what it did] | ...`) always says what changed (the task started, the dispatch file written, the run claimed), or `changed nothing` when nothing did - no extra line; the main loop, commands/{phase,run,next,resume,review}.md and the `sn*` cases rely on one line. The block form (`next` without --signal) ends with one line naming what it changed or `changed nothing`. (3) commands/phase.md, next.md, run.md, resume.md, review.md (each quotes the --signal command) and reference/orchestrator.md (Progress output, ~736 `--explain`) state the difference in one sentence where they describe the output. Also check `next --explain` against the explain-file fallback: the kept explain text must be the current step's, never an earlier step's. DEPENDANTS: tests/test_drive_phase.py cases that pin --explain and --signal output text (find them by grep, including sn*; update deliberately, never loosen to a substring that cannot fail). BASE: main after P228 has landed. This phase runs before P229 (on main, not started), which builds on it; assume no P229 code is in the base. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "plugins/audit/commands/phase.md",
+        "plugins/audit/commands/next.md",
+        "plugins/audit/commands/run.md",
+        "plugins/audit/commands/resume.md",
+        "plugins/audit/commands/review.md",
+        "plugins/audit/reference/orchestrator.md",
+        "changelog.d/P230.14.changed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: --explain output opens with the read-only line within EXPLAIN_BYTES and labels the run: line as the step that starts work, and the phase record is byte-identical before and after it; red at main",
+          "tests/test_drive_phase.py: `next --signal` prints one line whose did field names the change, or `changed nothing`, and stays within SIGNAL_BYTES; the block form ends with the change line; red at main"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P230.13"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T19:39:16Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ]
+    }
+  ],
+  "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
+  "openChoices": []
+}
