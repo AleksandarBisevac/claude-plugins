@@ -327,7 +327,8 @@ DETAILS_VERSION = 2
 # without it a reader can only infer, from what two rows share, that the hook's
 # row is the record of the verb's change rather than of a later restart.
 # THE EVENT KEYS are what `append_event`'s rows carry: a session that ran
-# (`session`, `role`, `purpose`, `model`, `effort`, `budgetUsd`, `costUsd`,
+# (`session`, `role`, `purpose`, `model` - the id that ran - with `modelAlias`
+# and `modelAbsent` beside it for an alias, `effort`, `budgetUsd`, `costUsd`,
 # `exitReason`, `exit`, `durationMs`, `numTurns`, `record`, `resumed`,
 # `lastMessage`), a full-gate or CI run (`status`, `failed`, `failTail`,
 # `gateDigest`, `scope`, `head`, `conclusion`) and a drive's stop or the answer
@@ -357,7 +358,8 @@ DETAILS_KEYS = ("changes", "taskId", "phaseId", "field", "from", "to", "commit",
                 "program", "cwd", "runId", "attempt", "branch", "commitNonce",
                 "relinkedAfter", "relinkedThrough", "parent", "adoId", "mode",
                 "basis", "callBegan", "hookRun", "session", "role", "purpose",
-                "model", "effort", "budgetUsd", "costUsd", "exitReason", "exit",
+                "model", "modelAlias", "modelAbsent", "effort", "budgetUsd",
+                "costUsd", "exitReason", "exit",
                 "durationMs", "numTurns", "record", "resumed", "lastMessage",
                 "status", "failed", "failTail", "gateDigest", "scope", "head",
                 "conclusion", "decision", "word", "subject", "options",

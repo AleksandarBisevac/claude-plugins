@@ -354,10 +354,10 @@ FIELD_HELP = {
         "Every task's writer runs as a headless session through "
         "run-agent-session.py, at the effort executor.writerEffort sets, and a "
         "red task gate resumes that session. Set, every writer runs on this model, whatever its task names. "
-        "A full model id (claude-<family>-<version>): an alias such as opus names "
-        "whatever is newest on the day and is refused. Unset, each writer runs on "
-        "its task's own model, resolved through the plugin's dated model table, "
-        "which every dispatch names.",
+        "A full model id (claude-<family>-<version>) pins it; an alias (fable, "
+        "haiku, opus, sonnet) is passed on for Claude Code to resolve, and the "
+        "session record names the id it resolved to. Unset, each writer runs on "
+        "its task's own model, read the same way.",
     "review.budgetUsd":
         "The most one per-task reviewer session may spend, in USD, passed to the "
         "session as its budget. A positive number: zero or text is refused, not "

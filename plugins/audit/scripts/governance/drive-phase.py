@@ -163,7 +163,7 @@ its siblings and the phase's sign-off alone - the run `/audit:run` and
 
 THE WRITER IS A HEADLESS SESSION, NEVER AN AGENT. With
 `executor.writerBudgetUsd` set - and `executor.writerModel`, or else each
-task's own model through the shipped model table - the executor's
+task's own model, an alias passed on for Claude Code to resolve - the executor's
 dispatch is `dispatch-writer`: `brief --role writer` writes the driven writer
 prompt (`audit-lookup.compose_writer_prompt`'s `driven`: the task's own text,
 the commands for the suites the writer itself runs, and no command of the
@@ -198,7 +198,7 @@ each resumed run, and its `retry` starts a fresh session.
 
 THE PER-TASK REVIEWER IS A SESSION UNDER THE SAME KEYS, AND ITS STREAM IS READ.
 Its dispatch names `run-agent-session.py --role reviewer`, on the model
-`review.model` names through the shipped model table when it is set and the
+`review.model` names when it is set and the
 writer's otherwise, and its prompt
 says the session files nothing: the drive files its last message through
 `submit` (`reviewer_session_step`). It counts the `tool_use` blocks in the
@@ -2417,9 +2417,9 @@ def dispatch_prompt(ctx, role, node_id, part=None):
 def writer_said(ctx, task_id, setting, prompt, argv, resume=None, round_n=0,
                 role="writer", step=None):
     """The dispatch of a writer session for `task_id`: the line naming the
-    runner, the role, the task, the full model id `setting` names and the basis
-    it was read on (`task_writer`, `reviewer_session_setting`) - the key, and
-    for an alias the model table's date - and the `run:` line `--explain`
+    runner, the role, the task, the model `setting` names - a full id, or an
+    alias Claude Code resolves - and the basis it was read on (`task_writer`,
+    `reviewer_session_setting`), and the `run:` line `--explain`
     prints, the `launch` handle `session_command` builds; the print itself
     carries neither the command nor the handle. `resume` is the recorded session a red gate goes back to, in
     round `round_n` - round 0 is a phase review's confirmed findings going
@@ -3725,7 +3725,7 @@ def dispatch_why(setting):
 def task_writer(ctx, task):
     """`(writer, problem)`: the writer setting with the model `task`'s writer
     runs on and the basis it was read on - `executor.writerModel` when set,
-    else the task's own `model` through the shipped model table
+    else the task's own `model`, each an alias or a full id
     (`_config_rules.writer_model`). `(None, problem)` for a setting or a model
     that does not read; `(None, None)` only where no setting is given at all."""
     setting, problem = writer_setting(ctx["config"])
@@ -3763,9 +3763,9 @@ def mcp_args(ctx):
 def preflight_problem(ctx, task):
     """What keeps `task`'s run from having every session it will need, or None:
     its writer (`task_writer` - no `executor.writerBudgetUsd`, a writer model
-    that is no full id, a task model the model table lacks), its per-task
+    or task model that is neither an alias nor a full id), its per-task
     reviewer and the phase reviewer (`reviewer_session_setting` - a
-    `review.model` the table lacks, or none with no writer model at phase
+    `review.model` that is neither, or none with no writer model at phase
     scope). Asked before the task starts, because the reviewers are otherwise
     only read after the writer has spent."""
     writer, problem = task_writer(ctx, task)
@@ -3888,10 +3888,10 @@ def writer_argv(ctx, task, writer, prompt, record, tree=None, resume=None,
 
 def reviewer_session_setting(phase, session, config=None):
     """`(setting, problem)`: the writer session's setting with the reviewer's
-    model - the phase's `review.model` through the shipped model table when it
-    is set, else the writer's own: a task's resolved model for a per-task
+    model - the phase's `review.model` when it is set, else the writer's own: a task's resolved model for a per-task
     reviewer, `executor.writerModel` at phase scope. `(None, problem)` for a
-    `review.model` the table lacks, or with neither to run on.
+    `review.model` that is neither an alias nor a full id, or with neither to
+    run on.
 
     A caller that passes the project's `config` is the per-task reviewer's: its
     budget is `review.budgetUsd` when that is set (`budgetBasis` names it), else

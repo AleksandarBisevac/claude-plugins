@@ -37,7 +37,6 @@ Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 
 import json
 import os
-import re
 import shlex
 import sys
 
@@ -430,12 +429,12 @@ def _cases(check):
                                            "writerBudgetUsd": 2.5}})
     check("wm1 executor.writerModel as a full model id with a positive budget "
           "validates clean and both are known keys: %r" % ((f, w),), not f and not w)
-    for _bad in ("opus", "sonnet", "claude", "claude-sonnet", "", " claude-opus-5 ",
+    for _bad in ("opus-4", "foo", "claude", "claude-sonnet", "", " claude-opus-5 ",
                  5, None):
         f, w = M.validate_config({"executor": {"writerModel": _bad,
                                                "writerBudgetUsd": 2}})
-        check("wm2 executor.writerModel %r is a FINDING - an alias or no id at all "
-              "names no fixed model: %r" % (_bad, f),
+        check("wm2 executor.writerModel %r is a FINDING - neither an alias nor a "
+              "full id: %r" % (_bad, f),
               any("executor.writerModel" in x for x in f))
     for _bad in (0, -1, "5", True, float("inf"), float("nan"), None, [2]):
         f, w = M.validate_config({"executor": {"writerModel": "claude-opus-5-5",
@@ -453,55 +452,53 @@ def _cases(check):
         {"executor": {"writerModel": "opus", "writerBudgetUsd": 3}})
     check("wm5 writer_session_setting reads the pair as the drive passes it; with "
           "no writer model it names no model, since each task's own is resolved "
-          "(writer_model); an alias in writerModel is refused: %r"
+          "(writer_model); an alias in writerModel is kept as written: %r"
           % ((setting, own, alias),),
           setting == ({"model": "claude-opus-5-5", "budget": "3"}, None)
           and own == ({"model": None, "budget": "3"}, None)
-          and alias[0] is None and "executor.writerModel" in (alias[1] or ""))
-    # --- the model table and the writer budget ---------------------------------
-    # Without executor.writerModel each writer runs on its task's own model,
-    # resolved through ONE shipped table of alias -> full id, dated; an alias the
-    # table lacks is refused by name, and every run that writes needs a budget.
-    table = getattr(M, "MODEL_TABLE", None)
-    dated = getattr(M, "MODEL_TABLE_DATE", "")
-    check("mt1 the shipped model table maps the four aliases to the full ids of "
-          "its date, each one the session runner accepts: %r" % ((dated, table),),
-          table == {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5",
-                    "haiku": "claude-haiku-5-5", "fable": "claude-fable-5-2"}
-          and bool(re.match(r"^\d{4}-\d{2}-\d{2}$", dated or ""))
-          and all(runner.is_full_model_id(v) for v in table.values()))
-    resolve = getattr(M, "resolve_model", None)
-    got = resolve("sonnet", "task.model") if resolve else None
-    check("mt2 an alias resolves to the table's full id, its basis naming the key, "
-          "the alias and the table's date: %r" % (got,),
-          got is not None and got[0] == "claude-sonnet-5-5" and got[2] is None
-          and "task.model" in got[1] and "sonnet" in got[1] and dated in got[1])
-    foo = resolve("foo", "task.model") if resolve else None
-    check("mt3 an alias the table lacks is a refusal naming it and the key, never "
-          "a model: %r" % (foo,),
-          foo is not None and foo[0] is None and "'foo'" in (foo[2] or "")
+          and alias == ({"model": "opus", "budget": "3"}, None))
+    # --- model aliases and the writer budget -----------------------------------
+    # An alias is passed to claude as written and Claude Code resolves it; no
+    # table of alias -> id ships, so a newer model needs no plugin release.
+    check("mt1 no model table ships: the aliases are names only, each one the "
+          "session runner accepts as an alias: %r" % (M.MODEL_ALIASES,),
+          not hasattr(M, "MODEL_TABLE") and not hasattr(M, "MODEL_TABLE_DATE")
+          and M.MODEL_ALIASES == runner.MODEL_ALIASES
+          and all(runner.is_model_alias(a) for a in M.MODEL_ALIASES))
+    resolve = M.resolve_model
+    got = resolve("sonnet", "task.model")
+    check("mt2 an alias resolves to itself, its basis naming the key, the alias "
+          "and that Claude Code resolves it: %r" % (got,),
+          got[0] == "sonnet" and got[2] is None
+          and "task.model sonnet" in got[1] and M.ALIAS_BASIS in got[1]
+          and "Claude Code resolves" in got[1])
+    foo = resolve("foo", "task.model")
+    check("mt3 a name that is neither alias nor full id is a refusal naming it and "
+          "the key, never a model: %r" % (foo,),
+          foo[0] is None and "'foo'" in (foo[2] or "")
           and "task.model" in (foo[2] or ""))
-    full = resolve("claude-opus-4-8", "review.model") if resolve else None
-    unset = resolve(None, "task.model") if resolve else None
-    check("mt4 a full model id needs no table and is taken as written; an unset "
-          "key is a refusal naming it, never a default model: %r" % ((full, unset),),
-          full is not None and full[0] == "claude-opus-4-8" and full[2] is None
-          and "review.model" in full[1]
-          and unset is not None and unset[0] is None
-          and "task.model" in (unset[2] or ""))
-    writer_model = getattr(M, "writer_model", None)
-    pinned = writer_model(setting[0], "foo") if writer_model else None
-    task_own = writer_model(own[0], "haiku") if writer_model else None
-    refused = writer_model(own[0], "foo") if writer_model else None
+    full = resolve("claude-opus-4-8", "review.model")
+    unset = resolve(None, "task.model")
+    check("mt4 a full model id is taken as written; an unset key is a refusal "
+          "naming it, never a default model: %r" % ((full, unset),),
+          full[0] == "claude-opus-4-8" and full[2] is None
+          and "review.model" in full[1] and M.ALIAS_BASIS not in full[1]
+          and unset[0] is None and "task.model" in (unset[2] or ""))
+    pinned = M.writer_model(setting[0], "foo")
+    task_own = M.writer_model(own[0], "haiku")
+    refused = M.writer_model(own[0], "foo")
+    opus = M.writer_model(alias[0], "haiku")
     check("mt5 a set executor.writerModel applies to every task whatever its own "
-          "model says; without it the task's model resolves through the table, "
-          "and an unknown one is refused by name: %r" % ((pinned, task_own, refused),),
-          pinned is not None and pinned[:1] == ("claude-opus-5-5",)
+          "model says; writerModel opus is the alias itself with a basis saying "
+          "Claude Code resolves it; without it the task's model is taken, and an "
+          "unknown one is refused by name: %r" % ((pinned, task_own, refused, opus),),
+          pinned[:1] == ("claude-opus-5-5",)
           and "executor.writerModel" in pinned[1] and pinned[2] is None
-          and task_own is not None and task_own[0] == "claude-haiku-5-5"
-          and dated in task_own[1]
-          and refused is not None and refused[0] is None
-          and "'foo'" in (refused[2] or ""))
+          and opus[0] == "opus" and opus[2] is None
+          and "executor.writerModel opus" in opus[1]
+          and "Claude Code resolves" in opus[1]
+          and task_own[0] == "haiku" and M.ALIAS_BASIS in task_own[1]
+          and refused[0] is None and "'foo'" in (refused[2] or ""))
     for _cfg in ({}, {"executor": {"waveWidth": 2}}):
         nobudget = M.writer_session_setting(_cfg)
         check("mt6 with no executor.writerBudgetUsd the writer setting is a "

@@ -585,11 +585,11 @@ def _cases(check):
               and rest == plain.get("argv") and len(resumed) == len(rest) + 2,
               "resumed %r plain %r" % (resumed, plain.get("argv")))
 
-        # --- an alias is refused -----------------------------------------------
-        code, out, err, rec, _d = _run(root, bindir, "writer", model="opus", tag="al")
-        check("ras18 a model alias is refused before claude is started: exit 2, and the "
-              "stub recorded nothing",
-              code == 2 and rec is None and "opus" in err,
+        # --- a name that is neither an alias nor a full id is refused ---------
+        code, out, err, rec, _d = _run(root, bindir, "writer", model="opus-4", tag="al")
+        check("ras18 a model name that is neither an alias nor a full id is refused "
+              "before claude is started: exit 2, and the stub recorded nothing",
+              code == 2 and rec is None and "opus-4" in err,
               "exit %r err %r rec %r" % (code, err[-200:], rec))
 
         # --- what is refused before claude starts ------------------------------
@@ -867,14 +867,14 @@ def _cases(check):
                                    **_timing_keys(second[1].strip()))
               and second[0] == e_budget)
         refused = os.path.join(root, "records", "usage.jsonl")
-        code, out, err, rec, dirs = _run(root, bindir, "writer", model="opus",
+        code, out, err, rec, dirs = _run(root, bindir, "writer", model="opus-4",
                                          extra=["--record", refused], tag="rec3")
         lines = _record_lines(refused)
         check("ras28 a usage refusal is recorded too, as `usage: <the message>` with "
               "exit 2, and claude was never started: %r" % ((code, lines, err),),
               code == 2 and rec is None and len(lines) == 1
               and lines[0]["exit"] == 2
-              and lines[0]["line"].startswith("usage: --model 'opus'")
+              and lines[0]["line"].startswith("usage: --model 'opus-4'")
               and lines[0]["line"][len("usage: "):] in err)
         blocker = os.path.join(root, "records", "a-file")
         with open(blocker, "w", encoding="utf-8") as fh:
@@ -1317,7 +1317,7 @@ def _skill_cases(check, M, root, bindir, e_io):
           "rather than an empty list standing for them",
           [sorted(x) for x in _record_lines(plain)]
           == [sorted(["exit", "line", "skillsInvoked"] + list(TIMING_FIELDS.values())
-                     + ["startedAt"])])
+                     + ["startedAt", "model"])])
 
     # --- the reviewer keeps its --agents body, and the skills ride beside it ----
     code, out, err, rec, dirs = _run(root, bindir, "reviewer", tag="skv", env_extra=pinned,
@@ -1591,7 +1591,7 @@ def _invoked_cases(check, M, root, bindir, pinned):
           and [s.get("name") for s in lines[0].get("skills") or []] == ["user-only"])
     refused = os.path.join(root, "records", "never-ran.jsonl")
     code, out, err, rec, dirs = _run(root, bindir, "writer", tag="sir", env_extra=pinned,
-                                     model="opus", extra=["--record", refused,
+                                     model="opus-4", extra=["--record", refused,
                                                           "--skill", "user-only"])
     lines = _record_lines(refused)
     check("ras66 THE OTHER DIRECTION: a run that never started a session records no "
@@ -1646,6 +1646,7 @@ def _timing_keys(line, timing=None, figures=None):
     got = (dict(figures) if figures is not None else
            dict((TIMING_FIELDS[k], v) for k, v in (timing or TIMING).items()))
     got["startedAt"] = _started_of(_fields(line).get("stream"))
+    got["model"] = MODEL
     return got
 
 
@@ -1745,7 +1746,7 @@ def _timing_cases(check, M, root, bindir):
     # Two refusals at two points: a usage refusal before the skills are read, and
     # an io-error once they are and before claude starts - a figure set anywhere
     # between reading the skills and starting the session is red on the second.
-    used, used_rec = recorded("tuse", TIMING, model="opus")
+    used, used_rec = recorded("tuse", TIMING, model="opus-4")
     failed, io_rec = recorded("tio", TIMING, state_is_file=True)
     check("ras72 THE OTHER DIRECTION: a run refused before any session started - a "
           "usage refusal, an io-error - records no figure, no start time and no "
@@ -2119,7 +2120,7 @@ def _row_cases(check, M, root, bindir):
     for case, kw, reason, code in (
             ("sr3", {"mode": "noresult"}, "could-not-run", 3),
             ("sr4", {"state_is_file": True}, "io-error", 5),
-            ("sr5", {"model": "opus"}, "refused", 2)):
+            ("sr5", {"model": "opus-4"}, "refused", 2)):
         run, rows, det, _w = journaled(case, **kw)
         check("%s a run that ends %s leaves one row saying so, with no cost: "
               "%r %r %r" % (case, reason, run[0], len(rows), det),
@@ -2222,6 +2223,7 @@ def _row_cases(check, M, root, bindir):
           run[0] == 4 and "session.ran row did not land" in run[2])
 
     _who_cases(check, root, bindir, project)
+    _alias_cases(check, root, bindir, project)
 
     def broken(*_args):
         raise RuntimeError("a defect q81z")
@@ -2319,6 +2321,65 @@ def _who_cases(check, root, bindir, project):
           "pseudonym, not the address: %r" % (actor,),
           len(rows) == 1 and str(actor.get("author")).startswith("anon-")
           and AUTHOR not in json.dumps(rows[0]))
+
+
+# A resolved id no alias spells, beside a second model, so a record holding
+# the alias, the first key, or a guessed id reads apart from the one that ran.
+ALIAS_USAGE = {"claude-haiku-5-5": MODEL_USAGE["claude-haiku-5-5"],
+               "claude-opus-7-3": MODEL_USAGE["claude-opus-5-5"]}
+
+
+def _alias_cases(check, root, bindir, project):
+    """An alias reaches `claude --model` as written and the record and the
+    journal row name the id the result's `modelUsage` says ran; a full id runs
+    as given; a malformed name is refused before claude starts."""
+    usage = {"STUB_TIMING": json.dumps(dict(TIMING, modelUsage=ALIAS_USAGE))}
+
+    def ran(tag, model):
+        where = project(tag)
+        _harness.git(where, "init", "-q")
+        record = os.path.join(root, "records", "%s.jsonl" % tag)
+        run = _run(root, bindir, "writer", tag=tag, env_extra=usage, model=model,
+                   extra=["--project", where, "--record", record])
+        lines = _record_lines(record)
+        rows = _session_rows(where)
+        det = (rows[0].get("details") or {}) if len(rows) == 1 else {}
+        argv = (run[3] or {}).get("argv") or []
+        at = argv.index("--model") if "--model" in argv else -1
+        return (run[0], argv[at + 1] if at >= 0 else None,
+                lines[-1] if lines else {}, det)
+
+    code, passed, line, det = ran("ma1", "opus")
+    check("ma1 the alias opus reaches claude's argv as `--model opus`, and the "
+          "record and the journal row name the id the result's modelUsage says "
+          "ran, with the alias beside it: %r"
+          % ((code, passed, line.get("model"), line.get("modelAlias"),
+              det.get("model"), det.get("modelAlias")),),
+          code == 0 and passed == "opus"
+          and line.get("model") == "claude-opus-7-3"
+          and line.get("modelAlias") == "opus"
+          and det.get("model") == "claude-opus-7-3"
+          and det.get("modelAlias") == "opus")
+    code, passed, line, det = ran("ma2", "claude-sonnet-5-5")
+    check("ma2 QUIET TWIN: a full id runs as given and is the recorded model, "
+          "with no alias and no id read off modelUsage: %r"
+          % ((code, passed, line.get("model"), line.get("modelAlias"),
+              det.get("model")),),
+          code == 0 and passed == "claude-sonnet-5-5"
+          and line.get("model") == "claude-sonnet-5-5"
+          and "modelAlias" not in line and det.get("model") == "claude-sonnet-5-5"
+          and "modelAlias" not in det)
+    code, passed, line, det = ran("ma3", "claude-opus")
+    check("ma3 a malformed id is still refused before claude starts: exit 2, "
+          "no argv, no model recorded: %r" % ((code, passed, line),),
+          code == 2 and passed is None and "model" not in line
+          and line.get("line", "").startswith("usage: --model 'claude-opus'"))
+    code, passed, line, det = ran("ma4", "sonnet")
+    check("ma4 an alias no modelUsage key names is recorded as the alias with "
+          "the reason, never as a model id: %r" % ((code, line),),
+          code == 0 and passed == "sonnet" and "model" not in line
+          and line.get("modelAlias") == "sonnet"
+          and "claude-opus-7-3" in str(line.get("modelAbsent")))
 
 
 def _selftest():

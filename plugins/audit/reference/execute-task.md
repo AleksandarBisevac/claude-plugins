@@ -43,7 +43,8 @@ verb writes and refuses, and what the run commands leave behind, is
    The dispatch it prints is one `run:` line. The writer is always a top-level session in the
    task's own tree: never an Agent, and never a definition from `agents/`. It runs on
    `executor.writerModel` when that key is set and on the task's own `model` when it is not
-   (resolved through the shipped model table, `_config_rules.MODEL_TABLE`), under the ceiling
+   (an alias passed to `claude --model` unchanged for Claude Code to resolve, the session record
+   naming the id it resolved to; a full id pins the model), under the ceiling
    `executor.writerBudgetUsd` names, which a run that writes requires. Effort and model ride the
    run line, so an audit's cost and latency do not depend on the effort the invoking session runs at.
    - **The prompt is computed, and the session is started on it.**

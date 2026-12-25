@@ -10453,9 +10453,9 @@ def cmd_set_model(args, out):
         return E_USAGE
     model = (args.model or "").strip()
     if not model:
-        out("[audit-task] set-model needs --model NAME -- an alias of the model "
-            "table (%s) or a full model id" % ", ".join(sorted(
-                _config_rules.MODEL_TABLE)))
+        out("[audit-task] set-model needs --model NAME -- an alias (%s), which "
+            "Claude Code resolves, or a full model id" % ", ".join(
+                _config_rules.MODEL_ALIASES))
         return E_USAGE
     _full, _basis, problem = _config_rules.resolve_model(model, "--model")
     if problem:
