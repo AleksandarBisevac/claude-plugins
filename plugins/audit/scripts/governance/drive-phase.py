@@ -4648,17 +4648,17 @@ def stream_pattern(task, role):
 def session_launch(ctx, argv, since):
     """`(state, why)`: whether the session `argv` runs, handed out at `since`,
     was started - read off `sessions/`, never off the hand-out. `started` when
-    a stream of its task and role stamped at or after `since` names a pid that
-    runs and was itself written at or after `since` (the newest such): a pid
-    can be reused by another process once its runner ends, so a live pid is
-    read as the runner only beside a stream file that run wrote.
+    a stream of its task and role stamped at or after `since` names a pid
+    that runs and is the runner (`runner_evidence`, the newest such stream):
+    a pid is reused once its runner ends, and a stream file the runner wrote
+    before it died stays where it was, so a live pid alone proves nothing.
     `not-started` when no such stream exists - nor does the directory - and
     `cannot-tell` otherwise: the stream's pid has ended or could not be
-    probed with no record to say how it ended, its pid runs but the file
-    was not written since the hand-out, the directory could not be read, or
-    the hand-out names no task, role or moment to look for. A name the
-    pattern matches whose stamp is no real moment is skipped and named when
-    nothing else is found. `why` names what was read."""
+    probed with no record to say how it ended, its pid runs with nothing to
+    tell it from a reused one, the directory could not be read, or the
+    hand-out names no task, role or moment to look for. A name the pattern
+    matches whose stamp is no real moment is skipped and named when nothing
+    else is found. `why` names what was read."""
     task, role = _argv_after(argv, "--task"), _argv_after(argv, "--role")
     moment = _evio.stamp_moment(since) if since else None
     if not task or not role or moment is None:
@@ -4697,28 +4697,61 @@ def session_launch(ctx, argv, since):
                 " (skipped, stamp is no real moment: %s)" % (
                     ", ".join(sorted(malformed)),)))
     found.sort()
-    for _began, pid, name in reversed(found):
-        if _locks.pid_alive(pid) is True and _written_since(
-                os.path.join(where, name), moment):
+    doubts = []
+    for began, pid, name in reversed(found):
+        if _locks.pid_alive(pid) is not True:
+            continue
+        runner, basis = runner_evidence(os.path.join(where, name), pid, began)
+        if runner:
             return LAUNCH_STARTED, "started (pid %d, stream %s)" % (pid, name)
+        doubts.append((name, pid, basis))
+    if doubts:
+        name, pid, basis = doubts[0]
+        return LAUNCH_UNKNOWN, (
+            "cannot tell whether it started: stream %s names pid %d, which "
+            "runs but may be a reused pid: %s" % (name, pid, basis))
     _began, pid, name = found[-1]
-    alive = _locks.pid_alive(pid)
-    state = {False: "which has ended",
-             True: "which runs while the stream was not written since the "
-                   "hand-out, so it may be another process under a reused pid"
-             }.get(alive, "which could not be probed")
+    state = {False: "which has ended"}.get(_locks.pid_alive(pid),
+                                          "which could not be probed")
     return LAUNCH_UNKNOWN, (
         "cannot tell whether it started: stream %s names pid %d, %s, and "
         "no record" % (name, pid, state))
 
 
-def _written_since(path, moment):
-    """True when the file at `path` was modified at or after `moment` (epoch
-    seconds); False when it was not, or its time cannot be read."""
+# How long a runner's stream may go unwritten and still be read as a live
+# session's, where the pid's start time cannot be read. The runner writes the
+# stream only when claude emits an event, and a tool call held in claude's
+# foreground can last up to ten minutes with no event; a session quiet past
+# that - a background wait, a long think - reads cannot-tell, whose action
+# names both ways out.
+STREAM_QUIET_SECONDS = 600
+
+
+def runner_evidence(path, pid, began):
+    """`(is_runner, basis)` for a live `pid` named by the stream at `path`,
+    whose name was stamped at epoch second `began`. The runner stamps the name
+    after it starts, so a process under that pid which started more than
+    `START_SLACK_SECONDS` after the stamp is another process holding a reused
+    pid, and one which started at or before it is the runner. Where the start
+    cannot be read (`process_started`), the stream must have been written
+    within `STREAM_QUIET_SECONDS` of now: a stream left unwritten longer is
+    evidence nothing is appending to it."""
+    start, _how = process_started(pid)
+    if start is not None:
+        if start <= began + START_SLACK_SECONDS:
+            return True, "its process predates the stream"
+        return False, "its process started %d s after the stream's stamp" % (
+            int(start - began),)
     try:
-        return os.stat(path).st_mtime >= moment
-    except OSError:
-        return False
+        quiet = time.time() - os.stat(path).st_mtime
+    except OSError as exc:
+        return False, "no process start time, and the stream's time could " \
+            "not be read (%s)" % (exc.__class__.__name__,)
+    if quiet <= STREAM_QUIET_SECONDS:
+        return True, "stream written %d s ago, no process start time" % (
+            max(0, int(quiet)),)
+    return False, "stream unwritten for %d s, past the %d s bound, no " \
+        "process start time" % (int(quiet), STREAM_QUIET_SECONDS)
 
 
 # --- the reviewer's session ----------------------------------------------------------

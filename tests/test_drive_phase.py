@@ -11057,7 +11057,8 @@ def _read(path):
 def _launch_brief_submit_cases(check):
     """(lwx..) The session-launch wait reads `sessions/` without raising on a
     name whose stamp is no real moment, and reads a live pid as the runner
-    only beside a stream file written since the hand-out; a scope request
+    only when its process started before the stream, or with no start time,
+    when the stream was written lately; a scope request
     under a start with no writer brief warns naming the brief; an executor's
     filing makes no worktree listing for a reviewer's finding paths."""
     M, why = _load("drive_phase_launch_brief")
@@ -11074,21 +11075,22 @@ def _launch_brief_submit_cases(check):
     bogus = "P1.1.writer.20269901T000000Z.%d.jsonl" % (os.getpid(),)
     base = tempfile.mkdtemp(prefix="lwx-")
     try:
-        def launch(names, old=()):
-            """`session_launch` over a fresh `sessions/` holding `names`, the
-            ones in `old` dated an hour before the hand-out; an exception is
-            returned as its class name rather than raised."""
+        def launch(names, at=None, since_at=None):
+            """`session_launch` over a fresh `sessions/` holding `names`, each
+            name in `at` dated to the epoch second it maps to, handed out at
+            `since_at` (default `since`); an exception is returned as its
+            class name rather than raised."""
             state = tempfile.mkdtemp(dir=base)
             os.makedirs(os.path.join(state, "sessions"))
             for name in names:
                 path = os.path.join(state, "sessions", name)
                 with open(path, "w", encoding="utf-8") as fh:
                     fh.write("{}\n")
-                if name in old:
-                    os.utime(path, (now - 3600, now - 3600))
+                if name in (at or {}):
+                    os.utime(path, (at[name], at[name]))
             try:
                 return M.session_launch({"project": state, "stateDir": state},
-                                        argv, since)
+                                        argv, since_at or since)
             except Exception as exc:  # noqa: BLE001 - the raise is the bug
                 return (exc.__class__.__name__, str(exc))
 
@@ -11101,15 +11103,48 @@ def _launch_brief_submit_cases(check):
         check("lwx2 THE QUIET TWIN: with no such name the answer names no "
               "skipped stream: %r" % (good,),
               good[0] == M.LAUNCH_NOT_STARTED and "skipped" not in good[1])
-        stale = launch([fresh], old=(fresh,))
-        live = launch([fresh])
-        check("lwx3 a stream whose pid runs but whose file was not written "
-              "since the hand-out reads cannot-tell, not started: %r"
+        # A runner that wrote its stream at the hand-out and died, its pid
+        # now held by a process that started later: the stream was written
+        # when its name was stamped, an hour ago, and never since.
+        child = subprocess.Popen([sys.executable, "-c",
+                                  "import time; time.sleep(120)"])
+        try:
+            hour = now - 3600
+            gone = "P1.1.writer.%s.%d.jsonl" % (
+                time.strftime(stamp, time.gmtime(hour)), child.pid)
+            back = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(hour))
+            ahead = time.time() + 2
+            later = "P1.1.writer.%s.%d.jsonl" % (
+                time.strftime(stamp, time.gmtime(ahead)), child.pid)
+            stale = launch([gone], at={gone: hour}, since_at=back)
+            live = launch([later], since_at=back)
+            real = M.process_started
+            try:
+                M.process_started = lambda pid: (None, "stubbed")
+                quiet = launch([fresh], at={fresh: now - 1800})
+                busy = launch([fresh])
+            finally:
+                M.process_started = real
+        finally:
+            child.kill()
+            child.wait()
+        check("lwx3 a stream written at the hand-out an hour ago and never "
+              "since, its pid alive in a process started after the stream, "
+              "reads cannot-tell naming a reused pid, not started: %r"
               % (stale,), stale[0] == M.LAUNCH_UNKNOWN
-              and "reused pid" in stale[1])
-        check("lwx4 THE ALLOW TWIN: the same stream written since the "
-              "hand-out reads started: %r" % (live,),
-              live[0] == M.LAUNCH_STARTED)
+              and "reused pid" in stale[1] and "started" in stale[1])
+        check("lwx4 THE LIVE TWIN: the same live pid behind a stream stamped "
+              "after its process started reads started: %r" % (live,),
+              live[0] == M.LAUNCH_STARTED and str(child.pid) in live[1])
+        check("lwx4a with no process start time, a live pid's stream left "
+              "unwritten past the quiet bound reads cannot-tell: %r"
+              % (quiet,), quiet[0] == M.LAUNCH_UNKNOWN
+              and "reused pid" in quiet[1]
+              and ("%s s" % (getattr(M, "STREAM_QUIET_SECONDS", "no bound"),))
+              in quiet[1])
+        check("lwx4b THE LIVE TWIN: with no start time, the same stream "
+              "written just now reads started: %r" % (busy,),
+              busy[0] == M.LAUNCH_STARTED)
 
         task = {"id": "P1.1", "startedAt": "2026-12-25T00:00:00Z"}
         ctx = {"project": base, "stateDir": base, "did": []}
@@ -37693,7 +37728,18 @@ def _index_busy_cases(check):
 
 
 # --- a wait says whether the session it waits on was started ------------------
-_LE_AT = "2026-12-20T10:00:00Z"
+# The hand-out moment is taken at import, after this process started, so a
+# stream stamped after it names this process's pid as the runner's: a stream
+# stamped before the pid's process started reads as a reused pid.
+_LE_T = int(time.time())
+_LE_AT = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(_LE_T))
+
+
+def _le_stamp(offset):
+    """A stream-name stamp `offset` seconds after the hand-out `_LE_AT`."""
+    return time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(_LE_T + offset))
+
+
 _LE_ARGV = ["python3", "run-agent-session.py", "--role", "writer", "--task",
             "P1.1-0h5"]
 
@@ -37748,16 +37794,16 @@ def _launch_evidence_cases(check):
               and sig["runs"] != [])
         # THE MUTANT THIS IS FOR: a reader that ignores the stamp takes the
         # stream of an earlier round for this dispatch's. Its pid is live here.
-        _le_stream(ctx, "writer", "20261220T095900Z", os.getpid())
-        _le_stream(ctx, "reviewer", "20261220T100005Z", os.getpid())
-        _le_stream(ctx, "writer", "20261220T100005Z", os.getpid(),
+        _le_stream(ctx, "writer", _le_stamp(-60), os.getpid())
+        _le_stream(ctx, "reviewer", _le_stamp(5), os.getpid())
+        _le_stream(ctx, "writer", _le_stamp(5), os.getpid(),
                    task="P1.1-0h5.other")
         old, old_sig = _le_wait(M, ctx)
         check("le2 a stream stamped before the hand-out, one of another role and "
               "one of another task are not this dispatch's launch: %r"
               % (old_sig["line"],),
               "not started" in old_sig["line"] and "started (pid" not in old_sig["line"])
-        mine = _le_stream(ctx, "writer", "20261220T100005Z", os.getpid())
+        mine = _le_stream(ctx, "writer", _le_stamp(5), os.getpid())
         live, live_sig = _le_wait(M, ctx)
         named = os.path.basename(mine)
         check("le3 a stream of the task and role stamped at or after the hand-out "
@@ -37770,7 +37816,7 @@ def _launch_evidence_cases(check):
               and "wait for it to exit" in live_sig["line"] + live["signal"]["next"])
         gone = _le_dead_pid()
         os.remove(mine)
-        ended = _le_stream(ctx, "writer", "20261220T100005Z", gone)
+        ended = _le_stream(ctx, "writer", _le_stamp(5), gone)
         dead, dead_sig = _le_wait(M, ctx)
         check("le4 a stream whose pid has ended with no record says the drive "
               "cannot tell, names the stream and offers both actions: %r"
@@ -37820,7 +37866,7 @@ def _launch_evidence_cases(check):
         # The reviewer's and the validation pass's waits read the same evidence.
         review_argv = ["python3", "run-agent-session.py", "--role", "reviewer",
                        "--task", "P1.1-0h5"]
-        _le_stream(ctx, "reviewer", "20261220T100006Z", os.getpid())
+        _le_stream(ctx, "reviewer", _le_stamp(6), os.getpid())
         for step in ("wait-reviewer-session", "wait-validation"):
             got = M.wait_said(ctx, "P1.1-0h5", "r.jsonl", review_argv, step, _LE_AT)
             check("le7 %s reads the launch evidence too: %r" % (step, got["lines"]),

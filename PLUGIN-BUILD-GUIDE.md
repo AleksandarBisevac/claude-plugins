@@ -6744,10 +6744,13 @@ is running, was never started, or died before its runner wrote anything. The wai
 the launch evidence the runner leaves under `sessions/` (`session_launch`): the stream it names
 `<task>.<role>.<stamp>.<pid>.jsonl` as it starts, for the dispatch's own task and role, stamped at
 or after the hand-out. A stream whose pid runs (read through `_locks.pid_alive`, the reading the
-gate runs use) is `started (pid N, stream S)`: wait for it to exit. No such stream is `not
-started`: run the `run:` line. A stream whose pid has ended with no record, a pid that cannot be
-probed, or a directory that cannot be read is `cannot tell`, names what was read and gives both
-actions. The writer, per-task reviewer, phase reviewer and validation waits read it; a base wait
+gate runs use) and is the runner (`runner_evidence`) is `started (pid N, stream S)`: wait for it
+to exit. A pid is reused once its runner ends, so a live one counts as the runner only when its
+process started before the stream's stamp (`process_started`, within `START_SLACK_SECONDS`), or,
+where no start time can be read, when the stream was written within `STREAM_QUIET_SECONDS` of
+now. No such stream is `not started`: run the `run:` line. A stream whose pid has ended with no
+record, a pid that cannot be probed, a live pid that may be a reused one, or a directory that
+cannot be read is `cannot tell`, names what was read and gives both actions. The writer, per-task reviewer, phase reviewer and validation waits read it; a base wait
 reads the pids its own mark holds (`base_launch`), a gate wait the pid its launch recorded when
 `auto` ran the child (`gate_launch`), and the deferred run's launch holds none, so those say the
 launch is not observed. The step, its verb, its `run:` line and `auto_answer`'s choice are the
