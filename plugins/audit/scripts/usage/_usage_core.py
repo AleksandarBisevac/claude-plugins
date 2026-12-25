@@ -39,6 +39,7 @@ This module carries no `--selftest` of its own any more; its cases live in
 """
 import calendar
 import copy
+import json
 import os
 import re
 import sys
@@ -503,26 +504,121 @@ def rate_as_of(model, pricing_basis=None):
     return basis.get("asOf")
 
 
+# --- the published table ------------------------------------------------------
+# `/audit:version` fetches the repository's `pricing.json` and stores it here,
+# under the per-user Claude home, so a model priced after the release that
+# shipped DEFAULT_PRICING is priced without a new release. This module only
+# reads the file; nothing on a hook's path asks the network.
+PUBLISHED_PRICING_FILE = "published-pricing.json"
+_AS_OF_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_RATE_KEYS = ("in", "out", "cacheW5m", "cacheW1h", "cacheR")
+
+
+def published_pricing_path(home=None):
+    """Where the fetched published table is cached: `<home>/audit/` with
+    `home` the Claude home (`CLAUDE_CONFIG_DIR`, else `~/.claude`)."""
+    if not home:
+        home = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(
+            os.path.expanduser("~"), ".claude")
+    return os.path.join(home, "audit", PUBLISHED_PRICING_FILE)
+
+
+def _rate_row_problem(model, row):
+    if not isinstance(row, dict):
+        return "row %r is not an object" % (model,)
+    bad = [k for k in _RATE_KEYS if not isinstance(row.get(k), (int, float))
+           or isinstance(row.get(k), bool) or row.get(k) < 0]
+    return ("row %r has no non-negative number for %s" % (model, ", ".join(bad))
+            if bad else None)
+
+
+def published_table_problem(doc):
+    """Why `doc` is not a published pricing table, or None when it is one:
+    `{"pricingAsOf": "YYYY-MM-DD", "source": url, "pricing": {model: row}}`
+    with every row carrying all five rates."""
+    if not isinstance(doc, dict):
+        return "not a JSON object"
+    as_of = doc.get("pricingAsOf")
+    if not isinstance(as_of, str) or not _AS_OF_RE.match(as_of.strip()):
+        return "pricingAsOf is not a YYYY-MM-DD date"
+    if not isinstance(doc.get("source"), str) or not doc["source"].strip():
+        return "source names no page"
+    table = doc.get("pricing")
+    if not isinstance(table, dict) or not table:
+        return "pricing is not a non-empty object"
+    problems = [p for p in (_rate_row_problem(m, r) for m, r in sorted(table.items()))
+                if p]
+    return problems[0] if problems else None
+
+
+def read_published_pricing(path=None):
+    """`(doc, None)` when the cached published table is usable, else
+    `(None, why)` - missing, unreadable, malformed, or dated no later than
+    the shipped table (PRICING_AS_OF), which then prices instead."""
+    path = path or published_pricing_path()
+    if not os.path.isfile(path):
+        return None, "no published table cached at %s" % path
+    try:
+        with open(path, encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except (OSError, ValueError) as exc:
+        return None, "the cached published table %s does not parse (%s)" % (path, exc)
+    problem = published_table_problem(doc)
+    if problem:
+        return None, "the cached published table %s is malformed: %s" % (path, problem)
+    as_of = doc["pricingAsOf"].strip()
+    if as_of <= PRICING_AS_OF:
+        return None, ("the cached published table %s is dated %s, no later than "
+                      "the shipped table's %s" % (path, as_of, PRICING_AS_OF))
+    return doc, None
+
+
+def pricing_table_name(basis):
+    """The sentence a cost surface prints for which table priced it and as of
+    when, off `resolve_pricing`'s answer."""
+    if not isinstance(basis, dict):
+        return "an unknown pricing table"
+    where = basis.get("basis")
+    if where == "manifest":
+        return "the plan's own pricing table (meta.usage.pricing, as of %s)" % (
+            basis.get("asOf") or "no date given")
+    if where == "config":
+        return "the project's pricing table (usage.pricing, as of %s)" % (
+            basis.get("asOf") or "no date given")
+    if basis.get("published"):
+        return "the published pricing table (cached at %s from %s, as of %s)" % (
+            basis["published"], basis.get("source"), basis.get("asOf"))
+    return "the shipped pricing table (hooks/_config.py, as of %s%s)" % (
+        basis.get("asOf"), "; %s" % basis["publishedWhy"]
+        if basis.get("publishedWhy") else "")
+
+
 def _copy_table(table):
     return dict((k, dict(v) if isinstance(v, dict) else v)
                 for k, v in table.items())
 
 
-def resolve_pricing(manifest, config):
+def resolve_pricing(manifest, config, published_path=None):
     """The one price table a project is priced at, and which place it came from.
 
     -> {"table":  the rate table, a copy the caller may keep,
         "basis":  one of PRICING_BASES,
         "asOf":   the date the declaring place gives its rates, or None,
         "source": the page the rates were read from, or None,
-        "rowAsOf": {model id: date} of the shipped rows dated apart}
+        "rowAsOf": {model id: date} of the shipped rows dated apart,
+        "name":   `pricing_table_name()` of this answer,
+        "published": the cached published table's path when it priced,
+        "publishedWhy": why it did not, for a shipped answer}
 
     Precedence, first match wins:
       * `manifest` - the plan's `meta.usage.pricing`;
       * `config`   - `usage.pricing` of the RAW `.claude/audit.config.json`
         (as parsed, not merged with defaults);
       * `shipped`  - DEFAULT_PRICING, dated PRICING_AS_OF from
-        PRICING_SOURCE_URL.
+        PRICING_SOURCE_URL, with the cached published table
+        (`read_published_pricing(published_path)`) laid over it when that
+        table is dated later; the answer then carries the published table's
+        date and source, and `published` names the cache file.
 
     A declared table, from either place, is laid over the shipped table
     model by model: a named row replaces the shipped row whole, every other
@@ -550,18 +646,35 @@ def resolve_pricing(manifest, config):
     table = _with_long_prompt_tiers(_copy_table(DEFAULT_PRICING))
     if declared is not None:
         table.update(_copy_table(declared))
-        return {"table": table, "basis": "manifest",
-                "asOf": _declared_as_of(meta_usage), "source": None,
-                "rowAsOf": _shipped_rows_kept(declared)}
+        answer = {"table": table, "basis": "manifest",
+                  "asOf": _declared_as_of(meta_usage), "source": None,
+                  "rowAsOf": _shipped_rows_kept(declared)}
+        answer["name"] = pricing_table_name(answer)
+        return answer
     cfg_usage = config.get("usage") if isinstance(config, dict) else None
     overlay = _declared_table(cfg_usage)
     if overlay is not None:
         table.update(_copy_table(overlay))
-        return {"table": table, "basis": "config",
-                "asOf": _declared_as_of(cfg_usage), "source": None,
-                "rowAsOf": _shipped_rows_kept(overlay)}
-    return {"table": table, "basis": "shipped", "asOf": PRICING_AS_OF,
-            "source": PRICING_SOURCE_URL, "rowAsOf": dict(PRICING_ROW_AS_OF)}
+        answer = {"table": table, "basis": "config",
+                  "asOf": _declared_as_of(cfg_usage), "source": None,
+                  "rowAsOf": _shipped_rows_kept(overlay)}
+        answer["name"] = pricing_table_name(answer)
+        return answer
+    doc, why = read_published_pricing(published_path)
+    if doc is None:
+        answer = {"table": table, "basis": "shipped", "asOf": PRICING_AS_OF,
+                  "source": PRICING_SOURCE_URL, "rowAsOf": dict(PRICING_ROW_AS_OF),
+                  "publishedWhy": why}
+    else:
+        rows = doc["pricing"]
+        table.update(_copy_table(rows))
+        answer = {"table": table, "basis": "shipped",
+                  "asOf": doc["pricingAsOf"].strip(),
+                  "source": doc["source"].strip(),
+                  "rowAsOf": _shipped_rows_kept(rows),
+                  "published": published_path or published_pricing_path()}
+    answer["name"] = pricing_table_name(answer)
+    return answer
 
 
 # --- timestamps -----------------------------------------------------------------

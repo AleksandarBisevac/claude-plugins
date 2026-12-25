@@ -388,6 +388,42 @@ def _cases(check):
               and len(mk_b.get("autoUpdateNotes", [])) == 2
               and any("not a boolean" in n for n in mk_b.get("autoUpdateNotes", []))
               and any("not JSON" in n for n in mk_b.get("autoUpdateNotes", [])))
+
+        # the published pricing table: fetched, validated, cached; offline leaves it.
+        priced = {"pricingAsOf": "2099-01-01", "source": "https://example.test/p",
+                  "pricing": {"claude-new-9": {"in": 7.0, "out": 35.0,
+                                               "cacheW5m": 8.75, "cacheW1h": 14.0,
+                                               "cacheR": 0.7}}}
+        asked = []
+
+        def both(url, timeout):
+            asked.append(url)
+            if url.endswith("/pricing.json"):
+                return priced
+            return _release()(url, timeout)
+        home_p, plug_p = _home(os.path.join(root, "pricing"))
+        cache = os.path.join(home_p, "audit", "published-pricing.json")
+        got = M.collect(fetch=both, home=home_p, plugin_root=plug_p)
+        stored = json.load(open(cache, encoding="utf-8")) if os.path.isfile(cache) else None
+        check("vp1 the version command fetches pricing.json off the default branch "
+              "and stores it in the cache: %r / %r" % (got.get("pricing"), asked),
+              stored == priced
+              and "https://raw.githubusercontent.com/owner/repo/HEAD/pricing.json" in asked
+              and got["pricing"].get("cache") == cache and got["pricing"]["used"] is True)
+        before = open(cache, encoding="utf-8").read() if os.path.isfile(cache) else None
+        off_p = M.collect(offline=True, fetch=forbidden, home=home_p, plugin_root=plug_p)
+        after = open(cache, encoding="utf-8").read() if os.path.isfile(cache) else None
+        check("vp2 an offline run asks nothing, leaves the cache byte for byte and "
+              "says so: %r" % (off_p.get("pricing"),),
+              before is not None and after == before
+              and "--offline" in off_p["pricing"]["error"]
+              and "unchanged" in off_p["pricing"]["error"])
+        bad = M.collect(fetch=_release(), home=home_p, plugin_root=plug_p)
+        check("vp3 a fetched file that is not a pricing table leaves the cache and "
+              "names why: %r" % (bad.get("pricing"),),
+              open(cache, encoding="utf-8").read() == before
+              and "is not a pricing table" in bad["pricing"]["error"]
+              and "pricing      " in M.render(bad))
     finally:
         _harness.remove_tree(root)
 

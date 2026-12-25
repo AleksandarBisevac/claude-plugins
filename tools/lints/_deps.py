@@ -3300,6 +3300,11 @@ OTHER_WRITERS = (
     ("scripts/status/audit-lookup.py", "write_brief",
      "<write>",
      "a brief written for a spawned agent, under the session's state"),
+    ("scripts/status/audit-version.py", "refresh_pricing",
+     "_manifest_io.atomic_write_text",
+     "the fetched published price table, cached as "
+     "audit/published-pricing.json under the per-user Claude home - never a "
+     "plan file"),
     ("scripts/usage/usage_ledger.py", "append_rows",
      "usage_ledger._append_locked",
      "rows appended to a usage ledger month file, under the ledger's own "

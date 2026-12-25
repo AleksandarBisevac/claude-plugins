@@ -28,6 +28,7 @@ rather than off this file - inline it was two `os.path.dirname` steps up from
 Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 """
 
+import json
 import os
 import sys
 
@@ -1268,6 +1269,90 @@ def _resolver_cases(check):
     check("sc5 no entry at all is unknown, never a zero: %r" % (got,),
           got["cost"] is None and got["recorded"] is None
           and got["sessions"] == 0)
+    _published_cases(check)
+
+
+_NEW_ROW = {"in": 7.0, "out": 35.0, "cacheW5m": 8.75, "cacheW1h": 14.0, "cacheR": 0.7}
+
+
+def _write_json(path, doc):
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(doc if isinstance(doc, str) else json.dumps(doc))
+
+
+def _published_cases(check):
+    root = _harness.fixture_root("usage-published")
+    try:
+        path = os.path.join(root, "published-pricing.json")
+        newer = {"pricingAsOf": "2099-01-01", "source": "https://example.test/p",
+                 "pricing": {"claude-new-9": dict(_NEW_ROW)}}
+        _write_json(path, newer)
+        got = M.resolve_pricing(None, None, published_path=path)
+        counts = {"in": 1000000}
+        check("pub1 a cached published table dated later than the shipped one "
+              "prices a model the shipped table has no row for, and the basis "
+              "names the cached table: %r" % (got.get("name"),),
+              "claude-new-9" not in M.DEFAULT_PRICING
+              and M.price(counts, "claude-new-9", got["table"]) == 7.0
+              and got["published"] == path and got["asOf"] == "2099-01-01"
+              and got["source"] == "https://example.test/p"
+              and got["name"] == "the published pricing table (cached at %s from "
+              "https://example.test/p, as of 2099-01-01)" % path
+              and M.rate_as_of("claude-new-9", got) == "2099-01-01"
+              and got["table"]["claude-haiku-4-5"]
+              == M.DEFAULT_PRICING["claude-haiku-4-5"])
+        older = dict(newer, pricingAsOf=M.PRICING_AS_OF)
+        _write_json(path, older)
+        got_o = M.resolve_pricing(None, None, published_path=path)
+        check("pub2 a cached table dated no later than the shipped one is not used, "
+              "and the shipped basis says why: %r" % (got_o.get("name"),),
+              "claude-new-9" not in got_o["table"] and "published" not in got_o
+              and got_o["asOf"] == M.PRICING_AS_OF
+              and "no later than the shipped table's %s" % M.PRICING_AS_OF
+              in got_o["publishedWhy"]
+              and got_o["publishedWhy"] in got_o["name"]
+              and got_o["name"].startswith("the shipped pricing table"))
+        _write_json(path, "{not json")
+        got_b = M.resolve_pricing(None, None, published_path=path)
+        check("pub3 a cached table that does not parse is not used, and the reason "
+              "names it: %r" % (got_b.get("publishedWhy"),),
+              "claude-new-9" not in got_b["table"] and "published" not in got_b
+              and "does not parse" in got_b["publishedWhy"]
+              and got_b["publishedWhy"] in got_b["name"])
+        _write_json(path, dict(newer, pricing={"claude-new-9": {"in": 7.0}}))
+        got_m = M.resolve_pricing(None, None, published_path=path)
+        check("pub4 a newer table with a row missing a rate is malformed and the "
+              "shipped table prices: %r" % (got_m.get("publishedWhy"),),
+              "claude-new-9" not in got_m["table"]
+              and "malformed" in got_m["publishedWhy"]
+              and "cacheR" in got_m["publishedWhy"])
+        got_n = M.resolve_pricing(None, None,
+                                  published_path=os.path.join(root, "absent.json"))
+        check("pub5 no cache at all is said, not silent: %r"
+              % (got_n.get("publishedWhy"),),
+              "no published table cached" in got_n["publishedWhy"])
+        _write_json(path, newer)
+        got_c = M.resolve_pricing(
+            None, {"usage": {"pricing": {"claude-new-9": {"in": 1.0}}}},
+            published_path=path)
+        check("pub6 a project's own usage.pricing still wins over the published "
+              "table: %r" % (got_c.get("name"),),
+              got_c["basis"] == "config" and got_c["table"]["claude-new-9"] == {"in": 1.0}
+              and "published" not in got_c)
+    finally:
+        _harness.remove_tree(root)
+    repo_file = os.path.join(_output.REPO_ROOT, "pricing.json")
+    with open(repo_file, encoding="utf-8") as fh:
+        repo_doc = json.load(fh)
+    check("pub7 the repository's pricing.json is a published table carrying every "
+          "shipped row, the 5.6 rows included, at the shipped rates: %r"
+          % (M.published_table_problem(repo_doc),),
+          M.published_table_problem(repo_doc) is None
+          and repo_doc["source"] == M.PRICING_SOURCE_URL
+          and M.pricing_divergences(repo_doc["pricing"], M.DEFAULT_PRICING,
+                                    "pricing.json", "shipped") == []
+          and "claude-opus-5-6" in repo_doc["pricing"]
+          and "claude-sonnet-5-6" in repo_doc["pricing"])
 
 
 def _selftest():

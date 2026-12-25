@@ -15,6 +15,10 @@ fact beside the file or service it came from:
   installed    every installed copy of this plugin, by scope and project
   published    the newest release on the repository plugin.json names - one
                unauthenticated GET to the GitHub API, skipped by --offline
+  pricing      the repository's published `pricing.json` on its default
+               branch, fetched with the same timeout and skipped by the same
+               --offline, and cached under the Claude home where the cost
+               surfaces read it when it is dated later than the shipped table
 
 WHY EACH LINE CARRIES ITS SOURCE: two of them read undocumented files and one
 asks the network, and any of the three can be missing, stale or unreachable. A
@@ -56,9 +60,12 @@ import _output  # noqa: E402  (the anchor: install_path, py_files, safe_stdio)
 _output.install_path()
 
 import _claude_home as _home  # noqa: E402  (Claude Code's own install records, fail-open)
+import _manifest_io  # noqa: E402  (atomic_write_text: the sanctioned file replace)
+import _usage_core  # noqa: E402  (the published pricing table's shape and cache path)
 
 E_OK, E_NEWER, E_USAGE = 0, 1, 2
 RELEASES_API = "https://api.github.com/repos/%s/%s/releases/latest"
+PRICING_RAW = "https://raw.githubusercontent.com/%s/%s/HEAD/pricing.json"
 FETCH_TIMEOUT = 5                  # seconds: the one network call waits no longer
 
 
@@ -144,6 +151,41 @@ def latest_release(repository, fetch=None, timeout=FETCH_TIMEOUT):
             "url": doc.get("html_url"), "basis": "the GitHub releases API (%s)" % url}
 
 
+def refresh_pricing(repository, home, fetch=None, timeout=FETCH_TIMEOUT):
+    """Fetch the published `pricing.json` and cache it under the Claude home
+    `home`, or say why not. A fetched file that is not a pricing table leaves
+    the cache as it was."""
+    repo = _github_repo(repository)
+    if repo is None:
+        return {"error": "plugin.json's repository (%r) is not a GitHub URL, so "
+                         "there is no published pricing table to fetch"
+                         % (repository,)}
+    url = PRICING_RAW % repo
+    try:
+        doc = (fetch or _http_get_json)(url, timeout)
+    except Exception as exc:
+        return {"error": "%s could not be fetched (%s); the cache is unchanged"
+                         % (url, exc)}
+    problem = _usage_core.published_table_problem(doc)
+    if problem:
+        return {"error": "%s is not a pricing table (%s); the cache is unchanged"
+                         % (url, problem)}
+    path = _usage_core.published_pricing_path(home)
+    try:
+        _manifest_io.atomic_write_text(
+            path, json.dumps(doc, indent=1, sort_keys=True) + "\n")
+    except OSError as exc:
+        return {"error": "%s could not be cached at %s (%s)" % (url, path, exc)}
+    as_of = doc["pricingAsOf"].strip()
+    used = as_of > _usage_core.PRICING_AS_OF
+    return {"asOf": as_of, "cache": path, "url": url, "used": used,
+            "basis": "%s, cached at %s; %s" % (
+                url, path, "dated later than the shipped table's %s, so it prices"
+                % _usage_core.PRICING_AS_OF if used else
+                "no later than the shipped table's %s, so the shipped table prices"
+                % _usage_core.PRICING_AS_OF)}
+
+
 # --- deciding ------------------------------------------------------------------
 def verdict(run, market, published):
     """(exit, sentence) from what was READ - never from a default."""
@@ -186,11 +228,13 @@ def collect(offline=False, fetch=None, home=None, plugin_root=None, project=None
     copies, copies_why = installed_copies(home, name) if name else (None, "")
     published = ({"error": "not asked: --offline"} if offline
                  else latest_release(run.get("repository"), fetch=fetch))
+    pricing = ({"error": "not asked: --offline; the cache is unchanged"} if offline
+               else refresh_pricing(run.get("repository"), home, fetch=fetch))
     code, sentence = verdict(run, market, published)
     return {"running": run, "marketplaceName": name,
             "marketplaceBasis": name_basis, "marketplace": market,
             "installed": copies, "installedWhy": copies_why,
-            "published": published, "verdict": sentence, "exit": code,
+            "published": published, "pricing": pricing, "verdict": sentence, "exit": code,
             "update": update_steps(name, code == E_NEWER)}
 
 
@@ -261,6 +305,12 @@ def render(facts):
         lines.append("  published    %s, %s - %s   (%s)" % (
             pub["tag"], (pub.get("publishedAt") or "undated")[:10],
             pub.get("url") or "", pub["basis"]))
+    pricing = facts.get("pricing") or {}
+    if pricing.get("error"):
+        lines.append("  pricing      %s" % pricing["error"])
+    elif pricing:
+        lines.append("  pricing      published table as of %s   (%s)"
+                     % (pricing["asOf"], pricing["basis"]))
     lines.append("  verdict      %s" % facts["verdict"])
     for step in facts["update"]:
         lines.append("    %s" % step)
