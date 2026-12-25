@@ -1432,7 +1432,7 @@
     {
       "id": "P227",
       "title": "Parallel phases do not stall each other on the plan index lock",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P227.json"
     }
   ],

@@ -1,7 +1,7 @@
 {
   "id": "P227",
   "title": "Parallel phases do not stall each other on the plan index lock",
-  "status": "in_progress",
+  "status": "done",
   "description": "",
   "desiredOutcome": "Two phases driven at once never stop a drive because the other briefly holds the plan index lock: the lock is held only for the write itself, and a holder doing a longer step is waited out within a stated bound.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "61b6c93f4fb409a3c214e6fd70b5933db03b9225",
   "branch": "audit/p227-parallel-phases-do-not-stall-e",
-  "mergedAt": null,
+  "mergedAt": "2026-12-25T14:43:13Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -1360,5 +1360,6 @@
         "at": "2026-12-25T14:39:56Z"
       }
     ]
-  }
+  },
+  "mergedHead": "14240e6b05b7bedcc22a28841a49bda5ea76133b"
 }
