@@ -47,8 +47,10 @@ Usage:
                 [--from-return]
                 [--project-dir DIR] [--takeover] [--json]
   audit-task.py file-return <taskId> --role executor|reviewer [manifest]
+                [--paths-root DIR]
                 [--project-dir DIR] [--takeover] [--json]  < return.json
   audit-task.py finding <taskId> --role reviewer [manifest]
+                [--paths-root DIR]
                 [--project-dir DIR] [--takeover] [--json]  < return.json
   audit-task.py finding <phaseId> --role reviewer --head <sha> [manifest]
                 [--shown ID@SHA,...]
@@ -8022,7 +8024,7 @@ def _return_intake(args, tid, out, verb="file-return"):
     # A PHASE return's shape is judged under the lock, against the phase it
     # names: whether an entry is owed depends on the plan as it stands.
     problems = [] if head is not None else _fr.return_problems(
-        role, body, root=_resolve_project(args))
+        role, body, root=args.paths_root or _resolve_project(args))
     if problems:
         out("[audit-task] REFUSED: the %s return for %s does not have the shape "
             "its role declares -- nothing written:" % (role, tid))
@@ -15168,12 +15170,13 @@ def cmd_finding(args, out):
 
 def _hand_finding(args, project, pid, out):
     """`finding <phaseId>` with the finding flags or `--findings-file`: the
-    findings recorded on the phase review under the plan's lock. `--head` and
-    `--shown` name a reviewer's return and are refused here rather than
-    ignored - read as nothing, they would let a filing that forgot `--role`
+    findings recorded on the phase review under the plan's lock. `--head`,
+    `--shown` and `--paths-root` name a reviewer's return and are refused here
+    rather than ignored - read as nothing, they would let a filing that forgot `--role`
     record findings while its head said nothing."""
     stray = [flag for flag, value in (("--head", args.head),
-                                      ("--shown", args.shown))
+                                      ("--shown", args.shown),
+                                      ("--paths-root", args.paths_root))
              if value is not None]
     if stray:
         out("[audit-task] finding: %s belongs to a reviewer's whole return "
@@ -18598,7 +18601,7 @@ VERB_FLAGS = {
     # `file-return` takes the role and nothing that could name a path; the
     # return itself arrives on stdin. A phase return adds the head its brief
     # was computed at, which keys the file, and the tasks that brief showed.
-    "file-return": ("role", "head", "shown"),
+    "file-return": ("role", "head", "shown", "paths_root"),
     "scope": ("files", "tests_mode", "tests_add", "gate", "gate_clear",
               "gate_set", "gate_drop", "gate_add", "replace", "description",
               "risk", "blocked_by", "depends_on", "introduces", "waive", "phase",
@@ -18660,8 +18663,9 @@ VERB_FLAGS = {
     "finding": ("severity", "file", "issue", "resolution", "findings_file",
                 # `--role reviewer`: the reviewer's whole return on stdin,
                 # recorded in the shard; a phase review adds the head its
-                # brief was computed at and the tasks that brief showed.
-                "role", "head", "shown"),
+                # brief was computed at and the tasks that brief showed, and
+                # a task's return the tree its finding paths are looked up in.
+                "role", "head", "shown", "paths_root"),
     # `resolve-finding` names the fix task and, when it has not recorded one,
     # the commit - `done`'s `--commit`, the same SHA in the same shape.
     "resolve-finding": ("fix_task", "commit"),
@@ -19113,6 +19117,15 @@ def build_parser():
     p.add_argument("--shown", default=None, metavar="ID@SHA,...",
                    help="file-return, finding: the tasks a phase brief showed, as its "
                         "filing command names them")
+    # `finding --role reviewer` only, for a TASK return: the directory a
+    # finding's path is looked up in. A task that ran in a tree of its own
+    # created files that exist only there; `--project-dir` cannot carry this,
+    # because it also names where the lock, the journal and the config live.
+    p.add_argument("--paths-root", dest="paths_root", default=None,
+                   metavar="DIR",
+                   help="file-return, finding --role reviewer: the directory a finding's "
+                        "path is looked up in, when the task ran in a tree of "
+                        "its own (default: the project)")
     # `bug-add` only. The three sentences of a bug report beside its
     # `--description`, one flag per field and spelled as the field. The title
     # stays the POSITIONAL, for `--rename`'s reason above: a `--title` flag

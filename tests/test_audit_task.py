@@ -15621,6 +15621,45 @@ def _held_cases(check):
           and plain[0] == 0
           and len((phase(mpathf, "P1").get("review") or {}).get("findings")
                   or []) == 1)
+    # A task that ran in a tree of its own created a file that exists only
+    # there: `--paths-root` names where the path is looked up, so a bracketed
+    # route is no glob. The same return with no such root, or one that lacks the
+    # file, is refused as before.
+    projr, mpathr = project("finding-paths-root", [ph("P1", [tk("P1.1")])])
+    own_tree = _harness.fixture_root("audit-task-paths-root-")
+    os.makedirs(os.path.join(own_tree, "app", "[id]"))
+    with open(os.path.join(own_tree, "app", "[id]", "page.tsx"), "w",
+              encoding="utf-8") as fh:
+        fh.write("x\n")
+    routed = json.dumps({"findings": [{"severity": "low",
+                                       "file": "app/[id]/page.tsx",
+                                       "issue": "i", "resolution": "r"}],
+                         "preExisting": [], "verdict": "findings",
+                         "intent": {"answer": "cannot-tell", "note": "n",
+                                    "missing": []}}) + "\n"
+    elsewhere = verb(projr, "finding", "P1.1", "--role", "reviewer",
+                     stdin=routed)
+    lacking = verb(projr, "finding", "P1.1", "--role", "reviewer",
+                   "--paths-root", projr, stdin=routed)
+    held = verb(projr, "finding", "P1.1", "--role", "reviewer", "--paths-root",
+                own_tree, stdin=routed)
+    handed = verb(projr, "finding", "P1", "--paths-root", own_tree,
+                  "--severity", "low", "--file", "a.py", "--issue", "i",
+                  "--resolution", "r")
+    check("fv5 `finding <task> --role reviewer --paths-root DIR` looks a "
+          "finding's path up in DIR: a bracketed route that exists only there "
+          "files, and the same return with no root or a root without the file "
+          "is refused as a glob: %r"
+          % ((held[0], held[1][-200:], elsewhere[0], lacking[0]),),
+          held[0] == 0
+          and "reviewerRecord" in [t for t in phase(mpathr, "P1")["tasks"]
+                                   if t["id"] == "P1.1"][0]
+          and elsewhere[0] == M.E_USAGE
+          and "glob character" in elsewhere[1]
+          and lacking[0] == M.E_USAGE and "glob character" in lacking[1])
+    check("fv6 `--paths-root` beside findings typed by hand, with no `--role`, "
+          "is refused rather than ignored: %r" % ((handed[0], handed[1][-160:]),),
+          handed[0] == M.E_USAGE and "--paths-root" in handed[1])
     projs, mpaths = two_done("finding-scrub")
     leaky = json.loads(_hd_return([_hd_entry("P1.1", _FR_SHA),
                                    _hd_entry("P1.2", _HD_SHA2)]))

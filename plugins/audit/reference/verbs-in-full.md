@@ -2239,10 +2239,12 @@ and is the form to use for more than one: the per-finding form takes the index l
 run those calls one at a time. `finding` refuses a phase that has already landed (`mergedAt` set);
 on a phase signed off but not landed it records the finding and says it came after the verdict.
 `reopen` on a fix task takes its commit back off every finding that recorded it.
-`finding <id> --role reviewer [--head <sha>] [--shown ...]` is the reviewer's whole return on
-stdin rather than one finding: recorded on the task or, under `--head`, on the phase in its shard
-(the `file-return` section above says what it checks), and refused beside any finding flag;
-`--head` or `--shown` given without `--role` is refused rather than ignored.
+`finding <id> --role reviewer [--head <sha>] [--shown ...] [--paths-root DIR]` is the reviewer's
+whole return on stdin rather than one finding: recorded on the task or, under `--head`, on the
+phase in its shard (the `file-return` section above says what it checks), and refused beside any
+finding flag; `--head`, `--shown` or `--paths-root` given without `--role` is refused rather than
+ignored. `--paths-root` is the directory a finding's path is looked up in, for a task that ran in a
+tree of its own and created the file it names; without it the project is.
 `correct` rewrites the review's outcome or the phase's summary on a phase that already carries a
 verdict, and journals `review.correct`; it never touches the verdict or its `phase.verdict` row,
 and `correct --verdict` is refused as a flag the verb does not read.

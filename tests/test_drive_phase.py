@@ -45054,6 +45054,63 @@ def _bracket_path_cases(check):
           "refused as globs: %r / %r" % (lost, absent),
           len(lost) == 1 and "glob character" in lost[0]
           and len(absent) == 1 and "glob character" in absent[0])
+    _task_tree_cases(check, M)
+
+
+def _task_tree_cases(check, M):
+    """(brp3..) A task-mode reviewer judges a file the task created, which
+    exists only in the task's own tree: the drive looks the path up there
+    (`reviewed_root`), and falls back to the project where no tree stands."""
+    route = "app/[id]/page.tsx"
+    project, mpath, _said = _started(M, "brp-task-")
+    tree = tempfile.mkdtemp(prefix="brp-own-tree-")
+    bare = tempfile.mkdtemp(prefix="brp-no-tree-")
+    here = os.getcwd()
+    task_id = TASKS[0]
+    body = {"verdict": "findings",
+            "intent": {"answer": "cannot-tell", "note": "n"},
+            "findings": [{"severity": "med", "file": route, "issue": "i",
+                          "resolution": "r"}]}
+    try:
+        os.makedirs(os.path.join(tree, "app", "[id]"))
+        with open(os.path.join(tree, "app", "[id]", "page.tsx"), "w",
+                  encoding="utf-8") as fh:
+            fh.write("x\n")
+        os.chdir(bare)
+        ctx = {"project": project, "gitRoot": project}
+        M.marked_trees = lambda c: {task_id: {"path": tree, "base": None,
+                                              "record": {}}}
+        own = M.reviewed_root(ctx, {"id": task_id}) if hasattr(
+            M, "reviewed_root") else None
+        M.marked_trees = lambda c: {}
+        none = M.reviewed_root(ctx, {"id": task_id}) if hasattr(
+            M, "reviewed_root") else None
+
+        def filed_with(trees):
+            """`(code, said)` of the real filing, a reviewer return naming
+            `route`, with `trees` the task trees that stand."""
+            M.marked_trees = lambda c: trees
+            return _submit(M, project, mpath, task_id, body, role="reviewer")
+
+        own_tree = filed_with(
+            {task_id: {"path": tree, "base": None, "record": {}}})
+        no_tree = filed_with({})
+    finally:
+        os.chdir(here)
+        shutil.rmtree(tree, ignore_errors=True)
+        shutil.rmtree(bare, ignore_errors=True)
+    check("brp3 a task-mode reviewer's path naming a file only the task's own "
+          "tree holds is looked up in that tree: %r" % (own,), own == tree)
+    check("brp4 THE QUIET TWIN: with no tree standing the root is the "
+          "project: %r" % (none,), none == project)
+    check("brp5 a task's reviewer return naming a file only the task's tree "
+          "holds files through the real `finding` verb: %r" % (own_tree,),
+          own_tree[0] == M.E_OK and "glob character" not in own_tree[1]
+          and "reviewer return filed" in own_tree[1])
+    check("brp6 THE QUIET TWIN: the same return with no task tree standing is "
+          "stopped on the path as a glob, nothing filed: %r" % (no_tree,),
+          no_tree[0] != M.E_OK and "glob character" in no_tree[1]
+          and "reviewer return filed" not in no_tree[1])
 
 
 

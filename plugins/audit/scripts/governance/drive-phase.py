@@ -4823,7 +4823,7 @@ def reviewer_session_step(ctx, manifest, task):
     target, phase = submit_target(manifest, task["id"])
     problems = submitted_shape("reviewer", body, [],
                                _fr.described(target, phase, manifest),
-                               root=ctx["project"])
+                               root=reviewed_root(ctx, task))
     if problems:
         refusal = {"session": what[0]["session"], "refusal": "; ".join(problems),
                    "seq": seq}
@@ -11558,6 +11558,21 @@ def member_project(ctx, tree):
     if rel == "." or rel == ".." or rel.startswith(".." + os.sep):
         return tree
     return os.path.join(tree, *rel.split(os.sep))
+
+
+def reviewed_root(ctx, task):
+    """The directory a task-mode reviewer's finding paths are looked up in: the
+    project's directory inside the tree the task runs in (`member_tree`,
+    `member_project`), else the project. A file the task created exists only in
+    that tree, so a path naming it (`app/[id]/page.tsx`) is no glob there and
+    would be refused as one from the project's own directory. A git that will
+    not list the worktrees leaves the project: which tree stands is then not
+    known, and the `finding` verb asks the path again when it files."""
+    try:
+        tree = member_tree(ctx, task["id"])
+    except ValueError:
+        tree = None
+    return member_project(ctx, tree) or ctx["project"]
 
 
 def record_gate(ctx, phase, task, tree=None, no_reuse=False, verbose=False,
@@ -24358,7 +24373,7 @@ def submit(ctx, manifest, args, cmd, text):
     fills = (["stamp"] + (["redFirst"] if cmd else [])) if executor else []
     problems = (submitted_shape(args.role, body, fills,
                                 _fr.described(task, phase, manifest),
-                                root=ctx["project"])
+                                root=reviewed_root(ctx, task))
                if task is not None else [])
     if problems:
         return _stopped(ctx, "the %s return for %s does not have the shape its "
@@ -24476,6 +24491,12 @@ def submit(ctx, manifest, args, cmd, text):
     extra = ["--head", head] if head else []
     if args.shown is not None:
         extra += ["--shown", args.shown]
+    # The verb judges a finding's path again, and from the project alone: a
+    # task that ran in a tree of its own is told where its files are.
+    if task is not None and not executor:
+        looked_in = reviewed_root(ctx, task)
+        if looked_in != ctx["project"]:
+            extra += ["--paths-root", looked_in]
     # The executor's return is the writer's record (`file-return`); the
     # reviewer's - a task's or a phase's - is recorded in the shard by the
     # finding verb, never written as a file.
