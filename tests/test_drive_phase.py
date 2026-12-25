@@ -5745,6 +5745,26 @@ _WSR_CORRECTION = ("operator: keep the aside file to one line, whatever "
                    "the writer proposed")
 
 
+def _date_notes(M, mpath, task_id, handout_at, note_text, note_at):
+    """Write `task_id`'s stamps into the plan itself: every writer hand-out
+    note at `handout_at` and the operator note reading `note_text` at
+    `note_at`, so a note is ordered before the next hand-out by its stamp and
+    no case waits for the clock to move on."""
+    with open(mpath, encoding="utf-8") as fh:
+        plan = json.load(fh)
+    for phase in plan["phases"]:
+        for task in phase["tasks"]:
+            if task.get("id") != task_id:
+                continue
+            for note in task.get("notes") or []:
+                if M._fr.WRITER_HANDOUT_RE.match(str(note.get("text") or "")):
+                    note["at"] = handout_at
+                elif note.get("text") == note_text:
+                    note["at"] = note_at
+    with open(mpath, "w", encoding="utf-8") as fh:
+        json.dump(plan, fh, indent=2)
+
+
 def _writer_scope_request_cases(check):
     """A writer that needs a file its task does not declare asks for it in its
     return, and the drive turns the ask into the `scope-gap` decision; `widen`
@@ -5783,13 +5803,15 @@ def _writer_scope_request_cases(check):
           "fails on it: %r" % ((why_m, mutant_said),),
           mutant_said is not None and mutant_said[1] and not mutant_said[2])
 
-    # An operator note made while the scope request waits, and a second
-    # later than it the widen: its hand-out note is newer than the operator's,
-    # so a prompt written after that note would leave the correction out.
+    # An operator note made while the scope request waits, stamped after the
+    # round's hand-out and before the widen's: the widen's own hand-out note
+    # is newer than the operator's, so a prompt written after that note would
+    # leave the correction out.
     with _Env(root):
         _verb(root, "audit-task.py", ["note", "P1.1", mpath, "--project-dir",
                                       root, "--text", _WSR_CORRECTION])
-    time.sleep(1.1)
+    _date_notes(M, mpath, "P1.1", "2000-01-01T00:00:00Z", _WSR_CORRECTION,
+                "2000-01-01T00:00:01Z")
     widen_code, widened = _signal_next(M, root, mpath, "--answer", "widen")
     argv, fed = _clause_prompt(M, root, mpath)
     task = tasks_of(mpath).get("P1.1") or {}
@@ -21946,7 +21968,8 @@ def _held_names_units(check):
     AT ANY HEAD - a commit that changed only plan state moves HEAD over the
     same tree, and the runner decides a repeat by content identity. A held
     green written before names were kept hands none. The green that run
-    prints is kept with the names it recorded. A driver of its own, since the units before it stub `green_phase_gate`."""
+    prints is kept with the names it recorded. A driver of its own, since the
+    units before it stub `green_phase_gate`."""
     M, why = _unit_driver("drive_phase_held_names")
     if M is None:
         check("hn1 the driver loads", False, why)
@@ -40855,7 +40878,8 @@ def _run_base_until_measuring(M, root, argv, holding=None):
     `(proc, mark)`, `proc` None when nothing was printed to start."""
     proc = _base_popen(root, argv) if argv else None
     mark, deadline = {}, time.monotonic() + 60
-    while proc is not None and time.monotonic() < deadline:
+    while proc is not None and proc.poll() is None \
+            and time.monotonic() < deadline:
         mark = _base_mark(root, M)
         if mark.get("tree") and len(mark.get("pids") or []) >= 2 \
                 and (holding is None or os.path.exists(holding)):
@@ -41720,12 +41744,11 @@ def _base_answer_cases(check):
         # The same reading over a run that has ended reads it ended, so a
         # measuring reading after the walk is not one it gives regardless.
         after_kill = M.base_running(_base_mark(r_root, M))
-        check("bx7 THE MEASURING STATE CANNOT END ON ITS OWN DURING THE WALK: "
-              "the gate was holding before the walk began, and the base run "
-              "still read as measuring when it ended: holding %r / still "
-              "measuring %r / %s"
-              % (held_before, still_measuring, cut or "no cut"),
-              held_before is True and still_measuring is True)
+        check("bx7 THE GATE'S OWN MARKER WAS THERE BEFORE THE WALK: the walk "
+              "over the measuring state began once the gate had written its "
+              "holding file, which bx7b's stopped run then no longer reads "
+              "as measuring: holding %r" % (held_before,),
+              held_before is True)
         check("bx7b TWIN: once the base run is stopped the same reading reads "
               "it ended: %r" % (after_kill,), after_kill == [])
         walks.append(("stopped before it left a reading",
@@ -44941,7 +44964,18 @@ def _own_commit_judge_cases(check):
     if M is None:
         check("ocp0 the driver loads", False, why)
         return
+    real_read = M._journal_io.read_all
+    try:
+        _own_commit_judge_body(check, M)
+    finally:
+        M._journal_io.read_all = real_read
+    check("ocp4 the journal reader `_own_judge` stubs is the one it found "
+          "once the block is over, for every later block to read",
+          M._journal_io.read_all is real_read)
 
+
+def _own_commit_judge_body(check, M):
+    """The cases `_own_commit_judge_cases` runs over its driver `M`."""
     root, mpath = _repo("ocp1", task_ids=TASKS[:1])
     base = _head_of(root)
     sha = _own_made(root, "n1", "v1\n")
