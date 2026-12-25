@@ -30208,7 +30208,7 @@ def _deferred_introducer_units(check):
               and mine.get("text", []) == []
               and "is in scope because" not in filed[0]["issue"])
     finally:
-        shutil.rmtree(state, ignore_errors=True)
+        _harness.remove_tree(state)
 
 
 _NO_OVERLAP = ("[run-test-gate] GATE GREEN: echo\n"
