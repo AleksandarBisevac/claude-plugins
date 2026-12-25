@@ -1958,15 +1958,28 @@ _RUN_DIR_FLAGS = ("-C", "--dir", "--prefix", "--cwd")
 _PM_VALUE_FLAGS = ("--filter", "-F", "--workspace")
 
 
+def _bare_name(program):
+    """`program`'s file name without a Windows launcher extension, lower-cased:
+    `/usr/bin/npm` and `npm.cmd` are both `npm`."""
+    name = os.path.basename(str(program)).lower()
+    return name.rsplit(".", 1)[0] if name.endswith((".cmd", ".exe")) else name
+
+
 def command_dir(cmd):
     """The repository-relative directory `cmd` runs its runner in, or None when
     the command does not say: a package manager's `-C`/`--dir`/`--prefix`/
     `--cwd` value, or a leading `cd DIR &&` inside an `sh -c` string.
 
-    Only the package manager's own flags are read - the ones before its first
-    positional word (the run subcommand or script) or `--`. A `--dir` after
-    that belongs to the runner the script starts (`pnpm run test -- --dir x`)
-    and says nothing about where the package manager ran."""
+    Only the package manager's own flags are read. For pnpm and yarn those are
+    the ones before the first positional word (the run subcommand or script);
+    a `--dir` after it belongs to the runner the script starts
+    (`pnpm test --dir x`). For npm they are every flag before `--`, the
+    script name included (`npm run test --prefix packages/api`): npm parses its
+    configuration from the whole command line and ends that parse at `--`, so
+    only what follows `--` is the script's.
+    https://docs.npmjs.com/cli/v11/commands/npm-run-script (the `--` argument
+    separator) and https://docs.npmjs.com/cli/v11/using-npm/config (`prefix`,
+    shorthand `-C`)."""
     argv = list(cmd or ())
     if len(argv) >= 3 and os.path.basename(argv[0]) in ("sh", "bash") and argv[1] == "-c":
         try:
@@ -1976,10 +1989,16 @@ def command_dir(cmd):
         if len(words) >= 3 and words[0] == "cd" and words[2] == "&&":
             return _as_rel(words[1], ())
         argv = words
+    flags_after_script = bool(argv) and _bare_name(argv[0]) == "npm"
     i = 1
     while i < len(argv):
         word = argv[i]
-        if word == "--" or not word.startswith("-"):
+        if word == "--":
+            return None
+        if not word.startswith("-"):
+            if flags_after_script:
+                i += 1
+                continue
             return None
         for flag in _RUN_DIR_FLAGS:
             if word == flag:

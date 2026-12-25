@@ -5467,6 +5467,20 @@ def _command_dir_cases(check):
           "the runner's own --dir, nor does a --dir after the script: %r"
           % ((runner_own, after_script),),
           runner_own is None and after_script is None)
+    npm_after = M.command_dir(["npm", "run", "test", "--prefix", "packages/api"])
+    npm_after_eq = M.command_dir(["npm", "test", "--prefix=packages/api"])
+    npm_after_c = M.command_dir(["npm", "run", "test", "-C", "packages/api"])
+    npm_runner_own = M.command_dir(["npm", "run", "test", "--", "--prefix", "x"])
+    pnpm_after = M.command_dir(["pnpm", "run", "test", "--prefix", "x"])
+    yarn_after = M.command_dir(["yarn", "test", "--cwd", "x"])
+    check("mr6 RED-FIRST: npm reads --prefix / -C after the script name, as "
+          "packages/api: %r" % ((npm_after, npm_after_eq, npm_after_c),),
+          npm_after == "packages/api" and npm_after_eq == "packages/api"
+          and npm_after_c == "packages/api")
+    check("mr6-twin (quiet twin) npm leaves a --prefix after `--` to the "
+          "script, and pnpm / yarn keep reading none after their script: %r"
+          % ((npm_runner_own, pnpm_after, yarn_after),),
+          npm_runner_own is None and pnpm_after is None and yarn_after is None)
     check("mr5-twin (quiet twin) the package manager's own flag before its "
           "subcommand is still read: %r" % ((pm_own, pm_eq, filtered),),
           pm_own == "x" and pm_eq == "apps/api" and filtered == "apps/api")
