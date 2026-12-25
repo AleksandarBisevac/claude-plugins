@@ -848,6 +848,11 @@
           "reader": "tools/prove-gates.py",
           "reads": "tools/sweep-selftests.py",
           "text": "declared to answer a reading: tools/prove-gates.py reads tools/sweep-selftests.py - quotes its text beside its path: 'def _selftest():'"
+        },
+        {
+          "at": "2026-12-25T14:54:54Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-25T14:54:07Z over scope 27dbe39dd453",
+          "origin": "drive"
         }
       ],
       "timing": {
@@ -865,7 +870,7 @@
     {
       "id": "P228.11",
       "title": "The writer prompt's deferral sentence matches what it lists, and its comments sit above the constants they describe",
-      "status": "pending",
+      "status": "in_progress",
       "description": "audit-lookup.py only. (1) The comment `What the prompt says when the affected selection could not be gathered at all...` now sits above AFFECTED_DEFERRED, not AFFECTED_UNREAD, which it describes; give each constant its own comment. (2) AFFECTED_DEFERRED says `the other suites ... beyond those one import from the change, are left to the phase gate` for every deferring task, also when no near suite is listed (the selection widened or was unread, or the task declares no non-suite .py). Correct: when no near suite is listed, print a sentence that does not imply one was. (3) A deferring task declaring only suites and docs gets AFFECTED_DEFERRED and a full gather_facts run although declares_near_source is false and near_suites can find nothing; skip the gathering for it. (4) The operator_note_lines docstring line naming _filed_returns.unseen_operator_notes runs past its neighbours' width; rewrap. Carried findings: P222-R23, P222-R24, P222-R21, P224-R41.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/status/audit-lookup.py",
@@ -893,14 +898,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-25T14:54:59Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -910,7 +915,18 @@
           "reads": "plugins/audit/scripts/status/audit-lookup.py",
           "text": "declared to answer a reading: tests/test_audit_lookup.py reads plugins/audit/scripts/status/audit-lookup.py - its own suite"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-25T14:54:59Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-25T14:54:59Z",
+        "dirtyPaths": 2,
+        "record": "3b1044143f6ed14256ca4d6ac2ed9308"
+      }
     },
     {
       "id": "P228.12",
@@ -1027,7 +1043,8 @@
       "held": [
         "P228.1",
         "P228.6",
-        "P228.9"
+        "P228.9",
+        "P228.10"
       ],
       "records": [
         "docs/audit/audit-plan.json",
