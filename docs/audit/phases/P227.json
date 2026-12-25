@@ -1,0 +1,91 @@
+{
+  "id": "P227",
+  "title": "Parallel phases do not stall each other on the plan index lock",
+  "status": "pending",
+  "description": "",
+  "desiredOutcome": "Two phases driven at once never stop a drive because the other briefly holds the plan index lock: the lock is held only for the write itself, and a holder doing a longer step is waited out within a stated bound.",
+  "testGate": [
+    "selftests",
+    "validate",
+    "plugin-validate",
+    "gate",
+    "report",
+    "lint",
+    "shots",
+    "interactive",
+    "vitest"
+  ],
+  "blockedBy": [],
+  "baseRef": null,
+  "branch": null,
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": []
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P227.1",
+      "title": "Fix BUG-166: The drive stops instead of waiting when another phase holds the plan index lock for a moment",
+      "status": "pending",
+      "description": "Observed 2026-12-25: phase P225's drive stopped with \"the hand-out of P225.4-aqu's brief could not be recorded on the task ([audit-lock] index is HELD by a live run ... doing: task add)\" while phase P226's drive was adding a fix task. Analysis: governance/_locks.py already waits a live holder out (WAIT_SECONDS = 5.0), sized for \"a lock taken for one structural write and nothing longer\"; but audit-task `add` holds the index lock across its reader check and manifest validation, which take longer than that, so the waiter times out on a holder that is about to release. Fix the cause first: find what audit-task holds the index lock across (reader classification, validation, git calls) and move every read-only step before the lock so the lock covers the write and the revalidation it must cover; measure the hold before and after and state both. Only if a necessary hold still exceeds the bound, give the drive's own short writes (the hand-out note, the session note) a bound that covers it, stated with its basis - never an unbounded wait. Dependants: every caller of _locks.acquire (audit-lock.py, the panel write path, manifest commands, base-run claim, hooks/_config.py's shard check) - none may wait longer than today unless the change says why.",
+      "files": [
+        "plugins/audit/scripts/governance/_locks.py",
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test__locks.py",
+        "tests/test_drive_phase.py",
+        "changelog.d/P227.1.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__locks.py: a drive write that meets the index lock held by a live run doing a longer structural write (task add with its reader check and validation) is recorded once the holder releases, within the stated bound; red at main where it stops after WAIT_SECONDS",
+          "tests/test__locks.py: a lock still held past the bound is refused naming the holder (quiet twin)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__locks.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T13:49:47Z",
+          "reader": "tests/test__locks.py",
+          "reads": "plugins/audit/scripts/governance/_locks.py",
+          "text": "declared to answer a reading: tests/test__locks.py reads plugins/audit/scripts/governance/_locks.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T13:49:47Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ],
+      "bugId": "BUG-166"
+    }
+  ]
+}

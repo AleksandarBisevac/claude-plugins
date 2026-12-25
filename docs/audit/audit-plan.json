@@ -1428,6 +1428,12 @@
       "title": "Faster gate: the registry suites run in every task gate, and a red fix task is scoped to what the failure names",
       "status": "done",
       "shard": "phases/P226.json"
+    },
+    {
+      "id": "P227",
+      "title": "Parallel phases do not stall each other on the plan index lock",
+      "status": "pending",
+      "shard": "phases/P227.json"
     }
   ],
   "fileIndex": {
@@ -6039,7 +6045,8 @@
       "P161.7-toy",
       "P161.8-toy",
       "P161.9-toy",
-      "P193.1"
+      "P193.1",
+      "P227.1"
     ],
     "plugins/audit/scripts/governance/_policy.py": [
       "P15.4",
@@ -7292,7 +7299,8 @@
       "P224.43-m69",
       "P224.44-m69",
       "P224.45-m69",
-      "P225.1"
+      "P225.1",
+      "P227.1"
     ],
     "plugins/audit/scripts/manifest/merge-manifest.py": [
       "P60.2",
@@ -13953,7 +13961,8 @@
       "P225.1",
       "P225.4-aqu",
       "P225.5-aqu",
-      "P226.5-d37"
+      "P226.5-d37",
+      "P227.1"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -16094,7 +16103,8 @@
       "P161.7-toy",
       "P161.8-toy",
       "P161.9-toy",
-      "P193.1"
+      "P193.1",
+      "P227.1"
     ],
     "tests/test__machine_paths.py": [
       "P131.1",
@@ -17585,7 +17595,8 @@
       "P225.4-aqu",
       "P225.5-aqu",
       "P226.4-d37",
-      "P226.5-d37"
+      "P226.5-d37",
+      "P227.1"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -20056,6 +20067,9 @@
     ],
     "changelog.d/P226.5-d37.fixed.md": [
       "P226.5-d37"
+    ],
+    "changelog.d/P227.1.fixed.md": [
+      "P227.1"
     ]
   },
   "bugs": [
@@ -23549,7 +23563,7 @@
     {
       "id": "BUG-166",
       "title": "The drive stops instead of waiting when another phase holds the plan index lock for a moment",
-      "status": "open",
+      "status": "in_progress",
       "severity": "med",
       "reportedAt": "2026-12-25T13:48:51Z",
       "reportedBy": null,
@@ -23561,7 +23575,7 @@
         "plugins/audit/scripts/governance/drive-phase.py",
         "plugins/audit/scripts/manifest/_manifest_lock.py"
       ],
-      "taskId": null,
+      "taskId": "P227.1",
       "fixedIn": null,
       "notes": null
     }
