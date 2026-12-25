@@ -23204,6 +23204,61 @@ def failing_line_paths(suite, tail):
     return out
 
 
+_TEXT_PATH = re.compile(r"[\w.-]+(?:/[\w.-]+)+\.\w+")
+_TABLE_NAME = re.compile(r"\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b")
+
+
+def text_named_files(ctx, suite, tail):
+    """`[{"path", "line", "by"}]` - each file of the tree a failing line of
+    `suite`'s `tail` names in prose rather than at a line: a repository path
+    the checkout holds (`by` "path"), or an upper-case table constant exactly
+    one tracked `.py` of the tree assigns at the top level (`by` the name).
+    A lint naming the table it wants (`add an OTHER_WRITERS row`) points at
+    its defining file only this way. `line` is the failing line that put the
+    file there, the first one naming it; the suite itself is never added."""
+    top = ctx.get("gitRoot") or ctx["project"]
+    found, names = [], []
+    for raw in str(tail or "").replace("\\", "/").splitlines():
+        line = raw.strip()
+        for path in _TEXT_PATH.findall(line):
+            if path != suite and os.path.isfile(os.path.join(ctx["project"], path)):
+                found.append({"path": path, "line": line, "by": "path"})
+        names.extend((n, line) for n in _TABLE_NAME.findall(line))
+    defined = table_definitions(top, sorted(set(n for n, _l in names)))
+    for name, line in names:
+        if defined.get(name) and defined[name] != suite:
+            found.append({"path": defined[name], "line": line, "by": name})
+    out, seen = [], set()
+    for hit in found:
+        if hit["path"] not in seen:
+            seen.add(hit["path"])
+            out.append(hit)
+    return out
+
+
+def table_definitions(top, names):
+    """`{name: path}` - for each of `names`, the one tracked `.py` under `top`
+    assigning it at the top level (`git grep`); a name no file or more than
+    one file assigns is left out, and so is every name when git cannot say."""
+    if not names:
+        return {}
+    try:
+        done = subprocess.run(
+            ["git", "-C", top, "grep", "-n", "-E", "-e",
+             "^(%s)[[:space:]]*(:|=[^=])" % ("|".join(names),), "--", "*.py"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    files = {}
+    for row in done.stdout.splitlines() if done.returncode == 0 else []:
+        path, _sep, rest = row.partition(":")
+        name = re.match(r"\d+:([A-Z0-9_]+)", rest)
+        if name:
+            files.setdefault(name.group(1), set()).add(path)
+    return dict((n, sorted(p)[0]) for n, p in files.items() if len(p) == 1)
+
+
 def commit_touch(ctx, sha, lines, cache):
     """`(basis, unread)` - the first failing line of `lines`
     (`failing_line_paths`) naming a path `sha`'s own diff touches, as
@@ -23280,10 +23335,13 @@ def deferred_introducers(ctx, phase, red):
         why = None
         if not tasks:
             why = introducer_unread(suite, closed, named, unread)
+        given = set(named) | set(finding_suites(suite, red))
+        text = [h for h in text_named_files(ctx, suite, tails.get(suite))
+                if h["path"] not in given]
         out[suite] = {"tasks": tasks, "basis": basis, "named": named,
-                      "files": files, "why": why,
-                      "fallback": [] if named or files else deferring_files(
-                          ctx, phase, suite, red)}
+                      "files": files, "why": why, "text": text,
+                      "fallback": [] if named or files or text
+                      else deferring_files(ctx, phase, suite, red)}
     return out
 
 
@@ -23492,6 +23550,7 @@ def deferred_findings(red, merged=True):
         paths = list(dict.fromkeys(names
                                    + list(mine.get("named") or [])
                                    + list(mine.get("files") or [])
+                                   + [h["path"] for h in mine.get("text") or []]
                                    + list(mine.get("fallback") or [])))
         deferred = ("the task gate of %s deferred it to the phase gate, so the "
                     "task closed green without running it" % (", ".join(tids),))
@@ -23512,9 +23571,20 @@ def deferred_findings(red, merged=True):
             resolution = ("make %s pass at the phase head; the cause is in "
                           "what %s changed" % (suite, ", ".join(tids)))
         found.append({"severity": "high", "file": ", ".join(paths),
-                      "issue": issue + reported_clause(suite, red),
+                      "issue": issue + text_clause(mine.get("text"))
+                      + reported_clause(suite, red),
                       "resolution": resolution})
     return found
+
+
+def text_clause(text):
+    """The words naming, for each file a failing line named in prose
+    (`text_named_files`), the line that put it in the fix's scope; "" when
+    none did."""
+    return "".join("; %s is in scope because the failing line %r names %s"
+                   % (h["path"], h["line"],
+                      "it" if h["by"] == "path" else h["by"])
+                   for h in text or [])
 
 
 def file_deferred_findings(ctx, phase, red):

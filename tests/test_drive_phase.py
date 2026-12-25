@@ -30160,6 +30160,53 @@ def _deferred_introducer_units(check):
               and computed.get("introducers") == []
               and computed.get("owners") == ["P1.1", "P1.2"]
               and len(looked) == 4)
+
+        # TABLE IN PROSE: a registry lint names the table it wants only in
+        # words; the tree's one file assigning that constant joins the scope.
+        repo = os.path.join(state, "tree")
+        os.makedirs(os.path.join(repo, "tools", "lints"))
+        os.makedirs(os.path.join(repo, "tests"))
+        for rel, body in (("tools/lints/_deps.py",
+                           "OTHER_WRITERS = (\n    'a.py',\n)\n"),
+                          ("tests/test__deps.py", "OTHER = OTHER_WRITERS\n")):
+            with open(os.path.join(repo, rel), "w", encoding="utf-8") as fh:
+                fh.write(body)
+        _harness.git(repo, "init", "-q")
+        _harness.git(repo, "add", "-A")
+        deps = "tests/test__deps.py"
+
+        def table_finding(tail):
+            seed = {"head": _DEFERRED_HEAD, "failing": {deps: ["P1.1"]},
+                    "records": {"P1.1": "R-A"}, "tails": {deps: tail}}
+            intro = M.deferred_introducers(
+                _step_ctx(project=repo, gitRoot=repo, stateDir=state),
+                _step_phase([]), seed)
+            return intro[deps], M.deferred_findings(dict(seed,
+                                                         introducers=intro))
+        named_line = ("FAIL  %s: dw3 a writer the table does not list: add "
+                      "an OTHER_WRITERS row" % (deps,))
+        mine, filed = table_finding(named_line)
+        check("dfi8 a failing line naming the table constant OTHER_WRITERS, "
+              "which only tools/lints/_deps.py assigns: the fix finding's "
+              "files are the suite and that file, and the scope record names "
+              "the failing line that put it there: %r" % ((mine, filed),),
+              len(filed) == 1
+              and filed[0]["file"] == "%s, tools/lints/_deps.py" % (deps,)
+              and mine["text"] == [{"path": "tools/lints/_deps.py",
+                                    "line": named_line,
+                                    "by": "OTHER_WRITERS"}]
+              and filed[0]["issue"].count("tools/lints/_deps.py is in scope "
+                                          "because the failing line") == 1)
+
+        quiet_line = ("FAIL  %s: dw3 a writer the table does not list: add "
+                      "a NO_SUCH_TABLE row in the registry" % (deps,))
+        mine, filed = table_finding(quiet_line)
+        check("dfi9 THE QUIET TWIN: a failing line naming no path and no "
+              "constant the tree assigns adds nothing - the finding's file is "
+              "the suite alone: %r" % ((mine, filed),),
+              len(filed) == 1 and filed[0]["file"] == deps
+              and mine.get("text", []) == []
+              and "is in scope because" not in filed[0]["issue"])
     finally:
         shutil.rmtree(state, ignore_errors=True)
 
