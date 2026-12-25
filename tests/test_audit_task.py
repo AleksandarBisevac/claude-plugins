@@ -7452,7 +7452,8 @@ def _close_cases(check):
               "refused as not an ancestor of HEAD, nothing written: %r"
               % ((_rch_head[0], _rch_head[1][:240]),),
               _rch_head[0] == 2 and rch_bytes(_rch_m3) == _rch_before3
-              and "is not an ancestor of HEAD (HEAD)" in _rch_head[1])
+              and "is not an ancestor of HEAD, so" in _rch_head[1]
+              and _rch_head[1].count("HEAD") == 1)
         git(_rch_p3, "checkout", "-q", "side")
         _rch_head_ok = run(["done", "P2.4", "--project-dir", _rch_p3,
                             "--commit", _rch_side3] + _NOT_ASKED)
@@ -18711,6 +18712,63 @@ def _adopt_cases(check, project, task, write, read, run_in, git):
           code == 0 and isinstance(held(mpath), dict)
           and sorted(sc.start_paths(proj, held(mpath))[0] or {"none": 1})
           == ["src/c.ts"])
+
+    def records(proj):
+        where = git(proj, "rev-parse", "--git-path",
+                    sc.START_RECORDS_DIR).stdout.decode().strip()
+        base = os.path.join(proj, where)
+        return sorted(os.listdir(base)) if os.path.isdir(base) else []
+
+    for cid, status in (("adp9", "pending"), ("adp10", "in_progress")):
+        proj, mpath = project("adopt-taken-" + status, [
+            task("P1.1", ["src/a.ts"], status="in_progress", attempts=1),
+            task("P1.2", ["src/a.ts", "src/b.ts"], status=status,
+                 attempts=1 if status == "in_progress" else 0)])
+        write(proj, "src/a.ts", "dirty\n")
+        write(proj, "src/b.ts", "dirty too\n")
+        before, kept = read(mpath), records(proj)
+        code, text = run_in(proj, ["start", "P1.2", "--adopt", "src/a.ts",
+                                   "--reason", "r"])
+        check("%s start --adopt of a path another started task declares, on "
+              "a %s task, is refused and leaves the plan and the state "
+              "directory unchanged: %r" % (cid, status, (code, text[-300:])),
+              code != 0 and "P1.1" in text and "src/a.ts" in text
+              and ("another started task declares" in text
+                   or status == "pending")
+              and read(mpath) == before
+              and records(proj) == kept)
+        if status == "in_progress":
+            code, text = run_in(proj, ["start", "P1.2", "--adopt", "src/b.ts",
+                                       "--reason", "r"])
+            check("adp10b the twin: the same retry adopting a path no other "
+                  "started task declares is accepted: %r"
+                  % ((code, text[-300:]),),
+                  code == 0 and "another started task declares" not in text)
+
+    proj, mpath = project("adopt-write-refused", [
+        task("P1.1", ["src/a.ts"], status="pending", attempts=0)])
+    write(proj, "src/a.ts", "dirty\n")
+    kept = records(proj)
+    plan_dir = os.path.dirname(mpath)
+    mode = os.stat(plan_dir).st_mode
+    os.chmod(plan_dir, 0o555)
+    try:
+        code, text = run_in(proj, ["start", "P1.1", "--adopt", "src/a.ts",
+                                   "--reason", "r"])
+    finally:
+        os.chmod(plan_dir, mode)
+    check("adp11 a start --adopt whose plan write is refused leaves no start "
+          "record it wrote in the state directory: %r"
+          % ((code, kept, records(proj), text[-300:]),),
+          code != 0 and records(proj) == kept and held(mpath) is None)
+    code, text = run_in(proj, ["start", "P1.1", "--adopt", "src/a.ts",
+                               "--reason", "r"])
+    check("adp11b the twin: the same start with the plan writable keeps "
+          "exactly one record, the one the plan names: %r"
+          % ((code, records(proj), text[-300:]),),
+          code == 0 and len(records(proj)) == len(kept) + 1
+          and sc.start_record_path(proj, held(mpath))[0].endswith(
+              records(proj)[-1] if records(proj) else "none"))
 
 
 def _journal_rows(proj):

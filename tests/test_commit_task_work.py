@@ -33,6 +33,7 @@ import json
 import os
 import platform
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -3164,6 +3165,31 @@ def _attempt_cases(check, repos):
           and any(c.startswith("/audit:task unblock P1.2 ") for c in named)
           and any(" commit -m 'P1.2: " in c for c in named)
           and not any(t in said for t in ("P1.3", "P1.4", "P1.5")))
+
+    # The printed adoption: a path another started task declares and a path
+    # holding a comma stay out of the `--adopt` value and are named instead,
+    # while a free path of the task's own is the value.
+    plan = {"phases": [{"id": "P1", "tasks": [
+        {"id": TASK, "files": [OWNED, "a,b.py", "c.py"],
+         "status": "in_progress", "attempts": 1},
+        {"id": "P1.2", "files": ["c.py"], "status": "in_progress",
+         "attempts": 1}]}]}
+    said = M.ways_past(plan, plan["phases"][0]["tasks"][0], root, root,
+                       [OWNED, "a,b.py", "c.py"], "uncommitted work",
+                       adopt=True)
+    values = re.findall(r"--adopt (\S+) --reason", said)
+    check("ctw-adopt1 the printed adoption leaves out the path another started "
+          "task declares, names it and its declarer, and never joins a path "
+          "holding a comma: %r" % ((values, said),),
+          values == [shlex.quote(OWNED)]
+          and "c.py (declared by started task P1.2)" in said
+          and "no --adopt value is printed for a,b.py" in said)
+    alone = M.ways_past(plan, plan["phases"][0]["tasks"][0], root, root,
+                        ["a,b.py"], "uncommitted work", adopt=True)
+    check("ctw-adopt1b ...and with only the comma path there is no adoption "
+          "command at all, the path named: %r" % (alone,),
+          "--adopt" not in alone.replace("no --adopt value", "")
+          and "a,b.py, a path holding a comma" in alone)
 
     # A TASK COMMIT FOR A TASK THAT IS NOT RUNNING. Never started, and blocked
     # after a start: each is refused before anything is staged, naming the

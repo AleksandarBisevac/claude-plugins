@@ -830,7 +830,9 @@ def ways_past(manifest, task, project, git_root, paths, what, adopt=False):
 
     `adopt` adds a third way, for a change in the committing task's own
     declared files: a start that adopts it as this task's work, spelled with
-    the plan's names for the paths (`_scoped_commit.declared_work`)."""
+    the plan's names for the paths (`_scoped_commit.declared_work`), and
+    leaving out of the `--adopt` value, by name, a path another started task
+    declares and a path holding a comma."""
     owners = _declarers(manifest, task, project, git_root, paths)
     named = ", ".join(sorted(owners))
     root = shlex.quote(git_root)
@@ -860,11 +862,30 @@ def ways_past(manifest, task, project, git_root, paths, what, adopt=False):
             if _task_outputs.covers(rel, path):
                 return name.rstrip("/") + path[len(rel.rstrip("/")):]
         return path
+    # A path another started task declares is refused by the start, and a
+    # comma splits the `--adopt` value, so neither enters the pasted value.
+    taken = dict((p, sorted(o for o, st in _declarers(
+        manifest, task, project, git_root, [p]).items() if st == "in_progress"))
+        for p in paths)
+    spelled_paths = [(p, plan_spelling(p)) for p in paths]
+    adoptable = [n for p, n in spelled_paths if not taken[p] and "," not in n]
+    comma = [n for p, n in spelled_paths if not taken[p] and "," in n]
+    left_out = ["%s (declared by started task %s)" % (n, ", ".join(taken[p]))
+                for p, n in spelled_paths if taken[p]]
+    notes = ""
+    if left_out:
+        notes += ("; not adoptable here, another started task declares it: %s"
+                  % (", ".join(left_out),))
+    if comma:
+        notes += ("; no --adopt value is printed for %s, a path holding a "
+                  "comma, which the flag splits on" % (", ".join(comma),))
+    if not adoptable:
+        return text + notes
     return ("%s - or, when the change is this task's own work, adopt it at a "
-            "start (`/audit:task start %s --adopt %s --reason %s`), then commit"
-            % (text, task.get("id"),
-               shlex.quote(",".join(plan_spelling(p) for p in paths)),
-               shlex.quote("<why this change is %s's work>" % task.get("id"))))
+            "start (`/audit:task start %s --adopt %s --reason %s`), then commit%s"
+            % (text, task.get("id"), shlex.quote(",".join(adoptable)),
+               shlex.quote("<why this change is %s's work>" % task.get("id")),
+               notes))
 
 
 def predecessor_trailer(attribution):

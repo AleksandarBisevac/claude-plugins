@@ -7739,8 +7739,13 @@ def _locked_start(args, project, config, mpath, tid, out):
         return E_USAGE
     undone = []
     snap = None
+    fresh_records = []
 
     def undo_lock():
+        # Every start record this start wrote leaves the state directory with
+        # the refusal, since no plan write will name it.
+        while fresh_records:
+            _scoped_commit.drop_start_record(git_root, fresh_records.pop())
         # Once only, and only a lock this start took: a reused lock - an
         # orchestrator's re-recorded from a dead pid included - belongs to the
         # hold that owns it, and a second release would ask about a lock this
@@ -7776,6 +7781,8 @@ def _locked_start(args, project, config, mpath, tid, out):
         first_snapshot = _scoped_commit.start_snapshot(node)[0] is None
         snapshot, snap_said, snap_why = _scoped_commit.take_start_snapshot(
             git_root, node)
+        if snapshot is not None and first_snapshot:
+            fresh_records.append(snapshot)
         # AN ADOPTION REWRITES THE HELD RECORD, never the rule that keeps it:
         # the adopted paths leave the record under a new id, so the commit
         # reads their change as this attempt's; the old record is dropped
@@ -7789,6 +7796,7 @@ def _locked_start(args, project, config, mpath, tid, out):
                 out("[audit-task] REFUSED: start --adopt could not rewrite the "
                     "start record: %s; nothing was written" % (adopt_why,))
                 return E_USAGE
+            fresh_records.append(adopted)
             replaced, snapshot = snapshot, adopted
             snap_said = "%s; adopted as this attempt's work: %s (reason: %s)" % (
                 snap_said, ", ".join(adopt_names), args.reason.strip())
@@ -7872,9 +7880,12 @@ def _locked_start(args, project, config, mpath, tid, out):
                     % (entry["branch"], phase_id, cut_err))
                 return E_INVALID
     except Exception:
-        if snap is not None:
-            _restore(snap)
-        undo_lock()
+        # A restore that raises in turn still gives the lock and the records back.
+        try:
+            if snap is not None:
+                _restore(snap)
+        finally:
+            undo_lock()
         raise
 
     if replaced is not None:
@@ -8620,12 +8631,13 @@ def _commit_reach_note(git_root, sha, phase):
     if code == 0:
         return None, None
     if code == 1 and _commit_trail.is_shallow(git_root) is False:
-        return ("[audit-task] REFUSED: %s is not an ancestor of %s (%s), so "
+        return ("[audit-task] REFUSED: %s is not an ancestor of %s, so "
                 "the phase would land without it - a commit made in a task's "
                 "own tree is reachable from nothing once that tree is removed. "
                 "Integrate the task's tree into the phase checkout "
                 "(integrate-task.py), commit there, and close on that sha. "
-                "Nothing written." % (sha[:12], ref, label), None)
+                "Nothing written." % (sha[:12], ref if label == ref else
+                                      "%s (%s)" % (ref, label)), None)
     return None, ("  commit %s: NOT VERIFIED on %s -- whether %s holds it "
                   "could not be asked (no git, a shallow clone, or git would "
                   "not answer); the SHA was written as given"

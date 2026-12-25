@@ -62,19 +62,20 @@ abandoned - ask the human (AskUserQuestion), then re-run with `--takeover`.
 unready task or another live session's claim is refused, naming why; `--force --reason "<why>"`
 is the human's recorded way past it. A `tdd` or `regression` task that declares no `files` is
 refused too: nothing says what its work is. Declare them with `scope <taskId> --files a,b`.
-A reader refusal also names `scope <taskId> --files=-<path>` to drop the declaration. A
-declared file already dirty at the snapshot is warned of: a task commit will refuse it, so commit
-it or set it aside first.
+A reader refusal also names `scope <taskId> --files=-<path>`. A declared file
+dirty at start is warned of (its commit is refused): commit it, set it aside, or adopt
+it as this task's work with `--adopt a,b --reason "<why>"`.
 
 ## Subcommand: `done <taskId> --commit <sha>`
 
-`T done <taskId> --commit <sha> --from-return`, or `--no-change --reason "<why>"`. The drive
-closes its own tasks; this is for a hand close. A refusal names the run or answer it
-needs - relay it, never type an `--intent` a reviewer did not file. A `--commit` close is
-refused, naming the paths, while the tree changes files that commit lacks: the
-task's `files`, or, declaring none, any change no other `in_progress` task covers (journal,
-filed returns and manifest never count). Commit them or `scope <taskId> --files a,b`. A sha the
-phase branch (else HEAD) lacks is refused: `integrate-task.py`, commit there; unaskable, NOT VERIFIED.
+`T done <taskId> --commit <sha> --from-return`, or `--no-change --reason "<why>"`, is a hand
+close. A refusal names the run or answer it needs - relay it, never
+type an `--intent` a reviewer did not file. A `--commit` close is refused while the tree changes
+files that commit lacks: the task's `files`, or, declaring none, any change no other
+`in_progress` task covers (journal, filed returns and manifest never count). Commit them or
+`scope <taskId> --files a,b`. A sha the phase branch (else HEAD) lacks is refused:
+`integrate-task.py`, commit there. If git cannot say, the sha is written and the close
+says NOT VERIFIED.
 
 ## Subcommand: `reopen <taskId> --reason "<why>"`
 
