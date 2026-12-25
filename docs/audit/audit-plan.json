@@ -23567,7 +23567,7 @@
     {
       "id": "BUG-166",
       "title": "The drive stops instead of waiting when another phase holds the plan index lock for a moment",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "med",
       "reportedAt": "2026-12-25T13:48:51Z",
       "reportedBy": null,
@@ -23580,7 +23580,7 @@
         "plugins/audit/scripts/manifest/_manifest_lock.py"
       ],
       "taskId": "P227.1",
-      "fixedIn": null,
+      "fixedIn": "bcb6e535636a",
       "notes": null
     }
   ],
