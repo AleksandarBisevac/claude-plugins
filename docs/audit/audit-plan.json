@@ -1414,7 +1414,7 @@
     {
       "id": "P224",
       "title": "Field report on 4.0.0: corrections reach the writer, no stalls, honest costs, clean code",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P224.json"
     }
   ],

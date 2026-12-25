@@ -1,7 +1,7 @@
 {
   "id": "P224",
   "title": "Field report on 4.0.0: corrections reach the writer, no stalls, honest costs, clean code",
-  "status": "in_progress",
+  "status": "done",
   "description": "4.1's field-fix phase, mandatory before any further measurement (owner, 2026-12-23). Intake: quality-gates-internal reports/2026-12-23-feedback-4-0-0-field.md.",
   "desiredOutcome": "Every item of the 2026-12-23 field report and the 5.6 mispricing is fixed and proved red-first: operator notes reach the writer, validation and review filing never stall on stale or bad input, launch runs only the current hand-out, an attempted task can be corrected with its lineage, the readers check stops counting noise, red-first is provable in a monorepo, costs are exact per model, and writers leave only concise comments about the code.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "4619c4aca9f265428c50e9609a9e285f64f2ae14",
   "branch": "audit/p224-field-report-on-4-0-0-correcti",
-  "mergedAt": null,
+  "mergedAt": "2026-12-25T04:06:43Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -26333,5 +26333,6 @@
     "runId": "2026-12-25T03:29:08Z.a467b5",
     "status": "passed",
     "at": "2026-12-25T03:29:08Z"
-  }
+  },
+  "mergedHead": "28d9f013e1236958e5d4b9a382f9ade208a41b47"
 }
