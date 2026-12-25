@@ -729,6 +729,11 @@
           "reader": "tests/test_derive_phase_gate.py",
           "reads": "plugins/audit/scripts/governance/derive-phase-gate.py",
           "text": "declared to answer a reading: tests/test_derive_phase_gate.py reads plugins/audit/scripts/governance/derive-phase-gate.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T14:53:59Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-25T14:53:18Z over scope 77beb7268dff",
+          "origin": "drive"
         }
       ],
       "timing": {
@@ -746,7 +751,7 @@
     {
       "id": "P228.10",
       "title": "Release notes cut sentences stay readable, the release step says notes are cut, and two tools read the tree they were given",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Tools only. (1) tools/release.py describe_body_plan quotes `plan['last']`, the whole first line of the last kept entry, with %r; CHANGELOG entries are long single bullets, so preflight, state detail and refusal lines carry a paragraph. Correct: quote a bounded prefix of the entry (an ellipsis past the bound), and add a selftest case with a long first line. (2) CONTRIBUTING.md's Release step still says the notes come from the version's section via `--notes-file <that version's section>`, not that a section over GitHub's limit is cut at an entry boundary and linked, which release.py does. Correct the step. (3) release.py origin_slug calls load_published_check() with no repo, so it loads tools/check-release-published.py from the module-level REPO instead of ctx.repo, unlike every other load_* caller; pass ctx.repo. (4) tools/check-rendered-artifacts.py drifted() reads `artifacts or ARTIFACTS`, so the selftests that pass `artifacts=[]` (ra5b, ra5d) also render every committed artifact and depend on its live drift state. Correct: `ARTIFACTS if artifacts is None else artifacts`. (5) tools/sweep-selftests.py's CLAUDE_LIVE_WRITES row exempts the whole `state/sessions` directory from the checkout watch, also in CI where no live session runs. Narrow the row to the session stream name shape the runner writes (_stream_path in run-agent-session.py), so another file there is still a finding. Carried findings: P221-R1, P221-R2, P221-R3, P221-R9, BUG-165-m69 item 4.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "tools/release.py",
@@ -785,14 +790,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-25T14:54:07Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -844,7 +849,18 @@
           "reads": "tools/sweep-selftests.py",
           "text": "declared to answer a reading: tools/prove-gates.py reads tools/sweep-selftests.py - quotes its text beside its path: 'def _selftest():'"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-25T14:54:07Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-25T14:54:07Z",
+        "dirtyPaths": 2,
+        "record": "6e1b4675e51d87e388c333bc64e003f8"
+      }
     },
     {
       "id": "P228.11",
@@ -1010,7 +1026,8 @@
       "widthBasis": "executor.waveWidth 5",
       "held": [
         "P228.1",
-        "P228.6"
+        "P228.6",
+        "P228.9"
       ],
       "records": [
         "docs/audit/audit-plan.json",
