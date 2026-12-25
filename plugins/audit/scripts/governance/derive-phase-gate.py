@@ -44,10 +44,14 @@ narrow -- and both are timed: `fullListing` and `listing` each carry their own
 
 CI-ONLY STEPS ARE A HINT: derivation never read a CI workflow, so a check that runs
 only there could not be named as missing from the gate. After `derive()`, each
-`run:` step of the project's `.github/workflows` that no command of the derived
-gate contains prints one `hint:` line (human lines and `--json`'s `lines`, not
-`--brief`), and other CI systems' files that exist are named as not read. It
-edits nothing and refuses nothing; `_gate_derive.ci_step_hints` holds the reading.
+`run:` step of the git root's `.github/workflows` (`meta.gitRoot` from the
+project) that no command of the derived gate contains prints one `hint:` line
+(human lines and `--json`'s `lines`, not `--brief`), and other CI systems' files
+that exist are named as not read. It edits nothing and refuses nothing: a
+workflows directory or file that will not read is named in a `hint:` line, and a
+failure anywhere in the reading is one `hint:` line saying the hint could not be
+read, after which the gate is written as before.
+`_gate_derive.ci_step_hints` holds the reading.
 
 A `verifiedOn.command` that cannot be run or exits non-zero is its own printed
 skip reason ("the version command failed"), kept apart from a machine
@@ -324,16 +328,19 @@ def _gather_facts(manifest, phase, project, out, mpath=None):
     return facts, lines
 
 
-def _ci_workflows(project):
-    """`(workflows, not_read, unreadable)` for `project`: the text of every
-    `.github/workflows/*.yml|*.yaml`, the other CI files that exist and are not
-    parsed, and the workflow files that would not read."""
-    folder = os.path.join(project, *_gate_derive.CI_WORKFLOW_DIR.split("/"))
+def _ci_workflows(root):
+    """`(workflows, not_read, unreadable)` for the checkout at `root`: the text
+    of every `.github/workflows/*.yml|*.yaml`, the other CI files that exist
+    and are not parsed, and the workflow files - or the workflows directory
+    itself - that would not read. An absent directory is no CI, not a failure."""
+    folder = os.path.join(root, *_gate_derive.CI_WORKFLOW_DIR.split("/"))
     workflows, unreadable = {}, []
     try:
         names = sorted(os.listdir(folder))
     except OSError:
         names = []
+        if os.path.lexists(folder):
+            unreadable.append(_gate_derive.CI_WORKFLOW_DIR + "/")
     for name in names:
         if not name.endswith((".yml", ".yaml")):
             continue
@@ -344,8 +351,21 @@ def _ci_workflows(project):
         except (OSError, UnicodeDecodeError):
             unreadable.append(rel)
     not_read = [name for name in _gate_derive.CI_FILES_NOT_READ
-                if os.path.isfile(os.path.join(project, *name.split("/")))]
+                if os.path.isfile(os.path.join(root, *name.split("/")))]
     return workflows, not_read, unreadable
+
+
+def _ci_hint_lines(root, entries, build):
+    """The CI-step hint lines for the checkout at `root`. The hint is advisory,
+    so any failure reading or matching the workflows becomes one line saying
+    so, never an exception that would stop the gate from being written."""
+    try:
+        workflows, not_read, unreadable = _ci_workflows(root)
+        return _gate_derive.ci_step_hints(workflows, entries, build,
+                                          not_read, unreadable)
+    except Exception as exc:
+        return ["hint: the CI workflows could not be read, so no CI-step hint "
+                "is given: %s: %s" % (type(exc).__name__, exc)]
 
 
 def _smoke_line(result):
@@ -672,10 +692,10 @@ def _locked_run(args, project, config, mpath, phase_id, out):
     at = _utc_stamp.utc_stamp()
 
     human_lines = _render_lines(phase_id, meta, result, facts)
-    workflows, not_read, unreadable = _ci_workflows(project)
-    human_lines += _gate_derive.ci_step_hints(
-        workflows, list(result["entries"]) + list(gate.get("always") or []),
-        meta.get("buildCommands"), not_read, unreadable)
+    human_lines += _ci_hint_lines(
+        _invariants.git_root_for(assembled, project),
+        list(result["entries"]) + list(gate.get("always") or []),
+        meta.get("buildCommands"))
     brief_line = (_brief_line(phase_id, meta, result, facts, at)
                  if args.brief else None)
     if not args.as_json:

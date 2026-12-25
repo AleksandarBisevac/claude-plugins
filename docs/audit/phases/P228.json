@@ -780,7 +780,7 @@
     {
       "id": "P228.6",
       "title": "A restart spends an attempt for a session that ran, and hold asks the phase claim as start does",
-      "status": "in_progress",
+      "status": "done",
       "description": "Four items in audit-task.py. (1) _start_spends_attempt decides a session ran only from task.sessions, which the drive notes a step after the session; a drive killed before that step, then a restart, spends no attempt. Correct: also read the evidence the session leaves before the note (the writer stream under the start's key in the sessions directory, or the hand-out stamped launched), so a session that ran spends. (2) hold treats holder state `none` as no live run and never consults the phase claim, unlike start (_holder_under_claim). Correct: hold reads the holder through _holder_under_claim, so a phase whose claim is held elsewhere refuses hold of an in_progress task the same way start refuses. (3) NOTE_ORIGIN_FIELD and NOTE_ORIGIN_OPERATOR are defined in both audit-task.py and _filed_returns.py; audit-task.py reads _filed_returns' constants (it already imports it as _fr) and keeps only NOTE_ORIGIN_DRIVE. (4) The readers loop tests `_touts.covers(entry, row[\"file\"])` and `_impact.covered_by(declared + waived, row[\"file\"])`, which compute the same rule; drop the second condition. Carried findings: BUG-165-m69 items 2, 3, 8; P224-R39.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/manifest/audit-task.py",
@@ -813,14 +813,18 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "34aeaac260e2",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P228.6.fixed.md, plugins/audit/scripts/manifest/audit-task.py, tests/test_audit_task.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P228.6 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-25T14:52:29Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-25T16:00:56Z",
+      "verifiedBy": [
+        "tests/test_audit_task.py: a start whose previous start left a writer stream but no task.sessions entry spends an attempt; red at main",
+        "tests/test_audit_task.py: hold of an in_progress task under a phase claim held by another live run is refused naming it; red at main",
+        "tests/test_audit_task.py: audit-task.py defines no NOTE_ORIGIN_FIELD or NOTE_ORIGIN_OPERATOR of its own"
+      ],
       "notes": [
         {
           "at": "2026-12-25T14:46:41Z",
@@ -894,17 +898,35 @@
             "ms": 406369,
             "basis": "durationMs in run 2026-12-25T15:38:13Z.ee0349's record (run-test-gate --record)",
             "runId": "2026-12-25T15:38:13Z.ee0349"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 23.45 s, task 26.24 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 43803,
+            "startedAt": "2026-12-25T15:23:11Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-25T15:38:13Z.ee0349",
+            "kind": "wait",
+            "ms": 399000,
+            "startedAt": "2026-12-25T15:24:01Z"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline not run (reused, key 3d5ded947c37f6e3, recorded at 2026-12-25T15:23:48Z), task not run (reused, key 1455942878c7a1fc, recorded at 2026-12-25T15:23:51Z), fix 25.82 s (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 43625,
+            "startedAt": "2026-12-25T15:59:37Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 34aeaac260e2",
+            "kind": "commit",
+            "ms": 4686,
+            "startedAt": "2026-12-25T16:00:46Z"
           }
         ],
         "firstStartedAt": "2026-12-25T14:52:29Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-25T14:52:29Z",
-        "dirtyPaths": 2,
-        "record": "9225d54838f9fdaf8784fa732ba37694"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -1205,6 +1227,49 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "34aeaac260e2",
+        "at": "2026-12-25T16:00:56Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-25T16:00:17Z",
+        "basis": "`python3 tests/test_audit_task.py --selftest --stage at4-block` in a throwaway tree at HEAD exited 1 with 3 of 112 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code), each passing with the working tree's implementation - nd1 (house FAIL), hc1 (house FAIL), no1 (house FAIL): SELFTEST FAILED: 109/112 cases passed; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran blocks at4-block of tests/test_audit_task.py, the blocks holding the task's new cases hc1, hc2, nd1, nd2, no1; deadline: 480s, the default - the command is not a sweep naming suites, so there is no recorded cost to size it from; task leg keyed on the declared tests' code without comments (sha256:cb7512a21fc16533efd29732b63db85fe3c0d12c322fcd00781cfae3bf1f6451; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; the fix leg was made here because the task gate could not stand for it: run 2026-12-25T15:38:13Z.ee0349 (whose verdict held run 2026-12-25T15:59:05Z.46df6c repeated) ran no step of the gate entry `python3 tools/sweep-selftests.py tests/test_audit_task.py tests/test__refs.py`, which the proof's command `python3 tools/sweep-selftests.py tests/test_audit_task.py` was made from, so it did not show every proof file passing",
+        "head": "273f49a2ee3cd5609edce122b067effa50c29a0b",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "changelog.d/P228.6.fixed.md",
+              "sha256": "sha256:094a6e7d48dcfbdaa63c9072af49511724dee6f38d4023577d3a5d1e2e6ca0b8"
+            },
+            {
+              "path": "plugins/audit/scripts/manifest/audit-task.py",
+              "sha256": "sha256:c1000d41f6507dc0a6890a62dfe271581afb340bf661164c05e635aebe5967f6"
+            },
+            {
+              "path": "tools/prove-gates.py",
+              "sha256": "sha256:bffe089fd8043a30380abab55d410cab590dc294286ab949acd71bdfd712d236"
+            }
+          ],
+          "sha256": "sha256:c5edbdabf73622616058b1d0ea7193dc4b154e613558863c2162a6b1ed668de9"
+        },
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__refs.py",
+              "sha256": "sha256:a028b35f29fade800f35a237c017e9690e054aba80f04f5ea0239f11d198592d"
+            },
+            {
+              "path": "tests/test_audit_task.py",
+              "sha256": "sha256:a12b9fa9ab3972d67eb7c65a302fb3eeb988d7a53e54501ae9781a37c256a0ee"
+            }
+          ],
+          "sha256": "sha256:7bbfa66c0933a10b4f3993285fab1b5348c3e1cd1488e2485f737708b64d9d60"
+        }
       }
     },
     {
@@ -1470,6 +1535,21 @@
           "at": "2026-12-25T15:24:06Z",
           "text": "writer session 32b509a8-2d0d-4a68-8561-4c7ea4fac136 round 0: total_cost_usd=1.3257502 (from its own result; stream P228.9.writer.20261225T145542Z.50957.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
           "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T16:01:19Z",
+          "text": "drive mark: measured for the start of 2026-12-25T14:53:18Z: \"2026-12-25T15:39:14Z.299379:sha256-b0f6d5a6d54147277f81c8ec688b7d85\"",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T16:05:24Z",
+          "text": "drive mark: measured for the start of 2026-12-25T14:53:18Z: \"2026-12-25T16:05:19Z.55a9e7:sha256-e30883a37877d1355720848f9b0f3a71\"",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T16:09:27Z",
+          "text": "drive mark: integrated for the start of 2026-12-25T14:53:18Z: {\"followers\":[],\"head\":\"34aeaac260e2615b368f096efdcc84c1b09d6016\",\"over\":\"2026-12-25T16:05:19Z.55a9e7\",\"paths\":[\"changelog.d/P228.9.fixed.md\",\"plugins/audit/scripts/governance/derive-phase-gate.py\",\"plugins/audit/scripts/governance/stamp-verification.py\",\"tests/test_derive_phase_gate.py\",\"tests/test_stamp_verification.py\"],\"regate\":false}",
+          "origin": "drive"
         }
       ],
       "timing": {
@@ -1500,6 +1580,20 @@
             "ms": 467876,
             "basis": "durationMs in run 2026-12-25T15:39:14Z.299379's record (run-test-gate --record)",
             "runId": "2026-12-25T15:39:14Z.299379"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-25T16:01:21Z",
+            "ms": 38373,
+            "basis": "selectionMs in run 2026-12-25T16:05:19Z.55a9e7's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-25T16:05:19Z.55a9e7"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-25T16:02:00Z",
+            "ms": 199756,
+            "basis": "durationMs in run 2026-12-25T16:05:19Z.55a9e7's record (run-test-gate --record)",
+            "runId": "2026-12-25T16:05:19Z.55a9e7"
           }
         ],
         "firstStartedAt": "2026-12-25T14:53:18Z"
@@ -1528,9 +1622,9 @@
         }
       ],
       "lastRun": {
-        "runId": "2026-12-25T15:39:14Z.299379",
+        "runId": "2026-12-25T16:05:19Z.55a9e7",
         "status": "passed",
-        "durationMs": 467876,
+        "durationMs": 199756,
         "failed": [],
         "observations": {
           "ranTotal": null,
@@ -1544,7 +1638,7 @@
           "coverageBasis": "the runner named 16 path(s); the work under test declares 5 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 12 more; declared but not named by the run: changelog.d/P228.9.fixed.md, plugins/audit/scripts/governance/derive-phase-gate.py, plugins/audit/scripts/governance/stamp-verification.py; breadth: the run named 9 suite path(s) and this task declares 5 file(s), and 6 of them are suites the task neither declares nor is named after (test__deps.py, tests/_harness.py, tests/test__config.py, tests/test__deps.py, tests/test__manifest_merge.py, tests/test_gen_demo_manifest.py) - this gate asks more than the task changed; that is reported, not refused"
         },
         "banners": [],
-        "recorderHeld": true,
+        "recorderHeld": false,
         "gateReach": {
           "gaps": []
         },
@@ -1593,22 +1687,21 @@
           "tests/test__gate_derive.py"
         ],
         "deferredDropped": 159,
-        "reuseKey": "1:sha256:5efc138d72975f6cc74b8d3e34902028c4250437a1eae248162250897367c8c7",
+        "reuseKey": "1:sha256:eedab076a124386ac89b4d2bf69a42d37a10100efbf22d9fbb31f70901662dae",
         "attempt": 1,
         "via": "cli",
         "sessionId": "9207ad91-de09-40c7-94cf-37b727513947",
-        "startedAt": "2026-12-25T15:31:26Z",
-        "launch": "2026-12-25T15:27:33Z-a305e957",
-        "selectionMs": 45528,
-        "at": "2026-12-25T15:39:14Z",
+        "startedAt": "2026-12-25T16:02:00Z",
+        "selectionMs": 38373,
+        "at": "2026-12-25T16:05:19Z",
         "testedState": {
-          "head": "273f49a2e",
+          "head": "34aeaac26",
           "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
           "scopeDigest": "sha256:36afb41b527099489bbb17325d6ea476dee9ac0bd474ab2292630b7297431edf",
           "scopeBasis": "5 declared file(s); 5 read, 0 missing",
           "scopeListDigest": "sha256:55f7cd0ee53eddd6aa8542dcc14714d0218347a2c91481404ac22078dc682864",
-          "dirtyDigest": "sha256:e075073a191a2dd1fdefd8280e39c02a02699ac82693dde9cec2aa04ef5f2cb9",
-          "dirtyBasis": "git described the tree before the run; 8 dirty path(s)",
+          "dirtyDigest": "sha256:2211e4c523ac595a90deb96d28c05ef2e6b59e51cfac633f6884620fcaf6a19e",
+          "dirtyBasis": "git described the tree before the run; 5 dirty path(s)",
           "treeKey": "29a31955aff9"
         },
         "steps": [
@@ -1617,7 +1710,7 @@
             "exit": 0,
             "ran": null,
             "measured": "not-knowable",
-            "durationMs": 21374,
+            "durationMs": 21532,
             "suiteReader": "none",
             "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
           },
@@ -1626,7 +1719,7 @@
             "exit": 0,
             "ran": null,
             "measured": "not-knowable",
-            "durationMs": 446370,
+            "durationMs": 178139,
             "suiteReader": "none",
             "sweepCases": {
               "total": 1675,
@@ -1634,52 +1727,147 @@
                 {
                   "path": "tests/test_derive_phase_gate.py",
                   "cases": 51,
-                  "seconds": 36.3
+                  "seconds": 39.7
                 },
                 {
                   "path": "tests/test_stamp_verification.py",
                   "cases": 454,
-                  "seconds": 332.0
+                  "seconds": 347.3
                 },
                 {
                   "path": "tests/test__config.py",
                   "cases": 455,
-                  "seconds": 21.8
+                  "seconds": 22.8
                 },
                 {
                   "path": "tests/test__deps.py",
                   "cases": 330,
-                  "seconds": 231.8
+                  "seconds": 234.6
                 },
                 {
                   "path": "tests/test__manifest_merge.py",
                   "cases": 90,
-                  "seconds": 5.0
+                  "seconds": 5.2
                 },
                 {
                   "path": "tests/test_gen_demo_manifest.py",
                   "cases": 148,
-                  "seconds": 3.6
+                  "seconds": 4.9
                 },
                 {
                   "path": "tools/gate-parity.py",
                   "cases": 147,
-                  "seconds": 85.0
+                  "seconds": 72.1
                 }
               ]
             },
-            "sweepBasis": "longest files by the seconds the sweep printed (7 timed); tests/test_stamp_verification.py 332.0s; tests/test__deps.py 231.8s; tools/gate-parity.py 85.0s",
+            "sweepBasis": "longest files by the seconds the sweep printed (7 timed); tests/test_stamp_verification.py 347.3s; tests/test__deps.py 234.6s; tools/gate-parity.py 72.1s",
             "commandSha256": "7234df3ff393ddef331fb01449ab5eae7eecd78912559dd54b6e946c4149f508",
             "commandBytes": 222,
             "program": "python3"
           }
         ],
-        "machine": "2 other gate run(s) shared this window (2026-12-25T15:38:13Z.ee0349, 2026-12-25T15:35:08Z.4206f3). A full suite takes the cores, the ports and the scratch directories, so a red here may be the crowd rather than the work"
+        "machine": "this run had the machine to itself",
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-25T15:39:14Z.299379",
+            "launch": "2026-12-25T15:27:33Z-a305e957",
+            "status": "passed",
+            "at": "2026-12-25T15:39:14Z"
+          }
+        ]
       },
       "testEvidence": {
-        "runId": "2026-12-25T15:39:14Z.299379",
+        "runId": "2026-12-25T16:05:19Z.55a9e7",
         "status": "passed",
-        "at": "2026-12-25T15:39:14Z"
+        "at": "2026-12-25T16:05:19Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-25T14:53:18Z",
+        "round": 1,
+        "at": "2026-12-25T16:09:13Z",
+        "scopeDigest": "sha256:36afb41b527099489bbb17325d6ea476dee9ac0bd474ab2292630b7297431edf",
+        "scope": [
+          "plugins/audit/scripts/governance/stamp-verification.py",
+          "tests/test_stamp_verification.py",
+          "plugins/audit/scripts/governance/derive-phase-gate.py",
+          "tests/test_derive_phase_gate.py",
+          "changelog.d/P228.9.fixed.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P228.9.fixed.md, plugins/audit/scripts/governance/derive-phase-gate.py, plugins/audit/scripts/governance/stamp-verification.py, tests/test_derive_phase_gate.py, tests/test_stamp_verification.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P228.9 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_stamp_verification.py: a declared file whose package-relative path also exists at the root package is refused as ambiguous; red at main",
+            "tests/test_stamp_verification.py: `pnpm run test -- --dir x` yields no command_dir from the runner's own --dir; red at main",
+            "tests/test_derive_phase_gate.py: a hint reader that raises still writes the derived gate and prints that the hint could not be read; red at main",
+            "tests/test_derive_phase_gate.py: a project below its git root reads .github/workflows at the git root"
+          ],
+          "redFirst": {
+            "at": "2026-12-25T16:08:44Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test_stamp_verification.py tests/test_derive_phase_gate.py` in a throwaway tree at HEAD exited 1 with 6 of 505 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - dp-ci-raise RED-FIRST: a hint reader that raises still writes the derived gate, exit 0, and one line says the hint could not be read: (1, '[derive-phas... [cut] and 5 more: SELFTEST FAILED: 452/454 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: case mr5 sits in _command_dir_cases, which no STAGES row names, so it could not be placed in one block (in tests/test_stamp_verification.py); deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:25d696701963cd9c5073e996b7a629c81572e3d106bff0339ea18c6fbf34e5ae; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-25T16:05:19Z.55a9e7, held for this start, ran the proof's command `python3 tools/sweep-selftests.py tests/test_stamp_verification.py tests/test_derive_phase_gate.py` joined with the affected suites as step `python3 tools/sweep-selftests.py tests/test_stamp_verification.py tests/test_derive_phase_gate.py + affected/related: tests/test__config.py, tests/test__deps.py, tests/test__manifest_merge.py, tests/test_gen_demo_manifest.py, tools/gate-parity.py`, printing tests/test_stamp_verification.py: 454 case(s), tests/test_derive_phase_gate.py: 51 case(s), exit 0 over 1675 check(s) - no fewer than the task leg's 505 collected - and named tests/test_derive_phase_gate.py, tests/test_stamp_verification.py, its recorded digest of the declared files matching them as filed",
+            "fixLeg": "task-gate",
+            "head": "34aeaac260e2615b368f096efdcc84c1b09d6016",
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test_derive_phase_gate.py",
+                  "sha256": "sha256:7086db367b7a230dc25d3322e2f5ac418a9bd06d4d236960742680e41e6dd651"
+                },
+                {
+                  "path": "tests/test_stamp_verification.py",
+                  "sha256": "sha256:6aee1042495c047de410feb872cb8a116f809e4a6d9fd3356d1ddb11b5b46264"
+                }
+              ],
+              "sha256": "sha256:96ffe62ced749255321b7c79fab4f3479bbd19d2c0bd370aef6bc7551535b2af"
+            },
+            "fixLegRunId": "2026-12-25T16:05:19Z.55a9e7"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:380c678618e7286eb8d484176d715ef194f9beb8fbecf9020bf55311ebb661a8\",\"dirtyDigest\":\"sha256:2211e4c523ac595a90deb96d28c05ef2e6b59e51cfac633f6884620fcaf6a19e\",\"dirtyPaths\":{\"changelog.d/P228.9.fixed.md\":\"1cd6191b725515cd\",\"plugins/audit/scripts/governance/derive-phase-gate.py\":\"cfa18bbaa300312a\",\"plugins/audit/scripts/governance/stamp-verification.py\":\"a85e58d76a9c9bb4\",\"tests/test_derive_phase_gate.py\":\"7086db367b7a230d\",\"tests/test_stamp_verification.py\":\"6aee1042495c047d\"},\"head\":\"34aeaac26\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"changelog.d/P228.9.fixed.md\",\"plugins/audit/scripts/governance/derive-phase-gate.py\",\"plugins/audit/scripts/governance/stamp-verification.py\",\"tests/test_derive_phase_gate.py\",\"tests/test_stamp_verification.py\"],\"scopeDigest\":\"sha256:36afb41b527099489bbb17325d6ea476dee9ac0bd474ab2292630b7297431edf\",\"v\":2}",
+          "writerClaim": "All three fixes are in and the changes are left uncommitted. Both required sweeps pass: `tests/test_derive_phase_gate.py` 51 cases, `tests/test_stamp_verification.py` 454 cases. The new cases fail when run against HEAD's two scripts and pass with the fix; their quiet twins pass both times. The pre-gate lints, `changelog-check` and `ruff` are clean.\n\n**What changed**\n- **`stamp-verification.py`, root twin:** `package_declared` now refuses a printed path when the repository root has its own `package.json` and a file at exactly that path (new helper `_root_is_package`). Before, it only looked for a twin inside a sibling package.\n- **`stamp-verification.py`, `command_dir`:** it now reads only the package manager's own flags — those before its first plain word or `--` — so `pnpm run test -- --dir x` gives no directory. It skips the values of `--filter`, `-F` and `--workspace` so `pnpm --filter api -C apps/api test` still gives `apps/api`. Any other flag that takes a value before `-C` now gives no directory. That is the cautious direction: with no directory, the path is matched against each declared file's own package.\n- **`derive-phase-gate.py`:**\n  - The CI-step hint now goes through a new `_ci_hint_lines`. If reading or matching the workflows raises, it prints one `hint:` line saying the hint could not be read, and the gate is still written.\n  - A `.github/workflows` path that exists but cannot be listed is now named as unreadable. A missing one still means \"no CI\".\n  - Workflows are now read from the git root (`_invariants.git_root_for`) instead of the project.\n  - I updated the module docstring to match.\n- **`changelog.d/P228.9.fixed.md`:** one entry for each script.\n\nAll five declared files were changed; none was left untouched.\n\n**Dependants**\n- `tests/test__claude_home.py`, `test__filed_returns.py`, `test__proc_group.py`, `test__suite_command.py`, `test_audit_lookup.py`, `test_audit_task.py`, `test_drive_phase.py` (they import `stamp-verification.py`): still correct. No name or signature changed. `command_dir` and `package_declared` behave differently only for a runner flag after the subcommand and for a root-level twin; the existing `pnpm -C`, `cd … &&` and `--filter` cases still pass.\n- `tests/test_stamp_verification.py`: changed — two cases added inside the existing `sr-monorepo` block, so `STAGES` and `.github/sweep-costs.json` did not need changes.\n- `tests/test__evidence_io.py`, `test__proc_group.py`, `test_run_test_gate.py` (they import `derive-phase-gate.py`): still correct. `main`'s signature and exit codes are unchanged. `_ci_workflows` takes a directory as before; only its parameter name changed and it can report one more entry.\n- `tests/test_derive_phase_gate.py`: changed — three new case groups, called from `_cases`. `_cases` and `_selftest`, which `tools/affected.py` uses, keep their names.\n- `PLUGIN-BUILD-GUIDE.md`, `plugins/audit/schema/audit-plan.schema.json`, `_affected_tests.py`, `_gate_derive.py`: still correct. They name the file or its basename only; no interface they describe changed, and `ci_step_hints` is called with the same arguments.\n- `.github/sweep-costs.json`, `tools/affected.py`, `tools/sweep-selftests.py`, `tools/verify.sh`, `CONTRIBUTING.md`, `CHANGELOG.md`, `tests/test__affected_tests.py`, `tests/test__filed_returns.py` (they name the test files): still correct. No test file was renamed and no stage was added.\n- `changelog.d/P228.9.fixed.md`: nothing names it.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_stamp_verification.py\", \"line\": 5449}, \"2\": {\"delivered\": true, \"file\": \"tests/test_stamp_verification.py\", \"line\": 5466}, \"3\": {\"delivered\": true, \"file\": \"tests/test_derive_phase_gate.py\", \"line\": 743}, \"4\": {\"delivered\": true, \"file\": \"tests/test_derive_phase_gate.py\", \"line\": 784}, \"5\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/governance/derive-phase-gate.py\", \"line\": 358}, \"6\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/governance/stamp-verification.py\", \"line\": 2054}, \"7\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/governance/stamp-verification.py\", \"line\": 1982}, \"8\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/governance/derive-phase-gate.py\", \"line\": 696}, \"9\": {\"delivered\": true, \"file\": \"changelog.d/P228.9.fixed.md\", \"line\": 1}, \"casesAdded\": [[\"mr4\", \"mr4-twin\"], [\"mr5\", \"mr5-twin\"], [\"dp-ci-raise\", \"dp-ci-raise-twin\"], [\"dp-ci-root\", \"dp-ci-root-twin\", \"dp-ci-unlisted\"]]}",
+          "diffPaths": [
+            "changelog.d/P228.9.fixed.md",
+            "plugins/audit/scripts/governance/derive-phase-gate.py",
+            "plugins/audit/scripts/governance/stamp-verification.py",
+            "tests/test_derive_phase_gate.py",
+            "tests/test_stamp_verification.py"
+          ],
+          "reproofs": [],
+          "casesAdded": [
+            [
+              "mr4",
+              "mr4-twin"
+            ],
+            [
+              "mr5",
+              "mr5-twin"
+            ],
+            [
+              "dp-ci-raise",
+              "dp-ci-raise-twin"
+            ],
+            [
+              "dp-ci-root",
+              "dp-ci-root-twin",
+              "dp-ci-unlisted"
+            ]
+          ],
+          "testsAddGaps": [
+            "tests/test_derive_phase_gate.py: a hint reader that raises still writes the derived gate and prints that the hint could not be read; red at main - bound to `dp-ci-raise`, which the suite did not print",
+            "tests/test_derive_phase_gate.py: a hint reader that raises still writes the derived gate and prints that the hint could not be read; red at main - bound to `dp-ci-raise-twin`, which the suite did not print",
+            "tests/test_derive_phase_gate.py: a project below its git root reads .github/workflows at the git root - bound to `dp-ci-root`, which the suite did not print",
+            "tests/test_derive_phase_gate.py: a project below its git root reads .github/workflows at the git root - bound to `dp-ci-root-twin`, which the suite did not print",
+            "tests/test_derive_phase_gate.py: a project below its git root reads .github/workflows at the git root - bound to `dp-ci-unlisted`, which the suite did not print"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
+        }
       }
     },
     {
@@ -2750,6 +2938,9 @@
         "docs/audit/phases/P227.json",
         "docs/audit/journal",
         "docs/audit/evidence/returns"
+      ],
+      "retired": [
+        "P228.6"
       ]
     }
   },
