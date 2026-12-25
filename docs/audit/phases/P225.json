@@ -1,0 +1,211 @@
+{
+  "id": "P225",
+  "title": "Models and prices without a release: aliases resolved by Claude Code, a published price table, unpriced models named",
+  "status": "pending",
+  "description": "Owner rule 2026-12-24: users must be able to use a new model without a plugin release. Three tasks: QM.1 aliases passed to claude --model with the resolved id recorded (MODEL_TABLE deleted), QM.2 a published pricing.json fetched by /audit:version, QM.3 doctor names unpriced models.",
+  "desiredOutcome": "A new Claude model needs no plugin release: an alias runs the latest model and records the id that ran, prices come from a published table refreshed by /audit:version, and doctor names any model no table prices.",
+  "testGate": [
+    "selftests",
+    "validate",
+    "plugin-validate",
+    "gate",
+    "report",
+    "lint",
+    "shots",
+    "interactive",
+    "vitest"
+  ],
+  "blockedBy": [],
+  "baseRef": null,
+  "branch": null,
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": []
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P225.1",
+      "title": "A model alias is resolved by Claude Code, and the session records the model id it resolved to",
+      "status": "pending",
+      "description": "Owner rule: a new Claude model must not need a plugin release. Today config/_config_rules.MODEL_TABLE translates `opus`/`sonnet`/`haiku`/`fable` into pinned ids (claude-*-5-5 as of 2026-11-30), and run-agent-session.py refuses an alias (`--model` must be a full id), so a user on an alias keeps the old model until we ship. `claude --model` accepts an alias and resolves it to the latest model itself, and the stream's final `result` event names the model that actually ran (`modelUsage` keys, e.g. claude-opus-5-5). Fix: an alias in executor.writerModel, task.model or review.model is passed to `claude --model` unchanged; run-agent-session accepts it, and the session record (and every surface that prints a session's model: the drive's dispatch line, the outcome record, the report) carries the RESOLVED id read from the result event's modelUsage, with the alias beside it; a full id keeps working exactly as today and pins the model. Delete MODEL_TABLE and its date and every reader of them in the same task (no second path left). COMPATIBILITY.md: an alias stays accepted; state that which model an alias resolves to is Claude Code's choice and not promised. Update the config reference, README and reference/execute-task.md where they describe the table. Dependants: every caller of _config_rules.writer_model / model resolution and every test pinning MODEL_TABLE (tests/test__config_rules.py, tests/test_drive_phase.py, audit-task.py). Acceptance: writerModel `opus` launches `claude --model opus` and the record names the resolved id; a full id is unchanged; no MODEL_TABLE remains.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "files": [
+        "plugins/audit/scripts/config/_config_rules.py",
+        "plugins/audit/scripts/governance/run-agent-session.py",
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "plugins/audit/schema/audit-config.schema.json",
+        "COMPATIBILITY.md",
+        "plugins/audit/README.md",
+        "plugins/audit/reference/execute-task.md",
+        "tests/test__config_rules.py",
+        "tests/test_run_agent_session.py",
+        "changelog.d/P225.1.changed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_run_agent_session.py: an alias passed as --model reaches the claude argv unchanged and the record carries the id the stub stream's result modelUsage names; red at main where the alias is refused",
+          "tests/test__config_rules.py: writerModel `opus` resolves to the alias itself with a basis saying Claude Code resolves it; red at main where MODEL_TABLE maps it to claude-opus-5-5",
+          "tests/test_run_agent_session.py: a full id still runs as given and a malformed id is still refused (quiet twin)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_run_agent_session.py tests/test__config_rules.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T04:24:15Z",
+          "reader": "tests/test__config_rules.py",
+          "reads": "plugins/audit/scripts/config/_config_rules.py",
+          "text": "declared to answer a reading: tests/test__config_rules.py reads plugins/audit/scripts/config/_config_rules.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T04:24:15Z",
+          "reader": "tests/test_run_agent_session.py",
+          "reads": "plugins/audit/scripts/governance/run-agent-session.py",
+          "text": "declared to answer a reading: tests/test_run_agent_session.py reads plugins/audit/scripts/governance/run-agent-session.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P225.2",
+      "title": "The price table can be refreshed from the published repository without a release",
+      "status": "pending",
+      "description": "Owner rule: a new model's price must not need a release. Headless sessions are already priced from Claude Code's own total_cost_usd; the table (hooks/_config.py DEFAULTS usage.pricing, read by scripts/usage/_usage_core) is still what prices the orchestrator's transcript-metered turns, so a new model is unpriced (with a reason) until we ship a row. Fix: a `pricing.json` file in the repository (same shape and as-of date as the shipped table, plus its source URL) is the published table; /audit:version, which already makes one GitHub request, also fetches pricing.json from the default branch (stdlib urllib, the same timeout and offline flag it has, fail-open) and caches it under the plugin's per-user state; _usage_core reads the cached table when its as-of date is newer than the shipped one, else the shipped one, and every cost surface names which table and as-of date priced it. A project's own usage.pricing still wins. Hooks never touch the network. Add the 5.6 rows to pricing.json too. Acceptance: a cached table with a newer as-of date prices a model the shipped table lacks, and the basis names it; offline or a bad file falls back to the shipped table with the reason printed.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "pricing.json",
+        "plugins/audit/scripts/usage/_usage_core.py",
+        "plugins/audit/scripts/status/audit-version.py",
+        "plugins/audit/commands/version.md",
+        "tests/test__usage_core.py",
+        "tests/test_audit_version.py",
+        "changelog.d/P225.2.added.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__usage_core.py: a cached published table with a newer as-of date prices a model the shipped table has no row for, and the basis names the cached table; red at main",
+          "tests/test__usage_core.py: a cached table older than the shipped one, or one that does not parse, is not used and the reason is named (quiet twin)",
+          "tests/test_audit_version.py: the version command stores the fetched pricing.json in the cache and an offline run leaves the cache unchanged; red at main"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__usage_core.py tests/test_audit_version.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T04:24:16Z",
+          "reader": "tests/test__usage_core.py",
+          "reads": "plugins/audit/scripts/usage/_usage_core.py",
+          "text": "declared to answer a reading: tests/test__usage_core.py reads plugins/audit/scripts/usage/_usage_core.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T04:24:16Z",
+          "reader": "tests/test_audit_version.py",
+          "reads": "plugins/audit/scripts/status/audit-version.py",
+          "text": "declared to answer a reading: tests/test_audit_version.py reads plugins/audit/scripts/status/audit-version.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P225.3",
+      "title": "doctor names a model the ledger saw that no table prices, with the command that fixes it",
+      "status": "pending",
+      "description": "When the usage ledger holds turns of a model no table prices (shipped, published cache or project override), /audit:doctor prints one line per such model id: how many turns, and the two ways to price it (run /audit:version to refresh the published table, or declare usage.pricing.<id> in the project config). Nothing is priced at a guess. Acceptance: a ledger with claude-opus-5-9 turns yields the line; a fully priced ledger yields none.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/status/audit-doctor.py",
+        "plugins/audit/scripts/status/_doctor_setup.py",
+        "tests/test_audit_doctor.py",
+        "changelog.d/P225.3.added.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_doctor.py: a ledger holding turns of an unpriced model id yields one doctor line naming it, the turn count and both remedies; red at main",
+          "tests/test_audit_doctor.py: a ledger whose models all price yields no such line (quiet twin)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_doctor.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P225.2"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T04:24:17Z",
+          "reader": "tests/test_audit_doctor.py",
+          "reads": "plugins/audit/scripts/status/audit-doctor.py",
+          "text": "declared to answer a reading: tests/test_audit_doctor.py reads plugins/audit/scripts/status/audit-doctor.py - its own suite"
+        }
+      ]
+    }
+  ],
+  "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
+  "openChoices": []
+}

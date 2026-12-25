@@ -1,0 +1,185 @@
+{
+  "id": "P226",
+  "title": "Faster gate: the registry suites run in every task gate, and a red fix task is scoped to what the failure names",
+  "status": "pending",
+  "description": "Measured on P224: a task gate deferred the registry and invariant suites six times, each costing a fix task and a deferred sweep of about 28 minutes. QR.1 executor.taskGateAlways, QR.2 deferred-red fix tasks scoped to the files and table constants the failing text names.",
+  "desiredOutcome": "A task that breaks a registry or invariant suite sees it in its own gate instead of after the phase head's deferred sweep, and the fix task a deferred red adds already holds the table files its failing lines name.",
+  "testGate": [
+    "selftests",
+    "validate",
+    "plugin-validate",
+    "gate",
+    "report",
+    "lint",
+    "shots",
+    "interactive",
+    "vitest"
+  ],
+  "blockedBy": [],
+  "baseRef": null,
+  "branch": null,
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": []
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P226.1",
+      "title": "A project can name suites the task gate never defers, and this repository names its registry suites",
+      "status": "pending",
+      "description": "Measured in phase P224: four of fourteen tasks (a new writer function, a new verb and keys, a reader of the files half, a new reason table) broke suites that check tree-wide registries (tests/test__deps.py, tests/test__config.py, tests/test__manifest_merge.py, tests/test_gen_demo_manifest.py, tools/gate-parity.py), because the task gate deferred them to the phase head; the writer never saw them, and each cost a fix task (a writer session, a gate and a ~28-minute deferred sweep). Fix: a config key executor.taskGateAlways - a list of suite paths the task gate always runs and never defers, whatever the affected-suite selection says (register the key in hooks/_config.py DEFAULTS, the config schema, the config reference and COMPATIBILITY.md's list as an added key); the deferral record names a suite kept by this key. This repository's .claude/audit.config.json lists the five suites above. Find the deferral decision (run-test-gate / the drive's deferred list) and keep the change there. Acceptance: a task whose change would defer tests/test__deps.py runs it in its own gate when the key names it; without the key the deferral is unchanged.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/hooks/_config.py",
+        "plugins/audit/schema/audit-config.schema.json",
+        "plugins/audit/reference/config.md",
+        "COMPATIBILITY.md",
+        "plugins/audit/scripts/governance/run-test-gate.py",
+        ".claude/audit.config.json",
+        "tests/test_run_test_gate.py",
+        "changelog.d/P226.1.added.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_run_test_gate.py: a suite named by executor.taskGateAlways runs in the task gate although the affected selection would defer it, and the record says why; red at main",
+          "tests/test_run_test_gate.py: with the key absent the same suite is deferred as today (quiet twin)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T04:24:23Z",
+          "reader": "tests/test_run_test_gate.py",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "text": "declared to answer a reading: tests/test_run_test_gate.py reads plugins/audit/scripts/governance/run-test-gate.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P226.2",
+      "title": "A fix task for a red deferred suite is scoped to the files its failing case text names",
+      "status": "pending",
+      "description": "Measured in phase P224: fix tasks created for a red deferred suite were scoped to the suite, the paths its failing lines name at a line, and the introducer's files - but a registry lint names the table it wants (`add an OTHER_WRITERS row` in tools/lints/_deps.py, `AUDITED_EXEMPTIONS` in tools/gate-parity.py) only in prose, so every such fix task asked a widen before it could edit. Fix: when the failing case text names a repository path (with or without a line), or a table constant whose defining file the tree holds, that file joins the fix task's files; the scope record names which failing line put it there. Acceptance: the P224 shape (a test__deps failure naming OTHER_WRITERS) yields a fix task declaring tools/lints/_deps.py.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "changelog.d/P226.2.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a deferred-red failure line naming a table constant defined in tools/lints/_deps.py yields a fix task whose files include that file; red at main",
+          "tests/test_drive_phase.py: a failure line naming no path and no known constant adds nothing (quiet twin)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T04:24:28Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P226.3",
+      "title": "Fix BUG-164-m69: Two selftest cases fail intermittently on linux CI legs and hold a phase's sign-off",
+      "status": "pending",
+      "description": "",
+      "files": [
+        "tests/test_drive_phase.py",
+        "tests/test__clause_coverage.py",
+        "changelog.d/P226.3.fixed.md"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_drive_phase.py: bx1's measuring state cannot end on its own during the walk; tests/test__clause_coverage.py: the growth case reads no ratio of timings near its floor"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__clause_coverage.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T04:25:12Z",
+          "text": "regression, not tdd: every file BUG-164-m69 names is a test file (tests/test_drive_phase.py, tests/test__clause_coverage.py), so the defect is in the test itself and a red-first run at HEAD would pass with the fixed test; the gate proves it by the suite running"
+        }
+      ],
+      "bugId": "BUG-164-m69"
+    }
+  ],
+  "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
+  "openChoices": []
+}

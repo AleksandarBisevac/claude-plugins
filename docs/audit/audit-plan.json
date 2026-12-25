@@ -1416,6 +1416,18 @@
       "title": "Field report on 4.0.0: corrections reach the writer, no stalls, honest costs, clean code",
       "status": "done",
       "shard": "phases/P224.json"
+    },
+    {
+      "id": "P225",
+      "title": "Models and prices without a release: aliases resolved by Claude Code, a published price table, unpriced models named",
+      "status": "pending",
+      "shard": "phases/P225.json"
+    },
+    {
+      "id": "P226",
+      "title": "Faster gate: the registry suites run in every task gate, and a red fix task is scoped to what the failure names",
+      "status": "pending",
+      "shard": "phases/P226.json"
     }
   ],
   "fileIndex": {
@@ -1979,7 +1991,9 @@
       "P215.27",
       "P219.2",
       "P218.12-jf5",
-      "P224.8"
+      "P224.8",
+      "P225.1",
+      "P226.1"
     ],
     "CONTRIBUTING.md": [
       "P2.2",
@@ -3611,7 +3625,8 @@
       "P218.12-jf5",
       "P218.6",
       "P221.16",
-      "P222.3"
+      "P222.3",
+      "P225.1"
     ],
     "plugins/audit/SECURITY.md": [
       "P72.1"
@@ -4169,7 +4184,8 @@
     ],
     "plugins/audit/commands/version.md": [
       "P67.2",
-      "P118.9"
+      "P118.9",
+      "P225.2"
     ],
     "plugins/audit/commands/worktree.md": [
       "P18.5",
@@ -4342,7 +4358,8 @@
       "P224.1",
       "P224.18-m69",
       "P224.8",
-      "P224.40-m69"
+      "P224.40-m69",
+      "P226.1"
     ],
     "plugins/audit/hooks/detect-plan-skip.py": [
       "P1.1",
@@ -4807,7 +4824,8 @@
       "P220.8",
       "P221.16",
       "P222.8",
-      "P220.14-y84"
+      "P220.14-y84",
+      "P225.1"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -5084,7 +5102,9 @@
       "P218.3",
       "P218.6",
       "P219.2",
-      "P224.8"
+      "P224.8",
+      "P225.1",
+      "P226.1"
     ],
     "plugins/audit/schema/audit-plan.schema.json": [
       "P1.5",
@@ -5447,7 +5467,8 @@
       "P218.6",
       "P219.2",
       "P219.5",
-      "P219.13-hi8"
+      "P219.13-hi8",
+      "P225.1"
     ],
     "plugins/audit/scripts/config/_help.py": [
       "P10.2",
@@ -6465,7 +6486,8 @@
       "P217.3",
       "P217.15-2b2",
       "P222.8",
-      "P222.16-zia"
+      "P222.16-zia",
+      "P226.1"
     ],
     "plugins/audit/scripts/governance/stamp-verification.py": [
       "P43.4",
@@ -7260,7 +7282,8 @@
       "P224.39-m69",
       "P224.43-m69",
       "P224.44-m69",
-      "P224.45-m69"
+      "P224.45-m69",
+      "P225.1"
     ],
     "plugins/audit/scripts/manifest/merge-manifest.py": [
       "P60.2",
@@ -7904,7 +7927,8 @@
       "P155.1",
       "P169.32-6l3",
       "P209.11-9dw",
-      "P210.6-meb"
+      "P210.6-meb",
+      "P225.3"
     ],
     "plugins/audit/scripts/status/_doctor_trail.py": [
       "P36.9",
@@ -8051,7 +8075,8 @@
       "P130.8",
       "P131.1",
       "P131.2",
-      "P199.11"
+      "P199.11",
+      "P225.3"
     ],
     "plugins/audit/scripts/status/audit-lookup.py": [
       "P56.3",
@@ -8302,7 +8327,8 @@
       "P130.5",
       "P130.8",
       "P131.1",
-      "P131.2"
+      "P131.2",
+      "P225.2"
     ],
     "plugins/audit/scripts/ui/panel-css/status-colours.css": [
       "P32.7",
@@ -13103,7 +13129,8 @@
       "P199.15",
       "P209.1-9dw",
       "P224.1",
-      "P224.40-m69"
+      "P224.40-m69",
+      "P225.2"
     ],
     "plugins/audit/tests/test__usage_core.py": [
       "P104.2",
@@ -13871,7 +13898,8 @@
       "P224.42-m69",
       "P224.43-m69",
       "P224.45-m69",
-      "P224.46-m69"
+      "P224.46-m69",
+      "P226.2"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -14740,7 +14768,8 @@
       "P199.20-qq3",
       "P210.28-meb",
       "P210.29-meb",
-      "P224.8"
+      "P224.8",
+      "P226.1"
     ],
     "plugins/audit/tests/test__usage_routing.py": [
       "P125.2",
@@ -15492,7 +15521,8 @@
       "P219.5",
       "P218.12-jf5",
       "P219.13-hi8",
-      "P221.17"
+      "P221.17",
+      "P225.1"
     ],
     "tests/test__demo_cast.py": [
       "P131.1",
@@ -16526,7 +16556,8 @@
       "P199.15",
       "P209.1-9dw",
       "P224.1",
-      "P224.40-m69"
+      "P224.40-m69",
+      "P225.2"
     ],
     "tests/test__usage_coverage.py": [
       "P131.1"
@@ -16631,7 +16662,8 @@
       "P169.19-6l3",
       "P199.11",
       "P199.31-qq3",
-      "P215.13"
+      "P215.13",
+      "P225.3"
     ],
     "tests/test_audit_journal.py": [
       "P131.1",
@@ -16944,7 +16976,8 @@
     "tests/test_audit_version.py": [
       "P131.1",
       "P216.17",
-      "P221.11"
+      "P221.11",
+      "P225.2"
     ],
     "tests/test_check_ado_item.py": [
       "P131.1",
@@ -17463,7 +17496,9 @@
       "P224.42-m69",
       "P224.43-m69",
       "P224.45-m69",
-      "P224.46-m69"
+      "P224.46-m69",
+      "P226.2",
+      "P226.3"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -17854,7 +17889,8 @@
       "P217.15-2b2",
       "P221.10",
       "P222.8",
-      "P222.16-zia"
+      "P222.16-zia",
+      "P226.1"
     ],
     "tests/test_set_priority.py": [
       "P131.1"
@@ -18085,7 +18121,8 @@
       "P211.3",
       "P211.7",
       "P215.10",
-      "P220.7"
+      "P220.7",
+      "P225.1"
     ],
     "tests/test_run_agent_session.py": [
       "P131.3",
@@ -18118,7 +18155,8 @@
       "P211.3",
       "P211.7",
       "P215.10",
-      "P220.7"
+      "P220.7",
+      "P225.1"
     ],
     "plugins/audit/scripts/governance/_clause_coverage.py": [
       "P131.7",
@@ -18155,7 +18193,8 @@
       "P218.29-jf5",
       "P221.19",
       "P220.8",
-      "P221.25-sgf"
+      "P221.25-sgf",
+      "P226.3"
     ],
     "tests/test__config_rules_lints.py": [
       "P131.2",
@@ -18248,7 +18287,8 @@
       "P224.39-m69"
     ],
     ".claude/audit.config.json": [
-      "P132.4"
+      "P132.4",
+      "P226.1"
     ],
     "tests/": [
       "P137.3-3y3"
@@ -19882,6 +19922,27 @@
     ],
     "changelog.d/P224.46-m69.fixed.md": [
       "P224.46-m69"
+    ],
+    "pricing.json": [
+      "P225.2"
+    ],
+    "changelog.d/P225.1.changed.md": [
+      "P225.1"
+    ],
+    "changelog.d/P225.2.added.md": [
+      "P225.2"
+    ],
+    "changelog.d/P225.3.added.md": [
+      "P225.3"
+    ],
+    "changelog.d/P226.1.added.md": [
+      "P226.1"
+    ],
+    "changelog.d/P226.2.fixed.md": [
+      "P226.2"
+    ],
+    "changelog.d/P226.3.fixed.md": [
+      "P226.3"
     ]
   },
   "bugs": [
@@ -23334,7 +23395,7 @@
     {
       "id": "BUG-164-m69",
       "title": "Two selftest cases fail intermittently on linux CI legs and hold a phase's sign-off",
-      "status": "open",
+      "status": "in_progress",
       "severity": "med",
       "reportedAt": "2026-12-24T16:26:57Z",
       "reportedBy": null,
@@ -23346,7 +23407,7 @@
         "tests/test_drive_phase.py",
         "tests/test__clause_coverage.py"
       ],
-      "taskId": null,
+      "taskId": "P226.3",
       "fixedIn": null,
       "notes": null
     },
