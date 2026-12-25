@@ -3407,8 +3407,46 @@ def kept_selection(project, manifest_path, tree, manifest, changed, names, own,
         lambda: _affected.select(changed, meta, facts_for(), exclude=own))
 
 
+def task_gate_always_setting(config):
+    """`(paths, problem)`: the suite paths `executor.taskGateAlways` names,
+    each trimmed, as a tuple. Absent is `((), None)`; a value that is not a
+    list of non-empty strings is `((), problem)`, so a malformed key is said
+    rather than read as the empty default that defers every suite."""
+    block = (config or {}).get("executor")
+    if not isinstance(block, dict) or "taskGateAlways" not in block:
+        return (), None
+    paths = block["taskGateAlways"]
+    if not (isinstance(paths, list)
+            and all(isinstance(p, str) and p.strip() for p in paths)):
+        return (), ("executor.taskGateAlways is %r, not a list of non-empty "
+                    "suite paths" % (paths,))
+    return tuple(p.strip() for p in paths), None
+
+
+def keep_always(info, far, always):
+    """`(info, far)` with every suite of `far` that `always` names
+    (`executor.taskGateAlways`) moved into `info`'s suites, so it runs in this
+    task's gate though `keep_near` left it to the phase gate. The moved paths
+    are carried under `taskGateAlways` - the run's record says which suites
+    the key kept - and a line says so. Nothing named: both come back as
+    handed in."""
+    named = set(always)
+    hit = [s for s in far if isinstance(s, dict) and s.get("path") in named]
+    if not hit:
+        return info, far
+    paths = sorted(s.get("path") for s in hit)
+    line = ("affected: %d suite(s) named by executor.taskGateAlways run in "
+            "this task's gate although the selection would defer them to the "
+            "phase gate - %s" % (len(paths), ", ".join(paths)))
+    suites = [s for s in info.get("suites") or [] if isinstance(s, dict)]
+    return (dict(info, suites=suites + hit, taskGateAlways=paths,
+                 lines=list(info.get("lines") or []) + [line]),
+            [s for s in far if s not in hit])
+
+
 def affected_steps(tree, own_tree, manifest, phase_id, task_id, commands,
-                   records=(), seen=None, project=None, manifest_path=None):
+                   records=(), seen=None, project=None, manifest_path=None,
+                   always=()):
     """`(steps, published, info)` - the steps that join a task's measured run,
     the manifest-published commands among them, and `{lines, suites, widen}`
     saying why. For a task whose gate runs a suite it declares under
@@ -3426,7 +3464,9 @@ def affected_steps(tree, own_tree, manifest, phase_id, task_id, commands,
     the gathering's shared answers (`_affected_facts`). `project` and
     `manifest_path`, handed together, let the selection be kept per tree
     identity (`kept_selection`): a second ask over the same identity reads it
-    and gathers nothing, and then `seen` stays as it was handed in."""
+    and gathers nothing, and then `seen` stays as it was handed in. `always`
+    is `executor.taskGateAlways`' paths: a selected suite it names runs here
+    even when the deferral would leave it to the phase gate (`keep_always`)."""
     meta = manifest.get("meta") if isinstance(manifest.get("meta"), dict) else {}
     build = meta.get("buildCommands")
     build = build if isinstance(build, dict) else {}
@@ -3463,6 +3503,7 @@ def affected_steps(tree, own_tree, manifest, phase_id, task_id, commands,
         # The suites one import from the change run here AND stay owed to
         # the phase gate beside `far` (`defer_to_signoff`).
         info, far = _affected.keep_near(info)
+        info, far = keep_always(info, far, always)
     steps, info = _affected.steps_for(info, phase, meta, tree, names)
     if defers:
         steps, info = _affected.defer_to_signoff(
@@ -8665,6 +8706,13 @@ def _answer(args, out):
     # A task borrowing its phase's gate (`source == "phase"`) runs the wide gate
     # already, so it is not asked.
     if args.task is not None and not args.own and source == "task":
+        always, always_problem = task_gate_always_setting(
+            _ev.project_config_for(args.manifest, args.project_dir)[1])
+        if always_problem:
+            out("[run-test-gate] %s - this task's run cannot tell which suites "
+                "the project never defers; fix the config key, or remove it"
+                % (always_problem,))
+            return E_ASK
         # ARMED AROUND THE GATHERING TOO: its listings are project commands in
         # sessions of their own, so a SIGTERM with no handler would leave them
         # running. Armed, a stop signal surfaces as an interrupt that tears each
@@ -8679,7 +8727,7 @@ def _answer(args, out):
                 records=member_records(project, args.manifest, manifest,
                                        args.phase, tree)
                 if tree is not None else (), seen=seen,
-                project=project, manifest_path=args.manifest)
+                project=project, manifest_path=args.manifest, always=always)
         except KeyboardInterrupt as exc:
             return stopped_before_run(
                 exc, _say_on_stderr if args.as_json else out)

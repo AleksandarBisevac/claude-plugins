@@ -7,7 +7,14 @@
       "check-report-interactive.mjs",
       "verify.sh"
     ],
-    "writerBudgetUsd": 2.5
+    "writerBudgetUsd": 2.5,
+    "taskGateAlways": [
+      "tests/test__deps.py",
+      "tests/test__config.py",
+      "tests/test__manifest_merge.py",
+      "tests/test_gen_demo_manifest.py",
+      "tools/gate-parity.py"
+    ]
   },
   "review": {
     "perTask": "signals"

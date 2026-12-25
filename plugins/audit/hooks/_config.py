@@ -421,9 +421,10 @@ DEFAULTS = {
     # "waveWidth" 1 is one task at a time in the phase tree, the drive every
     # config ran before the key existed; "worktreeSetup" and "worktreeRoot" ship
     # unset (no setup command; the directory above the git root), so an absent
-    # key changes nothing.
+    # key changes nothing. "taskGateAlways" empty is no suite kept out of a task
+    # gate's deferral; run-test-gate's `task_gate_always_setting` reads it.
     "executor": {"runsGate": "own-tests", "maxHours": 3, "waveWidth": 1,
-                 "driveWithoutModel": True},
+                 "driveWithoutModel": True, "taskGateAlways": []},
     # Only the one key a form box needs a shipped answer for: `pushCarry` is false
     # when unset (`_config_rules.carry_push_setting`). `cadence` and `workflow` are
     # deliberately NOT here - an absent `cadence` means landing only, and

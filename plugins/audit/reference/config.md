@@ -90,6 +90,20 @@ A push or dispatch that fails (no remote, no `gh`, no credentials) is said in
 the did-line and tried again at the next close. The driver never prompts for
 credentials and never reads stdin on these calls.
 
+## `executor.taskGateAlways` — suites a task's gate never defers
+
+A list of suite paths, project-relative, each spelled as the affected selection
+names it (`tests/test__deps.py`). When a task's gate defers the suites its change
+can break to the phase gate, a selected suite this key names runs in the task's
+own gate instead, so a writer whose change breaks a tree-wide registry suite hears
+of it in its own run. The run prints a line naming the key and the suites it kept;
+the record still lists them under `deferred`, because the phase gate owes them a
+run over the final tree. A suite the selection did not pick is not added.
+
+Absent or empty: nothing changes - every deferred suite stays deferred. A value
+that is not a list of non-empty strings stops the task's gate with a line naming
+the key, rather than reading as absent.
+
 ## `usage.ledgerDir` — the record a commit's co-author trailer is read from
 
 The commits the driver makes through `commit-task-work.py` follow one trailer

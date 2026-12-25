@@ -12436,6 +12436,46 @@ def _deferred_cases(check):
           and len(deferred_line(lines, "tests/test_other.py", "related")) == 1
           and len(deferred_line(lines, "tests/test_core.py", "python")) == 1)
 
+    # A SUITE THE PROJECT NEVER DEFERS. The same task over the same red change,
+    # with `executor.taskGateAlways` naming `tests/test_core.py`: the suite
+    # joins this task's own run, which goes red on it, and the line names the
+    # key. `tests/test_other.py`, not named, stays deferred.
+    cfg_path = os.path.join(root, ".claude", "audit.config.json")
+    plain_cfg = {"manifestPath": "docs/audit/audit-plan.json"}
+
+    def write_cfg(cfg):
+        with open(cfg_path, "w") as fh:
+            json.dump(cfg, fh)
+    write_cfg(dict(plain_cfg, executor={"taskGateAlways": ["tests/test_core.py"]}))
+    code, lines, row, names = run("P1.1")
+    kept = [ln for ln in lines if "executor.taskGateAlways" in ln
+            and "tests/test_core.py" in ln and "deferred" not in ln.split(" - ")[-1]]
+    check("tga1 a suite executor.taskGateAlways names runs in the task's own "
+          "gate although the selection would defer it - red on it - and the "
+          "run says the key kept it: exit=%r steps=%r kept=%r"
+          % (code, names, kept),
+          code == M.E_FAIL
+          and names == [own + " + affected/python: tests/test_core.py"]
+          and len(kept) == 1
+          and len(deferred_line(lines, "tests/test_other.py", "related")) == 1
+          and len(deferred_line(lines, "tests/test_core.py", "python")) == 0)
+    write_cfg(plain_cfg)
+    code, lines, row, names = run("P1.1")
+    check("tga2 ...and with the key absent the same suite is deferred as "
+          "before: exit=%r steps=%r said=%r"
+          % (code, names, [ln for ln in lines if "affected" in ln]),
+          code == M.E_OK and names == [own]
+          and not any("executor.taskGateAlways" in ln for ln in lines)
+          and len(deferred_line(lines, "tests/test_core.py", "python")) == 1)
+    write_cfg(dict(plain_cfg, executor={"taskGateAlways": "tests/test_core.py"}))
+    code, lines, row, names = run("P1.1")
+    check("tga3 a taskGateAlways that is not a list of paths stops the task's "
+          "run and names the key, never read as absent: exit=%r lines=%r"
+          % (code, lines[-2:]),
+          code == M.E_ASK
+          and any("executor.taskGateAlways is" in ln for ln in lines))
+    write_cfg(plain_cfg)
+
     code, lines, row, names = run("P1.2")
     check("dfr2 ...while a task with NO tests.add over the same change keeps "
           "the affected arms in its run, and goes red on the suite they "

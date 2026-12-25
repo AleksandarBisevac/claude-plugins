@@ -689,6 +689,14 @@ is still true of a nested key.
   `tests/test__verdict_binding.py` (`vb38`, `vb39`) are what hold the behaviour it
   describes.
 
+  **`executor.taskGateAlways` is an added key and keeps it.** Absent or empty, a task's
+  gate defers exactly what it deferred before. Set, it is a list of suite paths: a suite
+  it names that the affected selection picked and would leave to the phase gate runs in
+  the task's own gate instead, with a line naming the key, and stays on the record's
+  `deferred` list, since the phase gate still owes it a run over the final tree. A value
+  that is not a list of non-empty strings stops the task's gate rather than reading as
+  absent. `tests/test_run_test_gate.py` (`tga`) holds the behaviour.
+
   **`journal.enabled` breaks this promise in 4.0.0, a major.** The key is still read,
   and `true` and `false` mean what they always meant. What changes is absence: a config
   that does not set the key used to record every Edit, Write and Bash call that touched
