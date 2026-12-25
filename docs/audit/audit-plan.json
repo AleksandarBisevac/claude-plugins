@@ -12862,7 +12862,8 @@
       "P224.46-m69",
       "P226.2",
       "P226.3",
-      "P226.4-d37"
+      "P226.4-d37",
+      "P226.5-d37"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -13907,7 +13908,8 @@
       "P224.43-m69",
       "P224.45-m69",
       "P224.46-m69",
-      "P226.2"
+      "P226.2",
+      "P226.5-d37"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -15885,7 +15887,8 @@
       "P224.42-m69",
       "P224.45-m69",
       "P224.46-m69",
-      "P226.2"
+      "P226.2",
+      "P226.5-d37"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -16387,7 +16390,8 @@
       "P226.1",
       "P226.2",
       "P226.3",
-      "P226.4-d37"
+      "P226.4-d37",
+      "P226.5-d37"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -17516,7 +17520,8 @@
       "P224.46-m69",
       "P226.2",
       "P226.3",
-      "P226.4-d37"
+      "P226.4-d37",
+      "P226.5-d37"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -19964,6 +19969,9 @@
     ],
     "changelog.d/P226.4-d37.fixed.md": [
       "P226.4-d37"
+    ],
+    "changelog.d/P226.5-d37.fixed.md": [
+      "P226.5-d37"
     ]
   },
   "bugs": [
@@ -23416,7 +23424,7 @@
     {
       "id": "BUG-164-m69",
       "title": "Two selftest cases fail intermittently on linux CI legs and hold a phase's sign-off",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "med",
       "reportedAt": "2026-12-24T16:26:57Z",
       "reportedBy": null,
@@ -23429,7 +23437,7 @@
         "tests/test__clause_coverage.py"
       ],
       "taskId": "P226.3",
-      "fixedIn": null,
+      "fixedIn": "db7abcf3e253",
       "notes": null
     },
     {

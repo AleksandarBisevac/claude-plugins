@@ -23215,16 +23215,21 @@ def text_named_files(ctx, suite, tail):
     one tracked `.py` of the tree assigns at the top level (`by` the name).
     A lint naming the table it wants (`add an OTHER_WRITERS row`) points at
     its defining file only this way. `line` is the failing line that put the
-    file there, the first one naming it; the suite itself is never added."""
-    top = ctx.get("gitRoot") or ctx["project"]
+    file there, the first one naming it; the suite itself is never added.
+    A failing line is a `FAIL ` line, the case's or the sweep's per-file one:
+    the tail is mostly PASS lines, whose labels name paths and constants too,
+    and in a run red only together every failing suite shares that tail. A
+    path is project-relative, as a plan names it."""
     found, names = [], []
     for raw in str(tail or "").replace("\\", "/").splitlines():
         line = raw.strip()
+        if not line.startswith("FAIL "):
+            continue
         for path in _TEXT_PATH.findall(line):
             if path != suite and os.path.isfile(os.path.join(ctx["project"], path)):
                 found.append({"path": path, "line": line, "by": "path"})
         names.extend((n, line) for n in _TABLE_NAME.findall(line))
-    defined = table_definitions(top, sorted(set(n for n, _l in names)))
+    defined = table_definitions(ctx["project"], sorted(set(n for n, _l in names)))
     for name, line in names:
         if defined.get(name) and defined[name] != suite:
             found.append({"path": defined[name], "line": line, "by": name})
@@ -23238,13 +23243,17 @@ def text_named_files(ctx, suite, tail):
 
 def table_definitions(top, names):
     """`{name: path}` - for each of `names`, the one tracked `.py` under `top`
-    assigning it at the top level (`git grep`); a name no file or more than
-    one file assigns is left out, and so is every name when git cannot say."""
+    assigning it at the top level (`git grep`), relative to `top`; git run in
+    a subdirectory of its checkout searches that directory alone and prints
+    paths from it, and a row climbing out of `top` is dropped. A name no file
+    or more than one file assigns is left out, and so is every name when git
+    cannot say."""
     if not names:
         return {}
     try:
         done = subprocess.run(
-            ["git", "-C", top, "grep", "-n", "-E", "-e",
+            ["git", "-C", top, "-c", "grep.fullName=false", "grep", "-n",
+             "-E", "-e",
              "^(%s)[[:space:]]*(:|=[^=])" % ("|".join(names),), "--", "*.py"],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
             timeout=60)
@@ -23254,7 +23263,7 @@ def table_definitions(top, names):
     for row in done.stdout.splitlines() if done.returncode == 0 else []:
         path, _sep, rest = row.partition(":")
         name = re.match(r"\d+:([A-Z0-9_]+)", rest)
-        if name:
+        if name and not path.startswith("../"):
             files.setdefault(name.group(1), set()).add(path)
     return dict((n, sorted(p)[0]) for n, p in files.items() if len(p) == 1)
 

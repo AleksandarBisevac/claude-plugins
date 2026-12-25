@@ -30207,6 +30207,54 @@ def _deferred_introducer_units(check):
               len(filed) == 1 and filed[0]["file"] == deps
               and mine.get("text", []) == []
               and "is in scope because" not in filed[0]["issue"])
+
+        # PASS LINES ARE NOT FAILING LINES: the tail is mostly passing cases,
+        # whose labels name paths and constants the failure has nothing to do
+        # with.
+        passing = ("PASS dw1 tools/lints/_deps.py lists every writer\n"
+                   "PASS dw2 OTHER_WRITERS holds no stale row\n")
+        bare_fail = "FAIL dw3 a writer the table does not list\n"
+        only_pass = M.text_named_files(
+            _step_ctx(project=repo, gitRoot=repo, stateDir=state), deps,
+            passing + bare_fail)
+        check("dfi10 PASS lines naming tools/lints/_deps.py and OTHER_WRITERS, "
+              "and a FAIL line naming neither, scope no file: %r"
+              % (only_pass,), only_pass == [])
+        named_fail = "FAIL dw3 a writer the table does not list: OTHER_WRITERS"
+        from_fail = M.text_named_files(
+            _step_ctx(project=repo, gitRoot=repo, stateDir=state), deps,
+            passing + named_fail + "\n")
+        check("dfi11 THE TWIN: the same PASS lines with a FAIL line naming "
+              "OTHER_WRITERS scope tools/lints/_deps.py, by the FAIL line: %r"
+              % (from_fail,),
+              from_fail == [{"path": "tools/lints/_deps.py",
+                             "line": named_fail, "by": "OTHER_WRITERS"}])
+
+        # PROJECT IN A SUBDIRECTORY: a constant's file is spelled from the
+        # project, as a plan names it, and one defined outside it adds nothing.
+        outer = os.path.join(state, "outer")
+        app = os.path.join(outer, "app")
+        for rel, body in (("app/tools/lints/_deps.py", "APP_TABLE = ()\n"),
+                          ("app/tests/test__deps.py", "X = APP_TABLE\n"),
+                          ("other/x.py", "OUT_TABLE = ()\n")):
+            os.makedirs(os.path.dirname(os.path.join(outer, rel)),
+                        exist_ok=True)
+            with open(os.path.join(outer, rel), "w", encoding="utf-8") as fh:
+                fh.write(body)
+        _harness.git(outer, "init", "-q")
+        _harness.git(outer, "add", "-A")
+        sub_ctx = _step_ctx(project=app, gitRoot=outer, stateDir=state)
+        in_line = "FAIL dw4 add an APP_TABLE row"
+        inside = M.text_named_files(sub_ctx, deps, in_line)
+        check("dfi12 with the project in app/ of the git root, APP_TABLE "
+              "defined in the project resolves to tools/lints/_deps.py, not "
+              "app/tools/lints/_deps.py: %r" % (inside,),
+              inside == [{"path": "tools/lints/_deps.py", "line": in_line,
+                          "by": "APP_TABLE"}])
+        outside = M.text_named_files(sub_ctx, deps,
+                                     "FAIL dw5 add an OUT_TABLE row")
+        check("dfi13 THE TWIN: OUT_TABLE, defined outside the project, adds "
+              "nothing: %r" % (outside,), outside == [])
     finally:
         _harness.remove_tree(state)
 
