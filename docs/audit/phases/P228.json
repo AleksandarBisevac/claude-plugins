@@ -8365,6 +8365,11 @@
           "reader": "tools/prove-gates.py",
           "reads": "tools/sweep-selftests.py",
           "text": "declared to answer a reading: tools/prove-gates.py reads tools/sweep-selftests.py - quotes its text beside its path: 'def _selftest():'"
+        },
+        {
+          "at": "2026-12-25T22:46:47Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-25T22:46:02Z over scope b65c97fa56bd",
+          "origin": "drive"
         }
       ],
       "timing": {
@@ -8490,7 +8495,7 @@
     {
       "id": "P228.20-o5v",
       "title": "Locating a package script's directory reads npm's own flags after the script name",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Phase code review: command_dir (stamp-verification.py ~1982) now stops at the first positional word, which is right for pnpm and yarn, but npm still reads its own flags after the script name unless they follow `--`, so `npm run test --prefix packages/api` used to resolve and now returns None (fails safe - twin-checked or not credited - but the docstring's claim is wrong for npm). Read flags per package manager: for npm, a --prefix (and -C if npm documents it) after the script name and before `--` still names the directory; pnpm/yarn keep the current rule. Check npm's documented behaviour (verifying-external-behavior: cite the npm docs for run-script flag parsing in a comment). Cases: npm run test --prefix packages/api resolves to packages/api; npm run test -- --prefix x does not; pnpm unchanged. DEPENDANTS: tests/test_stamp_verification.py command_dir cases.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/stamp-verification.py",
@@ -8513,14 +8518,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-25T22:46:52Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -8530,7 +8535,18 @@
           "reads": "plugins/audit/scripts/governance/stamp-verification.py",
           "text": "declared to answer a reading: tests/test_stamp_verification.py reads plugins/audit/scripts/governance/stamp-verification.py - its own suite"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-25T22:46:52Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-25T22:46:52Z",
+        "dirtyPaths": 2,
+        "record": "3fa571adbf01a8e34fe0553d74a50cdc"
+      }
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
@@ -8581,7 +8597,8 @@
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
       "held": [
-        "P228.16-o5v"
+        "P228.16-o5v",
+        "P228.17-o5v"
       ],
       "records": [
         "docs/audit/audit-plan.json",
