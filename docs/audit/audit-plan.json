@@ -1440,6 +1440,12 @@
       "title": "Every open low defect fixed before 4.1",
       "status": "pending",
       "shard": "phases/P228.json"
+    },
+    {
+      "id": "P229",
+      "title": "Catch a red where it is made",
+      "status": "pending",
+      "shard": "phases/P229.json"
     }
   ],
   "fileIndex": {
@@ -1578,7 +1584,8 @@
       "P195.6-fj9",
       "P195.9-fj9",
       "P215.29",
-      "P216.9"
+      "P216.9",
+      "P229.6"
     ],
     ".gitignore": [
       "P4.4",
@@ -2006,7 +2013,10 @@
       "P224.8",
       "P225.1",
       "P226.1",
-      "P228.8"
+      "P228.8",
+      "P229.2",
+      "P229.7",
+      "P229.8"
     ],
     "CONTRIBUTING.md": [
       "P2.2",
@@ -2119,7 +2129,8 @@
       "P209.15-9dw",
       "P210.13-meb",
       "P212.9",
-      "P228.10"
+      "P228.10",
+      "P229.6"
     ],
     "PLUGIN-BUILD-GUIDE.md": [
       "P2.4",
@@ -3645,7 +3656,8 @@
       "P221.16",
       "P222.3",
       "P225.1",
-      "P228.7"
+      "P228.7",
+      "P229.7"
     ],
     "plugins/audit/SECURITY.md": [
       "P72.1"
@@ -4380,7 +4392,8 @@
       "P224.8",
       "P224.40-m69",
       "P226.1",
-      "P228.8"
+      "P228.8",
+      "P229.8"
     ],
     "plugins/audit/hooks/detect-plan-skip.py": [
       "P1.1",
@@ -5127,7 +5140,9 @@
       "P224.8",
       "P225.1",
       "P226.1",
-      "P228.8"
+      "P228.8",
+      "P229.7",
+      "P229.8"
     ],
     "plugins/audit/schema/audit-plan.schema.json": [
       "P1.5",
@@ -5230,7 +5245,8 @@
       "P224.17-m69",
       "P225.1",
       "P225.5-aqu",
-      "P228.12"
+      "P228.12",
+      "P229.2"
     ],
     "plugins/audit/scripts/_deps.py": [
       "P15.1",
@@ -5494,7 +5510,9 @@
       "P219.2",
       "P219.5",
       "P219.13-hi8",
-      "P225.1"
+      "P225.1",
+      "P229.7",
+      "P229.8"
     ],
     "plugins/audit/scripts/config/_help.py": [
       "P10.2",
@@ -6518,7 +6536,8 @@
       "P217.15-2b2",
       "P222.8",
       "P222.16-zia",
-      "P226.1"
+      "P226.1",
+      "P229.8"
     ],
     "plugins/audit/scripts/governance/stamp-verification.py": [
       "P43.4",
@@ -6815,7 +6834,8 @@
       "P210.24-meb",
       "P215.29",
       "P224.16-m69",
-      "P224.44-m69"
+      "P224.44-m69",
+      "P229.2"
     ],
     "plugins/audit/scripts/manifest/_manifest_phases.py": [
       "P22.4",
@@ -7557,7 +7577,9 @@
       "P219.2",
       "P218.12-jf5",
       "P218.6",
-      "P225.1"
+      "P225.1",
+      "P229.7",
+      "P229.8"
     ],
     "plugins/audit/scripts/panel/_panel_state.py": [
       "P12.3",
@@ -10980,7 +11002,8 @@
       "P219.6",
       "P219.11-hi8",
       "P224.19-m69",
-      "P225.9-aqu"
+      "P225.9-aqu",
+      "P229.6"
     ],
     "tools/harvest-worktree.py": [
       "P43.3"
@@ -11207,7 +11230,9 @@
       "P224.43-m69",
       "P225.1",
       "P225.9-aqu",
-      "P226.4-d37"
+      "P226.4-d37",
+      "P229.3",
+      "P229.4"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -11392,7 +11417,8 @@
       "P195.6-fj9",
       "P195.9-fj9",
       "P195.16-fj9",
-      "P195.18-fj9"
+      "P195.18-fj9",
+      "P229.6"
     ],
     "plugins/audit/scripts/governance/_gate_derive.py": [
       "P79.2",
@@ -12936,7 +12962,9 @@
       "P226.3",
       "P226.4-d37",
       "P226.5-d37",
-      "P227.1"
+      "P227.1",
+      "P229.9",
+      "P229.10"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -13992,7 +14020,9 @@
       "P227.1",
       "P228.1",
       "P228.2",
-      "P228.3"
+      "P228.3",
+      "P229.2",
+      "P229.7"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -14792,7 +14822,8 @@
       "P191.2-l8h",
       "P207.3",
       "P222.8",
-      "P222.16-zia"
+      "P222.16-zia",
+      "P229.8"
     ],
     "plugins/audit/tests/test__affected_tests.py": [
       "P125.8",
@@ -14865,7 +14896,9 @@
       "P210.29-meb",
       "P224.8",
       "P226.1",
-      "P228.8"
+      "P228.8",
+      "P229.7",
+      "P229.8"
     ],
     "plugins/audit/tests/test__usage_routing.py": [
       "P125.2",
@@ -15625,7 +15658,8 @@
       "P219.13-hi8",
       "P221.17",
       "P225.1",
-      "P226.1"
+      "P226.1",
+      "P229.8"
     ],
     "tests/test__demo_cast.py": [
       "P131.1",
@@ -16181,7 +16215,8 @@
       "P215.29",
       "P217.12-2b2",
       "P224.16-m69",
-      "P224.44-m69"
+      "P224.44-m69",
+      "P229.2"
     ],
     "tests/test__manifest_phases.py": [
       "P131.1",
@@ -16321,7 +16356,9 @@
       "P212.20-wn7",
       "P215.28",
       "P219.2",
-      "P218.12-jf5"
+      "P218.12-jf5",
+      "P229.7",
+      "P229.8"
     ],
     "tests/test__panel_state.py": [
       "P131.1",
@@ -16494,7 +16531,8 @@
       "P226.2",
       "P226.3",
       "P226.4-d37",
-      "P226.5-d37"
+      "P226.5-d37",
+      "P229.3"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -17645,7 +17683,9 @@
       "P228.2",
       "P228.3",
       "P228.4",
-      "P228.5"
+      "P228.5",
+      "P229.2",
+      "P229.7"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -18038,7 +18078,8 @@
       "P221.10",
       "P222.8",
       "P222.16-zia",
-      "P226.1"
+      "P226.1",
+      "P229.8"
     ],
     "tests/test_set_priority.py": [
       "P131.1"
@@ -18347,7 +18388,8 @@
       "P220.8",
       "P221.25-sgf",
       "P226.3",
-      "P228.12"
+      "P228.12",
+      "P229.5"
     ],
     "tests/test__config_rules_lints.py": [
       "P131.2",
@@ -18405,7 +18447,8 @@
       "P168.18-icj",
       "P168.19-icj",
       "P224.19-m69",
-      "P225.9-aqu"
+      "P225.9-aqu",
+      "P229.3"
     ],
     "plugins/audit/scripts/status/_impact.py": [
       "P131.18-dau",
@@ -18444,7 +18487,10 @@
     ".claude/audit.config.json": [
       "P132.4",
       "P226.1",
-      "P228.8"
+      "P228.8",
+      "P229.1",
+      "P229.7",
+      "P229.8"
     ],
     "tests/": [
       "P137.3-3y3"
@@ -18683,7 +18729,8 @@
       "P215.8",
       "P216.5",
       "P216.19-5hk",
-      "P221.6"
+      "P221.6",
+      "P229.2"
     ],
     "tests/test__task_timing.py": [
       "P167.2",
@@ -18696,7 +18743,8 @@
       "P215.8",
       "P216.5",
       "P216.19-5hk",
-      "P221.6"
+      "P221.6",
+      "P229.2"
     ],
     "tools/replay-affected.py": [
       "P168.7"
@@ -20159,6 +20207,42 @@
     ],
     "changelog.d/P228.12.fixed.md": [
       "P228.12"
+    ],
+    "tools/affected-regressions.json": [
+      "P229.3"
+    ],
+    "tools/suite-reads.py": [
+      "P229.4"
+    ],
+    "changelog.d/P229.1.changed.md": [
+      "P229.1"
+    ],
+    "changelog.d/P229.2.added.md": [
+      "P229.2"
+    ],
+    "changelog.d/P229.3.added.md": [
+      "P229.3"
+    ],
+    "changelog.d/P229.4.added.md": [
+      "P229.4"
+    ],
+    "changelog.d/P229.5.fixed.md": [
+      "P229.5"
+    ],
+    "changelog.d/P229.6.changed.md": [
+      "P229.6"
+    ],
+    "changelog.d/P229.7.changed.md": [
+      "P229.7"
+    ],
+    "changelog.d/P229.8.added.md": [
+      "P229.8"
+    ],
+    "changelog.d/P229.9.changed.md": [
+      "P229.9"
+    ],
+    "changelog.d/P229.10.changed.md": [
+      "P229.10"
     ]
   },
   "bugs": [
