@@ -159,6 +159,26 @@ STALE_MINUTES = 60          # only consulted when liveness is unknowable
 # Zero is the old behaviour, and is what a caller passes to read a refusal at once.
 WAIT_SECONDS = 5.0
 POLL_SECONDS = 0.05
+# The plan index lock is never held across a run: every holder takes it for one
+# structural write and the revalidation of the whole plan that write must carry,
+# and revalidation grows with the plan and with the load parallel drives put on
+# the machine. So a caller naming no wait waits a live holder of that name out
+# for this multiple of `WAIT_SECONDS` - a writer meeting another phase's write is
+# recorded once it lands, and a holder still live past the bound is refused,
+# named, as before. A multiple rather than its own figure, so a caller that sets
+# `WAIT_SECONDS` to zero to read a refusal at once still reads it at once.
+INDEX_LOCK_NAME = "index"
+INDEX_WAIT_FACTOR = 6
+
+
+def default_wait(name):
+    """Seconds a live holder of `name` is waited out when the caller names no
+    wait: the index lock's longer bound, `WAIT_SECONDS` for every other name."""
+    if name == INDEX_LOCK_NAME:
+        return WAIT_SECONDS * INDEX_WAIT_FACTOR
+    return WAIT_SECONDS
+
+
 # How many times one acquire asks again after the claim it judged dead turned out
 # not to be the one on disk. A claim that vanished settles in one more ask; a name
 # whose claim is replaced on every ask is not a vanished holder, and the retry
@@ -1609,7 +1629,7 @@ def acquire(project, name, note=None, takeover=False, session=None, pid=None,
     """Take `name` for this project -> an exit code, which `held()` reads.
 
     `wait` is how long a LIVE holder is waited out before the refusal is printed,
-    defaulting to `WAIT_SECONDS`; zero refuses the moment the name exists. Three
+    defaulting to `default_wait(name)`; zero refuses the moment the name exists. Three
     answers are never waited for, because waiting cannot change any of them: a
     holder that is not alive will not become any more gone, a claim this run
     already holds is this run's, and a claim that could not be written names a
@@ -1688,7 +1708,8 @@ def acquire(project, name, note=None, takeover=False, session=None, pid=None,
         info["sessionId"] = sid
 
     path = os.path.join(ld, name + ".lock")
-    deadline = time.monotonic() + (WAIT_SECONDS if wait is None else float(wait))
+    deadline = time.monotonic() + (default_wait(name) if wait is None
+                                   else float(wait))
     revisits = 0
     while True:
         # STAMPED EACH TIME ROUND, so the claim dates from when it landed rather

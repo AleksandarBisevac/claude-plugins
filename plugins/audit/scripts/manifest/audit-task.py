@@ -4655,9 +4655,36 @@ def _fixes_targets(assembled, phase, fixes, files, project, records=()):
     return found, None
 
 
+def _invalid_before_add(mpath, out):
+    """`E_INVALID` after printing the findings when the plan is already invalid,
+    else None. Asked before the lock: it reads and writes nothing the lock
+    serialises, and a plan valid here stays valid under the lock because every
+    write revalidates from disk and rolls back on a finding. Refusing before the
+    write is what tells "your add broke it" apart from "it was broken when you
+    arrived" -- the rollback in `_locked_add` is reserved for the first. A plan
+    that cannot be read is left to the locked read, which says so."""
+    try:
+        assembled = _mio.load_manifest(mpath)
+    except Exception:
+        return None
+    if not isinstance(assembled, dict):
+        return None
+    pre_findings, _pre_w = _validator().validate(assembled)
+    if not pre_findings:
+        return None
+    out("[audit-task] the manifest is already invalid -- nothing "
+        "written; fix these first:")
+    for line in pre_findings:
+        out("FINDING: " + line)
+    return E_INVALID
+
+
 def _locked_add(args, project, config, mpath, title, out):
     """Everything between acquire and release: read, allocate, mutate, write,
-    validate-from-disk, roll back on findings, journal, report."""
+    validate-from-disk, roll back on findings, journal. Returns an exit code,
+    or after a kept write the report as a callable `_under_lock` runs once the
+    lock is released - the reader check, the git questions and the lines it
+    prints read the tree and the plan and write nothing."""
     try:
         raw_index = _mio.read_json(mpath)
         assembled = _mio.load_manifest(mpath)
@@ -4669,17 +4696,6 @@ def _locked_add(args, project, config, mpath, title, out):
         return E_USAGE
 
     vm = _validator()
-    pre_findings, _pre_w = vm.validate(assembled)
-    if pre_findings:
-        # Refusing BEFORE the write is what tells "your add broke it" apart
-        # from "it was broken when you arrived" -- the rollback below is
-        # reserved for the first.
-        out("[audit-task] the manifest is already invalid -- nothing "
-            "written; fix these first:")
-        for line in pre_findings:
-            out("FINDING: " + line)
-        return E_INVALID
-
     phase_basis = []
     phase = _resolve_phase(assembled, args.phase, out,
                            _id_shape.current_branch(os.path.dirname(os.path.abspath(mpath))),
@@ -4862,122 +4878,124 @@ def _locked_add(args, project, config, mpath, title, out):
 
     jres = _journal_add(project, config, mpath, task_id, phase_id, title,
                         healed, _companion_basis(companions))
-    # The inline-suite note above already says this about a file of that shape,
-    # so the one line is printed once.
-    sole_file_warning = (None if tdd_note else _sole_file_red_first_warning(
-        task["tests"]["mode"], task["files"],
-        _tests_add_paths(task["tests"].get("add"))[0], missing))
-    waiting = _waiting_on(assembled, task)
-    index_note = _index_dirty_note(written, mpath, project, phase_id)
-    git_root = os.path.abspath(os.path.join(project,
-                                            (config or {}).get("gitRoot") or "."))
-    branch_note = _phase_branch_note(git_root, phase, cwd=git_root)
-    # `start`'S READER QUESTION, ASKED HERE where it can still be answered -
-    # the same set, in the same words, so a task is not added in silence and
-    # refused hours later when the drive starts it. A warning: the add stands.
-    unanswered, unread = _unanswered_readers(project, config, mpath, task)
-    if args.as_json:
-        result = {"ok": True, "id": task_id, "phase": phase_id,
-                  "unansweredReaders": _unanswered_rows(unanswered),
-                  "readersUnsearched": unread,
-                  "phaseBasis": phase_basis[0] if phase_basis else None,
-                  "title": title, "task": task, "written": written,
-                  "healed": healed,
-                  # GROUPED HERE TOO. One line per rule with its count and every
-                  # id named - the human branch below has grouped these since a
-                  # plan put nineteen identical advisories under every write, and
-                  # this block went on carrying one per item into whatever reads
-                  # it. Nothing is elided: the cap is for an eye that can rerun
-                  # with `--verbose`, and this reader cannot.
-                  "warnings": _wg.collapse_machine(warnings, written_manifest),
-                  "filesNotOnDisk": missing,
-                  "redFirstWarning": sole_file_warning,
-                  # THE SAME ACCOUNT AS DATA: WHICH `tests.add` entries the `files` union
-                  # could not carry. A machine surface that reported only the
-                  # resulting `files` would show a scope with nothing wrong
-                  # with it and no way to tell that a case file is outside it.
-                  "testsAddNamingNoFile": list(unnamed_add),
-                  # Which of the three defaults the gate came from. `add-phase`
-                  # spells the same fact with the same key, because a reader
-                  # comparing a phase's basis with a task's is comparing one
-                  # kind of answer.
-                  "testGateBasis": gate_basis,
-                  "companions": companions,
-                  "companionNotes": companion_notes,
-                  "gateDirectories": _gate_directory_notes(
-                      project, task["tests"]["gate"], assembled.get("meta")),
-                  "ready": not waiting, "waitingOn": waiting}
-        result.update(jres)
-        result.update(stdin_notes_key(args))
-        result.update(project_basis_key(args))
-        result.update(_index_dirty_key(index_note))
-        result.update(_phase_branch_key(branch_note))
-        result.update(_acceptance_key(task.get("description")))
-        out(json.dumps(result, indent=2, sort_keys=True))
+    def add_report():
+        # The inline-suite note above already says this about a file of that shape,
+        # so the one line is printed once.
+        sole_file_warning = (None if tdd_note else _sole_file_red_first_warning(
+            task["tests"]["mode"], task["files"],
+            _tests_add_paths(task["tests"].get("add"))[0], missing))
+        waiting = _waiting_on(assembled, task)
+        # `start`'S READER QUESTION, ASKED HERE where it can still be answered -
+        # the same set, in the same words, so a task is not added in silence and
+        # refused hours later when the drive starts it. A warning: the add stands.
+        unanswered, unread = _unanswered_readers(project, config, mpath, task)
+        index_note = _index_dirty_note(written, mpath, project, phase_id)
+        git_root = os.path.abspath(os.path.join(project,
+                                                (config or {}).get("gitRoot") or "."))
+        branch_note = _phase_branch_note(git_root, phase, cwd=git_root)
+        if args.as_json:
+            result = {"ok": True, "id": task_id, "phase": phase_id,
+                      "unansweredReaders": _unanswered_rows(unanswered),
+                      "readersUnsearched": unread,
+                      "phaseBasis": phase_basis[0] if phase_basis else None,
+                      "title": title, "task": task, "written": written,
+                      "healed": healed,
+                      # GROUPED HERE TOO. One line per rule with its count and every
+                      # id named - the human branch below has grouped these since a
+                      # plan put nineteen identical advisories under every write, and
+                      # this block went on carrying one per item into whatever reads
+                      # it. Nothing is elided: the cap is for an eye that can rerun
+                      # with `--verbose`, and this reader cannot.
+                      "warnings": _wg.collapse_machine(warnings, written_manifest),
+                      "filesNotOnDisk": missing,
+                      "redFirstWarning": sole_file_warning,
+                      # THE SAME ACCOUNT AS DATA: WHICH `tests.add` entries the `files` union
+                      # could not carry. A machine surface that reported only the
+                      # resulting `files` would show a scope with nothing wrong
+                      # with it and no way to tell that a case file is outside it.
+                      "testsAddNamingNoFile": list(unnamed_add),
+                      # Which of the three defaults the gate came from. `add-phase`
+                      # spells the same fact with the same key, because a reader
+                      # comparing a phase's basis with a task's is comparing one
+                      # kind of answer.
+                      "testGateBasis": gate_basis,
+                      "companions": companions,
+                      "companionNotes": companion_notes,
+                      "gateDirectories": _gate_directory_notes(
+                          project, task["tests"]["gate"], assembled.get("meta")),
+                      "ready": not waiting, "waitingOn": waiting}
+            result.update(jres)
+            result.update(stdin_notes_key(args))
+            result.update(project_basis_key(args))
+            result.update(_index_dirty_key(index_note))
+            result.update(_phase_branch_key(branch_note))
+            result.update(_acceptance_key(task.get("description")))
+            out(json.dumps(result, indent=2, sort_keys=True))
+            return 0
+        out("[audit-task] %s added to %s -- %s" % (task_id, phase_id, title))
+        for pb in phase_basis:
+            out("  phase: %s -- of the running %s, the one whose branch %s is checked out"
+                % (pb["phase"], ", ".join(pb["inProgress"]), pb["branch"]))
+        out("  tests.mode %s  model %s  risk %s  skills %s"
+            % (task["tests"]["mode"], task["model"], task["risk"],
+               json.dumps(task["skills"])))
+        if tdd_note:
+            out("  NOTE: " + tdd_note)
+        # The basis rides every gate line, narrow or wide, exactly as it does under
+        # `add-phase`: the entries alone cannot tell a scope this command derived
+        # from a scope it inherited, and an operator who cannot tell reads the shard
+        # to find out.
+        out("  gate: %s (%s)"
+            % (", ".join(task["tests"]["gate"]) if task["tests"]["gate"]
+               else "none", gate_basis))
+        for line in _gate_directory_notes(project, task["tests"]["gate"],
+                                          assembled.get("meta")):
+            out(line)
+        _say_acceptance_reading(task.get("description"), out)
+        if not task["tests"]["gate"]:
+            # `scope`'s and `retarget`'s rule at the third write site: an empty gate is
+            # a designed state and silence over it reads as breakage. It is printed off
+            # the STATE here rather than off a change, because a creation has no prior
+            # state to have moved from - and it fires whether the empty gate came from
+            # `--gate-clear` or was inherited from a phase that has none, since a
+            # reader of the report cares which state the task is in and not which
+            # route reached it.
+            out(_empty_task_gate_note(False))
+        if task["files"]:
+            out("  files: %d (fileIndex updated)" % len(task["files"]))
+        for item in companions:
+            out("  companion: %s -- %s" % (item["path"], item["basis"]))
+        for note in companion_notes:
+            out("  companion note: %s" % (note,))
+        unnamed_note = _unnamed_add_note(unnamed_add)
+        if unnamed_note:
+            out(unnamed_note)
+        missing_note = _not_on_disk_note(project, missing)
+        if missing_note:
+            out(missing_note)
+        if sole_file_warning:
+            out(sole_file_warning)
+        for row in healed:
+            out("  healed: %s" % _panel_write._fmt_change(row))
+        for line in _unanswered_warning(task_id, unanswered, unread):
+            out(line)
+        # Grouped, not one line per item: a plan whose phases carry no area tag put
+        # nineteen identical advisories under every `add`, and what they buried was
+        # the line about THIS task. `--json` keeps every warning - see `result` above,
+        # which is a machine surface and does not read.
+        for line in _wg.collapse(warnings, written_manifest):
+            out("WARNING: " + line)
+        if not jres.get("journaled") and jres.get("journaledWhy") == "failed":
+            out(_not_journaled_line(jres, "the task.add row"))
+        out("  written: %s" % ", ".join(written))
+        if index_note:
+            out(index_note)
+        if branch_note:
+            out(branch_note)
+        for line in _readiness_lines(waiting, task_id):
+            out(line)
         return 0
-    out("[audit-task] %s added to %s -- %s" % (task_id, phase_id, title))
-    for pb in phase_basis:
-        out("  phase: %s -- of the running %s, the one whose branch %s is checked out"
-            % (pb["phase"], ", ".join(pb["inProgress"]), pb["branch"]))
-    out("  tests.mode %s  model %s  risk %s  skills %s"
-        % (task["tests"]["mode"], task["model"], task["risk"],
-           json.dumps(task["skills"])))
-    if tdd_note:
-        out("  NOTE: " + tdd_note)
-    # The basis rides every gate line, narrow or wide, exactly as it does under
-    # `add-phase`: the entries alone cannot tell a scope this command derived
-    # from a scope it inherited, and an operator who cannot tell reads the shard
-    # to find out.
-    out("  gate: %s (%s)"
-        % (", ".join(task["tests"]["gate"]) if task["tests"]["gate"]
-           else "none", gate_basis))
-    for line in _gate_directory_notes(project, task["tests"]["gate"],
-                                      assembled.get("meta")):
-        out(line)
-    _say_acceptance_reading(task.get("description"), out)
-    if not task["tests"]["gate"]:
-        # `scope`'s and `retarget`'s rule at the third write site: an empty gate is
-        # a designed state and silence over it reads as breakage. It is printed off
-        # the STATE here rather than off a change, because a creation has no prior
-        # state to have moved from - and it fires whether the empty gate came from
-        # `--gate-clear` or was inherited from a phase that has none, since a
-        # reader of the report cares which state the task is in and not which
-        # route reached it.
-        out(_empty_task_gate_note(False))
-    if task["files"]:
-        out("  files: %d (fileIndex updated)" % len(task["files"]))
-    for item in companions:
-        out("  companion: %s -- %s" % (item["path"], item["basis"]))
-    for note in companion_notes:
-        out("  companion note: %s" % (note,))
-    unnamed_note = _unnamed_add_note(unnamed_add)
-    if unnamed_note:
-        out(unnamed_note)
-    missing_note = _not_on_disk_note(project, missing)
-    if missing_note:
-        out(missing_note)
-    if sole_file_warning:
-        out(sole_file_warning)
-    for row in healed:
-        out("  healed: %s" % _panel_write._fmt_change(row))
-    for line in _unanswered_warning(task_id, unanswered, unread):
-        out(line)
-    # Grouped, not one line per item: a plan whose phases carry no area tag put
-    # nineteen identical advisories under every `add`, and what they buried was
-    # the line about THIS task. `--json` keeps every warning - see `result` above,
-    # which is a machine surface and does not read.
-    for line in _wg.collapse(warnings, written_manifest):
-        out("WARNING: " + line)
-    if not jres.get("journaled") and jres.get("journaledWhy") == "failed":
-        out(_not_journaled_line(jres, "the task.add row"))
-    out("  written: %s" % ", ".join(written))
-    if index_note:
-        out(index_note)
-    if branch_note:
-        out(branch_note)
-    for line in _readiness_lines(waiting, task_id):
-        out(line)
-    return 0
+    return add_report
 
 
 def _dry_run_report(args, out, vm, assembled, task, phase_id, gate_basis, missing,
@@ -12096,7 +12114,8 @@ def _plan_location(args, project):
                     else _panel_write._manifest_path(project, config))
 
 
-def _under_lock(args, project, out, body, must_exist=True, create=False):
+def _under_lock(args, project, out, body, must_exist=True, create=False,
+                prelock=None):
     """Config, manifest path, the index lock, `body`, release.
 
     ONE copy for every verb. The lock comes BEFORE the read: ids are allocated
@@ -12130,6 +12149,10 @@ def _under_lock(args, project, out, body, must_exist=True, create=False):
     `_create_then`), so no reader sees a plan with no phase and a refusal
     leaves no plan at the real path. The verbs that need an existing phase keep
     `must_exist`.
+
+    `prelock(config, mpath)` is a read-only refusal asked after the existence
+    check and before the lock, returning an exit code or None; a body returning
+    a callable has it run after the release.
     """
     args.project_basis = _panel_write.standing_elsewhere(resolve_basis(args))
     if args.project_basis["note"] and not args.as_json:
@@ -12146,13 +12169,18 @@ def _under_lock(args, project, out, body, must_exist=True, create=False):
             "the very first one. Use add/add-phase to extend it, or "
             "/audit:init for a full audit." % mpath)
         return E_USAGE
+    if prelock is not None and exists:
+        refused = prelock(config, mpath)
+        if refused is not None:
+            return refused
     lock = _acquire_lock(project, config, mpath, args.takeover, out)
     if isinstance(lock, int):
         return lock
     try:
         if creating:
-            return _create_then(project, mpath, body, config)
-        return body(config, mpath)
+            result = _create_then(project, mpath, body, config)
+        else:
+            result = body(config, mpath)
     finally:
         # A RELEASE THE LOCK DECLINES IS THE ONLY NOTICE THIS RUN GETS THAT
         # ANOTHER ONE TOOK ITS LOCK, so it is printed rather than dropped -- and
@@ -12160,6 +12188,9 @@ def _under_lock(args, project, out, body, must_exist=True, create=False):
         # about the note: the payload stays one parseable object.
         _release_lock(lock, out=(_panel_write.stderr_line if args.as_json
                                  else out))
+    # A body may hand back its read-only report as a callable, so the lock is
+    # held for the write and its revalidation and nothing after them.
+    return result() if callable(result) else result
 
 
 def _plan_or_seed(mpath, seed):
@@ -14144,7 +14175,9 @@ def cmd_add(args, out):
         return E_USAGE
     return _under_lock(args, project, out,
                        lambda config, mpath: _locked_add(
-                           args, project, config, mpath, title, out))
+                           args, project, config, mpath, title, out),
+                       prelock=lambda _config, mpath: _invalid_before_add(
+                           mpath, out))
 
 
 # --- signoff: the record a phase's `done` is derived from --------------------------

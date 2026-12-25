@@ -5144,9 +5144,9 @@ _FILES_ALONE_EXEMPT = (
      _IMPACT + ", asked of every other pending task of the refused task's "
      "phase so one refusal names them all"),
     ("audit-task.py", "_locked_start", False, _IMPACT),
-    ("audit-task.py", "_locked_add", False,
-     _IMPACT + ", asked after the add's write so its warning names the "
-     "readers `start` would refuse over"),
+    ("audit-task.py", "add_report", False,
+     _IMPACT + ", asked after the add's write and its lock release so its "
+     "warning names the readers `start` would refuse over"),
     ("audit-task.py", "_close_evidence_refusal", False,
      _WORK_NAMES + "the attempt's span asks which earlier commit changed one "
      "of them; whether the closing commit itself changes what the task "

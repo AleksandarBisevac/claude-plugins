@@ -944,6 +944,7 @@ def _cases(check):
     _harness.stage(check, "hg-block", _gone_cases)
     _harness.stage(check, "rf-block", _refresh_cases)
     _harness.stage(check, "sd-block", _sharing_cases)
+    _harness.stage(check, "iw-block", _index_wait_cases)
     _harness.stage(check, "ap-block", _ancestor_cases)
     _harness.stage(check, "zr-block", _refused_ps_cases)
     _harness.stage(check, "mx-block", _mutex_cases)
@@ -1862,6 +1863,86 @@ def _unlink_denied_at(real_unlink, target, times):
             return seam(p, *a, **k)
         return real_unlink(p, *a, **k)
     return picky, calls
+
+
+def _index_wait_cases(check):
+    """A writer meeting the index lock held by a live run's structural write.
+    `WAIT_SECONDS` is shrunk so the holder's hold sits between it and the index
+    bound: a waiter stopping at `WAIT_SECONDS` is refused, one waiting the index
+    bound out takes the lock."""
+    if not shutil.which("git"):
+        _harness.skip(check, "iw1 a writer waits a live index holder out",
+                      "git provides the shared directory a lock lives in", True)
+        return
+    proj = tempfile.mkdtemp(prefix="audit-locks-iw-")
+    quiet = lambda *_a, **_k: None                          # noqa: E731
+    had = M.WAIT_SECONDS
+    try:
+        subprocess.call(["git", "init", "-q", proj])
+        M.WAIT_SECONDS = 0.2
+        hold_for = 0.7                    # past WAIT_SECONDS, inside the index bound
+
+        def hold(name):
+            took = M.acquire(proj, name, note="task add", session="s-HOLDER",
+                             pid=os.getppid(), wait=0, out=quiet)
+            return took
+
+        def release_after(name, seconds):
+            time.sleep(seconds)
+            M.release(proj, name, session="s-HOLDER", pid=os.getppid(),
+                      out=quiet)
+
+        held = hold("index")
+        releaser = threading.Thread(target=release_after,
+                                    args=("index", hold_for))
+        started = time.monotonic()
+        releaser.start()
+        lines = []
+        code = M.acquire(proj, "index", note="task note", session="s-DRIVE",
+                         pid=os.getpid(), out=lines.append)
+        spent = time.monotonic() - started
+        releaser.join()
+        check("iw1 a drive write meeting the index lock held by a live run's "
+              "structural write takes the lock once the holder releases, past "
+              "WAIT_SECONDS and inside default_wait('index'): %r"
+              % ((held, code, round(spent, 3), M.default_wait("index"), lines),),
+              held == 0 and code == 0 and hold_for - 0.1 <= spent
+              < M.default_wait("index"))
+        M.release(proj, "index", session="s-DRIVE", pid=os.getpid(), out=quiet)
+
+        held = hold("index")
+        lines = []
+        started = time.monotonic()
+        code = M.acquire(proj, "index", note="task note", session="s-DRIVE",
+                         pid=os.getpid(), out=lines.append)
+        spent = time.monotonic() - started
+        said = "\n".join(lines)
+        check("iw2 ...while an index holder still live past that bound is "
+              "refused at the bound, naming the holder and what it is doing: %r"
+              % ((held, code, round(spent, 3), said),),
+              held == 0 and code == M.E_LIVE
+              and M.default_wait("index") - 0.1 <= spent
+              < M.default_wait("index") + 2.0
+              and said.count("task add") >= 1 and "HELD" in said)
+        M.release(proj, "index", session="s-HOLDER", pid=os.getppid(),
+                  out=quiet)
+
+        held = hold("usage")
+        releaser = threading.Thread(target=release_after,
+                                    args=("usage", hold_for))
+        started = time.monotonic()
+        releaser.start()
+        code = M.acquire(proj, "usage", session="s-DRIVE", pid=os.getpid(),
+                         out=quiet)
+        spent = time.monotonic() - started
+        releaser.join()
+        check("iw3 ...and any other name keeps WAIT_SECONDS: the same hold on "
+              "`usage` is refused before its holder lets go: %r"
+              % ((held, code, round(spent, 3)),),
+              held == 0 and code == M.E_LIVE and spent < hold_for)
+    finally:
+        M.WAIT_SECONDS = had
+        shutil.rmtree(proj, ignore_errors=True)
 
 
 def _sharing_cases(check):

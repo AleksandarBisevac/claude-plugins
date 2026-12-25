@@ -1,7 +1,7 @@
 {
   "id": "P227",
   "title": "Parallel phases do not stall each other on the plan index lock",
-  "status": "pending",
+  "status": "in_progress",
   "description": "",
   "desiredOutcome": "Two phases driven at once never stop a drive because the other briefly holds the plan index lock: the lock is held only for the write itself, and a holder doing a longer step is waited out within a stated bound.",
   "testGate": [
@@ -16,8 +16,8 @@
     "vitest"
   ],
   "blockedBy": [],
-  "baseRef": null,
-  "branch": null,
+  "baseRef": "61b6c93f4fb409a3c214e6fd70b5933db03b9225",
+  "branch": "audit/p227-parallel-phases-do-not-stall-e",
   "mergedAt": null,
   "review": {
     "tool": null,
@@ -30,7 +30,7 @@
     {
       "id": "P227.1",
       "title": "Fix BUG-166: The drive stops instead of waiting when another phase holds the plan index lock for a moment",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Observed 2026-12-25: phase P225's drive stopped with \"the hand-out of P225.4-aqu's brief could not be recorded on the task ([audit-lock] index is HELD by a live run ... doing: task add)\" while phase P226's drive was adding a fix task. Analysis: governance/_locks.py already waits a live holder out (WAIT_SECONDS = 5.0), sized for \"a lock taken for one structural write and nothing longer\"; but audit-task `add` holds the index lock across its reader check and manifest validation, which take longer than that, so the waiter times out on a holder that is about to release. Fix the cause first: find what audit-task holds the index lock across (reader classification, validation, git calls) and move every read-only step before the lock so the lock covers the write and the revalidation it must cover; measure the hold before and after and state both. Only if a necessary hold still exceeds the bound, give the drive's own short writes (the hand-out note, the session note) a bound that covers it, stated with its basis - never an unbounded wait. Dependants: every caller of _locks.acquire (audit-lock.py, the panel write path, manifest commands, base-run claim, hooks/_config.py's shard check) - none may wait longer than today unless the change says why.",
       "files": [
         "plugins/audit/scripts/governance/_locks.py",
@@ -38,7 +38,11 @@
         "plugins/audit/scripts/governance/drive-phase.py",
         "tests/test__locks.py",
         "tests/test_drive_phase.py",
-        "changelog.d/P227.1.fixed.md"
+        "changelog.d/P227.1.fixed.md",
+        "tests/test_audit_task.py",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "tests/test__config.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -48,7 +52,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test__locks.py tests/test_drive_phase.py"
+          "python3 tools/sweep-selftests.py tests/test__locks.py tests/test_drive_phase.py tests/test_audit_task.py tests/test__evidence_io.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -61,14 +65,14 @@
       "risk": "med",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-25T13:50:47Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -83,9 +87,498 @@
           "reader": "tests/test_drive_phase.py",
           "reads": "plugins/audit/scripts/governance/drive-phase.py",
           "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T13:50:37Z",
+          "reader": "tests/test_audit_task.py",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T13:50:37Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-25T13:50:37Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-25T13:51:34Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-25T13:50:47Z over scope a612cf3db62a",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T14:01:43Z",
+          "text": "writer session 34d762a6-6765-4af1-a124-ddb754110b8a round 0: total_cost_usd=1.998185 (from its own result; stream P227.1.writer.20261225T135136Z.3994.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T14:02:20Z",
+          "text": "files widened by tests/test__config.py: asked for by the writer: the files-half exemption row at line 5147 is keyed to ('audit-task.py', '_locked_add'); moving the post-write reader check (_unanswered_readers) after the lock release into the report function needs that row renamed to 'report', otherwise test_audit_task's fh1 goes red - so the reader check stays under the lock in this change",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T14:02:23Z",
+          "text": "drive mark: scopeAccepted for the start of 2026-12-25T13:50:47Z: {\"scope\":[\"changelog.d/P227.1.fixed.md\",\"plugins/audit/scripts/governance/_locks.py\",\"plugins/audit/scripts/governance/drive-phase.py\",\"plugins/audit/scripts/manifest/audit-task.py\",\"tests/test__config.py\",\"tests/test__evidence_io.py\",\"tests/test__locks.py\",\"tests/test_audit_task.py\",\"tests/test_drive_phase.py\",\"tools/affected.py\"],\"why\":\"asked for by the writer: the files-half exemption row at line 5147 is keyed to ('audit-task.py', '_locked_add'); moving the post-write reader check (_unanswered_readers) after the lock release into the report function needs that row renamed to 'report', otherwise test_audit_task's fh1 goes red - so the reader check stays under the lock in this change\"}",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T14:02:26Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-25T13:50:47Z over scope 461d1d2cd2e2",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T14:02:34Z",
+          "text": "drive stop: named the untrusted edits for the start of 2026-12-25T13:50:47Z (5f21146de6c1)",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T14:05:06Z",
+          "text": "writer session 34d762a6-6765-4af1-a124-ddb754110b8a round 1: total_cost_usd=2.2139322 (from its own result; stream P227.1.writer.20261225T140236Z.37130.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T14:14:51Z",
+          "text": "drive mark: measured for the start of 2026-12-25T13:50:47Z: \"2026-12-25T14:14:37Z.6664f4:sha256-ce449c48f706a90523756c5758174185\"",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-25T14:15:00Z",
+          "text": "drive mark: measured for the start of 2026-12-25T13:50:47Z: \"2026-12-25T14:14:55Z.dd6584:sha256-adc12f00d533b9ba531ec31c3ede0cfa\"",
+          "origin": "drive"
         }
       ],
-      "bugId": "BUG-166"
+      "bugId": "BUG-166",
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P227.1.20261225T135047Z.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-25T13:51:35Z"
+          },
+          {
+            "basis": "durationMs in session record P227.1.20261225T135047Z.0.jsonl",
+            "kind": "writer",
+            "ms": 592715,
+            "round": 1,
+            "startedAt": "2026-12-25T13:51:36Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P227.1.20261225T135047Z.1.jsonl",
+            "kind": "wait",
+            "ms": 8000,
+            "startedAt": "2026-12-25T14:02:28Z"
+          },
+          {
+            "basis": "durationMs in session record P227.1.20261225T135047Z.1.jsonl",
+            "kind": "writer",
+            "ms": 128376,
+            "round": 2,
+            "startedAt": "2026-12-25T14:02:36Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-25T14:06:05Z",
+            "ms": 35506,
+            "basis": "selectionMs in run 2026-12-25T14:14:37Z.6664f4's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-25T14:14:37Z.6664f4"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-25T14:06:41Z",
+            "ms": 475367,
+            "basis": "durationMs in run 2026-12-25T14:14:37Z.6664f4's record (run-test-gate --record)",
+            "runId": "2026-12-25T14:14:37Z.6664f4"
+          }
+        ],
+        "firstStartedAt": "2026-12-25T13:50:47Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-25T13:50:47Z",
+        "dirtyPaths": 3,
+        "record": "3905ebbebb0ee00cdcf1d20915a7690e"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261225T135047Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "34d762a6-6765-4af1-a124-ddb754110b8a",
+          "record": ".claude/state/sessions/drive/P227.1.20261225T135047Z.0.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 1.998185,
+          "stream": ".claude/state/sessions/P227.1.writer.20261225T135136Z.3994.jsonl",
+          "head": "61b6c93f4fb409a3c214e6fd70b5933db03b9225",
+          "startedAt": "2026-12-25T13:51:36Z",
+          "ms": 592715
+        },
+        {
+          "role": "writer",
+          "start": "20261225T135047Z",
+          "seq": 1,
+          "round": 1,
+          "sessionId": "34d762a6-6765-4af1-a124-ddb754110b8a",
+          "record": ".claude/state/sessions/drive/P227.1.20261225T135047Z.1.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 2.2139322,
+          "stream": ".claude/state/sessions/P227.1.writer.20261225T140236Z.37130.jsonl",
+          "head": "61b6c93f4fb409a3c214e6fd70b5933db03b9225",
+          "startedAt": "2026-12-25T14:02:36Z",
+          "ms": 128376
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-25T14:14:55Z.dd6584",
+        "status": "passed",
+        "durationMs": 1530,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:556318514d3c40046f72f3dde2f25836a8f6cf79162e7fbe7d0e63dc0581b57f",
+        "deferredDropped": 157,
+        "reuseKey": "1:sha256:f9e981cf70e4c7f450bc81441227d8801238bc428c58b76c7d07fb4a303bb82f",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-25T14:14:37Z.6664f4",
+          "ts": "2026-12-25T14:14:37Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "9207ad91-de09-40c7-94cf-37b727513947",
+        "selectionMs": 161,
+        "at": "2026-12-25T14:14:55Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-25T14:14:37Z.6664f4",
+          "startedAt": "2026-12-25T14:06:41Z",
+          "durationMs": 475367,
+          "selectionMs": 35506,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:f9e981cf70e4c7f450bc81441227d8801238bc428c58b76c7d07fb4a303bb82f",
+          "gateDigest": "sha256:556318514d3c40046f72f3dde2f25836a8f6cf79162e7fbe7d0e63dc0581b57f",
+          "gateSource": "task",
+          "deferred": [
+            "tests/test__config.py",
+            "tests/test__deps.py",
+            "tests/test__manifest_merge.py",
+            "tests/test_gen_demo_manifest.py",
+            "tools/gate-parity.py",
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            ".claude/hooks/guard-uncommitted.py",
+            ".claude/hooks/require-claim-block.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__clause_coverage.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__commit_trail.py",
+            "tests/test__config_rules.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__doctor_trail.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__filed_returns.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py"
+          ],
+          "deferredDropped": 157,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-25T14:06:04Z-ad6aa437",
+          "gateReach": {
+            "gaps": []
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate and 1 more), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__config.py",
+              "tests/test__evidence_io.py",
+              "tests/test__locks.py",
+              "tests/test_audit_task.py",
+              "tests/test_drive_phase.py"
+            ],
+            "coverageBasis": "the runner named 20 path(s); the work under test declares 10 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 16 more; declared but not named by the run: changelog.d/P227.1.fixed.md, plugins/audit/scripts/governance/_locks.py, plugins/audit/scripts/governance/drive-phase.py and 2 more; breadth: the run named 13 suite path(s) and this task declares 10 file(s), and 5 of them are suites the task neither declares nor is named after (test__deps.py, tests/_harness.py, tests/test__deps.py, tests/test__manifest_merge.py, tests/test_gen_demo_manifest.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "9207ad91-de09-40c7-94cf-37b727513947",
+          "at": "2026-12-25T14:14:37Z",
+          "testedState": {
+            "head": "61b6c93f4",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:9267c36738c1bcaf59d77074f4074effaa43d84f064725691141fc624a082168",
+            "scopeBasis": "10 declared file(s); 10 read, 0 missing",
+            "scopeListDigest": "sha256:6c45ada1cdbaea66456428283e9b6b2cbd0d27444f726e193a63d3a06367bd50",
+            "dirtyDigest": "sha256:6d269a27469071a4a5c37b21c552f0c73d08958b5d414bddbe6a1164d568c34e",
+            "dirtyBasis": "git described the tree before the run; 8 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 20328,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test__locks.py tests/test_drive_phase.py tests/test_audit_task.py tests/test__evidence_io.py + affected/related: tests/test__config.py, tests/test__deps.py, tests/test__manifest_merge.py, tests/test_gen_demo_manifest.py, tools/gate-parity.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 454974,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 5290,
+                "files": [
+                  {
+                    "path": "tests/test__locks.py",
+                    "cases": 188,
+                    "seconds": 18.6
+                  },
+                  {
+                    "path": "tests/test__config.py",
+                    "cases": 455,
+                    "seconds": 21.9
+                  },
+                  {
+                    "path": "tests/test__deps.py",
+                    "cases": 330,
+                    "seconds": 216.4
+                  },
+                  {
+                    "path": "tests/test__evidence_io.py",
+                    "cases": 682,
+                    "seconds": 216.5
+                  },
+                  {
+                    "path": "tests/test__manifest_merge.py",
+                    "cases": 90,
+                    "seconds": 4.4
+                  },
+                  {
+                    "path": "tests/test_audit_task.py",
+                    "cases": 1499,
+                    "seconds": 392.4
+                  },
+                  {
+                    "path": "tests/test_drive_phase.py",
+                    "cases": 1751,
+                    "seconds": 3488.5
+                  },
+                  {
+                    "path": "tests/test_gen_demo_manifest.py",
+                    "cases": 148,
+                    "seconds": 3.2
+                  },
+                  {
+                    "path": "tools/gate-parity.py",
+                    "cases": 147,
+                    "seconds": 87.5
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (9 timed); tests/test_drive_phase.py 3488.5s; tests/test_audit_task.py 392.4s; tests/test__evidence_io.py 216.5s",
+              "commandBytes": 256,
+              "commandSha256": "13937fea2e15d8959c2d629a2822dfd059f499015a2cdacc7cbfa8a8e12d8570",
+              "program": "python3"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-25T14:14:37Z.6664f4",
+            "launch": "2026-12-25T14:06:04Z-ad6aa437",
+            "status": "passed",
+            "at": "2026-12-25T14:14:37Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-25T14:14:55Z.dd6584",
+        "status": "passed",
+        "at": "2026-12-25T14:14:55Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-25T13:50:47Z",
+        "round": 1,
+        "at": "2026-12-25T14:15:19Z",
+        "scopeDigest": "sha256:9267c36738c1bcaf59d77074f4074effaa43d84f064725691141fc624a082168",
+        "scope": [
+          "plugins/audit/scripts/governance/_locks.py",
+          "plugins/audit/scripts/manifest/audit-task.py",
+          "plugins/audit/scripts/governance/drive-phase.py",
+          "tests/test__locks.py",
+          "tests/test_drive_phase.py",
+          "changelog.d/P227.1.fixed.md",
+          "tests/test_audit_task.py",
+          "tests/test__evidence_io.py",
+          "tools/affected.py",
+          "tests/test__config.py"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P227.1.fixed.md, plugins/audit/scripts/governance/_locks.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__config.py, tests/test__locks.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P227.1 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test__locks.py: a drive write that meets the index lock held by a live run doing a longer structural write (task add with its reader check and validation) is recorded once the holder releases, within the stated bound; red at main where it stops after WAIT_SECONDS",
+            "tests/test__locks.py: a lock still held past the bound is refused naming the holder (quiet twin)"
+          ],
+          "redFirst": {
+            "at": "2026-12-25T14:05:58Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test__locks.py` in a throwaway tree at HEAD exited 1 on \"AttributeError: module '_locks' has no attribute 'default_wait'\" (read as python), and the task introduces 'default_wait': absent from HEAD's module-level bindings of plugins/audit/scripts/governance/_locks.py and bound in the working tree's; a second run with the working tree's implementation copied in exited 0 without that error, its tests reaching their assertions; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; no ignored dependency directory linked from the project root; no .npmrc to carry or drop; ran the whole command: tests/test__locks.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:d8227f1d61d292f4bc97088b54806fd5128a7f7101639b0785e75233048137db; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+            "head": "61b6c93f4fb409a3c214e6fd70b5933db03b9225",
+            "implementationDigest": {
+              "files": [
+                {
+                  "path": "changelog.d/P227.1.fixed.md",
+                  "sha256": "sha256:9d2f51b013e9cfa43fd55adc8fc0bf7ac2e3b36cd808bbdd77b7dec7a68710de"
+                },
+                {
+                  "path": "plugins/audit/scripts/governance/_locks.py",
+                  "sha256": "sha256:68141fc19d7df35c7f58da8ada902da5206eb55076676f7160f102d604c4a1ef"
+                },
+                {
+                  "path": "plugins/audit/scripts/governance/drive-phase.py",
+                  "sha256": "sha256:3d6ef6f88e5ee3203268ab9a1423172ca46e646d95d2f664b3e48495e84b1103"
+                },
+                {
+                  "path": "plugins/audit/scripts/manifest/audit-task.py",
+                  "sha256": "sha256:882d4fbf52fd5203a50bb14a7d0582187d812facdae05875c4ebc19730e6e7bf"
+                },
+                {
+                  "path": "tools/affected.py",
+                  "sha256": "sha256:e85dd36912d03dba0578bd722e509068f326b219137740e63f4b5bd9529c3ce3"
+                }
+              ],
+              "sha256": "sha256:ca950e64a3c57d9ab84c65a17727f0354290f3539aa15f3b591db5a1d54359cb"
+            },
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__config.py",
+                  "sha256": "sha256:befef486c4e5e19ab0e4189d37dc69ab4134f9543352c78c1071992e7b87bb2e"
+                },
+                {
+                  "path": "tests/test__evidence_io.py",
+                  "sha256": "sha256:347f0679b026d5a1c56e770a2b06400e6d60e24b327cea362a38bc4a790a8029"
+                },
+                {
+                  "path": "tests/test__locks.py",
+                  "sha256": "sha256:1d1452c8e85f9e2bc65a441e14a4540d9d54cdd15bd2542fae29af36c1746a80"
+                },
+                {
+                  "path": "tests/test_audit_task.py",
+                  "sha256": "sha256:56e36e5826aaf31a5a913b66dc94cf8e3c1b69a6c35504912fed97cf358bfb45"
+                },
+                {
+                  "path": "tests/test_drive_phase.py",
+                  "sha256": "sha256:fadde8a739f2000ff5d1785ee37781e7b5fedbc4ede85d185a23ec4685c208af"
+                }
+              ],
+              "sha256": "sha256:90172efa986e45bdc92a92c2f3581503f5e53cdf6642dd203b161d1d85efae2c"
+            }
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:556b534c6658c5905199efcf6742b787406ad1ddd98bd53d4998ce333256f092\",\"dirtyDigest\":\"sha256:e09c435fee19a862fa112bfc14520a5ba81ea4ff3fd0bdb716da0b36a889f69f\",\"dirtyPaths\":{\"changelog.d/P227.1.fixed.md\":\"9d2f51b013e9cfa4\",\"plugins/audit/scripts/governance/_locks.py\":\"68141fc19d7df35c\",\"plugins/audit/scripts/manifest/audit-task.py\":\"882d4fbf52fd5203\",\"tests/test__config.py\":\"befef486c4e5e19a\",\"tests/test__locks.py\":\"1d1452c8e85f9e2b\"},\"head\":\"61b6c93f4\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"changelog.d/P227.1.fixed.md\",\"plugins/audit/scripts/governance/_locks.py\",\"plugins/audit/scripts/governance/drive-phase.py\",\"plugins/audit/scripts/manifest/audit-task.py\",\"tests/test__config.py\",\"tests/test__evidence_io.py\",\"tests/test__locks.py\",\"tests/test_audit_task.py\",\"tests/test_drive_phase.py\",\"tools/affected.py\"],\"scopeDigest\":\"sha256:9267c36738c1bcaf59d77074f4074effaa43d84f064725691141fc624a082168\",\"v\":2}",
+          "writerClaim": "The reader check now runs after the lock is released as well, so `audit-task add` holds the index lock for about 1.5 s instead of about 2.8 s. The three suites I reran all pass. Changes are uncommitted for the drive.\n\n**What changed this round**\n- In `audit-task.py`, the function that prints the report after the write is now named `add_report`. It does the reader check (`_unanswered_readers`) as well as the git calls and the output, all after the lock is released.\n- In `tests/test__config.py:5147`, the exemption row is now keyed to `('audit-task.py', 'add_report')`, and its reason says the check runs after the write and after the lock release. Before the rename this row made `fh1` fail in the `add` suite (once as unexcused, once as stale), so that check does fire.\n- The changelog fragment no longer says the reader check stays under the lock.\n\n**How long `add` holds the lock.** Measured in-process on this repo's plan, three runs each, with the lock, file write and journal stubbed out. That measures what `add` does while holding the lock, not real disk writes.\n- **Before:** 2.75–2.91 s.\n- **After:** 1.52–1.59 s. What is still under the lock: the read, building the task (including the reader notes added before the write), the write, the full revalidation after it, and the journal row.\n\n**The longer wait stays.** What is left is mostly one full validation of the plan. That grows with the plan and with machine load, and the observed stop shows load already pushed a hold past 5 s. So a live holder of the index lock is still waited for up to `WAIT_SECONDS × 6` (30 s), other lock names keep `WAIT_SECONDS` (5 s), and a holder still live past the limit is refused by name.\n\n**Checks run**\n- One sweep over `test_audit_task.py`, `test__config.py` and `test__locks.py`: 2142 cases, all pass.\n- Pre-gate: no register citations, no prose number claims.\n- `ruff` and `release.py changelog-check` pass.\n- Earlier, with the old 5 s deadline put back, `iw1` and `iw2` failed. I restored the file in the same command.\n\n**Declared files left untouched**\n- `drive-phase.py`: the drive's hand-out and session notes go through `audit-task` → `_panel_write.acquire_index_lock` → `_locks.acquire` with no wait, so they get the new index-lock limit without a change there.\n- `tests/test_drive_phase.py`, `tests/test__evidence_io.py`, `tools/affected.py`: nothing they cover changed.\n\n**Dependants**\n- **`_locks.py` callers:**\n  - `audit-lock.py` is unchanged: test `b1` confirms it re-exports the same objects.\n  - The panel write path and every manifest command on the index lock now wait up to 30 s for a live holder. That is longer than today, for the reason above. A dead holder, a lock the caller already holds, and a claim that can't be written are still answered at once.\n  - The base-run claim (`wait=0`), `_evidence_io`, `_invariants`, `_proc_group`, `stamp-verification` and `_proposals` pass an explicit wait or use other lock names, so they are unchanged.\n  - For `hooks/_config.py`'s shard check, I did not trace whether it takes the index lock without a wait. If it does, it now waits up to 30 s for a live holder instead of 5 s.\n- **`audit-task.py`:** changed. `_under_lock` has an optional `prelock` step and runs a returned function after release. Other verbs pass neither and are unaffected; the `add` suite's 1499 cases pass. `full-gate.py`, `run-test-gate.py` and the importing tests use other names.\n- **`drive-phase.py`:** unchanged; its writes get the longer index-lock wait.\n- **`tests/test__locks.py`:** changed (new `iw-block`). `run_test_gate`'s use of `_cases` is unaffected.\n- **`tests/test_drive_phase.py`, `tests/test_audit_task.py`, `tests/test__evidence_io.py`, `tools/affected.py`:** unchanged and still correct.\n- **`changelog.d/P227.1.fixed.md`:** new; nothing names it.\n\nclaims:\n- \"2.75–2.91 s → 1.52–1.59 s\": three runs each of `/tmp/p227m/hold.py`, in-process on this repo's plan with lock, write and journal stubbed; each side measured in one sitting, not repeated with a gap.\n- \"the exemption check fires\": `fh1` failed while the row still named `_locked_add` (unexcused, then stale), and passes after the rename.\n- \"other verbs unaffected\": the `test_audit_task.py` sweep passes, 1499 cases.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test__locks.py\", \"line\": 1905}, \"2\": {\"delivered\": true, \"file\": \"tests/test__locks.py\", \"line\": 1920}, \"3\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/governance/_locks.py\", \"line\": 174}, \"4\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/manifest/audit-task.py\", \"line\": 4658}, \"casesAdded\": [\"iw1\", [\"iw2\", \"iw3\"]]}",
+          "diffPaths": [
+            "changelog.d/P227.1.fixed.md",
+            "plugins/audit/scripts/governance/_locks.py",
+            "plugins/audit/scripts/manifest/audit-task.py",
+            "tests/test__config.py",
+            "tests/test__locks.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n- \"2.75–2.91 s → 1.52–1.59 s\": three runs each of `/tmp/p227m/hold.py`, in-process on this repo's plan with lock, write and journal stubbed; each side measured in one sitting, not repeated with a gap.\n- \"the exemption check fires\": `fh1` failed while the row still named `_locked_add` (unexcused, then stale), and passes after the rename.\n- \"other verbs unaffected\": the `test_audit_task.py` sweep passes, 1499 cases.",
+          "casesAdded": [
+            "iw1",
+            [
+              "iw2",
+              "iw3"
+            ]
+          ],
+          "testsAddGaps": [],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
+        }
+      }
     }
-  ]
+  ],
+  "reviewPerTask": "signals",
+  "claim": {
+    "sessionId": "9207ad91-de09-40c7-94cf-37b727513947",
+    "branch": "audit/p227-parallel-phases-do-not-stall-e",
+    "at": "2026-12-25T13:50:47Z"
+  },
+  "startedAt": "2026-12-25T13:50:47Z",
+  "drive": {
+    "stop": {
+      "at": "2026-12-25T14:01:46Z",
+      "decision": "scope-gap",
+      "subject": "P227.1",
+      "basis": "the writer asks to edit tests/test__config.py, outside the task's files: the files-half exemption row at line 5147 is keyed to ('audit-task.py', '_locked_add'); moving the post-write reader check (_unanswered_readers) after the lo...",
+      "options": [
+        "widen",
+        "block"
+      ]
+    },
+    "answer": {
+      "word": "widen",
+      "reason": "moving the reader check out of the locked section moves the function an existing exemption row is keyed to",
+      "at": "2026-12-25T14:02:12Z"
+    }
+  }
 }

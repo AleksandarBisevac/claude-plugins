@@ -1432,7 +1432,7 @@
     {
       "id": "P227",
       "title": "Parallel phases do not stall each other on the plan index lock",
-      "status": "pending",
+      "status": "in_progress",
       "shard": "phases/P227.json"
     }
   ],
@@ -12909,7 +12909,8 @@
       "P226.2",
       "P226.3",
       "P226.4-d37",
-      "P226.5-d37"
+      "P226.5-d37",
+      "P227.1"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -15557,7 +15558,8 @@
       "P224.1",
       "P224.18-m69",
       "P224.40-m69",
-      "P226.1"
+      "P226.1",
+      "P227.1"
     ],
     "tests/test__config_rules.py": [
       "P131.1",
@@ -15948,7 +15950,8 @@
       "P225.4-aqu",
       "P225.5-aqu",
       "P226.2",
-      "P226.5-d37"
+      "P226.5-d37",
+      "P227.1"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -17050,7 +17053,8 @@
       "P224.43-m69",
       "P224.44-m69",
       "P224.45-m69",
-      "P225.1"
+      "P225.1",
+      "P227.1"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
