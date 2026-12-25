@@ -23349,6 +23349,28 @@
       "taskId": null,
       "fixedIn": null,
       "notes": null
+    },
+    {
+      "id": "BUG-165-m69",
+      "title": "Low defects from phase P224's code review: reader-check switches, attempt counting after a killed drive, hold beside a claim, a broad sweep exemption, red-first and CI-hint edge cases",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-25T03:06:10Z",
+      "reportedBy": null,
+      "description": "(1) config.readerDocs is read by audit-task.py and gates the section reader kind in _impact.py, but it is in neither the config schema nor reference/config.md, and the config check calls it an unknown key. (2) _start_spends_attempt decides a session ran only from task.sessions, which the drive notes a step later; a drive killed before that step and a restart spend no attempt. (3) hold treats holder state none as no live run and never consults the phase claim, unlike start (_holder_under_claim). (4) tools/sweep-selftests.py exempts the whole state/sessions directory of the checkout's .claude from the watch, also in CI where no live session runs; narrow it to the session stream name shape. (5) stamp-verification package_declared misses a twin at the root-level path (endswith('/' + path)), and command_dir takes the first -C/--dir/--prefix/--cwd anywhere in argv. (6) derive-phase-gate computes the CI-step hint before the write, so an exception there aborts an advisory path; an unreadable workflows directory and a project below its git root give silence. (7) Fix tasks the drive adds (--answer fix, deferred-red) declare no changelog.d fragment, so several fixes of P224 shipped none. (8) NOTE_ORIGIN constants are defined in both audit-task.py and _filed_returns.py.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "plugins/audit/scripts/status/_impact.py",
+        "tools/sweep-selftests.py",
+        "plugins/audit/scripts/governance/stamp-verification.py",
+        "plugins/audit/scripts/governance/derive-phase-gate.py"
+      ],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {
