@@ -870,6 +870,9 @@ CLAUDE_CHANNEL = "checkout .claude"
 CLAUDE_ROW = ".claude/ (the checkout's own)"
 _SID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 _SLOT = "(?:[.-][0-9a-f]+)*"
+# A session stream's stem, `<task>.<role>.<stamp>.<pid>`: what `_stream_path` formats
+# before it puts `.jsonl` on it, and what the stderr twin shares.
+_STREAM_STEM = "[A-Za-z0-9._-]+\\.\\d{8}T\\d{6}Z\\.\\d+"
 # Rows are `(pattern over the path below .claude/, an example name, the sentence)`.
 # The example is a name the table must skip, and two misspellings of it - a
 # character put in after `state/`, and one put on the end (or, for a directory
@@ -921,10 +924,15 @@ CLAUDE_LIVE_WRITES = (
      "the drive's working files - a signal's explanation, a redo's held "
      "patch, a base run's progress (DRIVE_DIRNAME in "
      "scripts/manifest/_filed_returns.py)"),
-    ("^state/sessions(?:/|$)", "state/sessions/P1.1.writer.20260101T000000Z.42.jsonl",
+    ("^state/sessions/" + _STREAM_STEM + "\\.jsonl$",
+     "state/sessions/P1.1.writer.20260101T000000Z.42.jsonl",
      "the stream of each agent session the drive starts, appended while that "
      "session runs - a writer's own gate sweep included (_stream_path in "
      "scripts/governance/run-agent-session.py)"),
+    ("^state/sessions/" + _STREAM_STEM + "\\.stderr$",
+     "state/sessions/P1.1.writer.20260101T000000Z.42.stderr",
+     "the claude child's stderr, open beside its stream for the whole session "
+     "(`stderr_path` in `_run` of scripts/governance/run-agent-session.py)"),
 )
 _LIVE_WRITES_RE = tuple(re.compile(row[0]) for row in CLAUDE_LIVE_WRITES)
 CLAUDE_UNWATCHED = (
@@ -3690,6 +3698,36 @@ def _claude_watch_cases(check):
               len(examples) > 0 and misses == [] and swallowed == []
               and len(tails) == len(examples) and tail_swallowed == [])
 
+        # -- cw10c: a session stream is one name shape, not the whole directory ----
+        stream = "state/sessions/P1.1.writer.20260101T000000Z.42.jsonl"
+        strangers = ["state/sessions/notes.txt", "state/sessions/P1.1.writer.jsonl",
+                     "state/sessions/P1.1.writer.20260101T000000Z.42.jsonl.bak",
+                     "state/sessions/sub/" + stream.rsplit("/", 1)[1],
+                     "state/sessions/planted.jsonl"]
+        let_through = [x for x in strangers if claude_live_written(x)]
+        check("cw10c a file under state/sessions is skipped only when it has the "
+              "stream name shape `<task>.<role>.<stamp>.<pid>.jsonl`; any other "
+              "name there is a suite's and stays a finding: stream skipped %r, "
+              "let through %r" % (claude_live_written(stream), let_through),
+              claude_live_written(stream) is True and let_through == [])
+        # The stream's stderr twin shares its stem and takes the one other suffix.
+        twin = stream[:-len(".jsonl")] + ".stderr"
+        twin_strangers = [
+            "state/sessions/notes.stderr",
+            "state/sessions/P1.1.writer.stderr",
+            "state/sessions/P1.1.writer.20260101T000000Z.stderr",
+            "state/sessions/P1.1.writer.20260101T000000Z.42.stderr.bak",
+            "state/sessions/P1.1.writer.20260101T000000Z.42.err",
+            "state/sessions/sub/" + twin.rsplit("/", 1)[1],
+            "state/sessions/drive/" + twin.rsplit("/", 1)[1]]
+        twin_let_through = [x for x in twin_strangers if claude_live_written(x)]
+        check("cw10d a `.stderr` beside a session stream is skipped when its stem "
+              "is a stream's `<task>.<role>.<stamp>.<pid>`, and a `.stderr` with no "
+              "such stem, a longer suffix or another directory stays a finding: "
+              "twin skipped %r, let through %r"
+              % (claude_live_written(twin), twin_let_through),
+              claude_live_written(twin) is True and twin_let_through == [])
+
         # -- cw10b: the rows against the writers' own spellings -------------------
         # Each name is FORMATTED from the constant its writer formats, read off
         # the writer's source, never typed here: a writer that renames its slot
@@ -3742,6 +3780,7 @@ def _claude_watch_cases(check):
             box = os.path.abspath(snap_box)
             derived.append("state/" + os.path.relpath(
                 ras._stream_path(box, "P1.1", "writer"), box).replace("\\", "/"))
+            derived.append(derived[-1][:-len(".jsonl")] + ".stderr")
         except Exception as exc:  # noqa: BLE001 - an unread writer is a red, named
             unread.append(("run-agent-session.py", "_stream_path: %s" % (exc,)))
         not_skipped = [x for x in derived if not claude_live_written(x)]

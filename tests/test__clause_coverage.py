@@ -2086,6 +2086,18 @@ def _wide_growth_cases(check):
           "longer (0.003 to 0.0356 s) still reads one",
           noise is None and bool(grown) and "11.87x" in grown,
           "%r / %r" % (noise, grown))
+    # A quadratic shape is read at its longest length: the earlier doublings end
+    # under WIDE_SIGNIFICANT and are not judged, the last one crosses it.
+    before = WIDE_SIGNIFICANT * 0.2
+    last = WIDE_SIGNIFICANT * 1.1
+    crossing = _growth_fault("k", [before / 4, before, last], 1e-07)
+    under = _growth_fault("k", [before / 4, before, WIDE_SIGNIFICANT * 0.9], 1e-07)
+    check("cw25 a quadratic-shaped sequence whose longest length just crosses "
+          "WIDE_SIGNIFICANT (%gs, %gs, %gs) reads a growth fault naming 5.50x, and "
+          "the same shape ending just under it (%gs) reads none"
+          % (before / 4, before, last, WIDE_SIGNIFICANT * 0.9),
+          bool(crossing) and "5.50x" in crossing and under is None,
+          "%r / %r" % (crossing, under))
     space = {}
     exec(_TICK_SPIN, space)
     measure = space["measure_tick"]

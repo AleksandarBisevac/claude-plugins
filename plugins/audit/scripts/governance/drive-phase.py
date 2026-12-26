@@ -1048,6 +1048,8 @@ DISPATCH_PROMPT = ('Follow the brief this prints: python3 "%(script)s" brief '
 EXPLAIN_SUFFIX = ".explain"
 # What the line that says the bound cut a text adds when the whole text is kept.
 EXPLAIN_WHOLE_AT = "; the whole text is kept at %s"
+# The key of a step's `said` that holds why `auto_next` could not keep its text.
+EXPLAIN_NOT_KEPT = "explainNotKept"
 
 # --- sign-off's constants -------------------------------------------------------
 # The triage print holds one line per open finding, so it is bounded per line
@@ -1156,9 +1158,12 @@ _HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", re.M)
 # A cited line in a finding's `file`: `path:291-294,308` (the shape the
 # reviewer is asked for), `path:L5`, `path#L5-L7`, `path line 5`, `path (lines
 # 5-6)`.
-_CITED = re.compile(
-    r"([^\s,;:#()]+)(?::|#|,?\s+\(?lines?\s+)"
-    r"(L?\d+(?:\s*[-–]\s*L?\d+)?(?:\s*,\s*L?\d+(?:\s*[-–]\s*L?\d+)?)*)")
+_CITED_TAIL = (r"(?::|#|,?\s+\(?lines?\s+)"
+               r"(L?\d+(?:\s*[-–]\s*L?\d+)?(?:\s*,\s*L?\d+(?:\s*[-–]\s*L?\d+)?)*)")
+_CITED = re.compile(r"([^\s,;:#()]+)" + _CITED_TAIL)
+# The same cite with its path in double quotes, as a traceback's `File "...",
+# line N` prints it: the quotes delimit the path, which may hold spaces.
+_CITED_QUOTED = re.compile(r'"([^"\n]+)"' + _CITED_TAIL)
 # The gate's banners a green exit still prints, and the clause each becomes.
 GATE_BANNERS = (("NO OVERLAP WITH THIS WORK", "NO OVERLAP"),
                 ("TREE CHANGED OUTSIDE THIS WORK", "TREE CHANGED"))
@@ -4410,10 +4415,10 @@ def session_entry(task, dispatch, run, role):
     entry = {"role": role, "start": start_key(task), "seq": dispatch["seq"],
              "round": dispatch.get("round", 0), "sessionId": run.get("session"),
              "record": dispatch["record"]}
-    found = dict(session_model(run, _argv_after(dispatch.get("argv"), "--model")))
+    found = session_model(run, _argv_after(dispatch.get("argv"), "--model"))
     found.update({"cost": _cost_number(run.get("cost")), "stream": stream,
-             "head": dispatch.get("head"), "startedAt": run.get("startedAt"),
-             "ms": _length(run.get("durationMs"))})
+                  "head": dispatch.get("head"), "startedAt": run.get("startedAt"),
+                  "ms": _length(run.get("durationMs"))})
     entry.update((k, v) for k, v in found.items() if v is not None)
     return entry
 
@@ -4614,7 +4619,6 @@ def wait_said(ctx, task_id, record, argv, step="wait-writer", at=None):
 # hand-out is the receipt of a launch, and its pid is what to ask about. The
 # record the wait is waiting for is written only when the session ends, so it
 # cannot say whether one began.
-STREAM_STAMP_FORMAT = "%Y%m%dT%H%M%SZ"
 LAUNCH_STARTED, LAUNCH_NOT_STARTED, LAUNCH_UNKNOWN, LAUNCH_UNSEEN = (
     "started", "not-started", "cannot-tell", "unobserved")
 
@@ -4637,23 +4641,20 @@ def launch_words(target, state, why):
     return state, why, action
 
 
-def stream_pattern(task, role):
-    """The file name a runner session of `task` under `role` saves its stream
-    under, as a pattern with the stamp and the pid in groups - the task as
-    `run-agent-session.py`'s `_stream_path` spells it."""
-    return re.compile(r"^%s\.%s\.(\d{8}T\d{6}Z)\.(\d+)\.jsonl$" % (
-        re.escape(re.sub(r"[^A-Za-z0-9._-]", "_", task)), re.escape(role)))
-
-
 def session_launch(ctx, argv, since):
     """`(state, why)`: whether the session `argv` runs, handed out at `since`,
     was started - read off `sessions/`, never off the hand-out. `started` when
-    a stream of its task and role stamped at or after `since` names a pid that
-    runs (the newest such), `not-started` when no such stream exists - nor
-    does the directory - and `cannot-tell` otherwise: the stream's pid has
-    ended or could not be probed with no record to say how it ended, the
-    directory could not be read, or the hand-out names no task, role or
-    moment to look for. `why` names what was read."""
+    a stream of its task and role stamped at or after `since` names a pid
+    that runs and is the runner (`runner_evidence`, the newest such stream):
+    a pid is reused once its runner ends, and a stream file the runner wrote
+    before it died stays where it was, so a live pid alone proves nothing.
+    `not-started` when no such stream exists - nor does the directory - and
+    `cannot-tell` otherwise: the stream's pid has ended or could not be
+    probed with no record to say how it ended, its pid runs with nothing to
+    tell it from a reused one, the directory could not be read, or the
+    hand-out names no task, role or moment to look for. A name the pattern
+    matches whose stamp is no real moment is skipped and named when nothing
+    else is found. `why` names what was read."""
     task, role = _argv_after(argv, "--task"), _argv_after(argv, "--role")
     moment = _evio.stamp_moment(since) if since else None
     if not task or not role or moment is None:
@@ -4663,37 +4664,72 @@ def session_launch(ctx, argv, since):
                                  else "moment"))
     where = sessions_dir(ctx)
     try:
-        names = os.listdir(where)
-    except FileNotFoundError:
-        names = []
+        found, malformed = _fr.runner_streams(where, task, role, moment)
     except OSError as exc:
         return LAUNCH_UNKNOWN, (
             "cannot tell whether it started: %s could not be read (%s)" % (
                 project_relative(ctx, where), exc.__class__.__name__))
-    shape = stream_pattern(task, role)
-    found = []
-    for name in names:
-        hit = shape.match(name)
-        if not hit:
-            continue
-        began = datetime.datetime.strptime(
-            hit.group(1), STREAM_STAMP_FORMAT).replace(
-                tzinfo=datetime.timezone.utc).timestamp()
-        if began >= moment:
-            found.append((began, int(hit.group(2)), name))
     if not found:
         return LAUNCH_NOT_STARTED, (
-            "not started: no stream of %s.%s since %s" % (task, role, since))
-    found.sort()
-    for _began, pid, name in reversed(found):
-        if _locks.pid_alive(pid) is True:
+            "not started: no stream of %s.%s since %s%s" % (
+                task, role, since, "" if not malformed else
+                " (skipped, stamp is no real moment: %s)" % (
+                    ", ".join(malformed),)))
+    doubts = []
+    for began, pid, name in reversed(found):
+        if _locks.pid_alive(pid) is not True:
+            continue
+        runner, basis = runner_evidence(os.path.join(where, name), pid, began)
+        if runner:
             return LAUNCH_STARTED, "started (pid %d, stream %s)" % (pid, name)
+        doubts.append((name, pid, basis))
+    if doubts:
+        name, pid, basis = doubts[0]
+        return LAUNCH_UNKNOWN, (
+            "cannot tell whether it started: stream %s names pid %d, which "
+            "runs but may be a reused pid: %s" % (name, pid, basis))
     _began, pid, name = found[-1]
-    alive = _locks.pid_alive(pid)
+    state = {False: "which has ended"}.get(_locks.pid_alive(pid),
+                                          "which could not be probed")
     return LAUNCH_UNKNOWN, (
         "cannot tell whether it started: stream %s names pid %d, %s, and "
-        "no record" % (name, pid, "which has ended" if alive is False
-                       else "which could not be probed"))
+        "no record" % (name, pid, state))
+
+
+# How long a runner's stream may go unwritten and still be read as a live
+# session's, where the pid's start time cannot be read. The runner writes the
+# stream only when claude emits an event, and a tool call held in claude's
+# foreground can last up to ten minutes with no event; a session quiet past
+# that - a background wait, a long think - reads cannot-tell, whose action
+# names both ways out.
+STREAM_QUIET_SECONDS = 600
+
+
+def runner_evidence(path, pid, began):
+    """`(is_runner, basis)` for a live `pid` named by the stream at `path`,
+    whose name was stamped at epoch second `began`. The runner stamps the name
+    after it starts, so a process under that pid which started more than
+    `START_SLACK_SECONDS` after the stamp is another process holding a reused
+    pid, and one which started at or before it is the runner. Where the start
+    cannot be read (`process_started`), the stream must have been written
+    within `STREAM_QUIET_SECONDS` of now: a stream left unwritten longer is
+    evidence nothing is appending to it."""
+    start, _how = process_started(pid)
+    if start is not None:
+        if start <= began + START_SLACK_SECONDS:
+            return True, "its process predates the stream"
+        return False, "its process started %d s after the stream's stamp" % (
+            int(start - began),)
+    try:
+        quiet = time.time() - os.stat(path).st_mtime
+    except OSError as exc:
+        return False, "no process start time, and the stream's time could " \
+            "not be read (%s)" % (exc.__class__.__name__,)
+    if quiet <= STREAM_QUIET_SECONDS:
+        return True, "stream written %d s ago, no process start time" % (
+            max(0, int(quiet)),)
+    return False, "stream unwritten for %d s, past the %d s bound, no " \
+        "process start time" % (int(quiet), STREAM_QUIET_SECONDS)
 
 
 # --- the reviewer's session ----------------------------------------------------------
@@ -7559,12 +7595,13 @@ def release_orphaned_launches(ctx):
             continue
         said = []
         code = _locks.release(ctx["project"], name, out=said.append)
+        kind = ("launch claim %s, of a session hand-out" % (name,)
+                if name.startswith(LAUNCH_CLAIM_PREFIX) else
+                "base-run claim %s, of a launch no mark names" % (name,))
         ctx["did"].append(
-            "base-run claim %s, of a launch no mark names, given back: %s"
-            % (name, row["basis"]) if code == 0 else
-            "base-run claim %s, of a launch no mark names, left: %s"
-            % (name, " ".join(ln.strip() for ln in said)
-               or "the lock answered %d" % (code,)))
+            "%s, given back: %s" % (kind, row["basis"]) if code == 0 else
+            "%s, left: %s" % (kind, " ".join(ln.strip() for ln in said)
+                              or "the lock answered %d" % (code,)))
 
 
 def gate_red_lines(text):
@@ -9106,8 +9143,10 @@ def clauses_uncovered(ctx, task, result, clauses, left=(), short=None):
     gate is launched (`writer_answer`): back to the session that wrote it
     while a round is left - the round counts toward `MAX_RESUME_ROUNDS`, as
     every resume does - else a fresh retry. Nothing is
-    filed and the held proof stays. `left` names each carried commit
-    `carried_paths` left out, which the reason carries after the gaps.
+    filed and the held proof stays. `left` names each commit clause coverage
+    left out - a carried commit `carried_paths` dropped, or one of the task's
+    own commits `own_commit_paths` dropped - which the reason carries after
+    the gaps.
 
     `short` is why the writer's session did not end on a message of its own
     (`writer_ended_short`, or why its last message could not be read), None
@@ -9166,19 +9205,21 @@ def clause_gap_why(result, left=()):
     bytes a reason takes. When every gap is `no-json` and the parser's reason
     ends in an instruction, the line still ends in it however long the quoted
     note or the carried-commit list is: those are clipped, the instruction is
-    not. `left` names each carried commit `carried_paths` left out."""
+    not. `left` names each commit coverage left out, carried
+    (`carried_paths`) or the task's own (`own_commit_paths`), so the reason
+    calls them left-out commits, not carried ones."""
     summary = _cc.gap_summary(result)
     end = _instruction_of(_cc.no_json_reason(result))
     if not end:
         why = _clip(summary, 160)
         if left:
-            why = "%s; carried commit(s) left out: %s" % (
+            why = "%s; commit(s) left out of coverage: %s" % (
                 why, _clip("; ".join(left), 160))
         return why
     # What the writer acts on stays whole and what it was told about the carried
     # commits stays visible: the quoted note, the one part of any length, is
     # what gives way.
-    kept = ("; carried commit(s) left out: %s" % (_clip("; ".join(left), 60),)
+    kept = ("; commit(s) left out of coverage: %s" % (_clip("; ".join(left), 60),)
             if left else "")
     room = 160 - len(kept.encode("utf-8")) - len(end.encode("utf-8"))
     return _clip(summary[:-len(end)], room) + kept + end
@@ -9549,6 +9590,46 @@ SCOPE_REQUEST_LINE = ("Finish the work in this tree and save no patch: the drive
 # owner reads what the writer asked for beside the clauses it declined.
 SCOPE_REQUEST_NOTE = ("the writer asked for %s, outside the task's files (%s); "
                       "not widened - no round of its session is left to resume")
+# The line a resumed session reads for each requested path that moved: it asked
+# for the old path, and the widen declared the move target in its place.
+SCOPE_REQUEST_MOVED = ("%s moved to %s: the drive declared the new path, so "
+                       "edit that one")
+
+
+def repointed_request(ctx, paths):
+    """`(files, repoints)` - `paths`, the files a writer asked for, with each
+    one that moved replaced by its move target, in order and without repeats;
+    `repoints` is `[(old, [target, ...])]` for each path replaced. The move is
+    read by `_output.moved_file_target`, the reader `audit-task.py scope`
+    refuses a moved path with, so a request is never widened into that
+    refusal. A path that names no file and whose basename exists nowhere is a
+    file the writer is about to create, and is kept as asked."""
+    plugin = [p for p in paths if _output.is_plugin_py_path(p)]
+    index = _output.moved_index(ctx["project"]) if plugin else None
+    files, repoints = [], []
+    for path in paths:
+        target = (_output.moved_file_target(path, ctx["project"], index)
+                  if path in plugin else None)
+        moved = [t for t in (target or "").split(", ") if t]
+        if moved:
+            repoints.append((path, moved))
+        files.extend(moved or [path])
+    return list(dict.fromkeys(files)), repoints
+
+
+def repoint_words(repoints):
+    """`old -> new` for each of `repoints`, the spelling the record's own
+    repoint reading (`claim_moved_by`) uses."""
+    return "; ".join("%s -> %s" % (old, ", ".join(new)) for old, new in repoints)
+
+
+def scope_request_failing(files, repoints):
+    """The lines a widen's resume prompt carries under `SCOPE_REQUEST_HEAD`:
+    the declared `files`, one `SCOPE_REQUEST_MOVED` line per repointed path,
+    and the closing instruction."""
+    return (list(files) + [SCOPE_REQUEST_MOVED % (old, ", ".join(new))
+                           for old, new in repoints]
+            + ["", SCOPE_REQUEST_LINE])
 
 
 def _request_path(path):
@@ -9620,7 +9701,12 @@ def scope_request_step(ctx, manifest, phase, task):
     over the work in the tree, so the request is noted on the task and the
     round is settled as it stands - its declined clauses are filed as
     declined. A request the drive cannot read, or one for files the task
-    already declares, is said and asks nothing."""
+    already declares, is said and asks nothing.
+
+    Every requested path is read through `repointed_request` first: one that
+    moved is carried as its move target, the question naming it `old -> new`
+    and the resume prompt telling the session the real path - and one whose
+    target the task already declares asks nothing."""
     claim, _why = writer_claim(ctx, task)
     request, bad = scope_request(claim)
     if bad is not None:
@@ -9632,11 +9718,15 @@ def scope_request_step(ctx, manifest, phase, task):
         return None
     fresh = plan_task(ctx, task)
     declared = set(fresh.get("files") or [])
-    new = [p for p in request["files"] if p not in declared]
+    files, repoints = repointed_request(ctx, request["files"])
+    repointed = dict(request, files=files)
+    moved = (" (repointed: %s)" % (repoint_words(repoints),)) if repoints else ""
+    new = [p for p in repointed["files"] if p not in declared]
     if not new:
         ctx["did"].append("%s: the writer asked for %s, which the task already "
-                          "declares, so nothing was widened"
-                          % (task["id"], ", ".join(request["files"])))
+                          "declares%s, so nothing was widened"
+                          % (task["id"], ", ".join(request["files"]),
+                             " once repointed" + moved if repoints else ""))
         return None
     session = recorded_session(task)
     if not session or writer_state(ctx, task)["resumes"] >= MAX_RESUME_ROUNDS:
@@ -9648,15 +9738,21 @@ def scope_request_step(ctx, manifest, phase, task):
             task["id"], said, "" if refused is None
             else " (not noted: %s)" % (refused,)))
         return None
-    why = "the writer asks to edit %s, outside the task's files: %s" % (
-        ", ".join(new), _clip(request["reason"], 160))
+    why = "the writer asks to edit %s%s, outside the task's files: %s" % (
+        ", ".join(new), moved, _clip(request["reason"], 160))
+    asked = {"files": new, "reason": request["reason"]}
+    if repoints:
+        asked["repointed"] = [[old, list(to)] for old, to in repoints]
     pending = {"decision": "scope-gap", "task": task["id"],
                "start": start_key(task), "why": why, "config": None,
-               "request": {"files": new, "reason": request["reason"]},
+               "request": asked,
                "session": session, RESUME_KIND_KEY: SCOPE_REQUEST_KIND,
                "prompt": SCOPE_REQUEST_HEAD,
-               "failing": new + ["", SCOPE_REQUEST_LINE]}
-    named = [(p, naming_clause(fresh, phase, manifest, p)) for p in new]
+               "failing": scope_request_failing(new, repoints)}
+    old_of = dict((to, old) for old, targets in repoints for to in targets)
+    named = [(p, naming_clause(fresh, phase, manifest, p)
+              or (naming_clause(fresh, phase, manifest, old_of[p])
+                  if p in old_of else None)) for p in new]
     if all(where for _p, where in named):
         reason = "the task names %s" % ("; ".join(
             "%s in %s" % (p, where[0]) for p, where in named),)
@@ -9702,7 +9798,8 @@ def listed_reuse(ctx, task):
     the writer brief written for `task`'s current start - the one the asking
     session was handed - with that brief project-relative. A brief of an
     earlier start is another file and is never read; one this start has not
-    got, or cannot be read, lists nothing, so the request parks."""
+    got, or cannot be read, lists nothing and is warned of by its path, so
+    the request parks with the reason said."""
     path = _fr.task_brief_path(state_root(ctx), task["id"], "writer",
                                task.get("startedAt"))
     shown = os.path.relpath(path, ctx["project"])
@@ -9710,6 +9807,9 @@ def listed_reuse(ctx, task):
         with open(path, "r", encoding="utf-8") as fh:
             return shown, _fr.reuse_listed(fh.read())
     except FileNotFoundError:
+        warn(ctx, "%s: the writer brief %s of this start is missing, so no "
+                  "reuse candidate widens its scope request"
+             % (task["id"], shown))
         return shown, {}
     except (OSError, UnicodeDecodeError) as exc:
         warn(ctx, "%s: the writer brief %s could not be read (%s), so no "
@@ -9728,9 +9828,18 @@ def widen_requested(ctx, task, pending):
     run is spent, as every resume's is. The prompt's corrections are read
     BEFORE that hand-out is noted: `unseen_operator_notes` stops at the newest
     writer hand-out, so read after it they would drop every operator note made
-    while the request waited - the correction the widen is meant to carry."""
+    while the request waited - the correction the widen is meant to carry.
+
+    The requested files are read through `repointed_request` again, so a file
+    that moved while the request waited is declared at its move target and
+    the prompt names it, rather than `audit-task.py scope` refusing it."""
     request = pending.get("request") or {}
-    stop = widen_task(ctx, task, list(request.get("files") or []),
+    files, repoints = repointed_request(ctx, list(request.get("files") or []))
+    if repoints:
+        pending = dict(pending, failing=scope_request_failing(
+            files, [tuple(r) for r in request.get("repointed") or []]
+            + repoints))
+    stop = widen_task(ctx, task, files,
                       "asked for by the writer: %s" % (request.get("reason"),))
     if stop is not None:
         return stop
@@ -11202,7 +11311,7 @@ def file_writer_return(ctx, manifest, phase, task, tree=None, gate=True):
         ctx["did"].append("%s: red-first fix leg bound to the task gate's run %s"
                           % (task["id"], bound))
     if left:
-        said = ("clause coverage left out the carried commit(s) %s, so no clause "
+        said = ("clause coverage left out the commit(s) %s, so no clause "
                 "was covered by them" % ("; ".join(left),))
         refused = note_task(ctx, task, said)
         did_or_warn(ctx, refused, "%s: %s%s" % (
@@ -13563,9 +13672,6 @@ COMMENT_TOKENS = {
 # The languages above whose block comments open with `/*`, plus CSS, which has
 # no line comment at all.
 BLOCK_COMMENT_EXTS = COMMENT_TOKENS["//"] + (".css",)
-# A fixture's bytes are data a test reads, so an id in one is not a comment.
-FIXTURE_DIRS = ("fixtures", "fixture", "__fixtures__", "testdata", "test-data",
-                "__snapshots__")
 _ID_EDGE = r"(?<![A-Za-z0-9_.-])%s(?![A-Za-z0-9_-]|\.[A-Za-z0-9])"
 
 
@@ -13685,15 +13791,11 @@ def comment_scan(path, text, inside=False):
     return comment, state
 
 
-def comment_part(path, text):
-    """The part of one source line `path`'s language spells as a comment, or
-    None (`comment_scan` for a line that follows no open block)."""
-    return comment_scan(path, text)[0]
-
-
 def is_fixture_path(path):
-    """True when a directory on `path` holds test fixtures."""
-    return any(part in FIXTURE_DIRS for part in path.split("/")[:-1])
+    """True when a directory on `path` holds test fixtures
+    (`_manifest_phases.FIXTURE_DIRS`): a fixture's bytes are data a test
+    reads, so an id in one is not a comment."""
+    return any(part in _phases.FIXTURE_DIRS for part in path.split("/")[:-1])
 
 
 TEST_DIRS = ("tests", "test", "__tests__", "spec", "specs")
@@ -20464,10 +20566,19 @@ def finding_list(ids):
 def cited_ranges(file_field):
     """`[(path, first, last)]` - every line range a finding's `file` cites, in
     the spellings a reviewer writes: `path:291-294,308`, `path:L5`,
-    `path#L5-L7`, `path line 5`, `path (lines 5-6)`. A path with no line, or a
-    word that is no path, cites no line."""
+    `path#L5-L7`, `path line 5`, `path (lines 5-6)`. A path in double quotes
+    is read whole, spaces included, and its span is blanked before the
+    unquoted reading so no fragment of it is read again. A path with no line,
+    or a word that is no path, cites no line."""
+    text = str(file_field or "").replace("\\", "/")
+    quoted = list(_CITED_QUOTED.finditer(text))
+    rest = list(text)
+    for hit in quoted:
+        rest[hit.start():hit.end()] = " " * (hit.end() - hit.start())
+    hits = sorted(quoted + list(_CITED.finditer("".join(rest))),
+                  key=lambda h: h.start())
     out = []
-    for hit in _CITED.finditer(str(file_field or "").replace("\\", "/")):
+    for hit in hits:
         path = hit.group(1)
         if "." not in path and "/" not in path:
             continue
@@ -23056,7 +23167,9 @@ def deferred_step(ctx, manifest, phase):
             return fold_deferred(ctx, manifest, phase, launch, result)
         fold_inconclusive(ctx, launch, result["inconclusive"])
         held = deferred_held(ctx)
-    runs = held.get("inconclusive") or []
+    runs = [r for r in held.get("inconclusive") or []
+            if isinstance(r, dict) and r.get("head") == head
+            and r.get("records") == records]
     if len(runs) >= DEFERRED_INCONCLUSIVE_BOUND:
         return deferred_inconclusive_decision(ctx, manifest, phase, runs)
     return launch_deferred(ctx, manifest, phase, owed, head, records,
@@ -23175,7 +23288,10 @@ def fold_deferred(ctx, manifest, phase, launch, result):
            "at": _utc_stamp(),
            "held": sorted(s for s in owners if s != DEFERRED_WIDEN_OWNER)}
     red["introducers"] = deferred_introducers(ctx, phase, red)
-    red["findings"] = file_deferred_findings(ctx, phase, red)
+    try:
+        red["findings"] = file_deferred_findings(ctx, phase, red)
+    except FilingRefused as exc:
+        red["findings"], red[FILING_REFUSED_KEY] = [], str(exc)
     if isinstance(queued, dict):
         ctx["did"].append("queued fix %s left the deferred suites red: %s "
                           "stay open" % (queued.get("task"), finding_list(
@@ -23222,18 +23338,91 @@ def resolve_queued_fix(ctx, queued):
     return None
 
 
-def failing_line_paths(suite, tail):
+def failing_line_paths(ctx, suite, tail):
     """`[(line, [path])]` - each line of a failing suite's `tail` that cites a
-    path at a line (`cited_ranges`), with the paths it names. The suite file
-    itself counts only on a line naming no other path: a test's traceback
-    names the test on every line, and the source it points at is the cause."""
+    repository path at a line (`cited_ranges`, judged by `repo_path`), with
+    the paths it names. A `PASS ` line is skipped: a passing case's label
+    names paths the failure has nothing to do with. The suite file itself
+    counts only on a line naming no other path: a test's traceback names the
+    test on every line, and the source it points at is the cause."""
     out = []
-    for line in str(tail or "").splitlines():
-        paths = list(dict.fromkeys(p for p, _a, _b in cited_ranges(line)))
+    for raw in _ro.plain_text(str(tail or "")).splitlines():
+        line = raw.strip()
+        if line.startswith("PASS "):
+            continue
+        paths = list(dict.fromkeys(
+            p for p in (repo_path(ctx, c) for c, _a, _b in cited_ranges(line))
+            if p is not None))
         others = [p for p in paths if p != suite]
         if others or paths:
-            out.append((line.strip(), others or paths))
+            out.append((line, others or paths))
     return out
+
+
+# What surrounds a path a run prints inside a list or a quotation, and the
+# characters no repository path holds: a quote, a bracket, a comma, a glob.
+_PATH_WRAP = "\"'`[]{}()<>"
+_NOT_PATH = re.compile(r"[\"'`\[\]{}()<>,*?]")
+
+
+def absolute_in_project(ctx, path):
+    """The absolute `path` spelled from `ctx['project']`, or None when it lies
+    outside it or on another drive. It is tried as spelled and then with the
+    project and the path both resolved through symlinks, so a project reached
+    through a link still matches a path a run printed from its real
+    location."""
+    for root, have in ((ctx["project"], path),
+                       (os.path.realpath(ctx["project"]),
+                        os.path.realpath(path))):
+        try:
+            rel = project_relative(dict(ctx, project=root), have)
+        except ValueError:
+            continue
+        if rel != "." and not os.path.isabs(rel):
+            return rel
+    return None
+
+
+def repo_path(ctx, token):
+    """`token` as a path of the repository, its surrounding quotes and
+    brackets stripped first - or None when what is left holds a quote,
+    bracket, comma or glob character, climbs out with `..`, is an absolute
+    path outside the project, or is neither a file the checkout has
+    (`repo_has_path`) nor under a directory of it. An absolute path under
+    the project is read as its project-relative spelling, as a traceback
+    prints it."""
+    path = str(token or "").replace("\\", "/").strip(_PATH_WRAP)
+    if os.path.isabs(path):
+        path = absolute_in_project(ctx, path)
+    if not path or _NOT_PATH.search(path) or path.startswith("/") \
+            or re.match(r"[A-Za-z]:", path) or ".." in path.split("/"):
+        return None
+    return path if repo_has_path(ctx, path) else None
+
+
+def repo_has_path(ctx, path):
+    """Whether the project-relative `path` is a file of the checkout, sits
+    under a directory the checkout has, or is tracked there (`git ls-files`,
+    for a file a commit deleted). Git reads the pathspec from the checkout's
+    top, so the path goes through the plan's own pair (`plan_to_git`); one
+    outside the checkout is tracked by none."""
+    project = ctx["project"]
+    parent = os.path.dirname(path)
+    if os.path.isfile(os.path.join(project, path)) or (
+            parent and os.path.isdir(os.path.join(project, parent))):
+        return True
+    top = ctx.get("gitRoot") or project
+    spec = _loader.load_hooks_config(modname="audit__config").plan_to_git(
+        path, top, project)
+    if spec is None:
+        return False
+    try:
+        done = subprocess.run(
+            ["git", "-C", top, "ls-files", "--", spec], capture_output=True,
+            text=True, encoding="utf-8", errors="replace", timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return done.returncode == 0 and bool(done.stdout.strip())
 
 
 _TEXT_PATH = re.compile(r"[\w.-]+(?:/[\w.-]+)+\.\w+")
@@ -23251,9 +23440,12 @@ def text_named_files(ctx, suite, tail):
     A failing line is a `FAIL ` line, the case's or the sweep's per-file one:
     the tail is mostly PASS lines, whose labels name paths and constants too,
     and in a run red only together every failing suite shares that tail. A
-    path is project-relative, as a plan names it."""
+    path is project-relative, as a plan names it. Colour escapes are
+    stripped first (`_ro.plain_text`), so a colour-forced runner's FAIL line
+    is read as the plain one."""
     found, names = [], []
-    for raw in str(tail or "").replace("\\", "/").splitlines():
+    text = _ro.plain_text(str(tail or ""))
+    for raw in text.replace("\\", "/").splitlines():
         line = raw.strip()
         if not line.startswith("FAIL "):
             continue
@@ -23277,7 +23469,7 @@ def table_definitions(top, names):
     """`{name: path}` - for each of `names`, the one tracked `.py` under `top`
     assigning it at the top level (`git grep`), relative to `top`; git run in
     a subdirectory of its checkout searches that directory alone and prints
-    paths from it, and a row climbing out of `top` is dropped. A name no file
+    paths from it (`grep.fullName=false`). A name no file
     or more than one file assigns is left out, and so is every name when git
     cannot say."""
     if not names:
@@ -23295,7 +23487,7 @@ def table_definitions(top, names):
     for row in done.stdout.splitlines() if done.returncode == 0 else []:
         path, _sep, rest = row.partition(":")
         name = re.match(r"\d+:([A-Z0-9_]+)", rest)
-        if name and not path.startswith("../"):
+        if name:
             files.setdefault(name.group(1), set()).add(path)
     return dict((n, sorted(p)[0]) for n, p in files.items() if len(p) == 1)
 
@@ -23342,13 +23534,15 @@ def work_files(ctx, phase, task):
 
 
 def deferred_introducers(ctx, phase, red):
-    """`{suite: {"tasks", "basis", "named", "files", "why", "fallback"}}` - for
+    """`{suite: {"tasks", "basis", "named", "files", "why", "text",
+    "fallback"}}` - for
     each failing suite of the red record `red`, the closed tasks of its records whose own
     commit touched a path a failing line names (`commit_touch`), in id order;
     each one's basis (the line and the path); every path the failing lines
     name; the introducers' work files (`work_files`); the deferring tasks' work
     files when neither a failing line nor an introducer gave a path
-    (`deferring_files`); and, when
+    (`deferring_files`); each file of the tree a failing line names in prose
+    rather than at a line (`text_named_files`), under `text`; and, when
     no task was read, why - never a guess, so the red then stays charged to the
     tasks that deferred the suite."""
     records = red.get("records") or {}
@@ -23359,7 +23553,7 @@ def deferred_introducers(ctx, phase, red):
     cache = {}
     out = {}
     for suite in sorted(red.get("failing") or {}):
-        lines = failing_line_paths(suite, tails.get(suite))
+        lines = failing_line_paths(ctx, suite, tails.get(suite))
         named = list(dict.fromkeys(p for _l, paths in lines for p in paths))
         basis, unread = {}, []
         for task in closed if lines else []:
@@ -23565,10 +23759,12 @@ def widening_cover(red):
     return [], dict((s, list(failing[DEFERRED_WIDEN_OWNER])) for s in named)
 
 
-def deferred_findings(red, merged=True):
+def deferred_findings(red, merged=True, wide=True):
     """The findings the red record `red` files: one per failing suite, its
-    file the suite (`finding_suites`), every path its failing lines name and
-    its introducers' work files (`deferred_introducers`) - the scope a fix
+    file the suite (`finding_suites`), every path its failing lines name, the
+    files they name in prose (`text_named_files`, each with the line that
+    named it in the words, `text_clause`) and its introducers' work files
+    (`deferred_introducers`) - the scope a fix
     task is given, so the cause is in it and the check is not the only thing a
     writer can edit (a finding with nothing else to name takes the deferring
     tasks' work files, `deferring_files`) - and its words the
@@ -23576,7 +23772,9 @@ def deferred_findings(red, merged=True):
     introducer was read. The widening's owner label is folded into the
     findings of the suites it shares with them (`widening_cover`); `merged`
     False gives the shape filed before that fold, which a review may already
-    hold."""
+    hold. `wide` False keeps the file to the suites alone and leaves out the
+    words naming prose-named files, so the issue claims no scope the file
+    does not carry."""
     head = str(red.get("head") or "?")[:7]
     intro = red.get("introducers") or {}
     uncovered, folded = widening_cover(red) if merged else (None, {})
@@ -23588,11 +23786,11 @@ def deferred_findings(red, merged=True):
         mine = intro.get(suite) or {}
         names = (uncovered if suite == DEFERRED_WIDEN_OWNER and uncovered
                  else finding_suites(suite, red))
-        paths = list(dict.fromkeys(names
-                                   + list(mine.get("named") or [])
-                                   + list(mine.get("files") or [])
-                                   + [h["path"] for h in mine.get("text") or []]
-                                   + list(mine.get("fallback") or [])))
+        paths = list(dict.fromkeys(names + (
+            list(mine.get("named") or [])
+            + list(mine.get("files") or [])
+            + [h["path"] for h in mine.get("text") or []]
+            + list(mine.get("fallback") or []) if wide else [])))
         deferred = ("the task gate of %s deferred it to the phase gate, so the "
                     "task closed green without running it" % (", ".join(tids),))
         by = mine.get("tasks") or []
@@ -23612,7 +23810,8 @@ def deferred_findings(red, merged=True):
             resolution = ("make %s pass at the phase head; the cause is in "
                           "what %s changed" % (suite, ", ".join(tids)))
         found.append({"severity": "high", "file": ", ".join(paths),
-                      "issue": issue + text_clause(mine.get("text"))
+                      "issue": issue + (text_clause(mine.get("text"))
+                                        if wide else "")
                       + reported_clause(suite, red),
                       "resolution": resolution})
     return found
@@ -23628,10 +23827,30 @@ def text_clause(text):
                    for h in text or [])
 
 
+class FilingRefused(ValueError):
+    """`finding` refused the findings a red deferred suite files; the text is
+    why, which the deferred-red decision carries (`FILING_REFUSED_KEY`)."""
+
+
+# The red record's key holding why `finding` refused its findings: the
+# deferred-red decision is still asked, and its `fix` files each finding with
+# its suites alone as the file (`suite_only_findings`).
+FILING_REFUSED_KEY = "filingRefused"
+
+
+def suite_only_findings(red):
+    """`deferred_findings(red)` in its unfolded shape, each finding's file
+    the suites standing for its suite alone (`finding_suites`), no path a
+    failing line named and none of the words saying one is in scope; its
+    words keep the red's own introducers and basis. The filing a refused one
+    falls back to when the operator answers `fix`."""
+    return deferred_findings(red, merged=False, wide=False)
+
+
 def file_deferred_findings(ctx, phase, red):
     """File `deferred_findings(red)` on the phase review - once: a review that
     already holds them is not written again - and answer the ids the open
-    findings carry for them."""
+    findings carry for them. `FilingRefused` when `finding` refuses them."""
     found = deferred_findings(red)
     # A review filed before the widening was folded holds the old shape; its
     # ids are the answer, and the new shape would be a further filing.
@@ -23644,10 +23863,15 @@ def file_deferred_findings(ctx, phase, red):
             "finding", phase["id"], ctx["manifest"], "--project-dir",
             ctx["project"], "--findings-file", "-"], stdin=json.dumps(found))
         if stop is not None:
-            raise ValueError("the finding for a red deferred suite was not "
-                             "filed: %s" % (_flat(stop[1]),))
+            raise FilingRefused(_clip(_flat(stop[1]), 240))
         ctx["did"].append("%d finding(s) filed for red deferred suite(s)"
                           % (len(found),))
+    return held_finding_ids(ctx, found)
+
+
+def held_finding_ids(ctx, found):
+    """The ids of the phase review's open findings matching `found`, each
+    matched once."""
     wanted = [_finding_key(f) for f in found]
     ids = []
     for each in open_findings(load_phase(ctx)[1]):
@@ -23693,11 +23917,16 @@ def deferred_red_decision(ctx, manifest, phase, red):
     # are what a fix is scoped from and what the reader acts on.
     said = "".join(reported_clause(s, red, named=True)
                    for s in sorted(failing))
-    why = "%s%s; red at %s; the next task is not started over it" % (
+    refused = red.get(FILING_REFUSED_KEY)
+    why = "%s%s; red at %s; the next task is not started over it%s" % (
         _clip("; ".join(deferred_red_clause(s, failing[s], intro.get(s))
                         for s in sorted(failing)), 240),
-        said, str(red.get("head") or "?")[:7])
-    return decision(ctx, DEFERRED_RED, task, why, extra={
+        said, str(red.get("head") or "?")[:7],
+        "; its finding was not filed (%s): answer fix to file it with the "
+        "suite alone as its file, queued --to a task of the phase, or block"
+        % (refused,) if refused else "")
+    extra = {"refused": refused} if refused else {}
+    return decision(ctx, DEFERRED_RED, task, why, extra=dict(extra, **{
         "suites": sorted(failing),
         "owners": sorted(set(t for ts in charged.values() for t in ts),
                          key=_id_key),
@@ -23707,7 +23936,36 @@ def deferred_red_decision(ctx, manifest, phase, red):
                             key=_id_key),
         "findings": list(red.get("findings") or []),
         "reported": dict((s, reported_shown(s, red))
-                         for s in sorted(failing))})
+                         for s in sorted(failing))}))
+
+
+def fix_refused_filing(ctx, phase):
+    """`fix` on a red whose filing was refused: its findings filed with the
+    suites alone as their file (`suite_only_findings`), their ids put on the
+    red record, and a fix task added over them. None, or the stop."""
+    red = deferred_held(ctx).get("red")
+    if not isinstance(red, dict):
+        return _stopped(ctx, "deferred-red was answered fix, and the phase "
+                        "holds no red record to file the finding from")
+    found = suite_only_findings(red)
+    if not findings_held(load_phase(ctx)[1], found):
+        stop = record_findings(ctx, phase, found)
+        if stop is not None:
+            return stop
+        ctx["did"].append("%d finding(s) filed for red deferred suite(s), "
+                          "each with its suite alone as the file"
+                          % (len(found),))
+    ids = held_finding_ids(ctx, found)
+
+    def change(held):
+        kept = held.get("red")
+        if isinstance(kept, dict):
+            kept = dict(kept, findings=ids)
+            kept.pop(FILING_REFUSED_KEY, None)
+            held["red"] = kept
+        return held
+    put_deferred(ctx, change, "the deferred red's finding, filed by suite")
+    return add_fix_tasks(ctx, load_phase(ctx)[1], ids)
 
 
 def deferred_red_answer(ctx, manifest, phase, pending, answer, reason):
@@ -23736,6 +23994,8 @@ def deferred_red_answer(ctx, manifest, phase, pending, answer, reason):
         ctx["did"].append("%s queued as the fix of %s, started first"
                           % (target, finding_list(pending.get("findings") or [])))
         return None
+    if answer == "fix" and pending.get("refused"):
+        return fix_refused_filing(ctx, phase)
     if answer == "fix":
         open_ids = set(f["id"] for f in open_findings(phase)
                        if live_fix_task(phase, f) is None)
@@ -24482,9 +24742,11 @@ def submit(ctx, manifest, args, cmd, text):
     if unowed:
         body["redFirst"] = dict(unowed_red_first(task), at=_utc_stamp())
     fills = (["stamp"] + (["redFirst"] if cmd else [])) if executor else []
+    # Only a reviewer's return carries finding paths, so only it pays for
+    # the worktree listing `reviewed_root` makes.
     problems = (submitted_shape(args.role, body, fills,
                                 _fr.described(task, phase, manifest),
-                                root=reviewed_root(ctx, task))
+                                root=None if executor else reviewed_root(ctx, task))
                if task is not None else [])
     if problems:
         return _stopped(ctx, "the %s return for %s does not have the shape its "
@@ -25234,6 +25496,7 @@ def auto_next(args):
     problem = write_explain(ctx, said)
     if problem:
         sys.stderr.write("drive-phase.py: %s\n" % (problem,))
+        said = dict(said, **{EXPLAIN_NOT_KEPT: problem})
     return ctx, code, said
 
 
@@ -25434,23 +25697,28 @@ def auto_end(ctx, out, said, name, words, warned=()):
     `--explain` reads it."""
     text = "\n".join(auto_final_text(
         "%s %s: stopped - %s: %s" % (PREFIX, ctx["phase"], name, words), warned))
-    problem = write_explain(ctx, {"subjects": said["subjects"], "explain": text})
+    problem = write_explain(ctx, {"subjects": said["subjects"],
+                                  "step": said.get("step"), "explain": text})
     if problem:
         sys.stderr.write("drive-phase.py: %s\n" % (problem,))
-    out(explain_text(text.splitlines(), kept_at=kept_explain_path(ctx)))
+    out(explain_text(text.splitlines(),
+                     kept_at=None if problem else kept_explain_path(ctx)))
     return AUTO_STOP
 
 
 def auto_ended(ctx, out, said, warned, code):
     """Answer `code` with the step's whole text and the earlier warnings, kept
-    where `--explain` reads it, which is only rewritten when they added to it."""
+    where `--explain` reads it, which is only rewritten when they added to it.
+    A step whose text `auto_next` could not keep names no kept file unless the
+    rewrite here succeeds, since the file there is an earlier step's."""
     lines = auto_final_text(said["explain"], warned)
     text = "\n".join(lines)
+    problem = said.get(EXPLAIN_NOT_KEPT)
     if text != said["explain"]:
         problem = write_explain(ctx, dict(said, explain=text))
         if problem:
             sys.stderr.write("drive-phase.py: %s\n" % (problem,))
-    out(explain_text(lines, kept_at=kept_explain_path(ctx)))
+    out(explain_text(lines, kept_at=None if problem else kept_explain_path(ctx)))
     return code
 
 

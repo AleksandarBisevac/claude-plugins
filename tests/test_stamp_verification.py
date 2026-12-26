@@ -5417,6 +5417,73 @@ def _monorepo_cases(check):
           "that would make the proof possible, once: %r" % (got,),
           got == [(branch, 1) for _b, branch, _c in owed]
           and all(M.CANNOT_CHANGES.values()))
+    _root_twin_cases(check)
+    _command_dir_cases(check)
+
+
+def _root_twin_cases(check):
+    """A runner-printed package-relative path is refused when the root package
+    holds a file at that same path - the runner may have run there - and still
+    credited when the root is no package or holds no such file."""
+    declared, printed = "apps/api/test/app.spec.ts", "test/app.spec.ts"
+    root = _harness.fixture_root("stamp-root-twin-")
+    bare = _harness.fixture_root("stamp-root-twin-bare-")
+    try:
+        for top, files in ((root, _MONO_FILES),
+                           (bare, _MONO_FILES[2:])):
+            for rel, body in files:
+                path = os.path.join(top, *rel.split("/"))
+                if not os.path.isdir(os.path.dirname(path)):
+                    os.makedirs(os.path.dirname(path))
+                _write(path, body)
+        cmd = ["npx", "jest"]
+        twin = M.package_declared(printed, [declared], cmd, [root],
+                                  [declared, printed, "apps/api/package.json"])
+        no_twin = M.package_declared(printed, [declared], cmd, [root],
+                                     [declared, "apps/api/package.json"])
+        not_pkg = M.package_declared(printed, [declared], cmd, [bare],
+                                     [declared, printed, "apps/api/package.json"])
+    finally:
+        _harness.remove_tree(root)
+        _harness.remove_tree(bare)
+    check("mr4 RED-FIRST: a declared file whose package-relative path also "
+          "exists at the root package is refused as ambiguous: %r" % (twin,),
+          twin is None)
+    check("mr4-twin (quiet twins) the same path with no root-level file, or "
+          "with the root no package, is credited to the declared file: %r"
+          % ((no_twin, not_pkg),),
+          no_twin == declared and not_pkg == declared)
+
+
+def _command_dir_cases(check):
+    """`command_dir` reads a run-directory flag only where it belongs to the
+    package manager - before its run subcommand - never the runner's own."""
+    runner_own = M.command_dir(["pnpm", "run", "test", "--", "--dir", "x"])
+    after_script = M.command_dir(["pnpm", "test", "--dir", "x"])
+    pm_own = M.command_dir(["pnpm", "--dir", "x", "run", "test"])
+    pm_eq = M.command_dir(["npm", "--prefix=apps/api", "test", "--", "-C", "y"])
+    filtered = M.command_dir(["pnpm", "--filter", "api", "-C", "apps/api", "test"])
+    check("mr5 RED-FIRST: `pnpm run test -- --dir x` yields no command_dir from "
+          "the runner's own --dir, nor does a --dir after the script: %r"
+          % ((runner_own, after_script),),
+          runner_own is None and after_script is None)
+    npm_after = M.command_dir(["npm", "run", "test", "--prefix", "packages/api"])
+    npm_after_eq = M.command_dir(["npm", "test", "--prefix=packages/api"])
+    npm_after_c = M.command_dir(["npm", "run", "test", "-C", "packages/api"])
+    npm_runner_own = M.command_dir(["npm", "run", "test", "--", "--prefix", "x"])
+    pnpm_after = M.command_dir(["pnpm", "run", "test", "--prefix", "x"])
+    yarn_after = M.command_dir(["yarn", "test", "--cwd", "x"])
+    check("mr6 RED-FIRST: npm reads --prefix / -C after the script name, as "
+          "packages/api: %r" % ((npm_after, npm_after_eq, npm_after_c),),
+          npm_after == "packages/api" and npm_after_eq == "packages/api"
+          and npm_after_c == "packages/api")
+    check("mr6-twin (quiet twin) npm leaves a --prefix after `--` to the "
+          "script, and pnpm / yarn keep reading none after their script: %r"
+          % ((npm_runner_own, pnpm_after, yarn_after),),
+          npm_runner_own is None and pnpm_after is None and yarn_after is None)
+    check("mr5-twin (quiet twin) the package manager's own flag before its "
+          "subcommand is still read: %r" % ((pm_own, pm_eq, filtered),),
+          pm_own == "x" and pm_eq == "apps/api" and filtered == "apps/api")
 
 
 def _unread_basis(code, text, cmd):

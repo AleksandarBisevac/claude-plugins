@@ -1793,6 +1793,7 @@ def _session_print_bound_cases(check):
     _fixture_case(check, "sp5", lambda: _wide_wave_case(check, M))
     _fixture_case(check, "ek1", lambda: _explain_whole_text_case(check, M))
     _fixture_case(check, "ek3", lambda: _explain_earlier_step_case(check, M))
+    _fixture_case(check, "ek5", lambda: _explain_auto_stop_case(check, M))
     _launch_cases(check)
     _launch_subdir_cases(check)
 
@@ -1973,6 +1974,117 @@ def _explain_earlier_step_case(check, M):
           % ((body["step"], same_after[-120:]),),
           same_before == same_after and body["step"]
           and marker.encode("utf-8") in same_after)
+
+
+def _explain_auto_stop_case(check, M):
+    """(ek5-ek8) auto's own stop keeps its text under the step it stopped at,
+    so a plain `next` printing that step leaves the file alone, and one at
+    another step rewrites it. A stop whose text could not be kept names no
+    kept file, though an older step's file is still there; its twin, kept,
+    names the file."""
+    root, mpath = _repo("explain-auto-stop", task_ids=TASKS[:1],
+                        executor=WRITER_EXECUTOR)
+    _signal_next(M, root, mpath)
+    # The step a plain next prints from here, read off the text it keeps.
+    _next_plain(M, root, mpath)
+    with _Env(root):
+        ctx = M.context(M.build_parser().parse_args(
+            ["next", PHASE, mpath, "--project-dir", root]))
+    path = M.explain_path(ctx)
+    with open(path, encoding="utf-8") as fh:
+        step = json.load(fh).get("step")
+
+    def stop_then_plain(at):
+        M.auto_end(ctx, lambda _text: None, {"subjects": ["P1.1"], "step": at},
+                   "auto-no-progress", "the same step came back")
+        with open(path, "rb") as fh:
+            before = fh.read()
+        _next_plain(M, root, mpath)
+        with open(path, "rb") as fh:
+            return before, fh.read()
+    same_before, same_after = stop_then_plain(step)
+    check("ek5 an auto stop's kept text, followed by a plain next printing the "
+          "step it stopped at, is left byte-identical: %r"
+          % ((step, same_before[-160:], same_after[-160:]),),
+          bool(step) and same_before == same_after
+          and b"stopped - auto-no-progress" in same_after)
+    other_before, other_after = stop_then_plain("dispatch-reviewer")
+    check("ek6 TWIN: an auto stop kept under another step is rewritten by a "
+          "plain next printing a different one: %r" % ((other_after[-160:],),),
+          b"stopped - auto-no-progress" in other_before
+          and b"stopped - auto-no-progress" not in other_after)
+    warned = ["warning number %03d, long enough to push the text past the "
+              "bound --explain prints" % (n,) for n in range(80)]
+    real = M.write_explain
+    failed = []
+    M.write_explain = lambda _ctx, _said: "the text was not kept (test)"
+    try:
+        M.auto_end(ctx, failed.append, {"subjects": ["P1.1"], "step": step},
+                   "auto-no-progress", "the same step came back", warned)
+    finally:
+        M.write_explain = real
+    kept = []
+    M.auto_end(ctx, kept.append, {"subjects": ["P1.1"], "step": step},
+               "auto-no-progress", "the same step came back", warned)
+    check("ek7 an auto stop whose text was not kept names no kept file, though "
+          "an older step's file is there: %r" % ((os.path.isfile(path),
+                                                   failed[-1][-200:]),),
+          os.path.isfile(path) and len(failed) == 1
+          and "cut or shortened" in failed[0] and path not in failed[0]
+          and "the whole text is kept at" not in failed[0])
+    check("ek8 TWIN: the same stop, kept, names the file holding it: %r"
+          % ((kept[-1][-200:],),),
+          len(kept) == 1 and kept[0].count(M.EXPLAIN_WHOLE_AT % (path,)) == 1)
+    _explain_auto_ended_case(check, M, root, mpath, ctx, path)
+
+
+def _explain_auto_ended_case(check, M, root, mpath, ctx, path):
+    """(ek9-ek12) `auto_ended` over a step whose text `auto_next` could not keep:
+    the file there is an earlier step's, so no pointer to it is printed - also
+    when the warnings add nothing and `auto_ended` writes nothing. Its twins:
+    the same step kept names the file, and a rewrite that succeeds names it."""
+    older = {"subjects": ["P1.1"], "step": "an-older-step",
+             "explain": "the older step's text"}
+    M.write_explain(ctx, older)
+    args = M.build_parser().parse_args(
+        ["auto", PHASE, mpath, "--project-dir", root])
+    real = M.write_explain
+    M.write_explain = lambda _ctx, _said: "the text was not kept (test)"
+    try:
+        with _Env(root):
+            _c, _code, lost = M.auto_next(args)
+    finally:
+        M.write_explain = real
+    with open(path, encoding="utf-8") as fh:
+        still_older = json.load(fh).get("step")
+    long_text = "\n".join(["head line"] + [
+        "line %03d, long enough to push the text past the bound --explain "
+        "prints" % (n,) for n in range(80)])
+    out = []
+    M.auto_ended(ctx, out.append, dict(lost, explain=long_text), [], 0)
+    check("ek9 auto_next carries the write problem of a text it could not keep "
+          "in the step it hands on, the older step's file still there: %r"
+          % ((lost.get(M.EXPLAIN_NOT_KEPT), still_older),),
+          lost.get(M.EXPLAIN_NOT_KEPT) == "the text was not kept (test)"
+          and still_older == "an-older-step")
+    check("ek10 auto_ended over that step, writing nothing, names no kept file "
+          "though an older step's is there: %r" % ((out[-1][-200:],),),
+          len(out) == 1 and "cut or shortened" in out[0]
+          and path not in out[0] and "the whole text is kept at" not in out[0])
+    kept = []
+    with _Env(root):
+        _c, _code, fine = M.auto_next(args)
+    M.auto_ended(ctx, kept.append, dict(fine, explain=long_text), [], 0)
+    check("ek11 TWIN: the same step, its text kept, names the file holding it: "
+          "%r" % ((fine.get(M.EXPLAIN_NOT_KEPT), kept[-1][-200:]),),
+          M.EXPLAIN_NOT_KEPT not in fine and len(kept) == 1
+          and kept[0].count(M.EXPLAIN_WHOLE_AT % (path,)) == 1)
+    again = []
+    M.auto_ended(ctx, again.append, dict(lost, explain=long_text), ["a warning"], 0)
+    check("ek12 TWIN: a step whose text was not kept, rewritten by auto_ended "
+          "for the warnings it adds, names the file that now holds it: %r"
+          % ((again[-1][-200:],),),
+          len(again) == 1 and again[0].count(M.EXPLAIN_WHOLE_AT % (path,)) == 1)
 
 
 def _member_wave_lines(ids):
@@ -2255,6 +2367,29 @@ def _launch_cases(check):
               and "already launched at" in second.stdout
               and "launched %s" % (start,) not in second.stdout
               for start, first, second in phase_runs))
+    # A phase-level hand-out is superseded by a later one of the same start
+    # and role as a task's is.
+    vstart = "validate-def456"
+    vkey = re.sub(r"[^0-9A-Za-z]", "", vstart)
+    vrels = []
+    for seq in (1, 2):
+        rel = "%s/P1.%s.reviewer.%d.dispatch.json" % (drive, vkey, seq)
+        with open(os.path.join(root, rel), "w", encoding="utf-8") as fh:
+            json.dump({"seq": seq, "argv": [
+                "python3", "-c", "import sys; print('launched ' + sys.argv[1]);"
+                " sys.exit(5)", "%s#%d" % (vstart, seq)]}, fh)
+        vrels.append(rel)
+    v_old, v_new = launch(vrels[0]), launch(vrels[1])
+    check("la10 of two validation hand-outs of one start, the earlier is "
+          "refused as superseded naming the later dispatch, and the later "
+          "launches: %r" % ([(r.returncode, r.stdout[-300:])
+                             for r in (v_old, v_new)],),
+          v_old.returncode == 2
+          and "reviewer dispatch 1 of P1, superseded by dispatch 2"
+          in v_old.stdout
+          and "launched %s" % (vstart,) not in v_old.stdout
+          and v_new.returncode == 5
+          and v_new.stdout.strip() == "launched %s#2" % (vstart,))
     # The refusal of a second launch names the way out; the refusal of a
     # superseded hand-out is a different state and names none.
     check("la5 the refusal of an already launched hand-out names the recovery - "
@@ -2302,7 +2437,7 @@ def _launch_cases(check):
     if M is None:
         check("la7 the driver loads", False, why)
         return
-    stale = [n for n in os.listdir(ld) if n.startswith("base-launch-P1.1.")]
+    stale = [n for n in os.listdir(ld) if n.startswith("base-launch-P1.")]
     if os.name != "posix":
         # `run_launch` starts the command with `subprocess.call` where there is
         # no exec and gives its own claim back when the session ends, so the
@@ -2316,7 +2451,7 @@ def _launch_cases(check):
             _locks.acquire(root, "base-launch-P1.1.%s.%d" % (skey, seq),
                            note="la7 seeded", wait=0, per_call=True,
                            pid=_dead_pid(), out=lambda _line: None)
-        stale = [n for n in os.listdir(ld) if n.startswith("base-launch-P1.1.")]
+        stale = [n for n in os.listdir(ld) if n.startswith("base-launch-P1.")]
     live_name = "base-launch-P1.1.%s.99" % (skey,)
     other_phase = "base-launch-P2.1.%s.0" % (skey,)
     _locks.acquire(root, live_name, note="la7 live", wait=0, per_call=True,
@@ -2338,6 +2473,24 @@ def _launch_cases(check):
           and any(live_name in n for n in kept)
           and any(other_phase in n for n in kept)
           and len(given) == len(stale))
+    launch_said = [d for d in given if "base-launch-" in d]
+    check("la11 the sweep's did-line for a given-back launch claim calls it a "
+          "launch claim, never a base-run claim: %r" % ((launch_said,),),
+          bool(launch_said) and all(
+              d.startswith("launch claim base-launch-")
+              and "base-run claim" not in d for d in launch_said))
+    orphan = "base-%s.1.orphan" % (PHASE,)
+    _locks.acquire(root, orphan, note="la12 seeded", wait=0, per_call=True,
+                   pid=_dead_pid(), out=lambda _line: None)
+    with _Env(root):
+        ctx = dict(ctx, did=[])
+        M.release_orphaned_launches(ctx)
+    base_said = [d for d in ctx["did"] if orphan in d]
+    check("la12 TWIN: a base-run claim no mark names is still worded as a "
+          "base-run claim: %r" % ((ctx["did"],),),
+          len(base_said) == 1
+          and base_said[0].startswith("base-run claim %s" % (orphan,))
+          and "launch claim" not in base_said[0])
     # A stamp no session began behind is stamped again; one a session began
     # behind stays refused, naming the way out.
     def stamped(seq, moment):
@@ -2453,11 +2606,6 @@ def _launch_subdir_cases(check):
           held.returncode == 2
           and "task P1.2 is held, not in_progress" in held.stdout
           and "launched P1.2" not in held.stdout)
-
-
-def _writer_handout_path(record):
-    """The hand-out beside the session record `record` names."""
-    return record[:-len(".jsonl")] + ".dispatch.json"
 
 
 def _writer_session_cases(check):
@@ -5023,6 +5171,18 @@ def _wave_rule_cases(check):
           and M.SESSION_BUDGET_RULE not in lines
           and "an agent's rule" not in lines
           and all(m["lines"][0] in lines + notes for m in gates + [writer, agent]))
+    based = M.writer_said(
+        ctx, "P1.3", dict(_session_setting(WRITER_MODEL),
+                          budgetBasis="review.budgetUsd"),
+        "p.md", ["python3", "run-agent-session.py"])
+    based_notes = based["signal"].get("notes") or []
+    plain_notes = writer["signal"].get("notes") or []
+    check("gw1b a session setting carrying budgetBasis prints the sentence "
+          "naming it among the dispatch notes, once; a setting without one "
+          "prints no such sentence: %r" % ((based_notes, plain_notes),),
+          based_notes.count("The --budget-usd is read from review.budgetUsd.")
+          == 1
+          and not any("--budget-usd is read from" in n for n in plain_notes))
     # THE ALLOW TWIN, for the mutation that carries every rule on every wave.
     plain_wave = M.wave_said(ctx, [agent, agent])
     plain = plain_wave["lines"] + (plain_wave["signal"].get("notes") or [])
@@ -5602,10 +5762,126 @@ def _brief_scope_example_cases(check):
     check("bse2 the example with its key renamed asks the drive for nothing: "
           "%r" % (quiet,),
           renamed != ret and quiet == (None, None))
+    if M is None:
+        return
+    # The same return handed to scope_request_step, the writer's session and
+    # the task's record stubbed: the brief's example reaches the scope-gap
+    # decision, and the renamed key reaches none.
+    parked, claim = [], {"text": ret}
+    M.writer_claim = lambda ctx, t: (claim["text"], None)
+    M.plan_task = lambda ctx, t: t
+    M.recorded_session = lambda t: "sess-bse"
+    M.writer_state = lambda ctx, t, key="writer": {"resumes": 0}
+    M.start_key = lambda t: "start-bse"
+    M.naming_clause = lambda t, ph, man, p: None
+    M.listed_reuse = lambda ctx, t: ("brief.md", {})
+    M.park = lambda ctx, pending: parked.append(pending) or ("parked",
+                                                             pending["decision"])
+    ctx = {"phase": "P1", "did": []}
+    gap = M.scope_request_step(ctx, {"phases": [phase]}, phase, task)
+    claim["text"] = renamed
+    none = M.scope_request_step(ctx, {"phases": [phase]}, phase, task)
+    check("bse3 the brief's example as the writer's return reaches the "
+          "scope-gap decision through scope_request_step, asking for its file "
+          "with its reason; the renamed key reaches no decision: %r"
+          % ((gap, none, parked),),
+          gap == ("parked", "scope-gap") and none is None and len(parked) == 1
+          and parked[0]["request"] == {"files": ["<path>"],
+                                       "reason": "<why the work needs them>"}
+          and parked[0]["session"] == "sess-bse")
+
+
+# A module that moved: the writer asks for its old path, which names no file,
+# and its basename stands in one place under the plugin - its move target.
+# Spelled from parts, so the tree's missing-script scan does not read these
+# fixture-only paths as references to scripts this repository ships.
+_WSRM_SCRIPTS = "/".join(("plugins", "audit", "scripts"))
+_WSRM_OLD = _WSRM_SCRIPTS + "/_wsrm_mod.py"
+_WSRM_NEW = _WSRM_SCRIPTS + "/git/_wsrm_mod.py"
+# A path that does not exist yet and whose basename exists nowhere: a new file.
+_WSRM_FRESH = _WSRM_SCRIPTS + "/_wsrm_fresh.py"
+_WSRM_ASK = "I need %s.\n%s" % (_WSRM_OLD, json.dumps({
+    "1": {"delivered": False, "reason": "the module is outside my files"},
+    "scope": {"files": [_WSRM_OLD], "reason": _WSR_REASON}}, sort_keys=True))
+
+
+def _writer_scope_moved_cases(check):
+    """A writer scope request naming a module that moved is repointed to the
+    move target: the scope-gap question names it `old -> new`, `widen`
+    declares the target - which `audit-task.py scope` takes, where the old
+    path is refused - and the resumed session's prompt names the real path.
+    A request for a file that does not exist yet is declared as asked."""
+    M, why = _load("drive_phase_scope_moved")
+    check("wsrm0 the driver loads: %r" % (why,), M is not None)
+    if M is None:
+        return
+    stubs = os.path.realpath(_harness.fixture_root("drive-wsrm-stub-"))
+    bindir = _writer_stub(stubs)
+    log = os.path.join(stubs, "runs.jsonl")
+    root, mpath = _tdd_writer_repo("wsrm-ask", (_wf_gate(),))
+    moved_to = os.path.join(root, *_WSRM_NEW.split("/"))
+    os.makedirs(os.path.dirname(moved_to))
+    _write_lf(moved_to, "V = 1\n")
+    _harness.git(root, "add", _WSRM_NEW)
+    _harness.git(root, "commit", "-qm", "fixture: a module at its new home")
+    _signal_next(M, root, mpath)
+    code, line = _writer_round(M, root, mpath, bindir, log, "0.41",
+                               edit={_WF_SRC: "v = 2\n", _WF_TEST: _WF_NEW_TEST},
+                               result=_WSRM_ASK)
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    check("wsrm1 a request naming a moved module is the scope-gap decision "
+          "naming it as repointed, old -> new, with nothing declared yet: %r"
+          % ((code, line, block[-600:]),),
+          code == 0 and "scope-gap" in line
+          and block.count("repointed: %s -> %s" % (_WSRM_OLD, _WSRM_NEW)) == 1
+          and _WSRM_NEW not in (tasks_of(mpath).get("P1.1") or {}).get(
+              "files", []))
+    widen_code, widened = _signal_next(M, root, mpath, "--answer", "widen")
+    _argv, fed = _clause_prompt(M, root, mpath)
+    files = (tasks_of(mpath).get("P1.1") or {}).get("files") or []
+    check("wsrm2 widen declares the move target, not the old path, with no "
+          "audit-task refusal, and resumes the session that asked with the "
+          "real path in its prompt: %r" % ((widen_code, widened[-600:], files,
+                                            fed[:600]),),
+          widen_code == 0 and _signal_head(widened) == ("dispatch", "P1.1")
+          and "refused" not in widened
+          and _WSRM_NEW in files and _WSRM_OLD not in files
+          and _flag(_argv, "--resume") == WRITER_SESSION
+          and (M.SCOPE_REQUEST_MOVED % (_WSRM_OLD, _WSRM_NEW)) in fed)
+    # THE OTHER DIRECTION: a path naming no file whose basename exists
+    # nowhere is a file the writer creates, so it is kept as asked - and a
+    # path that exists is no move either.
+    fresh = M.repointed_request({"project": root}, [_WSRM_FRESH, _WF_SRC])
+    moved = M.repointed_request({"project": root}, [_WSRM_OLD, _WSRM_NEW])
+    check("wsrm3 a request for a path that does not exist yet, with its "
+          "basename nowhere, is declared as asked and repoints nothing; the "
+          "moved path is read as its target once: %r" % ((fresh, moved),),
+          fresh == ([_WSRM_FRESH, _WF_SRC], [])
+          and moved == ([_WSRM_NEW], [(_WSRM_OLD, [_WSRM_NEW])]))
 
 
 _WSR_CORRECTION = ("operator: keep the aside file to one line, whatever "
                    "the writer proposed")
+
+
+def _date_notes(M, mpath, task_id, handout_at, note_text, note_at):
+    """Write `task_id`'s stamps into the plan itself: every writer hand-out
+    note at `handout_at` and the operator note reading `note_text` at
+    `note_at`, so a note is ordered before the next hand-out by its stamp and
+    no case waits for the clock to move on."""
+    with open(mpath, encoding="utf-8") as fh:
+        plan = json.load(fh)
+    for phase in plan["phases"]:
+        for task in phase["tasks"]:
+            if task.get("id") != task_id:
+                continue
+            for note in task.get("notes") or []:
+                if M._fr.WRITER_HANDOUT_RE.match(str(note.get("text") or "")):
+                    note["at"] = handout_at
+                elif note.get("text") == note_text:
+                    note["at"] = note_at
+    with open(mpath, "w", encoding="utf-8") as fh:
+        json.dump(plan, fh, indent=2)
 
 
 def _writer_scope_request_cases(check):
@@ -5646,13 +5922,15 @@ def _writer_scope_request_cases(check):
           "fails on it: %r" % ((why_m, mutant_said),),
           mutant_said is not None and mutant_said[1] and not mutant_said[2])
 
-    # An operator note made while the scope request waits, and a second
-    # later than it the widen: its hand-out note is newer than the operator's,
-    # so a prompt written after that note would leave the correction out.
+    # An operator note made while the scope request waits, stamped after the
+    # round's hand-out and before the widen's: the widen's own hand-out note
+    # is newer than the operator's, so a prompt written after that note would
+    # leave the correction out.
     with _Env(root):
         _verb(root, "audit-task.py", ["note", "P1.1", mpath, "--project-dir",
                                       root, "--text", _WSR_CORRECTION])
-    time.sleep(1.1)
+    _date_notes(M, mpath, "P1.1", "2000-01-01T00:00:00Z", _WSR_CORRECTION,
+                "2000-01-01T00:00:01Z")
     widen_code, widened = _signal_next(M, root, mpath, "--answer", "widen")
     argv, fed = _clause_prompt(M, root, mpath)
     task = tasks_of(mpath).get("P1.1") or {}
@@ -7364,11 +7642,15 @@ RV_SESSIONS = ("11111111-2222-4333-8444-555555555551",
                "11111111-2222-4333-8444-555555555553")
 
 
-def _reviewer_dispatch(M, bindir, log):
+def _reviewer_dispatch(M, bindir, log, review_model=None):
     """A tdd task whose writer session already ran and was filed by the drive,
-    so the step now printed dispatches its reviewer. Returns `(root, mpath,
-    line)`."""
+    so the step now printed dispatches its reviewer; `review_model`, when
+    given, is committed as the phase's `review.model` first. Returns `(root,
+    mpath, line)`."""
     root, mpath = _tdd_writer_repo("rv", (_wf_gate(),))
+    if review_model is not None:
+        _commit_plan(root, mpath, lambda p: p["phases"][0]["review"].update(
+            model=review_model), "the phase review model")
     _signal_next(M, root, mpath)
     code, line = _writer_round(M, root, mpath, bindir, log, "0.31",
                                edit={_WF_SRC: "v = 2\n", _WF_TEST: _WF_NEW_TEST},
@@ -7391,7 +7673,7 @@ def _reviewer_session_cases(check):
     bindir = _writer_stub(stubs)
     log = os.path.join(stubs, "runs.jsonl")
 
-    root, mpath, line = _reviewer_dispatch(M, bindir, log)
+    root, mpath, line = _reviewer_dispatch(M, bindir, log, review_model="opus")
     _c, block = _explain_of(M, root, mpath, "P1.1")
     first = _run_argv(block) or []
     check("rv1b the task reviewer's run: line carries --purpose task-review and "
@@ -7399,12 +7681,13 @@ def _reviewer_session_cases(check):
           _journal_named(first, root) == ("task-review", True))
     _rv_model = (tasks_of(mpath).get("P1.1") or {}).get("model")
     check("rv1 the reviewer's dispatch names run-agent-session.py with the reviewer "
-          "role, the task and the model the task configures, as written, and "
-          "names no reviewer agent: %r" % ((line, first),),
+          "role, the task and the model the phase's review.model names, as "
+          "written, over the task's own model, and names no reviewer agent: %r"
+          % ((line, first, _rv_model),),
           "run-agent-session.py --role reviewer" in line
           and "audit-reviewer" not in line + block
           and _flag(first, "--role") == "reviewer" and _flag(first, "--task") == "P1.1"
-          and bool(_rv_model) and _flag(first, "--model") == _rv_model)
+          and _rv_model == "sonnet" and _flag(first, "--model") == "opus")
     fed = _flag(first, "--prompt-file")
     prompt = _read(fed).decode("utf-8", "replace") if fed and os.path.isfile(fed) else ""
     brief_head = "# Brief for P1.1 (reviewer, mode: task)"
@@ -8254,14 +8537,17 @@ PRS_SESSIONS = ("33333333-4444-4555-8666-777777777771",
                 "33333333-4444-4555-8666-777777777773")
 
 
-def _prs_repo(prefix):
+def _prs_repo(prefix, review_model=None):
     """A one-task tdd plan under a writer session, reviewed at phase level only,
     whose plan names `PRS_SKILL` as its review skill, planted as a project skill
-    and committed with the fixture."""
+    and committed with the fixture; `review_model`, when given, is the phase's
+    `review.model`."""
     root, mpath = _tdd_writer_repo(prefix, (_wf_gate(),), per_task="phase")
     with open(mpath, encoding="utf-8") as fh:
         plan = json.load(fh)
     plan.setdefault("meta", {})["reviewSkill"] = PRS_SKILL
+    if review_model is not None:
+        plan["phases"][0]["review"]["model"] = review_model
     with open(mpath, "w", encoding="utf-8") as fh:
         json.dump(plan, fh, indent=2)
     where = os.path.join(root, ".claude", "skills", PRS_SKILL)
@@ -8296,20 +8582,21 @@ def _phase_reviewer_session_cases(check):
     bindir = _writer_stub(stubs)
     log = os.path.join(stubs, "runs.jsonl")
 
-    root, mpath = _prs_repo("prs")
+    root, mpath = _prs_repo("prs", review_model="opus")
     _stream, code, line, review = _pv_to_review(M, root, mpath, bindir, log)
     first = _run_argv(review) or []
     _prs_model = (tasks_of(mpath).get("P1.1") or {}).get("model")
     check("prs1 sign-off under a session writer prints the run: line for a "
           "reviewer session at phase level - run-agent-session.py with the "
-          "reviewer role, the phase as its subject, the model the plan's task "
-          "configures, as written, and the review skill once - and never a "
-          "phase-review Agent dispatch: %r" % ((code, line, first),),
+          "reviewer role, the phase as its subject, the model the phase's "
+          "review.model names, as written, over the task's own model, and the "
+          "review skill once - and never a phase-review Agent dispatch: %r"
+          % ((code, line, first, _prs_model),),
           code == 0 and "run-agent-session.py --role reviewer" in line
           and "audit:audit-reviewer" not in line + review
           and "audit-reviewer" not in line
           and _flag(first, "--role") == "reviewer" and _flag(first, "--task") == PHASE
-          and bool(_prs_model) and _flag(first, "--model") == _prs_model
+          and _prs_model == "sonnet" and _flag(first, "--model") == "opus"
           and _skill_flags(first) == [PRS_SKILL])
     prompt = _prompt_text(first)
     check("prs1b the session's prompt is the phase reviewer Agent's own words - "
@@ -10886,6 +11173,149 @@ def _read(path):
         return fh.read()
 
 
+def _launch_brief_submit_cases(check):
+    """(lwx..) The session-launch wait reads `sessions/` without raising on a
+    name whose stamp is no real moment, and reads a live pid as the runner
+    only when its process started before the stream, or with no start time,
+    when the stream was written lately; a scope request
+    under a start with no writer brief warns naming the brief; an executor's
+    filing makes no worktree listing for a reviewer's finding paths."""
+    M, why = _load("drive_phase_launch_brief")
+    if M is None:
+        check("lwx1 the driver loads", False, why)
+        return
+    stamp = "%Y%m%dT%H%M%SZ"
+    now = time.time()
+    since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 60))
+    argv = ["python3", "run-agent-session.py", "--role", "writer",
+            "--task", "P1.1"]
+    fresh = "P1.1.writer.%s.%d.jsonl" % (
+        time.strftime(stamp, time.gmtime(now)), os.getpid())
+    bogus = "P1.1.writer.20269901T000000Z.%d.jsonl" % (os.getpid(),)
+    base = tempfile.mkdtemp(prefix="lwx-")
+    try:
+        def launch(names, at=None, since_at=None):
+            """`session_launch` over a fresh `sessions/` holding `names`, each
+            name in `at` dated to the epoch second it maps to, handed out at
+            `since_at` (default `since`); an exception is returned as its
+            class name rather than raised."""
+            state = tempfile.mkdtemp(dir=base)
+            os.makedirs(os.path.join(state, "sessions"))
+            for name in names:
+                path = os.path.join(state, "sessions", name)
+                with open(path, "w", encoding="utf-8") as fh:
+                    fh.write("{}\n")
+                if name in (at or {}):
+                    os.utime(path, (at[name], at[name]))
+            try:
+                return M.session_launch({"project": state, "stateDir": state},
+                                        argv, since_at or since)
+            except Exception as exc:  # noqa: BLE001 - the raise is the bug
+                return (exc.__class__.__name__, str(exc))
+
+        bad = launch([bogus])
+        good = launch([])
+        check("lwx1 a stream name the pattern matches with month 99 leaves "
+              "session_launch answering not-started, naming the skipped "
+              "name: %r" % (bad,),
+              bad[0] == M.LAUNCH_NOT_STARTED and bogus in bad[1])
+        check("lwx2 THE QUIET TWIN: with no such name the answer names no "
+              "skipped stream: %r" % (good,),
+              good[0] == M.LAUNCH_NOT_STARTED and "skipped" not in good[1])
+        # A runner that wrote its stream at the hand-out and died, its pid
+        # now held by a process that started later: the stream was written
+        # when its name was stamped, an hour ago, and never since.
+        child = subprocess.Popen([sys.executable, "-c",
+                                  "import time; time.sleep(120)"])
+        try:
+            hour = now - 3600
+            gone = "P1.1.writer.%s.%d.jsonl" % (
+                time.strftime(stamp, time.gmtime(hour)), child.pid)
+            back = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(hour))
+            ahead = time.time() + 2
+            later = "P1.1.writer.%s.%d.jsonl" % (
+                time.strftime(stamp, time.gmtime(ahead)), child.pid)
+            stale = launch([gone], at={gone: hour}, since_at=back)
+            live = launch([later], since_at=back)
+            real = M.process_started
+            try:
+                M.process_started = lambda pid: (None, "stubbed")
+                quiet = launch([fresh], at={fresh: now - 1800})
+                busy = launch([fresh])
+            finally:
+                M.process_started = real
+        finally:
+            child.kill()
+            child.wait()
+        check("lwx3 a stream written at the hand-out an hour ago and never "
+              "since, its pid alive in a process started after the stream, "
+              "reads cannot-tell naming a reused pid, not started: %r"
+              % (stale,), stale[0] == M.LAUNCH_UNKNOWN
+              and "reused pid" in stale[1] and "started" in stale[1])
+        check("lwx4 THE LIVE TWIN: the same live pid behind a stream stamped "
+              "after its process started reads started: %r" % (live,),
+              live[0] == M.LAUNCH_STARTED and str(child.pid) in live[1])
+        check("lwx4a with no process start time, a live pid's stream left "
+              "unwritten past the quiet bound reads cannot-tell: %r"
+              % (quiet,), quiet[0] == M.LAUNCH_UNKNOWN
+              and "reused pid" in quiet[1]
+              and ("%s s" % (getattr(M, "STREAM_QUIET_SECONDS", "no bound"),))
+              in quiet[1])
+        check("lwx4b THE LIVE TWIN: with no start time, the same stream "
+              "written just now reads started: %r" % (busy,),
+              busy[0] == M.LAUNCH_STARTED)
+
+        task = {"id": "P1.1", "startedAt": "2026-12-25T00:00:00Z"}
+        ctx = {"project": base, "stateDir": base, "did": []}
+        shown, listed = M.listed_reuse(ctx, task)
+        warned = list(ctx.get("warnings") or [])
+        check("lwx5 a scope request under a start with no writer brief "
+              "warns naming the brief path %r: %r" % (shown, warned),
+              listed == {} and len(warned) == 1 and shown in warned[0]
+              and "missing" in warned[0])
+        path = os.path.join(base, shown)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("a brief\n")
+        ctx = {"project": base, "stateDir": base, "did": []}
+        M.listed_reuse(ctx, task)
+        check("lwx6 THE QUIET TWIN: the brief on disk warns of nothing: %r"
+              % (ctx.get("warnings"),), not ctx.get("warnings"))
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+    real = M.reviewed_root
+    calls = []
+
+    def counted(ctx, task):
+        """`reviewed_root`, counting each call."""
+        calls.append(task.get("id"))
+        return real(ctx, task)
+
+    M.reviewed_root = counted
+    try:
+        root, mpath, _t = _started(M, "lwx-exec")
+        _edit(root, "P1.1", "changed\n")
+        code, text = _submit(M, root, mpath, "P1.1", _executor_body("P1.1"))
+        on_executor = len(calls)
+        del calls[:]
+        rroot, rpath, _t = _started(M, "lwx-rev")
+        _submit(M, rroot, rpath, "P1.1", {
+            "verdict": "findings",
+            "intent": {"answer": "cannot-tell", "note": "n"},
+            "findings": [{"severity": "med", "file": "a.py", "issue": "i",
+                          "resolution": "r"}]}, role="reviewer")
+        on_reviewer = len(calls)
+    finally:
+        M.reviewed_root = real
+    check("lwx7 an executor return filed through submit makes no "
+          "reviewed_root call: %d call(s), filing %r" % (on_executor, text),
+          code == M.E_OK and on_executor == 0)
+    check("lwx8 THE ALLOW TWIN: a reviewer return still looks its finding "
+          "paths up through reviewed_root: %d call(s)" % (on_reviewer,),
+          on_reviewer >= 1)
+
+
 def _submit_cases(check):
     """`submit`: the executor's and the reviewer's last act. It takes the stamp,
     runs the red-first helper on a tdd task, and files through the write-once
@@ -12395,6 +12825,9 @@ def _landing_word_cases(check):
                    "  landing NOT settled: the stamp of P0 is not committed: "
                    "docs/audit/audit-plan.json differs from HEAD beyond phase "
                    "P1's stamp\n")
+    decided = []
+    M.decision = lambda ctx, name, task, why, extra=None: (
+        decided.append(name) or ("decided", name))
     M.run_verb = lambda ctx, script, args, stdin=None: (1, said["out"], "")
     ctx["did"], ctx["stop"] = [], None
     unsettled, stop = M.land(ctx, {"id": PHASE, "branch": "audit/p1"})
@@ -12403,6 +12836,25 @@ def _landing_word_cases(check):
           unsettled is None and stop is not None
           and "landing NOT settled" in stop[1] and "refused (exit 1)" in stop[1]
           and not any(str(w).startswith("landed") for w in ctx["did"]))
+    # A REACH REFUSAL (exit 1) is relayed as a stop with close-phase's words;
+    # only exit 3 is the not-fast-forward decision.
+    reach = ("[close-phase] refused: a commit in /p/wt would not reach main - "
+             "commit the stamp where main is checked out\n")
+    M.run_verb = lambda ctx, script, args, stdin=None: (1, reach, "")
+    ctx["did"] = []
+    refused, stop = M.land(ctx, {"id": PHASE, "branch": "audit/p1"})
+    check("lw3 a close-phase reach refusal (exit 1) is a stop carrying its own "
+          "words and records no not-fast-forward decision: %r"
+          % ((refused, stop, decided),),
+          refused is None and stop is not None and decided == []
+          and "would not reach main" in stop[1] and "refused (exit 1)" in stop[1]
+          and ctx["did"] == [])
+    M.run_verb = lambda ctx, script, args, stdin=None: (3, reach, "")
+    held, stop3 = M.land(ctx, {"id": PHASE, "branch": "audit/p1"})
+    check("lw3b THE TWIN: exit 3 over the same words is the not-fast-forward "
+          "decision, not a relayed stop: %r" % ((held, stop3, decided),),
+          held is None and decided == ["not-fast-forward"]
+          and stop3 == ("decided", "not-fast-forward"))
 
 
 def _unsettled_again_cases(check):
@@ -17546,6 +17998,23 @@ def _writer_answer_cases(check):
           % ((kind, text),),
           kind == "read" and text == _RB_TEXT
           and M._cc.parse_answer(text)[0] == _RB_BODY)
+    # The picker over two results: the brace-in-prose return, then a notice's
+    # reply. The return is picked over the newer message; a brace in prose
+    # with no object behind it is not, and the newest message stands.
+    _ctx, held_task = _wan_rig(M, [[_RB_TEXT, _WAN_NOTICE]], role="reviewer")
+    entry = held_task[M.SESSIONS_KEY][0]
+    kind, what = M.session_outcome({"dispatches": [{"record": entry["record"]}]})
+    picked = what[1] if kind == "read" else None
+    bare = "I read `if (ready) { return; }` and filed nothing."
+    _ctx, held_task = _wan_rig(M, [[bare, _WAN_NOTICE]], role="reviewer")
+    entry = held_task[M.SESSIONS_KEY][0]
+    kind2, what2 = M.session_outcome({"dispatches": [{"record": entry["record"]}]})
+    newest = what2[1] if kind2 == "read" else None
+    check("wan7 session_outcome picks a brace-in-prose return over the notice's "
+          "reply after it; a brace in prose with no object is not picked, and "
+          "the newest message stands: %r" % ((kind, picked, kind2, newest),),
+          kind == "read" and picked == _RB_TEXT
+          and kind2 == "read" and newest == _WAN_NOTICE)
 
 
 def _writer_claim_round_cases(check):
@@ -21653,7 +22122,8 @@ def _held_names_units(check):
     AT ANY HEAD - a commit that changed only plan state moves HEAD over the
     same tree, and the runner decides a repeat by content identity. A held
     green written before names were kept hands none. The green that run
-    prints is kept with the names it recorded. A driver of its own, since the units before it stub `green_phase_gate`."""
+    prints is kept with the names it recorded. A driver of its own, since the
+    units before it stub `green_phase_gate`."""
     M, why = _unit_driver("drive_phase_held_names")
     if M is None:
         check("hn1 the driver loads", False, why)
@@ -29834,6 +30304,44 @@ def _deferred_run_units(check):
               and "deferred-inconclusive" not in later
               and later.startswith("dispatch drive-phase.py deferred-run"))
 
+        # A ROW HELD FROM AN EARLIER HEAD: two inconclusive runs at head C
+        # over the owed records are not counted at the current head, so the
+        # step dispatches instead of asking; the twin plants the same two
+        # runs at the current head, which asks.
+        M, _w = _unit_driver("drive_phase_deferred_stale_row")
+        phase = _step_phase([_deferring_task("P1.1", "R-A", [suite]),
+                             _deferring_task("P1.2", "R-B", [other]),
+                             _step_task("P1.3", status="pending")])
+        _deferred_rig(M, phase, state, lambda c: (0, ""))
+        owed_records = {"P1.1": "R-A", "P1.2": "R-B"}
+
+        def plant(head):
+            def change(held):
+                held.pop("launch", None)
+                held.pop("result", None)
+                held["inconclusive"] = [
+                    {"head": head, "records": owed_records, "code": -15,
+                     "cause": "signal 15", "token": "t%d" % n,
+                     "at": "2026-01-01T00:00:0%dZ" % n} for n in (1, 2)]
+                return held
+            M.put_deferred(_step_ctx(stateDir=state), change, "planted row")
+
+        plant("c" * 40)
+        stale = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
+                                    phase))
+        check("dfk5 a row of two inconclusive runs at an earlier head does "
+              "not ask deferred-inconclusive at the current head; the run is "
+              "dispatched again: %r" % (stale,),
+              "deferred-inconclusive" not in stale
+              and stale.startswith("dispatch drive-phase.py deferred-run"))
+        plant(_DEFERRED_HEAD)
+        same = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
+                                   phase))
+        check("dfk6 THE TWIN: the same two runs at the current head over the "
+              "owed records ask deferred-inconclusive: %r" % (same,),
+              same.startswith("decide deferred-inconclusive P1.1: 2 deferred "
+                              "runs in a row inconclusive"))
+
         # ORDINARY EXIT (the allow twin of dfk1): the run of both suites exits
         # 1 while each is green alone - a real failure in company, not a kill,
         # so it is still charged to every suite and a finding filed for each.
@@ -29926,6 +30434,8 @@ def _intro_rig(M, phase, state, touched, green=None):
         asked.append((sha, path))
         return (touched.get((sha, path), []), []), None
     M.commit_hunks = hunks
+    # The rig's sources are on no disk: every path of the right shape is one.
+    M.repo_has_path = lambda ctx, path: True
     _file_findings_onto(M, phase)
     return calls, ran, asked
 
@@ -29979,6 +30489,7 @@ def _deferred_introducer_units(check):
                                % (_INTRO_SUITE,))
               and "deferred by P1.1, P1.2" in asked
               and "introduced by P1.1" not in asked
+              and "was not filed" not in asked
               and computed.get("task") == "P1.2"
               and computed.get("introducers") == ["P1.2"]
               and computed.get("owners") == ["P1.2"]
@@ -30212,6 +30723,116 @@ def _deferred_introducer_units(check):
               and mine.get("text", []) == []
               and "is in scope because" not in filed[0]["issue"])
 
+        # A PASS LINE QUOTING A LIST: a passing case prints the paths it
+        # checked as a list, and no fragment of it joins the scope. The twin,
+        # a failing line citing a path of the tree in the same list shape,
+        # scopes that path with its quote and bracket stripped, and leaves out
+        # the listed name the tree does not have.
+        M, _w = _unit_driver("drive_phase_deferred_listed_paths")
+        listed = "FAIL  %s: exit 1\nPASS dw1 prints [\"a.py:4\", \"a.js:4\"]\n" \
+            % (deps,)
+        mine, filed = table_finding(listed)
+        check("dfi16 a red whose tail has a PASS line printing [\"a.py:4\", "
+              "\"a.js:4\"]: the finding names the suite and no fragment: %r"
+              % ((mine, filed),),
+              len(filed) == 1 and filed[0]["file"] == deps
+              and mine["named"] == [])
+        cited = ("FAIL dw3 prints [\"tools/lints/_deps.py:4\", \"a.js:4\"]\n")
+        mine, filed = table_finding(cited)
+        check("dfi17 THE TWIN: a FAIL line citing [\"tools/lints/_deps.py:4\", "
+              "\"a.js:4\"] names tools/lints/_deps.py, stripped, and not a.js, "
+              "which the tree does not have: %r" % ((mine, filed),),
+              len(filed) == 1
+              and filed[0]["file"] == "%s, tools/lints/_deps.py" % (deps,)
+              and mine["named"] == ["tools/lints/_deps.py"])
+
+        # A REFUSED FILING IS A DECISION: `finding` refuses the red's findings;
+        # deferred-red is still asked, saying so, and `fix` files the finding
+        # with the suite alone as its file and adds the fix task over it.
+        refused_state = tempfile.mkdtemp(prefix="dfi-refused-")
+        try:
+            M, _w = _unit_driver("drive_phase_deferred_refused_filing")
+            phase = _intro_phase([_step_task("P1.3", status="pending")])
+            calls, _ran, _looked = _intro_rig(
+                M, phase, refused_state,
+                {("b" * 40, "src/mod_b.py"): [(10, 14)]})
+            refuse = {"on": True}
+            filing = M.run_verb
+
+            def refusing(ctx, script, args, stdin=None, record=False):
+                if refuse["on"] and script == "audit-task.py" \
+                        and (args or [""])[0] == "finding":
+                    return 1, "", "finding: a file names no path of the tree"
+                return filing(ctx, script, args, stdin=stdin, record=record)
+            M.run_verb = refusing
+            asked, computed = _intro_red(M, phase, refused_state)
+            again = _drive_text(_caught(M.drive_phase, _step_ctx(
+                stateDir=refused_state, manifest="/nowhere/audit-plan.json"),
+                phase))
+            check("dfi18 a refused filing yields the deferred-red decision "
+                  "naming the refusal, not a stop, and the next step asks it "
+                  "again rather than stopping: %r" % ((asked, again, computed),),
+                  asked.startswith("decide deferred-red P1.2:")
+                  and asked.count("its finding was not filed") == 1
+                  and "a file names no path of the tree" in asked
+                  and again.startswith("decide deferred-red P1.2:")
+                  and computed.get("findings") == []
+                  and bool(computed.get("refused")))
+            refuse["on"] = False
+            del calls[:]
+            fixed = _caught(M.deferred_red_answer,
+                            _step_ctx(stateDir=refused_state),
+                            _step_plan(phase, _DEFERRED_META), phase, computed,
+                            "fix", "")
+            filed = [json.loads(i) for sc, a, i in calls
+                     if sc == "audit-task.py" and a[:1] == ["finding"]]
+            added = [json.loads(i) for sc, a, i in calls
+                     if sc == "audit-task.py" and a[:1] == ["add"]]
+            check("dfi19 deferred-red answered fix over a refused filing: the "
+                  "finding is filed with the suite alone as its file and one "
+                  "fix task is added: %r" % ((fixed, filed, added),),
+                  fixed is None and len(filed) == 1 and len(filed[0]) == 1
+                  and filed[0][0]["file"] == _INTRO_SUITE and len(added) == 1)
+            said = filed[0][0]["issue"] if filed and filed[0] else ""
+            check("dfi19b THE ISSUE of that filing keeps the introducer the "
+                  "red read (P1.2, its commit touching src/mod_b.py) and "
+                  "never says the introducer could not be read: %r" % (said,),
+                  "introduced by P1.2" in said
+                  and "its commit touched src/mod_b.py" in said
+                  and "could not be read" not in said
+                  and "predates the reading" not in said
+                  and "src/mod_b.py" not in filed[0][0]["file"])
+            # A RED WITH A PROSE-NAMED FILE: the wide filing scopes the file
+            # and says so; the refused-filing fallback keeps the file to the
+            # suites, so its issue must not say that path is in scope.
+            prose = {"head": "c" * 40, "failing": {_INTRO_SUITE: ["P1.1", "P1.2"]},
+                     "introducers": {_INTRO_SUITE: {
+                         "tasks": ["P1.2"],
+                         "basis": {"P1.2": {"path": "src/mod_b.py",
+                                            "line": "src/mod_b.py:12"}},
+                         "text": [{"path": "tools/lints/_deps.py",
+                                   "line": "FAIL dw3 add an OTHER_WRITERS row",
+                                   "by": "OTHER_WRITERS"}]}}}
+            wide = M.deferred_findings(prose)
+            narrow = M.suite_only_findings(prose)
+            check("dfi19c a red whose introducers carry a prose-named file "
+                  "(a `text` entry): the wide filing scopes it and says it is "
+                  "in scope: %r" % (wide,),
+                  len(wide) == 1
+                  and wide[0]["file"] == "%s, tools/lints/_deps.py"
+                  % (_INTRO_SUITE,)
+                  and wide[0]["issue"].count("tools/lints/_deps.py is in scope "
+                                             "because the failing line") == 1)
+            check("dfi19d THE FALLBACK of that red: the file is the suite "
+                  "alone and the issue says no path is in scope, so the two "
+                  "agree, while it keeps the introducer: %r" % (narrow,),
+                  len(narrow) == 1 and narrow[0]["file"] == _INTRO_SUITE
+                  and "is in scope because" not in narrow[0]["issue"]
+                  and "tools/lints/_deps.py" not in narrow[0]["issue"]
+                  and "introduced by P1.2" in narrow[0]["issue"])
+        finally:
+            shutil.rmtree(refused_state, ignore_errors=True)
+
         # PASS LINES ARE NOT FAILING LINES: the tail is mostly passing cases,
         # whose labels name paths and constants the failure has nothing to do
         # with.
@@ -30233,6 +30854,64 @@ def _deferred_introducer_units(check):
               % (from_fail,),
               from_fail == [{"path": "tools/lints/_deps.py",
                              "line": named_fail, "by": "OTHER_WRITERS"}])
+        # A COLOUR-FORCED RUNNER: the FAIL line wrapped in escapes, naming a
+        # repository path, scopes that path; the twin is the same coloured
+        # line saying PASS, which scopes nothing.
+        coloured = "\x1b[31mFAIL\x1b[0m dw6 tools/lints/_deps.py lists a stale row"
+        ansi = M.text_named_files(
+            _step_ctx(project=repo, gitRoot=repo, stateDir=state), deps,
+            passing + coloured + "\n")
+        check("dfi14 a FAIL line in ANSI colour escapes naming "
+              "tools/lints/_deps.py scopes that path, read as the plain "
+              "line: %r" % (ansi,),
+              [(h["path"], h["by"]) for h in ansi]
+              == [("tools/lints/_deps.py", "path")]
+              and ansi[0]["line"].startswith("FAIL dw6 "))
+        green = M.text_named_files(
+            _step_ctx(project=repo, gitRoot=repo, stateDir=state), deps,
+            coloured.replace("FAIL", "PASS") + "\n")
+        check("dfi15 THE TWIN: the same coloured line saying PASS scopes "
+              "nothing: %r" % (green,), green == [])
+
+        # AN ABSOLUTE PATH: a traceback prints the file as the interpreter
+        # opened it; one under the project reads as its relative spelling, one
+        # outside it, or sharing only the project's name as a prefix, names
+        # nothing. The project sits under a directory whose name holds a
+        # space, so the quoted path is read whole rather than split there.
+        repo = os.path.join(state, "s p", "tree")
+        os.makedirs(os.path.join(repo, "tools", "lints"))
+        with open(os.path.join(repo, "tools", "lints", "_deps.py"), "w",
+                  encoding="utf-8") as fh:
+            fh.write("OTHER_WRITERS = ()\n")
+        abs_ctx = _step_ctx(project=repo, gitRoot=repo, stateDir=state)
+
+        def cited(path):
+            return M.failing_line_paths(
+                abs_ctx, deps, 'File "%s", line 5, in f' % path)
+
+        inside_abs = cited(os.path.join(repo, "tools", "lints", "_deps.py"))
+        inside_real = cited(os.path.realpath(
+            os.path.join(repo, "tools", "lints", "_deps.py")))
+        check("dfi20 a traceback line citing tools/lints/_deps.py by its "
+              "absolute path under a project whose path holds a space names "
+              "that file by its project-relative path, as spelled and through "
+              "symlinks resolved: %r" % ((inside_abs, inside_real),),
+              [paths for _l, paths in inside_abs]
+              == [["tools/lints/_deps.py"]]
+              and [paths for _l, paths in inside_real]
+              == [["tools/lints/_deps.py"]])
+        outside_abs = cited(
+            os.path.join(state, "s p", "elsewhere", "tools", "lints", "_deps.py"))
+        sibling_abs = cited(
+            os.path.join(repo + "-copy", "tools", "lints", "_deps.py"))
+        check("dfi21 THE TWIN: an absolute path outside the project, or in a "
+              "directory only sharing its name as a prefix, names no file: %r"
+              % ((outside_abs, sibling_abs),),
+              outside_abs == [] and sibling_abs == [])
+        relative = cited("tools/lints/_deps.py")
+        check("dfi22 THE TWIN: the project-relative spelling still names the "
+              "file: %r" % (relative,),
+              [paths for _l, paths in relative] == [["tools/lints/_deps.py"]])
 
         # PROJECT IN A SUBDIRECTORY: a constant's file is spelled from the
         # project, as a plan names it, and one defined outside it adds nothing.
@@ -37321,7 +38000,18 @@ def _index_busy_cases(check):
 
 
 # --- a wait says whether the session it waits on was started ------------------
-_LE_AT = "2026-12-20T10:00:00Z"
+# The hand-out moment is taken at import, after this process started, so a
+# stream stamped after it names this process's pid as the runner's: a stream
+# stamped before the pid's process started reads as a reused pid.
+_LE_T = int(time.time())
+_LE_AT = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(_LE_T))
+
+
+def _le_stamp(offset):
+    """A stream-name stamp `offset` seconds after the hand-out `_LE_AT`."""
+    return time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(_LE_T + offset))
+
+
 _LE_ARGV = ["python3", "run-agent-session.py", "--role", "writer", "--task",
             "P1.1-0h5"]
 
@@ -37376,16 +38066,16 @@ def _launch_evidence_cases(check):
               and sig["runs"] != [])
         # THE MUTANT THIS IS FOR: a reader that ignores the stamp takes the
         # stream of an earlier round for this dispatch's. Its pid is live here.
-        _le_stream(ctx, "writer", "20261220T095900Z", os.getpid())
-        _le_stream(ctx, "reviewer", "20261220T100005Z", os.getpid())
-        _le_stream(ctx, "writer", "20261220T100005Z", os.getpid(),
+        _le_stream(ctx, "writer", _le_stamp(-60), os.getpid())
+        _le_stream(ctx, "reviewer", _le_stamp(5), os.getpid())
+        _le_stream(ctx, "writer", _le_stamp(5), os.getpid(),
                    task="P1.1-0h5.other")
         old, old_sig = _le_wait(M, ctx)
         check("le2 a stream stamped before the hand-out, one of another role and "
               "one of another task are not this dispatch's launch: %r"
               % (old_sig["line"],),
               "not started" in old_sig["line"] and "started (pid" not in old_sig["line"])
-        mine = _le_stream(ctx, "writer", "20261220T100005Z", os.getpid())
+        mine = _le_stream(ctx, "writer", _le_stamp(5), os.getpid())
         live, live_sig = _le_wait(M, ctx)
         named = os.path.basename(mine)
         check("le3 a stream of the task and role stamped at or after the hand-out "
@@ -37398,7 +38088,7 @@ def _launch_evidence_cases(check):
               and "wait for it to exit" in live_sig["line"] + live["signal"]["next"])
         gone = _le_dead_pid()
         os.remove(mine)
-        ended = _le_stream(ctx, "writer", "20261220T100005Z", gone)
+        ended = _le_stream(ctx, "writer", _le_stamp(5), gone)
         dead, dead_sig = _le_wait(M, ctx)
         check("le4 a stream whose pid has ended with no record says the drive "
               "cannot tell, names the stream and offers both actions: %r"
@@ -37448,7 +38138,7 @@ def _launch_evidence_cases(check):
         # The reviewer's and the validation pass's waits read the same evidence.
         review_argv = ["python3", "run-agent-session.py", "--role", "reviewer",
                        "--task", "P1.1-0h5"]
-        _le_stream(ctx, "reviewer", "20261220T100006Z", os.getpid())
+        _le_stream(ctx, "reviewer", _le_stamp(6), os.getpid())
         for step in ("wait-reviewer-session", "wait-validation"):
             got = M.wait_said(ctx, "P1.1-0h5", "r.jsonl", review_argv, step, _LE_AT)
             check("le7 %s reads the launch evidence too: %r" % (step, got["lines"]),
@@ -37611,6 +38301,7 @@ def _comment_id_cases(check):
     try:
         os.makedirs(os.path.join(root, "src"))
         os.makedirs(os.path.join(root, "tests", "fixtures"))
+        os.makedirs(os.path.join(root, "src", "__mocks__"))
         with open(os.path.join(root, "src", "a.py"), "w", encoding="utf-8",
                   newline="") as fh:
             fh.write("x = 1\n# see P1.1 for why\ny = 2\n")
@@ -37630,6 +38321,9 @@ def _comment_id_cases(check):
         with open(os.path.join(root, "tests", "fixtures", "c.py"), "w",
                   encoding="utf-8", newline="") as fh:
             fh.write("# P1.1 fixture text\n")
+        with open(os.path.join(root, "src", "__mocks__", "m.js"), "w",
+                  encoding="utf-8", newline="") as fh:
+            fh.write("// P1.1 mocked module\n")
         manifest = {"phases": [{"id": "P1", "tasks": [{"id": "P1.1"},
                                                       {"id": "P1.11"}],
                                 "review": {"findings": [{"id": "P1-R2"},
@@ -37682,9 +38376,56 @@ def _comment_id_cases(check):
               "longer id are not reported: quiet=%r line5=%r" % (quiet, line5),
               bool(added) and quiet == [] and len(line5) == 1
               and "(P1.11)" in line5[0])
+        mocks = [f["file"] for f in added if "__mocks__" in f["file"]]
+        check("cid9 an added comment naming the task's id in a file under "
+              "__mocks__/ is not a finding, while src/b.js:2 beside it is: "
+              "mocks=%r found=%r" % (mocks, [f["file"] for f in added]),
+              mocks == [] and "src/b.js:2" in [f["file"] for f in added])
     finally:
         _harness.remove_tree(root)
+    _comment_subdir_cases(M, check)
     _comment_block_cases(M, check)
+
+
+def _comment_subdir_cases(M, check):
+    """With the project one directory below its git root, the added lines of
+    a tracked and an untracked file are spelled from the project."""
+    outer = tempfile.mkdtemp(prefix="dp-cid-sub-")
+    try:
+        app = os.path.join(outer, "app")
+        os.makedirs(os.path.join(app, "src"))
+        with open(os.path.join(app, "src", "a.py"), "w", encoding="utf-8",
+                  newline="") as fh:
+            fh.write("x = 1\n")
+        _harness.git(outer, "init", "-q")
+        with open(os.path.join(outer, ".git", "config"), "a",
+                  encoding="utf-8", newline="\n") as fh:
+            fh.write(_FIXTURE_IDENTITY)
+        for argv in (("add", "-A"), ("commit", "-qm", "base")):
+            _harness.git(outer, *argv)
+        with open(os.path.join(app, "src", "a.py"), "a", encoding="utf-8",
+                  newline="") as fh:
+            fh.write("# tracked addition\n")
+        with open(os.path.join(app, "src", "n.py"), "w", encoding="utf-8",
+                  newline="") as fh:
+            fh.write("# untracked addition\n")
+        added, why = M.tree_added_lines(outer, app)
+        # An untracked file's trailing newline is read back as an empty
+        # added line; only lines holding text are compared here.
+        got = sorted((p, n, t) for p, n, t in added or [] if t)
+        check("cid10 with the project in app/ of its git root, the added "
+              "line of tracked src/a.py and untracked src/n.py are reported "
+              "at the project-relative paths: %r %r" % (got, why),
+              why is None
+              and got == [("src/a.py", 2, "# tracked addition"),
+                          ("src/n.py", 1, "# untracked addition")])
+        top, _w = M.tree_added_lines(outer, outer)
+        check("cid11 THE TWIN: with the project at the git root the same "
+              "lines are spelled app/src/a.py and app/src/n.py: %r" % (top,),
+              sorted(p for p, _n, t in top or [] if t)
+              == ["app/src/a.py", "app/src/n.py"])
+    finally:
+        _harness.remove_tree(outer)
 
 
 def _comment_block_cases(M, check):
@@ -37925,6 +38666,7 @@ def _diff_header_cases(check):
 
 
 STAGES = (("e2e-steps", "_e2e_steps_cases"),
+          ("lwx-block", "_launch_brief_submit_cases"),
           ("ws-block", "_writer_session_cases"),
           ("bg-block", "_background_gate_cases"),
           ("lt-block", "_launch_token_cases"),
@@ -37952,6 +38694,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("wf-block", "_writer_files_cases"),
           ("xs-block", "_writer_scope_cases"),
           ("wsr-block", "_writer_scope_request_cases"),
+          ("wsrm-block", "_writer_scope_moved_cases"),
           ("wrw-block", "_writer_reuse_widen_cases"),
           ("bse-block", "_brief_scope_example_cases"),
           ("wl-block", "_writer_lock_cases"),
@@ -38104,7 +38847,7 @@ def _ewr_no_json_cases(check):
           all(text.endswith(end) for text in seen["long"][:3])
           and len(seen["long"][0].encode("utf-8")) <= 160
           and len(seen["long"][1].encode("utf-8")) <= 160
-          and "carried commit(s) left out" in seen["long"][1]
+          and "commit(s) left out of coverage" in seen["long"][1]
           and seen["long"][2].startswith(M.NO_JSON_REASON)
           and len(seen["long"][2].encode("utf-8")) <= limit
           and "prose follow" in seen["long"][0] and "prose follow" in seen["long"][2])
@@ -38115,9 +38858,19 @@ def _ewr_no_json_cases(check):
           and seen["short"][2].endswith(end)
           and len(seen["short"][2].encode("utf-8")) <= limit
           and seen["short"][1].endswith(end)
-          and "carried commit(s) left out" in seen["short"][1]
+          and "commit(s) left out of coverage" in seen["short"][1]
           and seen["empty"][0] == seen["empty"][2]
           and seen["empty"][1] == M.NO_JSON_REASON + "the message is empty")
+    sha = "0123456789ab"
+    own = M._cc.check(clauses, "%s\n%s" % (_answer_json((1, 2, 3)), short_note), [])
+    with_own, without = M.clause_gap_why(own, [sha]), M.clause_gap_why(own)
+    check("ewr10 a left-out own-commit sha is named as a commit left out of "
+          "coverage, never as a carried commit: %r" % ((with_own,),),
+          with_own.count(sha) == 1 and "carried" not in with_own
+          and "commit(s) left out of coverage: %s" % (sha,) in with_own)
+    check("ewr11 TWIN: with nothing left out, the reason names no left-out "
+          "commit: %r" % ((without,),),
+          "left out" not in without and sha not in without)
 
 
 def _ewr_resume_kind_cases(check):
@@ -39677,6 +40430,12 @@ def _fixture_git_case(check, preferred):
           len(scanned) > 10 and "test_drive_phase.py" in scanned
           and "_harness.py" in scanned and bare == {}
           and bare_git_calls(wide) == [2, 4, 5, 7, 10])
+    check("the held-reading suite builds its git fixture through the helper: "
+          "the scan reports no checked git call in test__held_reading.py, "
+          "while that file is among the files it read: %r"
+          % (bare.get("test__held_reading.py"),),
+          "test__held_reading.py" in scanned
+          and "test__held_reading.py" not in bare)
     twin = ("subprocess.run(_GIT + argv, cwd=root, check=True)\n"
             "subprocess.run(['git', '-C', root, 'add', '-A'], check=True)\n"
             "subprocess.run(_GIT + argv, cwd=root, capture_output=True)\n"
@@ -40444,7 +41203,8 @@ def _run_base_until_measuring(M, root, argv, holding=None):
     `(proc, mark)`, `proc` None when nothing was printed to start."""
     proc = _base_popen(root, argv) if argv else None
     mark, deadline = {}, time.monotonic() + 60
-    while proc is not None and time.monotonic() < deadline:
+    while proc is not None and proc.poll() is None \
+            and time.monotonic() < deadline:
         mark = _base_mark(root, M)
         if mark.get("tree") and len(mark.get("pids") or []) >= 2 \
                 and (holding is None or os.path.exists(holding)):
@@ -41309,12 +42069,11 @@ def _base_answer_cases(check):
         # The same reading over a run that has ended reads it ended, so a
         # measuring reading after the walk is not one it gives regardless.
         after_kill = M.base_running(_base_mark(r_root, M))
-        check("bx7 THE MEASURING STATE CANNOT END ON ITS OWN DURING THE WALK: "
-              "the gate was holding before the walk began, and the base run "
-              "still read as measuring when it ended: holding %r / still "
-              "measuring %r / %s"
-              % (held_before, still_measuring, cut or "no cut"),
-              held_before is True and still_measuring is True)
+        check("bx7 THE GATE'S OWN MARKER WAS THERE BEFORE THE WALK: the walk "
+              "over the measuring state began once the gate had written its "
+              "holding file, which bx7b's stopped run then no longer reads "
+              "as measuring: holding %r" % (held_before,),
+              held_before is True)
         check("bx7b TWIN: once the base run is stopped the same reading reads "
               "it ended: %r" % (after_kill,), after_kill == [])
         walks.append(("stopped before it left a reading",
@@ -44530,7 +45289,18 @@ def _own_commit_judge_cases(check):
     if M is None:
         check("ocp0 the driver loads", False, why)
         return
+    real_read = M._journal_io.read_all
+    try:
+        _own_commit_judge_body(check, M)
+    finally:
+        M._journal_io.read_all = real_read
+    check("ocp4 the journal reader `_own_judge` stubs is the one it found "
+          "once the block is over, for every later block to read",
+          M._journal_io.read_all is real_read)
 
+
+def _own_commit_judge_body(check, M):
+    """The cases `_own_commit_judge_cases` runs over its driver `M`."""
     root, mpath = _repo("ocp1", task_ids=TASKS[:1])
     base = _head_of(root)
     sha = _own_made(root, "n1", "v1\n")

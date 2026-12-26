@@ -1020,10 +1020,18 @@ page GitHub shows them, and the README's `curl` pins make the tag a published
 claim. Nothing here created one for a long time, and the Releases page drifted
 until it presented a long-superseded version as Latest while the README told
 readers to fetch from a far newer tag. The notes come from that version's
-`CHANGELOG.md` section, which is what every backfilled entry carries:
+`CHANGELOG.md` section, which is what every backfilled entry carries — but
+`tools/release.py`'s `gh-release` step is what creates the Release, and it sends
+the section whole only when it fits GitHub's body limit (`RELEASE_BODY_LIMIT`).
+A section over it is **cut at an entry boundary**: the most whole entries from the
+top that leave room for one closing line, which says how many entries were left
+out and links `CHANGELOG.md` at the tag. A cut needs a GitHub `origin` to link to,
+and preflight and the step name it, quoting the start of the last entry kept,
+before the tag is pushed. Reading the notes back from the Release page therefore
+shows the cut text, not the section; the section stays in `CHANGELOG.md`:
 
 ```bash
-gh release create v<version> --title v<version> --notes-file <that version's section>
+python3 tools/release.py run --version <version> --push   # the gh-release step creates it
 python3 tools/check-release-published.py
 ```
 

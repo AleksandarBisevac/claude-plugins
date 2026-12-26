@@ -133,6 +133,7 @@ _output.install_path()
 
 import _claude_home  # noqa: E402  (a usage error names this copy and a newer installed one)
 import _manifest_io as _mio  # noqa: E402  (the loader, the id indexes)
+import _manifest_phases as _phases  # noqa: E402  (is_suite_path: a declared `.py` that is no suite)
 import _manifest_vocab as _vocab  # noqa: E402  (`_strip_line_suffix`, the one
 #                                             reading of a `files` entry's range suffix)
 import _journal_io  # noqa: E402  (the trail this cross-checks against)
@@ -506,9 +507,9 @@ OPERATOR_NOTES_LEAD = ("These notes correct the description below; where a "
 def operator_note_lines(phase, task):
     """The section the writer's prompt carries ABOVE the description - the
     retry reason of the current start (`retry_reason`) and every operator note
-    no writer was shown yet (`_filed_returns.unseen_operator_notes`), each verbatim, under
-    `OPERATOR_NOTES_TITLE` and `OPERATOR_NOTES_LEAD` - or [] when there is
-    neither, so a task nobody corrected keeps its prompt's bytes. A retry
+    no writer was shown yet (`_filed_returns.unseen_operator_notes`), each
+    verbatim, under `OPERATOR_NOTES_TITLE` and `OPERATOR_NOTES_LEAD` - or []
+    when there is neither, so a task nobody corrected keeps its prompt's bytes. A retry
     reason whose note does not read is said to be unknown, with the reason it
     does not read, rather than dropped."""
     try:
@@ -1108,12 +1109,17 @@ DRIVE_MEASURES_LINE = ("The drive measures the task's gate itself after your "
                        "failing lines.")
 # What an affected-suite line says beside its command.
 AFFECTED_NOTE = "a suite the task's declared files can break"
-# What the prompt says when the affected selection could not be gathered at
-# all - never the silence a selection that answered "none" leaves, so a broken
-# gathering is seen in the prompt rather than read as nothing to run.
+# What the prompt says when the task's gate leaves the rest of the affected
+# selection to the phase gate, after the near suites it lists.
 AFFECTED_DEFERRED = ("The other suites the task's declared files can break, "
                      "beyond those one import from the change, are left to "
                      "the phase gate, whose run runs them.")
+# The same deferral when no near suite is listed: nothing is said to be listed.
+AFFECTED_DEFERRED_NONE = ("The suites the task's declared files can break are "
+                          "left to the phase gate, whose run runs them.")
+# What the prompt says when the affected selection could not be gathered at
+# all - never the silence a selection that answered "none" leaves, so a broken
+# gathering is seen in the prompt rather than read as nothing to run.
 AFFECTED_UNREAD = ("The suites the task's declared files can break could not "
                    "be read (%s), so none is listed; the drive's measurement "
                    "after your session is the gate either way.")
@@ -1197,7 +1203,11 @@ def affected_commands(ctx, manifest, phase, task):
     the phase gate's (`AFFECTED_DEFERRED`). A gate that runs a suite it adds
     while the phase gate cannot take the rest defers nothing
     (`defer_to_signoff` hands its steps back as they were), so every selected
-    suite is listed, as every one joins that run."""
+    suite is listed, as every one joins that run.
+
+    A deferring task that declares no `.py` besides suites has no near suite
+    (`_affected_tests.near_suites` names one only for a changed module), so
+    nothing is gathered for it: `([], None, True)`."""
     files = _unique(_vocab._strip_line_suffix(f).strip()
                     for f in task.get("files") or [] if isinstance(f, str))
     if not files:
@@ -1210,6 +1220,9 @@ def affected_commands(ctx, manifest, phase, task):
     deferred = _affected.defers_arms(task, commands) \
         and _affected.defers_everything(
             _evio.phase_gate_steps(manifest, phase), phase, meta)
+    if deferred and not any(f.endswith(".py") and not _phases.is_suite_path(f)
+                            for f in files):
+        return [], None, True
     try:
         facts = _affected.gather_facts(ctx["project"], meta, files)
         info = _affected.select(files, meta, facts,
@@ -1395,7 +1408,8 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     and `affected` - the commands
     `affected_commands` read, each once and not already listed - then
     `AFFECTED_DEFERRED` when `affected_deferred` says the task's gate leaves
-    the rest of that selection to the phase gate - then, below every command, the reason of each suite no command could be given for,
+    the rest of that selection to the phase gate (`AFFECTED_DEFERRED_NONE`
+    when none of it was listed, so the sentence does not imply one was) - then, below every command, the reason of each suite no command could be given for,
     then `AFFECTED_UNREAD` when `affected_unread` says the selection could not
     be read, then `DRIVE_MEASURES_LINE`, then `_suite_command.drive_gate_line`:
     the gate steps the drive runs, which the writer is asked not to run; with
@@ -1463,7 +1477,8 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
         beside = [c for c in _unique(affected)
                   if c not in listed and not _suites.runs_only(c, narrowed)]
         lines += ["- %s (%s)" % (c, AFFECTED_NOTE) for c in beside]
-        lines += [AFFECTED_DEFERRED] if affected_deferred else []
+        if affected_deferred:
+            lines += [AFFECTED_DEFERRED if beside else AFFECTED_DEFERRED_NONE]
         lines += [ln for ln in own if not ln.startswith("- ")]
         lines += [AFFECTED_UNREAD % (affected_unread,)] if affected_unread else []
         lines += [DRIVE_MEASURES_LINE]

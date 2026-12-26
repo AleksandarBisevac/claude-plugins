@@ -511,6 +511,9 @@ import _worktrees             # noqa: E402  (which worktree the caller is standi
 #                                            `manage-worktrees.py` already read rather than
 #                                            a second `git worktree list` walk of this
 #                                            command's own)
+import _held_reading as _hr     # noqa: E402  (held_reading: the one answer to which
+#                                  declared dirt another started task holds, which
+#                                  the commit's adopt hint reads as well)
 import _tree_stamp            # noqa: E402  (parse_stamp, take: the per-path digests a
 #                                            filed stamp recorded and the same list
 #                                            taken now, for a held change's bytes)
@@ -2837,14 +2840,6 @@ def _phase_branch_key(note):
 
 
 # --- the journal ---------------------------------------------------------------
-def _journal_cfg(config, mpath, project):
-    """The journal config a CLI row is written AND read with - one answer, so a
-    reader looking for the rows this file wrote looks where they were written.
-    A project with a config keeps its own; one without gets `manifestPath` pinned
-    to where the named manifest is, so the journal lands beside it."""
-    return None if config else {"manifestPath": _output.posix_rel(mpath, project)}
-
-
 def _journal_row(project, config, mpath, action, summary, details):
     """One journal row, appended in-process via audit-journal's `append`.
 
@@ -2885,7 +2880,7 @@ def _journal_row(project, config, mpath, action, summary, details):
     # layout, or conjuring docs/audit into a bare tree -- so the handed-over
     # config pins manifestPath to where the named manifest actually IS, and
     # the journal lands beside it (<manifest dir>/journal).
-    cfg = _journal_cfg(config, mpath, project)
+    cfg = _hr.journal_cfg(config, mpath, project)
     try:
         written, why = mod.append_from_cli_why(project, {
             "action": action,
@@ -4418,7 +4413,17 @@ def _leads_with_test(by_finding):
         f.get("paths") and _fr.is_test_path(f["paths"][0]) for f in by_finding)
 
 
-def _fix_task_args(args, targets, project, fixes, records=()):
+def _fix_fragment_path(project, task_id):
+    """The changelog fragment a fix task `task_id` declares: the project's
+    `fixChangelogFragment` pattern with `{id}` replaced, or None when the key
+    is unset, empty or not a string, or no id is known yet."""
+    pattern = _panel_write.read_config(project).get("fixChangelogFragment")
+    if not task_id or not isinstance(pattern, str) or not pattern.strip():
+        return None
+    return pattern.strip().replace("{id}", task_id)
+
+
+def _fix_task_args(args, targets, project, fixes, records=(), task_id=None):
     """`(args, notes)` for a task fixing the findings `targets` (`fixes`, their
     ids): `args` copied, widened onto every path the findings name, with the
     discipline they ask for when the caller picked none, and the notes that
@@ -4441,7 +4446,11 @@ def _fix_task_args(args, targets, project, fixes, records=()):
     task carries one tests.add clause per finding (`_fix_clauses`) unless the
     caller wrote its own or asked for gate-only: a red-first task with no case
     gave its executor nothing to write, and a test it could not declare stopped
-    it for a scope widening."""
+    it for a scope widening.
+
+    A PROJECT NAMING `fixChangelogFragment` GETS THAT FRAGMENT DECLARED: the
+    pattern with `{id}` replaced by `task_id` joins the files, with a note
+    saying so; with the key unset the files are the findings' alone."""
     scope = _fix_scope(targets, project, records)
     args = argparse.Namespace(**vars(args))
     sources = [p for p in scope["paths"] if not _fr.is_test_path(p)]
@@ -4453,6 +4462,11 @@ def _fix_task_args(args, targets, project, fixes, records=()):
             added.append(suite)
     args.files = list(args.files or []) + scope["paths"] + added
     notes = []
+    fragment = _fix_fragment_path(project, task_id)
+    if fragment and fragment not in args.files:
+        args.files.append(fragment)
+        notes.append("scope: %s, the changelog fragment this project's "
+                     "`fixChangelogFragment` names for a fix task" % fragment)
     if scope["paths"]:
         notes.append("scope: %s, every path the finding(s) %s name"
                      % (", ".join(scope["paths"]), ", ".join(fixes)))
@@ -4755,9 +4769,11 @@ def _locked_add(args, project, config, mpath, title, out):
             args = argparse.Namespace(**vars(args))
             args.tests_mode, bug_note = _bug_fix_discipline(bug)
 
+    task_id = _allocate_id(assembled, phase_id, _mint_suffix(mpath, assembled))
     fix_notes = []
     if fixes:
-        args, fix_notes = _fix_task_args(args, targets, project, fixes, records)
+        args, fix_notes = _fix_task_args(args, targets, project, fixes, records,
+                                         task_id)
     # A tdd mode the caller typed over an inline suite stays theirs; the note
     # saying what the red-first helper will meet is printed with the add as
     # well as kept on the task.
@@ -4775,7 +4791,6 @@ def _locked_add(args, project, config, mpath, title, out):
     declared = _union_paths(_split_csv(args.files), _tests_add_paths(args.tests_add)[0])
     by_runner = _unit_runner_paths(phase, assembled, project, declared) if fixes else {}
     companions, companion_notes = _companions_for(project, declared, intent, by_runner)
-    task_id = _allocate_id(assembled, phase_id, _mint_suffix(mpath, assembled))
     mode_before_build = args.tests_mode
     task, unnamed_add, gate_basis = _build_task(task_id, title, args, phase,
                                                 assembled, failing_row,
@@ -5627,7 +5642,7 @@ def _attempt_ceiling(task):
     return value
 
 
-def _start_spends_attempt(task):
+def _start_spends_attempt(task, sessions=None):
     """Whether a start of `task` now spends an attempt.
 
     `attempts` counts what ran, so a start spends one unless the start before
@@ -5642,6 +5657,11 @@ def _start_spends_attempt(task):
     drive writes for every outcome a runner left - one that left no result
     included, which is a session that ran and failed, so it spends. Entries of
     an older start are not this start's, and a reviewer's is not the writer's.
+
+    OR WHAT THE SESSION LEFT ON DISK BEFORE THAT ENTRY (`_writer_ran_on_disk`),
+    read when `sessions` names the runner's sessions directory: the drive notes
+    the entry a step after the session ends, so a drive stopped between the two
+    leaves a session that ran with no entry, and a restart must still spend.
     """
     spent = _mio.recorded_attempt(task) or 0
     began = (task or {}).get("startedAt")
@@ -5649,12 +5669,81 @@ def _start_spends_attempt(task):
         return True
     key = _fr.return_start_key(began)
     held = task.get(_timing.SESSIONS_FIELD)
-    return any(isinstance(e, dict) and e.get("role") == "writer"
-               and e.get("start") == key
-               for e in (held if isinstance(held, list) else []))
+    if any(isinstance(e, dict) and e.get("role") == "writer"
+           and e.get("start") == key
+           for e in (held if isinstance(held, list) else [])):
+        return True
+    return bool(sessions) and _writer_ran_on_disk(sessions, task.get("id"), key)
 
 
-def _start_task(task, now):
+# A writer dispatch's files under the sessions directory's `drive/`, as
+# `drive-phase.session_record` and `handout_path` name them:
+# `<task>.<start key>.<seq>.jsonl` holds the runner's outcome, and
+# `<task>.<start key>.<seq>.dispatch.json` the hand-out, whose `launchedAt` the
+# launch stamps before the session runs. A reviewer's carries `reviewer.` before
+# the sequence, so the digits-only sequence excludes it.
+_WRITER_RECORD_RE = r"^%s\.%s\.[0-9]+\.jsonl$"
+_WRITER_HANDOUT_RE = r"^%s\.%s\.[0-9]+\.dispatch\.json$"
+_HANDOUT_LAUNCHED_FIELD = "launchedAt"
+
+
+def _writer_ran_on_disk(sessions, tid, key):
+    """Whether a writer session of `tid` under start `key` left a non-empty
+    outcome record, or a launched hand-out whose session began, in
+    `sessions`/drive.
+
+    An empty record is a file opened for a session that wrote nothing, a
+    hand-out with no `launchedAt` was printed and never launched (a launch
+    whose command could not start takes the stamp off again), and a stamped
+    one no runner stream followed (`_handout_session_began`) was launched and
+    never began, so none of them is a session that ran.
+    """
+    base = os.path.join(sessions, "drive")
+    try:
+        names = sorted(os.listdir(base))
+    except OSError:
+        return False
+    stem = (re.escape(re.sub(r"[^A-Za-z0-9._-]", "_", str(tid or ""))),
+            re.escape(key))
+    for name in names:
+        path = os.path.join(base, name)
+        if re.match(_WRITER_RECORD_RE % stem, name):
+            try:
+                if os.path.getsize(path) > 0:
+                    return True
+            except OSError:
+                continue
+        elif re.match(_WRITER_HANDOUT_RE % stem, name):
+            try:
+                with open(path, "r", encoding="utf-8") as fh:
+                    body = json.load(fh)
+            except (OSError, ValueError):
+                continue
+            if (isinstance(body, dict) and body.get(_HANDOUT_LAUNCHED_FIELD)
+                    and _handout_session_began(sessions, tid, body)):
+                return True
+    return False
+
+
+def _handout_session_began(sessions, tid, body):
+    """Whether the writer session of the launched hand-out `body` began: a
+    runner stream of `tid` stamped at or after the hand-out's `at`
+    (`_filed_returns.runner_streams`, the reading `drive-phase.session_launch`
+    makes). A launch that died after exec, before the runner began, keeps the
+    stamp with no stream behind it, and that is no session. A hand-out naming
+    no moment, or a sessions directory that cannot be read, cannot say, and
+    counts as the session the stamp claims."""
+    moment = _evidence_io.stamp_moment(body.get("at"))
+    if moment is None:
+        return True
+    try:
+        found, _malformed = _fr.runner_streams(sessions, tid, "writer", moment)
+    except OSError:
+        return True
+    return bool(found)
+
+
+def _start_task(task, now, sessions=None):
     """Promote one task to running; returns the values it held before.
 
     THE FIELDS ARE THE ONES `reference/execute-task.md`'s STEP 2 NAMES -- it
@@ -5693,7 +5782,7 @@ def _start_task(task, now):
            "attempts": _mio.recorded_attempt(task),
            "startedAt": task.get("startedAt"),
            "blockedReason": task.get("blockedReason"),
-           "spent": _start_spends_attempt(task)}
+           "spent": _start_spends_attempt(task, sessions)}
     task["status"] = "in_progress"
     task["startedAt"] = _fr.next_start_at(was["startedAt"], now)
     task["timing"] = _timing.first_start(task, task["startedAt"])
@@ -6453,573 +6542,11 @@ def _entry_warnings(phase):
 def _held_dirt(project, git_root, plan, node, mpath=None, config=None):
     """`[(path, task id, status, attempt)]` - each of `node`'s declared files
     holding an uncommitted change that another not-done task which has spent an
-    attempt (blocked, or in_progress) also declares, and that `_held_reading`
+    attempt (blocked, or in_progress) also declares, and that `_held_reading.held_reading`
     could not show to be anything but that task's. Such a change is most likely
     the other task's unfinished work, and nothing at commit time could tell it
     from this task's."""
-    return _held_reading(project, git_root, plan, node, mpath, config)[0]
-
-
-# `_held_reading`'s default for `rows`: read the journal itself. None is a
-# journal that could not be read, which releases nothing, so it cannot also
-# mean "not given".
-_READ_ROWS = ("read the journal",)
-
-
-def _held_reading(project, git_root, plan, node, mpath=None, config=None,
-                  rows=_READ_ROWS):
-    """`(held, released)` - `_held_dirt`'s list, and `[(path, task id, basis)]`
-    for each pairing it did not charge, with the evidence.
-
-    ATTRIBUTION IS PER PATH AND BY EVIDENCE: a held path is released only when
-    `_own_work_paths` shows its bytes are the starting task's own filed work
-    and that no other declarer could have written into them. Anything else -
-    a declarer's task tree elsewhere included, which says where its work was
-    meant to go and not where its bytes are - stays charged, and so does every
-    question that cannot be answered: a journal that will not read, a return
-    with no filing row, a stamp that does not parse, an exception anywhere in
-    the reading."""
-    mine = _declared_rels(project, git_root, node)
-    dirty = (_porcelain_paths(git_root, mine) or []) if mine else []
-    if not dirty:
-        return [], []
-    holders = [t for t in _mio.tasks_by_id(plan).values()
-               if isinstance(t, dict) and t.get("id") != node.get("id")
-               and t.get("status") in ("blocked", "in_progress")
-               and (_mio.recorded_attempt(t) or 0) > 0]
-    held = [(path, str(t.get("id")), t.get("status"), _mio.recorded_attempt(t))
-            for path in dirty for t in holders
-            if any(_touts.covers(f, path)
-                   for f in _declared_rels(project, git_root, t))]
-    if not held or not mpath:
-        return held, []
-    if rows is _READ_ROWS:
-        rows = _filing_rows(project, config, mpath)
-    try:
-        vouched = _own_work_paths(project, git_root, mpath, config, plan, node,
-                                  held, rows)
-    except Exception:
-        vouched = {}
-    released = [(h[0], h[1], vouched[h[0]]) for h in held if h[0] in vouched]
-    return [h for h in held if h[0] not in vouched], released
-
-
-# The writer `hooks/journal-writes.py` stamps on every row it appends (its
-# `_actor`), and the action of its edit row - the one carrying its diff of a
-# plan file after a tool call (`_manifest_rows`); the rows that diff derives
-# (`task.blocked`, `task.complete`) are appended straight after it, under a
-# copy of its actor, to the same file.
-_HOOK_VIA = "hook"
-_HOOK_PRIMARY = "manifest.edit"
-
-# The marks journal-writes.py writes in the details of every row it builds
-# from a diff (`_call_marks` there). `callBegan` is when the hook's own tool
-# call began with the diff's `from` side standing, in the `ts` spelling,
-# floored to the second: a start the hook ties to the call by its
-# `tool_use_id` - on the sweep lane the call's PreToolUse record, raised to
-# the slot's read when that is later; on the edit lane the read of the slot
-# that call's PreToolUse wrote - and None when it could tie none. `hookRun` is
-# one id an edit row shares with the rows it derives. A row whose details lack
-# the `callBegan` key says nothing about its start: written before the hook
-# recorded one, written since by an older copy of the hook still running
-# somewhere, or appended through a journal whose allow-list dropped the key.
-_HOOK_BEGAN = "callBegan"
-_HOOK_RUN_ID = "hookRun"
-
-# The window, read two ways and proving an echo in neither. For a row that
-# carries no start it is the whole reading, kept so the history keeps its
-# answers: those rows were folded inside it before the start was recorded. For
-# a row that does, it is a ceiling only: a call that began before the verb's
-# row may have run on while the task moved away and back, which its diff
-# cannot show, and the window caps that blind stretch at the one rows without
-# a start are read with. It counts a Bash call at the most Claude Code's Bash
-# tool takes as its `timeout`, 600000 ms, plus the PostToolUse timeout
-# hooks.json gives journal-writes.py; a permission wait, an MCP call, a host's
-# raised Bash cap and the pause before the hook starts are counted by neither,
-# and a row inside it may still come from a later call of the same session.
-_BASH_CALL_CAP_SECONDS = 600
-_ECHO_HOOK_TIMEOUT_SECONDS = 10
-_ECHO_WINDOW_SECONDS = _BASH_CALL_CAP_SECONDS + _ECHO_HOOK_TIMEOUT_SECONDS
-
-
-def _row_origin(row):
-    """`(via, sessions, file, action)` - who wrote `row`, under which session
-    names, and the journal file it was read from: what `_status_chain` reads
-    to tell one change written twice from two changes the journal holds."""
-    actor = row.get("actor") if isinstance(row.get("actor"), dict) else {}
-    sessions = tuple(sorted(set(str(actor.get(key))
-                                for key in ("sessionId", "envSessionId")
-                                if actor.get(key))))
-    return (actor.get("via"), sessions, row.get("_file"), row.get("action"))
-
-
-def _call_marks(row):
-    """`(began, run)` - the moment `row`'s `callBegan` names (None when it is
-    None or does not read as a moment) and its `hookRun` (None when absent) -
-    or None when `row`'s details lack the `callBegan` key: a row from before
-    the hook recorded starts, from an older copy of the hook, or through a
-    journal that dropped the key (see `_HOOK_BEGAN`)."""
-    details = row.get("details") if isinstance(row, dict) else None
-    if not isinstance(details, dict) or _HOOK_BEGAN not in details:
-        return None
-    began = details.get(_HOOK_BEGAN)
-    run = details.get(_HOOK_RUN_ID)
-    return (_journal_io.row_moment({"ts": began})
-            if isinstance(began, str) else None,
-            str(run) if isinstance(run, str) and run else None)
-
-
-def _hook_run(row, index, before):
-    """The row index of the hook edit row whose run `row` belongs to, given
-    `before`, the run of the row before it in its own journal file: the hook
-    appends its edit row and then the rows that edit derives, so a hook row
-    other than an edit row continues the run before it, and any other writer's
-    row ends it. None when `row` is in no run. Read by adjacency, so it is the
-    reading for rows that carry no `hookRun` only: a row of another writer
-    stamped in the run's second can be read between the two and end it."""
-    via, _sessions, _name, action = _row_origin(row)
-    if via != _HOOK_VIA:
-        return None
-    return index if action == _HOOK_PRIMARY else before
-
-
-def _status_events(rows, tid):
-    """`[(moment, row index, from, to, origin)]` - every status change the
-    journal records for `tid`, in the journal's order: a `status` entry in a
-    row's `changes`, and the drive's `task.blocked` row; `origin` is
-    `_row_origin`'s with the row's hook run (`_hook_run`) and its marks
-    (`_call_marks`) after it. None when
-    a row carrying one names no readable moment - an order that cannot be read
-    is no evidence."""
-    out, runs = [], {}
-    for index, row in enumerate(rows):
-        if isinstance(row, dict):
-            runs[row.get("_file")] = _hook_run(row, index,
-                                               runs.get(row.get("_file")))
-        details = row.get("details") if isinstance(row, dict) else None
-        if not isinstance(details, dict):
-            continue
-        found = [(c.get("from"), c.get("to"))
-                 for c in details.get("changes") or []
-                 if isinstance(c, dict) and c.get("field") == "status"
-                 and str(c.get("id")) == tid]
-        if (row.get("action") == "task.blocked"
-                and str(details.get("taskId")) == tid):
-            found.append((details.get("from"), "blocked"))
-        if not found:
-            continue
-        moment = _journal_io.row_moment(row)
-        if moment is None:
-            return None
-        origin = _row_origin(row) + (runs.get(row.get("_file")),
-                                     _call_marks(row))
-        out += [(moment, index, was, now, origin) for was, now in found]
-    return out
-
-
-def _start_keys(rows, tid):
-    """The return keys of every start the journal records for `tid` - each
-    `startedAt` a row set, spelled as `_fr.return_start_key` names a return."""
-    keys = set()
-    for row in rows:
-        details = row.get("details") if isinstance(row, dict) else None
-        for c in (details or {}).get("changes") or [] if isinstance(
-                details, dict) else []:
-            if (isinstance(c, dict) and c.get("field") == "startedAt"
-                    and str(c.get("id")) == tid and c.get("to")):
-                keys.add(_fr.return_start_key(c.get("to")))
-    return keys
-
-
-def _origin(event):
-    """An event's `_row_origin`, hook run and marks; an event built without
-    one names no writer, and nothing about it can be proved an echo."""
-    return event[4] if len(event) > 4 else (None, (), None, None, None, None)
-
-
-def _one_tree(name, was_name):
-    """Whether two journal files are one writer's in one tree: the name with
-    its month taken off (`_journal_io.writer_of`) - the session, and a linked
-    worktree's key after it - so a run across a month's end stays one."""
-    return (name is not None and was_name is not None
-            and _journal_io.writer_of(str(name))
-            == _journal_io.writer_of(str(was_name)))
-
-
-def _echoes(event, last):
-    """Whether `event` is provably the journal-writes hook's record of the
-    change the row before it (`last`) recorded: the same `from` and `to`,
-    written by the hook, in the same tree's journal file as `last`, and
-    either
-
-      - after the row of the writer whose write the hook diffed, a named
-        writer other than the hook, when both of these hold:
-          * the row records (`callBegan`) that its call began, with its
-            `from` standing, in a second EARLIER than `last`'s. This proves
-            the `from` is the state before `last`'s write, so the change the
-            row records holds the verb's rather than a restart begun after
-            it. Both stamps are floored to the second, so a start inside
-            `last`'s own second may have followed the write and is not
-            read as before it. That is an accepted cost, not a hole: an echo
-            whose call began in the verb row's own second answers
-            can't-tell, which releases nothing;
-          * the row is at most `_ECHO_WINDOW_SECONDS` after `last`. This
-            proves nothing about the echo. A call that began before the verb
-            row and ran on could have seen the task move away and back while
-            it ran, and a diff of its two ends cannot show that; the bound
-            caps that blind stretch at the window rows without a start are
-            read with, so a marked row is never read more loosely than one
-            without a start.
-        Its edit row, or a row that edit row derived when the edit row's list
-        of changes was clipped before reaching this task; or
-      - a derived row naming the `hookRun` of the hook edit row before it:
-        one run of the hook wrote both, whatever row was read between them.
-
-    The hook's row names as its `from` the plan as of its own call's start,
-    so a row whose call began after the verb's row says the task was in that
-    state again - a change the journal does not hold. A row whose
-    `callBegan` is None - the hook could tie no start to its call - folds
-    into no named writer's row; the `hookRun` binding of a derived row does
-    not read the start. A second edit row of the hook is never an echo - each
-    records a write of its own. A row whose details lack the `callBegan` key
-    is read by `_echoes_unstarted`."""
-    via, _sessions, name, action, _run, marks = _origin(event)
-    was_via, _was_sessions, was_name, was_action, _was_run, was_marks = \
-        _origin(last)
-    if via != _HOOK_VIA or event[2] is None or event[2:4] != last[2:4] \
-            or not _one_tree(name, was_name):
-        return False
-    if marks is None:
-        return _echoes_unstarted(event, last)
-    began, run = marks
-    if was_via not in (None, "unknown", _HOOK_VIA):
-        return (began is not None and began < last[0]
-                and 0 <= event[0] - last[0] <= _ECHO_WINDOW_SECONDS)
-    return (action != _HOOK_PRIMARY and was_via == _HOOK_VIA
-            and was_action == _HOOK_PRIMARY and run is not None
-            and was_marks is not None and run == was_marks[1])
-
-
-def _echoes_unstarted(event, last):
-    """`_echoes`' reading for a hook row whose details lack the `callBegan`
-    key - written before the hook recorded starts, by an older copy of the
-    hook, or through a journal that dropped the key. It is the reading those
-    rows had, kept so the history keeps its answers, with one change:
-    `_echoes` asks `_one_tree` before it reaches here, so a hook row in
-    another tree's journal file, which this reading once folded after a named
-    writer's row, now never folds. The reading: after a named writer's row
-    under a session name the hook's row also carries, at most
-    `_ECHO_WINDOW_SECONDS` later; or a derived row in
-    the run of the edit row before it (`_hook_run`), in the same file under
-    the same session names, at most `_ECHO_HOOK_TIMEOUT_SECONDS` later. A gap
-    cannot show which call the row came from, so a later call of the same
-    session inside the window folds too; only the recorded start tells them
-    apart."""
-    via, sessions, name, action, run, _marks = _origin(event)
-    was_via, was_sessions, was_name, was_action, _was_run, _was_marks = \
-        _origin(last)
-    gap = event[0] - last[0]
-    if was_via not in (None, "unknown", _HOOK_VIA):
-        return (bool(set(sessions) & set(was_sessions))
-                and 0 <= gap <= _ECHO_WINDOW_SECONDS)
-    return (action != _HOOK_PRIMARY and was_via == _HOOK_VIA
-            and was_action == _HOOK_PRIMARY
-            and name is not None and name == was_name
-            and sessions == was_sessions
-            and run is not None and run == last[1]
-            and 0 <= gap <= _ECHO_HOOK_TIMEOUT_SECONDS)
-
-
-def _ordered_seconds(events):
-    """`events` with every second whose rows came from more than one journal
-    file put in the one order those rows can be read in, or None when they
-    have none.
-
-    `_journal_io.read_all` breaks a tie of moments by file NAME, and a name
-    says nothing about which writer wrote first (`_filed_while_running` meets
-    the same limit). Rows of one file keep that file's order, the order they
-    were appended in. Rows of several files in one second are readable only
-    when they all record the same change: any order is then the same chain,
-    and the other writers' rows go before the hook's, so an echo follows the
-    row it echoes. Two different changes in such a second answer nothing."""
-    out, start = [], 0
-    while start < len(events):
-        end = start
-        while end < len(events) and events[end][0] == events[start][0]:
-            end += 1
-        group = events[start:end]
-        if len(set(_origin(e)[2] for e in group)) > 1:
-            if len(set(e[2:4] for e in group)) > 1:
-                return None
-            group = sorted(group, key=lambda e: _origin(e)[0] == _HOOK_VIA)
-        out += group
-        start = end
-    return out
-
-
-def _status_chain(events):
-    """`(chain, unaccounted)` - `events` with every row that records no change
-    of its own folded away, and `[(start, end)]` for each span of moments the
-    journal cannot account for; None when a link is missing, or when a second
-    holds rows with no order to read (`_ordered_seconds`).
-
-    A row folds without a trace when it is provably no new change: a closing
-    row naming the state reached and no other (no `from`, or that state as its
-    `from`), or the journal-writes hook's echo of the row before it
-    (`_echoes`). A closing row between a verb's row and the hook's echo of it
-    is not a change, and does not stand between them.
-
-    Any other repeat of the change the chain stands on - the same `from` and
-    `to`, with no echo to prove it - is two readings at once: the change
-    written again, or a round trip back to `from` the journal never recorded.
-    The span from the row it repeats to itself is returned as unaccounted: the
-    chain holds outside it under both readings, inside it under neither. A row
-    that moves on must start where the chain stands; a `from` of None is
-    accepted only for the closing row, since nothing says where a change into
-    a different state began."""
-    events = _ordered_seconds(events)
-    if events is None:
-        return None
-    chain, unaccounted, last = [], [], None
-    for event in events:
-        if not chain:
-            chain.append(event)
-        elif event[3] == chain[-1][3] and event[2] in (None, chain[-1][3]):
-            continue
-        elif event[2:4] == chain[-1][2:4]:
-            if not _echoes(event, last):
-                unaccounted.append((chain[-1][0], event[0]))
-        elif event[2] != chain[-1][3]:
-            return None
-        else:
-            chain.append(event)
-        last = event
-    return chain, unaccounted
-
-
-def _ran_within(events, current, since, until):
-    """Whether a task with these `_status_events` was in_progress at any moment
-    from `since` to `until` - True, False, or None when the journal cannot say:
-    no events at all, a chain with a link missing or a second it cannot order
-    (`_status_chain`), a last change that does not end at the task's status
-    now - each a change the journal never saw - or a window that touches a
-    span `_status_chain` could not account for, where a restart the journal
-    missed may lie, unless a recorded change inside the window already says
-    running. A second's resolution is all a row carries, so a change in the
-    boundary second counts as inside, and so does a span's boundary second."""
-    if not events or events[-1][3] != current:
-        return None
-    folded = _status_chain(events)
-    if folded is None:
-        return None
-    events, unaccounted = folded
-    before = [e for e in events if e[0] < since]
-    status = before[-1][3] if before else events[0][2]
-    if status is None:
-        return None
-    if any("in_progress" in (e[2], e[3])
-           for e in events if since <= e[0] <= until):
-        return True
-    if any(start <= until and end >= since for start, end in unaccounted):
-        return None
-    return status == "in_progress"
-
-
-def _filed_while_running(rows, tid, filing):
-    """Whether `tid` was in_progress when the filing row at index `filing` was
-    written. A change in the same journal file is ordered by that file's own
-    order; one in another file only by its moment, and one in the very second
-    of the filing cannot be placed before or after it - so it answers False,
-    the reading that releases nothing."""
-    events = _status_events(rows, tid)
-    if not events:
-        return False
-    row = rows[filing]
-    moment, where = _journal_io.row_moment(row), row.get("_file")
-    before = []
-    for event in events:
-        same_file = rows[event[1]].get("_file") == where
-        if same_file and event[1] < filing:
-            before.append(event)
-        elif not same_file and event[0] < moment:
-            before.append(event)
-        elif not same_file and event[0] == moment:
-            return False
-    return bool(before) and before[-1][3] == "in_progress"
-
-
-def _vouching_return(project, mpath, node, rows, since):
-    """`(where, row index, stamp)` for the starting task's newest executor
-    return that can vouch for anything, or None - `where` as a reason prints
-    it. One that can is: recorded under one of the task's own journaled
-    starts; read against its row - the writer's record against the
-    `_fr.WRITER_CLAIM_ACTION` row naming it, a return file filed before the
-    record existed through the checked read - with that row present and the
-    record or bytes the ones it recorded; recorded at or after `since`, the
-    start its snapshot was taken at; recorded while the task was in_progress;
-    carrying a stamp that parses with a per-path list. The record is the
-    newest a task can hold, so it is asked first."""
-    tid = str(node.get("id"))
-    keys = _start_keys(rows, tid)
-    found = _vouching_record(node, rows, since, keys)
-    if found is not None:
-        return found
-    current = return_path(project, mpath, node, "executor")
-    folder = os.path.dirname(current) if current else None
-    if not folder or not os.path.isdir(folder):
-        return None
-    suffix = ".executor.json"
-    for name in sorted((n for n in os.listdir(folder) if n.endswith(suffix)),
-                       reverse=True):
-        if name[:-len(suffix)] not in keys:
-            continue
-        path = os.path.join(folder, name)
-        _text, body, problem, unchecked = _fr.read_filed_return_checked(
-            path, rows, project)
-        row = _fr.already_filed_row(rows, path, project)
-        if problem or unchecked or row is None or not isinstance(body, dict):
-            continue
-        index = next(i for i, r in enumerate(rows) if r is row)
-        moment = _journal_io.row_moment(row)
-        if moment is None or moment < since:
-            continue
-        if not _filed_while_running(rows, tid, index):
-            continue
-        stamp, problem = _tree_stamp.parse_stamp(body.get("stamp"))
-        if problem or not isinstance(stamp.get("dirtyPaths"), dict):
-            continue
-        return "the return %s" % (_output.posix_rel(path, project),), index, stamp
-    return None
-
-
-def _vouching_record(node, rows, since, keys):
-    """`_vouching_return`'s answer from the writer's record `node` carries, or
-    None when it cannot vouch: its start is not one of `keys`, no row of its
-    filing names it or the record hashes otherwise than that row recorded, the
-    row is from before `since` or from a moment the task was not in_progress,
-    or its stamp does not parse with a per-path list."""
-    tid = str(node.get("id"))
-    record = node.get(_fr.WRITER_CLAIM_FIELD)
-    if not isinstance(record, dict) or not record.get("start") \
-            or _fr.return_start_key(record.get("start")) not in keys:
-        return None
-    index, recorded = _fr.record_row(rows, node, record)
-    if index is None or recorded != _fr.record_digest(record):
-        return None
-    moment = _journal_io.row_moment(rows[index])
-    if moment is None or moment < since:
-        return None
-    if not _filed_while_running(rows, tid, index):
-        return None
-    body = record.get("return") if isinstance(record.get("return"), dict) else {}
-    stamp, problem = _tree_stamp.parse_stamp(body.get("stamp"))
-    if problem or not isinstance(stamp.get("dirtyPaths"), dict):
-        return None
-    return ("the writer's record %s" % (_fr.record_where(node, record),),
-            index, stamp)
-
-
-def _own_work_paths(project, git_root, mpath, config, plan, node, held, rows):
-    """`{path: basis}` for each held path (git-root-relative) that is the
-    starting task's own filed work, by evidence; `{}` when any of it is
-    missing. A path is released only when ALL of these hold:
-
-      * the task's newest vouching return (`_vouching_return`) recorded the
-        path's bytes, and they are its bytes now - one per-path digest list
-        from `_tree_stamp.take` on each side, the filed one and one taken
-        now, so the two are the same arithmetic;
-      * the path was clean in the task's start snapshot, the one `start` kept
-        from its first attempt, read from the record this clone keeps
-        (`_scoped_commit.start_paths`) - so nothing written before the task
-        began is inside those bytes; a clone not holding that record releases
-        nothing;
-      * every other declarer holding the path works in a task tree of its own
-        (`_tree_resident`) AND was not in_progress at any moment from that
-        start to the filing, by the journal's status rows - so nothing written
-        while the task worked is anyone else's.
-
-    THE PREMISE OF THE LAST CONDITION, said because it is one: a declarer
-    writes only in the tree its work lives in, and only while it runs. Status
-    alone does not hold that in a shared checkout - a declarer the drive
-    blocked on a timeout can still have its agent running here, writing - so
-    a declarer with no task tree of its own, or whose marker is on the very
-    tree the start runs in, is never released, whatever the window says. A
-    declarer with a tree elsewhere writes there; the window rules out the
-    rest, its attempts that ran beside this one.
-
-    `rows` None is a journal that could not be read: nothing is released."""
-    if rows is None:
-        return {}
-    tid = str(node.get("id"))
-    record, _why = _scoped_commit.start_snapshot(node)
-    since = (_journal_io.row_moment({"ts": record.get("startedAt")})
-             if record is not None else None)
-    dirty_then = (_scoped_commit.start_paths(git_root, record)[0]
-                  if since is not None else None)
-    if dirty_then is None:
-        return {}
-    found = _vouching_return(project, mpath, node, rows, since)
-    if found is None:
-        return {}
-    where, index, stamp = found
-    until = _journal_io.row_moment(rows[index])
-    owner, cfg = _evidence_io.project_config_for(mpath, project)
-    excluded = sorted(set(_invariants.record_rels(
-        os.path.realpath(mpath), None, os.path.realpath(owner),
-        os.path.realpath(git_root), config=cfg)))
-    now = (_tree_stamp.take(git_root, [], excluded=excluded)[0]
-           .get("dirtyPaths"))
-    if not isinstance(now, dict):
-        return {}
-    then = stamp["dirtyPaths"]
-    by_id = _mio.tasks_by_id(plan)
-    trees = _tree_resident(git_root, sorted(set(h[1] for h in held)))
-    out = {}
-    for rel in sorted(set(h[0] for h in held)):
-        others = sorted(set(h[1] for h in held if h[0] == rel))
-        if rel in dirty_then or then.get(rel) is None \
-                or then.get(rel) != now.get(rel):
-            continue
-        if any(o not in trees for o in others):
-            continue
-        if any(_ran_within(_status_events(rows, o),
-                           (by_id.get(o) or {}).get("status"), since, until)
-               is not False for o in others):
-            continue
-        out[rel] = ("its bytes are %s's own filed work - %s, "
-                    "filed while it ran, recorded them; the path was clean "
-                    "at its start (%s); and %s works in its own task tree "
-                    "(%s) and the journal shows it not in_progress from that "
-                    "start to the filing"
-                    % (tid, where,
-                       record.get("startedAt"), ", ".join(others),
-                       "; ".join(trees[o] for o in others)))
-    return out
-
-
-def _tree_resident(git_root, task_ids):
-    """`{task id: tree}` for each of `task_ids` whose work lives in a task tree
-    of its own: a linked worktree of this repository, OTHER than the one
-    `git_root` stands in, carrying the marker that names the task - the reading
-    `drive-phase.py` adopts a kept tree by (`_worktrees.read_provenance` with
-    `expect_task`). The tree the change was read in is left out: a declarer
-    whose marker is there works HERE. `{}` when git will not list the
-    worktrees or name this one - no declarer then counts as elsewhere."""
-    listing = _worktrees.list_worktrees(git_root)
-    here = _worktrees.tree_root(git_root).get("root")
-    if listing.get("error") or not here:
-        return {}
-    found = {}
-    for tree in listing.get("trees") or []:
-        path = tree.get("path")
-        if (not path or tree.get("bare") or not os.path.isdir(path)
-                or _worktrees.same_tree(path, here)):
-            continue
-        for tid in task_ids:
-            if tid not in found and _worktrees.read_provenance(
-                    path, expect_task=tid).get("ours") is True:
-                found[tid] = path
-    return found
+    return _hr.held_reading(project, git_root, plan, node, mpath, config)[0]
 
 
 def _held_dirt_refusal(tid, held, git_root):
@@ -7218,12 +6745,11 @@ def _unanswered_readers(project, config, mpath, node):
     unread = found["errors"]
     unanswered, answers = [], []
     while True:
-        # `covered_by` reads a declared path as the plan gate does (the path
+        # `_touts.covers` reads a declared path as the plan gate does (the path
         # and the tree under it); no declared glob answers a reader.
         fresh = [row for row in found["owed"]
                  if not any(_touts.covers(entry, row["file"])
                             for entry in declared + waived)
-                 and not _impact.covered_by(declared + waived, row["file"])
                  and row["file"] not in [r["file"] for r in unanswered]]
         if not fresh:
             return unanswered, unread
@@ -7549,7 +7075,8 @@ def _locked_start(args, project, config, mpath, tid, out):
         return E_USAGE
     ceiling = _attempt_ceiling(node)
     attempts = _mio.recorded_attempt(node) or 0
-    if attempts + 1 > ceiling and (_start_spends_attempt(node)
+    sessions = os.path.join(_run_state_dir(project, config), "sessions")
+    if attempts + 1 > ceiling and (_start_spends_attempt(node, sessions)
                                    or status == "blocked"):
         out("[audit-task] %s records %s attempt(s) against a maxAttempts of "
             "%s, so this start would spend one past the ceiling -- refused. "
@@ -7631,7 +7158,7 @@ def _locked_start(args, project, config, mpath, tid, out):
     # snapshot, so a change written since reads as this attempt's at commit
     # time. A pairing it did not charge is said with its evidence.
     held, released = (([], []) if status == "in_progress"
-                      else _held_reading(project, git_root, assembled, node,
+                      else _hr.held_reading(project, git_root, assembled, node,
                                          mpath, config))
     if held:
         out(_held_dirt_refusal(tid, held, git_root))
@@ -7686,8 +7213,13 @@ def _locked_start(args, project, config, mpath, tid, out):
         return E_USAGE
     undone = []
     snap = None
+    fresh_records = []
 
     def undo_lock():
+        # Every start record this start wrote leaves the state directory with
+        # the refusal, since no plan write will name it.
+        while fresh_records:
+            _scoped_commit.drop_start_record(git_root, fresh_records.pop())
         # Once only, and only a lock this start took: a reused lock - an
         # orchestrator's re-recorded from a dead pid included - belongs to the
         # hold that owns it, and a second release would ask about a lock this
@@ -7709,7 +7241,7 @@ def _locked_start(args, project, config, mpath, tid, out):
                       "readersUnread": ["%s (%s)" % (row["path"], row["error"])
                                         for row in unread]}
 
-        was = _start_task(node, now)
+        was = _start_task(node, now, sessions)
         # `review.perTask`, ONCE PER PHASE AND KEPT BY THE TASK: the phase's first
         # start records the live value, each task copies its phase's at its own
         # first start, and a later start keeps what is there - so a key switched
@@ -7723,6 +7255,8 @@ def _locked_start(args, project, config, mpath, tid, out):
         first_snapshot = _scoped_commit.start_snapshot(node)[0] is None
         snapshot, snap_said, snap_why = _scoped_commit.take_start_snapshot(
             git_root, node)
+        if snapshot is not None and first_snapshot:
+            fresh_records.append(snapshot)
         # AN ADOPTION REWRITES THE HELD RECORD, never the rule that keeps it:
         # the adopted paths leave the record under a new id, so the commit
         # reads their change as this attempt's; the old record is dropped
@@ -7736,6 +7270,7 @@ def _locked_start(args, project, config, mpath, tid, out):
                 out("[audit-task] REFUSED: start --adopt could not rewrite the "
                     "start record: %s; nothing was written" % (adopt_why,))
                 return E_USAGE
+            fresh_records.append(adopted)
             replaced, snapshot = snapshot, adopted
             snap_said = "%s; adopted as this attempt's work: %s (reason: %s)" % (
                 snap_said, ", ".join(adopt_names), args.reason.strip())
@@ -7819,9 +7354,12 @@ def _locked_start(args, project, config, mpath, tid, out):
                     % (entry["branch"], phase_id, cut_err))
                 return E_INVALID
     except Exception:
-        if snap is not None:
-            _restore(snap)
-        undo_lock()
+        # A restore that raises in turn still gives the lock and the records back.
+        try:
+            if snap is not None:
+                _restore(snap)
+        finally:
+            undo_lock()
         raise
 
     if replaced is not None:
@@ -7964,14 +7502,6 @@ def _locked_start(args, project, config, mpath, tid, out):
 # What reads as a path rather than an id: a separator, a parent step, a leading
 # dot, or a drive colon.
 _PATHLIKE = re.compile(r"[/\\:]|\.\.|^\.")
-
-
-def return_path(project, mpath, task, role):
-    """Absolute path of `task`'s `role` return for its current start, under THIS
-    manifest's evidence directory (`_evidence_io.project_config_for`, the
-    resolution every ledger reader makes), or None with no start recorded."""
-    proj, cfg = _evidence_io.project_config_for(mpath, project)
-    return _fr.return_path(_evidence_io.evidence_dir(proj, cfg), task, role)
 
 
 def _file_return_refusal(tid, role, verb="file-return"):
@@ -8327,7 +7857,7 @@ def _task_review_record(project, mpath, kind, node, tid, head, body):
     refusal = _task_return_refusal(kind, node, tid, mpath, "reviewer", head)
     if refusal:
         return None, refusal
-    path = return_path(project, mpath, node, "reviewer")
+    path = _hr.return_path(project, mpath, node, "reviewer")
     if path and os.path.exists(path):
         return None, ("[audit-task] REFUSED: the reviewer return for %s is "
                       "already filed for this start, as a file an earlier "
@@ -8567,12 +8097,13 @@ def _commit_reach_note(git_root, sha, phase):
     if code == 0:
         return None, None
     if code == 1 and _commit_trail.is_shallow(git_root) is False:
-        return ("[audit-task] REFUSED: %s is not an ancestor of %s (%s), so "
+        return ("[audit-task] REFUSED: %s is not an ancestor of %s, so "
                 "the phase would land without it - a commit made in a task's "
                 "own tree is reachable from nothing once that tree is removed. "
                 "Integrate the task's tree into the phase checkout "
                 "(integrate-task.py), commit there, and close on that sha. "
-                "Nothing written." % (sha[:12], ref, label), None)
+                "Nothing written." % (sha[:12], ref if label == ref else
+                                      "%s (%s)" % (ref, label)), None)
     return None, ("  commit %s: NOT VERIFIED on %s -- whether %s holds it "
                   "could not be asked (no git, a shallow clone, or git would "
                   "not answer); the SHA was written as given"
@@ -8653,19 +8184,8 @@ def _no_change_moves(project, git_root, phase, task, plan=None, start_head=None)
     moved = ["%s changed in commit %s" % (path, commit[:7])
              for path, commit in touched]
     moved += ["%s has an uncommitted change" % (path,)
-              for path in _porcelain_paths(git_root, files) or []]
+              for path in _hr.porcelain_paths(git_root, files) or []]
     return moved, notes
-
-
-def _porcelain_paths(git_root, pathspec=()):
-    """The paths `git status` lists, untracked files included, or None when git
-    could not be asked - which reads apart from `[]`, a tree that is clean.
-
-    `_scoped_commit.status_paths`, the NUL-separated reading: a name with a
-    space or a non-ASCII byte comes back unquoted and matches its declared
-    entry, and a rename lists both of its names."""
-    paths, _why = _scoped_commit.status_paths(git_root, pathspec)
-    return paths
 
 
 def _bookkeeping_rels(project, config, mpath, raw_index, git_root):
@@ -8678,17 +8198,6 @@ def _bookkeeping_rels(project, config, mpath, raw_index, git_root):
     anything there any more."""
     return _invariants.record_rels(mpath, None, project, git_root,
                                    head_index=raw_index, config=config)
-
-
-def _declared_rels(project, git_root, task):
-    """The task's `files`, line suffix dropped, relative to the git root; the
-    entries outside it are not returned (`_no_change_moves` names those)."""
-    hc = _loader.load_hooks_config(modname="audit__config")
-    rels = [hc.plan_to_git(entry, git_root, project)
-            for entry in sorted(set(_vocab._strip_line_suffix(f).strip()
-                                    for f in (task.get("files") or [])
-                                    if isinstance(f, str) and f.strip()))]
-    return [rel for rel in rels if rel is not None]
 
 
 def _run_state_dir(project, config):
@@ -8767,17 +8276,6 @@ def _commit_touches(project, git_root, plan, task, sha):
     return any(_touts.covers(rel, path) for path in changed for rel in mine)
 
 
-def _filing_rows(project, config, mpath):
-    """The journal's full read, which `_fr.read_filed_return_checked` compares a
-    return against, or None when it cannot be read - the read then goes on
-    unchecked and says so, rather than refusing every close over a journal
-    fault."""
-    try:
-        return _journal_io.read_all(project, _journal_cfg(config, mpath, project))
-    except Exception:
-        return None
-
-
 def _close_evidence_refusal(project, mpath, git_root, task, sha, verified,
                             rows, attempt=None):
     """`_scoped_commit.close_evidence_refusal` over a close on `sha`: the
@@ -8805,7 +8303,7 @@ def _close_evidence_refusal(project, mpath, git_root, task, sha, verified,
         if problem:
             return problem
     else:
-        path = return_path(project, mpath, task, "executor")
+        path = _hr.return_path(project, mpath, task, "executor")
         mismatch = _fr.filed_mismatch(path, rows, project)
         if mismatch:
             return mismatch
@@ -9378,7 +8876,7 @@ def _locked_done(args, project, config, mpath, tid, out):
                                             (config or {}).get("gitRoot") or "."))
     no_change, unverified, unasked = None, None, []
     unreached = None
-    filing_rows = _filing_rows(project, config, mpath)
+    filing_rows = _hr.filing_rows(project, config, mpath)
     if args.no_change:
         # A BUG IS NEVER FIXED WITHOUT A FIX COMMIT. A done fix task derives its
         # bug `fixed` whatever its commit, so a no-change close would store the bug
@@ -9516,7 +9014,7 @@ def _locked_done(args, project, config, mpath, tid, out):
         out("    or pass %s \"<why this closes over it>\", which is journaled as %s"
             % (_vb.OVERRIDE_FLAG, _vb.ACTION_CLOSE_OVERRIDDEN))
         return E_USAGE
-    # THE PROJECT'S OWN CONFIG, where `journal.enabled` lives. `_journal_cfg`
+    # THE PROJECT'S OWN CONFIG, where `journal.enabled` lives. `_held_reading.journal_cfg`
     # answers where a row is written and hands back None for a project that has
     # a config, which reads as enabled whatever the config says.
     if refused and not _journal_io.enabled(config or {}):
@@ -10308,8 +9806,9 @@ def cmd_hold(args, out):
 def _hold_refusal(node, tid, holder=None):
     """Why `node` cannot be held, or None.
 
-    `holder` is `_phase_holder`'s answer for the task's phase, asked only for a
-    running task. A running task is held when nothing says its phase has a live
+    `holder` is `_hold_holder`'s answer for the task's phase, asked only for a
+    running task: `_phase_holder`'s, read under another session's phase claim
+    as `start` reads it. A running task is held when nothing says its phase has a live
     run: `none`, `dead` and `ours` (the orchestrator's own lock) are the states
     in which no other session is working it. `live` is refused, and so is
     `unaskable`, because a hold that cannot tell whether a session is writing
@@ -10337,6 +9836,19 @@ def _hold_refusal(node, tid, holder=None):
     return None
 
 
+def _hold_holder(raw_index, phase, git_root):
+    """The phase holder a hold of a running task in `phase` reads: the phase
+    lock's, read as `start` reads it under a claim another session holds
+    (`_holder_under_claim`), so `none` with such a claim is `unaskable`."""
+    holder = _phase_holder(git_root, phase.get("id"))
+    held = phase.get("claim")
+    session = _journal_io.env_session_id()
+    if not _mio.is_sharded(raw_index) or not isinstance(held, dict) \
+            or (session and held.get("sessionId") == session):
+        return holder
+    return _holder_under_claim(holder, phase.get("id"), held)
+
+
 def _locked_hold(args, project, config, mpath, tid, reason, out):
     plan = _read_plan(mpath, out)
     if isinstance(plan, int):
@@ -10347,7 +9859,7 @@ def _locked_hold(args, project, config, mpath, tid, reason, out):
         git_root = os.path.abspath(os.path.join(
             project, (config or {}).get("gitRoot") or "."))
         refusal = _hold_refusal(
-            node, tid, _phase_holder(git_root, phase.get("id"))
+            node, tid, _hold_holder(raw_index, phase, git_root)
             if node.get("status") == "in_progress" else None)
     if refusal:
         out("[audit-task] " + refusal)
@@ -10616,9 +10128,8 @@ def cmd_note(args, out):
 # it is its own record (`--from-drive`). The field is what the writer's brief
 # and a resumed writer's prompt select an operator's notes on
 # (`_filed_returns.unseen_operator_notes`), so no reader has to guess a note's
-# author from its words.
-NOTE_ORIGIN_FIELD = "origin"
-NOTE_ORIGIN_OPERATOR = "operator"
+# author from its words. The field's name and the operator's value are
+# `_filed_returns`', which reads them; only the drive's value is this verb's.
 NOTE_ORIGIN_DRIVE = "drive"
 
 
@@ -10639,8 +10150,9 @@ def _locked_note(args, project, config, mpath, tid, text, out):
         return E_USAGE
     phase_id = phase.get("id")
     entry = {"at": _utc_stamp.utc_stamp(), "text": text,
-             NOTE_ORIGIN_FIELD: (NOTE_ORIGIN_DRIVE if getattr(args, "from_drive", False)
-                                 else NOTE_ORIGIN_OPERATOR)}
+             _fr.NOTE_ORIGIN_FIELD: (NOTE_ORIGIN_DRIVE
+                                     if getattr(args, "from_drive", False)
+                                     else _fr.NOTE_ORIGIN_OPERATOR)}
     node["notes"] = list(notes or []) + [entry]
     stages, _refusal = _stage_values(args)
     _append_stages(node, stages)
@@ -11943,7 +11455,8 @@ def _batch_build_tasks(doc, ids, keys, phase, first, assembled, project, mpath,
             continue
         notes, companions = [], []
         if fixes:
-            args, notes = _fix_task_args(args, targets, project, fixes, records)
+            args, notes = _fix_task_args(args, targets, project, fixes, records,
+                                         tid)
             declared = _union_paths(_split_csv(args.files),
                                     _tests_add_paths(args.tests_add)[0])
             companions, _cn = _companions_for(
@@ -12010,7 +11523,7 @@ def _side_branch_warned(project, config, mpath, branch):
     than a flag of its own. A journal that cannot be read reads as not warned:
     the warning then repeats, which is the failure that costs the least."""
     try:
-        rows = _journal_io.read_all(project, _journal_cfg(config, mpath, project))
+        rows = _journal_io.read_all(project, _hr.journal_cfg(config, mpath, project))
     except Exception:
         return False
     return any(r.get("action") == "phase.add"
@@ -13965,7 +13478,7 @@ def _adoption(project, git_root, assembled, node, mpath, config, names):
     """`(rels, refusal)` - the git-root-relative paths `--adopt` names, each a
     path a declared entry of `node` covers (`_adopted_rel`) under which some
     path holds an uncommitted change now and declared by no other started task with one
-    (`_held_reading`, the start's own answer to that question). `refusal` is
+    (`_held_reading.held_reading`, the start's own answer to that question). `refusal` is
     the sentence when any of them is not, and then nothing is adopted."""
     tid = node.get("id")
     declared = _scoped_commit.declared_work(node, project, git_root)
@@ -13988,7 +13501,7 @@ def _adoption(project, git_root, assembled, node, mpath, config, names):
         return None, ("[audit-task] REFUSED: start --adopt names %s, which "
                       "holds no uncommitted change -- there is nothing to "
                       "adopt; nothing was written" % (", ".join(clean),))
-    held, _released = _held_reading(project, git_root, assembled, node, mpath,
+    held, _released = _hr.held_reading(project, git_root, assembled, node, mpath,
                                      config)
     taken = sorted(set("%s (%s)" % (h[0], h[1]) for h in held
                        for n, rel in zip(names, rels)
@@ -14508,7 +14021,7 @@ def _returns_read(proj, cfg, mpath, phase):
     pid = str(phase.get("id"))
     evidence = _evidence_io.evidence_dir(proj, cfg)
     filed = _fr.phase_returns(evidence, pid, phase,
-                              _filing_rows(proj, cfg, mpath))
+                              _hr.filing_rows(proj, cfg, mpath))
     have = set(_fr.return_signature(e) for e in filed)
     for entry in _sharing_records(proj, cfg, mpath, pid, evidence):
         if _fr.return_signature(entry) not in have:
@@ -16093,7 +15606,7 @@ def _locked_group(args, project, config, mpath, ids, summary, out):
     journal_error = None
     try:
         journal_rows = _journal_io.read_all(project,
-                                            _journal_cfg(config, mpath, project))
+                                            _hr.journal_cfg(config, mpath, project))
     except Exception as exc:
         # Carried, not absorbed: a commit only the journal could account for is
         # then said as unaccountable, not as a commit nobody records.
@@ -17881,7 +17394,7 @@ def _trail_moved(assembled, rows, at):
 
 def _locked_trail_since(args, project, config, mpath, at, reason, out):
     """Move `meta.trailSince` to `at` and append its one row, under lock."""
-    cfg = _journal_cfg(config, mpath, project)
+    cfg = _hr.journal_cfg(config, mpath, project)
     if not _journal_io.enabled(_journal_io.load_config(project)
                                if cfg is None else cfg):
         out("[audit-task] trail-since: journal.enabled is false, so the move "
@@ -18678,7 +18191,7 @@ VERB_FLAGS = {
     "set-model": ("model", "reason"),
     # `note` appends one entry, and its text is its one flag; the drive's
     # timing stages ride the same write on `--stage`, and `--from-drive`
-    # records that the drive, not an operator, wrote it (`NOTE_ORIGIN_FIELD`).
+    # records that the drive, not an operator, wrote it (`_fr.NOTE_ORIGIN_FIELD`).
     "note": ("text", "stage", "from_drive"),
     # `couple` writes `meta.coupling`: the test, what it is coupled to, and
     # the run that taught it. `--phases` is the only learning flag that may
@@ -19063,7 +18576,7 @@ def build_parser():
     # `note` only. The note itself, appended to `notes[]` verbatim.
     p.add_argument("--text", default=None, metavar="TEXT", help=_PROSE_HELP)
     # `note` only. The drive's own record, so no reader quotes it as an
-    # operator's correction (`NOTE_ORIGIN_FIELD`).
+    # operator's correction (`_fr.NOTE_ORIGIN_FIELD`).
     p.add_argument("--from-drive", dest="from_drive", action="store_true",
                    default=False,
                    help="note: the drive writes this note as its own record, "

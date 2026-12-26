@@ -933,21 +933,40 @@ def _checkout_reading():
     return got, block_failures, listing, listing_failures
 
 
+_TOTALS_LINE = re.compile(r"names used elsewhere: (\d+) of (\d+) defined; named in "
+                          r"prose: (\d+) files")
+
+
+def _totals_of(lines):
+    """The three totals the one `- every one: LIST-ALL` line of a bounded block
+    states, or None when the block has no such line or more than one."""
+    stated = [ln for ln in lines if ln.endswith("- every one: LIST-ALL")]
+    found = _TOTALS_LINE.search(stated[0]) if len(stated) == 1 else None
+    return found.groups() if found else None
+
+
+def _compact_block_holds(lines, drive, totals=None):
+    """Whether a bounded block for `drive` leads with the file and its import
+    callers, keeps no sampled name or prose file, states its totals once and,
+    when `totals` is given, states exactly those."""
+    stated = _totals_of(lines)
+    return (stated is not None and (totals is None or stated == totals)
+            and lines[0].startswith("- %s: " % (drive,))
+            and "(import)" in lines[0]
+            and not any("names used elsewhere (" in ln or "named in prose (" in ln
+                        for ln in lines))
+
+
 def _compact_cases(check):
     drive = _DRIVE
     got, failures, listing, listing_failures = _checkout_reading()
     lines = got["lines"]
-    totals = [ln for ln in lines if ln.endswith("- every one: LIST-ALL")]
-    found = re.search(r"names used elsewhere: (\d+) of (\d+) defined; named in "
-                      r"prose: (\d+) files", totals[0]) if len(totals) == 1 else None
+    found = _totals_of(lines)
     check("cp1 over this checkout, drive-phase.py's bounded block keeps its "
           "import callers, holds no sampled name and no sampled prose file, and "
           "states both totals and the command on one line (git calls that did "
           "not finish: %r): %r" % (failures, lines),
-          not failures and found is not None and lines[0].startswith("- %s: " % (drive,))
-          and "(import)" in lines[0]
-          and not any("names used elsewhere (" in ln or "named in prose (" in ln
-                      for ln in lines))
+          not failures and _compact_block_holds(lines, drive))
     text = "\n".join(listing)
     names = re.search(r"names used elsewhere \((\d+) of (\d+) defined\): ", text)
     prose = re.search(r"named in prose \((\d+) files\): ", text)
@@ -956,11 +975,11 @@ def _compact_cases(check):
           "every prose file the totals line counts - no `shown`, no `(n of m)`, "
           "no `+n more`: totals %r, listing %r %r, git calls that did not "
           "finish: %r"
-          % (found and found.groups(), names and names.groups(),
+          % (found, names and names.groups(),
              prose and prose.group(1), listing_failures),
           not listing_failures and found is not None and names is not None and prose is not None
-          and names.groups() == found.groups()[:2]
-          and prose.group(1) == found.group(3)
+          and names.groups() == found[:2]
+          and prose.group(1) == found[2]
           and len(prose_line) == 1
           and re.search(r"\d+ shown\b", text) is None and re.search(r"\(\d+ of \d+\)", text) is None
           and re.search(r" \+\d+ more\)", text) is None)
@@ -1029,15 +1048,20 @@ def _compact_cases(check):
     finally:
         M.GIT_TIMEOUT = shipped
     tiny_text = "\n".join(tiny_listing)
+    tiny_lines = tiny_got["lines"]
+    tiny_found = _totals_of(tiny_lines)
+    tiny_names = re.search(r"names used elsewhere \((\d+) of (\d+) defined\): ", tiny_text)
+    tiny_prose = re.search(r"named in prose \((\d+) files\): ", tiny_text)
     check("cq1 cp1 and cp2 hold when git grep takes longer than "
-          "_impact.GIT_TIMEOUT: no call failed (%r %r), the totals line is "
-          "there and the listing names both totals: %r"
-          % (tiny_failures, tiny_listing_failures, tiny_got["lines"]),
+          "_impact.GIT_TIMEOUT: no call failed (%r %r), the first line leads "
+          "with the file and its import callers, no sampled name or prose file "
+          "is kept, the totals equal cp1's %r and the listing names both: %r"
+          % (tiny_failures, tiny_listing_failures, found, tiny_lines),
           not tiny_failures and not tiny_listing_failures
-          and any(ln.endswith("- every one: LIST-ALL") and "names used elsewhere: "
-                  in ln for ln in tiny_got["lines"])
-          and re.search(r"names used elsewhere \(\d+ of \d+ defined\): ", tiny_text)
-          and re.search(r"named in prose \(\d+ files\): ", tiny_text))
+          and found is not None and _compact_block_holds(tiny_lines, drive, found)
+          and tiny_names is not None and tiny_prose is not None
+          and tiny_names.groups() == tiny_found[:2]
+          and tiny_prose.group(1) == tiny_found[2])
     check("cq2 the shipped runner under the same bound still says it did not "
           "finish, in its own words, and the block it feeds names no totals: "
           "%r %r" % (shipped_err, bare["lines"]),
@@ -1045,6 +1069,33 @@ def _compact_cases(check):
           and not any("names used elsewhere: " in ln for ln in bare["lines"]))
     check("cq3 the shipped bound is unchanged by the cases above: %r"
           % (M.GIT_TIMEOUT,), M.GIT_TIMEOUT == shipped == 20)
+    # The predicate cq1 reads is shown to refuse each way the block can regress,
+    # on the block's own captured lines, and to keep accepting a harmless extra
+    # line - the twin for a predicate that refuses everything.
+    base = list(tiny_lines)
+    regressed = {
+        "drops (import)": [base[0].replace("(import)", "(path)")] + base[1:],
+        "leads with another file": ["- other.py: " + base[0].split(": ", 1)[1]]
+                                   + base[1:],
+        "changes a total": [re.sub(r"elsewhere: (\d+)",
+                                   lambda m: "elsewhere: %d" % (int(m.group(1)) + 1),
+                                   ln) for ln in base],
+        "keeps a sampled name": base + ["  names used elsewhere (2 of 9 defined): x"],
+        "keeps a sampled prose file": base + ["  named in prose (2 files): y"],
+        "loses the totals line": [ln for ln in base
+                                  if not ln.endswith("- every one: LIST-ALL")],
+    }
+    accepted = sorted(k for k, v in regressed.items()
+                      if v and _compact_block_holds(v, drive, found))
+    check("cq4 cq1's predicate refuses a block that drops (import), leads with "
+          "another file, changes a total, keeps a sampled name or prose file or "
+          "loses the totals line, and accepts the block with an unrelated line "
+          "added: still accepted %r, unchanged %r, extra line %r"
+          % (accepted, _compact_block_holds(base, drive, found),
+             _compact_block_holds(base + ["  an unrelated line"], drive, found)),
+          found is not None and len(regressed) == 6 and accepted == []
+          and _compact_block_holds(base, drive, found)
+          and _compact_block_holds(base + ["  an unrelated line"], drive, found))
 
 
 # --- the callers of what a diff changes -------------------------------------------

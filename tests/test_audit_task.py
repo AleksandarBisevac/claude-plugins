@@ -40,6 +40,7 @@ Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 """
 
 import contextlib
+import errno
 import io
 import json
 import os
@@ -66,6 +67,7 @@ import _panel_write                                # noqa: E402  (as audit-task 
 import _locks as _lock_lib                         # noqa: E402  (its claim writer, which the command no longer re-exports)
 import _filed_returns as _fr                       # noqa: E402  (the word only a close writes)
 import _evidence_io                                # noqa: E402  (DERIVED_STEP_PREFIX: the prefix no build-command key may take)
+import _held_reading as H                          # noqa: E402  (the held reading start --adopt refuses by, and its journal readers)
 
 M = _loader.load_script("audit-task.py", modname="audit_task")
 # What `_harness.staged_main` runs each block of a full run as, and the
@@ -5538,6 +5540,133 @@ def _start_cases(check):
               and _nl_after == _nl_before
               and (task_in(mpnl, "P2.4") or {}).get("status") == "in_progress")
 
+        # A SESSION THAT RAN BEFORE THE DRIVE NOTED IT still spends: the runner's
+        # outcome record under the start's key, or a hand-out stamped launched,
+        # stands for it when `task.sessions` holds no entry. An empty record, a
+        # reviewer's record and a hand-out never launched are the quiet twins.
+        def ns_disk_start(name, filename, body, stream=None):
+            """`attempts` after start, one file planted under the start's key in
+            the runner's `sessions/drive` - and, when `stream` names one, an
+            empty runner stream of that name in `sessions/` - start again."""
+            proj, mpath = ns_repo(name)
+            run(["start", "P2.4", "--project-dir", proj])
+            key = _fr.return_start_key(
+                (task_in(mpath, "P2.4") or {}).get("startedAt"))
+            drive = os.path.join(M._run_state_dir(proj, {}), "sessions", "drive")
+            os.makedirs(drive, exist_ok=True)
+            with open(os.path.join(drive, filename % key), "w",
+                      encoding="utf-8") as fh:
+                fh.write(body)
+            if stream:
+                with open(os.path.join(os.path.dirname(drive), stream), "w",
+                          encoding="utf-8") as fh:
+                    fh.write("")
+            again = run(["start", "P2.4", "--project-dir", proj])
+            return again[0], (task_in(mpath, "P2.4") or {}).get("attempts")
+
+        _nd = {
+            "record": ns_disk_start("nd-record", "P2.4.%s.0.jsonl",
+                                    '{"session": "s-w", "result": null}\n'),
+            "launched": ns_disk_start(
+                "nd-launched", "P2.4.%s.0.dispatch.json",
+                '{"seq": 0, "launchedAt": "2026-01-01T00:00:00Z"}'),
+            "empty": ns_disk_start("nd-empty", "P2.4.%s.0.jsonl", ""),
+            "reviewer": ns_disk_start("nd-reviewer", "P2.4.%s.reviewer.0.jsonl",
+                                      '{"session": "s-r"}\n'),
+            "unlaunched": ns_disk_start("nd-unlaunched",
+                                        "P2.4.%s.0.dispatch.json", '{"seq": 0}'),
+        }
+        check("nd1 a restart whose previous start left a writer stream but no "
+              "task.sessions entry spends an attempt (attempts 2), as does one "
+              "whose hand-out was stamped launched: %r" % (_nd,),
+              _nd["record"] == (0, 2) and _nd["launched"] == (0, 2))
+        # A hand-out stamped launched with its moment: the runner's stream of
+        # the writer since that moment is the session that began. With none, or
+        # only one stamped before the hand-out, the launch died before the
+        # runner began and the restart spends nothing.
+        _nd_handout = ('{"seq": 0, "at": "2026-01-01T00:00:00Z", '
+                       '"launchedAt": "2026-01-01T00:00:01Z"}')
+        _nd_began = {
+            "no-stream": ns_disk_start("nd-nostream", "P2.4.%s.0.dispatch.json",
+                                       _nd_handout),
+            "stream": ns_disk_start(
+                "nd-stream", "P2.4.%s.0.dispatch.json", _nd_handout,
+                stream="P2.4.writer.20260101T000005Z.4242.jsonl"),
+            "old-stream": ns_disk_start(
+                "nd-oldstream", "P2.4.%s.0.dispatch.json", _nd_handout,
+                stream="P2.4.writer.20251231T235959Z.4242.jsonl"),
+        }
+        check("nd3 a restart over a hand-out stamped launchedAt with no runner "
+              "stream since its moment spends no attempt (attempts stays 1), nor "
+              "with only a stream stamped before the hand-out: %r" % (_nd_began,),
+              _nd_began["no-stream"] == (0, 1)
+              and _nd_began["old-stream"] == (0, 1))
+        check("nd4 the same hand-out with a writer stream stamped after its "
+              "moment spends one (attempts 2) - the twin of nd3: %r"
+              % (_nd_began,), _nd_began["stream"] == (0, 2))
+        check("nd2 an empty writer record, a reviewer's record and a hand-out "
+              "never launched are not a writer session that ran: attempts stays "
+              "1 - the quiet twins of nd1: %r" % (_nd,),
+              _nd["empty"] == (0, 1) and _nd["reviewer"] == (0, 1)
+              and _nd["unlaunched"] == (0, 1))
+
+        # `hold` READS THE HOLDER UNDER THE PHASE CLAIM, as `start` does: with no
+        # phase lock in this clone, another session's claim on the sharded
+        # phase may be held from another clone, so the hold is refused naming
+        # that session; the same phase with no claim is held.
+        def nc_hold(name, claim):
+            proj, mpath = mk(name, pr_fixture(), sharded=True, git=True)
+            for argv in (["config", "user.email", "t@example.com"],
+                         ["config", "user.name", "Test User"],
+                         ["add", "-A"], ["commit", "-qm", "seed"]):
+                subprocess.run(["git", "-C", proj] + argv,
+                               stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL)
+            started = run(["start", "P2.4", "--project-dir", proj])
+            # No phase lock in this clone: the claim is all there is to read.
+            for lk in os.listdir(_ns_locks.lock_dir(proj)) \
+                    if os.path.isdir(_ns_locks.lock_dir(proj)) else []:
+                if lk.startswith("phase-"):
+                    os.remove(os.path.join(_ns_locks.lock_dir(proj), lk))
+            if claim is not None:
+                plan = _mio.load_manifest(mpath)
+                for ph in plan["phases"]:
+                    if ph.get("id") == "P2":
+                        ph["claim"] = claim
+                _mio.save_sharded(mpath, plan)
+            held = run(["hold", "P2.4", "--reason", "r", "--project-dir", proj])
+            return (started[0], held[0], held[1],
+                    (task_in(mpath, "P2.4") or {}).get("status"))
+
+        _nc_claimed = nc_hold("nc-claimed", {"sessionId": "s-elsewhere-77",
+                                             "branch": "main",
+                                             "at": "2026-01-01T00:00:00Z"})
+        _nc_free = nc_hold("nc-free", None)
+        check("hc1 hold of an in_progress task under a phase claim held by another "
+              "session, with no phase lock in this clone, is refused naming that "
+              "session and leaves the task in_progress: %r" % (_nc_claimed,),
+              _nc_claimed[0] == 0 and _nc_claimed[1] == 2
+              and "s-elsewhere-77" in _nc_claimed[2]
+              and _nc_claimed[3] == "in_progress")
+        check("hc2 the same sharded phase with no claim is held - the quiet twin "
+              "of hc1: %r" % (_nc_free,),
+              _nc_free[0] == 0 and _nc_free[1] == 0 and _nc_free[3] == "held")
+
+        # The note verb's origin field and operator value are `_filed_returns`'
+        # alone; a second definition here could drift from the one the readers
+        # select operator notes by.
+        import ast as _no_ast
+        with open(M.__file__, "r", encoding="utf-8") as _no_fh:
+            _no_tree = _no_ast.parse(_no_fh.read())
+        _no_defs = sorted(t.id for n in _no_tree.body
+                          if isinstance(n, _no_ast.Assign) for t in n.targets
+                          if isinstance(t, _no_ast.Name)
+                          and t.id.startswith("NOTE_ORIGIN_"))
+        check("no1 audit-task.py defines no NOTE_ORIGIN_FIELD or "
+              "NOTE_ORIGIN_OPERATOR of its own, only NOTE_ORIGIN_DRIVE: %r"
+              % (_no_defs,),
+              _no_defs == ["NOTE_ORIGIN_DRIVE"])
+
         # A ceiling nobody set is not a reason to refuse every start: the
         # template default answers, the way `recorded_attempt` refuses to invent
         # a count but this field has a documented default to fall back on.
@@ -7354,7 +7483,8 @@ def _close_cases(check):
               "refused as not an ancestor of HEAD, nothing written: %r"
               % ((_rch_head[0], _rch_head[1][:240]),),
               _rch_head[0] == 2 and rch_bytes(_rch_m3) == _rch_before3
-              and "is not an ancestor of HEAD (HEAD)" in _rch_head[1])
+              and "is not an ancestor of HEAD, so" in _rch_head[1]
+              and _rch_head[1].count("HEAD") == 1)
         git(_rch_p3, "checkout", "-q", "side")
         _rch_head_ok = run(["done", "P2.4", "--project-dir", _rch_p3,
                             "--commit", _rch_side3] + _NOT_ASKED)
@@ -15421,6 +15551,43 @@ def _held_cases(check):
           and ("P1", "review.outcome") in _dr_fields
           and ("P1.2", "commit") in _dr_fields)
 
+    # A project naming `fixChangelogFragment` gets the fix task's fragment in
+    # its files, under the id the add allocates; the twin with the key unset
+    # declares the finding's paths alone.
+    def fragment_fix(name, pattern):
+        proj, mpath = project(name, [ph("P1", [tk("P1.1")], review={
+            "findings": [finding("P1-R1")]})])
+        if pattern is not None:
+            cpath = os.path.join(proj, ".claude", "audit.config.json")
+            with open(cpath, encoding="utf-8") as fh:
+                body = json.load(fh)
+            body["fixChangelogFragment"] = pattern
+            _panel_write._atomic_write_json(cpath, body)
+        res = verb(proj, "add", "fix R1", "--phase", "P1", "--files", "src/f.ts",
+                   "--fixes", "P1-R1")
+        with open(mpath, encoding="utf-8") as fh:
+            plan = json.load(fh)
+        added = [t for p_ in plan["phases"] for t in p_["tasks"]
+                 if t["id"] == "P1.2"]
+        notes = " ".join(n.get("text", "") for n in
+                         (added[0].get("notes") or [] if added else []))
+        return res, (added[0]["files"] if added else None), notes
+    _cf_res, _cf_files, _cf_notes = fragment_fix("fix-fragment", "changelog.d/{id}.fixed.md")
+    check("cf1 `add --fixes` in a project whose config names "
+          "`fixChangelogFragment` declares changelog.d/P1.2.fixed.md, the "
+          "pattern under the new task's id, and a scope note names the key: %r"
+          % ((_cf_res[0], _cf_files),),
+          _cf_res[0] == 0 and _cf_files is not None
+          and _cf_files.count("changelog.d/P1.2.fixed.md") == 1
+          and "scope: changelog.d/P1.2.fixed.md" in _cf_notes
+          and "fixChangelogFragment" in _cf_notes)
+    _cq_res, _cq_files, _cq_notes = fragment_fix("fix-fragment-unset", None)
+    check("cf2 SECOND DIRECTION: with the key unset the fix task's files are "
+          "the typed file alone, no fragment and no fragment note: %r"
+          % ((_cq_res[0], _cq_files),),
+          _cq_res[0] == 0 and _cq_files == ["src/f.ts"]
+          and "fixChangelogFragment" not in _cq_notes)
+
     # Linked by `resolve-finding`, then reopened: the link is not the key.
     proj, mpath = project("relinked", [ph("P1", [tk("P1.1")], review={
         "findings": [finding("P1-R1")]})])
@@ -18193,7 +18360,7 @@ def _close_evidence_cases(check, project, task, write, close, read, git):
     absent at the close, both refuse; real work with its test present closes."""
     def file_executor(proj, mpath):
         node = _mio.tasks_by_id(_mio.load_manifest(mpath))["P1.1"]
-        path = M.return_path(proj, mpath, node, "executor")
+        path = H.return_path(proj, mpath, node, "executor")
         os.makedirs(os.path.dirname(path))
         with open(path, "w") as fh:
             json.dump({"gates": {}, "stamp": "audit-stamp: v2 x",
@@ -18614,6 +18781,72 @@ def _adopt_cases(check, project, task, write, read, run_in, git):
           and sorted(sc.start_paths(proj, held(mpath))[0] or {"none": 1})
           == ["src/c.ts"])
 
+    def records(proj):
+        where = git(proj, "rev-parse", "--git-path",
+                    sc.START_RECORDS_DIR).stdout.decode().strip()
+        base = os.path.join(proj, where)
+        return sorted(os.listdir(base)) if os.path.isdir(base) else []
+
+    for cid, status in (("adp9", "pending"), ("adp10", "in_progress")):
+        proj, mpath = project("adopt-taken-" + status, [
+            task("P1.1", ["src/a.ts"], status="in_progress", attempts=1),
+            task("P1.2", ["src/a.ts", "src/b.ts"], status=status,
+                 attempts=1 if status == "in_progress" else 0)])
+        write(proj, "src/a.ts", "dirty\n")
+        write(proj, "src/b.ts", "dirty too\n")
+        before, kept = read(mpath), records(proj)
+        code, text = run_in(proj, ["start", "P1.2", "--adopt", "src/a.ts",
+                                   "--reason", "r"])
+        check("%s start --adopt of a path another started task declares, on "
+              "a %s task, is refused and leaves the plan and the state "
+              "directory unchanged: %r" % (cid, status, (code, text[-300:])),
+              code != 0 and "P1.1" in text and "src/a.ts" in text
+              and ("another started task declares" in text
+                   or status == "pending")
+              and read(mpath) == before
+              and records(proj) == kept)
+        if status == "in_progress":
+            code, text = run_in(proj, ["start", "P1.2", "--adopt", "src/b.ts",
+                                       "--reason", "r"])
+            check("adp10b the twin: the same retry adopting a path no other "
+                  "started task declares is accepted: %r"
+                  % ((code, text[-300:]),),
+                  code == 0 and "another started task declares" not in text)
+
+    proj, mpath = project("adopt-write-refused", [
+        task("P1.1", ["src/a.ts"], status="pending", attempts=0)])
+    write(proj, "src/a.ts", "dirty\n")
+    kept = records(proj)
+    real_replace, refused = os.replace, []
+
+    def refuse_plan(src, dst, *a, **k):
+        """os.replace, except that it fails with EIO (not a sharing denial,
+        which the writer would wait out) for the plan itself."""
+        if os.path.realpath(str(dst)) == os.path.realpath(mpath):
+            refused.append(dst)
+            raise OSError(errno.EIO, "plan write refused", str(dst))
+        return real_replace(src, dst, *a, **k)
+
+    os.replace = refuse_plan
+    try:
+        code, text = run_in(proj, ["start", "P1.1", "--adopt", "src/a.ts",
+                                   "--reason", "r"])
+    finally:
+        os.replace = real_replace
+    check("adp11 a start --adopt whose plan write is refused leaves no start "
+          "record it wrote in the state directory: %r"
+          % ((code, kept, records(proj), text[-300:]),),
+          refused and code != 0 and records(proj) == kept
+          and held(mpath) is None)
+    code, text = run_in(proj, ["start", "P1.1", "--adopt", "src/a.ts",
+                               "--reason", "r"])
+    check("adp11b the twin: the same start with the plan writable keeps "
+          "exactly one record, the one the plan names: %r"
+          % ((code, records(proj), text[-300:]),),
+          code == 0 and len(records(proj)) == len(kept) + 1
+          and sc.start_record_path(proj, held(mpath))[0].endswith(
+              records(proj)[-1] if records(proj) else "none"))
+
 
 def _journal_rows(proj):
     """Every journal row under the project's `docs/audit/journal/`."""
@@ -18927,7 +19160,7 @@ def _held_work_cases(check, project, task, write, start, read, git, run_in):
         """A return written straight to disk - the bytes `file-return` writes,
         under P1.1's current start or under `key` - with the filing row or
         without it."""
-        current = M.return_path(proj, mpath, node(mpath, "P1.1"), "executor")
+        current = H.return_path(proj, mpath, node(mpath, "P1.1"), "executor")
         path = (current if key is None else
                 os.path.join(os.path.dirname(current), key + ".executor.json"))
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -18939,7 +19172,7 @@ def _held_work_cases(check, project, task, write, start, read, git, run_in):
         """The filing row journaled BEFORE the return's bytes exist, so it
         records no digest of them, and the checked read can only call the
         return unchecked."""
-        path = M.return_path(proj, mpath, node(mpath, "P1.1"), "executor")
+        path = H.return_path(proj, mpath, node(mpath, "P1.1"), "executor")
         rowed = filing_row(proj, path)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as fh:
@@ -19103,9 +19336,9 @@ def _held_work_cases(check, project, task, write, start, read, git, run_in):
     proj, mpath = copy("hw-unread-journal", branches["hw-filed"][0])
     plan = _mio.load_manifest(mpath)
     cfg = _mio.read_json(os.path.join(proj, ".claude", "audit.config.json"))
-    held, released = M._held_reading(proj, proj, plan, node(mpath, "P1.1"),
+    held, released = H.held_reading(proj, proj, plan, node(mpath, "P1.1"),
                                      mpath, cfg, rows=None)
-    held2, released2 = M._held_reading(proj, proj, plan, node(mpath, "P1.1"),
+    held2, released2 = H.held_reading(proj, proj, plan, node(mpath, "P1.1"),
                                        mpath, cfg)
     check("hw5 bytes moved since the filing, a path already dirty in the "
           "task's start snapshot, a return edited after its filing row, and "
@@ -19142,8 +19375,8 @@ def _held_work_cases(check, project, task, write, start, read, git, run_in):
 
     # Whose tree is "its own": the marker on a linked worktree OTHER than the
     # one the start reads, so asked from inside P1.2's own tree nobody counts.
-    elsewhere = M._tree_resident(base, ["P1.2"])
-    inside = M._tree_resident(base + "-tree", ["P1.2"])
+    elsewhere = H._tree_resident(base, ["P1.2"])
+    inside = H._tree_resident(base + "-tree", ["P1.2"])
     check("hw12 a declarer's marker counts as its own tree only on a worktree "
           "other than the one the start reads - asked from the main checkout "
           "P1.2 has one, asked from inside that tree it has none: %r"
@@ -19159,10 +19392,10 @@ def _held_work_cases(check, project, task, write, start, read, git, run_in):
                                                   "pending")]
     check("hw11 a status chain whose change does not start where the one "
           "before it ended answers can't-tell, where the whole chain answers "
-          "not-running: %r" % ((M._ran_within(broken, "pending", 5.0, 6.0),
-                                M._ran_within(whole, "pending", 5.0, 6.0)),),
-          M._ran_within(broken, "pending", 5.0, 6.0) is None
-          and M._ran_within(whole, "pending", 5.0, 6.0) is False)
+          "not-running: %r" % ((H._ran_within(broken, "pending", 5.0, 6.0),
+                                H._ran_within(whole, "pending", 5.0, 6.0)),),
+          H._ran_within(broken, "pending", 5.0, 6.0) is None
+          and H._ran_within(whole, "pending", 5.0, 6.0) is False)
 
     # The rows a real holder left (copied in shape from a live journal): the
     # CLI's block row and the hook's edit row record the one change in the same
@@ -19184,23 +19417,23 @@ def _held_work_cases(check, project, task, write, start, read, git, run_in):
                      "taskId": "P1.1"}},
         srow("wave.done", "2026-10-27T12:54:42Z", "P1.1", None, "blocked"),
     ]
-    held_events = M._status_events(holder_rows, "P1.1")
+    held_events = H._status_events(holder_rows, "P1.1")
     after = held_events[-1][0] + 60.0
     mid = held_events[1][0] - 60.0
     check("hw13 a holder whose block was recorded by two writers in the same "
           "second and closed by a row with no from reads as one block: a "
           "window after it answers not-running, where a window it ran inside "
           "still answers running: %r"
-          % ((held_events, M._ran_within(held_events, "blocked", after,
+          % ((held_events, H._ran_within(held_events, "blocked", after,
                                          after + 60.0),
-              M._ran_within(held_events, "blocked", mid, mid + 30.0)),),
-          M._ran_within(held_events, "blocked", after, after + 60.0) is False
-          and M._ran_within(held_events, "blocked", mid, mid + 30.0) is True)
+              H._ran_within(held_events, "blocked", mid, mid + 30.0)),),
+          H._ran_within(held_events, "blocked", after, after + 60.0) is False
+          and H._ran_within(held_events, "blocked", mid, mid + 30.0) is True)
 
     # The other direction: a repeat is only a repeat when it does not name
     # another state it came from. These stay unreadable.
     def chain(*steps):
-        return M._status_events(
+        return H._status_events(
             [srow("manifest.edit", ts, "P1.1", was, now)
              for ts, was, now in (("2026-10-27T12:30:00Z", "pending",
                                    "in_progress"),) + steps], "P1.1")
@@ -19212,10 +19445,10 @@ def _held_work_cases(check, project, task, write, start, read, git, run_in):
                          ("2026-10-27T12:50:26Z", "done", "pending"))
     unended = chain(("2026-10-27T12:50:24Z", "in_progress", "blocked"),
                     ("2026-10-27T12:50:26Z", None, "blocked"))
-    answers = [M._ran_within(stale_from, "blocked", after, after + 60.0),
-               M._ran_within(other_state, "pending", after, after + 60.0),
-               M._ran_within(missing_link, "pending", after, after + 60.0),
-               M._ran_within(unended, "pending", after, after + 60.0)]
+    answers = [H._ran_within(stale_from, "blocked", after, after + 60.0),
+               H._ran_within(other_state, "pending", after, after + 60.0),
+               H._ran_within(missing_link, "pending", after, after + 60.0),
+               H._ran_within(unended, "pending", after, after + 60.0)]
     check("hw14 a chain that is genuinely broken still answers can't-tell - a "
           "repeat naming a different state it came from, a no-from row naming "
           "a state the chain was not in, a change from a state never reached, "
@@ -19238,12 +19471,12 @@ def _held_work_cases(check, project, task, write, start, read, git, run_in):
                       ("2026-10-27T13:40:00Z", "in_progress", "blocked"))
     since = reblocked[1][0] + 600.0
     repeat_at = reblocked[2][0]
-    gap = [M._ran_within(reblocked, "blocked", since, repeat_at + 600.0),
-           M._ran_within(reblocked, "blocked", since, repeat_at - 600.0),
-           M._ran_within([(100.0, 0, "in_progress", "blocked"),
+    gap = [H._ran_within(reblocked, "blocked", since, repeat_at + 600.0),
+           H._ran_within(reblocked, "blocked", since, repeat_at - 600.0),
+           H._ran_within([(100.0, 0, "in_progress", "blocked"),
                           (300.0, 5, "in_progress", "blocked")],
                          "blocked", 200.0, 400.0),
-           M._ran_within(restarted, "blocked", since, repeat_at + 600.0)]
+           H._ran_within(restarted, "blocked", since, repeat_at + 600.0)]
     check("hw15 two in_progress -> blocked rows far apart, the restart between "
           "them unrecorded, answer can't-tell - over a window holding the "
           "second, over one ending before it, and as bare events - never "
@@ -19259,10 +19492,10 @@ def _held_work_cases(check, project, task, write, start, read, git, run_in):
                 (10.0, 1, "in_progress", "blocked"),
                 (20.0, 2, "blocked", "pending"),
                 (100.0, 3, "blocked", "pending")]
-    clear = [M._ran_within(reblocked, "blocked", repeat_at + 60.0,
+    clear = [H._ran_within(reblocked, "blocked", repeat_at + 60.0,
                            repeat_at + 600.0),
-             M._ran_within(unpended, "pending", 12.0, 18.0),
-             M._ran_within(unpended, "pending", 110.0, 120.0)]
+             H._ran_within(unpended, "pending", 12.0, 18.0),
+             H._ran_within(unpended, "pending", 110.0, 120.0)]
     check("hw16 ALLOW: a window wholly after a far repeat, or wholly before "
           "the row it repeats, still answers not-running: %r" % (clear,),
           clear == [False, False, False])
@@ -19285,7 +19518,7 @@ def _held_work_cases(check, project, task, write, start, read, git, run_in):
                 "_file": name + ".jsonl"}
 
     def ran(rows, now, since, until):
-        return M._ran_within(M._status_events(rows, "P1.1"), now,
+        return H._ran_within(H._status_events(rows, "P1.1"), now,
                              _journal_io.row_moment({"ts": since}),
                              _journal_io.row_moment({"ts": until}))
 
@@ -19431,8 +19664,8 @@ def _held_work_cases(check, project, task, write, start, read, git, run_in):
     written = started + [
         prow("task.block", "2026-10-26T13:11:10Z", "in_progress", "blocked"),
         prow("wave.done", "2026-10-26T13:11:10Z", None, "blocked")] + hooked
-    written_events = M._status_events(written, "P1.1")
-    folded_by = M._status_chain(written_events)
+    written_events = H._status_events(written, "P1.1")
+    folded_by = H._status_chain(written_events)
     from_hook = ran(written, "blocked", "2026-10-26T13:11:12Z",
                     "2026-10-26T13:11:14Z")
     check("hw20 ALLOW: the rows the journal-writes hook itself builds for a "
@@ -19534,7 +19767,7 @@ def _echo_bound_cases(check, prow, ran, started):
     which call wrote the row; the window bounds these rows and no others."""
     verb_at = "2026-10-26T12:00:00Z"
     blocked = started + [prow("task.block", verb_at, "in_progress", "blocked")]
-    window = getattr(M, "_ECHO_WINDOW_SECONDS", None)
+    window = getattr(H, "_ECHO_WINDOW_SECONDS", None)
 
     def echoed_at(seconds, **kw):
         return blocked + [prow("manifest.edit", _stamp(verb_at, seconds),
@@ -19574,11 +19807,11 @@ def _echo_bound_cases(check, prow, ran, started):
           "window is the Bash tool's cap plus the hook's own PostToolUse "
           "timeout in hooks.json: %r"
           % ((answers, window, hook_timeout,
-              getattr(M, "_ECHO_HOOK_TIMEOUT_SECONDS", None)),),
+              getattr(H, "_ECHO_HOOK_TIMEOUT_SECONDS", None)),),
           answers == [None, False, False, False, None, None]
           and hook_timeout is not None
-          and getattr(M, "_ECHO_HOOK_TIMEOUT_SECONDS", None) == hook_timeout
-          and window == getattr(M, "_BASH_CALL_CAP_SECONDS", None)
+          and getattr(H, "_ECHO_HOOK_TIMEOUT_SECONDS", None) == hook_timeout
+          and window == getattr(H, "_BASH_CALL_CAP_SECONDS", None)
           + hook_timeout)
 
     # The derived row's half. The hook writes its edit row and the rows it
@@ -19694,7 +19927,7 @@ def _proven_echo_cases(check, prow, ran, started):
     # marked row is never read more loosely than a row with no start: at the
     # window's edge it folds, one second past it it does not - can't-tell
     # inside the gap, as an unmarked row past the window answers (hw27).
-    span = getattr(M, "_ECHO_WINDOW_SECONDS", None)
+    span = getattr(H, "_ECHO_WINDOW_SECONDS", None)
     capped = ([between(blocked + [hooked(span, began=-30)], 1, 2),
                between(blocked + [hooked(span + 1, began=-30)], 1, 2),
                between(blocked + [hooked(1200, began=-30)], 60, 240)]
@@ -19763,7 +19996,7 @@ def _proven_echo_cases(check, prow, ran, started):
     # session's file, inside the window, folds; past it, or another session,
     # does not. And a recorded start is the only reading for a row that has
     # one - the window never folds it back in.
-    window = getattr(M, "_ECHO_WINDOW_SECONDS", None)
+    window = getattr(H, "_ECHO_WINDOW_SECONDS", None)
     kept = [between(blocked + [hooked(576)], 60, 120),
             between(blocked + [hooked(window)], 1, 2) if window else "none",
             between(blocked + [hooked(window + 1)], 1, 2) if window else "none",
@@ -19836,7 +20069,7 @@ def _proven_echo_cases(check, prow, ran, started):
                         hooked(6, began=False, run="r9",
                                action="task.blocked")]
     untied_answers = [between(untied, 1, 2),
-                      M._echoes(*reversed(M._status_events(untied,
+                      H._echoes(*reversed(H._status_events(untied,
                                                            "P1.1")[-2:]))]
     check("hw31 a hook row that records it knows no start does not fold into "
           "the verb row inside the window, and its derived row still folds "
@@ -19912,8 +20145,8 @@ def _hook_driven_echo_cases(check):
 
     def asked(proj):
         """[(action, via, _echoes(event, the event before))] for P1.1."""
-        events = M._status_events(_journal_io.read_all(proj), "P1.1") or []
-        return [(e[4][3], e[4][0], M._echoes(e, events[i - 1]) if i else None)
+        events = H._status_events(_journal_io.read_all(proj), "P1.1") or []
+        return [(e[4][3], e[4][0], H._echoes(e, events[i - 1]) if i else None)
                 for i, e in enumerate(events)]
 
     try:
@@ -20031,8 +20264,8 @@ def _real_echo_cases(check):
         # The journal as read, from the verb's row to the last row of the
         # pair: every other writer's row and the hook's rows for other tasks
         # in between stay where the journal put them.
-        events = M._status_events(rows[first:end], tid)
-        chain = M._status_chain(events)
+        events = H._status_events(rows[first:end], tid)
+        chain = H._status_chain(events)
         gaps.append(_journal_io.row_moment(echo)
                     - _journal_io.row_moment(verb))
         if chain is None or chain[1] != []:

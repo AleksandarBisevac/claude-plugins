@@ -104,6 +104,24 @@ Absent or empty: nothing changes - every deferred suite stays deferred. A value
 that is not a list of non-empty strings stops the task's gate with a line naming
 the key, rather than reading as absent.
 
+## `readerDocs` — documents a section heading is owed to
+
+A list of paths or glob patterns, relative to the checkout's top, naming the
+documents that read a section heading. When a task changes a heading, each
+document this key names that refers to it is owed by the task's change, the same
+way a file naming a changed path is. Absent or empty: no heading is owed.
+
+## `fixChangelogFragment` — the changelog fragment a fix task declares
+
+A path pattern, relative to the checkout's top, in which `{id}` is replaced by
+the new task's id - `changelog.d/{id}.fixed.md` in a project whose rule is one
+fragment per task. Every task scoped from findings - `/audit:task add --fixes`
+and the fix tasks the drive adds for a `fix` answer or a deferred red - gets that
+path in its files, and its notes carry a `scope:` line naming the key. A pattern
+without `{id}` names one fixed path. Absent or empty: a fix task declares only
+what its findings name, as before the key existed. The drive still keeps the
+introducing task's fragment out of a fix task's scope.
+
 ## `usage.ledgerDir` — the record a commit's co-author trailer is read from
 
 The commits the driver makes through `commit-task-work.py` follow one trailer

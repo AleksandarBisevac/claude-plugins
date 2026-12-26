@@ -4700,7 +4700,7 @@ def _unskippable_outputs_cases(check, plan, root):
               "    hc.declared_git_rels(m, p, g, changed=listed or [])\n"
               "    hc.declared_git_rels(m, p, g, changed=None if a else ())\n"
               "    hc.declared_git_rels(m, p, g, changed=a if a else None)\n"
-              "    return _declared_rels(p, g, t)\n")
+              "    return declared_rels(p, g, t)\n")
     flagged = [c for c in _predicate_calls(mutant, "mutant.py") if c[3]]
     check("dg5 THE PIN CAN FIRE: over a planted reader, the empty literal, "
           "the `or ()`-style fallback and a conditional with an empty branch "
@@ -4730,7 +4730,7 @@ def _files_half_cases(check, sources):
           real["unexcused"] == [] and real["stale"] == []
           and set(_FILES_HALF_SEEDS) < real["names"])
     planted = ("def counted_rows(p, g, t):\n"
-               "    mine = _declared_rels(p, g, t)\n"
+               "    mine = declared_rels(p, g, t)\n"
                "    return len(mine)\n\n\n"
                "def opened(hc, m, rel):\n"
                "    return rel in hc.declared_task_map(m)\n\n\n"
@@ -4751,12 +4751,12 @@ def _files_half_cases(check, sources):
         return [(fn, callee) for f, fn, _line, callee in got["unexcused"]
                 if f == filename]
     check("dg9 THE INVARIANT CAN FIRE: a planted files-alone reader is named "
-          "whatever function it sits in - through `_declared_rels`, through "
+          "whatever function it sits in - through `declared_rels`, through "
           "`declared_task_map` as an attribute, through `plan_to_git` over "
           "`files` - and so is the caller of a planted wrapper, while the "
           "real tree's calls stay excused: %r" % (got["unexcused"],),
           named("planted.py")
-          == [("counted_rows", "_declared_rels"),
+          == [("counted_rows", "declared_rels"),
               ("opened", "declared_task_map"),
               ("spelled", "plan_to_git"),
               ("asks_opened", "opened")]
@@ -4812,7 +4812,7 @@ def _files_half_cases(check, sources):
     def altered(row):
         # A blank reason on one real row, and a pairing claim on a real row
         # whose function asks no outputs half.
-        if (row[0], row[1]) == ("audit-task.py", "_declared_rels"):
+        if (row[0], row[1]) == ("_held_reading.py", "declared_rels"):
             return row[:3] + ("   ",)
         if (row[0], row[1]) == ("remind-tdd.py", "decide"):
             return row[:2] + (True,) + row[3:]
@@ -4827,11 +4827,11 @@ def _files_half_cases(check, sources):
           "are each reported by name, and the last two excuse nothing: "
           "stale %r, unexcused %r" % (held["stale"], held["unexcused"]),
           sorted((f, fn) for f, fn, _why in held["stale"])
-          == [("audit-task.py", "_declared_rels"),
+          == [("_held_reading.py", "declared_rels"),
               ("audit-task.py", "_gone_reader"),
               ("nowhere.py", "reader"), ("remind-tdd.py", "decide")]
           and sorted(set((f, fn) for f, fn, _l, _c in held["unexcused"]))
-          == [("audit-task.py", "_declared_rels"), ("remind-tdd.py", "decide")])
+          == [("_held_reading.py", "declared_rels"), ("remind-tdd.py", "decide")])
 
 
 def _pin_wording_cases(check):
@@ -4964,7 +4964,7 @@ _PIN_BLIND = "a listing bound to a name earlier, or a `tree` git will not list"
 # and what spells one (`_SPELLINGS`) - so a value passing through a function
 # of a module's own outside them is lost: `_wave._declared` spells each entry
 # with its own `_bare`, so `_wave.overlap` and its callers are not reached.
-_FILES_HALF_SEEDS = ("declared_task_map", "_declared_rels")
+_FILES_HALF_SEEDS = ("declared_task_map", "declared_rels")
 # Planted readers of the shapes a listed pin missed (dg14), each of which a
 # derived reach must name: a direct match, a reader through the excused
 # owner `declared_work` and its own caller, a sign-off invariant, and an
@@ -5087,17 +5087,18 @@ _FILES_ALONE_EXEMPT = (
      "source-file write only a running task's `outputs` pattern covers is "
      "graded uncovered here though the Edit arm opens it; the gap is named "
      "here rather than excused"),
-    ("audit-task.py", "_declared_rels", False,
-     "one task's `files` spelled as git-root paths, the seed audit-task's "
-     "readers call; each caller is held by its own row"),
+    ("_held_reading.py", "declared_rels", False,
+     "one task's `files` spelled as git-root paths, the seed the held "
+     "reading calls; each caller is held by its own row"),
     ("audit-task.py", "_adoption", False,
      _WORK_NAMES + "a start's `--adopt` may claim only a path an enumerated "
      "entry covers: adopting takes a path's uncommitted change as this "
      "task's work, and a pattern names no path until a run makes one, so a "
      "change only the task's `outputs` pattern covers is refused rather "
      "than adopted"),
-    ("audit-task.py", "_held_reading", False,
-     "the start's hand-over check: which of this task's enumerated `files` "
+    ("_held_reading.py", "held_reading", False,
+     "the start's hand-over check, and the commit's --adopt hint: which of "
+     "this task's enumerated `files` "
      "hold dirt another attempted task also enumerates - whose unfinished "
      "work a file holds, asked before any run makes the path a pattern "
      "would cover, never whether a change is declared"),
@@ -5998,8 +5999,24 @@ def _slot_spender_cases(check):
           == ["agent a6773d750dcfc821b", "the main loop", M.SLOT_UNRECORDED_WHO])
 
 
+def _documented_key_cases(check):
+    """(dk) A key the plugin reads is one the config check knows."""
+    import _config_rules
+    for key, value in (("readerDocs", ["docs/*.md"]),
+                       ("fixChangelogFragment", "changelog.d/{id}.fixed.md")):
+        findings, warnings = _config_rules.validate_config({key: value})
+        check("dk1 a config carrying %s draws no finding and no unknown-key "
+              "warning, and DEFAULTS states it: %r" % (key, (findings, warnings)),
+              findings == [] and warnings == [] and key in M.DEFAULTS)
+    findings, warnings = _config_rules.validate_config({"readerDoc": []})
+    check("dk2 SECOND DIRECTION: a misspelt key still draws exactly one "
+          "unknown-key warning: %r" % (warnings,),
+          findings == [] and len(warnings) == 1 and "readerDoc" in warnings[0])
+
+
 def _all_cases(check):
     _cases(check)
+    _documented_key_cases(check)
     _unreadable_plan_state_cases(check)
     _resave_shard_cases(check)
     _slot_spender_cases(check)

@@ -27,7 +27,7 @@ import sys
 import tempfile
 
 import _harness                                    # sets sys.path for scripts/ + hooks/
-from _output import safe_stdio                     # noqa: E402
+from _output import PLUGIN_ROOT, safe_stdio       # noqa: E402
 import _loader                                     # noqa: E402
 import _config_rules                               # noqa: E402
 import _journal_io                                 # noqa: E402
@@ -351,8 +351,60 @@ def _set_cases(check):
           "are not --set", M.main(["a", "b"]) == 2)
 
 
+def _schema_known_cases(check):
+    # Every key the published schema lists for a block is a key the validator
+    # knows: the sets are compared with what the schema says, not with a list
+    # typed here, so a key added to one and not the other turns this red.
+    schema_path = os.path.join(PLUGIN_ROOT, "schema",
+                               "audit-config.schema.json")
+    with open(schema_path, encoding="utf-8") as fh:
+        props = json.load(fh)["properties"]
+    blocks = {"executor": _config_rules.KNOWN_EXECUTOR,
+              "review": _config_rules.KNOWN_REVIEW,
+              "ci": _config_rules.KNOWN_CI,
+              "usage": _config_rules.KNOWN_USAGE,
+              "tddReminder": _config_rules.KNOWN_TDD,
+              "journal": _config_rules.KNOWN_JOURNAL,
+              "evidence": _config_rules.KNOWN_EVIDENCE,
+              "priority": _config_rules.KNOWN_PRIORITY,
+              "guardEdits": _config_rules.KNOWN_GUARD,
+              "secretPatterns": _config_rules.KNOWN_SECRET,
+              "bashWriteCheck": _config_rules.KNOWN_BASHW}
+    for block, known in sorted(blocks.items()):
+        missing = sorted(set(props[block]["properties"]) - known)
+        check("sk1 every %s key the schema lists is known to the validator "
+              "(unknown to it: %r)" % (block, missing), missing == [])
+    check("sk2 the root keys the schema lists are all known",
+          sorted(set(props) - _config_rules.KNOWN_ROOT) == [])
+
+    executor_keys = sorted(props["executor"]["properties"])
+    check("sk3 the schema's executor keys include taskGateAlways, so the "
+          "per-key loop below covers it", "taskGateAlways" in executor_keys)
+    for key in executor_keys:
+        # A value of the right shape for each key; the case is about the
+        # unknown-key warning, so a wrong-typed value would add its own finding.
+        value = {"runsGate": "own-tests", "maxHours": 3, "waveWidth": 1,
+                 "worktreeSetup": "true", "worktreeRoot": "/tmp",
+                 "writerModel": "opus", "writerBudgetUsd": 2.5,
+                 "writerEffort": "high", "phaseGateOnly": True,
+                 "driveWithoutModel": True, "sessionMcp": [],
+                 "taskGateAlways": ["tests/test_x.py"]}.get(key)
+        _findings, warnings = _config_rules.validate_config(
+            {"executor": {key: value}})
+        unknown = [w for w in warnings if "unknown executor key" in w]
+        check("sk4 executor.%s validates without an unknown-key warning: %r"
+              % (key, unknown), unknown == [])
+    # the twin: the warning still fires for a key the schema does not list
+    _findings, warnings = _config_rules.validate_config(
+        {"executor": {"taskGateAlwayz": []}})
+    check("sk5 a misspelt executor key still draws the unknown-key warning: %r"
+          % (warnings,),
+          any("unknown executor key 'taskGateAlwayz'" in w for w in warnings))
+
+
 def _selftest():
-    return _harness.run(lambda check: (_cases(check), _set_cases(check)))
+    return _harness.run(lambda check: (_cases(check), _set_cases(check),
+                                       _schema_known_cases(check)))
 
 
 if __name__ == "__main__":

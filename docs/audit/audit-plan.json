@@ -1438,7 +1438,7 @@
     {
       "id": "P228",
       "title": "Every open low defect fixed before 4.1",
-      "status": "pending",
+      "status": "in_progress",
       "shard": "phases/P228.json"
     },
     {
@@ -3006,6 +3006,9 @@
       "P224.23-m69",
       "P228.8",
       "P228.12",
+      "P228.16-o5v",
+      "P228.18-o5v",
+      "P228.28-o5v",
       "P230.10"
     ],
     "QUICKSTART.md": [
@@ -3668,6 +3671,7 @@
       "P222.3",
       "P225.1",
       "P228.7",
+      "P228.8",
       "P229.7",
       "P230.11"
     ],
@@ -4421,6 +4425,7 @@
       "P224.40-m69",
       "P226.1",
       "P228.8",
+      "P228.13-o5v",
       "P229.8",
       "P230.3"
     ],
@@ -5546,6 +5551,8 @@
       "P219.5",
       "P219.13-hi8",
       "P225.1",
+      "P228.13-o5v",
+      "P228.8",
       "P229.7",
       "P229.8",
       "P230.3"
@@ -6392,6 +6399,7 @@
       "P224.37-m69",
       "P225.5-aqu",
       "P228.7",
+      "P228.18-o5v",
       "P230.2",
       "P230.3",
       "P230.4"
@@ -6719,7 +6727,10 @@
       "P216.25-5hk",
       "P221.13",
       "P224.13",
-      "P228.9"
+      "P228.9",
+      "P228.10",
+      "P228.20-o5v",
+      "P228.17-o5v"
     ],
     "plugins/audit/scripts/governance/verify-invariants.py": [
       "P55.4",
@@ -6775,7 +6786,8 @@
       "P218.12-jf5",
       "P219.2",
       "P225.1",
-      "P226.1"
+      "P226.1",
+      "P228.8"
     ],
     "plugins/audit/scripts/manifest/_commit_trail.py": [
       "P69.4-j6r",
@@ -7394,6 +7406,9 @@
       "P228.6",
       "P228.7",
       "P228.8",
+      "P228.19-o5v",
+      "P228.21-o5v",
+      "P228.18-o5v",
       "P230.5",
       "P230.8",
       "P230.9",
@@ -7633,6 +7648,7 @@
       "P218.12-jf5",
       "P218.6",
       "P225.1",
+      "P228.13-o5v",
       "P229.7",
       "P229.8",
       "P230.3"
@@ -11294,6 +11310,16 @@
       "P225.1",
       "P225.9-aqu",
       "P226.4-d37",
+      "P228.6",
+      "P228.7",
+      "P228.8",
+      "P228.10",
+      "P228.12",
+      "P228.15-o5v",
+      "P228.17-o5v",
+      "P228.19-o5v",
+      "P228.21-o5v",
+      "P228.28-o5v",
       "P229.3",
       "P229.4"
     ],
@@ -11407,7 +11433,10 @@
       "P224.40-m69",
       "P224.43-m69",
       "P226.1",
-      "P228.10"
+      "P228.10",
+      "P228.8",
+      "P228.17-o5v",
+      "P228.21-o5v"
     ],
     "tools/ui-tests/evidence-badge.test.mjs": [
       "P32.7",
@@ -13026,6 +13055,24 @@
       "P226.4-d37",
       "P226.5-d37",
       "P227.1",
+      "P228.1",
+      "P228.2",
+      "P228.3",
+      "P228.4",
+      "P228.5",
+      "P228.10",
+      "P228.12",
+      "P228.16-o5v",
+      "P228.17-o5v",
+      "P228.21-o5v",
+      "P228.22-o5v",
+      "P228.24-o5v",
+      "P228.25-o5v",
+      "P228.26-o5v",
+      "P228.31-o5v",
+      "P228.32-o5v",
+      "P228.34-o5v",
+      "P228.37-o5v",
       "P229.9",
       "P229.10"
     ],
@@ -13062,7 +13109,9 @@
     "plugins/audit/evals/guard-stop/case.yaml": [
       "P101.3",
       "P101.4-1cb",
-      "P219.8"
+      "P219.8",
+      "P228.33-o5v",
+      "P228.35-o5v"
     ],
     "plugins/audit/scripts/ui/panel-css/tokens-and-reset.css": [
       "P109.1"
@@ -14086,6 +14135,19 @@
       "P228.1",
       "P228.2",
       "P228.3",
+      "P228.10",
+      "P228.16-o5v",
+      "P228.17-o5v",
+      "P228.19-o5v",
+      "P228.21-o5v",
+      "P228.22-o5v",
+      "P228.24-o5v",
+      "P228.25-o5v",
+      "P228.26-o5v",
+      "P228.31-o5v",
+      "P228.32-o5v",
+      "P228.34-o5v",
+      "P228.37-o5v",
       "P229.2",
       "P229.7",
       "P230.4",
@@ -14298,6 +14360,8 @@
       "P224.39-m69",
       "P224.35-m69",
       "P224.43-m69",
+      "P228.19-o5v",
+      "P228.21-o5v",
       "P230.6",
       "P230.13"
     ],
@@ -15281,6 +15345,7 @@
       "P224.39-m69",
       "P225.2",
       "P228.12",
+      "P228.18-o5v",
       "P230.10"
     ],
     "tools/lints/_refs.py": [
@@ -15591,7 +15656,9 @@
       "P224.20-m69",
       "P224.26-m69",
       "P224.43-m69",
-      "P226.4-d37"
+      "P226.4-d37",
+      "P228.12",
+      "P228.28-o5v"
     ],
     "tests/test__areas.py": [
       "P131.1",
@@ -15706,6 +15773,7 @@
       "P226.1",
       "P227.1",
       "P228.8",
+      "P228.18-o5v",
       "P230.3"
     ],
     "tests/test__config_rules.py": [
@@ -15740,6 +15808,8 @@
       "P221.17",
       "P225.1",
       "P226.1",
+      "P228.8",
+      "P228.13-o5v",
       "P229.8",
       "P230.3"
     ],
@@ -15843,7 +15913,8 @@
       "P224.17-m69",
       "P224.21-m69",
       "P224.30-m69",
-      "P224.43-m69"
+      "P224.43-m69",
+      "P228.12"
     ],
     "tests/test__doctor_ado.py": [
       "P131.1",
@@ -15941,7 +16012,9 @@
       "P222.8",
       "P224.26-m69",
       "P225.3",
-      "P225.7-aqu"
+      "P225.7-aqu",
+      "P228.12",
+      "P228.28-o5v"
     ],
     "tests/test__evidence_io.py": [
       "P131.1",
@@ -16101,7 +16174,20 @@
       "P225.5-aqu",
       "P226.2",
       "P226.5-d37",
-      "P227.1"
+      "P227.1",
+      "P228.1",
+      "P228.2",
+      "P228.3",
+      "P228.16-o5v",
+      "P228.21-o5v",
+      "P228.22-o5v",
+      "P228.24-o5v",
+      "P228.25-o5v",
+      "P228.26-o5v",
+      "P228.31-o5v",
+      "P228.32-o5v",
+      "P228.34-o5v",
+      "P228.37-o5v"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -16148,6 +16234,8 @@
       "P224.2",
       "P224.39-m69",
       "P224.43-m69",
+      "P228.19-o5v",
+      "P228.21-o5v",
       "P230.6",
       "P230.13"
     ],
@@ -16335,7 +16423,8 @@
       "P225.1",
       "P225.9-aqu",
       "P226.1",
-      "P228.2"
+      "P228.2",
+      "P228.8"
     ],
     "tests/test__manifest_rules.py": [
       "P131.1",
@@ -16443,6 +16532,10 @@
       "P215.28",
       "P219.2",
       "P218.12-jf5",
+      "P228.13-o5v",
+      "P228.14-o5v",
+      "P228.8",
+      "P228.27-o5v",
       "P229.7",
       "P229.8",
       "P230.3"
@@ -16621,6 +16714,29 @@
       "P226.3",
       "P226.4-d37",
       "P226.5-d37",
+      "P228.1",
+      "P228.2",
+      "P228.3",
+      "P228.4",
+      "P228.5",
+      "P228.6",
+      "P228.7",
+      "P228.8",
+      "P228.10",
+      "P228.12",
+      "P228.15-o5v",
+      "P228.16-o5v",
+      "P228.19-o5v",
+      "P228.21-o5v",
+      "P228.22-o5v",
+      "P228.24-o5v",
+      "P228.25-o5v",
+      "P228.26-o5v",
+      "P228.28-o5v",
+      "P228.31-o5v",
+      "P228.32-o5v",
+      "P228.34-o5v",
+      "P228.37-o5v",
       "P229.3"
     ],
     "tests/test__report_html.py": [
@@ -16707,7 +16823,9 @@
       "P156.8-3st",
       "P199.2",
       "P199.12",
-      "P215.5"
+      "P215.5",
+      "P228.10",
+      "P228.17-o5v"
     ],
     "tests/test__runner_output.py": [
       "P131.1",
@@ -16751,6 +16869,7 @@
       "P199.1",
       "P210.8-meb",
       "P222.3",
+      "P228.7",
       "P230.2",
       "P230.4"
     ],
@@ -17230,6 +17349,10 @@
       "P228.6",
       "P228.7",
       "P228.8",
+      "P228.15-o5v",
+      "P228.19-o5v",
+      "P228.21-o5v",
+      "P228.18-o5v",
       "P230.5",
       "P230.8",
       "P230.9",
@@ -17348,6 +17471,9 @@
       "P224.37-m69",
       "P225.5-aqu",
       "P228.7",
+      "P228.18-o5v",
+      "P228.30-o5v",
+      "P228.36-o5v",
       "P230.2",
       "P230.3",
       "P230.4"
@@ -17793,6 +17919,20 @@
       "P228.3",
       "P228.4",
       "P228.5",
+      "P228.12",
+      "P228.16-o5v",
+      "P228.19-o5v",
+      "P228.21-o5v",
+      "P228.22-o5v",
+      "P228.23-o5v",
+      "P228.24-o5v",
+      "P228.25-o5v",
+      "P228.26-o5v",
+      "P228.31-o5v",
+      "P228.32-o5v",
+      "P228.28-o5v",
+      "P228.34-o5v",
+      "P228.37-o5v",
       "P229.2",
       "P229.7",
       "P230.4",
@@ -18287,7 +18427,10 @@
       "P216.25-5hk",
       "P221.13",
       "P224.13",
-      "P228.9"
+      "P228.9",
+      "P228.10",
+      "P228.20-o5v",
+      "P228.17-o5v"
     ],
     "tests/test_usage_ledger.py": [
       "P131.1",
@@ -18318,6 +18461,7 @@
       "P219.13-hi8",
       "P219.14-hi8",
       "P221.20",
+      "P228.13-o5v",
       "P230.3"
     ],
     "tests/test_validate_manifest.py": [
@@ -18600,7 +18744,8 @@
       "P220.13-y84",
       "P224.8",
       "P224.39-m69",
-      "P228.12"
+      "P228.12",
+      "P228.29-o5v"
     ],
     ".claude/audit.config.json": [
       "P132.4",
@@ -19825,17 +19970,23 @@
       "P216.7"
     ],
     "plugins/audit/evals/build-shop.sh": [
-      "P219.7"
+      "P219.7",
+      "P228.33-o5v"
     ],
     "plugins/audit/evals/bugfix/scaffold.sh": [
       "P219.7"
     ],
     "plugins/audit/evals/guard-stop/scaffold.sh": [
-      "P219.7"
+      "P219.7",
+      "P228.33-o5v"
     ],
     "tests/test_build_shop.py": [
       "P219.7",
-      "P219.8"
+      "P219.8",
+      "P228.33-o5v",
+      "P228.35-o5v",
+      "P228.38-o5v",
+      "P228.39-o5v"
     ],
     "changelog.d/P217.3.added.md": [
       "P217.3"
@@ -20329,6 +20480,98 @@
     ],
     "changelog.d/P228.12.fixed.md": [
       "P228.12"
+    ],
+    "changelog.d/P228.13-o5v.fixed.md": [
+      "P228.13-o5v"
+    ],
+    "changelog.d/P228.14-o5v.fixed.md": [
+      "P228.14-o5v"
+    ],
+    "changelog.d/P228.15-o5v.fixed.md": [
+      "P228.15-o5v"
+    ],
+    "changelog.d/P228.16-o5v.fixed.md": [
+      "P228.16-o5v"
+    ],
+    "changelog.d/P228.17-o5v.fixed.md": [
+      "P228.17-o5v"
+    ],
+    "changelog.d/P228.18-o5v.fixed.md": [
+      "P228.18-o5v"
+    ],
+    "changelog.d/P228.19-o5v.fixed.md": [
+      "P228.19-o5v"
+    ],
+    "changelog.d/P228.20-o5v.fixed.md": [
+      "P228.20-o5v"
+    ],
+    "changelog.d/P228.21-o5v.fixed.md": [
+      "P228.21-o5v"
+    ],
+    "changelog.d/P228.22-o5v.fixed.md": [
+      "P228.22-o5v"
+    ],
+    "plugins/audit/scripts/manifest/_held_reading.py": [
+      "P228.18-o5v"
+    ],
+    "tests/test__held_reading.py": [
+      "P228.18-o5v",
+      "P228.23-o5v"
+    ],
+    "changelog.d/P228.23-o5v.fixed.md": [
+      "P228.23-o5v"
+    ],
+    "changelog.d/P228.24-o5v.fixed.md": [
+      "P228.24-o5v"
+    ],
+    "changelog.d/P228.25-o5v.fixed.md": [
+      "P228.25-o5v"
+    ],
+    "changelog.d/P228.26-o5v.fixed.md": [
+      "P228.26-o5v"
+    ],
+    "changelog.d/P228.27-o5v.fixed.md": [
+      "P228.27-o5v"
+    ],
+    "changelog.d/P228.28-o5v.fixed.md": [
+      "P228.28-o5v"
+    ],
+    "changelog.d/P228.29-o5v.fixed.md": [
+      "P228.29-o5v"
+    ],
+    "changelog.d/P228.30-o5v.fixed.md": [
+      "P228.30-o5v"
+    ],
+    "changelog.d/P228.31-o5v.fixed.md": [
+      "P228.31-o5v"
+    ],
+    "changelog.d/P228.32-o5v.fixed.md": [
+      "P228.32-o5v"
+    ],
+    "changelog.d/P228.33-o5v.fixed.md": [
+      "P228.33-o5v"
+    ],
+    "changelog.d/P228.34-o5v.fixed.md": [
+      "P228.34-o5v"
+    ],
+    "changelog.d/P228.35-o5v.fixed.md": [
+      "P228.35-o5v"
+    ],
+    "changelog.d/P228.36-o5v.fixed.md": [
+      "P228.36-o5v",
+      "P228.40-o5v"
+    ],
+    "changelog.d/P228.37-o5v.fixed.md": [
+      "P228.37-o5v"
+    ],
+    "changelog.d/P228.38-o5v.fixed.md": [
+      "P228.38-o5v"
+    ],
+    "changelog.d/P228.39-o5v.fixed.md": [
+      "P228.39-o5v"
+    ],
+    "changelog.d/P228.40-o5v.fixed.md": [
+      "P228.40-o5v"
     ],
     "tools/affected-regressions.json": [
       "P229.3"
@@ -23935,6 +24178,79 @@
       ],
       "taskId": "P227.1",
       "fixedIn": "bcb6e535636a",
+      "notes": null
+    },
+    {
+      "id": "BUG-167-o5v",
+      "title": "validate-config warns that the published executor key taskGateAlways is unknown",
+      "status": "fixed",
+      "severity": "low",
+      "reportedAt": "2026-12-25T16:38:23Z",
+      "reportedBy": null,
+      "description": "validate-config.py prints \"WARNING: unknown executor key 'taskGateAlways'\" for a config that sets executor.taskGateAlways, although the key is read by run-test-gate.py, published in audit-config.schema.json and promised in COMPATIBILITY.md. KNOWN_EXECUTOR in scripts/config/_config_rules.py lacks it, so every project that follows the documented key is told its config is wrong.",
+      "repro": "python3 plugins/audit/scripts/config/validate-config.py .claude/audit.config.json in this repository",
+      "expected": "no warning for a documented executor key",
+      "actual": "WARNING: unknown executor key 'taskGateAlways'",
+      "files": [
+        "plugins/audit/scripts/config/_config_rules.py",
+        "tests/test_validate_config.py"
+      ],
+      "taskId": "P228.13-o5v",
+      "fixedIn": "095b8acb91a3",
+      "notes": null
+    },
+    {
+      "id": "BUG-168-o5v",
+      "title": "A writer scope request naming a moved file stalls the drive: widen is refused every time",
+      "status": "in_progress",
+      "severity": "med",
+      "reportedAt": "2026-12-26T00:21:10Z",
+      "reportedBy": null,
+      "description": "A writer session asked to edit plugins/audit/scripts/governance/_filed_returns.py, a module that now lives at plugins/audit/scripts/manifest/_filed_returns.py. scope_request_step offered the scope-gap decision over the old path; answering widen ran audit-task.py scope, which refuses a moved path (\"moved to ... -- scope the new path instead\"), so the drive stopped. Declaring the new path by hand did not help: the request still names the old path, it is never declared, and every next widen is refused the same way. The only ways past were block, cancel and re-adding the task, which throws away the writer session and its work in the tree.",
+      "repro": "A task whose writer returns a scope request naming a path _output.moved_file_target resolves; answer widen.",
+      "expected": "The drive reads the request through the same move reading audit-task.py refuses with, asks for (and widen declares) the move target, says it repointed the path, and resumes the writer session told the real path.",
+      "actual": "widen stops the drive with audit-task.py refused (exit 2) on every answer.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py"
+      ],
+      "taskId": "P228.22-o5v",
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-169-o5v",
+      "title": "A red deferred suite whose output quotes a list stalls the drive: its finding names non-paths and is refused",
+      "status": "fixed",
+      "severity": "med",
+      "reportedAt": "2026-12-26T03:17:31Z",
+      "reportedBy": null,
+      "description": "The deferred sweep at the phase head was red in tests/test_drive_phase.py (one real failing case). Filing its finding (file_deferred_findings -> deferred_findings) built the finding file list from the suite plus paths read out of the run output; the output tail held a PASSING case line that prints a Python list, [\"a.py:4\", \"a.js:4\"], and the reading took the fragments \"[\\x27a.py\" and \"\\x27a.js\" as paths. audit-task.py finding refuses the whole findings file (a glob character names a pattern), the drive raises \"the finding for a red deferred suite was not filed\" and stops, and every later next stops the same way with no decision to answer - the phase cannot proceed until the suite goes green by some other route.",
+      "repro": "A deferred red whose output tail has a PASS line printing a list of quoted relative paths.",
+      "expected": "Only real repository paths (existing, or plausibly created, never holding quote, bracket or glob characters) enter a finding; anything else is dropped from the scope and the finding is filed; and a refused filing is a decision the operator can answer, not a stop that repeats.",
+      "actual": "The drive stops on every next with audit-task.py refused (exit 2).",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py"
+      ],
+      "taskId": "P228.25-o5v",
+      "fixedIn": "b7724197bcbc",
+      "notes": null
+    },
+    {
+      "id": "BUG-170-o5v",
+      "title": "The guard-stop tripwire pattern is killed at the 10 s deadline in node on Windows for long escaped quotes in a double-quoted argument",
+      "status": "in_progress",
+      "severity": "med",
+      "reportedAt": "2026-12-26T07:41:11Z",
+      "reportedBy": null,
+      "description": "CI selftests (windows) failed twice on ci/p228 within six hours (runs 51872378205 and 51913453122), both times in tests/test_build_shop.py esc55/esc56 and both times on the same input kind only: \"escaped quotes in a double-quoted argument\" (and its destructive twin) at 51200 units is \"killed at the 10s deadline\" in node, while every other kind answers within 0.0056 s. The runs in between were green. The same kind failing alone, twice, points at the pattern (catastrophic backtracking that V8 escapes only sometimes, or a Windows-only path), not at a slow runner; nothing in the phase touched the pattern or the suite.",
+      "repro": "tests/test_build_shop.py esc55 on a windows runner; the input is TRIPWIRE_KINDS[0] at TRIPWIRE_UNITS.",
+      "expected": "Every kind answers in node within TRIPWIRE_CEILING on every platform, every run.",
+      "actual": "Intermittently killed at TRIPWIRE_DEADLINE on windows for that one kind.",
+      "files": [
+        "tests/test_build_shop.py"
+      ],
+      "taskId": "P228.33-o5v",
+      "fixedIn": null,
       "notes": null
     }
   ],

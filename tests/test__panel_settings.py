@@ -74,7 +74,12 @@ def _cases(check):
     # with a live preview, light/dark pairs and a contrast check. A text field
     # here holding a theme name beside it would be a second control writing the
     # same key, free to disagree with the tab about which theme is on.
-    _settings_exempt = {"policy", "enforce", "ui"}
+    #
+    # `readerDocs` and `fixChangelogFragment` are read by `audit-task.py` when it
+    # scopes a task; the form has no field for either yet, so they are left to
+    # the file and named here rather than failing the whole-set comparison.
+    _settings_exempt = {"policy", "enforce", "ui", "readerDocs",
+                        "fixChangelogFragment"}
     _expected = {k for k in _vc.KNOWN_ROOT
                  if k not in _containers and k not in _settings_exempt}
     for _parent, _keys in _containers.items():
@@ -89,7 +94,11 @@ def _cases(check):
     # panel page's digest moves), so it is left to the file until then, and said
     # here rather than silently subtracted. The exemption is pinned below: it must
     # name a key the validator knows, and must stay unbound.
-    _settings_nested_exempt = {"executor.sessionMcp"}
+    #
+    # `executor.taskGateAlways` is a list of suite paths the form has no field for
+    # yet; the validator accepts it, so it is named here and pinned unbound below
+    # rather than left to fail the whole-set comparison.
+    _settings_nested_exempt = {"executor.sessionMcp", "executor.taskGateAlways"}
     _expected -= _settings_nested_exempt
     _expected |= {"ci.cadence.%s" % (k,) for k in _vc.KNOWN_CI_CADENCE}
     check("the Settings exemption names a real config key - an exemption for a key "
@@ -118,6 +127,12 @@ def _cases(check):
           _bound == _expected,
           "missing: %s | unknown: %s"
           % (sorted(_expected - _bound), sorted(_bound - _expected)))
+    check("pgs0 executor.taskGateAlways is accepted by the validator and has no "
+          "control on the form, while its neighbour executor.phaseGateOnly has one: "
+          "bound %r" % (sorted(k for k in _bound if k.startswith("executor.")),),
+          "taskGateAlways" in _vc.KNOWN_EXECUTOR
+          and "executor.taskGateAlways" not in _bound
+          and "executor.phaseGateOnly" in _bound)
     check("every bound setting has help text, and no help text names a key the "
           "validator does not know",
           set(M.FIELD_HELP) == _bound)

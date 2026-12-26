@@ -407,6 +407,12 @@ DEFAULTS = {
     # place the whole config's shape is stated, and a key the validator knows and
     # this file does not is how the two drifted before.
     "portability": "strict",
+    # Documents a section heading's readers live in, and the changelog fragment
+    # pattern a fix task declares. No hook reads either: `audit-task.py` reads
+    # `readerDocs` for the owed-document check and `fixChangelogFragment` when
+    # it scopes a fix task. Empty and None change nothing.
+    "readerDocs": [],
+    "fixChangelogFragment": None,
     # How much of a task's gate the EXECUTOR runs itself before the orchestrator
     # runs the same gate again with `--record` — the only run that becomes
     # evidence. "own-tests" is the cheap default: an executor that ran the full

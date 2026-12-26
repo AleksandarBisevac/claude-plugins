@@ -464,7 +464,8 @@ def drifted(artifacts=None, generated=None):
     work = tempfile.mkdtemp(prefix="audit-fresh-")
     try:
         rendered = {}
-        for rel, manifest, project, _refresh in (artifacts or ARTIFACTS):
+        for rel, manifest, project, _refresh in (
+                ARTIFACTS if artifacts is None else artifacts):
             path = os.path.join(REPO, rel)
             try:
                 with io.open(path, "r", encoding="utf-8") as fh:
@@ -1365,6 +1366,25 @@ def _cases(check):
           % (_dirs,),
           len(set(_dirs)) == 4
           and all(d.startswith("/probe/work") for d in _dirs))
+
+    # AN EMPTY `artifacts` IS A TABLE OF NO ROWS, not an absent one. The module's
+    # own table is swapped for one row naming a file nobody can read: a version
+    # that falls back to it for `[]` reports that row, and one that does not has
+    # nothing to walk. The same row reached by `None` is the other direction.
+    _ghost = ("no/such/committed-artifact.html", "no/such/plan.json", "no/such",
+              None)
+    _real_table = globals()["ARTIFACTS"]
+    globals()["ARTIFACTS"] = [_ghost]
+    try:
+        _empty = drifted(artifacts=[], generated=[])
+        _absent = drifted(artifacts=None, generated=[])
+    finally:
+        globals()["ARTIFACTS"] = _real_table
+    check("ra5e drifted(artifacts=[]) renders and reads no committed artifact "
+          "while artifacts=None walks the module's table: %r / %r"
+          % (_empty, _absent),
+          _empty == [] and len(_absent) == 1
+          and _absent[0][0] == _ghost[0])
 
     # THE WIRING INSIDE `drifted()`, NOT THE PRECHECK. ra37 drives
     # `generated_precheck()` with an injected build and ra5b hands `drifted()` a

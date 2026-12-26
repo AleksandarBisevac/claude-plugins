@@ -33,6 +33,7 @@ import json
 import os
 import platform
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -3000,6 +3001,48 @@ def _attempt_cases(check, repos):
           "start that adopts it as the task's own work, with the plan's "
           "spelling of the path: %r" % ((adopt, text[:900]),),
           code == 1 and adopt == [OWNED])
+    # THE HINT READS THE START'S EVIDENCE ONLY IF IT IS HANDED THE MANIFEST: a
+    # spy around the shared held reading records what each caller gives it
+    # and calls through, so the commit's whole route - `_commit_work`,
+    # `attempt_refusal`, `ways_past` - is observed, and a direct call that
+    # names no manifest is the twin that records none.
+    reading = M._held_reading
+    real_reading = reading.held_reading
+    given, configs, loaded = [], [], []
+    jio = M._journal_io
+    real_load = jio.load_config
+
+    def spy(project, git_root, plan, node, mpath=None, config=None, **kw):
+        given.append(mpath)
+        configs.append(config)
+        return real_reading(project, git_root, plan, node, mpath, config, **kw)
+
+    def load_spy(*a, **kw):
+        loaded.append(real_load(*a, **kw))
+        return loaded[-1]
+    reading.held_reading = spy
+    jio.load_config = load_spy
+    try:
+        again_code, _again_text = _run(fx)
+        _manifest, _phase, node = _phase_and_task(fx)
+        M.ways_past(_manifest, node, fx["root"], fx["root"], [OWNED], "x",
+                    adopt=True)
+    finally:
+        reading.held_reading = real_reading
+        jio.load_config = real_load
+    check("ctw-adopt3 the commit's refusal hands the manifest it was given to "
+          "the held reading its --adopt hint is spelled from, and a hint "
+          "asked with no manifest hands it none, so a pairing the start "
+          "releases on evidence could never be released by the hint: %r"
+          % ((again_code, given),),
+          again_code == 1 and len(given) == 2
+          and given[0] == fx["manifest"] and given[1] is None)
+    check("ctw-adopt4 the commit's refusal hands the held reading the very "
+          "config object the verb loaded, and a hint asked with no config "
+          "hands it None: %r" % ((len(loaded), len(configs)),),
+          len(configs) == 2 and len(loaded) >= 1
+          and configs[0] is not None
+          and any(configs[0] is c for c in loaded) and configs[1] is None)
     plain = M.ways_past({"phases": []}, {"id": "P1.1", "files": [OWNED]},
                         fx["root"], fx["root"], [OWNED], "x")
     check("ctw-adp2 the twin: ways past asked without the adoption - every "
@@ -3164,6 +3207,63 @@ def _attempt_cases(check, repos):
           and any(c.startswith("/audit:task unblock P1.2 ") for c in named)
           and any(" commit -m 'P1.2: " in c for c in named)
           and not any(t in said for t in ("P1.3", "P1.4", "P1.5")))
+
+    # The printed adoption: a path another started task declares and a path
+    # holding a comma stay out of the `--adopt` value and are named instead,
+    # while a free path of the task's own is the value.
+    plan = {"phases": [{"id": "P1", "tasks": [
+        {"id": TASK, "files": [OWNED, "a,b.py", "c.py"],
+         "status": "in_progress", "attempts": 1},
+        {"id": "P1.2", "files": ["c.py"], "status": "in_progress",
+         "attempts": 1}]}]}
+    said = M.ways_past(plan, plan["phases"][0]["tasks"][0], root, root,
+                       [OWNED, "a,b.py", "c.py"], "uncommitted work",
+                       adopt=True)
+    values = re.findall(r"--adopt (\S+) --reason", said)
+    check("ctw-adopt1 the printed adoption leaves out the path another started "
+          "task declares, names it and its declarer, and never joins a path "
+          "holding a comma: %r" % ((values, said),),
+          values == [shlex.quote(OWNED)]
+          and "c.py (declared by started task P1.2)" in said
+          and "no --adopt value is printed for a,b.py" in said)
+    alone = M.ways_past(plan, plan["phases"][0]["tasks"][0], root, root,
+                        ["a,b.py"], "uncommitted work", adopt=True)
+    check("ctw-adopt1b ...and with only the comma path there is no adoption "
+          "command at all, the path named: %r" % (alone,),
+          "--adopt" not in alone.replace("no --adopt value", "")
+          and "a,b.py, a path holding a comma" in alone)
+
+    # ONE READING DECIDES THE HINT AND THE START: a blocked declarer that has
+    # spent an attempt holds the path for `start --adopt`, so the hint leaves
+    # it out of the pasted value; the twin, a declarer never attempted, holds
+    # nothing, and both offer and accept the path.
+    def _agreement(holder):
+        fx = repos.make()
+        _write(os.path.join(fx["root"], OWNED), "a = 9  # uncommitted\n")
+        plan = {"phases": [{"id": "P1", "tasks": [
+            {"id": TASK, "files": [OWNED], "status": "in_progress",
+             "attempts": 1}, dict({"id": "P1.2", "files": [OWNED]}, **holder)]}]}
+        node = plan["phases"][0]["tasks"][0]
+        said = M.ways_past(plan, node, fx["root"], fx["root"], [OWNED],
+                           "uncommitted work", adopt=True)
+        rels, refusal = AT._adoption(fx["root"], fx["root"], plan, node, None,
+                                     None, [OWNED])
+        return re.findall(r"--adopt (\S+) --reason", said), said, rels, refusal
+
+    values, said, rels, refusal = _agreement({"status": "blocked",
+                                              "attempts": 1})
+    check("ctw-adopt2 a path a blocked declarer with an attempt holds is not "
+          "offered by the hint, and start --adopt refuses it: %r"
+          % ((values, said[-300:], rels, refusal),),
+          values == [] and "declared by started task P1.2" in said
+          and rels is None and "P1.2" in (refusal or ""))
+    values, said, rels, refusal = _agreement({"status": "pending",
+                                              "attempts": 0})
+    check("ctw-adopt2b the twin: a declarer never attempted holds nothing, so "
+          "the hint offers the path and start --adopt accepts it: %r"
+          % ((values, said[-300:], rels, refusal),),
+          values == [shlex.quote(OWNED)] and rels == [OWNED]
+          and refusal is None)
 
     # A TASK COMMIT FOR A TASK THAT IS NOT RUNNING. Never started, and blocked
     # after a start: each is refused before anything is staged, naming the

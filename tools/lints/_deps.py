@@ -733,7 +733,14 @@ LAYERS = (
      # `render-report` and `panel-server`, all entry points. `_panel_state` is below
      # it, so `build_state` takes the reader as an argument the server hands
      # it rather than importing it.
-     "_live_copy"),
+     "_live_copy",
+     # `_held_reading` is which uncommitted change in a task's declared files
+     # another started task holds: `start --adopt` refuses by it and the task
+     # commit's paste-ready `--adopt` hint is spelled from it, so the hint
+     # offers only what the start accepts. Both readers are entry points, which
+     # may not load each other, and it reads git through `_scoped_commit`, so
+     # this is the one layer both can import it from.
+     "_held_reading"),
     ("panel-server", "render-report", "audit-status", "audit-doctor", "audit-usage",
      "validate-manifest", "validate-config", "audit-journal", "audit-lock",
      # `audit-logs` is `/audit:logs`: argument parsing, the render and the exit
@@ -3196,9 +3203,10 @@ OTHER_WRITERS = (
      ("drive-phase.launch_refusal", "drive-phase.undo_launch",
       "drive-phase.undo_launch"),
      "the launched stamp on a hand-out, written by `launch_refusal` and "
-     "removed again by `undo_launch` at each of its two calls (the command "
-     "never started, and the platform without exec), under the drive's "
-     "`<state-dir>/sessions/drive/` - never a plan file"),
+     "removed again by `undo_launch` when the command never started (the "
+     "platform-without-exec call passes `stamp=False` and only releases the "
+     "claim), under the drive's `<state-dir>/sessions/drive/` - never a plan "
+     "file"),
     ("scripts/governance/drive-phase.py", "set_aside", "<write>", _PW_DRIVE_FILE),
     ("scripts/governance/drive-phase.py", "sweep_base_trees",
      ("drive-phase.write_json_atomic", "drive-phase.write_json_atomic"),

@@ -115,6 +115,16 @@
       "description": "Single-use keyword in a prompt that arms a plan-first bypass for the next edit. Default #no-plan.",
       "minLength": 1
     },
+    "readerDocs": {
+      "type": "array",
+      "description": "Documents that are readers of a section heading: paths or glob patterns relative to the checkout's top. A changed heading makes each one owed by the change; absent or empty, no heading is owed.",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "fixChangelogFragment": {
+      "type": "string",
+      "description": "Path pattern of the changelog fragment a fix task declares, `{id}` replaced by the new task's id (for example changelog.d/{id}.fixed.md). Set, every task added with --fixes or by the drive's fix answer declares that file; absent, a fix task declares only what its findings name.",
+      "minLength": 1
+    },
     "secretPatterns": {
       "type": "object",
       "description": "Secret-file detection tuning for the read guard.",

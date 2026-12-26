@@ -154,6 +154,7 @@ claude-plugins/                           # this repo (personal, public)
           _task_outputs.py                # what a task's `outputs` pattern may be, and what an honoured one reaches
           _task_timing.py                 # a task's `timing` record: build a stage, grade it, sum the window
           _filed_returns.py               # an agent's filed return: its derived path, the shape its role owes, the write-once create; the writer's claim record on the task
+          _held_reading.py                # which declared dirt another started task holds: what start --adopt refuses and the commit's --adopt hint leaves out
           _manifest_phases.py             # the one walk over phases/tasks, and what a phase carries
           _manifest_ado.py                # meta.ado: the connector config, one front door with the panel
           _manifest_typos.py              # did-you-mean: a model id / skill name one slip from another
@@ -2761,6 +2762,21 @@ nothing on the per-tool-call hook path loads it — a premise `mv37` walks the r
 to hold — and a rule the plan gate must ask spent that premise for an unrelated reason. It
 sits beside `_locks` for `_locks`' argument word for word: the smaller the module a hook resolves
 by path on every tool call, the better.
+
+### `plugins/audit/scripts/manifest/_held_reading.py`
+Which uncommitted change in a task's declared files **another started task holds**.
+`held_reading` pairs each changed declared path with every other not-done task that has spent
+an attempt — blocked or in_progress — and declares it, then releases a pairing only when the
+journal and the filed returns show the bytes are the starting task's own work and no other
+declarer could have written into them. Every question it cannot answer keeps the pairing
+charged. The journal readers it rests on (`_status_events`, `_status_chain`, `_echoes`,
+`_ran_within`, `_tree_resident`) live beside it.
+
+**Two readers, one answer.** `start --adopt` (`audit-task.py`) refuses a path the reading
+holds, and the task commit's paste-ready `--adopt` hint (`commit-task-work.py`'s `ways_past`)
+leaves the same paths out of the value it prints, passing the paths it has already read as
+`dirty`. Both are entry points, which may not load each other, so the reading sits in a
+library both import: two readings would let the hint print a value the start refuses.
 
 ### `plugins/audit/scripts/manifest/_task_timing.py`
 A task's **`timing`** record: `firstStartedAt`, which `/audit:task start` sets once and no
@@ -6597,7 +6613,7 @@ handle relative to the project made `launch` resolve it against `--project-dir`,
 shell stood in a wave member's tree was refused and the session never started; the absolute path
 starts it from any directory, and `launch` still reads a relative one against the project. It
 `exec`s the hand-out's command where the platform has `exec`, so a background kill reaches the
-session; an unreadable hand-out is refused naming its path. Before the `exec`, `launch_refusal` refuses a hand-out whose task is not `in_progress` under the start its file name carries - in the plan of the work tree holding the hand-out (`handout_project`), not of the tree the shell stands in, whose committed plan may not read the task as running; a phase's validation or phase-review hand-out, named after the phase rather than a task (`handout_identity`), has no task status to check - one a later hand-out of the same task and role supersedes, and one already launched: under the launch claim (`claim_launch`, which the exec'd session keeps holding) it stamps `launchedAt` into the hand-out, so a second launch is refused while the session runs and, once it ended, when a stream of its task and role stamped since the hand-out shows a session began. A stamp with no such stream behind it - the launching process died before the runner began - is stamped again (`never_began`), so the one command the wait prints is not refused. A command that cannot be started (the `exec` raises) never ran, so `undo_launch` takes the stamp off and gives the claim back, and the same hand-out launches once the command can start. The refusal of a hand-out whose session began names the way out: delete the hand-out, run `next <phase> --signal` and answer `retry`. `la5` holds that text, `la6` the unstamp after a failed start, `la7` the sweep of launch claims and `la8` the relaunch of a stamp no session began behind and its twin, which stays refused. Each refusal names its reason and the state it found. `explain_text` keeps every `run:` line whole whatever else it cuts - and, for
+session; an unreadable hand-out is refused naming its path. Before the `exec`, `launch_refusal` refuses a hand-out whose task is not `in_progress` under the start its file name carries - in the plan of the nearest directory at or above the hand-out whose `stateDir` holds it (`handout_project`; not a git work tree, and not git's top level), not of the tree the shell stands in, whose committed plan may not read the task as running; a phase's validation or phase-review hand-out, named after the phase rather than a task (`handout_identity`), has no task status to check - one a later hand-out of the same task and role supersedes, and one already launched: under the launch claim (`claim_launch`, which the exec'd session keeps holding) it stamps `launchedAt` into the hand-out, so a second launch is refused while the session runs and, once it ended, when a stream of its task and role stamped since the hand-out shows a session began. A stamp with no such stream behind it - the launching process died before the runner began - is stamped again (`never_began`), so the one command the wait prints is not refused. A command that cannot be started (the `exec` raises) never ran, so `undo_launch` takes the stamp off and gives the claim back, and the same hand-out launches once the command can start. The refusal of a hand-out whose session began names the way out: delete the hand-out, run `next <phase> --signal` and answer `retry`. `la5` holds that text, `la6` the unstamp after a failed start, `la7` the sweep of launch claims and `la8` the relaunch of a stamp no session began behind and its twin, which stays refused. Each refusal names its reason and the state it found. `explain_text` keeps every `run:` line whole whatever else it cuts - and, for
 `--explain <id>` over a wave's kept text, every line naming that member, so a wave too wide for one
 print still prints each member's own dispatch line when asked for by its id, and drops first every
 line that names another subject of the wave and not that member, `run:` lines included (a session
@@ -6744,10 +6760,13 @@ is running, was never started, or died before its runner wrote anything. The wai
 the launch evidence the runner leaves under `sessions/` (`session_launch`): the stream it names
 `<task>.<role>.<stamp>.<pid>.jsonl` as it starts, for the dispatch's own task and role, stamped at
 or after the hand-out. A stream whose pid runs (read through `_locks.pid_alive`, the reading the
-gate runs use) is `started (pid N, stream S)`: wait for it to exit. No such stream is `not
-started`: run the `run:` line. A stream whose pid has ended with no record, a pid that cannot be
-probed, or a directory that cannot be read is `cannot tell`, names what was read and gives both
-actions. The writer, per-task reviewer, phase reviewer and validation waits read it; a base wait
+gate runs use) and is the runner (`runner_evidence`) is `started (pid N, stream S)`: wait for it
+to exit. A pid is reused once its runner ends, so a live one counts as the runner only when its
+process started before the stream's stamp (`process_started`, within `START_SLACK_SECONDS`), or,
+where no start time can be read, when the stream was written within `STREAM_QUIET_SECONDS` of
+now. No such stream is `not started`: run the `run:` line. A stream whose pid has ended with no
+record, a pid that cannot be probed, a live pid that may be a reused one, or a directory that
+cannot be read is `cannot tell`, names what was read and gives both actions. The writer, per-task reviewer, phase reviewer and validation waits read it; a base wait
 reads the pids its own mark holds (`base_launch`), a gate wait the pid its launch recorded when
 `auto` ran the child (`gate_launch`), and the deferred run's launch holds none, so those say the
 launch is not observed. The step, its verb, its `run:` line and `auto_answer`'s choice are the
@@ -7079,8 +7098,9 @@ counts only on a line naming no other path). Deferring the suite only let a task
 over the red; touching the named source is what caused it. When no commit touches a named path,
 the red stays charged to the deferring tasks and the decision says why the introducer could not
 be read - never a guess. A high finding is filed on the phase review for each suite
-(`file_deferred_findings`, once), its `file` the suite, every path its failing lines name and
-the introducer's declared work files, record paths and changelog fragments left out - so the fix
+(`file_deferred_findings`, once), its `file` the suite, every path its failing lines name, every repository path a `FAIL` line names in prose,
+and the defining file of every table constant it names, where the tree holds that file
+(`text_named_files`), and the introducer's declared work files, record paths and changelog fragments left out - so the fix
 task `add_fix_tasks` adds is scoped over the cause, not only over the check a writer could
 otherwise make green only by weakening it. A widening's own failure is charged to the label
 `DEFERRED_WIDEN_OWNER`, which is an owner and no path - `add --fixes` refuses a finding naming
@@ -9641,7 +9661,9 @@ records an attempt nobody made. Closing the last open task does **not** close th
 not-asked` with its basis; a filed answer is the one recorded, and a typed `--intent` that
 differs from it, `not-asked` included, is refused, writing nothing. The rule sits in
 `_locked_done` (`_close_intent`), so it holds for the plain form as well as `--from-return`;
-a `--no-change` close keeps the rule it had. Under `phase`, a recorded fix task closes only
+a `--no-change` close keeps the rule it had. The same close also asks whether the branch the phase lands holds the `--commit` sha
+(`_commit_reach_note`): a sha the phase branch - else `HEAD`, for a phase with no branch - does not hold is refused, writing nothing, and
+when that cannot be asked (no git, a shallow clone, git not answering) the sha is written as given and the close says `NOT VERIFIED`. Under `phase`, a recorded fix task closes only
 `--intent not-asked` with its basis: the phase review owes it no answer (`_fr.owed_answer`), so a
 `deferred` it recorded could never be answered. `done --from-return` also takes the outcome,
 `verifiedBy` (from `testsAdded`) and the red-first block — onto `task.redFirst` — from the

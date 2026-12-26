@@ -226,6 +226,7 @@ import _config_rules  # noqa: E402  (MODEL_ALIASES: a session entry naming an al
 import _commit_trail  # noqa: E402  (the verdict trailers a task commit carries, written as they are read)
 import _evidence_io  # noqa: E402  (where the evidence directory and its returns' folder live)
 import _filed_returns  # noqa: E402  (the executor's filed return, for its `claims`)
+import _held_reading  # noqa: E402  (held_reading: the declared dirt `start --adopt` refuses)
 import _invariants  # noqa: E402  (the git root, the manifest file pair, the under-test)
 import _journal_io  # noqa: E402  (where the trail lives, and the append)
 import _loader  # noqa: E402  (load_hooks_config: where the start snapshot lives)
@@ -816,7 +817,8 @@ def mixed_ways_past(task, paths):
                PREDECESSOR_TRAILER))
 
 
-def ways_past(manifest, task, project, git_root, paths, what, adopt=False):
+def ways_past(manifest, task, project, git_root, paths, what, adopt=False,
+              mpath=None, config=None):
     """The two ways past a change in `paths` (git-root relative) this commit
     will not carry: finish the task that made it, or commit that change on its
     own first. `what` says what the change is, for the commit's message.
@@ -830,7 +832,10 @@ def ways_past(manifest, task, project, git_root, paths, what, adopt=False):
 
     `adopt` adds a third way, for a change in the committing task's own
     declared files: a start that adopts it as this task's work, spelled with
-    the plan's names for the paths (`_scoped_commit.declared_work`)."""
+    the plan's names for the paths (`_scoped_commit.declared_work`), and
+    leaving out of the `--adopt` value, by name, a path holding a comma and a
+    path another started task holds by the reading the start refuses on
+    (`_held_reading.held_reading`, over `mpath`'s evidence and `config`)."""
     owners = _declarers(manifest, task, project, git_root, paths)
     named = ", ".join(sorted(owners))
     root = shlex.quote(git_root)
@@ -860,11 +865,34 @@ def ways_past(manifest, task, project, git_root, paths, what, adopt=False):
             if _task_outputs.covers(rel, path):
                 return name.rstrip("/") + path[len(rel.rstrip("/")):]
         return path
+    # A path the start's held reading charges to another task is refused by
+    # the start, and a comma splits the `--adopt` value, so neither enters the
+    # pasted value.
+    held, _released = _held_reading.held_reading(
+        project, git_root, manifest, task, mpath, config, dirty=list(paths))
+    taken = dict((p, sorted(set(h[1] for h in held
+                                if _task_outputs.covers(p, h[0])
+                                or _task_outputs.covers(h[0], p))))
+                 for p in paths)
+    spelled_paths = [(p, plan_spelling(p)) for p in paths]
+    adoptable = [n for p, n in spelled_paths if not taken[p] and "," not in n]
+    comma = [n for p, n in spelled_paths if not taken[p] and "," in n]
+    left_out = ["%s (declared by started task %s)" % (n, ", ".join(taken[p]))
+                for p, n in spelled_paths if taken[p]]
+    notes = ""
+    if left_out:
+        notes += ("; not adoptable here, another started task declares it: %s"
+                  % (", ".join(left_out),))
+    if comma:
+        notes += ("; no --adopt value is printed for %s, a path holding a "
+                  "comma, which the flag splits on" % (", ".join(comma),))
+    if not adoptable:
+        return text + notes
     return ("%s - or, when the change is this task's own work, adopt it at a "
-            "start (`/audit:task start %s --adopt %s --reason %s`), then commit"
-            % (text, task.get("id"),
-               shlex.quote(",".join(plan_spelling(p) for p in paths)),
-               shlex.quote("<why this change is %s's work>" % task.get("id"))))
+            "start (`/audit:task start %s --adopt %s --reason %s`), then commit%s"
+            % (text, task.get("id"), shlex.quote(",".join(adoptable)),
+               shlex.quote("<why this change is %s's work>" % task.get("id")),
+               notes))
 
 
 def predecessor_trailer(attribution):
@@ -911,7 +939,7 @@ def guard_state_dir(project, config):
 
 
 def attempt_refusal(manifest, task, project, git_root, config, targets,
-                    pending):
+                    pending, mpath=None):
     """`(refusal, notes, attribution)` - whether this commit would carry
     anything but its attempt.
 
@@ -923,7 +951,8 @@ def attempt_refusal(manifest, task, project, git_root, config, targets,
     file's mtime against `startedAt` does, and the refusal names that basis.
     A task recording more than one attempt with no record is not asked the
     first question: its re-start re-stamped `startedAt`, and its own earlier
-    edit would read as older dirt."""
+    edit would read as older dirt. `mpath` is the manifest whose evidence the
+    `--adopt` hint's held reading reads, as the start does."""
     record, _why = _scoped_commit.start_snapshot(task)
     # The marker is in the plan, the record it names in the clone that took
     # it: a clone without that record has none to decide by.
@@ -943,7 +972,7 @@ def attempt_refusal(manifest, task, project, git_root, config, targets,
             mine["basis"], ways_past(manifest, task, project, git_root,
                                      mine["predates"],
                                      "uncommitted work from before the attempt",
-                                     adopt=True)))
+                                     adopt=True, mpath=mpath, config=config)))
     # NOTHING DATES IT, AND ANOTHER STARTED TASK DECLARES IT: with no start
     # record and no `startedAt`, nothing says whether the change is this
     # attempt's, and another started, unfinished declarer is the likeliest
@@ -1592,7 +1621,8 @@ def _commit_work(manifest, phase, task, manifest_path, project, git_root,
     # THE ATTEMPT, still before staging: older dirt in a declared file and a
     # change nobody declares are both refused with nothing to undo.
     refusal, notes, attribution = attempt_refusal(
-        manifest, task, project, git_root, config, targets, pending)
+        manifest, task, project, git_root, config, targets, pending,
+        mpath=manifest_path)
     skipped = skipped + notes
     if refusal:
         answer = _scoped_commit.answer(skipped, refused=refusal)

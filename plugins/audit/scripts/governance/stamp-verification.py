@@ -1953,11 +1953,33 @@ def _house_script(cmd):
 # starts prints paths relative to that directory, not the repository root.
 _RUN_DIR_FLAGS = ("-C", "--dir", "--prefix", "--cwd")
 
+# Package-manager flags that take a separate value, skipped with it so the
+# value is not read as the run subcommand.
+_PM_VALUE_FLAGS = ("--filter", "-F", "--workspace")
+
+
+def _bare_name(program):
+    """`program`'s file name without a Windows launcher extension, lower-cased:
+    `/usr/bin/npm` and `npm.cmd` are both `npm`."""
+    name = os.path.basename(str(program)).lower()
+    return name.rsplit(".", 1)[0] if name.endswith((".cmd", ".exe")) else name
+
 
 def command_dir(cmd):
     """The repository-relative directory `cmd` runs its runner in, or None when
     the command does not say: a package manager's `-C`/`--dir`/`--prefix`/
-    `--cwd` value, or a leading `cd DIR &&` inside an `sh -c` string."""
+    `--cwd` value, or a leading `cd DIR &&` inside an `sh -c` string.
+
+    Only the package manager's own flags are read. For pnpm and yarn those are
+    the ones before the first positional word (the run subcommand or script);
+    a `--dir` after it belongs to the runner the script starts
+    (`pnpm test --dir x`). For npm they are every flag before `--`, the
+    script name included (`npm run test --prefix packages/api`): npm parses its
+    configuration from the whole command line and ends that parse at `--`, so
+    only what follows `--` is the script's.
+    https://docs.npmjs.com/cli/v11/commands/npm-run-script (the `--` argument
+    separator) and https://docs.npmjs.com/cli/v11/using-npm/config (`prefix`,
+    shorthand `-C`)."""
     argv = list(cmd or ())
     if len(argv) >= 3 and os.path.basename(argv[0]) in ("sh", "bash") and argv[1] == "-c":
         try:
@@ -1967,12 +1989,23 @@ def command_dir(cmd):
         if len(words) >= 3 and words[0] == "cd" and words[2] == "&&":
             return _as_rel(words[1], ())
         argv = words
-    for i, word in enumerate(argv):
+    flags_after_script = bool(argv) and _bare_name(argv[0]) == "npm"
+    i = 1
+    while i < len(argv):
+        word = argv[i]
+        if word == "--":
+            return None
+        if not word.startswith("-"):
+            if flags_after_script:
+                i += 1
+                continue
+            return None
         for flag in _RUN_DIR_FLAGS:
-            if word == flag and i + 1 < len(argv):
-                return _as_rel(argv[i + 1], ())
+            if word == flag:
+                return _as_rel(argv[i + 1], ()) if i + 1 < len(argv) else None
             if flag.startswith("--") and word.startswith(flag + "="):
                 return _as_rel(word[len(flag) + 1:], ())
+        i += 2 if word in _PM_VALUE_FLAGS else 1
     return None
 
 
@@ -1980,6 +2013,12 @@ def _is_package(rel_dir, roots):
     """True when `rel_dir` holds a package.json under one of `roots`."""
     return bool(rel_dir) and any(
         os.path.isfile(os.path.join(r, rel_dir, "package.json")) for r in roots if r)
+
+
+def _root_is_package(roots):
+    """True when the repository root itself holds a package.json under one of
+    `roots` - a runner started there prints paths relative to the root."""
+    return any(os.path.isfile(os.path.join(r, "package.json")) for r in roots if r)
 
 
 def package_root(rel, roots):
@@ -2006,8 +2045,9 @@ def package_declared(path, tests, cmd, roots, others=()):
     resolution equal to a declared file is that file - the runner resolved
     the path there. When it does not, `path` is resolved against each declared
     file's own package root, and refused if another package carries a file at
-    the same package-relative path (the runner may have run that one) or the
-    tree could not be listed. Only an exact resolution to a declared file is
+    the same package-relative path (the runner may have run that one) - the
+    root package included, whose twin is `path` itself - or the tree could not
+    be listed. Only an exact resolution to a declared file is
     ever credited."""
     if not path or posixpath.isabs(path) or path.split("/")[0] == "..":
         return None
@@ -2029,6 +2069,8 @@ def package_declared(path, tests, cmd, roots, others=()):
     tail = "/" + path
     if any(o != hits[0] and o.endswith(tail) and _is_package(o[:-len(tail)], roots)
            for o in others):
+        return None
+    if path in others and _root_is_package(roots):
         return None
     return hits[0]
 

@@ -1745,6 +1745,17 @@ TRIPWIRE_POWER = 1.5
 TRIPWIRE_FLOOR = 1e-6
 TRIPWIRE_CEILING = 1.0
 TRIPWIRE_DEADLINE = 10.0
+# A runner's speed is read off TRIPWIRE_REFERENCE, a search of known linear cost:
+# one start, the command key, a JSON string body with one reading per character,
+# failing at the next key. Node's child times it over the same texts before the
+# pattern, and a pattern search is judged by its time over the reference's at the
+# same length - at most TRIPWIRE_RATIO - so a slow runner, which slows both, is told
+# apart from a slow pattern, which slows one. Node's child is killed at
+# TRIPWIRE_RATIO times the reference child's own run when that is longer than
+# TRIPWIRE_DEADLINE (esc72, esc73).
+TRIPWIRE_REFERENCE = r'"command"\s*:\s*"(?:[^"\\]|\\.)*"\s*,\s*"(?!description)'
+TRIPWIRE_RATIO = 16.0
+REFERENCE_ENGINES = ("node",)
 # Node's child times each length once per round, the lengths in turn, for at
 # least min_rounds and until budget seconds are spent, and keeps the least time of
 # each: a single pause inflates one timing that the least discards, and a slower
@@ -1883,27 +1894,58 @@ def child_output(proc, left):
     return out, err, True
 
 
-def collect_timers(procs, started, deadline=TRIPWIRE_DEADLINE):
-    """`{engine: result}` of children started together at `started`. One
-    deadline counts from that start for all of them - each child's own, since
-    they began at once - and a child that exited before its turn is read, so a
-    slow child read first cannot spend a later one's time."""
+def collect_timers(procs, started, deadlines=None):
+    """`{engine: result}` of children started together at `started`. Each
+    engine's deadline - `deadlines[engine]`, else TRIPWIRE_DEADLINE - counts from
+    that start, since they began at once, and a child that exited before its turn
+    is read, so a slow child read first cannot spend a later one's time."""
     results = {}
     for name, proc in procs:
+        deadline = (deadlines or {}).get(name, TRIPWIRE_DEADLINE)
         out, err, killed = child_output(
             proc, max(0.0, deadline - (time.monotonic() - started)))
         results[name] = {"killed": killed, "code": proc.returncode,
+                         "deadline": deadline,
                          "read": time.monotonic() - started,
                          "err": err.decode("utf-8", "replace"),
                          "data": None if killed else timer_answer(out)}
     return results
 
 
-def run_timers(engines, job_path):
+def run_timers(engines, job_path, deadlines=None):
     """Every engine's child on one job, started together, each killed when it is
-    still running TRIPWIRE_DEADLINE seconds after the start: `{engine: result}`."""
+    still running its deadline after the start: `{engine: result}`."""
     procs = start_timers(engines, job_path)
-    return collect_timers(procs, time.monotonic())
+    return collect_timers(procs, time.monotonic(), deadlines)
+
+
+def reference_deadline(ref):
+    """The kill deadline a pattern child gets after its engine's reference child
+    `ref`: TRIPWIRE_RATIO times the reference's run, never under TRIPWIRE_DEADLINE,
+    and TRIPWIRE_DEADLINE when the reference gave no answer."""
+    if ref is None or ref["killed"] or ref["data"] is None:
+        return TRIPWIRE_DEADLINE
+    return max(TRIPWIRE_DEADLINE, TRIPWIRE_RATIO * ref["read"])
+
+
+def referenced_run(engines, pattern, inputs, job_path):
+    """`{engine: result}` of `pattern` over `inputs`; an engine in REFERENCE_ENGINES
+    first times TRIPWIRE_REFERENCE on the same texts, kept as its result's
+    `reference`, and that run sets its deadline."""
+    def write(rx):
+        with open(job_path, "w", encoding="utf-8") as fh:
+            json.dump(dict(TIMER_JOB, pattern=rx, inputs=inputs, **PY_TIMER_JOB), fh)
+    refs = {}
+    ref_engines = [e for e in engines if e[0] in REFERENCE_ENGINES]
+    if ref_engines:
+        write(TRIPWIRE_REFERENCE)
+        refs = run_timers(ref_engines, job_path)
+    write(pattern)
+    results = run_timers(engines, job_path, dict(
+        (name, reference_deadline(ref)) for name, ref in refs.items()))
+    for name, ref in refs.items():
+        results[name]["reference"] = ref
+    return results
 
 
 def tripwire_runs(pattern, engines, root):
@@ -1917,11 +1959,8 @@ def tripwire_runs(pattern, engines, root):
                                       (label + ", then a destructive call",
                                        TRIPWIRE_TWIN, twin_counted)):
             inputs = [tool_input(make(n) + suffix) for n in TRIPWIRE_UNITS]
-            job = dict(TIMER_JOB, pattern=pattern, inputs=inputs, **PY_TIMER_JOB)
-            with open(job_path, "w", encoding="utf-8") as fh:
-                json.dump(job, fh)
             runs.append((name, counted, [len(text) for text in inputs],
-                         run_timers(engines, job_path)))
+                         referenced_run(engines, pattern, inputs, job_path)))
     return runs
 
 
@@ -1940,7 +1979,8 @@ def timing_faults(runs, engine):
     for name, _counted, lengths, results in runs:
         got = results[engine]
         if got["killed"]:
-            faults.append("%s: killed at the %gs deadline" % (name, TRIPWIRE_DEADLINE))
+            faults.append("%s: killed at the %gs deadline"
+                          % (name, got.get("deadline", TRIPWIRE_DEADLINE)))
             continue
         if got["data"] is None:
             faults.append("%s: no answer (exit %r): %s"
@@ -1958,9 +1998,37 @@ def timing_faults(runs, engine):
             faults.append("%s: grew %.1fx from %d to %d characters, bound %.0fx%s" % (
                 name, grew, lengths[0], lengths[-1], bound,
                 "" if reps is None else ", over %r searches a length" % (reps,)))
-        if secs[-1] > TRIPWIRE_CEILING:
-            faults.append("%s: %.3fs at the longest" % (name, secs[-1]))
+        over = reference_fault(got, secs)
+        if over:
+            faults.append("%s: %s" % (name, over))
     return faults, least, longest
+
+
+def reference_ratio(got, secs):
+    """The pattern's time at the longest length over TRIPWIRE_REFERENCE's in the
+    same engine - a time under TRIPWIRE_FLOOR read as the floor - or None when no
+    reference answered."""
+    ref = got.get("reference")
+    data = ref and not ref["killed"] and ref["data"]
+    if not data or data.get("fault") is not None or not data["seconds"]:
+        return None
+    return secs[-1] / max(data["seconds"][-1], TRIPWIRE_FLOOR)
+
+
+def reference_fault(got, secs):
+    """The fault in one result's longest time, or "": over TRIPWIRE_RATIO times the
+    reference's when its engine timed one, else over TRIPWIRE_CEILING seconds; an
+    engine in REFERENCE_ENGINES whose reference gave no answer is a fault."""
+    ratio = reference_ratio(got, secs)
+    if ratio is not None:
+        return ("" if ratio <= TRIPWIRE_RATIO else
+                "%.1fx TRIPWIRE_REFERENCE's time at the longest, bound %gx"
+                % (ratio, TRIPWIRE_RATIO))
+    if "reference" in got:
+        return "TRIPWIRE_REFERENCE gave no time to judge against"
+    if secs[-1] > TRIPWIRE_CEILING:
+        return "%.3fs at the longest" % secs[-1]
+    return ""
 
 
 def virtual_series(costs, deadline=TRIPWIRE_SERIES_DEADLINE):
@@ -2186,7 +2254,8 @@ def _exited_child_case(check):
         while fast_proc.poll() is None and time.monotonic() - waited < BUILD_TIMEOUT:
             time.sleep(0.01)
         exited = fast_proc.poll() is not None
-        got = collect_timers(procs, time.monotonic(), deadline=0.0)
+        got = collect_timers(procs, time.monotonic(),
+                             {"slow": 0.0, "fast": 0.0})
     finally:
         for _name, proc in procs:
             if proc.poll() is None:
@@ -2203,7 +2272,41 @@ def _exited_child_case(check):
           and got["fast"]["code"] == 0)
 
 
+LINE_LIMIT = 100
+
+
+def over_long_lines(path):
+    """The 1-based numbers of the lines of `path` longer than LINE_LIMIT characters,
+    the file read as UTF-8 whatever the locale's code page is."""
+    with open(path, encoding="utf-8") as handle:
+        return [n for n, line in enumerate(handle, 1)
+                if len(line.rstrip("\n")) > LINE_LIMIT]
+
+
+def _line_width_case(check):
+    """No line of this suite runs past LINE_LIMIT characters, and the reader of
+    that rule counts a non-ASCII line by its characters."""
+    long_lines = over_long_lines(os.path.join(_harness.TESTS_DIR,
+                                              "test_build_shop.py"))
+    check("esc74 no line of this suite is over %d characters; lines over: %r"
+          % (LINE_LIMIT, long_lines[:5]), not long_lines)
+    scratch = tempfile.mkdtemp(prefix="width-")
+    try:
+        probe = os.path.join(scratch, "probe.py")
+        with open(probe, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("short \u00e9\n" + "\u00e9" * LINE_LIMIT + "\n"
+                         + "x" * (LINE_LIMIT + 1) + "\n" + "\u00e9" * (LINE_LIMIT + 1)
+                         + "\n")
+        found = over_long_lines(probe)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    check("esc75 a file with non-ASCII text is read without a decode error and a "
+          "line of exactly %d characters stays quiet beside one a character over; "
+          "lines over: %r" % (LINE_LIMIT, found), found == [3, 4])
+
+
 def _tripwire_cases(check, root):
+    _line_width_case(check)
     _span_judgement_cases(check)
     _timing_faults_cases(check)
     _exited_child_case(check)
@@ -2249,18 +2352,91 @@ def _tripwire_cases(check, root):
             continue
         slow, least, longest = timing_faults(runs, engine)
         check("%s every kind of long passed-over text, at %r units, is answered in "
-              "%s's regex engine: no child killed at TRIPWIRE_DEADLINE, the growth "
+              "%s's regex engine: no child killed at its deadline, the growth "
               "from the shortest to the longest within the ratio of their lengths "
-              "to the TRIPWIRE_POWER (least room %s), the longest within "
-              "TRIPWIRE_CEILING (%.4fs); %r"
+              "to the TRIPWIRE_POWER (least room %s), the longest (%.4fs) within "
+              "%s; %r"
               % (time_id, TRIPWIRE_UNITS, engine,
-                 "none judged" if least is None else "%.2f" % least, longest, slow),
+                 "none judged" if least is None else "%.2f" % least, longest,
+                 "TRIPWIRE_RATIO times TRIPWIRE_REFERENCE's time"
+                 if engine in REFERENCE_ENGINES else "TRIPWIRE_CEILING", slow),
               not slow and least is not None)
         wrong = verdict_faults(runs, engine)
         check("%s ...and in %s every long harmless command answers no match and "
               "every one ending in a destructive call answers a match, at every "
               "length - after a quote left unpaired, none; wrong %r"
               % (verdict_id, engine, wrong), not wrong)
+    _reference_judgement_cases(check)
+    if node is None:
+        _harness.skip(check, "esc73", "node is not on PATH, so the pattern was not "
+                      "run as a JavaScript regex", True)
+        return
+    _escaped_quotes_at_4x_case(check, pattern, [("node", [node, "-e", _JS_TIMER])],
+                               root)
+
+
+def _reference_result(ref_secs, killed=False):
+    """A hand-built node result whose reference child timed `ref_secs`."""
+    ref = {"killed": killed, "read": 0.1,
+           "data": None if killed else {"seconds": list(ref_secs)}}
+    return {"reference": ref}
+
+
+def _reference_judgement_cases(check):
+    """`reference_fault` fires on a pattern slower than TRIPWIRE_RATIO times the
+    reference at the longest length and stays quiet just under it, whatever the
+    seconds; a missing reference is a fault, and a result with no reference is
+    judged by TRIPWIRE_CEILING as before."""
+    ref = (1e-5, 0.5)
+    over = reference_fault(_reference_result(ref), [1e-5, 0.5 * TRIPWIRE_RATIO * 1.05])
+    under = reference_fault(_reference_result(ref), [1e-5, 0.5 * TRIPWIRE_RATIO * 0.95])
+    lost = reference_fault(_reference_result(ref, killed=True), [1e-5, 1e-3])
+    ceiling = reference_fault({}, [1e-5, TRIPWIRE_CEILING * 2])
+    check("esc72 a pattern at 1.05x TRIPWIRE_RATIO times the reference's longest "
+          "time is a fault (%r) and one at 0.95x is not (%r), though both run %gs - "
+          "over TRIPWIRE_CEILING; a reference that gave no answer is a fault (%r), "
+          "and a result with none is judged by TRIPWIRE_CEILING (%r)"
+          % (over, under, 0.5 * TRIPWIRE_RATIO, lost, ceiling),
+          over.startswith("%.1fx TRIPWIRE_REFERENCE" % (TRIPWIRE_RATIO * 1.05))
+          and under == "" and lost.startswith("TRIPWIRE_REFERENCE gave no time")
+          and ceiling == "%.3fs at the longest" % (TRIPWIRE_CEILING * 2))
+
+
+def _escaped_quotes_at_4x_case(check, pattern, engines, root):
+    """The escaped-quotes kind and its destructive twin at four times
+    TRIPWIRE_UNITS' longest length, in node: grown within the span bound from the
+    shortest, at most TRIPWIRE_RATIO times the reference, and matched as counted."""
+    label, make, twin_counted = TRIPWIRE_KINDS[0]
+    units = (TRIPWIRE_UNITS[0], TRIPWIRE_UNITS[-1] * 4)
+    job_path = os.path.join(tempfile.mkdtemp(prefix="tripwire-4x-", dir=root),
+                            "job.json")
+    seen, faults = [], []
+    for suffix, counted in (("", False), (TRIPWIRE_TWIN, twin_counted)):
+        inputs = [tool_input(make(n) + suffix) for n in units]
+        got = referenced_run(engines, pattern, inputs, job_path)["node"]
+        data = None if got["killed"] else got["data"]
+        if data is None or data.get("fault") is not None:
+            faults.append("%r: no answer (killed %r, exit %r): %s" % (
+                suffix, got["killed"], got["code"], quoted(got["err"], 300)))
+            continue
+        lengths = [len(text) for text in inputs]
+        grew, bound = span_growth(lengths, data["seconds"])
+        ratio = reference_ratio(got, data["seconds"])
+        seen.append((suffix, lengths[-1], round(grew, 1), round(bound),
+                     None if ratio is None else round(ratio, 2)))
+        if grew > bound:
+            faults.append("%r grew %.1fx, bound %.0fx" % (suffix, grew, bound))
+        if ratio is None or ratio > TRIPWIRE_RATIO:
+            faults.append("%r at %r times the reference, bound %g"
+                          % (suffix, ratio, TRIPWIRE_RATIO))
+        if data["matched"] != [counted] * len(units):
+            faults.append("%r matched %r" % (suffix, data["matched"]))
+    check("esc73 %s, and then a destructive call, at %r units answers in node "
+          "within the span bound and at most TRIPWIRE_RATIO (%g) times "
+          "TRIPWIRE_REFERENCE's time, matched as counted; (suffix, characters, "
+          "grew, bound, ratio) %r; faults %r"
+          % (label, units, TRIPWIRE_RATIO, seen, faults),
+          len(seen) == 2 and not faults)
 
 
 def _selftest():

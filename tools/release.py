@@ -258,7 +258,7 @@ def origin_slug(ctx):
     def git(args):
         rc, out = ctx.run(["git"] + list(args))
         return out, rc
-    return load_published_check().repo_slug(git)[0]
+    return load_published_check(ctx.repo).repo_slug(git)[0]
 
 
 def excerpt(text, limit=600):
@@ -715,6 +715,19 @@ def release_body_plan(ctx, section, limit):
     return plan, None
 
 
+# How much of the last kept entry's first line a sentence quotes: entries are
+# long single bullets, and the sentence is one line of a refusal or a state detail.
+QUOTE_LIMIT = 80
+
+
+def _quoted_prefix(text, limit=QUOTE_LIMIT):
+    """`text` itself when it fits `limit` characters, else its first `limit`
+    characters and an ellipsis."""
+    if len(text) <= limit:
+        return text
+    return text[:limit].rstrip() + "..."
+
+
 def describe_body_plan(plan):
     """One sentence on what the Release body will be."""
     if not plan["left"]:
@@ -722,7 +735,7 @@ def describe_body_plan(plan):
             len(plan["body"]),)
     return ("the Release body will be cut after entry %d, %r: %d left out, "
             "with a link to CHANGELOG.md at the tag"
-            % (plan["kept"], plan["last"], plan["left"]))
+            % (plan["kept"], _quoted_prefix(plan["last"]), plan["left"]))
 
 
 def _held(fragments):
@@ -2977,6 +2990,16 @@ def _release_runner(sent):
         default=(1, "no such tag"))
 
 
+def _with_published_check(root):
+    """`root` with this checkout's `tools/check-release-published.py` copied
+    in: `origin_slug` reads it from the tree it is given."""
+    import shutil
+    os.makedirs(os.path.join(root, "tools"), exist_ok=True)
+    shutil.copy(os.path.join(REPO, "tools", "check-release-published.py"),
+                os.path.join(root, "tools"))
+    return root
+
+
 def _release_cases(check):
     from _suite import remove_tree          # tools/_suite.py says why here
 
@@ -3007,7 +3030,8 @@ def _release_cases(check):
           "counting the entries left out and linking CHANGELOG.md at the tag: "
           "%r" % (problems[:2],), not problems)
 
-    tmp = _fragment_fixture({}, "# Changelog\n\n" + section)
+    tmp = _with_published_check(
+        _fragment_fixture({}, "# Changelog\n\n" + section))
     try:
         sent = []
         runner = _release_runner(sent)
@@ -3039,6 +3063,37 @@ def _release_cases(check):
     finally:
         remove_tree(tmp)
 
+    # A 600-character first line is the shape a CHANGELOG entry really has; the
+    # sentence quotes a bounded prefix of it, and a short line stays whole.
+    long_line = "- **Wide.** " + "w" * 588
+    wide = describe_body_plan({"body": "", "kept": 2, "left": 3,
+                               "last": long_line})
+    short = describe_body_plan({"body": "", "kept": 2, "left": 3,
+                                "last": "- short entry"})
+    check("rl40e a plan whose last kept entry is a 600-character bullet "
+          "describes the cut in a bounded sentence ending its quote in an "
+          "ellipsis, and a short entry is quoted whole: %r / %r"
+          % (wide, short),
+          len(long_line) == 600 and len(wide) < 200
+          and "'%s..." % long_line[:QUOTE_LIMIT] in wide
+          and long_line[:QUOTE_LIMIT + 1] not in wide
+          and "%d left out" % 3 in wide
+          and "'- short entry'" in short and "..." not in short)
+
+    tmp = _fixture_repo()
+    try:
+        os.makedirs(os.path.join(tmp, "tools"))
+        _write_text(os.path.join(tmp, "tools", "check-release-published.py"),
+                    "def repo_slug(git):\n    return ('stub/from-ctx-repo', 0)\n")
+        ctx = _fragment_ctx(tmp, FakeRunner(
+            [(lambda c: "get-url" in c, (0, _ORIGIN_URL))]))
+        got = origin_slug(ctx)
+        check("rl40f origin_slug loads the published check from ctx.repo, not "
+              "from this module's own checkout: %r" % (got,),
+              got == "stub/from-ctx-repo")
+    finally:
+        remove_tree(tmp)
+
     # THE OTHER DIRECTION: a cut that always happened (or a link that always
     # came) would pass the case above; a section within the limit is sent as
     # the very bytes changelog_section returns, with no link and no question
@@ -3067,7 +3122,7 @@ def _release_cases(check):
     old = "# Changelog\n\n## [Unreleased]\n\n### Changed\n- an old entry\n"
     files = {"P9.%d.fixed.md" % n: "- fragment %d %s\n" % (n, "y" * 60)
              for n in range(1, 8)}
-    tmp = _fragment_fixture(files, old)
+    tmp = _with_published_check(_fragment_fixture(files, old))
     try:
         before = dict((rel, _read_text(os.path.join(tmp, rel)))
                       for rel in (CHANGELOG_REL, PLUGIN_JSON_REL))

@@ -655,6 +655,8 @@ def _cases(check):
 
     _nested_changed_cases(check)
     _repo_listing_cases(check)
+    _ci_hint_guard_cases(check)
+    _ci_git_root_cases(check)
     _harness.stage(check, "du-block", _unreadable_red_cases)
     _harness.stage(check, "dp-ci-block", _ci_hint_cases)
 
@@ -711,6 +713,90 @@ def _ci_hint_cases(check):
         check("dp-ci-covered (quiet twin) a workflow whose every step the "
               "gate contains prints no hint: %r" % (out3,),
               code3 == M.E_OK and "hint:" not in out3)
+    finally:
+        _harness.remove_tree(root)
+
+
+def _ci_hint_guard_cases(check):
+    """(dp-ci-raise) The CI-step hint is advisory: a reader that raises still
+    lets the derived gate be written, and one hint line says the hint could not
+    be read; the same project with a working reader prints no such line."""
+    failed = "hint: the CI workflows could not be read"
+    root = _harness.fixture_root("derive-phase-gate-ci-raise-")
+    real = M._ci_workflows
+
+    def boom(_root):
+        raise RuntimeError("workflow reader broke")
+    try:
+        said = {}
+        for label, reader in (("raises", boom), ("works", real)):
+            d, mpath, _base = _project(root, mode="shadow")
+            M._ci_workflows = reader
+            try:
+                code, out = _run([mpath, "P1"])
+            except Exception as exc:
+                code, out = "raised: %r" % (exc,), ""
+            finally:
+                M._ci_workflows = real
+            said[label] = (code, out, _raw(mpath)["phases"][0])
+        code, out, phase = said["raises"]
+        check("dp-ci-raise RED-FIRST: a hint reader that raises still writes "
+              "the derived gate, exit 0, and one line says the hint could not "
+              "be read: %r" % ((code, out[-300:]),),
+              code == M.E_OK and isinstance(phase.get("testGateDerived"), dict)
+              and out.count(failed) == 1 and "workflow reader broke" in out)
+        code, out, phase = said["works"]
+        check("dp-ci-raise-twin (quiet twin) the same project with a working "
+              "reader writes the gate and says nothing could not be read: %r"
+              % ((code, out[-300:]),),
+              code == M.E_OK and isinstance(phase.get("testGateDerived"), dict)
+              and failed not in out)
+    finally:
+        M._ci_workflows = real
+        _harness.remove_tree(root)
+
+
+def _ci_git_root_cases(check):
+    """(dp-ci-root) A project below its git root (`meta.gitRoot: ".."`) reads
+    `.github/workflows` at the git root, not a workflows folder inside the
+    project; and a workflows path that will not list is named, not silent."""
+    root = _harness.fixture_root("derive-phase-gate-ci-root-")
+    try:
+        d, mpath, _base = _project(root, mode="shadow")
+        sub = os.path.join(d, "app")
+        os.makedirs(os.path.join(sub, ".claude"))
+        os.makedirs(os.path.join(sub, "docs", "audit"))
+        for name in (_VERSION_SCRIPT, _FULL_LIST_SCRIPT, _RELATED_LIST_SCRIPT):
+            with open(os.path.join(d, name), encoding="utf-8") as fh:
+                _write_script(sub, name, fh.read())
+        plan = _raw(mpath)
+        plan["meta"]["gitRoot"] = ".."
+        sub_plan = os.path.join(sub, "docs", "audit", "audit-plan.json")
+        with open(sub_plan, "w", encoding="utf-8") as fh:
+            json.dump(plan, fh, indent=2)
+        for where, step in ((d, "npm run deps:check"), (sub, "npm run proj:only")):
+            os.makedirs(os.path.join(where, ".github", "workflows"))
+            with open(os.path.join(where, ".github", "workflows", "ci.yml"),
+                      "w", encoding="utf-8") as fh:
+                fh.write("steps:\n  - run: %s\n" % (step,))
+        code, out = _run([sub_plan, "P1", "--dry-run", "--project-dir", sub])
+        hints = [ln for ln in out.splitlines() if ln.startswith("hint:")]
+        check("dp-ci-root a project below its git root names the git root's "
+              "workflow step `npm run deps:check`, once: %r" % ((code, hints),),
+              code == M.E_OK
+              and sum("`npm run deps:check`" in ln for ln in hints) == 1)
+        check("dp-ci-root-twin (quiet twin) the project's own workflows folder, "
+              "not the git root's, is not read: %r" % (hints,),
+              not any("proj:only" in ln for ln in hints))
+        d2, _m2, _b2 = _project(root, mode="shadow")
+        os.makedirs(os.path.join(d2, ".github"))
+        _write_script(d2, os.path.join(".github", "workflows"), "a file\n")
+        _w, _n, unreadable = M._ci_workflows(d2)
+        _w3, _n3, absent = M._ci_workflows(os.path.join(root, "no-such"))
+        check("dp-ci-unlisted a workflows path that will not list is named as "
+              "unreadable; an absent one is no CI, named nowhere: %r"
+              % ((unreadable, absent),),
+              unreadable == [".github/workflows/"] and absent == [])
     finally:
         _harness.remove_tree(root)
 
