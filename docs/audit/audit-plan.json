@@ -16580,7 +16580,8 @@
       "P148.4",
       "P161.9-toy",
       "P195.5-fj9",
-      "P209.2-9dw"
+      "P209.2-9dw",
+      "P230.26-5a4"
     ],
     "tests/test__panel_composition.py": [
       "P131.1",
@@ -20809,6 +20810,9 @@
     ],
     "changelog.d/P230.18-5a4.fixed.md": [
       "P230.18-5a4"
+    ],
+    "changelog.d/P230.26-5a4.fixed.md": [
+      "P230.26-5a4"
     ]
   },
   "bugs": [

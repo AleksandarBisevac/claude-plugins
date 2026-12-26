@@ -715,7 +715,12 @@ def _anchor_cases(check):
     # ONE allowance, and it is the implementation. `posix_rel` is where the call
     # belongs; a table with no exemption for its own body would be satisfied only
     # by a helper that does not work.
-    _allowed = {"_output.py": 1}
+    # `audit-task.py` is the second row: its two calls sit in one function and
+    # both are consumed raw - one builds an absolute native directory, the other
+    # is compared with `os.pardir + os.sep`, which a forced "/" would break on
+    # Windows. px3 pins them to that function, so a third call elsewhere in the
+    # file is still counted here.
+    _allowed = {"_output.py": 1, "audit-task.py": 2}
     _raw = {}
     for _rel in _publishers:
         # A FILE THIS TABLE NAMES AND CANNOT OPEN IS A FINDING, not a traceback.
@@ -742,6 +747,38 @@ def _anchor_cases(check):
           % (_raw,),
           all(n == _allowed.get(f, 0) for f, n in _raw.items())
           and len(_raw) == len(_publishers))
+
+    # px3 NAMES WHERE px2's ALLOWANCE FOR audit-task.py LIVES. A file-wide count
+    # of 2 would also pass with the calls moved into a function that publishes
+    # the value, so the calls are counted per function, by AST: docstrings and
+    # comments cannot count, and the twin fixture proves the counter fires.
+    def _relpath_calls_by_function(source):
+        tree = ast.parse(source)
+        found = {}
+        for fn in ast.walk(tree):
+            if not isinstance(fn, ast.FunctionDef):
+                continue
+            found[fn.name] = sum(
+                1 for n in ast.walk(fn)
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                and n.func.attr == "relpath"
+                and isinstance(n.func.value, ast.Attribute)
+                and n.func.value.attr == "path")
+        return found
+
+    _fixture_calls = _relpath_calls_by_function(
+        "def f(a):\n    \"\"\"os.path.relpath(a)\"\"\"\n    return os.path.relpath(a)\n"
+        "def g(a):\n    # os.path.relpath(a)\n    return a\n")
+    _task_src = io.open(os.path.join(
+        _here, "../plugins/audit/scripts/manifest/audit-task.py"),
+        encoding="utf-8").read()
+    _task_calls = {k: v for k, v in
+                   _relpath_calls_by_function(_task_src).items() if v}
+    check("px3 the counter fires on a call and not on a docstring or comment, "
+          "and audit-task.py's raw relpath calls are exactly the two in "
+          "_task_tree_door: %r / %r" % (_fixture_calls, _task_calls),
+          _fixture_calls == {"f": 1, "g": 0}
+          and _task_calls == {"_task_tree_door": 2})
 
 
 
