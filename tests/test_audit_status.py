@@ -2417,6 +2417,42 @@ def _cases(_record):
         os.unlink(_ev_gap)
         os.unlink(_ev_phgap)
 
+    # A cancelled task's failed pointer is history: the gate passes over it and
+    # its text names what it left out. The twin keeps the same pointer on an
+    # in_progress task, where it must still fail the gate and name no left-out.
+    def _lc_plan(task_status):
+        return {"meta": {"version": 2}, "phases": [{
+            "id": "P9", "title": "e", "status": "in_progress", "tasks": [
+                {"id": "P9.1", "title": "t", "status": task_status,
+                 "testEvidence": {"runId": "R-P9.1", "status": "failed",
+                                  "at": "2026-01-01T00:00:00Z"}},
+                {"id": "P9.2", "title": "t", "status": "pending"}]}]}
+    _lc_paths = []
+    for _lc_status in ("cancelled", "in_progress"):
+        fd, _lc_p = tempfile.mkstemp(suffix=".json")
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(_lc_plan(_lc_status), fh)
+        _lc_paths.append(_lc_p)
+    try:
+        _c_lc, _o_lc, _e_lc = _cli_io([_lc_paths[0], "--gate", "--fail-on",
+                                       "failing-tests"])
+        check("lc4 --fail-on failing-tests over a CANCELLED task with a failed "
+              "pointer passes, and the output names what it left out and why",
+              _c_lc == 0 and "GATE PASSED: failing-tests" in _o_lc
+              and _o_lc.count("P9.1 (cancelled; its failed pointer is "
+                              "history)") == 1,
+              repr(_o_lc.strip()[-200:]))
+        _c_li, _o_li, _e_li = _cli_io([_lc_paths[1], "--gate", "--fail-on",
+                                       "failing-tests"])
+        check("lc5 SECOND DIRECTION: the same pointer on an IN_PROGRESS task "
+              "still fails the gate and is not reported as left out",
+              _c_li == 1 and "task P9.1 failed" in _o_li
+              and "pointer is history" not in _o_li,
+              repr(_o_li.strip()[-200:]))
+    finally:
+        for _lc_p in _lc_paths:
+            os.unlink(_lc_p)
+
     _ev_fh = M.CONDITION_HELP.get("failing-tests", "")
     _ev_nh = M.CONDITION_HELP.get("no-test-evidence", "")
     check("ev15 the REASONING travels with the condition rather than living only "

@@ -498,6 +498,17 @@ current. Neither is legacy, and a mutating command does not nudge you off either
   `no-test-evidence` trip on such a subject; neither is in `DEFAULT_GATE`, and the
   validator and `/audit:doctor` still report the record as a warning, so the default
   gate's verdict over a plan holding one is what it was.
+- **That a cancelled subject's evidence pointer still trips a test-evidence
+  condition.** A task or phase whose own status is `cancelled` will never be signed
+  off, so its `testEvidence` pointer is history: it trips neither `failing-tests` nor
+  `no-test-evidence`, and `--json`'s `testEvidence` lists it under `leftOutCancelled`
+  instead of `failing`, `noVerdict`, `unrecognised` or a gap class. This turns a gate
+  that refused such a plan into one that passes it, so it is stated here rather than
+  left to the gate's output: the gate's text names each subject it left out and why,
+  and the pointer itself stays on the record. The subject's workflow status decides
+  it, never the pointer's own word, so a `cancelled` run recorded on a task still in
+  progress trips `failing-tests` as before, and a pending, in-progress or blocked
+  subject's red is never left out.
 - **The CONTENTS of a cache block the plugin writes for itself.**
   `meta.ado.hierarchy`, `meta.ado.parentCandidates` and `meta.ado.connection` are
   cached *evidence*, re-derived by the `/audit:sync` subcommand that owns each one —
