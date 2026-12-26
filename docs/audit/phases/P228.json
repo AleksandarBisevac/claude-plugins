@@ -119,8 +119,10 @@
         "severity": "low",
         "file": "plugins/audit/scripts/governance/drive-phase.py:23804-23811",
         "issue": "The fallback now keeps the red's real introducers, so `deferred_findings` also appends `text_clause(mine.get('text'))`. That text says `<path> is in scope because the failing line ... names it`. `suite_only_findings` then narrows `file` to the suites alone. A red with prose-named files therefore files an issue saying a path is in scope while that finding's `file` field leaves it out. The task's acceptance allowed this narrowing, and `dfi19b` only covers an introducer whose basis is a touched source file. No case has a `text` hit in the refused-filing path.",
-        "resolution": "Either drop `text_clause` from the fallback issue, or add a clause saying the file field was narrowed to the suites because `finding` refused the wider scope. Add a `dfi19` variant whose introducers carry a `text` entry and assert the issue and `file` agree.",
-        "fixTask": "P228.37-o5v"
+        "resolution": "fixed in P228.37-o5v (0c05a010bc62): Either drop `text_clause` from the fallback issue, or add a clause saying the file field was narrowed to the suites because `finding` refused the wider scope. Add a `dfi19` variant whose introducers carry a `text` entry and assert the issue and `file` agree.",
+        "fixTask": "P228.37-o5v",
+        "commit": "0c05a010bc62",
+        "status": "fixed"
       },
       {
         "id": "P228-R11",
@@ -136,9 +138,16 @@
         "file": "changelog.d/P228.36-o5v.fixed.md:1",
         "issue": "The fragment the task declared was not written. The executor says a test-only change has nothing to describe. The two neighbouring tasks, P228.35 and P228.34, each wrote one for work that was largely test-side, and this one's absence is not caught by anything I read.",
         "resolution": "Either write a one-line fixed fragment saying the commit route's config hand-over to the held reading is now pinned by a case, or drop the file from the task's declared files."
+      },
+      {
+        "id": "P228-R13",
+        "severity": "low",
+        "file": "tests/test_build_shop.py:2279",
+        "issue": "`_line_width_case` opens the suite with `open(...)` and no `encoding`, while the file's other reads pass `encoding=\"utf-8\"` (for example lines 413 and 592). The file is pure ASCII now, so the case passes. A non-ASCII character added to the suite later would raise UnicodeDecodeError under the cp1252 sweep instead of giving a readable red. It would also report only the first 5 over-long lines.",
+        "resolution": "Open the file with `encoding=\"utf-8\"`, as the neighbouring cases do."
       }
     ],
-    "outcome": "[findings: 12 - 1 high, 0 med, 11 low; 9 with a recorded fix commit]"
+    "outcome": "[findings: 13 - 1 high, 0 med, 12 low; 10 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -18788,7 +18797,7 @@
     {
       "id": "P228.37-o5v",
       "title": "fix P228-R10: The fallback now keeps the red's real introducers, so `deferred...",
-      "status": "in_progress",
+      "status": "done",
       "description": "The fallback now keeps the red's real introducers, so `deferred_findings` also appends `text_clause(mine.get('text'))`. That text says `<path> is in scope because the failing line ... names it`. `suite_only_findings` then narrows `file` to the suites alone. A red with prose-named files therefore files an issue saying a path is in scope while that finding's `file` field leaves it out. The task's acceptance allowed this narrowing, and `dfi19b` only covers an introducer whose basis is a touched source file. No case has a `text` hit in the refused-filing path.\n\nAcceptance:\n(1) Either drop `text_clause` from the fallback issue, or add a clause saying the file field was narrowed to the suites because `finding` refused the wider scope. Add a `dfi19` variant whose introducers carry a `text` entry and assert the issue and `file` agree.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -18816,14 +18825,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "0c05a010bc62",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P228.37-o5v.fixed.md, plugins/audit/scripts/governance/drive-phase.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P228.37-o5v written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-26T09:06:11Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-26T09:51:13Z",
+      "verifiedBy": [
+        "tests/test_drive_phase.py: Either drop `text_clause` from the fallback issue, or add a clause saying the file field was narrowed to the suites because `finding` refused the wider scope"
+      ],
       "notes": [
         {
           "at": "2026-12-26T08:54:06Z",
@@ -18973,17 +18984,17 @@
             "ms": 23839,
             "round": 1,
             "startedAt": "2026-12-26T09:50:09Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 0c05a010bc62",
+            "kind": "commit",
+            "ms": 3766,
+            "startedAt": "2026-12-26T09:51:04Z"
           }
         ],
         "firstStartedAt": "2026-12-26T09:06:11Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-26T09:06:11Z",
-        "dirtyPaths": 3,
-        "record": "41b814973bbc027a5b086bd0805b160b"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -19289,6 +19300,53 @@
             "returnDigest": "sha256:86fe6643d3457a24117c13aad3cc07e6e7862b5d3b12315f9b409192d4cd0dce"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "0c05a010bc62",
+        "at": "2026-12-26T09:51:13Z",
+        "return": "P228.37-o5v `reviewerRecord` (start 2026-12-26T09:06:11Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-26T09:46:56Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py` in a throwaway tree at HEAD: the run timed out after 465 s and its process group was torn down; could-not-prove branch `not-run` - the change that would make the proof possible: make the declared test command run in a throwaway tree at HEAD - declare the command that does (`/audit:task build-command test ...`) and what it needs installed; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: case dfi19c sits in _deferred_introducer_units, which no STAGES row names, so it could not be placed in one block (in tests/test_drive_phase.py); deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:0e24b82d9412f702a4f34cd317ceeb5c01cfe4f2a713afbe39001fa1155f6805; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "f5cfd7d6cd0252a8cf54508f2838e5c27f845bfc",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "changelog.d/P228.37-o5v.fixed.md",
+              "sha256": "sha256:1830346e2a0082f8a8602d10cbfa19949c97aba0aedc2ff43af66d261df01e41"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/drive-phase.py",
+              "sha256": "sha256:86cd81f6cc960388d770fc275c849f1dd0d4cb14ef108b6e3b6580709650373e"
+            },
+            {
+              "path": "tools/affected.py",
+              "sha256": "sha256:e85dd36912d03dba0578bd722e509068f326b219137740e63f4b5bd9529c3ce3"
+            }
+          ],
+          "sha256": "sha256:f09a9baf64ed93ac334e2b210fa37325a5c88aa6e1baf7065d2ff958fd0a133b"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__evidence_io.py",
+              "sha256": "sha256:347f0679b026d5a1c56e770a2b06400e6d60e24b327cea362a38bc4a790a8029"
+            },
+            {
+              "path": "tests/test__refs.py",
+              "sha256": "sha256:a028b35f29fade800f35a237c017e9690e054aba80f04f5ea0239f11d198592d"
+            },
+            {
+              "path": "tests/test_drive_phase.py",
+              "sha256": "sha256:e30e2936a935db4644b164524e810861be6fdb72f2769585495515443f7f9e3a"
+            }
+          ],
+          "sha256": "sha256:429a8ec0ac09063785d0f6773f113781539a25327aaf2110501f35da856c56c6"
+        }
       }
     },
     {
@@ -19363,6 +19421,16 @@
           "at": "2026-12-26T09:50:06Z",
           "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-26T09:07:01Z over round {\"at\":\"2026-12-26T09:49:54Z\",\"round\":1}",
           "origin": "drive"
+        },
+        {
+          "at": "2026-12-26T09:51:37Z",
+          "text": "reviewer session e069c9a0-69f0-45b4-889e-2684497f3775 round 0: total_cost_usd=0.17227859999999998 (from its own result; stream P228.38-o5v.reviewer.20261226T095009Z.28981.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-26T09:51:50Z",
+          "text": "drive mark: integrated for the start of 2026-12-26T09:07:01Z: {\"followers\":[],\"head\":\"0c05a010bc624ce625a6aa562ecd69bc86f0dd54\",\"over\":\"2026-12-26T09:49:29Z.8f3775\",\"paths\":[\"changelog.d/P228.38-o5v.fixed.md\",\"tests/test_build_shop.py\"],\"regate\":false}",
+          "origin": "drive"
         }
       ],
       "fixes": [
@@ -19416,6 +19484,19 @@
             "kind": "wait",
             "ms": 0,
             "startedAt": "2026-12-26T09:26:06Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P228.38-o5v.20261226T090701Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-26T09:50:08Z"
+          },
+          {
+            "basis": "durationMs in session record P228.38-o5v.20261226T090701Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 21456,
+            "round": 1,
+            "startedAt": "2026-12-26T09:50:09Z"
           }
         ],
         "firstStartedAt": "2026-12-26T09:07:01Z"
@@ -19442,6 +19523,21 @@
           "head": "b15d896cf9060fa75b6178ccf288e78c6dfe198c",
           "startedAt": "2026-12-26T09:07:25Z",
           "ms": 68664
+        },
+        {
+          "role": "reviewer",
+          "start": "20261226T090701Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "e069c9a0-69f0-45b4-889e-2684497f3775",
+          "record": ".claude/state/sessions/drive/P228.38-o5v.20261226T090701Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "modelAlias": "sonnet",
+          "cost": 0.17227859999999998,
+          "stream": ".claude/state/sessions/P228.38-o5v.reviewer.20261226T095009Z.28981.jsonl",
+          "head": "f5cfd7d6cd0252a8cf54508f2838e5c27f845bfc",
+          "startedAt": "2026-12-26T09:50:09Z",
+          "ms": 21456
         }
       ],
       "lastRun": {
@@ -19637,6 +19733,39 @@
           "testsAddGaps": [],
           "testsAddUnchecked": [],
           "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-26T09:07:01Z",
+        "at": "2026-12-26T09:51:40Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "tests/test_build_shop.py:2279",
+              "issue": "`_line_width_case` opens the suite with `open(...)` and no `encoding`, while the file's other reads pass `encoding=\"utf-8\"` (for example lines 413 and 592). The file is pure ASCII now, so the case passes. A non-ASCII character added to the suite later would raise UnicodeDecodeError under the cp1252 sweep instead of giving a readable red. It would also report only the first 5 over-long lines.",
+              "resolution": "Open the file with `encoding=\"utf-8\"`, as the neighbouring cases do."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Task clause: \"Wrap the `got.get(\"deadline\", TRIPWIRE_DEADLINE)` argument onto a continuation line.\" The diff does this in `timing_faults`: the 108-character `faults.append(\"%s: killed at the %gs deadline\" ...)` becomes two lines, with `% (name, got.get(\"deadline\", TRIPWIRE_DEADLINE))` on the continuation. The string and arguments are unchanged, so behaviour is unchanged. The unchanged name `faults.append(...)` is still called, now across two lines. The task text says to wrap it, so keeping the call is what was asked. The diff keeps the existing `timing_faults` callers (lines 2166-2332) unaffected, because the signature and return are unchanged. A `tests.add` case, `esc74`, is added via `_line_width_case`. It scans the suite's own source for any line over `LINE_LIMIT = 100`. It is wired into `_tripwire_cases` as the first call. I read the dependants listed in the brief. The two evals case.yaml files, `tests/test__output_lints.py`, `PLUGIN-BUILD-GUIDE.md` and the two changelog fragments are not touched, and no pattern, deadline or role of the suite changed. I ran `awk` over the file: no line is over 100 characters now, and at the base only line 1982 (108 characters) was. So esc74 would have failed at HEAD and passes now. The case is slightly broader than the one line the task named, but it fits the stated 'rest of the file keeps to 88–100' rule. The claim says the line is wrapped, esc74 is added and a fragment is created. All three match the diff. It also says it counted lines at HEAD without running the suite, and that matches my own count. The fragment `changelog.d/P228.38-o5v.fixed.md` exists, states a threshold rather than a count of anything, and cites no register id. The added comment (a docstring) describes the code and carries no id or history.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "The filed redFirst status is not-attempted: \"tests.mode regression: only a tdd task owes a red-first proof\". No red run was recorded. By reading, esc74 fails on the base: line 1982 was 108 characters, which my awk count at f5cfd7d6c confirms.",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "The gate command is `python3 tools/sweep-selftests.py tests/test_build_shop.py`, which selects only that suite. The changed behaviour is a pure line wrap with identical string and arguments. The suite's existing timing_faults cases (2166-2332) exercise the kill-fault message and still read the same text, so they would still catch a changed message. I did not audit every case of the large suite beyond that."
+          },
+          "verdict": "findings",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-26T09:07:01Z",
+            "round": 1,
+            "tag": "2026-12-26T09:07:01Z round 1 sha256:73235cbd1581b8bbfbcaf7df3530b4413fa8715b0c21e42358558cb122e40f37",
+            "returnDigest": "sha256:0921cc7fbebaab9a43722ed4542479858c701eb0e44dfc0c446ad0bde53a9f77"
+          }
         }
       }
     }
@@ -19950,7 +20079,8 @@
         "docs/audit/evidence/returns"
       ],
       "retired": [
-        "P228.36-o5v"
+        "P228.36-o5v",
+        "P228.37-o5v"
       ]
     }
   },
@@ -19962,11 +20092,11 @@
   },
   "startedAt": "2026-12-25T14:51:24Z",
   "ci": {
-    "runId": "51924486115",
-    "sha": "b15d896cf9060fa75b6178ccf288e78c6dfe198c",
-    "at": "2026-12-26T09:32:36Z",
+    "runId": "51928733208",
+    "sha": "f5cfd7d6cd0252a8cf54508f2838e5c27f845bfc",
+    "at": "2026-12-26T09:51:16Z",
     "conclusion": "success",
-    "supersedes": "51921832322",
+    "supersedes": "51924486115",
     "history": [
       {
         "runId": "51811168888",
@@ -20225,6 +20355,12 @@
         "sha": "b15d896cf9060fa75b6178ccf288e78c6dfe198c",
         "conclusion": "success",
         "at": "2026-12-26T09:32:36Z"
+      },
+      {
+        "runId": "51928733208",
+        "sha": "f5cfd7d6cd0252a8cf54508f2838e5c27f845bfc",
+        "conclusion": "success",
+        "at": "2026-12-26T09:51:16Z"
       }
     ],
     "red": {

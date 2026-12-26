@@ -1979,7 +1979,8 @@ def timing_faults(runs, engine):
     for name, _counted, lengths, results in runs:
         got = results[engine]
         if got["killed"]:
-            faults.append("%s: killed at the %gs deadline" % (name, got.get("deadline", TRIPWIRE_DEADLINE)))
+            faults.append("%s: killed at the %gs deadline"
+                          % (name, got.get("deadline", TRIPWIRE_DEADLINE)))
             continue
         if got["data"] is None:
             faults.append("%s: no answer (exit %r): %s"
@@ -2271,7 +2272,20 @@ def _exited_child_case(check):
           and got["fast"]["code"] == 0)
 
 
+LINE_LIMIT = 100
+
+
+def _line_width_case(check):
+    """No line of this suite runs past LINE_LIMIT characters."""
+    with open(os.path.join(_harness.TESTS_DIR, "test_build_shop.py")) as handle:
+        long_lines = [n for n, line in enumerate(handle, 1)
+                      if len(line.rstrip("\n")) > LINE_LIMIT]
+    check("esc74 no line of this suite is over %d characters; lines over: %r"
+          % (LINE_LIMIT, long_lines[:5]), not long_lines)
+
+
 def _tripwire_cases(check, root):
+    _line_width_case(check)
     _span_judgement_cases(check)
     _timing_faults_cases(check)
     _exited_child_case(check)
