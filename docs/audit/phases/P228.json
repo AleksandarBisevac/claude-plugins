@@ -18565,6 +18565,11 @@
           "reader": "tests/test__refs.py",
           "reads": "tests/test_drive_phase.py",
           "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-26T09:06:57Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-26T09:06:11Z over scope 267301ac2654",
+          "origin": "drive"
         }
       ],
       "fixes": [
@@ -18585,7 +18590,7 @@
     {
       "id": "P228.38-o5v",
       "title": "fix P228-R11: The new `faults.append(...)` line is 108 characters, well past ...",
-      "status": "pending",
+      "status": "in_progress",
       "description": "The new `faults.append(...)` line is 108 characters, well past the 88–100 the rest of the file keeps to.\n\nAcceptance:\n(1) Wrap the `got.get(\"deadline\", TRIPWIRE_DEADLINE)` argument onto a continuation line.",
       "files": [
         "tests/test_build_shop.py",
@@ -18607,14 +18612,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-26T09:07:01Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -18633,7 +18638,18 @@
       ],
       "fixes": [
         "P228-R11"
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-26T09:07:01Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-26T09:07:01Z",
+        "dirtyPaths": 2,
+        "record": "b152f89aa555750c8b04e1c4149aa1f5"
+      }
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
@@ -18704,7 +18720,8 @@
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
       "held": [
-        "P228.36-o5v"
+        "P228.36-o5v",
+        "P228.37-o5v"
       ],
       "records": [
         "docs/audit/audit-plan.json",
