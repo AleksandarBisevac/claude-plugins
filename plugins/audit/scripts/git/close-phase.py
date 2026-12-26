@@ -154,6 +154,7 @@ import _loader  # noqa: E402  (script_path: the commit verbs run as subprocesses
 import _manifest_io as _mio                                          # noqa: E402
 import _manifest_rules as _rules  # noqa: E402  (revalidate what the stamp writes)
 import _panel_write  # noqa: E402  (the index lock the stub mirror is written under)
+import _proc_group  # noqa: E402  (the verb's own teardown runs before an outer kill)
 import _proposals  # noqa: E402  (parked_on_branch: the work this branch deferred)
 import _tree_stamp  # noqa: E402  (declared_scope: the one reading of a declared entry)
 import _verdict_binding as _vb  # noqa: E402  (the one rule for whether a verdict refuses a close)
@@ -1810,26 +1811,62 @@ def commit_leftovers(tree, paths, parent, phase_id):
 # back, the row inside the commit) is theirs to hold, not a second copy here.
 LANDING_SUBJECT = "landed on %s"
 
+# Seconds the commit verb may spend on its own work - loading the plan, staging,
+# reading the index back - on top of the commit it bounds.
+VERB_MARGIN_SECONDS = 60
+
+
+def commit_bounds(config):
+    """`(commit_seconds, backstop_seconds)` for one state commit.
+
+    The commit bound is `executor.commitSeconds`, else
+    `_scoped_commit.COMMIT_SECONDS`; the verb enforces it on git in git's own
+    session, which is what tears down git and the hook it runs. The backstop
+    on the verb outlasts that teardown - the commit bound, then SIGTERM and
+    SIGKILL each given `_proc_group.GRACE_SECONDS`, then the verb's own work -
+    so the inner bound is the one that fires."""
+    commit_seconds = _config_rules.commit_seconds_setting(config)
+    if commit_seconds is None:
+        commit_seconds = _scoped_commit.COMMIT_SECONDS
+    return commit_seconds, (commit_seconds + 2 * _proc_group.GRACE_SECONDS
+                            + VERB_MARGIN_SECONDS)
+
 
 def _commit_verb(script, manifest_path, phase_id, project, subject):
-    """`(answer, None)` - the state commit's `--json` answer - or `(None, why)`."""
+    """`(answer, None)` - the state commit's `--json` answer - or `(None, why)`.
+
+    The verb is handed the configured commit bound and held to the backstop
+    `commit_bounds` derives from it. A backstop that fires stops the verb with
+    `_proc_group` teardown, SIGTERM first, so the verb's own handler tears
+    down git and its hook before anything is killed outright."""
+    commit_seconds, backstop = commit_bounds(_journal_io.load_config(project))
     argv = [sys.executable, _loader.script_path(script), manifest_path, phase_id,
-            "--state", "--project", project, "--subject", subject, "--json"]
+            "--state", "--project", project, "--subject", subject, "--json",
+            "--commit-timeout", str(commit_seconds)]
     try:
-        done = subprocess.run(argv, cwd=project, stdout=subprocess.PIPE,
-                              stderr=subprocess.PIPE, timeout=300)
+        proc = subprocess.Popen(argv, cwd=project, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE,
+                                **_proc_group.group_kwargs())
     except (OSError, subprocess.SubprocessError) as exc:
         return None, "%s could not be run (%s)" % (script, exc)
-    text = done.stdout.decode("utf-8", "replace")
+    try:
+        out, err = proc.communicate(timeout=backstop)
+    except subprocess.TimeoutExpired:
+        _text, confirmed = _proc_group.stop_and_drain(proc)
+        return None, ("%s outlived its %gs backstop (the commit bound is %gs) "
+                      "and was stopped%s" % (
+                          script, backstop, commit_seconds,
+                          "" if confirmed else " (not confirmed)"))
+    text = out.decode("utf-8", "replace")
     try:
         answer = json.loads(text)
     except ValueError:
         return None, "%s exited %d with no answer it could read: %s" % (
-            script, done.returncode,
-            _excerpt.reason_of(done.stderr.decode("utf-8", "replace"), text))
-    if done.returncode != 0 or answer.get("refused"):
+            script, proc.returncode,
+            _excerpt.reason_of(err.decode("utf-8", "replace"), text))
+    if proc.returncode != 0 or answer.get("refused"):
         return None, "%s refused: %s" % (script, answer.get("refused")
-                                         or "exit %d" % (done.returncode,))
+                                         or "exit %d" % (proc.returncode,))
     return answer, None
 
 

@@ -92,7 +92,7 @@ PORTABILITY_MODES = ("strict", "warn", "off")
 KNOWN_EXECUTOR = {"runsGate", "maxHours", "waveWidth", "worktreeSetup",
                   "worktreeRoot", "writerModel", "writerBudgetUsd",
                   "writerEffort", "phaseGateOnly", "driveWithoutModel", "sessionMcp",
-                  "taskGateAlways"}
+                  "taskGateAlways", "commitSeconds"}
 # Mirror of `run-agent-session.EFFORTS`, the values its `--effort` takes: this
 # layer imports no entry point, so `executor.writerEffort` carries its own copy
 # and `we6` in `tests/test__config_rules.py` holds the two equal. The effort a
@@ -389,6 +389,22 @@ def writer_session_setting(config):
                           WRITER_BUDGET_RECOMMENDED_USD, WRITER_BUDGET_MEASURED,
                           WRITER_BUDGET_SET_COMMAND % WRITER_BUDGET_RECOMMENDED_USD))
     return {"model": model, "budget": "%s" % (budget,)}, None
+
+
+def commit_seconds_setting(config):
+    """`executor.commitSeconds` - how long one `git commit`, hooks included,
+    may run - or None when the key is absent or not a positive number.
+
+    None means the built-in bound, `_scoped_commit.COMMIT_SECONDS`: that
+    constant is the one source of the default, so the key is deliberately
+    absent from `hooks/_config.DEFAULTS` and a caller resolves None to it.
+    A refused value is reported by `validate_config`, not read here. No upper
+    cap: a large value only lengthens a wait."""
+    block = (config or {}).get("executor") if isinstance(config, dict) else None
+    reading = block.get("commitSeconds") if isinstance(block, dict) else None
+    if isinstance(reading, bool) or not isinstance(reading, (int, float)):
+        return None
+    return reading if reading > 0 else None
 
 
 def writer_effort(config):
@@ -948,6 +964,11 @@ def _check_executor(executor, findings, warnings):
                             "value outside this vocabulary is refused rather "
                             "than read as the default, the same shape "
                             "executor.runsGate uses above")
+    if ("commitSeconds" in executor
+            and commit_seconds_setting({"executor": executor}) is None):
+        findings.append("executor.commitSeconds must be a positive number of "
+                        "seconds - a limit that is already spent kills every "
+                        "commit before its hook has run")
     if "waveWidth" in executor and not _valid_wave_width(executor["waveWidth"]):
         findings.append("executor.waveWidth must be a whole number of at least 1 "
                         "or %r - a width of 0 would read as a drive that runs "

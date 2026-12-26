@@ -2983,6 +2983,31 @@ def _commit_limit_cases(check, repos):
     check("lim3 a limit of zero is a usage error that commits nothing, not a "
           "commit killed before its hook starts: %r" % (text[:200],),
           code == 2 and _head(fx) == before)
+    cfg_path = os.path.join(fx["root"], ".claude", "audit.config.json")
+    cfg = _mio.read_json(cfg_path) if os.path.exists(cfg_path) else {}
+    cfg.setdefault("executor", {})["commitSeconds"] = 1
+    if not os.path.isdir(os.path.dirname(cfg_path)):
+        os.makedirs(os.path.dirname(cfg_path))
+    with io.open(cfg_path, "w", encoding="utf-8") as fh:
+        json.dump(cfg, fh)
+    _write(os.path.join(fx["root"], OWNED), "a = 3  # bounded by the config\n")
+    _gate(fx)
+    before = _head(fx)
+    sleeping_hook(10)
+    started = time.time()
+    code, text = _cli(fx, "--subject", "the work")
+    took = time.time() - started
+    check("lim4 with no --commit-timeout, executor.commitSeconds 1 bounds the "
+          "commit: a hook sleeping 10 s is killed, the refusal names the 1 s "
+          "limit and HEAD has not moved (%.1f s): %r" % (took, text[:200]),
+          code != 0 and "ran past the 1 s" in text and _head(fx) == before
+          and took < 8)
+    sleeping_hook(3)
+    code, text = _cli(fx, "--subject", "the work", "--commit-timeout", "20")
+    check("lim5 ...and --commit-timeout 20 still wins over executor.commitSeconds "
+          "1: the same config lets a hook sleeping 3 s finish and the commit "
+          "lands: %r" % (text[:200],),
+          code == 0 and _head(fx) != before)
 
 
 def _restartable(fx):

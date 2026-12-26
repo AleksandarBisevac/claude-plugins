@@ -700,6 +700,12 @@ is still true of a nested key.
   `tests/test__verdict_binding.py` (`vb38`, `vb39`) are what hold the behaviour it
   describes.
 
+  **`executor.commitSeconds` is an added key and keeps it.** Absent, one `git commit`
+  the plugin makes is bounded by the built-in 600 seconds, as before. Set, it is a
+  positive number of seconds that bounds that commit, hooks included;
+  `commit-task-work.py --commit-timeout` still wins over it. A value that is not a
+  positive number is refused by the validator.
+
   **`executor.taskGateAlways` is an added key and keeps it.** Absent or empty, a task's
   gate defers exactly what it deferred before. Set, it is a list of suite paths: a suite
   it names that the affected selection picked and would leave to the phase gate runs in

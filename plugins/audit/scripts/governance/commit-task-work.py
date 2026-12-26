@@ -1445,8 +1445,8 @@ def build_parser():
                         dest="commit_timeout", metavar="SECONDS",
                         help="how long `git commit` - and the pre-commit hook "
                              "it runs - may take before its whole process "
-                             "group is killed (default: the built-in limit, "
-                             "which a slow hook may need raised)")
+                             "group is killed (default: the config's "
+                             "executor.commitSeconds, else the built-in limit)")
     parser.add_argument("--json", action="store_true", dest="as_json")
     return _claude_home.attach_usage_hint(parser)
 
@@ -2418,6 +2418,11 @@ def main(argv, out=print):
     project = os.path.abspath(args.project) if args.project \
         else _output.project_of_manifest(args.manifest)
     git_root = _invariants.git_root_for(manifest, project)
+    if args.commit_timeout is None:
+        # The flag wins; without it the project's `executor.commitSeconds`
+        # bounds the commit, and None leaves `_scoped_commit.COMMIT_SECONDS`.
+        args.commit_timeout = _config_rules.commit_seconds_setting(
+            _journal_io.load_config(project))
     if args.state:
         return main_state(args, manifest, project, git_root, out)
 

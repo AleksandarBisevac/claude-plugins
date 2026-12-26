@@ -2857,6 +2857,103 @@ def _record_landing_fixture(name, rows, files=(), sharded=True):
     return root, mpath, git
 
 
+def _commit_bound_fixture(name, commit_seconds, hook_body):
+    """A sharded plan whose shard carries an uncommitted landing stamp, a
+    `pre-commit` hook running `hook_body`, and `executor.commitSeconds` set."""
+    root = _harness.fixture_root(name)
+    git = _fixture_git(root)
+    _init_fixture_repo(git)
+    phase = _signed_phase("P1", "audit/p1-demo")
+    mpath = os.path.join(root, "docs", "audit", "audit-plan.json")
+    shard = os.path.join(root, "docs", "audit", "phases", "P1.json")
+    os.makedirs(os.path.dirname(shard))
+    with open(mpath, "w") as fh:
+        json.dump({"meta": {"developmentBranch": "main"}, "phases": [
+            {"id": "P1", "title": "One", "shard": "phases/P1.json"}]}, fh)
+    with open(shard, "w") as fh:
+        json.dump(phase, fh)
+    os.makedirs(os.path.join(root, ".claude"))
+    with open(os.path.join(root, ".claude", "audit.config.json"), "w") as fh:
+        json.dump({"executor": {"commitSeconds": commit_seconds}}, fh)
+    git("add", "-A")
+    git("commit", "-q", "-m", "base")
+    phase["mergedAt"] = "2026-09-01T00:00:00Z"
+    with open(shard, "w") as fh:
+        json.dump(phase, fh)
+    hook = os.path.join(root, ".git", "hooks", "pre-commit")
+    with open(hook, "w") as fh:
+        fh.write("#!/bin/sh\n" + hook_body)
+    os.chmod(hook, 0o755)
+    return root, mpath
+
+
+def _alive(pid):
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    return True
+
+
+def _commit_bound_cases(check):
+    """(cb1-cb3) A landing's state commit is bounded by `executor.commitSeconds`,
+    enforced on git and its hook by the verb, inside close-phase's backstop."""
+    import time
+    import _proc_group
+    root = None
+    try:
+        root, mpath = _commit_bound_fixture(
+            "closephase-commit-bound-stop", 2,
+            "echo $$ > \"$PWD/hook.pid\"\n"
+            "trap 'echo term > \"$PWD/hook.term\"; exit 1' TERM\n"
+            "sleep 6 & wait $!\n")
+        started = time.time()
+        answer, why = M._commit_verb("commit-task-work.py", mpath, "P1", root,
+                                     "landed on main")
+        took = time.time() - started
+        time.sleep(0.5)
+        pid = int(open(os.path.join(root, "hook.pid")).read().strip())
+        check("cb1 RED-FIRST: executor.commitSeconds 2 stops the landing's commit "
+              "through the verb's own bound - its refusal, not the backstop - "
+              "within a few seconds, the TERM-trapping hook torn down and no "
+              "index.lock left: answer %r, why %r, took %.1fs" % (
+                  answer, why, took),
+              answer is None and why is not None
+              and "refused" in why and "backstop" not in why
+              and took < 5.0
+              and os.path.exists(os.path.join(root, "hook.term"))
+              and not _alive(pid)
+              and not os.path.exists(os.path.join(root, ".git", "index.lock")))
+    finally:
+        if root:
+            _harness.remove_tree(root)
+    root = None
+    try:
+        root, mpath = _commit_bound_fixture(
+            "closephase-commit-bound-pass", 8, "sleep 3\n")
+        answer, why = M._commit_verb("commit-task-work.py", mpath, "P1", root,
+                                     "landed on main")
+        check("cb2 ALLOW: executor.commitSeconds 8 lets a hook sleeping 3s "
+              "finish and the landing's commit is made: answer %r, why %r" % (
+                  answer, why),
+              why is None and answer is not None and answer.get("committed"))
+    finally:
+        if root:
+            _harness.remove_tree(root)
+    bounds = getattr(M, "commit_bounds", None)
+    got = bounds({"executor": {"commitSeconds": 8}}) if bounds else None
+    check("cb3 close-phase's backstop on the verb is derived from "
+          "executor.commitSeconds - at least the bound plus two teardown "
+          "graces - and outlasts it: %r" % (got,),
+          got is not None and got[0] == 8
+          and got[1] >= 8 + 2 * _proc_group.GRACE_SECONDS)
+    unset = bounds({}) if bounds else None
+    check("cb4 an unset key falls to the built-in bound, and the backstop "
+          "follows it: %r" % (unset,),
+          unset is not None and unset[0] == M._scoped_commit.COMMIT_SECONDS
+          and unset[1] >= unset[0] + 2 * _proc_group.GRACE_SECONDS)
+
+
 def _record_landing_cases(check):
     """(cr33) A branch's runs are read from the branch's shards as they were
     from its ledger texts: run from the parent's tree, whose plan holds no
@@ -6465,6 +6562,7 @@ STAGES = (("tk-block", "_takeover_cases"), ("lk-block", "_lock_cases"),
           ("rs-block", "_read_set_reach_cases"), ("ov-block", "_override_cases"),
           ("la-block", "_landing_cases"),
           ("lr-block", "_record_landing_cases"),
+          ("cb-block", "_commit_bound_cases"),
           ("mr-block", "_malformed_record_landing_cases"),
           ("cci-block", "_ci_signoff_cases"),
           ("pw-block", "_plan_walker_cases"),
