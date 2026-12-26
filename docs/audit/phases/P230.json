@@ -3700,6 +3700,11 @@
           "reader": "tests/test__refs.py",
           "reads": "tests/test_drive_phase.py",
           "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-26T19:40:43Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-26T19:39:48Z over scope bed27323aec9",
+          "origin": "drive"
         }
       ],
       "timing": {
@@ -7214,7 +7219,14 @@
         "COMPATIBILITY.md",
         "tests/test_drive_phase.py",
         "tests/test_manage_worktrees.py",
-        "tests/test__doctor_setup.py"
+        "tests/test__doctor_setup.py",
+        "tests/test__refs.py",
+        "tools/prove-gates.py",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "plugins/audit/scripts/manifest/_branch.py",
+        "tests/test__config_rules.py",
+        "tests/test__manifest_phases.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -7265,6 +7277,48 @@
           "reader": "tests/test__doctor_setup.py",
           "reads": "plugins/audit/scripts/status/_doctor_setup.py",
           "text": "declared to answer a reading: tests/test__doctor_setup.py reads plugins/audit/scripts/status/_doctor_setup.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:41:38Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-26T19:41:38Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-26T19:41:38Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "plugins/audit/README.md",
+          "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/README.md - quotes its text beside its path: '| step `decide-high-risk` |'"
+        },
+        {
+          "at": "2026-12-26T19:41:38Z",
+          "reader": "plugins/audit/scripts/manifest/_branch.py",
+          "reads": "COMPATIBILITY.md",
+          "text": "declared to answer a reading: plugins/audit/scripts/manifest/_branch.py reads COMPATIBILITY.md - quotes its text beside its path: 'which one wins'"
+        },
+        {
+          "at": "2026-12-26T19:41:38Z",
+          "reader": "tests/test__config_rules.py",
+          "reads": "COMPATIBILITY.md",
+          "text": "declared to answer a reading: tests/test__config_rules.py reads COMPATIBILITY.md - quotes its text beside its path: '`claude-3-5-sonnet-20241022`, is refused'"
+        },
+        {
+          "at": "2026-12-26T19:41:38Z",
+          "reader": "tests/test__manifest_phases.py",
+          "reads": "COMPATIBILITY.md",
+          "text": "declared to answer a reading: tests/test__manifest_phases.py reads COMPATIBILITY.md - quotes its text beside its path: 'names no file'"
+        },
+        {
+          "at": "2026-12-26T19:41:38Z",
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
         }
       ]
     },
@@ -7278,7 +7332,9 @@
         "plugins/audit/scripts/manifest/_filed_returns.py",
         "tests/test_audit_lookup.py",
         "tests/test__filed_returns.py",
-        "plugins/audit/agents/audit-reviewer.md"
+        "plugins/audit/agents/audit-reviewer.md",
+        "tools/prove-gates.py",
+        "tools/sweep-selftests.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -7321,13 +7377,25 @@
           "reader": "tests/test__filed_returns.py",
           "reads": "plugins/audit/scripts/manifest/_filed_returns.py",
           "text": "declared to answer a reading: tests/test__filed_returns.py reads plugins/audit/scripts/manifest/_filed_returns.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:41:38Z",
+          "reader": "tools/sweep-selftests.py",
+          "reads": "plugins/audit/scripts/manifest/_filed_returns.py",
+          "text": "declared to answer a reading: tools/sweep-selftests.py reads plugins/audit/scripts/manifest/_filed_returns.py - names its path and parses source in `_claude_watch_cases()`"
+        },
+        {
+          "at": "2026-12-26T19:41:38Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "plugins/audit/agents/audit-reviewer.md",
+          "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/agents/audit-reviewer.md - quotes its text beside its path: '\"redFirst\": \"proved|not-proved|could-not-prove|not-attemp...'"
         }
       ]
     },
     {
       "id": "P230.21-5a4",
       "title": "A bug filed from a task tree is filed in the phase tree's plan, with its id allocated there; every other plan write from a task tree is refused by name",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Field report 3, item 1 (high). TODAY: `audit-task.py bug-add` (manifest/audit-task.py `cmd_bug_add` ~16609, `_locked_bug_add` ~16626, id from `_id_shape.next_bug_id` ~16699) resolves its root through `resolve_basis` (~2316: --project-dir, manifest argument, $CLAUDE_PROJECT_DIR, cwd). A writer in a wave member's task tree therefore writes the TASK TREE's copy of the plan. git/integrate-task.py excludes every record path from what it carries (`changes = {... not is_record_path}` ~377) and `refresh_records` (~517) checks the phase HEAD's records out over the task tree, so the bug row is dropped twice over, while the writer's committed test names an id no plan ever allocated; the next allocation in the phase plan reuses it. Measured in the field: 8 reports lost in one wave, found only because a reviewer wrote 'bug filing unverified'. CLASS: any plan write made in a task tree is discarded at integration - bug-add is only the one writers reach for. OPTIONS: (a) carry `bugs[]` additions across at integration and re-allocate ids in the phase plan - rejected: the writer's committed bytes already name the old id, so the carry would have to rewrite the writer's code; (b) refuse bug-add in a task tree - the report is still lost, only loudly; (c) RECOMMENDED: the id is allocated where the record is kept. FIX: (1) one predicate `task_tree_home(root)` - for a root that is a linked worktree whose marker names a `taskId` (git/_worktrees.read_provenance; the marker records `phaseTree`, manage-worktrees.py ~673) answers the phase tree, else None; a marker naming a phase tree that is gone is a refusal naming it. Put it beside the other marker readers in git/_worktrees.py so audit-task (and later MD.10) read one answer. (2) `bug-add` run with a task tree as its root takes the phase tree's lock, plan, journal and id, and prints `filed in the phase tree <path>, not this task tree, whose plan is discarded at integration` beside the id. `--project-dir` naming the task tree explicitly is redirected the same way (it is the same discarded copy). (3) every OTHER plan-mutating verb of audit-task.py run with a task tree as its root is refused by name: `this is task <id>'s tree; its plan is replaced by the phase tree's at integration, so a write here is lost - run it in <phase tree>` (read-only verbs untouched). Derive the mutating set from the verb table the lock wrapper already reads (`_under_lock` callers), never a second hand list. ACCEPTANCE: in a scratch repo with a phase tree and a marked task tree, `bug-add` run from the task tree adds the row to the phase tree's plan with an id the phase plan allocated, leaves the task tree's plan bytes unchanged, and a following integration of that task leaves the bug in the phase plan; `note` (or any other mutating verb) run there is refused and writes nothing; the same verbs in the phase tree behave as today. DEPENDANTS, each of which you answer for: `resolve_basis` and `_panel_write.PROJECT_BASES` (if the redirect is a new row of that table, the panel's project-basis rendering and its pins in tests/test__panel_write.py; if it is applied after resolution, say so in resolve_basis' docstring); `_taskless_bug_line` (the commit that carries the row is the phase tree's); integrate-task.py `record_paths`/`refresh_records` unchanged (confirm with a case); reference/verbs-in-full.md bug-writers section (~1676) and reference/orchestrator.md ~60 (where plan writes happen); MD.10 (P235) refuses a writer session widening its own scope through the verbs - it should read `task_tree_home` rather than a second marker reading. COMPATIBILITY.md: verb behaviour is not promised there; no `bugs[]` shape changes, so no entry is owed - confirm. Phase, task, bug and finding ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint itself. Stdlib only, Python 3.8, no annotations/typing/f-strings/walrus, %-formatting. Line numbers are at the P230 checkout head a0e384b45 (~); re-read every one at your base. KEYS NAMED ABOVE: MD.10 = the queued task that refuses a writer or reviewer session's own scope widening through the manifest verbs. Also: `note` run from a task tree is redirected to the phase tree the same way as bug-add (not refused); and the writer brief states how to file a defect found while working (bug-add, which files into the phase plan), so a writer does not depend on the project's own rules to know it.",
       "files": [
         "plugins/audit/scripts/manifest/audit-task.py",
@@ -7336,7 +7404,10 @@
         "tests/test__worktrees.py",
         "tests/test_integrate_task.py",
         "plugins/audit/reference/verbs-in-full.md",
-        "plugins/audit/reference/orchestrator.md"
+        "plugins/audit/reference/orchestrator.md",
+        "tests/test__refs.py",
+        "tools/prove-gates.py",
+        ".claude/hooks/guard-uncommitted.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -7357,14 +7428,14 @@
       "risk": "high",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-26T19:42:23Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -7379,8 +7450,37 @@
           "reader": "tests/test__worktrees.py",
           "reads": "plugins/audit/scripts/git/_worktrees.py",
           "text": "declared to answer a reading: tests/test__worktrees.py reads plugins/audit/scripts/git/_worktrees.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:41:38Z",
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_audit_task.py",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_audit_task.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-26T19:41:38Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "tests/test_audit_task.py",
+          "text": "declared to answer a reading: tools/prove-gates.py reads tests/test_audit_task.py - quotes its text beside its path: 'released = (\"A red CI run now opens one phase-level recor...'"
+        },
+        {
+          "at": "2026-12-26T19:41:38Z",
+          "reader": ".claude/hooks/guard-uncommitted.py",
+          "reads": "plugins/audit/reference/orchestrator.md",
+          "text": "declared to answer a reading: .claude/hooks/guard-uncommitted.py reads plugins/audit/reference/orchestrator.md - quotes its text beside its path: 'never `git push`/force-push/`stash`'"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-26T19:42:23Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-26T19:42:23Z",
+        "dirtyPaths": 3,
+        "record": "8ccd5d29de5dce074adb474b84d6c88b"
+      }
     },
     {
       "id": "P230.22-5a4",
@@ -7393,7 +7493,10 @@
         "plugins/audit/scripts/governance/drive-phase.py",
         "tests/test__evidence_io.py",
         "tests/test_run_test_gate.py",
-        "tests/test_drive_phase.py"
+        "tests/test_drive_phase.py",
+        "tests/test__refs.py",
+        "tools/affected.py",
+        "tools/check-example-ledgers.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -7441,6 +7544,24 @@
           "reader": "tests/test_drive_phase.py",
           "reads": "plugins/audit/scripts/governance/drive-phase.py",
           "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:41:38Z",
+          "reader": "tools/check-example-ledgers.py",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "text": "declared to answer a reading: tools/check-example-ledgers.py reads plugins/audit/scripts/governance/run-test-gate.py - quotes its text beside its path: 'the work under test declares no files'"
+        },
+        {
+          "at": "2026-12-26T19:41:38Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-26T19:41:38Z",
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
         }
       ]
     },
@@ -7453,7 +7574,12 @@
         "plugins/audit/scripts/governance/drive-phase.py",
         "tests/test_drive_phase.py",
         "plugins/audit/reference/orchestrator.md",
-        "plugins/audit/commands/phase.md"
+        "plugins/audit/commands/phase.md",
+        "tests/test__refs.py",
+        "tools/prove-gates.py",
+        ".claude/hooks/guard-uncommitted.py",
+        "tests/test__evidence_io.py",
+        "tools/affected.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -7489,6 +7615,36 @@
           "reader": "tests/test_drive_phase.py",
           "reads": "plugins/audit/scripts/governance/drive-phase.py",
           "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:41:38Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-26T19:41:38Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-26T19:41:38Z",
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-26T19:41:38Z",
+          "reader": ".claude/hooks/guard-uncommitted.py",
+          "reads": "plugins/audit/reference/orchestrator.md",
+          "text": "declared to answer a reading: .claude/hooks/guard-uncommitted.py reads plugins/audit/reference/orchestrator.md - quotes its text beside its path: 'never `git push`/force-push/`stash`'"
+        },
+        {
+          "at": "2026-12-26T19:41:38Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "plugins/audit/reference/orchestrator.md",
+          "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/reference/orchestrator.md - quotes its text beside its path: '## Reporting'"
         }
       ]
     },
@@ -7499,7 +7655,10 @@
       "description": "Field report 3, item 8 (first part): after `--answer widen` the drive printed 'wait <task>: the gate was handed out at ... no run recorded for it since' with no run: line. TODAY: `gate_wait_said` (governance/drive-phase.py ~14943) and `base_wait_said` put the command in the signal's `runs`, and `render` prints run: lines only into the text `--explain` keeps (~25313); the plain print says 'Killed or not started: run the run: line --explain prints'. In a wave whose gate members were never started (FR3.3's print sent the main loop looking for a brief), every later print is such a wait and the command to start it is one call away and never shown. FIX: when `gate_launch`/`base_launch` answer LAUNCH_UNSEEN or LAUNCH_NOT_STARTED, the plain print carries the run: line itself (one command; measure it against INSTRUCTION_BYTES and say what is cut if it does not fit, never drop it silently); a launch observed started keeps today's print. ACCEPTANCE: after a widen answer on a wave member whose gate was handed out and never started, the next plain `next` prints the gate's run: line; a wait on a gate whose pid is alive does not. DEPENDANTS: `render`/`fitted_did`, `launch_words`, `auto_answer` (a wait on a command auto never started stays needs-model - unchanged), tests/test_drive_phase.py wait pins (grep 'the gate was handed out'), `tools/measure-context.py --gate`. Phase, task, bug and finding ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint itself. Stdlib only, Python 3.8, no annotations/typing/f-strings/walrus, %-formatting. Line numbers are at the P230 checkout head a0e384b45 (~); re-read every one at your base.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
-        "tests/test_drive_phase.py"
+        "tests/test_drive_phase.py",
+        "tests/test__refs.py",
+        "tests/test__evidence_io.py",
+        "tools/affected.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -7535,6 +7694,24 @@
           "reader": "tests/test_drive_phase.py",
           "reads": "plugins/audit/scripts/governance/drive-phase.py",
           "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:41:38Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-26T19:41:38Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-26T19:41:38Z",
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
         }
       ]
     },
@@ -7545,7 +7722,10 @@
       "description": "Field report 3, item 8 (second part). TODAY: the integration's `undeclared-change` decision (governance/drive-phase.py ~16454: `decision(ctx, \"undeclared-change\", task, _clip(\", \".join(paths), 120), extra={\"paths\": paths})`) names the paths only; the human choosing widen, discard or block sees no diff, and the task tree is removed after integration. FIX: the decision's --explain text carries, per undeclared path, a bounded excerpt of the task tree's change against its base (`git diff --no-color <base> -- <path>` in the member tree, NUL-safe path handling): a stat line, then at most a named constant of lines per path and in all, each cut announcing its count; a new file says 'new file, N lines' with its first lines; a binary file says so. The excerpt is shown, never written to the journal or the plan (the decision record keeps `paths` only). ACCEPTANCE: an undeclared change to `a.txt` adding two lines prints those two lines under the decision; a 500-line change is cut with its count; the journal row is unchanged. DEPENDANTS: `decision`/`park` (the extra stays `paths`), STEPS['decide-undeclared-change'] rule, MD.6 (P235) which may widen by the drive with a computed basis - unaffected; MD.7 shows declared paths where a human looks - complementary; tests/test_drive_phase.py undeclared-change cases. Phase, task, bug and finding ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint itself. Stdlib only, Python 3.8, no annotations/typing/f-strings/walrus, %-formatting. Line numbers are at the P230 checkout head a0e384b45 (~); re-read every one at your base. KEYS NAMED ABOVE: MD.6/MD.7 = the queued tasks that let the drive widen on a computed basis and show every path it declared.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
-        "tests/test_drive_phase.py"
+        "tests/test_drive_phase.py",
+        "tests/test__refs.py",
+        "tests/test__evidence_io.py",
+        "tools/affected.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -7580,6 +7760,24 @@
           "reader": "tests/test_drive_phase.py",
           "reads": "plugins/audit/scripts/governance/drive-phase.py",
           "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:41:38Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-26T19:41:38Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-26T19:41:38Z",
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
         }
       ]
     }
@@ -7630,7 +7828,247 @@
       ],
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
-      "held": []
+      "held": [
+        "P230.6"
+      ],
+      "records": [
+        "docs/audit/audit-plan.json",
+        "docs/audit/phases/P230.json",
+        "docs/audit/phases/P1.json",
+        "docs/audit/phases/P2.json",
+        "docs/audit/phases/P3.json",
+        "docs/audit/phases/P4.json",
+        "docs/audit/phases/P5.json",
+        "docs/audit/phases/P6.json",
+        "docs/audit/phases/P7.json",
+        "docs/audit/phases/P8.json",
+        "docs/audit/phases/P9.json",
+        "docs/audit/phases/P10.json",
+        "docs/audit/phases/P11.json",
+        "docs/audit/phases/P12.json",
+        "docs/audit/phases/P13.json",
+        "docs/audit/phases/P14.json",
+        "docs/audit/phases/BF1.json",
+        "docs/audit/phases/BF2.json",
+        "docs/audit/phases/P15.json",
+        "docs/audit/phases/P16.json",
+        "docs/audit/phases/P17.json",
+        "docs/audit/phases/P18.json",
+        "docs/audit/phases/P19.json",
+        "docs/audit/phases/P20.json",
+        "docs/audit/phases/P21.json",
+        "docs/audit/phases/P22.json",
+        "docs/audit/phases/P23.json",
+        "docs/audit/phases/P24.json",
+        "docs/audit/phases/P25.json",
+        "docs/audit/phases/P26.json",
+        "docs/audit/phases/P27.json",
+        "docs/audit/phases/P28.json",
+        "docs/audit/phases/P29.json",
+        "docs/audit/phases/P31.json",
+        "docs/audit/phases/P32.json",
+        "docs/audit/phases/P33.json",
+        "docs/audit/phases/P34.json",
+        "docs/audit/phases/P35.json",
+        "docs/audit/phases/P36.json",
+        "docs/audit/phases/P37.json",
+        "docs/audit/phases/P38.json",
+        "docs/audit/phases/P39.json",
+        "docs/audit/phases/P40.json",
+        "docs/audit/phases/P41.json",
+        "docs/audit/phases/P42.json",
+        "docs/audit/phases/P43.json",
+        "docs/audit/phases/P44.json",
+        "docs/audit/phases/P45.json",
+        "docs/audit/phases/P46.json",
+        "docs/audit/phases/P47.json",
+        "docs/audit/phases/P48.json",
+        "docs/audit/phases/P49.json",
+        "docs/audit/phases/P50.json",
+        "docs/audit/phases/P51.json",
+        "docs/audit/phases/P52.json",
+        "docs/audit/phases/P53.json",
+        "docs/audit/phases/P54.json",
+        "docs/audit/phases/P55.json",
+        "docs/audit/phases/P56.json",
+        "docs/audit/phases/P57.json",
+        "docs/audit/phases/P58.json",
+        "docs/audit/phases/P59.json",
+        "docs/audit/phases/P60.json",
+        "docs/audit/phases/P61.json",
+        "docs/audit/phases/P62.json",
+        "docs/audit/phases/P63.json",
+        "docs/audit/phases/P64.json",
+        "docs/audit/phases/P65.json",
+        "docs/audit/phases/P66.json",
+        "docs/audit/phases/P67.json",
+        "docs/audit/phases/P68.json",
+        "docs/audit/phases/P69.json",
+        "docs/audit/phases/P70.json",
+        "docs/audit/phases/P71.json",
+        "docs/audit/phases/P72.json",
+        "docs/audit/phases/P73.json",
+        "docs/audit/phases/P74.json",
+        "docs/audit/phases/P75.json",
+        "docs/audit/phases/P76.json",
+        "docs/audit/phases/P77.json",
+        "docs/audit/phases/P78.json",
+        "docs/audit/phases/P79.json",
+        "docs/audit/phases/P80.json",
+        "docs/audit/phases/P81.json",
+        "docs/audit/phases/P82.json",
+        "docs/audit/phases/P83.json",
+        "docs/audit/phases/P85.json",
+        "docs/audit/phases/P86.json",
+        "docs/audit/phases/P84.json",
+        "docs/audit/phases/P87.json",
+        "docs/audit/phases/P88.json",
+        "docs/audit/phases/P89.json",
+        "docs/audit/phases/P90.json",
+        "docs/audit/phases/P91.json",
+        "docs/audit/phases/P92.json",
+        "docs/audit/phases/P93.json",
+        "docs/audit/phases/P94.json",
+        "docs/audit/phases/P95.json",
+        "docs/audit/phases/P96.json",
+        "docs/audit/phases/P97.json",
+        "docs/audit/phases/P98.json",
+        "docs/audit/phases/P99.json",
+        "docs/audit/phases/P100.json",
+        "docs/audit/phases/P101.json",
+        "docs/audit/phases/P102.json",
+        "docs/audit/phases/P103.json",
+        "docs/audit/phases/P104.json",
+        "docs/audit/phases/P105.json",
+        "docs/audit/phases/P106.json",
+        "docs/audit/phases/P107.json",
+        "docs/audit/phases/P108.json",
+        "docs/audit/phases/P109.json",
+        "docs/audit/phases/P110.json",
+        "docs/audit/phases/P111.json",
+        "docs/audit/phases/P112.json",
+        "docs/audit/phases/P113.json",
+        "docs/audit/phases/P114.json",
+        "docs/audit/phases/P115.json",
+        "docs/audit/phases/P116.json",
+        "docs/audit/phases/P117.json",
+        "docs/audit/phases/P118.json",
+        "docs/audit/phases/P119.json",
+        "docs/audit/phases/P120.json",
+        "docs/audit/phases/P121.json",
+        "docs/audit/phases/P122.json",
+        "docs/audit/phases/P123.json",
+        "docs/audit/phases/P124.json",
+        "docs/audit/phases/P126.json",
+        "docs/audit/phases/P127.json",
+        "docs/audit/phases/P125.json",
+        "docs/audit/phases/P128.json",
+        "docs/audit/phases/P129.json",
+        "docs/audit/phases/P130.json",
+        "docs/audit/phases/BF3.json",
+        "docs/audit/phases/BF4.json",
+        "docs/audit/phases/P131.json",
+        "docs/audit/phases/P132.json",
+        "docs/audit/phases/P133.json",
+        "docs/audit/phases/P134.json",
+        "docs/audit/phases/P135.json",
+        "docs/audit/phases/P136.json",
+        "docs/audit/phases/P137.json",
+        "docs/audit/phases/P138.json",
+        "docs/audit/phases/P139.json",
+        "docs/audit/phases/P140.json",
+        "docs/audit/phases/P141.json",
+        "docs/audit/phases/P142.json",
+        "docs/audit/phases/P143.json",
+        "docs/audit/phases/P144.json",
+        "docs/audit/phases/P145.json",
+        "docs/audit/phases/P146.json",
+        "docs/audit/phases/P147.json",
+        "docs/audit/phases/P148.json",
+        "docs/audit/phases/P149.json",
+        "docs/audit/phases/P150.json",
+        "docs/audit/phases/P151.json",
+        "docs/audit/phases/P152.json",
+        "docs/audit/phases/P153.json",
+        "docs/audit/phases/P154.json",
+        "docs/audit/phases/P155.json",
+        "docs/audit/phases/P156.json",
+        "docs/audit/phases/P157.json",
+        "docs/audit/phases/P158.json",
+        "docs/audit/phases/P159.json",
+        "docs/audit/phases/P160.json",
+        "docs/audit/phases/P161.json",
+        "docs/audit/phases/P162.json",
+        "docs/audit/phases/P163.json",
+        "docs/audit/phases/P164.json",
+        "docs/audit/phases/P165.json",
+        "docs/audit/phases/P166.json",
+        "docs/audit/phases/P167.json",
+        "docs/audit/phases/P168.json",
+        "docs/audit/phases/P169.json",
+        "docs/audit/phases/P170.json",
+        "docs/audit/phases/P171.json",
+        "docs/audit/phases/P172.json",
+        "docs/audit/phases/P173.json",
+        "docs/audit/phases/P174.json",
+        "docs/audit/phases/P175.json",
+        "docs/audit/phases/P176.json",
+        "docs/audit/phases/P177.json",
+        "docs/audit/phases/P178.json",
+        "docs/audit/phases/P179.json",
+        "docs/audit/phases/P180.json",
+        "docs/audit/phases/P181.json",
+        "docs/audit/phases/P182.json",
+        "docs/audit/phases/P183.json",
+        "docs/audit/phases/P184.json",
+        "docs/audit/phases/P185.json",
+        "docs/audit/phases/P186.json",
+        "docs/audit/phases/P187.json",
+        "docs/audit/phases/P188.json",
+        "docs/audit/phases/P189.json",
+        "docs/audit/phases/P190.json",
+        "docs/audit/phases/P191.json",
+        "docs/audit/phases/P192.json",
+        "docs/audit/phases/P193.json",
+        "docs/audit/phases/P194.json",
+        "docs/audit/phases/P195.json",
+        "docs/audit/phases/P196.json",
+        "docs/audit/phases/P197.json",
+        "docs/audit/phases/P198.json",
+        "docs/audit/phases/P199.json",
+        "docs/audit/phases/P200.json",
+        "docs/audit/phases/P201.json",
+        "docs/audit/phases/P202.json",
+        "docs/audit/phases/P203.json",
+        "docs/audit/phases/P204.json",
+        "docs/audit/phases/P205.json",
+        "docs/audit/phases/P206.json",
+        "docs/audit/phases/P207.json",
+        "docs/audit/phases/P208.json",
+        "docs/audit/phases/P209.json",
+        "docs/audit/phases/P211.json",
+        "docs/audit/phases/P210.json",
+        "docs/audit/phases/P212.json",
+        "docs/audit/phases/P213.json",
+        "docs/audit/phases/P214.json",
+        "docs/audit/phases/P215.json",
+        "docs/audit/phases/P216.json",
+        "docs/audit/phases/P217.json",
+        "docs/audit/phases/P218.json",
+        "docs/audit/phases/P219.json",
+        "docs/audit/phases/P220.json",
+        "docs/audit/phases/P221.json",
+        "docs/audit/phases/P222.json",
+        "docs/audit/phases/P223.json",
+        "docs/audit/phases/P224.json",
+        "docs/audit/phases/P225.json",
+        "docs/audit/phases/P226.json",
+        "docs/audit/phases/P227.json",
+        "docs/audit/phases/P228.json",
+        "docs/audit/phases/P229.json",
+        "docs/audit/journal",
+        "docs/audit/evidence/returns"
+      ]
     }
   },
   "reviewPerTask": "signals",
