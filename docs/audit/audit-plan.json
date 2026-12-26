@@ -2986,7 +2986,8 @@
       "P228.8",
       "P228.12",
       "P228.16-o5v",
-      "P228.18-o5v"
+      "P228.18-o5v",
+      "P228.28-o5v"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -11231,7 +11232,8 @@
       "P228.15-o5v",
       "P228.17-o5v",
       "P228.19-o5v",
-      "P228.21-o5v"
+      "P228.21-o5v",
+      "P228.28-o5v"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -12976,7 +12978,10 @@
       "P228.21-o5v",
       "P228.22-o5v",
       "P228.24-o5v",
-      "P228.25-o5v"
+      "P228.25-o5v",
+      "P228.26-o5v",
+      "P228.31-o5v",
+      "P228.32-o5v"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -14040,7 +14045,10 @@
       "P228.21-o5v",
       "P228.22-o5v",
       "P228.24-o5v",
-      "P228.25-o5v"
+      "P228.25-o5v",
+      "P228.26-o5v",
+      "P228.31-o5v",
+      "P228.32-o5v"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -15532,7 +15540,8 @@
       "P224.26-m69",
       "P224.43-m69",
       "P226.4-d37",
-      "P228.12"
+      "P228.12",
+      "P228.28-o5v"
     ],
     "tests/test__areas.py": [
       "P131.1",
@@ -15881,7 +15890,8 @@
       "P224.26-m69",
       "P225.3",
       "P225.7-aqu",
-      "P228.12"
+      "P228.12",
+      "P228.28-o5v"
     ],
     "tests/test__evidence_io.py": [
       "P131.1",
@@ -16049,7 +16059,10 @@
       "P228.21-o5v",
       "P228.22-o5v",
       "P228.24-o5v",
-      "P228.25-o5v"
+      "P228.25-o5v",
+      "P228.26-o5v",
+      "P228.31-o5v",
+      "P228.32-o5v"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -16392,7 +16405,8 @@
       "P218.12-jf5",
       "P228.13-o5v",
       "P228.14-o5v",
-      "P228.8"
+      "P228.8",
+      "P228.27-o5v"
     ],
     "tests/test__panel_state.py": [
       "P131.1",
@@ -16582,7 +16596,11 @@
       "P228.21-o5v",
       "P228.22-o5v",
       "P228.24-o5v",
-      "P228.25-o5v"
+      "P228.25-o5v",
+      "P228.26-o5v",
+      "P228.28-o5v",
+      "P228.31-o5v",
+      "P228.32-o5v"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -17299,7 +17317,8 @@
       "P224.37-m69",
       "P225.5-aqu",
       "P228.7",
-      "P228.18-o5v"
+      "P228.18-o5v",
+      "P228.30-o5v"
     ],
     "tests/test_derive_phase_gate.py": [
       "P131.1",
@@ -17749,7 +17768,11 @@
       "P228.22-o5v",
       "P228.23-o5v",
       "P228.24-o5v",
-      "P228.25-o5v"
+      "P228.25-o5v",
+      "P228.26-o5v",
+      "P228.31-o5v",
+      "P228.32-o5v",
+      "P228.28-o5v"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -18547,7 +18570,8 @@
       "P220.13-y84",
       "P224.8",
       "P224.39-m69",
-      "P228.12"
+      "P228.12",
+      "P228.29-o5v"
     ],
     ".claude/audit.config.json": [
       "P132.4",
@@ -20313,6 +20337,27 @@
     ],
     "changelog.d/P228.25-o5v.fixed.md": [
       "P228.25-o5v"
+    ],
+    "changelog.d/P228.26-o5v.fixed.md": [
+      "P228.26-o5v"
+    ],
+    "changelog.d/P228.27-o5v.fixed.md": [
+      "P228.27-o5v"
+    ],
+    "changelog.d/P228.28-o5v.fixed.md": [
+      "P228.28-o5v"
+    ],
+    "changelog.d/P228.29-o5v.fixed.md": [
+      "P228.29-o5v"
+    ],
+    "changelog.d/P228.30-o5v.fixed.md": [
+      "P228.30-o5v"
+    ],
+    "changelog.d/P228.31-o5v.fixed.md": [
+      "P228.31-o5v"
+    ],
+    "changelog.d/P228.32-o5v.fixed.md": [
+      "P228.32-o5v"
     ]
   },
   "bugs": [
@@ -23862,7 +23907,7 @@
     {
       "id": "BUG-169-o5v",
       "title": "A red deferred suite whose output quotes a list stalls the drive: its finding names non-paths and is refused",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "med",
       "reportedAt": "2026-12-26T03:17:31Z",
       "reportedBy": null,
@@ -23874,7 +23919,7 @@
         "plugins/audit/scripts/governance/drive-phase.py"
       ],
       "taskId": "P228.25-o5v",
-      "fixedIn": null,
+      "fixedIn": "b7724197bcbc",
       "notes": null
     }
   ],

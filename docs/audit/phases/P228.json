@@ -29,7 +29,8 @@
         "severity": "low",
         "file": "plugins/audit/scripts/governance/drive-phase.py:25459-25468",
         "issue": "The auto_ended half of item 2 has no case: ek7/ek8 exercise auto_end only. When auto_ended does not rewrite the file (text == said['explain']), `problem` stays None, so a write_explain failure already hit by auto_next for the same step is not reflected and kept_explain_path can still name an older step's file.",
-        "resolution": "Add a case for auto_ended with a failing write_explain and an older kept file, and carry auto_next's write problem into said (or into ctx) so auto_ended withholds the pointer then too."
+        "resolution": "Add a case for auto_ended with a failing write_explain and an older kept file, and carry auto_next's write problem into said (or into ctx) so auto_ended withholds the pointer then too.",
+        "fixTask": "P228.26-o5v"
       },
       {
         "id": "P228-R2",
@@ -46,42 +47,48 @@
         "severity": "low",
         "file": "tests/test__panel_settings.py:108-115",
         "issue": "The new `pgs0` case partly restates what the suite already checks. The check just above it requires every nested exemption to name a validator key and to stay unbound. `pgs0` adds the line `\"executor.taskGateAlways\" in _settings_nested_exempt`, which only reads the set the same diff edits, so it cannot catch a regression on its own. Its useful parts are the `phaseGateOnly` bound twin and `taskGateAlways in KNOWN_EXECUTOR`.",
-        "resolution": "Optional. Keep the neighbour-bound twin and the validator-knows-it assertion. Drop the self-referential membership term, or add a real control later and delete the exemption."
+        "resolution": "Optional. Keep the neighbour-bound twin and the validator-knows-it assertion. Drop the self-referential membership term, or add a real control later and delete the exemption.",
+        "fixTask": "P228.27-o5v"
       },
       {
         "id": "P228-R4",
         "severity": "low",
         "file": "PLUGIN-BUILD-GUIDE.md:7082",
         "issue": "The deferred-red sentence reads awkwardly: 'every repository path a `FAIL` line names in prose or table constant it names whose defining file the tree holds' mixes two things in one clause. The facts match `text_named_files`, but a reader can take the 'whose defining file' qualifier as applying to the prose path too.",
-        "resolution": "Split it: 'every repository path a FAIL line names in prose, and the defining file of every table constant it names, where the tree holds that file (text_named_files)'."
+        "resolution": "Split it: 'every repository path a FAIL line names in prose, and the defining file of every table constant it names, where the tree holds that file (text_named_files)'.",
+        "fixTask": "P228.28-o5v"
       },
       {
         "id": "P228-R5",
         "severity": "low",
         "file": "tests/test__impact.py:1032-1055",
         "issue": "The strengthened cq1 was never seen red: the executor says it did not mutate cq1. The added conjuncts (first line, `(import)`, no sampled names, totals equal to cp1's) are read-only equalities against cp1's own regexes, so they are likely to fire if the bounded block regressed. That is a judgement from reading only.",
-        "resolution": "Mutate the bounded block once (drop `(import)` or change a total) and confirm cq1 goes red."
+        "resolution": "Mutate the bounded block once (drop `(import)` or change a total) and confirm cq1 goes red.",
+        "fixTask": "P228.29-o5v"
       },
       {
         "id": "P228-R6",
         "severity": "low",
         "file": "tests/test_commit_task_work.py:3194-3224",
         "issue": "ctw-adopt2 and ctw-adopt2b call `ways_past` directly with mpath=None. They never exercise the `mpath`/`config` plumbing the diff added from `_commit_work` through `attempt_refusal` to `ways_past`. They also never exercise the release-on-evidence half of the shared reading, where an in_progress pairing is released and so offered by the hint. If the `mpath=manifest_path` argument at commit-task-work.py:1625 were dropped, no case would fail. The hint would then only be more conservative: it would never release a pairing, and so it would leave out a path the start accepts.",
-        "resolution": "Add a case that goes through `attempt_refusal` or the commit with a manifest path. A released pairing, with a filed return and journal rows, should be offered by the hint exactly when `start --adopt` accepts it. Or pin that `attempt_refusal` hands its `mpath` on to `ways_past`."
+        "resolution": "Add a case that goes through `attempt_refusal` or the commit with a manifest path. A released pairing, with a filed return and journal rows, should be offered by the hint exactly when `start --adopt` accepts it. Or pin that `attempt_refusal` hands its `mpath` on to `ways_past`.",
+        "fixTask": "P228.30-o5v"
       },
       {
         "id": "P228-R7",
         "severity": "low",
         "file": "plugins/audit/scripts/governance/drive-phase.py:23805-23812",
         "issue": "suite_only_findings builds the fallback finding from deferred_findings(dict(red, introducers={})). With no introducer, deferred_findings writes 'the introducer could not be read: the red record predates the reading' into the filed issue. That is false here: the introducers were read, and only the filing was refused. The text is filed on the phase review with no basis, and dfi19 asserts only the file field, not the issue.",
-        "resolution": "Build the fallback issue from the red's real introducers and replace only the file field with the suites, or state the refusal as the reason in the issue. Add an assertion on the filed issue text to dfi19."
+        "resolution": "Build the fallback issue from the red's real introducers and replace only the file field with the suites, or state the refusal as the reason in the issue. Add an assertion on the filed issue text to dfi19.",
+        "fixTask": "P228.31-o5v"
       },
       {
         "id": "P228-R8",
         "severity": "low",
         "file": "plugins/audit/scripts/governance/drive-phase.py:23347-23354",
         "issue": "repo_path rejects every absolute path. Python tracebacks print absolute paths (File \"/abs/x.py\", line 5), and an absolute path inside the checkout used to reach commit_hunks and plan_to_git, which makes it relative. Introducer detection from those lines is now dropped without notice. The task says 'relative', so this follows the spec, but it narrows behaviour with no case for it.",
-        "resolution": "Either accept an absolute path under ctx['project'] by relativising it before the check, or add a quiet-twin case recording that absolute paths are intentionally not read."
+        "resolution": "Either accept an absolute path under ctx['project'] by relativising it before the check, or add a quiet-twin case recording that absolute paths are intentionally not read.",
+        "fixTask": "P228.32-o5v"
       }
     ],
     "outcome": "[findings: 8 - 1 high, 0 med, 7 low; 1 with a recorded fix commit]"
@@ -12804,7 +12811,7 @@
     {
       "id": "P228.25-o5v",
       "title": "A red deferred suite files its finding with real paths only, and a refused filing is a decision",
-      "status": "in_progress",
+      "status": "done",
       "description": "Fix the bug. Find where the deferred red record reads paths out of a suite run output (deferred_introducers / text_named_files / reported_failures and whatever fills an introducer \"named\" list - trace it from deferred_findings) and make it read only FAILING lines (a PASS line names no cause) and only tokens that are repository paths: no quote, bracket, comma or glob character, relative, and either tracked or under a directory the repo has. Strip surrounding quotes/brackets before judging rather than keeping fragments. Then make a refused filing in file_deferred_findings a decision the operator can answer (block or queued --to an existing task, or file the finding with the suite alone as its file) instead of a stop every next repeats. Cases in tests/test_drive_phase.py: a red record whose tail has a PASS line printing [\"a.py:4\", \"a.js:4\"] files its finding naming the suite and no fragment (red at the phase head: the filing is refused); a refused filing yields a decision, not a repeated stop. DEPENDANTS: tests/test_drive_phase.py deferred-red cases, the review findings already filed in shapes deferred_findings(merged=False) recognises (findings_held must still match them). Write the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -12834,14 +12841,16 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "b7724197bcbc",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P228.25-o5v.fixed.md, plugins/audit/scripts/governance/drive-phase.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P228.25-o5v written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-26T04:08:57Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-26T04:57:11Z",
+      "verifiedBy": [
+        "tests/test_drive_phase.py: a deferred red whose output quotes a list of paths in a PASS line files its finding with the suite and no fragment; red at the phase head"
+      ],
       "notes": [
         {
           "at": "2026-12-26T03:17:49Z",
@@ -13005,17 +13014,30 @@
             "ms": 60945,
             "round": 1,
             "startedAt": "2026-12-26T04:55:35Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit b7724197bcbc",
+            "kind": "commit",
+            "ms": 3786,
+            "startedAt": "2026-12-26T04:57:02Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-26T04:34:08Z.28b7f1",
+            "kind": "wait",
+            "ms": 5000,
+            "startedAt": "2026-12-26T04:33:29Z"
+          },
+          {
+            "basis": "durationMs in run 2026-12-26T04:34:08Z.28b7f1",
+            "kind": "base",
+            "ms": 34373,
+            "runId": "2026-12-26T04:34:08Z.28b7f1",
+            "startedAt": "2026-12-26T04:33:34Z"
           }
         ],
         "firstStartedAt": "2026-12-26T04:08:57Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-26T04:08:57Z",
-        "dirtyPaths": 3,
-        "record": "8887b04ccbbfa2097432a74e398f9583"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -13411,13 +13433,563 @@
             "returnDigest": "sha256:6864c6950f20a4ce57c0081b8fdb3381356c78df3e704b2fe45723d86ef0bbf0"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "b7724197bcbc",
+        "at": "2026-12-26T04:57:11Z",
+        "return": "P228.25-o5v `reviewerRecord` (start 2026-12-26T04:08:57Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-26T04:49:08Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py` in a throwaway tree at HEAD: the run timed out after 467 s and its process group was torn down; could-not-prove branch `not-run` - the change that would make the proof possible: make the declared test command run in a throwaway tree at HEAD - declare the command that does (`/audit:task build-command test ...`) and what it needs installed; run without CLAUDE_PROJECT_DIR, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: case dfi16 sits in _deferred_introducer_units, which no STAGES row names, so it could not be placed in one block (in tests/test_drive_phase.py); deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:2f7e9888e5bdabde44dd82317ab8ecd71d127d059390370633b0f568e3176683; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "a2a2b297724c5de14a5257e1015d0141b58c6a5b",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "changelog.d/P228.25-o5v.fixed.md",
+              "sha256": "sha256:fbef1069121781c88640b05d38510afb3d380cd236f177f1475517c20c3ad719"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/drive-phase.py",
+              "sha256": "sha256:8f13f36d851c3658c837ce623d6bb35a70570a0dbf27a22d044e56613b142d7e"
+            },
+            {
+              "path": "tools/affected.py",
+              "sha256": "sha256:e85dd36912d03dba0578bd722e509068f326b219137740e63f4b5bd9529c3ce3"
+            }
+          ],
+          "sha256": "sha256:8db155fc06e64e747a794f8c3d6083b5155f468dc05b1af5033206ca5475e5e7"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__evidence_io.py",
+              "sha256": "sha256:347f0679b026d5a1c56e770a2b06400e6d60e24b327cea362a38bc4a790a8029"
+            },
+            {
+              "path": "tests/test__refs.py",
+              "sha256": "sha256:a028b35f29fade800f35a237c017e9690e054aba80f04f5ea0239f11d198592d"
+            },
+            {
+              "path": "tests/test_drive_phase.py",
+              "sha256": "sha256:8a408868703ed08d56da8ff60e17c56198a3c18a61163c147fdd007f4f75b833"
+            }
+          ],
+          "sha256": "sha256:1c80c80bb515e4d1ce2a949c455d842d05770c04ba912153fc1eb43fefd89319"
+        }
       }
+    },
+    {
+      "id": "P228.26-o5v",
+      "title": "fix P228-R1: The auto_ended half of item 2 has no case: ek7/ek8 exercise auto...",
+      "status": "in_progress",
+      "description": "The auto_ended half of item 2 has no case: ek7/ek8 exercise auto_end only. When auto_ended does not rewrite the file (text == said['explain']), `problem` stays None, so a write_explain failure already hit by auto_next for the same step is not reflected and kept_explain_path can still name an older step's file.\n\nAcceptance:\n(1) Add a case for auto_ended with a failing write_explain and an older kept file, and carry auto_next's write problem into said (or into ctx) so auto_ended withholds the pointer then too.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "changelog.d/P228.26-o5v.fixed.md",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "tests/test__refs.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: Add a case for auto_ended with a failing write_explain and an older kept file, and carry auto_next's write problem into said (or into ctx) so auto_ended ..."
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py tests/test__refs.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-26T05:10:21Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T04:58:02Z",
+          "text": "scope: changelog.d/P228.26-o5v.fixed.md, the changelog fragment this project's `fixChangelogFragment` names for a fix task"
+        },
+        {
+          "at": "2026-12-26T04:58:02Z",
+          "text": "scope: plugins/audit/scripts/governance/drive-phase.py, every path the finding(s) P228-R1 name"
+        },
+        {
+          "at": "2026-12-26T04:58:02Z",
+          "text": "scope: tests/test_drive_phase.py, the suite that tests plugins/audit/scripts/governance/drive-phase.py (python: its import closure reaches plugins/audit/scripts/governance/drive-phase.py)"
+        },
+        {
+          "at": "2026-12-26T04:58:06Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T05:09:54Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-26T05:09:54Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-26T05:09:54Z",
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
+        }
+      ],
+      "fixes": [
+        "P228-R1"
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-26T05:10:21Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-26T05:10:21Z",
+        "dirtyPaths": 3,
+        "record": "c92b992456f92d9da2945a2327f78e91"
+      }
+    },
+    {
+      "id": "P228.27-o5v",
+      "title": "fix P228-R3: The new `pgs0` case partly restates what the suite already check...",
+      "status": "pending",
+      "description": "The new `pgs0` case partly restates what the suite already checks. The check just above it requires every nested exemption to name a validator key and to stay unbound. `pgs0` adds the line `\"executor.taskGateAlways\" in _settings_nested_exempt`, which only reads the set the same diff edits, so it cannot catch a regression on its own. Its useful parts are the `phaseGateOnly` bound twin and `taskGateAlways in KNOWN_EXECUTOR`.\n\nAcceptance:\n(1) Optional. Keep the neighbour-bound twin and the validator-knows-it assertion. Drop the self-referential membership term, or add a real control later and delete the exemption.",
+      "files": [
+        "tests/test__panel_settings.py",
+        "changelog.d/P228.27-o5v.fixed.md"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test__panel_settings.py: the case P228-R3 asks for, locking the behaviour at HEAD"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__panel_settings.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T04:58:06Z",
+          "text": "scope: changelog.d/P228.27-o5v.fixed.md, the changelog fragment this project's `fixChangelogFragment` names for a fix task"
+        },
+        {
+          "at": "2026-12-26T04:58:06Z",
+          "text": "scope: tests/test__panel_settings.py, every path the finding(s) P228-R3 name"
+        },
+        {
+          "at": "2026-12-26T04:58:06Z",
+          "text": "no test runner in this task's gate for the test P228-R3 asks for: the gate is ['python3 tools/sweep-selftests.py tests/test__panel_settings.py'], derived as narrowed to this task's tests.add paths, in the spelling meta.phaseGate.derived.spelling records; name the runner with `retarget --gate-set`, or the test will have nothing that runs it"
+        }
+      ],
+      "fixes": [
+        "P228-R3"
+      ]
+    },
+    {
+      "id": "P228.28-o5v",
+      "title": "fix P228-R4: The deferred-red sentence reads awkwardly: 'every repository pat...",
+      "status": "pending",
+      "description": "The deferred-red sentence reads awkwardly: 'every repository path a `FAIL` line names in prose or table constant it names whose defining file the tree holds' mixes two things in one clause. The facts match `text_named_files`, but a reader can take the 'whose defining file' qualifier as applying to the prose path too.\n\nAcceptance:\n(1) Split it: 'every repository path a FAIL line names in prose, and the defining file of every table constant it names, where the tree holds that file (text_named_files)'.",
+      "files": [
+        "PLUGIN-BUILD-GUIDE.md",
+        "changelog.d/P228.28-o5v.fixed.md",
+        "tests/test__refs.py",
+        "tests/test__affected_tests.py",
+        "tests/test__doctor_trail.py",
+        "tests/test_drive_phase.py",
+        "tools/prove-gates.py"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__refs.py tests/test__affected_tests.py tests/test__doctor_trail.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "files"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T04:58:06Z",
+          "text": "scope: changelog.d/P228.28-o5v.fixed.md, the changelog fragment this project's `fixChangelogFragment` names for a fix task"
+        },
+        {
+          "at": "2026-12-26T04:58:06Z",
+          "text": "scope: PLUGIN-BUILD-GUIDE.md, every path the finding(s) P228-R4 name"
+        },
+        {
+          "at": "2026-12-26T04:58:06Z",
+          "text": "no suite: PLUGIN-BUILD-GUIDE.md - a document, so no test of it is inferred; the files that name it, the checks that read it, are tests/test__affected_tests.py, tests/test__config.py, tests/test__deps.py, tests/test__doctor_trail.py, tests/test__output.py, tests/test__refs.py and 6 more"
+        },
+        {
+          "at": "2026-12-26T04:58:06Z",
+          "text": "gate-only, not tdd: every file P228-R4 names is a document (PLUGIN-BUILD-GUIDE.md) with no test of its own, so there is no case to write first and no red to show; the gate the task carries is its check"
+        },
+        {
+          "at": "2026-12-26T05:09:54Z",
+          "reader": "tests/test__affected_tests.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test__affected_tests.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: 'related listing'"
+        },
+        {
+          "at": "2026-12-26T05:09:54Z",
+          "reader": "tests/test__doctor_trail.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test__doctor_trail.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: \"**It grades each copy's own age\""
+        },
+        {
+          "at": "2026-12-26T05:09:54Z",
+          "reader": "tests/test__refs.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test__refs.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: 'Registration stays optional'"
+        },
+        {
+          "at": "2026-12-26T05:09:54Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: '# --- deciding a step on facts'"
+        },
+        {
+          "at": "2026-12-26T05:09:54Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tools/prove-gates.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: '**Its spelling is a fixed literal in the scope position**...'"
+        }
+      ],
+      "fixes": [
+        "P228-R4"
+      ]
+    },
+    {
+      "id": "P228.29-o5v",
+      "title": "fix P228-R5: The strengthened cq1 was never seen red: the executor says it di...",
+      "status": "pending",
+      "description": "The strengthened cq1 was never seen red: the executor says it did not mutate cq1. The added conjuncts (first line, `(import)`, no sampled names, totals equal to cp1's) are read-only equalities against cp1's own regexes, so they are likely to fire if the bounded block regressed. That is a judgement from reading only.\n\nAcceptance:\n(1) Mutate the bounded block once (drop `(import)` or change a total) and confirm cq1 goes red.",
+      "files": [
+        "tests/test__impact.py",
+        "changelog.d/P228.29-o5v.fixed.md"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test__impact.py: the case P228-R5 asks for, locking the behaviour at HEAD"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__impact.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T04:58:06Z",
+          "text": "scope: changelog.d/P228.29-o5v.fixed.md, the changelog fragment this project's `fixChangelogFragment` names for a fix task"
+        },
+        {
+          "at": "2026-12-26T04:58:06Z",
+          "text": "scope: tests/test__impact.py, every path the finding(s) P228-R5 name"
+        },
+        {
+          "at": "2026-12-26T04:58:06Z",
+          "text": "no test runner in this task's gate for the test P228-R5 asks for: the gate is ['python3 tools/sweep-selftests.py tests/test__impact.py'], derived as narrowed to this task's tests.add paths, in the spelling meta.phaseGate.derived.spelling records; name the runner with `retarget --gate-set`, or the test will have nothing that runs it"
+        }
+      ],
+      "fixes": [
+        "P228-R5"
+      ]
+    },
+    {
+      "id": "P228.30-o5v",
+      "title": "fix P228-R6: ctw-adopt2 and ctw-adopt2b call `ways_past` directly with mpath=...",
+      "status": "pending",
+      "description": "ctw-adopt2 and ctw-adopt2b call `ways_past` directly with mpath=None. They never exercise the `mpath`/`config` plumbing the diff added from `_commit_work` through `attempt_refusal` to `ways_past`. They also never exercise the release-on-evidence half of the shared reading, where an in_progress pairing is released and so offered by the hint. If the `mpath=manifest_path` argument at commit-task-work.py:1625 were dropped, no case would fail. The hint would then only be more conservative: it would never release a pairing, and so it would leave out a path the start accepts.\n\nAcceptance:\n(1) Add a case that goes through `attempt_refusal` or the commit with a manifest path. A released pairing, with a filed return and journal rows, should be offered by the hint exactly when `start --adopt` accepts it. Or pin that `attempt_refusal` hands its `mpath` on to `ways_past`.",
+      "files": [
+        "tests/test_commit_task_work.py",
+        "changelog.d/P228.30-o5v.fixed.md"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_commit_task_work.py: the case P228-R6 asks for, locking the behaviour at HEAD"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_commit_task_work.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T04:58:06Z",
+          "text": "scope: changelog.d/P228.30-o5v.fixed.md, the changelog fragment this project's `fixChangelogFragment` names for a fix task"
+        },
+        {
+          "at": "2026-12-26T04:58:06Z",
+          "text": "scope: tests/test_commit_task_work.py, every path the finding(s) P228-R6 name"
+        },
+        {
+          "at": "2026-12-26T04:58:06Z",
+          "text": "no test runner in this task's gate for the test P228-R6 asks for: the gate is ['python3 tools/sweep-selftests.py tests/test_commit_task_work.py'], derived as narrowed to this task's tests.add paths, in the spelling meta.phaseGate.derived.spelling records; name the runner with `retarget --gate-set`, or the test will have nothing that runs it"
+        }
+      ],
+      "fixes": [
+        "P228-R6"
+      ]
+    },
+    {
+      "id": "P228.31-o5v",
+      "title": "fix P228-R7: suite_only_findings builds the fallback finding from deferred_fi...",
+      "status": "pending",
+      "description": "suite_only_findings builds the fallback finding from deferred_findings(dict(red, introducers={})). With no introducer, deferred_findings writes 'the introducer could not be read: the red record predates the reading' into the filed issue. That is false here: the introducers were read, and only the filing was refused. The text is filed on the phase review with no basis, and dfi19 asserts only the file field, not the issue.\n\nAcceptance:\n(1) Build the fallback issue from the red's real introducers and replace only the file field with the suites, or state the refusal as the reason in the issue. Add an assertion on the filed issue text to dfi19.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "changelog.d/P228.31-o5v.fixed.md",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "tests/test__refs.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: Build the fallback issue from the red's real introducers and replace only the file field with the suites, or state the refusal as the reason in the issue"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py tests/test__refs.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T04:58:11Z",
+          "text": "scope: changelog.d/P228.31-o5v.fixed.md, the changelog fragment this project's `fixChangelogFragment` names for a fix task"
+        },
+        {
+          "at": "2026-12-26T04:58:11Z",
+          "text": "scope: plugins/audit/scripts/governance/drive-phase.py, every path the finding(s) P228-R7 name"
+        },
+        {
+          "at": "2026-12-26T04:58:11Z",
+          "text": "scope: tests/test_drive_phase.py, the suite that tests plugins/audit/scripts/governance/drive-phase.py (python: its import closure reaches plugins/audit/scripts/governance/drive-phase.py)"
+        },
+        {
+          "at": "2026-12-26T04:58:15Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T05:09:54Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-26T05:09:54Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-26T05:09:54Z",
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
+        }
+      ],
+      "fixes": [
+        "P228-R7"
+      ]
+    },
+    {
+      "id": "P228.32-o5v",
+      "title": "fix P228-R8: repo_path rejects every absolute path. Python tracebacks print a...",
+      "status": "pending",
+      "description": "repo_path rejects every absolute path. Python tracebacks print absolute paths (File \"/abs/x.py\", line 5), and an absolute path inside the checkout used to reach commit_hunks and plan_to_git, which makes it relative. Introducer detection from those lines is now dropped without notice. The task says 'relative', so this follows the spec, but it narrows behaviour with no case for it.\n\nAcceptance:\n(1) Either accept an absolute path under ctx['project'] by relativising it before the check, or add a quiet-twin case recording that absolute paths are intentionally not read.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "changelog.d/P228.32-o5v.fixed.md",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "tests/test__refs.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: Either accept an absolute path under ctx['project'] by relativising it before the check, or add a quiet-twin case recording that absolute paths are ..."
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py tests/test__refs.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T04:58:21Z",
+          "text": "scope: changelog.d/P228.32-o5v.fixed.md, the changelog fragment this project's `fixChangelogFragment` names for a fix task"
+        },
+        {
+          "at": "2026-12-26T04:58:21Z",
+          "text": "scope: plugins/audit/scripts/governance/drive-phase.py, every path the finding(s) P228-R8 name"
+        },
+        {
+          "at": "2026-12-26T04:58:21Z",
+          "text": "scope: tests/test_drive_phase.py, the suite that tests plugins/audit/scripts/governance/drive-phase.py (python: its import closure reaches plugins/audit/scripts/governance/drive-phase.py)"
+        },
+        {
+          "at": "2026-12-26T04:58:25Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T05:09:54Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-26T05:09:54Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
+        },
+        {
+          "at": "2026-12-26T05:09:54Z",
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
+        }
+      ],
+      "fixes": [
+        "P228-R8"
+      ]
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
   "openChoices": [],
   "drive": {
-    "waves": 4,
+    "waves": 5,
     "deferredRun": {
       "checked": {
         "P228.1": "2026-12-25T15:58:03Z.4812a5",
@@ -13439,25 +14011,43 @@
         "P228.21-o5v": "2026-12-26T00:39:11Z.d2a6ad",
         "P228.18-o5v": "2026-12-26T01:45:52Z.fb6add",
         "P228.23-o5v": "2026-12-26T03:29:57Z.65278f",
-        "P228.24-o5v": "2026-12-26T03:56:13Z.ed5224"
+        "P228.24-o5v": "2026-12-26T03:56:13Z.ed5224",
+        "P228.25-o5v": "2026-12-26T04:54:54Z.df825b"
       }
     },
     "stop": {
-      "at": "2026-12-26T04:34:25Z",
-      "decision": "gate-red-writer",
-      "subject": "P228.25-o5v",
-      "basis": "GATE RED: python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_; red the task introduced: tests/test__deps.py; session 80050042, round 1/2",
+      "at": "2026-12-26T04:57:26Z",
+      "decision": "triage",
+      "subject": "P228",
+      "basis": "no phase review is due; 7 finding(s) open",
       "options": [
-        "resume",
-        "retry",
-        "rerun",
-        "block"
+        "sign-off",
+        "fix",
+        "carry",
+        "leave",
+        "accept",
+        "decline",
+        "re-review"
       ]
     },
     "answer": {
-      "word": "resume",
+      "word": "fix",
       "reason": "",
-      "at": "2026-12-26T04:34:59Z"
+      "at": "2026-12-26T04:57:52Z"
+    },
+    "wave": {
+      "id": "P228-w5",
+      "base": "b7724197bcbc4181bbf170488220a831d8f748cc",
+      "tasks": [
+        "P228.26-o5v",
+        "P228.27-o5v",
+        "P228.28-o5v",
+        "P228.29-o5v",
+        "P228.30-o5v"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
@@ -13468,11 +14058,11 @@
   },
   "startedAt": "2026-12-25T14:51:24Z",
   "ci": {
-    "runId": "51890925848",
-    "sha": "757b26509c828f42ff752474d8c32b6e9d32329d",
-    "at": "2026-12-26T03:57:31Z",
+    "runId": "51893515725",
+    "sha": "a2a2b297724c5de14a5257e1015d0141b58c6a5b",
+    "at": "2026-12-26T04:57:14Z",
     "conclusion": "success",
-    "supersedes": "51879779852",
+    "supersedes": "51890925848",
     "history": [
       {
         "runId": "51811168888",
@@ -13667,6 +14257,12 @@
         "sha": "757b26509c828f42ff752474d8c32b6e9d32329d",
         "conclusion": "success",
         "at": "2026-12-26T03:57:31Z"
+      },
+      {
+        "runId": "51893515725",
+        "sha": "a2a2b297724c5de14a5257e1015d0141b58c6a5b",
+        "conclusion": "success",
+        "at": "2026-12-26T04:57:14Z"
       }
     ],
     "red": {
