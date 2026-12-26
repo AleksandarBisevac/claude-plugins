@@ -23713,7 +23713,7 @@ def _area_cases(check):
                 os.environ.pop(key, None)
             else:
                 os.environ[key] = value
-        shutil.rmtree(tmp, ignore_errors=True)
+        _harness.remove_tree(tmp)
 
 
 def _default_skills_cases(check):
