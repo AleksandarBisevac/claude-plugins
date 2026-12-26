@@ -1643,7 +1643,38 @@ def _argv_of(command):
 
 
 # How a basis names the runner whose lines it read.
-_RUNNER_WORDS = {_ro.HOUSE_RUNNER: "the house suite"}
+_RUNNER_WORDS = {_ro.HOUSE_RUNNER: "the house suite",
+                 _ro.JUNIT_RUNNER: "the JUnit report"}
+
+
+def report_failures(command, report_at, limit):
+    """`(lines, basis)` - the failing cases of the JUnit report the step's own
+    argv names (`_runner_output.junit_report_path`), or `([], basis)` saying
+    why there are none; `([], None)` when the argv names no report and runs no
+    `maestro test` that could have written one.
+
+    `report_at` is `(cwd, started, home)`: the directory the step ran in, which
+    a relative report path is read against, the epoch second it started, and
+    the home directory an artifact path is spelled relative to. None when the
+    caller has no such facts, which reads no file. A `maestro test` run without
+    `--format junit` gets the sentence naming the flags that would make its
+    failures readable."""
+    argv = _argv_of(command)
+    hint = _ro.maestro_junit_hint(argv)
+    path, how = _ro.junit_report_path(argv)
+    if path is None or report_at is None:
+        return [], hint
+    cwd, started, home = report_at
+    full = path if os.path.isabs(path) else os.path.join(cwd, path)
+    got = _ro.read_junit_report(full, started, home, cwd, shown=path)
+    if not got["cases"]:
+        return [], "%s (%s)" % (got["basis"], how)
+    lines = _ro.junit_case_lines(got["cases"])
+    kept = lines[:limit]
+    cut = ("; %d of %d kept, %s" % (len(kept), len(lines), CASES_CUT)
+           if len(lines) > len(kept) else "")
+    return kept, ("the failing case(s) %s named, read from %s (%s)%s"
+                  % (_RUNNER_WORDS[_ro.JUNIT_RUNNER], got["basis"], how, cut))
 
 
 def failing_lines(text, limit, step=None, command=None):
@@ -5600,7 +5631,8 @@ def run_status(steps, failed, ran_total, cancelled_by, refused, unattributable):
     return "passed"
 
 
-def observed_step(name, command, code, text, facts, duration_ms, sweep_keep=()):
+def observed_step(name, command, code, text, facts, duration_ms, sweep_keep=(),
+                  report_at=None):
     """One step's row, from what the runner returned and from nothing else.
 
     A FUNCTION BECAUSE A STEP IS RUN MORE THAN ONCE. A step the OS ended is run a
@@ -5615,6 +5647,10 @@ def observed_step(name, command, code, text, facts, duration_ms, sweep_keep=()):
     the command the manifest published, which is the only spelling
     `_evidence_io` may store verbatim, and the change is stated beside it rather
     than substituted for it.
+
+    `report_at` is `report_failures`' `(cwd, started, home)`: on a red step
+    whose output named no failing case, the JUnit report its argv names is
+    read for them.
     """
     step = {"name": name, "command": command, "exit": code,
             "ran": ran_count(command, text),
@@ -5717,6 +5753,14 @@ def observed_step(name, command, code, text, facts, duration_ms, sweep_keep=()):
     if step["exit"] != 0:
         step["failing"], step["failingBasis"] = failing_lines(
             text, _ev.MAX_FAILING, name, command)
+        if not step["failing"]:
+            got, got_basis = report_failures(command, report_at,
+                                             _ev.MAX_FAILING)
+            if got:
+                step["failing"], step["failingBasis"] = got, got_basis
+            elif got_basis:
+                step["failingBasis"] = "%s; %s" % (step["failingBasis"],
+                                                   got_basis)
         if not step["failing"] and step.get("outcome"):
             tail, tail_basis = progress_tail(text, _ev.MAX_FAILING, name)
             if tail:
@@ -5753,12 +5797,13 @@ def _gate_step(project, name, command, runner, timeout, reading):
     preamble = reading["preamble"]
     sweep_keep = reading["sweep_keep"]
     step_started = time.monotonic()
+    report_at = (project, time.time(), os.path.expanduser("~"))
     gated, task_note = gate_task_step(command, task, project)
     if task_note:
         say(task_note)
     code, text, facts = runner(project, gated, timeout)
     step = observed_step(name, command, code, text, facts,
-                         _elapsed_ms(step_started), sweep_keep)
+                         _elapsed_ms(step_started), sweep_keep, report_at)
     # ONE SECOND ATTEMPT, AND ONLY FOR A STEP THE OS ENDED. The key read
     # here is `signal`, never the exit code: a non-zero exit beside an
     # end-of-run report is a measurement, and a re-run of a measurement
@@ -5780,13 +5825,15 @@ def _gate_step(project, name, command, runner, timeout, reading):
     # signal ended it, and whether the bound moved between the two.
     if step.get("signal"):
         retry_started = time.monotonic()
+        report_at = (project, time.time(), report_at[2])
         lowered, change = lowered_parallelism(command)
         code, text, facts = runner(
             project, with_gate_task(lowered or command, task, project),
             timeout)
         first = step
         step = observed_step(name, command, code, text, facts,
-                             _elapsed_ms(retry_started), sweep_keep)
+                             _elapsed_ms(retry_started), sweep_keep,
+                             report_at)
         step["retriedAfterSignal"] = first["signal"]
         step["retryBasis"] = retry_note(first["signal"], change)
     # NAMED ONCE, HERE, so both `step_named` below and the

@@ -551,6 +551,68 @@ def _house_tally_cases(check):
           and one["failed"] == 3 and one["collected"] == 5)
 
 
+# A Maestro-shaped JUnit report: one flow failed with a screenshot path under
+# the home directory, one flow passed. Hand-written from the JUnit schema.
+_JUNIT_RED = """<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="Tablet e2e" tests="2" failures="1">
+    <testcase id="login" name="login" classname="login" file="flows/login.yaml" line="12">
+      <failure message="Element not found: Text matching regex: Sign in&#10;at step 3">screenshot %(home)s/.maestro/tests/2026-12-26_101010/screenshot-login.png
+log /var/outside/maestro.log</failure>
+    </testcase>
+    <testcase id="cart" name="cart" classname="cart"/>
+  </testsuite>
+</testsuites>
+"""
+_JUNIT_EMPTY = """<?xml version="1.0"?>
+<testsuites><testsuite name="Tablet e2e" tests="0"></testsuite></testsuites>
+"""
+_JUNIT_GREEN = """<?xml version="1.0"?>
+<testsuites><testsuite name="Tablet e2e" tests="1"><testcase name="cart"/></testsuite></testsuites>
+"""
+
+
+def _junit_report_cases(check):
+    home = "/home/tester"
+    cases_of = getattr(M, "junit_cases", None)
+    root_of = getattr(M, "junit_root", None)
+    red = (root_of(_JUNIT_RED % {"home": home})[0]
+           if root_of is not None else None)
+    got = cases_of(red, home, "/work/app") if cases_of is not None else []
+    label = got[0]["label"] if len(got) == 1 else None
+    lines = (M.junit_case_lines(got) if hasattr(M, "junit_case_lines")
+             else [])
+    check("ju1 a JUnit report with one failing testcase yields that case with "
+          "its suite, name and the failure message's first line, its file and "
+          "line attributes: %r" % (got,),
+          len(got) == 1 and label == (
+              "Tablet e2e > login: Element not found: Text matching regex: "
+              "Sign in (flows/login.yaml:12)")
+          and got[0]["assertion"] is True)
+    check("ju2 a JUnit report with no testcase is not read as a passing tally, "
+          "and one passing testcase is (the twin): %r / %r"
+          % (M.read_run_tally(_JUNIT_EMPTY), M.read_run_tally(_JUNIT_GREEN)),
+          M.read_run_tally(_JUNIT_EMPTY) is None
+          and M.read_run_tally(_JUNIT_GREEN) == {
+              "runner": "junit", "collected": 1, "failed": 0,
+              "assertions": 0})
+    import _journal_io
+    kept = [_journal_io.redacted_text("/work/app", ln) for ln in lines]
+    want = "home-relative .maestro/tests/2026-12-26_101010/screenshot-login.png"
+    check("ju3 a screenshot path under the home directory rides on the case "
+          "home-relative and survives the recorded row's redaction; a path "
+          "outside home and project is not carried: %r" % (kept,),
+          [ln.count(want) for ln in kept] == [0, 1]
+          and kept[1] == "login: artifact " + want
+          and not any("maestro.log" in ln for ln in kept))
+    plain = M.run_failing_cases(_JUNIT_RED % {"home": home}, "junit")
+    check("ju4 a JUnit report a run printed whole is read by "
+          "run_failing_cases and read_run_tally: %r" % (plain,),
+          [c["id"] for c in plain] == ["login"]
+          and (M.read_run_tally(_JUNIT_RED % {"home": home}) or {}).get(
+              "failed") == 1)
+
+
 def _cases(check):
     _house_tally_cases(check)
     _line_end_cases(check)
@@ -565,6 +627,7 @@ def _cases(check):
     _playwright_line_cases(check)
     _sweep_cases(check)
     _layer_cases(check)
+    _junit_report_cases(check)
 
 
 def _selftest():

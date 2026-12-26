@@ -20357,6 +20357,66 @@ def _full_identity_cases(check):
             _harness.remove_tree(r)
 
 
+def _junit_report_gate_cases(check):
+    """(jx) A red step whose argv names a JUnit report hands the writer that
+    report's failing cases; a report older than the step is not read; a
+    `maestro test` run without `--format junit` is told how to get one."""
+    report = ('<?xml version="1.0"?>\n<testsuites><testsuite name="Tablet e2e">'
+              '<testcase name="checkout" classname="checkout">'
+              '<failure message="Assertion is false: &quot;Pay&quot; is visible">'
+              '</failure></testcase><testcase name="login"/>'
+              '</testsuite></testsuites>\n')
+    want = 'Tablet e2e > checkout: Assertion is false: "Pay" is visible'
+    console = "Running flows/checkout.yaml\n[Failed] checkout (12s)\n"
+    cmd = "maestro test --format junit --output out/report.xml flows/"
+    tmp = tempfile.mkdtemp(prefix="rtg-junit-")
+    try:
+        os.makedirs(os.path.join(tmp, "out"))
+        path = os.path.join(tmp, "out", "report.xml")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(report)
+        started = time.time() - 5
+        step = M.observed_step("e2e", cmd, 1, console, {}, 1,
+                               report_at=(tmp, started, tmp))
+        basis = step.get("failingBasis") or ""
+        bare = M.observed_step("e2e", cmd, 1, console, {}, 1)
+        check("jx1 a red `maestro test --format junit --output <f>` step "
+              "records the report's failing case on the step, with a basis "
+              "naming the report; without the step's facts no file is read: "
+              "%r / %r" % (step.get("failing"), basis),
+              step.get("failing") == [want]
+              and "report out/report.xml: 1 of 2 testcase(s) failed" in basis
+              and bare.get("failing") == [])
+        dp = _loader.load_script("drive-phase.py", "dp_jx")
+        handed = dp.failing_lines({"steps": [step]})
+        check("jx2 the drive hands the writer the step's `failing` as the gate "
+              "recorded it, the report's case included: %r" % (handed,),
+              handed.count("      " + want) == 1)
+        os.utime(path, (started - 60, started - 60))
+        stale = M.observed_step("e2e", cmd, 1, console, {}, 1,
+                                report_at=(tmp, started, tmp))
+        check("jx3 a report whose mtime is before the step started is not "
+              "read, and the basis says it predates the step: %r / %r"
+              % (stale.get("failing"), stale.get("failingBasis")),
+              stale.get("failing") == []
+              and "report out/report.xml predates this step; not read"
+              in (stale.get("failingBasis") or ""))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    plain = M.observed_step("e2e", "maestro test flows/", 1, console, {}, 1)
+    told = M.observed_step("e2e", "maestro test --format junit flows/", 1,
+                           console, {}, 1)
+    other = M.observed_step("e2e", "npx playwright test", 1, console, {}, 1)
+    hint = "add `--format junit --output <file>`"
+    check("jx4 a red step running `maestro test` without --format junit gets "
+          "the basis naming `--format junit --output <file>`; one that asked "
+          "for JUnit, and a step that runs no maestro, do not: %r"
+          % (plain.get("failingBasis"),),
+          (plain.get("failingBasis") or "").count(hint) == 1
+          and hint not in (told.get("failingBasis") or "")
+          and hint not in (other.get("failingBasis") or ""))
+
+
 STAGES = (("swc-block", "_sweep_cases_cases"),
           ("stt-block", "_step_time_cases"),
           ("pgt-block", "_pre_gate_cases"),
@@ -20441,7 +20501,8 @@ STAGES = (("swc-block", "_sweep_cases_cases"),
           ("um-block", "_unattended_mark_cases"),
           ("bsb-block", "_beside_budget_cases"),
           ("ldd-block", "_landed_cases"),
-          ("fid-block", "_full_identity_cases"))
+          ("fid-block", "_full_identity_cases"),
+          ("jx-block", "_junit_report_gate_cases"))
 
 
 if __name__ == "__main__":

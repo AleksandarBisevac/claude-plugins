@@ -32,6 +32,7 @@ import json
 import os
 import re
 import sys
+import xml.etree.ElementTree as ElementTree
 
 # The path bootstrap: byte-identical in every `.py` under `scripts/`, counted by
 # `_output.path_preamble_violations()`. It walks UP to the directory holding
@@ -969,8 +970,9 @@ def read_run_tally(text, cmd=None):
     """The tally `red` reads for one run: `read_tally` first - house, pytest,
     unittest, jest, vitest's line reporter - then the two reporters it carries
     no row for, playwright (its JSON reporter, else its line one) and vitest's
-    JSON reporter; last, a clean sweep's own summary (`sweep_tally`), which is
-    all a passing sweep prints."""
+    JSON reporter; then a clean sweep's own summary (`sweep_tally`), which is
+    all a passing sweep prints; last, a JUnit report the run printed whole
+    (`junit_tally`)."""
     tally = read_tally(text, cmd)
     if tally is not None:
         return tally
@@ -980,21 +982,295 @@ def read_run_tally(text, cmd=None):
             got = reader(obj)
             if got is not None:
                 return got
-    return playwright_line_tally(text) or sweep_tally(text)
+    got = playwright_line_tally(text) or sweep_tally(text)
+    if got is not None:
+        return got
+    root = _junit_in_text(text)
+    return junit_tally(root) if root is not None else None
 
 
 def run_failing_cases(text, runner):
     """`failing_cases`'s shape for a run `red` graded, widened to the two
     reporters `read_run_tally` reads and `failing_cases` cannot: playwright
-    (either reporter) and vitest's JSON one."""
+    (either reporter), vitest's JSON one, and a JUnit report printed whole."""
     if runner == "playwright":
         return playwright_cases(text)
+    if runner == JUNIT_RUNNER:
+        root = _junit_in_text(text)
+        return junit_cases(root) if root is not None else []
     if runner == "vitest":
         obj = _json_blob(text)
         got = vitest_json_cases(obj) if obj is not None else None
         if got is not None:
             return got
     return failing_cases(text, runner)
+
+
+# --- a JUnit XML report the step wrote --------------------------------------
+# READ OFF A FILE, NOT OFF THE OUTPUT, which is why JUnit has no row in
+# `_SUMMARY_READERS` or `_FAILURE_READERS`: those two tables match what a
+# runner printed, and a runner writing JUnit (pytest `--junitxml`, Maestro's
+# `--format junit`) may print nothing either table can read. The report's path
+# comes from the step's own argv (`junit_report_path`), and a report the run
+# printed to its output whole is read by `read_run_tally` and
+# `run_failing_cases` as well.
+JUNIT_RUNNER = "junit"
+# The most bytes of a report read. Past it the report is refused and the basis
+# says so, rather than a slice being parsed as if it were the whole run.
+JUNIT_MAX_BYTES = 8 * 1024 * 1024
+# Where Maestro writes its JUnit report when `--output` is not given
+# (docs.maestro.dev, Test Suites and Reports): `report.xml` in the working
+# directory the command ran in.
+MAESTRO_DEFAULT_REPORT = "report.xml"
+# How many artifact paths one failing case carries.
+JUNIT_MAX_ARTIFACTS = 3
+_ABS_PATH = re.compile(r"(?:~/|/|[A-Za-z]:[\\/])[^\s'\"<>()\[\],;]+")
+
+
+def _flag_value(args, i, flag):
+    """The value of `flag` at `args[i]`, spelled `--flag v` or `--flag=v`, or
+    None when `args[i]` is not that flag."""
+    arg = args[i]
+    if arg == flag:
+        return args[i + 1] if i + 1 < len(args) else None
+    if arg.startswith(flag + "="):
+        return arg[len(flag) + 1:]
+    return None
+
+
+def _maestro_test_at(args):
+    """The index of `test` in a `maestro test` argv, or None."""
+    for i, arg in enumerate(args[:-1]):
+        if os.path.basename(arg) == "maestro" and args[i + 1] == "test":
+            return i + 1
+    return None
+
+
+def junit_report_path(argv):
+    """`(path, how)` - where the step's own argv says a JUnit report is
+    written, or `(None, None)` when it names none: pytest's `--junitxml` /
+    `--junit-xml`, or Maestro's `maestro test --format junit` with `--output`,
+    or Maestro's documented default `report.xml` without it. `path` is as the
+    argv spelled it, relative to the step's working directory when relative;
+    `how` names the flag that said so. A wrapper (`npm test`) names none."""
+    args = [str(a) for a in (argv or ())]
+    for i in range(len(args)):
+        for flag in ("--junitxml", "--junit-xml"):
+            got = _flag_value(args, i, flag)
+            if got:
+                return got, flag
+    at = _maestro_test_at(args)
+    if at is None:
+        return None, None
+    fmt, out = None, None
+    for i in range(at + 1, len(args)):
+        fmt = _flag_value(args, i, "--format") or fmt
+        out = _flag_value(args, i, "--output") or out
+    if (fmt or "").lower() != "junit":
+        return None, None
+    if out:
+        return out, "--format junit --output"
+    return MAESTRO_DEFAULT_REPORT, "--format junit (Maestro's default report)"
+
+
+def maestro_junit_hint(argv):
+    """The sentence telling a project how to get readable Maestro failures, for
+    an argv running `maestro test` without `--format junit`; None otherwise."""
+    args = [str(a) for a in (argv or ())]
+    if _maestro_test_at(args) is None or junit_report_path(args)[0]:
+        return None
+    return ("`maestro test` ran without a JUnit report, so no failing flow is "
+            "readable from it: add `--format junit --output <file>` to the "
+            "command and the gate reads its failing cases")
+
+
+def artifact_spelling(path, home=None, project=None):
+    """`path` spelled so it survives the recorded row's redaction and still
+    locates the file: `project-relative <p>` inside `project`, `home-relative
+    <p>` inside `home` (a `~/...` path included), else None. The leading `~/`
+    and `/` are dropped on purpose - the row's redactor replaces any token
+    carrying them with a placeholder."""
+    if path.startswith("~/"):
+        if not home:
+            return None
+        path = os.path.join(home, path[2:])
+    real = os.path.normpath(path)
+    for root, label in ((project, "project-relative"), (home, "home-relative")):
+        if not root:
+            continue
+        try:
+            rel = os.path.relpath(real, os.path.normpath(root))
+        except ValueError:
+            continue
+        if rel != ".." and not rel.startswith(".." + os.sep) and rel != ".":
+            return "%s %s" % (label, rel.replace(os.sep, "/"))
+    return None
+
+
+def _first_line(text):
+    for line in (text or "").splitlines():
+        if line.strip():
+            return line.strip()
+    return ""
+
+
+def _case_artifacts(case, bad, home, project):
+    """The artifact paths a failing testcase names - in its failure element and
+    its captured output - each in `artifact_spelling`'s form, at most
+    `JUNIT_MAX_ARTIFACTS`; a path outside both roots is not kept."""
+    texts = [bad.get("message") or "", bad.text or ""]
+    texts += [el.text or "" for el in case
+              if el.tag in ("system-out", "system-err")]
+    seen = []
+    for text in texts:
+        for token in _ABS_PATH.findall(text):
+            got = artifact_spelling(token.rstrip(".:"), home, project)
+            if got and got not in seen:
+                seen.append(got)
+    return seen[:JUNIT_MAX_ARTIFACTS]
+
+
+def _junit_suite_cases(root):
+    """`[(suite name, testcase)]` - every testcase once, beside the name of the
+    `testsuite` directly holding it."""
+    suites = [root] if root.tag == "testsuite" else []
+    suites += [el for el in root.iter("testsuite") if el is not root]
+    return [(suite.get("name") or "", case)
+            for suite in suites for case in suite.findall("testcase")]
+
+
+def junit_root(data):
+    """`(root, basis)` - the parsed report, or `(None, why it was not read)`.
+    A report declaring entities is refused unparsed: ElementTree never loads
+    external ones, and refusing the declaration bounds internal expansion too."""
+    if len(data) > JUNIT_MAX_BYTES:
+        return None, "it is larger than %d bytes" % (JUNIT_MAX_BYTES,)
+    raw = data if isinstance(data, bytes) else data.encode("utf-8")
+    if b"<!ENTITY" in raw:
+        return None, "it declares XML entities, which this reader refuses"
+    try:
+        root = ElementTree.fromstring(raw)
+    except ElementTree.ParseError as exc:
+        return None, "it is not parsable XML (%s)" % (exc,)
+    if root.tag not in ("testsuites", "testsuite"):
+        return None, "its root element is <%s>, not a JUnit testsuite" % (
+            root.tag,)
+    return root, None
+
+
+def junit_cases(root, home=None, project=None):
+    """`[{"id", "label", "assertion", "why"}]` - every testcase holding a
+    `<failure>` or `<error>`. `label` is `<suite> > <classname>.<name>: <the
+    message's first line>`, with ` (<file>:<line>)` when the testcase carries
+    those attributes (`<classname>.` only when it says more than the suite or
+    the name); `artifacts` holds each path it names in `artifact_spelling`'s
+    form; `assertion` is True for a `<failure>` and False for an `<error>`."""
+    out = []
+    for suite, case in _junit_suite_cases(root):
+        bad = [el for el in case if el.tag in ("failure", "error")]
+        if not bad:
+            continue
+        name = case.get("name") or "(unnamed)"
+        cls = case.get("classname")
+        title = ("%s.%s" % (cls, name) if cls and cls not in (suite, name)
+                 else name)
+        why = _first_line(bad[0].get("message")) or _first_line(bad[0].text)
+        label = "%s > %s" % (suite, title) if suite else title
+        if bad[0].tag == "error":
+            label += " [error]"
+        if why:
+            label += ": %s" % (why,)
+        where = case.get("file")
+        if where:
+            line = case.get("line")
+            label += " (%s)" % ("%s:%s" % (where, line) if line else where,)
+        out.append({"id": name, "label": label,
+                    "assertion": bad[0].tag == "failure", "why": why or None,
+                    "artifacts": _case_artifacts(case, bad[0], home,
+                                                 project)})
+    return out
+
+
+def junit_case_lines(cases):
+    """The lines a writer is handed for `junit_cases`' cases: each label, then
+    one `<id>: artifact <spelling>` line per artifact it names. A line of its
+    own, because the recorded row bounds every line it keeps and a path
+    appended to a long label is the part that bound cuts."""
+    out = []
+    for case in cases:
+        out.append(case["label"])
+        out += ["%s: artifact %s" % (case["id"], a)
+                for a in case.get("artifacts") or ()]
+    return out
+
+
+def junit_tally(root):
+    """`read_tally`'s shape for a report, or None when it holds no testcase
+    that ran: a report with zero testcases is not a passing tally. A
+    `<skipped>` testcase is not counted as ran."""
+    ran = [case for _suite, case in _junit_suite_cases(root)
+           if not any(el.tag == "skipped" for el in case)]
+    if not ran:
+        return None
+    failed = [case for case in ran
+              if any(el.tag in ("failure", "error") for el in case)]
+    return {"runner": JUNIT_RUNNER, "collected": len(ran),
+            "failed": len(failed),
+            "assertions": len([c for c in failed
+                               if any(el.tag == "failure" for el in c)])}
+
+
+def read_junit_report(path, started, home=None, project=None, shown=None):
+    """`{"cases", "tally", "basis"}` for the JUnit report at `path`, written by
+    a step that started at epoch seconds `started`. `cases` is None and the
+    basis says why when the report is missing, too big, unparsable, or older
+    than the step - mtime compared against `started` cut to a whole second,
+    because a filesystem with second-granular mtimes stamps a file written in
+    the step's first second before the step's own start. `shown` is how the
+    basis names the report (the argv's spelling), `path` by default."""
+    shown = shown or path
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return {"cases": None, "tally": None,
+                "basis": "report %s does not exist; not read" % (shown,)}
+    if started is not None and stat.st_mtime < int(started):
+        return {"cases": None, "tally": None,
+                "basis": "report %s predates this step; not read" % (shown,)}
+    if stat.st_size > JUNIT_MAX_BYTES:
+        return {"cases": None, "tally": None,
+                "basis": "report %s is larger than %d bytes; not read"
+                % (shown, JUNIT_MAX_BYTES)}
+    try:
+        with open(path, "rb") as handle:
+            data = handle.read(JUNIT_MAX_BYTES + 1)
+    except OSError as exc:
+        return {"cases": None, "tally": None,
+                "basis": "report %s could not be read (%s)" % (shown, exc)}
+    root, why = junit_root(data)
+    if root is None:
+        return {"cases": None, "tally": None,
+                "basis": "report %s not read: %s" % (shown, why)}
+    tally = junit_tally(root)
+    if tally is None:
+        return {"cases": [], "tally": None,
+                "basis": "report %s holds no testcase that ran, which is not "
+                         "a passing tally" % (shown,)}
+    cases = junit_cases(root, home, project)
+    return {"cases": cases, "tally": tally,
+            "basis": "report %s: %d of %d testcase(s) failed"
+            % (shown, tally["failed"], tally["collected"])}
+
+
+def _junit_in_text(text):
+    """The JUnit document a run printed whole to its output, or None."""
+    starts = [i for i in (text.find("<?xml"), text.find("<testsuite"))
+              if i >= 0]
+    if not starts:
+        return None
+    end = text.rfind(">")
+    root, _why = junit_root(text[min(starts):end + 1])
+    return root
 
 
 if __name__ == "__main__":
