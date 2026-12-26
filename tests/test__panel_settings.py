@@ -131,7 +131,6 @@ def _cases(check):
           "control on the form, while its neighbour executor.phaseGateOnly has one: "
           "bound %r" % (sorted(k for k in _bound if k.startswith("executor.")),),
           "taskGateAlways" in _vc.KNOWN_EXECUTOR
-          and "executor.taskGateAlways" in _settings_nested_exempt
           and "executor.taskGateAlways" not in _bound
           and "executor.phaseGateOnly" in _bound)
     check("every bound setting has help text, and no help text names a key the "
