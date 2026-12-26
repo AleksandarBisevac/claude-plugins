@@ -3206,7 +3206,8 @@
       "P235.1",
       "P235.3",
       "P235.4",
-      "P235.8"
+      "P235.8",
+      "P231.22"
     ],
     "docs/audit/audit-plan.json": [
       "P2.7",
@@ -4090,7 +4091,8 @@
       "P222.11-zia",
       "P230.10",
       "P230.14",
-      "P231.21"
+      "P231.21",
+      "P231.22"
     ],
     "plugins/audit/commands/propose.md": [
       "P31.2",
@@ -4511,7 +4513,8 @@
       "P228.13-o5v",
       "P229.8",
       "P230.3",
-      "P229.16"
+      "P229.16",
+      "P231.22"
     ],
     "plugins/audit/hooks/detect-plan-skip.py": [
       "P1.1",
@@ -4531,7 +4534,8 @@
       "P169.9",
       "P176.2-ihj",
       "P199.21-qq3",
-      "P209.9-9dw"
+      "P209.9-9dw",
+      "P231.22"
     ],
     "plugins/audit/hooks/guard-bash-writes.py": [
       "P4.2",
@@ -5002,7 +5006,8 @@
       "P234.2",
       "P234.13",
       "P234.17",
-      "P235.10"
+      "P235.10",
+      "P231.22"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -8326,7 +8331,8 @@
       "P215.13",
       "P224.1",
       "P225.3",
-      "P225.7-aqu"
+      "P225.7-aqu",
+      "P231.22"
     ],
     "plugins/audit/scripts/status/_gate_feed.py": [
       "P48.3",
@@ -14450,7 +14456,8 @@
       "P235.2",
       "P235.6",
       "P235.8",
-      "P235.10"
+      "P235.10",
+      "P231.22"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -16346,7 +16353,8 @@
       "P225.3",
       "P225.7-aqu",
       "P228.12",
-      "P228.28-o5v"
+      "P228.28-o5v",
+      "P231.22"
     ],
     "tests/test__evidence_io.py": [
       "P131.1",
@@ -17902,7 +17910,8 @@
       "P199.21-qq3",
       "P199.28-qq3",
       "P209.9-9dw",
-      "P215.14"
+      "P215.14",
+      "P231.22"
     ],
     "tests/test_drive_phase.py": [
       "P131.1",
@@ -18415,7 +18424,8 @@
       "P235.3",
       "P235.6",
       "P235.8",
-      "P235.10"
+      "P235.10",
+      "P231.22"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -21591,6 +21601,9 @@
     ],
     "changelog.d/P235.10.changed.md": [
       "P235.10"
+    ],
+    "changelog.d/P231.22.fixed.md": [
+      "P231.22"
     ]
   },
   "bugs": [

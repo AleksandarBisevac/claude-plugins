@@ -1254,6 +1254,75 @@
           "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
         }
       ]
+    },
+    {
+      "id": "P231.22",
+      "title": "The owner's standing high-risk approval reaches every tree of the repository it was armed in",
+      "status": "pending",
+      "description": "The standing high-risk approval (armed by the owner's own prompt keyword, revoked by its twin, hooks/detect-plan-skip.py _record_standing) is journaled into the session's project root, while drive-phase.py reads it (cfg_mod.standing_approval over the rows of the phase tree it drives, ~15598) from the journal of the tree it runs in. A phase run in its own worktree, or a task in a task tree, therefore never sees an approval the owner armed in the session's checkout: the owner is asked per phase although they answered once. The approval is a fact about the owner and the repository, not about one checkout. Fix: (1) the arming and revoking rows stay in the session root's journal (the trail stays where it was written) AND the read side looks for the newest owner-written arming/revoking row across every worktree of the same repository (git rev-parse --git-common-dir, git worktree list --porcelain), with the same ordering rule standing_approval already applies (a revocation among the newest words reads as not armed); (2) a use row (risk.standing.used) is still written in the tree whose commit it lets through, citing the arming row's hash and naming the tree that holds it; (3) a worktree whose journal cannot be read makes the reading 'not armed' (fail toward asking), and doctor's check_standing_approval reports which tree holds the live arming; (4) nothing else widens: per-phase record-risk-confirmation keeps its named list and is consulted first. Hooks may not import scripts: the cross-tree read lives in hooks/_config.py if the hook needs it, else in the drive. DEPENDANTS: tests/test_detect_plan_skip.py standing cases, tests/test_drive_phase.py standing-use cases, _doctor_trail check_standing_approval and its suite, reference/execute-task.md step 4a and commands/phase.md where the standing approval is described, SECURITY.md fail-mode table if the read changes its failure direction. State the rule in docs; do not cite task or phase ids. Acceptance: (1) an approval armed in tree A is honoured by a drive running in worktree B of the same repository, with the use row in B citing A's arming row; (2) a revocation in A after the arming stops B at the next high-risk commit; (3) an unreadable worktree journal reads as not armed; (4) an approval armed in an unrelated repository is never honoured. Write the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/hooks/detect-plan-skip.py",
+        "plugins/audit/hooks/_config.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_detect_plan_skip.py",
+        "tests/test_drive_phase.py",
+        "plugins/audit/scripts/status/_doctor_trail.py",
+        "tests/test__doctor_trail.py",
+        "plugins/audit/reference/execute-task.md",
+        "plugins/audit/commands/phase.md",
+        "SECURITY.md",
+        "changelog.d/P231.22.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: arming row in one worktree's journal, drive in another worktree of the same repo lets a high-risk commit through and writes a use row citing it; red at base (the drive reads only its own tree)",
+          "tests/test_drive_phase.py: a later revocation in the first worktree makes the second ask again; and an arming row in an unrelated repository is not honoured",
+          "tests/test__doctor_trail.py: doctor names the tree holding the live arming"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_detect_plan_skip.py tests/test__doctor_trail.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P231.1"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T23:36:38Z",
+          "reader": "tests/test_detect_plan_skip.py",
+          "reads": "plugins/audit/hooks/detect-plan-skip.py",
+          "text": "declared to answer a reading: tests/test_detect_plan_skip.py reads plugins/audit/hooks/detect-plan-skip.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T23:36:38Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T23:36:38Z",
+          "reader": "tests/test__doctor_trail.py",
+          "reads": "plugins/audit/scripts/status/_doctor_trail.py",
+          "text": "declared to answer a reading: tests/test__doctor_trail.py reads plugins/audit/scripts/status/_doctor_trail.py - its own suite"
+        }
+      ]
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md - the mechanism audit of 2026-12-26, its wave9 studies integrated in wave9/INTEGRATION.md",
