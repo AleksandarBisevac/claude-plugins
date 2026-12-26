@@ -1048,6 +1048,8 @@ DISPATCH_PROMPT = ('Follow the brief this prints: python3 "%(script)s" brief '
 EXPLAIN_SUFFIX = ".explain"
 # What the line that says the bound cut a text adds when the whole text is kept.
 EXPLAIN_WHOLE_AT = "; the whole text is kept at %s"
+# The key of a step's `said` that holds why `auto_next` could not keep its text.
+EXPLAIN_NOT_KEPT = "explainNotKept"
 
 # --- sign-off's constants -------------------------------------------------------
 # The triage print holds one line per open finding, so it is bounded per line
@@ -25460,6 +25462,7 @@ def auto_next(args):
     problem = write_explain(ctx, said)
     if problem:
         sys.stderr.write("drive-phase.py: %s\n" % (problem,))
+        said = dict(said, **{EXPLAIN_NOT_KEPT: problem})
     return ctx, code, said
 
 
@@ -25671,10 +25674,12 @@ def auto_end(ctx, out, said, name, words, warned=()):
 
 def auto_ended(ctx, out, said, warned, code):
     """Answer `code` with the step's whole text and the earlier warnings, kept
-    where `--explain` reads it, which is only rewritten when they added to it."""
+    where `--explain` reads it, which is only rewritten when they added to it.
+    A step whose text `auto_next` could not keep names no kept file unless the
+    rewrite here succeeds, since the file there is an earlier step's."""
     lines = auto_final_text(said["explain"], warned)
     text = "\n".join(lines)
-    problem = None
+    problem = said.get(EXPLAIN_NOT_KEPT)
     if text != said["explain"]:
         problem = write_explain(ctx, dict(said, explain=text))
         if problem:

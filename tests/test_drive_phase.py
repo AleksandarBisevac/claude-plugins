@@ -2035,6 +2035,56 @@ def _explain_auto_stop_case(check, M):
     check("ek8 TWIN: the same stop, kept, names the file holding it: %r"
           % ((kept[-1][-200:],),),
           len(kept) == 1 and kept[0].count(M.EXPLAIN_WHOLE_AT % (path,)) == 1)
+    _explain_auto_ended_case(check, M, root, mpath, ctx, path)
+
+
+def _explain_auto_ended_case(check, M, root, mpath, ctx, path):
+    """(ek9-ek12) `auto_ended` over a step whose text `auto_next` could not keep:
+    the file there is an earlier step's, so no pointer to it is printed - also
+    when the warnings add nothing and `auto_ended` writes nothing. Its twins:
+    the same step kept names the file, and a rewrite that succeeds names it."""
+    older = {"subjects": ["P1.1"], "step": "an-older-step",
+             "explain": "the older step's text"}
+    M.write_explain(ctx, older)
+    args = M.build_parser().parse_args(
+        ["auto", PHASE, mpath, "--project-dir", root])
+    real = M.write_explain
+    M.write_explain = lambda _ctx, _said: "the text was not kept (test)"
+    try:
+        with _Env(root):
+            _c, _code, lost = M.auto_next(args)
+    finally:
+        M.write_explain = real
+    with open(path, encoding="utf-8") as fh:
+        still_older = json.load(fh).get("step")
+    long_text = "\n".join(["head line"] + [
+        "line %03d, long enough to push the text past the bound --explain "
+        "prints" % (n,) for n in range(80)])
+    out = []
+    M.auto_ended(ctx, out.append, dict(lost, explain=long_text), [], 0)
+    check("ek9 auto_next carries the write problem of a text it could not keep "
+          "in the step it hands on, the older step's file still there: %r"
+          % ((lost.get(M.EXPLAIN_NOT_KEPT), still_older),),
+          lost.get(M.EXPLAIN_NOT_KEPT) == "the text was not kept (test)"
+          and still_older == "an-older-step")
+    check("ek10 auto_ended over that step, writing nothing, names no kept file "
+          "though an older step's is there: %r" % ((out[-1][-200:],),),
+          len(out) == 1 and "cut or shortened" in out[0]
+          and path not in out[0] and "the whole text is kept at" not in out[0])
+    kept = []
+    with _Env(root):
+        _c, _code, fine = M.auto_next(args)
+    M.auto_ended(ctx, kept.append, dict(fine, explain=long_text), [], 0)
+    check("ek11 TWIN: the same step, its text kept, names the file holding it: "
+          "%r" % ((fine.get(M.EXPLAIN_NOT_KEPT), kept[-1][-200:]),),
+          M.EXPLAIN_NOT_KEPT not in fine and len(kept) == 1
+          and kept[0].count(M.EXPLAIN_WHOLE_AT % (path,)) == 1)
+    again = []
+    M.auto_ended(ctx, again.append, dict(lost, explain=long_text), ["a warning"], 0)
+    check("ek12 TWIN: a step whose text was not kept, rewritten by auto_ended "
+          "for the warnings it adds, names the file that now holds it: %r"
+          % ((again[-1][-200:],),),
+          len(again) == 1 and again[0].count(M.EXPLAIN_WHOLE_AT % (path,)) == 1)
 
 
 def _member_wave_lines(ids):

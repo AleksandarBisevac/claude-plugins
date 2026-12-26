@@ -65,8 +65,10 @@
         "severity": "low",
         "file": "tests/test__impact.py:1032-1055",
         "issue": "The strengthened cq1 was never seen red: the executor says it did not mutate cq1. The added conjuncts (first line, `(import)`, no sampled names, totals equal to cp1's) are read-only equalities against cp1's own regexes, so they are likely to fire if the bounded block regressed. That is a judgement from reading only.",
-        "resolution": "Mutate the bounded block once (drop `(import)` or change a total) and confirm cq1 goes red.",
-        "fixTask": "P228.29-o5v"
+        "resolution": "fixed in P228.29-o5v (a909600e058c): Mutate the bounded block once (drop `(import)` or change a total) and confirm cq1 goes red.",
+        "fixTask": "P228.29-o5v",
+        "commit": "a909600e058c",
+        "status": "fixed"
       },
       {
         "id": "P228-R6",
@@ -93,7 +95,7 @@
         "fixTask": "P228.32-o5v"
       }
     ],
-    "outcome": "[findings: 8 - 1 high, 0 med, 7 low; 2 with a recorded fix commit]"
+    "outcome": "[findings: 8 - 1 high, 0 med, 7 low; 3 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -13584,6 +13586,16 @@
           "at": "2026-12-26T05:52:47Z",
           "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-26T05:10:21Z over round {\"at\":\"2026-12-26T05:52:31Z\",\"round\":1}",
           "origin": "drive"
+        },
+        {
+          "at": "2026-12-26T06:06:14Z",
+          "text": "reviewer session b89036e3-e05e-4ff9-a9b3-536ff7176575 round 0: total_cost_usd=0.20614849999999996 (from its own result; stream P228.26-o5v.reviewer.20261226T060538Z.86169.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-26T06:06:27Z",
+          "text": "drive mark: integrated for the start of 2026-12-26T05:10:21Z: {\"followers\":[],\"head\":\"a909600e058c031fb40689abce22a1f2638fa492\",\"over\":\"2026-12-26T05:52:07Z.fc2d92\",\"paths\":[\"changelog.d/P228.26-o5v.fixed.md\",\"plugins/audit/scripts/governance/drive-phase.py\",\"tests/test_drive_phase.py\"],\"regate\":false}",
+          "origin": "drive"
         }
       ],
       "fixes": [
@@ -13629,6 +13641,19 @@
             "kind": "wait",
             "ms": 419000,
             "startedAt": "2026-12-26T05:29:56Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P228.26-o5v.20261226T051021Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 769000,
+            "startedAt": "2026-12-26T05:52:49Z"
+          },
+          {
+            "basis": "durationMs in session record P228.26-o5v.20261226T051021Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 24590,
+            "round": 1,
+            "startedAt": "2026-12-26T06:05:38Z"
           }
         ],
         "firstStartedAt": "2026-12-26T05:10:21Z"
@@ -13655,6 +13680,21 @@
           "head": "b7724197bcbc4181bbf170488220a831d8f748cc",
           "startedAt": "2026-12-26T05:13:29Z",
           "ms": 379262
+        },
+        {
+          "role": "reviewer",
+          "start": "20261226T051021Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "b89036e3-e05e-4ff9-a9b3-536ff7176575",
+          "record": ".claude/state/sessions/drive/P228.26-o5v.20261226T051021Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "modelAlias": "sonnet",
+          "cost": 0.20614849999999996,
+          "stream": ".claude/state/sessions/P228.26-o5v.reviewer.20261226T060538Z.86169.jsonl",
+          "head": "b7724197bcbc4181bbf170488220a831d8f748cc",
+          "startedAt": "2026-12-26T06:05:38Z",
+          "ms": 24590
         }
       ],
       "lastRun": {
@@ -13946,6 +13986,30 @@
           "testsAddGaps": [],
           "testsAddUnchecked": [],
           "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-26T05:10:21Z",
+        "at": "2026-12-26T06:06:17Z",
+        "return": {
+          "findings": [],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Clause (1) asks for \"a case for auto_ended with a failing write_explain and an older kept file, and carry auto_next's write problem into said (or into ctx) so auto_ended withholds the pointer then too.\" The diff does both. auto_next now sets `said[EXPLAIN_NOT_KEPT] = problem` when write_explain fails (drive-phase.py:25465). auto_ended starts from `problem = said.get(EXPLAIN_NOT_KEPT)` (25682). When text == said['explain'] it therefore reaches `kept_at=None` and prints the 'cut or shortened' text with no file pointer. If auto_ended's own rewrite succeeds, `problem` is replaced by None and the pointer returns, since the file then holds this step. I read the other paths. auto_end rewrites the file itself and auto_needs_model passes no kept_at, so neither is affected by the new key. The new key appears only when a write failed, so no existing dependant sees a changed shape. The executor's claim matches the diff: one constant, one optional key, one changed pointer decision, and cases ek9-ek12. The claim that the three other declared files were left untouched is also true, since they appear in no hunk. The changelog fragment describes the behaviour accurately and cites no register id. The comments and docstrings added keep to the comment rule: no ids, no history.",
+            "missing": [],
+            "redFirst": "could-not-prove",
+            "redFirstBasis": "Filed redFirst status is could-not-prove: `python3 tools/sweep-selftests.py tests/test_drive_phase.py` at HEAD in a throwaway tree \"timed out after 466 s\", with branch `not-run`. The writer's own claim that ek10 goes red with the auto_ended change reverted is not a drive-recorded red. The cases would fail at HEAD anyway, since M.EXPLAIN_NOT_KEPT does not exist there, but that is a missing-symbol failure and does not count as proof.",
+            "inheritedTests": "not-asked",
+            "inheritedTestsBasis": "The gate command `python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py tests/test__refs.py` selects three whole suites. I read only the auto-stop case (ek5-ek8) and the new cases, and the suite is far too large to read for pass-with-behaviour-deleted shapes. The one nearby case I read, ek7/ek8, covers auto_end only, which is the gap this task fills."
+          },
+          "verdict": "clean",
+          "reviewedRecord": {
+            "start": "2026-12-26T05:10:21Z",
+            "round": 1,
+            "tag": "2026-12-26T05:10:21Z round 1 sha256:bb25b33a903ec9bdf16ee749b6d3ac0b5d2a6f69d2280fab744cff6362d637bc",
+            "returnDigest": "sha256:3d0794ca9103f194130586f23e052985d7ef6763717f266f0e4102c177559b54"
+          }
         }
       }
     },
@@ -14816,7 +14880,7 @@
     {
       "id": "P228.29-o5v",
       "title": "fix P228-R5: The strengthened cq1 was never seen red: the executor says it di...",
-      "status": "in_progress",
+      "status": "done",
       "description": "The strengthened cq1 was never seen red: the executor says it did not mutate cq1. The added conjuncts (first line, `(import)`, no sampled names, totals equal to cp1's) are read-only equalities against cp1's own regexes, so they are likely to fire if the bounded block regressed. That is a judgement from reading only.\n\nAcceptance:\n(1) Mutate the bounded block once (drop `(import)` or change a total) and confirm cq1 goes red.",
       "files": [
         "tests/test__impact.py",
@@ -14840,14 +14904,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "a909600e058c",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches tests/test__impact.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P228.29-o5v written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-26T05:12:28Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-26T06:05:15Z",
+      "verifiedBy": [
+        "tests/test__impact.py: the case P228-R5 asks for, locking the behaviour at HEAD"
+      ],
       "notes": [
         {
           "at": "2026-12-26T04:58:06Z",
@@ -14936,17 +15002,17 @@
             "ms": 86111,
             "round": 1,
             "startedAt": "2026-12-26T05:36:56Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit a909600e058c",
+            "kind": "commit",
+            "ms": 3578,
+            "startedAt": "2026-12-26T06:05:07Z"
           }
         ],
         "firstStartedAt": "2026-12-26T05:12:28Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-26T05:12:28Z",
-        "dirtyPaths": 2,
-        "record": "4aa060b7d8529fdf1de2523e444a030b"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -15152,6 +15218,18 @@
             "returnDigest": "sha256:72f0d8cf61620af0b37a8344486c2336bebd87ad0335882aabe21dccfb7640e6"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "a909600e058c",
+        "at": "2026-12-26T06:05:15Z",
+        "return": "P228.29-o5v `reviewerRecord` (start 2026-12-26T05:12:28Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-26T05:32:17Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "b7724197bcbc4181bbf170488220a831d8f748cc",
+        "status": "not-attempted"
       }
     },
     {
@@ -15221,6 +15299,16 @@
           "at": "2026-12-26T05:36:53Z",
           "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-26T05:13:05Z over round {\"at\":\"2026-12-26T05:36:42Z\",\"round\":1}",
           "origin": "drive"
+        },
+        {
+          "at": "2026-12-26T06:05:32Z",
+          "text": "reviewer session 2215f7e8-1465-4586-96fe-aa6f2ae8650b round 0: total_cost_usd=0.2080899 (from its own result; stream P228.30-o5v.reviewer.20261226T053656Z.30931.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-26T06:05:35Z",
+          "text": "drive mark: reviewerReturnUnread for the start of 2026-12-26T05:13:05Z: {\"message\":\"{\\\"findings\\\":[{\\\"id\\\":1,\\\"severity\\\":\\\"low\\\",\\\"file\\\":\\\"tests/test_commit_task_work.py:3011-3014\\\",\\\"issue\\\":\\\"The spy accepts `config` but never records or asserts it. The task names the `mpath`/`config` plumbi...\",\"present\":true,\"reason\":\"a JSON object parses but 34 characters of prose follow it (\\\"],\\\\\\\"verdict\\\\\\\":\\\\\\\"findings\\\\\\\",\\\\\\\"tasks\\\\\\\":[]}\\\"); put any note before the JSON\",\"seq\":0,\"session\":\"2215f7e8-1465-4586-96fe-aa6f2ae8650b\",\"statedFindings\":true,\"stream\":\".claude/state/sessions/P228.30-o5v.reviewer.20261226T053656Z.30931.jsonl\"}",
+          "origin": "drive"
         }
       ],
       "fixes": [
@@ -15254,6 +15342,19 @@
             "ms": 81629,
             "basis": "durationMs in run 2026-12-26T05:36:19Z.4e8921's record (run-test-gate --record)",
             "runId": "2026-12-26T05:36:19Z.4e8921"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P228.30-o5v.20261226T051305Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-26T05:36:55Z"
+          },
+          {
+            "basis": "durationMs in session record P228.30-o5v.20261226T051305Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 18994,
+            "round": 1,
+            "startedAt": "2026-12-26T05:36:56Z"
           }
         ],
         "firstStartedAt": "2026-12-26T05:13:05Z"
@@ -15280,6 +15381,21 @@
           "head": "b7724197bcbc4181bbf170488220a831d8f748cc",
           "startedAt": "2026-12-26T05:13:29Z",
           "ms": 488102
+        },
+        {
+          "role": "reviewer",
+          "start": "20261226T051305Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "2215f7e8-1465-4586-96fe-aa6f2ae8650b",
+          "record": ".claude/state/sessions/drive/P228.30-o5v.20261226T051305Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "modelAlias": "sonnet",
+          "cost": 0.2080899,
+          "stream": ".claude/state/sessions/P228.30-o5v.reviewer.20261226T053656Z.30931.jsonl",
+          "head": "b7724197bcbc4181bbf170488220a831d8f748cc",
+          "startedAt": "2026-12-26T05:36:56Z",
+          "ms": 18994
         }
       ],
       "lastRun": {
@@ -15938,7 +16054,8 @@
         "docs/audit/evidence/returns"
       ],
       "retired": [
-        "P228.27-o5v"
+        "P228.27-o5v",
+        "P228.29-o5v"
       ]
     }
   },
