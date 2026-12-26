@@ -17738,7 +17738,8 @@
       "P228.16-o5v",
       "P228.19-o5v",
       "P228.21-o5v",
-      "P228.22-o5v"
+      "P228.22-o5v",
+      "P228.23-o5v"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -20291,7 +20292,11 @@
       "P228.18-o5v"
     ],
     "tests/test__held_reading.py": [
-      "P228.18-o5v"
+      "P228.18-o5v",
+      "P228.23-o5v"
+    ],
+    "changelog.d/P228.23-o5v.fixed.md": [
+      "P228.23-o5v"
     ]
   },
   "bugs": [
