@@ -23802,13 +23802,13 @@ FILING_REFUSED_KEY = "filingRefused"
 
 
 def suite_only_findings(red):
-    """`deferred_findings(red)`, each finding's file the suites standing for
-    its suite alone (`finding_suites`), no path a failing line named: the
-    filing a refused one falls back to when the operator answers `fix`."""
+    """`deferred_findings(red)` in its unfolded shape, each finding's file
+    the suites standing for its suite alone (`finding_suites`), no path a
+    failing line named; its words keep the red's own introducers and basis.
+    The filing a refused one falls back to when the operator answers `fix`."""
     out = []
     for suite, finding in zip(sorted(red.get("failing") or {}),
-                              deferred_findings(dict(red, introducers={}),
-                                                merged=False)):
+                              deferred_findings(red, merged=False)):
         out.append(dict(finding, file=", ".join(finding_suites(suite, red))))
     return out
 

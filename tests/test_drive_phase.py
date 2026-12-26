@@ -30793,6 +30793,15 @@ def _deferred_introducer_units(check):
                   "fix task is added: %r" % ((fixed, filed, added),),
                   fixed is None and len(filed) == 1 and len(filed[0]) == 1
                   and filed[0][0]["file"] == _INTRO_SUITE and len(added) == 1)
+            said = filed[0][0]["issue"] if filed and filed[0] else ""
+            check("dfi19b THE ISSUE of that filing keeps the introducer the "
+                  "red read (P1.2, its commit touching src/mod_b.py) and "
+                  "never says the introducer could not be read: %r" % (said,),
+                  "introduced by P1.2" in said
+                  and "its commit touched src/mod_b.py" in said
+                  and "could not be read" not in said
+                  and "predates the reading" not in said
+                  and "src/mod_b.py" not in filed[0][0]["file"])
         finally:
             shutil.rmtree(refused_state, ignore_errors=True)
 
