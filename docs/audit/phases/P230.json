@@ -204,6 +204,11 @@
           "reader": ".claude/hooks/guard-release.py",
           "reads": "plugins/audit/scripts/git/close-phase.py",
           "text": "declared to answer a reading: .claude/hooks/guard-release.py reads plugins/audit/scripts/git/close-phase.py - names its path and parses source in `_selftest()`"
+        },
+        {
+          "at": "2026-12-26T12:29:36Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-26T12:28:58Z over scope a5e922cc468d",
+          "origin": "drive"
         }
       ],
       "timing": {
@@ -477,7 +482,7 @@
     {
       "id": "P230.5",
       "title": "amend --rename and scope --rename for a pending task, and a successor keeps its predecessor's operator notes",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Report item 2 (re-shape a pending task) is fixed at main by `amend` (audit-task.py ~5438); three gaps remain, two here (the third, the predecessor's red evidence, is FR2.1). (1) A task title cannot change: `scope` takes no title (VERB_FLAGS ~18687), `retarget --rename` is phase-only, `amend` takes description/risk/dependsOn/blockedBy only (`_amend_corrections` ~5373). The title becomes the commit subject, so a title commitlint refuses is unfixable today. Add `--rename TITLE` to `amend` (a correction like the others; the successor carries it) and to `scope` for a task that was never started (status pending, attempts 0, no startedAt) - a started task is refused naming `amend`, the same reason scope refuses description on one. Reuse the parser's existing `--rename` (its comment explains why it is not `--title`); update `VERB_FLAGS`, the verbs' help drift (`command_choice_drift` in tools/lints/_help_lints.py ~332), `vf*` VERB_FLAGS cases. Validate the title as `add` does (free-text check, non-empty). A task linked to Azure DevOps carries `ado`: the rename reaches the work item title only through the sync's own rule on its next run - do not call the sync from here; say so in task.md. (2) `amend` drops the predecessor's notes (`notes` is in `_AMEND_RUN_KEYS` ~5367): the operator's corrections do not reach the successor, whose writer starts fresh. Carry every note whose origin is operator onto the successor (each keeps its `at` and text, and records which task it was written on, e.g. `from: <predecessor id>`), never the drive's own notes and never an origin-less note as an operator's (FR2.6 shows those under their own heading); FR2.6 reads carried notes as the successor's notes. Docs: commands/task.md (amend and scope argument-hint and sections), reference/verbs-in-full.md. DEPENDANTS: tests/test_audit_task.py amend cases (am*), scope cases, journal rows `task.amend` details (changes list gains the title change), tests/test__manifest_merge.py if a note field is added (notes merge as a list - check MERGE_UNITS), schema: note items allow additionalProperties, so `from` validates without an edit - still document it in audit-plan.schema.json's note item (and tests/test_validate_manifest.py). BASE: main after P228 has landed. This phase runs before P229 (on main, not started), which builds on it; assume no P229 code is in the base. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "plugins/audit/scripts/manifest/audit-task.py",
@@ -512,14 +517,14 @@
       "risk": "med",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-26T12:29:41Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -541,7 +546,18 @@
           "reads": "tests/test_audit_task.py",
           "text": "declared to answer a reading: tools/prove-gates.py reads tests/test_audit_task.py - quotes its text beside its path: 'released = (\"A red CI run now opens one phase-level recor...'"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-26T12:29:41Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-26T12:29:41Z",
+        "dirtyPaths": 2,
+        "record": "354a7d8edf1c2749a4fd133ca45b51f7"
+      }
     },
     {
       "id": "P230.6",
@@ -1487,7 +1503,8 @@
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
       "held": [
-        "P230.1"
+        "P230.1",
+        "P230.2"
       ],
       "records": [
         "docs/audit/audit-plan.json",
