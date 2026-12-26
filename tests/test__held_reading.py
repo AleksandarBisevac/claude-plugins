@@ -25,7 +25,6 @@ Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 """
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
 
@@ -52,7 +51,7 @@ def _reading(root, holder, **kw):
 def _cases(check):
     root = tempfile.mkdtemp(prefix="audit-held-reading-")
     try:
-        subprocess.run(["git", "init", "-q", root], check=True)
+        _harness.git(None, "init", "-q", root)
         os.makedirs(os.path.join(root, "src"))
         with open(os.path.join(root, OWNED), "w") as fh:
             fh.write("a = 1\n")

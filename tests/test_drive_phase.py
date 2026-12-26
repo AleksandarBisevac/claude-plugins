@@ -40157,6 +40157,12 @@ def _fixture_git_case(check, preferred):
           len(scanned) > 10 and "test_drive_phase.py" in scanned
           and "_harness.py" in scanned and bare == {}
           and bare_git_calls(wide) == [2, 4, 5, 7, 10])
+    check("the held-reading suite builds its git fixture through the helper: "
+          "the scan reports no checked git call in test__held_reading.py, "
+          "while that file is among the files it read: %r"
+          % (bare.get("test__held_reading.py"),),
+          "test__held_reading.py" in scanned
+          and "test__held_reading.py" not in bare)
     twin = ("subprocess.run(_GIT + argv, cwd=root, check=True)\n"
             "subprocess.run(['git', '-C', root, 'add', '-A'], check=True)\n"
             "subprocess.run(_GIT + argv, cwd=root, capture_output=True)\n"

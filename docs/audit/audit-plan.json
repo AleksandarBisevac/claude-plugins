@@ -12974,7 +12974,8 @@
       "P228.16-o5v",
       "P228.17-o5v",
       "P228.21-o5v",
-      "P228.22-o5v"
+      "P228.22-o5v",
+      "P228.24-o5v"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -14036,7 +14037,9 @@
       "P228.17-o5v",
       "P228.19-o5v",
       "P228.21-o5v",
-      "P228.22-o5v"
+      "P228.22-o5v",
+      "P228.24-o5v",
+      "P228.25-o5v"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -16043,7 +16046,8 @@
       "P228.3",
       "P228.16-o5v",
       "P228.21-o5v",
-      "P228.22-o5v"
+      "P228.22-o5v",
+      "P228.24-o5v"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -16574,7 +16578,8 @@
       "P228.16-o5v",
       "P228.19-o5v",
       "P228.21-o5v",
-      "P228.22-o5v"
+      "P228.22-o5v",
+      "P228.24-o5v"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -17739,7 +17744,9 @@
       "P228.19-o5v",
       "P228.21-o5v",
       "P228.22-o5v",
-      "P228.23-o5v"
+      "P228.23-o5v",
+      "P228.24-o5v",
+      "P228.25-o5v"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -20297,6 +20304,12 @@
     ],
     "changelog.d/P228.23-o5v.fixed.md": [
       "P228.23-o5v"
+    ],
+    "changelog.d/P228.24-o5v.fixed.md": [
+      "P228.24-o5v"
+    ],
+    "changelog.d/P228.25-o5v.fixed.md": [
+      "P228.25-o5v"
     ]
   },
   "bugs": [
@@ -23840,6 +23853,24 @@
         "plugins/audit/scripts/governance/drive-phase.py"
       ],
       "taskId": "P228.22-o5v",
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-169-o5v",
+      "title": "A red deferred suite whose output quotes a list stalls the drive: its finding names non-paths and is refused",
+      "status": "in_progress",
+      "severity": "med",
+      "reportedAt": "2026-12-26T03:17:31Z",
+      "reportedBy": null,
+      "description": "The deferred sweep at the phase head was red in tests/test_drive_phase.py (one real failing case). Filing its finding (file_deferred_findings -> deferred_findings) built the finding file list from the suite plus paths read out of the run output; the output tail held a PASSING case line that prints a Python list, [\"a.py:4\", \"a.js:4\"], and the reading took the fragments \"[\\x27a.py\" and \"\\x27a.js\" as paths. audit-task.py finding refuses the whole findings file (a glob character names a pattern), the drive raises \"the finding for a red deferred suite was not filed\" and stops, and every later next stops the same way with no decision to answer - the phase cannot proceed until the suite goes green by some other route.",
+      "repro": "A deferred red whose output tail has a PASS line printing a list of quoted relative paths.",
+      "expected": "Only real repository paths (existing, or plausibly created, never holding quote, bracket or glob characters) enter a finding; anything else is dropped from the scope and the finding is filed; and a refused filing is a decision the operator can answer, not a stop that repeats.",
+      "actual": "The drive stops on every next with audit-task.py refused (exit 2).",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py"
+      ],
+      "taskId": "P228.25-o5v",
       "fixedIn": null,
       "notes": null
     }
