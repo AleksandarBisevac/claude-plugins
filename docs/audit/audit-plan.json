@@ -13016,7 +13016,8 @@
     "plugins/audit/evals/guard-stop/case.yaml": [
       "P101.3",
       "P101.4-1cb",
-      "P219.8"
+      "P219.8",
+      "P228.33-o5v"
     ],
     "plugins/audit/scripts/ui/panel-css/tokens-and-reset.css": [
       "P109.1"
@@ -14048,7 +14049,8 @@
       "P228.25-o5v",
       "P228.26-o5v",
       "P228.31-o5v",
-      "P228.32-o5v"
+      "P228.32-o5v",
+      "P228.34-o5v"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -17772,7 +17774,8 @@
       "P228.26-o5v",
       "P228.31-o5v",
       "P228.32-o5v",
-      "P228.28-o5v"
+      "P228.28-o5v",
+      "P228.34-o5v"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -19787,17 +19790,20 @@
       "P216.7"
     ],
     "plugins/audit/evals/build-shop.sh": [
-      "P219.7"
+      "P219.7",
+      "P228.33-o5v"
     ],
     "plugins/audit/evals/bugfix/scaffold.sh": [
       "P219.7"
     ],
     "plugins/audit/evals/guard-stop/scaffold.sh": [
-      "P219.7"
+      "P219.7",
+      "P228.33-o5v"
     ],
     "tests/test_build_shop.py": [
       "P219.7",
-      "P219.8"
+      "P219.8",
+      "P228.33-o5v"
     ],
     "changelog.d/P217.3.added.md": [
       "P217.3"
@@ -20358,6 +20364,12 @@
     ],
     "changelog.d/P228.32-o5v.fixed.md": [
       "P228.32-o5v"
+    ],
+    "changelog.d/P228.33-o5v.fixed.md": [
+      "P228.33-o5v"
+    ],
+    "changelog.d/P228.34-o5v.fixed.md": [
+      "P228.34-o5v"
     ]
   },
   "bugs": [
@@ -23920,6 +23932,24 @@
       ],
       "taskId": "P228.25-o5v",
       "fixedIn": "b7724197bcbc",
+      "notes": null
+    },
+    {
+      "id": "BUG-170-o5v",
+      "title": "The guard-stop tripwire pattern is killed at the 10 s deadline in node on Windows for long escaped quotes in a double-quoted argument",
+      "status": "in_progress",
+      "severity": "med",
+      "reportedAt": "2026-12-26T07:41:11Z",
+      "reportedBy": null,
+      "description": "CI selftests (windows) failed twice on ci/p228 within six hours (runs 51872378205 and 51913453122), both times in tests/test_build_shop.py esc55/esc56 and both times on the same input kind only: \"escaped quotes in a double-quoted argument\" (and its destructive twin) at 51200 units is \"killed at the 10s deadline\" in node, while every other kind answers within 0.0056 s. The runs in between were green. The same kind failing alone, twice, points at the pattern (catastrophic backtracking that V8 escapes only sometimes, or a Windows-only path), not at a slow runner; nothing in the phase touched the pattern or the suite.",
+      "repro": "tests/test_build_shop.py esc55 on a windows runner; the input is TRIPWIRE_KINDS[0] at TRIPWIRE_UNITS.",
+      "expected": "Every kind answers in node within TRIPWIRE_CEILING on every platform, every run.",
+      "actual": "Intermittently killed at TRIPWIRE_DEADLINE on windows for that one kind.",
+      "files": [
+        "tests/test_build_shop.py"
+      ],
+      "taskId": "P228.33-o5v",
+      "fixedIn": null,
       "notes": null
     }
   ],

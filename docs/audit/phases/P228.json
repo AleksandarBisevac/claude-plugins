@@ -99,8 +99,10 @@
         "severity": "low",
         "file": "plugins/audit/scripts/governance/drive-phase.py:23347-23354",
         "issue": "repo_path rejects every absolute path. Python tracebacks print absolute paths (File \"/abs/x.py\", line 5), and an absolute path inside the checkout used to reach commit_hunks and plan_to_git, which makes it relative. Introducer detection from those lines is now dropped without notice. The task says 'relative', so this follows the spec, but it narrows behaviour with no case for it.",
-        "resolution": "Either accept an absolute path under ctx['project'] by relativising it before the check, or add a quiet-twin case recording that absolute paths are intentionally not read.",
-        "fixTask": "P228.32-o5v"
+        "resolution": "fixed in P228.32-o5v (ae494bec44ef): Either accept an absolute path under ctx['project'] by relativising it before the check, or add a quiet-twin case recording that absolute paths are intentionally not read.",
+        "fixTask": "P228.32-o5v",
+        "commit": "ae494bec44ef",
+        "status": "fixed"
       },
       {
         "id": "P228-R9",
@@ -117,7 +119,7 @@
         "resolution": "Either drop `text_clause` from the fallback issue, or add a clause saying the file field was narrowed to the suites because `finding` refused the wider scope. Add a `dfi19` variant whose introducers carry a `text` entry and assert the issue and `file` agree."
       }
     ],
-    "outcome": "[findings: 10 - 1 high, 0 med, 9 low; 7 with a recorded fix commit]"
+    "outcome": "[findings: 10 - 1 high, 0 med, 9 low; 8 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -16593,7 +16595,7 @@
     {
       "id": "P228.32-o5v",
       "title": "fix P228-R8: repo_path rejects every absolute path. Python tracebacks print a...",
-      "status": "in_progress",
+      "status": "done",
       "description": "repo_path rejects every absolute path. Python tracebacks print absolute paths (File \"/abs/x.py\", line 5), and an absolute path inside the checkout used to reach commit_hunks and plan_to_git, which makes it relative. Introducer detection from those lines is now dropped without notice. The task says 'relative', so this follows the spec, but it narrows behaviour with no case for it.\n\nAcceptance:\n(1) Either accept an absolute path under ctx['project'] by relativising it before the check, or add a quiet-twin case recording that absolute paths are intentionally not read.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -16621,14 +16623,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "ae494bec44ef",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P228.32-o5v.fixed.md, plugins/audit/scripts/governance/drive-phase.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P228.32-o5v written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-26T07:19:35Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-26T07:39:44Z",
+      "verifiedBy": [
+        "tests/test_drive_phase.py: Either accept an absolute path under ctx['project'] by relativising it before the check, or add a quiet-twin case recording that absolute paths are ..."
+      ],
       "notes": [
         {
           "at": "2026-12-26T04:58:21Z",
@@ -16753,17 +16757,17 @@
             "ms": 24610,
             "round": 1,
             "startedAt": "2026-12-26T07:38:47Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit ae494bec44ef",
+            "kind": "commit",
+            "ms": 3706,
+            "startedAt": "2026-12-26T07:39:36Z"
           }
         ],
         "firstStartedAt": "2026-12-26T07:19:35Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-26T07:19:35Z",
-        "dirtyPaths": 2,
-        "record": "3c0d25d3ec3baf3d302c2f31411353ae"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -17109,13 +17113,164 @@
             "returnDigest": "sha256:592f1226b7447065aff7ee36e2ad0845875c2e8f284b17e96864fe6984e1a6b3"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "ae494bec44ef",
+        "at": "2026-12-26T07:39:44Z",
+        "return": "P228.32-o5v `reviewerRecord` (start 2026-12-26T07:19:35Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-26T07:32:18Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py` in a throwaway tree at HEAD: the run timed out after 466 s and its process group was torn down; could-not-prove branch `not-run` - the change that would make the proof possible: make the declared test command run in a throwaway tree at HEAD - declare the command that does (`/audit:task build-command test ...`) and what it needs installed; run without CLAUDE_PROJECT_DIR, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: case dfi20 sits in _deferred_introducer_units, which no STAGES row names, so it could not be placed in one block (in tests/test_drive_phase.py); deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:a850263048a8d3e3e5ae14f4bfa25137e32230777618465af1c799b1ec37bb6f; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "d493f492ab89fd4ef389972f43b09e254831470e",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "changelog.d/P228.32-o5v.fixed.md",
+              "sha256": "sha256:ab1f41bf26b7102a424c49eed0b184c48991b5465a28960ae5d0a3516ee86ae3"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/drive-phase.py",
+              "sha256": "sha256:587843a2f503d67203d7194a80db1ada6ac949d747dd50b5dcb71c5b8815a24c"
+            },
+            {
+              "path": "tools/affected.py",
+              "sha256": "sha256:e85dd36912d03dba0578bd722e509068f326b219137740e63f4b5bd9529c3ce3"
+            }
+          ],
+          "sha256": "sha256:a3f559a9489c19aabc01ee3ccb836a9b9cc92abb63541391d79d4dd933324070"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__evidence_io.py",
+              "sha256": "sha256:347f0679b026d5a1c56e770a2b06400e6d60e24b327cea362a38bc4a790a8029"
+            },
+            {
+              "path": "tests/test__refs.py",
+              "sha256": "sha256:a028b35f29fade800f35a237c017e9690e054aba80f04f5ea0239f11d198592d"
+            },
+            {
+              "path": "tests/test_drive_phase.py",
+              "sha256": "sha256:e6501b67fb7d93edca041afb84edbe4f67b6c972739afcc06b0dd09addbe3b1c"
+            }
+          ],
+          "sha256": "sha256:dc732b80f18655dea752885418157468f3c34c1577dac360d53b818006a1e4f6"
+        }
       }
+    },
+    {
+      "id": "P228.33-o5v",
+      "title": "The guard-stop tripwire answers every long input in linear time in node, on every platform",
+      "status": "in_progress",
+      "description": "Fix the bug. The tripwire pattern is assembled from TRIPWIRE_PARTS in tests/test_build_shop.py and must equal the pattern the guard-stop eval ships (plugins/audit/evals/guard-stop/case.yaml and scaffold.sh, built by plugins/audit/evals/build-shop.sh - read how the suite pins them equal). First MEASURE, do not guess: run the failing kind (TRIPWIRE_KINDS \"escaped quotes in a double-quoted argument\" and its destructive twin, at TRIPWIRE_UNITS and at 2x/4x) through node with the assembled pattern many times on this machine, timing each, and analyse the pattern structurally for ambiguity that allows exponential or polynomial backtracking on that input (overlapping alternatives such as the escaped part and a double-quoted-string part both able to consume a backslash-quote pair). If an ambiguity exists, rewrite the part(s) so every input has one parse (unambiguous alternation, atomic-equivalent forms V8 supports), keep every existing match/no-match case green, and change the shipped eval copies in the same commit so the equality pin holds. If no ambiguity exists and the time is linear here, say so with the numbers, and make the timing cases tell a slow runner apart from a slow pattern (for example time a reference regex of known linear cost in the same child and judge the ratio) instead of an absolute 10 s deadline - never by raising the deadline alone. State in the commit which of the two it was and the measurements. The owner has a windows machine: in your notes give the one command that reproduces esc55 there. Write the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "tests/test_build_shop.py",
+        "plugins/audit/evals/guard-stop/case.yaml",
+        "plugins/audit/evals/guard-stop/scaffold.sh",
+        "plugins/audit/evals/build-shop.sh",
+        "changelog.d/P228.33-o5v.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_build_shop.py: the escaped-quotes kind at 4x TRIPWIRE_UNITS answers within the ratio bound; red before the fix if the pattern is ambiguous"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_build_shop.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-26T08:02:49Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T07:41:28Z",
+          "reader": "tests/test_build_shop.py",
+          "reads": "plugins/audit/evals/build-shop.sh",
+          "text": "declared to answer a reading: tests/test_build_shop.py reads plugins/audit/evals/build-shop.sh - its own suite"
+        }
+      ],
+      "bugId": "BUG-170-o5v",
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-26T08:02:49Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-26T08:02:49Z",
+        "dirtyPaths": 3,
+        "record": "d5c8938757cc60774503ca6432ce96a6"
+      }
+    },
+    {
+      "id": "P228.34-o5v",
+      "title": "A traceback path holding a space names its project file, under a spaced and symlinked temp directory",
+      "status": "pending",
+      "description": "CI run 51916759213 (linux, stress 1 - TMPDIR spaced and symlinked) at ae494be: tests/test_drive_phase.py dfi20 and dfi21 fail. The traceback reading added for absolute paths (repo_path / text_named_files in drive-phase.py, the change that let a traceback File \"<absolute path>\" line name a project file) splits the quoted path on whitespace, so under a project whose path holds a space (\"/tmp/sw-x/via/s p/dfi-.../tree/tools/lints/_deps.py\") it yields the fragment \"p/dfi-.../tree/tools/lints/_deps.py\" instead of \"tools/lints/_deps.py\", and the twin yields fragments instead of nothing. Read a traceback File \"...\" path as the whole quoted string (the quotes delimit it; a path may hold spaces), resolve it against the project root with the realpath of both (the stress leg symlinks TMPDIR), and keep the twin: outside the project, or in a sibling sharing the name as a prefix, names nothing. Make dfi20/dfi21 build their fixtures under a directory whose name holds a space so a macOS run reproduces the CI leg (red at the phase head on macOS once the fixture holds a space). Write the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "changelog.d/P228.34-o5v.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: dfi20/dfi21 with a fixture under a directory holding a space; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T07:58:20Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ]
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
   "openChoices": [],
   "drive": {
-    "waves": 5,
+    "waves": 6,
     "deferredRun": {
       "checked": {
         "P228.1": "2026-12-25T15:58:03Z.4812a5",
@@ -17143,7 +17298,8 @@
         "P228.27-o5v": "2026-12-26T05:31:21Z.437f94",
         "P228.29-o5v": "2026-12-26T05:33:51Z.581df5",
         "P228.30-o5v": "2026-12-26T05:36:19Z.4e8921",
-        "P228.31-o5v": "2026-12-26T07:06:45Z.b1c841"
+        "P228.31-o5v": "2026-12-26T07:06:45Z.b1c841",
+        "P228.32-o5v": "2026-12-26T07:38:06Z.2a39d0"
       }
     },
     "stop": {
@@ -17160,6 +17316,17 @@
       "word": "resume",
       "reason": "",
       "at": "2026-12-26T06:20:16Z"
+    },
+    "wave": {
+      "id": "P228-w6",
+      "base": "ae494bec44efb9b25b6243d294e4e22428c77c20",
+      "tasks": [
+        "P228.33-o5v",
+        "P228.34-o5v"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
@@ -17170,11 +17337,19 @@
   },
   "startedAt": "2026-12-25T14:51:24Z",
   "ci": {
-    "runId": "51909850080",
-    "sha": "0e044951ba24907c7400aa92ca2e6151918f9fb5",
-    "at": "2026-12-26T07:08:25Z",
-    "conclusion": "success",
-    "supersedes": "51905608684",
+    "runId": "51913453122",
+    "sha": "d493f492ab89fd4ef389972f43b09e254831470e",
+    "at": "2026-12-26T07:39:47Z",
+    "conclusion": "failure",
+    "failing": [
+      {
+        "job": "selftests (windows, plain 2)",
+        "steps": [
+          "verify slice"
+        ]
+      }
+    ],
+    "supersedes": "51909850080",
     "history": [
       {
         "runId": "51811168888",
@@ -17393,49 +17568,36 @@
         "sha": "0e044951ba24907c7400aa92ca2e6151918f9fb5",
         "conclusion": "success",
         "at": "2026-12-26T07:08:25Z"
+      },
+      {
+        "runId": "51913453122",
+        "sha": "d493f492ab89fd4ef389972f43b09e254831470e",
+        "conclusion": "failure",
+        "at": "2026-12-26T07:39:47Z",
+        "failing": [
+          {
+            "job": "selftests (windows, plain 2)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "51879779852",
-      "sha": "c68432c2a2cb0100eddadbc1bdd94de74f333b8f",
+      "runId": "51913453122",
+      "sha": "d493f492ab89fd4ef389972f43b09e254831470e",
       "conclusion": "failure",
-      "at": "2026-12-26T03:32:29Z",
+      "at": "2026-12-26T07:39:47Z",
       "failing": [
         {
-          "job": "selftests (windows, plain 3)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (linux, plain 1)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (windows, cp1252 2)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (linux, stress 1)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (linux, floor 1)",
+          "job": "selftests (windows, plain 2)",
           "steps": [
             "verify slice"
           ]
         }
       ],
-      "openedBy": "51872378205",
-      "closedBy": "51890925848",
-      "closedSha": "757b26509c828f42ff752474d8c32b6e9d32329d",
-      "closedAt": "2026-12-26T03:57:31Z"
+      "openedBy": "51913453122"
     }
   }
 }
