@@ -2275,13 +2275,34 @@ def _exited_child_case(check):
 LINE_LIMIT = 100
 
 
+def over_long_lines(path):
+    """The 1-based numbers of the lines of `path` longer than LINE_LIMIT characters,
+    the file read as UTF-8 whatever the locale's code page is."""
+    with open(path, encoding="utf-8") as handle:
+        return [n for n, line in enumerate(handle, 1)
+                if len(line.rstrip("\n")) > LINE_LIMIT]
+
+
 def _line_width_case(check):
-    """No line of this suite runs past LINE_LIMIT characters."""
-    with open(os.path.join(_harness.TESTS_DIR, "test_build_shop.py")) as handle:
-        long_lines = [n for n, line in enumerate(handle, 1)
-                      if len(line.rstrip("\n")) > LINE_LIMIT]
+    """No line of this suite runs past LINE_LIMIT characters, and the reader of
+    that rule counts a non-ASCII line by its characters."""
+    long_lines = over_long_lines(os.path.join(_harness.TESTS_DIR,
+                                              "test_build_shop.py"))
     check("esc74 no line of this suite is over %d characters; lines over: %r"
           % (LINE_LIMIT, long_lines[:5]), not long_lines)
+    scratch = tempfile.mkdtemp(prefix="width-")
+    try:
+        probe = os.path.join(scratch, "probe.py")
+        with open(probe, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("short \u00e9\n" + "\u00e9" * LINE_LIMIT + "\n"
+                         + "x" * (LINE_LIMIT + 1) + "\n" + "\u00e9" * (LINE_LIMIT + 1)
+                         + "\n")
+        found = over_long_lines(probe)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    check("esc75 a file with non-ASCII text is read without a decode error and a "
+          "line of exactly %d characters stays quiet beside one a character over; "
+          "lines over: %r" % (LINE_LIMIT, found), found == [3, 4])
 
 
 def _tripwire_cases(check, root):
