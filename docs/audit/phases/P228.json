@@ -59,8 +59,10 @@
         "severity": "low",
         "file": "PLUGIN-BUILD-GUIDE.md:7082",
         "issue": "The deferred-red sentence reads awkwardly: 'every repository path a `FAIL` line names in prose or table constant it names whose defining file the tree holds' mixes two things in one clause. The facts match `text_named_files`, but a reader can take the 'whose defining file' qualifier as applying to the prose path too.",
-        "resolution": "Split it: 'every repository path a FAIL line names in prose, and the defining file of every table constant it names, where the tree holds that file (text_named_files)'.",
-        "fixTask": "P228.28-o5v"
+        "resolution": "fixed in P228.28-o5v (0e044951ba24): Split it: 'every repository path a FAIL line names in prose, and the defining file of every table constant it names, where the tree holds that file (text_named_files)'.",
+        "fixTask": "P228.28-o5v",
+        "commit": "0e044951ba24",
+        "status": "fixed"
       },
       {
         "id": "P228-R5",
@@ -95,9 +97,16 @@
         "issue": "repo_path rejects every absolute path. Python tracebacks print absolute paths (File \"/abs/x.py\", line 5), and an absolute path inside the checkout used to reach commit_hunks and plan_to_git, which makes it relative. Introducer detection from those lines is now dropped without notice. The task says 'relative', so this follows the spec, but it narrows behaviour with no case for it.",
         "resolution": "Either accept an absolute path under ctx['project'] by relativising it before the check, or add a quiet-twin case recording that absolute paths are intentionally not read.",
         "fixTask": "P228.32-o5v"
+      },
+      {
+        "id": "P228-R9",
+        "severity": "low",
+        "file": "tests/test_commit_task_work.py:3011-3014",
+        "issue": "The spy accepts `config` but never records or asserts it. The task names the `mpath`/`config` plumbing, and the clause asks for `mpath` only, so this is a gap rather than a divergence. If `config=config` were dropped at plugins/audit/scripts/governance/commit-task-work.py:975, ctw-adopt3 would still pass.",
+        "resolution": "Optionally record `config` beside `mpath` in the spy, and assert that the commit route hands the same config the verb loaded and the direct twin hands None."
       }
     ],
-    "outcome": "[findings: 8 - 1 high, 0 med, 7 low; 4 with a recorded fix commit]"
+    "outcome": "[findings: 9 - 1 high, 0 med, 8 low; 5 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -14413,7 +14422,7 @@
     {
       "id": "P228.28-o5v",
       "title": "fix P228-R4: The deferred-red sentence reads awkwardly: 'every repository pat...",
-      "status": "in_progress",
+      "status": "done",
       "description": "The deferred-red sentence reads awkwardly: 'every repository path a `FAIL` line names in prose or table constant it names whose defining file the tree holds' mixes two things in one clause. The facts match `text_named_files`, but a reader can take the 'whose defining file' qualifier as applying to the prose path too.\n\nAcceptance:\n(1) Split it: 'every repository path a FAIL line names in prose, and the defining file of every table constant it names, where the tree holds that file (text_named_files)'.",
       "files": [
         "PLUGIN-BUILD-GUIDE.md",
@@ -14440,13 +14449,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "0e044951ba24",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P228.28-o5v.fixed.md; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P228.28-o5v written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-26T05:11:45Z",
-      "completedAt": null,
+      "completedAt": "2026-12-26T06:33:43Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -14710,17 +14719,17 @@
             "ms": 19724,
             "round": 2,
             "startedAt": "2026-12-26T06:32:52Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 0e044951ba24",
+            "kind": "commit",
+            "ms": 3623,
+            "startedAt": "2026-12-26T06:33:35Z"
           }
         ],
         "firstStartedAt": "2026-12-26T05:11:45Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-26T05:11:45Z",
-        "dirtyPaths": 2,
-        "record": "00680243833facab368fb224480b26a4"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -15183,6 +15192,18 @@
             "returnDigest": "sha256:972a3517e14bbd7d8ef7d92187364ec24602974f0745c8f9d58e709c779800af"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "0e044951ba24",
+        "at": "2026-12-26T06:33:43Z",
+        "return": "P228.28-o5v `reviewerRecord` (start 2026-12-26T05:11:45Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-26T06:21:19Z",
+        "basis": "tests.mode gate-only: only a tdd task owes a red-first proof",
+        "head": "e67526bfeb154634b8365674a661708959d54e6b",
+        "status": "not-attempted"
       }
     },
     {
@@ -15626,6 +15647,11 @@
         {
           "at": "2026-12-26T06:07:44Z",
           "text": "drive mark: integrationRefusal for the start of 2026-12-26T05:13:05Z: {\"facts\":\"1:sha256:22477763a62b88c5517153790b333dc7e86308e978843b3a1aa62c8a245aa4d7\",\"refused\":{\"digest\":\"cdb6dfd3afc0161b\",\"kind\":\"dirty\",\"pathCount\":2,\"tasks\":[\"P228.30-o5v\"]}}",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-26T06:34:10Z",
+          "text": "drive mark: integrated for the start of 2026-12-26T05:13:05Z: {\"followers\":[],\"head\":\"0e044951ba24907c7400aa92ca2e6151918f9fb5\",\"over\":\"2026-12-26T05:36:19Z.4e8921\",\"paths\":[\"changelog.d/P228.30-o5v.fixed.md\",\"tests/test_commit_task_work.py\"],\"regate\":false}",
           "origin": "drive"
         }
       ],
@@ -16430,7 +16456,8 @@
       "retired": [
         "P228.27-o5v",
         "P228.29-o5v",
-        "P228.26-o5v"
+        "P228.26-o5v",
+        "P228.28-o5v"
       ]
     }
   },
@@ -16442,11 +16469,11 @@
   },
   "startedAt": "2026-12-25T14:51:24Z",
   "ci": {
-    "runId": "51899759862",
-    "sha": "b7724197bcbc4181bbf170488220a831d8f748cc",
-    "at": "2026-12-26T05:53:24Z",
+    "runId": "51905608684",
+    "sha": "d05ade55d54fe58582ede5f6be33d59c19b94e43",
+    "at": "2026-12-26T06:33:46Z",
     "conclusion": "success",
-    "supersedes": "51893515725",
+    "supersedes": "51899759862",
     "history": [
       {
         "runId": "51811168888",
@@ -16653,6 +16680,12 @@
         "sha": "b7724197bcbc4181bbf170488220a831d8f748cc",
         "conclusion": "success",
         "at": "2026-12-26T05:53:24Z"
+      },
+      {
+        "runId": "51905608684",
+        "sha": "d05ade55d54fe58582ede5f6be33d59c19b94e43",
+        "conclusion": "success",
+        "at": "2026-12-26T06:33:46Z"
       }
     ],
     "red": {

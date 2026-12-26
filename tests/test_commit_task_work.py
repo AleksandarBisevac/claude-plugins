@@ -3001,6 +3001,33 @@ def _attempt_cases(check, repos):
           "start that adopts it as the task's own work, with the plan's "
           "spelling of the path: %r" % ((adopt, text[:900]),),
           code == 1 and adopt == [OWNED])
+    # THE HINT READS THE START'S EVIDENCE ONLY IF IT IS HANDED THE MANIFEST: a
+    # spy around the shared held reading records what each caller gives it
+    # and calls through, so the commit's whole route - `_commit_work`,
+    # `attempt_refusal`, `ways_past` - is observed, and a direct call that
+    # names no manifest is the twin that records none.
+    reading = M._held_reading
+    real_reading = reading.held_reading
+    given = []
+
+    def spy(project, git_root, plan, node, mpath=None, config=None, **kw):
+        given.append(mpath)
+        return real_reading(project, git_root, plan, node, mpath, config, **kw)
+    reading.held_reading = spy
+    try:
+        again_code, _again_text = _run(fx)
+        _manifest, _phase, node = _phase_and_task(fx)
+        M.ways_past(_manifest, node, fx["root"], fx["root"], [OWNED], "x",
+                    adopt=True)
+    finally:
+        reading.held_reading = real_reading
+    check("ctw-adopt3 the commit's refusal hands the manifest it was given to "
+          "the held reading its --adopt hint is spelled from, and a hint "
+          "asked with no manifest hands it none, so a pairing the start "
+          "releases on evidence could never be released by the hint: %r"
+          % ((again_code, given),),
+          again_code == 1 and len(given) == 2
+          and given[0] == fx["manifest"] and given[1] is None)
     plain = M.ways_past({"phases": []}, {"id": "P1.1", "files": [OWNED]},
                         fx["root"], fx["root"], [OWNED], "x")
     check("ctw-adp2 the twin: ways past asked without the adoption - every "
