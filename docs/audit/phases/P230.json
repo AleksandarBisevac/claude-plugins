@@ -545,6 +545,11 @@
           "reader": "tools/prove-gates.py",
           "reads": "tests/test_audit_task.py",
           "text": "declared to answer a reading: tools/prove-gates.py reads tests/test_audit_task.py - quotes its text beside its path: 'released = (\"A red CI run now opens one phase-level recor...'"
+        },
+        {
+          "at": "2026-12-26T12:30:21Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-26T12:29:41Z over scope fec5425b6957",
+          "origin": "drive"
         }
       ],
       "timing": {
@@ -661,7 +666,7 @@
     {
       "id": "P230.7",
       "title": "A red step that wrote a JUnit report (Maestro's included) hands the writer its failing cases and artifact paths",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Field report: gate feedback to the writer names Playwright output, never Maestro (tablet e2e): no failing flow, step or screenshot path. ROOT: the writer's red lines come from the run's row (`failing_lines`, drive-phase.py ~5129; a raw tail is refused by design), and `step.failing` from `_runner_output`'s readers, an enumeration (jest, vitest, mocha, pytest, playwright - `_FAILURE_READERS` ~193-222; `read_run_tally`/`run_failing_cases` ~968-996). No JUnit-XML reader exists, so a Maestro step reaches the writer as `basis: no failing case readable from step <name>` (written in run-test-gate.py `failing_lines` ~1649-1685). CLASS: failure reading is an enumeration, and an unknown runner gives the writer nothing. FIX: (1) a JUnit-XML failure reader for a report the step wrote, for any runner writing JUnit (pytest --junitxml, Maestro and others): failing testcase name, classname/suite, the failure message's first line, file/line attributes when present. Maestro's documented flag (docs.maestro.dev, Test Suites and Reports): `maestro test --format junit --output <file>`; without `--output` it writes `report.xml` in the working directory. How run-test-gate learns the report's path - parsed from the step's own argv (`--output` with `--format junit`, `--junitxml`) with Maestro's documented default, or a documented config hint - is your choice with evidence. Stdlib `xml.etree.ElementTree` (no external entities is its default; never enable them), Python 3.8, a maximum byte size read; a report that is too big, missing or unparsable is said in the basis, never a silent empty. (2) STALE REPORT: read a report only when its mtime is at or after the step's start; otherwise the basis says `report <path> predates this step; not read`. (3) Artifact paths a failure names (Maestro writes screenshots, logs and commands under <outside-repo><run>/ by default, or under `--test-output-dir`) are carried in the case text in a form that survives the recorded row's redaction (`_evidence_io`, `failing_lines`' docstring) usefully - a `~`-relative or project-relative path, never a redacted placeholder. (4) A JUnit report with zero testcases is not a passing tally. (5) A gate hint: a red step whose argv runs `maestro test` without `--format junit` gets a basis telling the project how to get readable failures (add `--format junit --output <file>`). Wire through `read_run_tally` and `run_failing_cases` and the runner detection; the two-table consistency rule (`_runner_output.py` comment ~183-188) means a new row is owed in run-test-gate's `_RUNNER_WORDS` and `_SUMMARY_READERS` too. A reader for Maestro's PLAIN CONSOLE output is FR2.7b, not this task. Fixtures: JUnit XML fixtures may be written by hand from the JUnit schema; keep them inline in the suite or under tests/fixtures/junit/. DEPENDANTS: tests/test__runner_output.py, tests/test_run_test_gate.py (tally/no-checks grading), drive-phase.py `failing_lines` reads `step.failing` unchanged (no edit expected; confirm with a case in test_run_test_gate), stamp-verification.py and _gate_derive.py name runners (check whether a new runner needs a row), COMPATIBILITY.md only if a promised runner list is extended (check; if so it becomes a file and a dependency on FR2.1). Stdlib only, no annotations, %-formatting. BASE: main after P228 has landed. This phase runs before P229 (on main, not started), which builds on it; assume no P229 code is in the base. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "plugins/audit/scripts/governance/_runner_output.py",
@@ -695,14 +700,14 @@
       "risk": "med",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-26T12:30:25Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -724,7 +729,18 @@
           "reads": "plugins/audit/scripts/governance/run-test-gate.py",
           "text": "declared to answer a reading: tools/check-example-ledgers.py reads plugins/audit/scripts/governance/run-test-gate.py - quotes its text beside its path: 'the work under test declares no files'"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-26T12:30:25Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-26T12:30:25Z",
+        "dirtyPaths": 2,
+        "record": "0acd95615b33b19e7f1baa8ba3d0ded3"
+      }
     },
     {
       "id": "P230.8",
@@ -1504,7 +1520,8 @@
       "widthBasis": "executor.waveWidth 5",
       "held": [
         "P230.1",
-        "P230.2"
+        "P230.2",
+        "P230.5"
       ],
       "records": [
         "docs/audit/audit-plan.json",
