@@ -2324,6 +2324,12 @@ def resolve_basis(args):
     search upward from IT"). The order below IS the table's order, top-down,
     and the table carries the clause each row is chosen for, so this function
     holds no sentence of its own to disagree with the one an operator reads.
+
+    A TASK TREE IS NOT A ROW OF THAT TABLE. `_task_tree_door` asks this
+    function first and, for a verb it re-points at the phase tree, rewrites
+    `args.project_dir` before the door runs -- so the row a redirected write
+    reports is `--project-dir`, naming the phase tree, and the filed line
+    beside it says which task tree it came from.
     """
     if args.project_dir:
         return _panel_write.project_basis(os.path.abspath(args.project_dir),
@@ -16616,11 +16622,13 @@ def cmd_bug_add(args, out):
                            args, project, config, mpath, out))
 
 
-def _taskless_bug_line(bug_id):
+def _taskless_bug_line(bug_id, project):
     """What a verb that wrote a bug no task holds says about committing it
-    (`_invariants.owned_index` is what makes it true)."""
+    (`_invariants.owned_index` is what makes it true). `project` is the tree
+    whose plan was written -- the phase tree when the verb ran in a task tree,
+    whose own plan no commit carries forward."""
     return ("  no task holds %s: the next commit that carries the plan from "
-            "this checkout carries its row" % (bug_id,))
+            "%s carries its row" % (bug_id, project))
 
 
 def _locked_bug_add(args, project, config, mpath, out):
@@ -16732,7 +16740,7 @@ def _locked_bug_add(args, project, config, mpath, out):
         return 0
     out("[audit-task] %s" % (summary,))
     out("  next: /audit:bug fix %s when it is ready to be worked" % (bug_id,))
-    out(_taskless_bug_line(bug_id))
+    out(_taskless_bug_line(bug_id, project))
     _report_tail(out, jres, "bug.add", warnings, written_manifest, written,
                  index_note)
     return 0
@@ -16946,7 +16954,7 @@ def _locked_bug_close(args, project, config, mpath, out):
         return 0
     out("[audit-task] %s" % (summary,))
     if owner is None:
-        out(_taskless_bug_line(bug_id))
+        out(_taskless_bug_line(bug_id, project))
     _report_tail(out, jres, "bug.close", warnings, written_manifest, written,
                  index_note)
     return 0
@@ -19446,11 +19454,91 @@ def _dispatch(args, argv, out):
              "default-skills": cmd_default_skills,
              "file-return": cmd_file_return,
              "trail-since": cmd_trail_since}
+    filed, stop = _task_tree_door(args, plan_writing_verbs(doors), out)
+    if stop is not None:
+        return stop
     try:
-        return doors[args.command](args, out)
+        code = doors[args.command](args, out)
     except Exception as exc:                    # never leave a caller guessing
         out("[audit-task] internal error: %s" % exc)
         return E_INVALID
+    if filed and code == 0:
+        (_panel_write.stderr_line if args.as_json else out)(filed)
+    return code
+
+
+# --- task trees ----------------------------------------------------------------
+# The plan-writing verbs a task tree hands to its phase tree rather than refuses:
+# a record found while working there is kept where its id is allocated.
+TASK_TREE_REDIRECTED = ("bug-add", "note")
+
+
+def _names_reached(fn):
+    """Every global name `fn`'s code reads, nested functions and lambdas
+    included."""
+    stack, names = [fn.__code__], set()
+    while stack:
+        code = stack.pop()
+        names.update(code.co_names)
+        stack.extend(k for k in code.co_consts if isinstance(k, types.CodeType))
+    return names
+
+
+def plan_writing_verbs(doors):
+    """The verbs of `doors` (verb -> door) whose call graph reaches
+    `_under_lock` -- the one wrapper every plan write goes through, so a verb
+    added with a write is in this set without anyone listing it. Walked over
+    this module's own functions; a name that is not one of them ends the walk."""
+    def reaches(fn, seen):
+        names = _names_reached(fn)
+        if "_under_lock" in names:
+            return True
+        nxt = [g for g in (globals().get(n) for n in sorted(names))
+               if isinstance(g, types.FunctionType) and g not in seen]
+        seen.update(nxt)
+        return any(reaches(g, seen) for g in nxt)
+    return sorted(verb for verb, door in doors.items() if reaches(door, set()))
+
+
+def _task_tree_door(args, writing, out):
+    """`(filed, stop)`: a plan write whose root is a task tree goes to the
+    phase tree or is refused, before the door resolves anything.
+
+    A task tree's plan is replaced by the phase tree's at integration, so a
+    row written there is lost and an id allocated there is reused by the next
+    allocation in the phase plan. `TASK_TREE_REDIRECTED` verbs are re-pointed
+    at the phase tree -- `--project-dir` and a manifest inside the task tree
+    alike, both naming the copy that is discarded -- and `filed` is the line
+    saying so; every other verb in `writing` is refused naming the tree to run
+    it in. A verb outside `writing`, and a root that is not a task tree, pass
+    with `(None, None)`.
+    """
+    if args.command not in writing:
+        return None, None
+    root = resolve_basis(args)["root"]
+    home = _worktrees.task_tree_home(root)
+    if home is None:
+        return None, None
+    if home["refusal"]:
+        out("[audit-task] REFUSED: %s" % (home["refusal"],))
+        return None, E_USAGE
+    top = _worktrees.tree_root(root)["root"] or root
+    project = os.path.normpath(os.path.join(
+        home["phaseTree"],
+        os.path.relpath(os.path.realpath(root), os.path.realpath(top))))
+    if args.command not in TASK_TREE_REDIRECTED:
+        out("[audit-task] REFUSED: this is task %s's tree; its plan is replaced "
+            "by the phase tree's at integration, so a write here is lost - run "
+            "it in %s; nothing written" % (home["taskId"], project))
+        return None, E_USAGE
+    if args.manifest:
+        named = os.path.relpath(os.path.realpath(os.path.abspath(args.manifest)),
+                                os.path.realpath(root))
+        if named != os.pardir and not named.startswith(os.pardir + os.sep):
+            args.manifest = os.path.join(project, named)
+    args.project_dir = project
+    return ("  filed in the phase tree %s, not this task tree, whose plan is "
+            "discarded at integration" % (project,)), None
 
 
 if __name__ == "__main__":

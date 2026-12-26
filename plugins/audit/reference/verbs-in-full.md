@@ -1685,6 +1685,14 @@ rolled back on a finding and journaled. Neither touches a shard.
   `observedAt`, and a bug with no `--ado-parent` gets no `adoParent` key at all. A card whose
   id any record of the plan already links is refused by name, as is a link that will not
   parse or carries no integer `id`.
+- **Run in a task tree** — a worktree whose plugin marker names a task, by `--project-dir`, a
+  manifest under it, `$CLAUDE_PROJECT_DIR` or the working directory — `bug-add` and `note`
+  write the **phase tree's** plan instead, under its lock, into its journal, with the id that
+  plan allocates, and print `filed in the phase tree <path>, not this task tree, whose plan is
+  discarded at integration`. Integration carries no record path and refreshes the task tree's
+  records from the phase tree, so a row written into the task tree's copy would be lost and its
+  id reused. Every other verb that writes the plan is refused there by name, naming the phase
+  tree to run it in, and writes nothing; a marker naming a phase tree that is gone refuses both.
 - **`bug-close <bugId> --status wontfix|not_a_bug|fixed --reason TEXT [--commit <sha>]`**
   writes the word, the reason as `notes` (appended on a line of its own to notes already
   there) and, for `fixed`, `fixedIn` from `--commit` (`bug.close`). It refuses a bug whose fix

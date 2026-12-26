@@ -1317,6 +1317,25 @@ COMMENT_RULE = (
     "Comments you write describe the code itself, precisely and briefly.",
     "- no task, phase, finding or bug id, and no history of the change;",
     "- no process narration, and no restating of the task.")
+DEFECT_TITLE = "A defect you find that this task does not fix"
+
+
+def defect_lines(plugin=None):
+    """How a driven writer files a defect it finds and is not fixing: the
+    `bug-add` command of the plugin at `plugin` (this copy when None, the root
+    every brief command is spelled from), and where the row lands. `bug-add` run in a task tree
+    writes the phase tree's plan, whose id allocation is the one that holds, so
+    the command names no `--project-dir` and is right in either tree."""
+    return ["File it as a bug rather than fixing it here or only mentioning it:",
+            "- %s bug-add \"<title>\" --severity low|med|high --description "
+            "\"<what is wrong, and where>\""
+            % (_script({"plugin": plugin or _output.PLUGIN_ROOT},
+                       "manifest/audit-task.py"),),
+            "Run in this tree, it files into the phase tree's plan and prints "
+            "the id that plan allocated; this tree's own plan is discarded at "
+            "integration, so never edit it to record a bug."]
+
+
 COMMENT_ASK = ("Does every comment this task added keep to the rule its writer "
                "was given, below? Name its file:line - a breach is a med "
                "finding.")
@@ -1357,6 +1376,9 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     The driven prompt then always carries `SCOPE_REQUEST_LINES` under
     `SCOPE_REQUEST_TITLE`, reuse section or not: how to ask for a file
     outside the declared files rather than edit it.
+
+    `defect_lines` follows the comment rule under `DEFECT_TITLE`, in the
+    driven prompt only.
 
     `test_shape_lines` follows the Tests to add list, in the driven prompt only
     and for the same reason; so does `CEILING_LINE`, right after the declared
@@ -1467,6 +1489,7 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     shape = test_shape_lines(task) if driven else []
     lines += [""] + shape if shape else []
     lines += [""] + list(COMMENT_RULE) if driven else []
+    lines += ["", "%s:" % (DEFECT_TITLE,)] + defect_lines() if driven else []
     pre_command, pre_problem = pre_gate_reading(manifest)
     if pre_command is not None:
         lines += ["", PRE_GATE_WRITER_HEAD, "- %s" % (pre_command,)]

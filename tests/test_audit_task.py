@@ -28247,6 +28247,141 @@ def _acceptance_reading_cases(check):
         _harness.remove_tree(root)
 
 
+def _task_tree_write_cases(check):
+    """A plan write whose root is a task tree: `bug-add` and `note` land in the
+    phase tree's plan, with the id allocated there; every other plan-writing
+    verb is refused naming the phase tree, and the same verbs in the phase tree
+    write as before."""
+    import test_integrate_task as IT
+    world = IT._world("tt-write-", {"T1": ["a.txt"], "T2": ["b.txt"]},
+                      {"a.txt": "a\n", "b.txt": "b\n"})
+    phase_mp = world["manifest_path"]
+
+    def plan(path):
+        with open(path, "rb") as fh:
+            return fh.read()
+
+    def bugs(path):
+        return [b.get("id") for b in json.loads(plan(path)).get("bugs") or []]
+
+    def run(argv):
+        lines = []
+        return M.main(argv, lines.append), "\n".join(str(x) for x in lines)
+
+    def tree_plan(tid):
+        return os.path.join(world["trees"][tid], "audit-plan.json")
+
+    try:
+        before = {tid: plan(tree_plan(tid)) for tid in world["trees"]}
+        want = M._id_shape.next_bug_id(_mio.load_manifest(phase_mp),
+                                       M._mint_suffix(phase_mp,
+                                                      _mio.load_manifest(phase_mp)))
+        code1, out1 = run(["bug-add", "Found in T1", "--severity", "low",
+                           "--description", "d", "--project-dir",
+                           world["trees"]["T1"], tree_plan("T1")])
+        check("ttb1 bug-add run with a marked task tree as its root writes the "
+              "bug into the phase tree's plan with the id the phase plan "
+              "allocates, the task tree's plan bytes unchanged, and says where "
+              "it filed it: %r" % ((code1, bugs(phase_mp), out1[-400:]),),
+              code1 == 0 and bugs(phase_mp) == [want]
+              and plan(tree_plan("T1")) == before["T1"]
+              and bugs(tree_plan("T1")) == []
+              and ("filed in the phase tree %s" % world["proj"]) in out1)
+        code2, out2 = run(["bug-add", "Found in T2", "--severity", "low",
+                           "--description", "d", "--project-dir",
+                           world["trees"]["T2"], tree_plan("T2")])
+        got = bugs(phase_mp)
+        check("ttb2 two bug-adds, one from each of two task trees of one phase, "
+              "get two distinct ids in the phase plan, neither tree's plan "
+              "written: %r" % ((code2, got, out2[-300:]),),
+              code2 == 0 and len(got) == 2 and len(set(got)) == 2
+              and got[0] == want
+              and plan(tree_plan("T2")) == before["T2"])
+        # A plan-writing verb that is not redirected is refused by name.
+        phase_before = plan(phase_mp)
+        code3, out3 = run(["block", "T1", "--reason", "waiting",
+                           "--project-dir", world["trees"]["T1"],
+                           tree_plan("T1")])
+        check("ttb3 `block` run with a task tree as its root is refused naming "
+              "the task and the phase tree, and neither plan is written: %r"
+              % ((code3, out3),),
+              code3 == M.E_USAGE and "this is task T1's tree" in out3
+              and ("run it in %s" % world["proj"]) in out3
+              and plan(tree_plan("T1")) == before["T1"]
+              and plan(phase_mp) == phase_before)
+        code4, out4 = run(["note", "T2", "--text", "seen in the tree",
+                           "--project-dir", world["trees"]["T2"],
+                           tree_plan("T2")])
+        notes = [t.get("notes") for t in json.loads(plan(phase_mp))["phases"][0]
+                 ["tasks"] if t["id"] == "T2"]
+        check("ttb4 `note` run with a task tree as its root is written to the "
+              "phase tree's plan, the task tree's plan unchanged: %r"
+              % ((code4, notes, out4[-300:]),),
+              code4 == 0 and "seen in the tree" in json.dumps(notes)
+              and plan(tree_plan("T2")) == before["T2"]
+              and "filed in the phase tree" in out4)
+        # The twin: the same verbs in the phase tree write as before.
+        code5, out5 = run(["block", "T1", "--reason", "waiting",
+                           "--project-dir", world["proj"], phase_mp])
+        status = [t.get("status") for t in json.loads(plan(phase_mp))["phases"][0]
+                  ["tasks"] if t["id"] == "T1"]
+        check("ttb5 the same `block` in the phase tree is written there, with no "
+              "refusal and no filed line: %r" % ((code5, status, out5[-300:]),),
+              code5 == 0 and status == ["blocked"]
+              and "REFUSED" not in out5 and "filed in the phase tree" not in out5)
+        code6, out6 = run(["bug-add", "Found here", "--severity", "low",
+                           "--description", "d", "--project-dir",
+                           world["proj"], phase_mp])
+        check("ttb6 bug-add in the phase tree allocates the next id there and "
+              "prints no filed line: %r" % ((code6, bugs(phase_mp)),),
+              code6 == 0 and len(bugs(phase_mp)) == 3
+              and len(set(bugs(phase_mp))) == 3
+              and "filed in the phase tree" not in out6)
+        # A marker naming a phase tree that is gone is a refusal naming it.
+        gone = os.path.join(world["root"], "gone")
+        rec = M._worktrees.read_provenance(world["trees"]["T1"])["record"]
+        M._worktrees.write_record(world["trees"]["T1"],
+                                  dict(rec, phaseTree=gone))
+        code7, out7 = run(["bug-add", "Lost", "--severity", "low",
+                           "--description", "d", "--project-dir",
+                           world["trees"]["T1"], tree_plan("T1")])
+        check("ttb7 a task tree whose marker names a phase tree that is gone "
+              "refuses the write naming that tree, and writes neither plan: %r"
+              % ((code7, out7),),
+              code7 == M.E_USAGE and gone in out7
+              and plan(tree_plan("T1")) == before["T1"]
+              and len(bugs(phase_mp)) == 3)
+        writing = M.plan_writing_verbs({"bug-add": M.cmd_bug_add,
+                                        "note": M.cmd_note})
+        check("ttb8 the plan-writing set is read off the doors' call graphs, so "
+              "a door that reaches the lock wrapper is in it and a function "
+              "that does not is not: %r" % (writing,),
+              writing == ["bug-add", "note"]
+              and M.plan_writing_verbs({"x": M.plan_writing_verbs}) == [])
+        # The driven writer brief names this verb as the way to file a defect.
+        LK = _loader.load_script("audit-lookup.py")
+        plugin = os.path.dirname(os.path.dirname(os.path.dirname(M.__file__)))
+        defect = LK.defect_lines()
+        man = json.loads(plan(phase_mp))
+        ph = man["phases"][0]
+        driven = LK.compose_writer_prompt(man, ph, ph["tasks"][0], driven=True)
+        plain = LK.compose_writer_prompt(man, ph, ph["tasks"][0])
+        command = [ln for ln in defect if " bug-add " in ln]
+        check("ttb9 the driven writer brief carries the defect section once - "
+              "the bug-add command of this plugin's audit-task.py, and that it "
+              "files into the phase tree's plan - while the plain baseline "
+              "carries none: %r" % (defect,),
+              len(command) == 1
+              and os.path.join(plugin, "scripts", "manifest", "audit-task.py")
+              in command[0]
+              and "phase tree's plan" in " ".join(defect)
+              and driven.count("%s:" % (LK.DEFECT_TITLE,)) == 1
+              and driven.count(command[0]) == 1
+              and command[0] not in plain)
+    finally:
+        _harness.remove_tree(world["root"])
+
+
 STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("at2-block", "_reshape_cases"),
           ("at3-block", "_flag_cases"), ("at4-block", "_start_cases"),
           ("smv-block", "_start_moved_cases"),
@@ -28299,7 +28434,8 @@ STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("
           ("cis-block", "_ci_schema_cases"),
           ("cbm-block", "_ci_bug_mark_cases"),
           ("rrs-block", "_red_run_surface_cases"),
-          ("fh-block", "_files_half_row_cases"))
+          ("fh-block", "_files_half_row_cases"),
+          ("ttb-block", "_task_tree_write_cases"))
 
 
 if __name__ == "__main__":
