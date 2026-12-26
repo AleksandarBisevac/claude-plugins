@@ -13801,6 +13801,11 @@
         {
           "at": "2026-12-26T04:58:06Z",
           "text": "no test runner in this task's gate for the test P228-R5 asks for: the gate is ['python3 tools/sweep-selftests.py tests/test__impact.py'], derived as narrowed to this task's tests.add paths, in the spelling meta.phaseGate.derived.spelling records; name the runner with `retarget --gate-set`, or the test will have nothing that runs it"
+        },
+        {
+          "at": "2026-12-26T05:13:01Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-26T05:12:28Z over scope ef3c2eef0ae6",
+          "origin": "drive"
         }
       ],
       "fixes": [
@@ -13821,7 +13826,7 @@
     {
       "id": "P228.30-o5v",
       "title": "fix P228-R6: ctw-adopt2 and ctw-adopt2b call `ways_past` directly with mpath=...",
-      "status": "pending",
+      "status": "in_progress",
       "description": "ctw-adopt2 and ctw-adopt2b call `ways_past` directly with mpath=None. They never exercise the `mpath`/`config` plumbing the diff added from `_commit_work` through `attempt_refusal` to `ways_past`. They also never exercise the release-on-evidence half of the shared reading, where an in_progress pairing is released and so offered by the hint. If the `mpath=manifest_path` argument at commit-task-work.py:1625 were dropped, no case would fail. The hint would then only be more conservative: it would never release a pairing, and so it would leave out a path the start accepts.\n\nAcceptance:\n(1) Add a case that goes through `attempt_refusal` or the commit with a manifest path. A released pairing, with a filed return and journal rows, should be offered by the hint exactly when `start --adopt` accepts it. Or pin that `attempt_refusal` hands its `mpath` on to `ways_past`.",
       "files": [
         "tests/test_commit_task_work.py",
@@ -13843,14 +13848,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-26T05:13:05Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -13869,7 +13874,18 @@
       ],
       "fixes": [
         "P228-R6"
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-26T05:13:05Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-26T05:13:05Z",
+        "dirtyPaths": 2,
+        "record": "4bbec842e0eba34181610ad58adb271c"
+      }
     },
     {
       "id": "P228.31-o5v",
@@ -14098,7 +14114,8 @@
       "held": [
         "P228.26-o5v",
         "P228.27-o5v",
-        "P228.28-o5v"
+        "P228.28-o5v",
+        "P228.29-o5v"
       ],
       "records": [
         "docs/audit/audit-plan.json",
