@@ -2985,7 +2985,8 @@
       "P224.23-m69",
       "P228.8",
       "P228.12",
-      "P228.16-o5v"
+      "P228.16-o5v",
+      "P228.18-o5v"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -7334,7 +7335,8 @@
       "P228.7",
       "P228.8",
       "P228.19-o5v",
-      "P228.21-o5v"
+      "P228.21-o5v",
+      "P228.18-o5v"
     ],
     "plugins/audit/scripts/manifest/merge-manifest.py": [
       "P60.2",
@@ -15214,7 +15216,8 @@
       "P224.30-m69",
       "P224.39-m69",
       "P225.2",
-      "P228.12"
+      "P228.12",
+      "P228.18-o5v"
     ],
     "tools/lints/_refs.py": [
       "P130.8",
@@ -15637,7 +15640,8 @@
       "P224.40-m69",
       "P226.1",
       "P227.1",
-      "P228.8"
+      "P228.8",
+      "P228.18-o5v"
     ],
     "tests/test__config_rules.py": [
       "P131.1",
@@ -17174,7 +17178,8 @@
       "P228.8",
       "P228.15-o5v",
       "P228.19-o5v",
-      "P228.21-o5v"
+      "P228.21-o5v",
+      "P228.18-o5v"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
@@ -20281,6 +20286,12 @@
     ],
     "changelog.d/P228.22-o5v.fixed.md": [
       "P228.22-o5v"
+    ],
+    "plugins/audit/scripts/manifest/_held_reading.py": [
+      "P228.18-o5v"
+    ],
+    "tests/test__held_reading.py": [
+      "P228.18-o5v"
     ]
   },
   "bugs": [

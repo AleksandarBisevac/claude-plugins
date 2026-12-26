@@ -154,6 +154,7 @@ claude-plugins/                           # this repo (personal, public)
           _task_outputs.py                # what a task's `outputs` pattern may be, and what an honoured one reaches
           _task_timing.py                 # a task's `timing` record: build a stage, grade it, sum the window
           _filed_returns.py               # an agent's filed return: its derived path, the shape its role owes, the write-once create; the writer's claim record on the task
+          _held_reading.py                # which declared dirt another started task holds: what start --adopt refuses and the commit's --adopt hint leaves out
           _manifest_phases.py             # the one walk over phases/tasks, and what a phase carries
           _manifest_ado.py                # meta.ado: the connector config, one front door with the panel
           _manifest_typos.py              # did-you-mean: a model id / skill name one slip from another
@@ -2761,6 +2762,21 @@ nothing on the per-tool-call hook path loads it — a premise `mv37` walks the r
 to hold — and a rule the plan gate must ask spent that premise for an unrelated reason. It
 sits beside `_locks` for `_locks`' argument word for word: the smaller the module a hook resolves
 by path on every tool call, the better.
+
+### `plugins/audit/scripts/manifest/_held_reading.py`
+Which uncommitted change in a task's declared files **another started task holds**.
+`held_reading` pairs each changed declared path with every other not-done task that has spent
+an attempt — blocked or in_progress — and declares it, then releases a pairing only when the
+journal and the filed returns show the bytes are the starting task's own work and no other
+declarer could have written into them. Every question it cannot answer keeps the pairing
+charged. The journal readers it rests on (`_status_events`, `_status_chain`, `_echoes`,
+`_ran_within`, `_tree_resident`) live beside it.
+
+**Two readers, one answer.** `start --adopt` (`audit-task.py`) refuses a path the reading
+holds, and the task commit's paste-ready `--adopt` hint (`commit-task-work.py`'s `ways_past`)
+leaves the same paths out of the value it prints, passing the paths it has already read as
+`dirty`. Both are entry points, which may not load each other, so the reading sits in a
+library both import: two readings would let the hint print a value the start refuses.
 
 ### `plugins/audit/scripts/manifest/_task_timing.py`
 A task's **`timing`** record: `firstStartedAt`, which `/audit:task start` sets once and no

@@ -733,7 +733,14 @@ LAYERS = (
      # `render-report` and `panel-server`, all entry points. `_panel_state` is below
      # it, so `build_state` takes the reader as an argument the server hands
      # it rather than importing it.
-     "_live_copy"),
+     "_live_copy",
+     # `_held_reading` is which uncommitted change in a task's declared files
+     # another started task holds: `start --adopt` refuses by it and the task
+     # commit's paste-ready `--adopt` hint is spelled from it, so the hint
+     # offers only what the start accepts. Both readers are entry points, which
+     # may not load each other, and it reads git through `_scoped_commit`, so
+     # this is the one layer both can import it from.
+     "_held_reading"),
     ("panel-server", "render-report", "audit-status", "audit-doctor", "audit-usage",
      "validate-manifest", "validate-config", "audit-journal", "audit-lock",
      # `audit-logs` is `/audit:logs`: argument parsing, the render and the exit

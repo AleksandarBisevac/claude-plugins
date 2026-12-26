@@ -3191,6 +3191,38 @@ def _attempt_cases(check, repos):
           "--adopt" not in alone.replace("no --adopt value", "")
           and "a,b.py, a path holding a comma" in alone)
 
+    # ONE READING DECIDES THE HINT AND THE START: a blocked declarer that has
+    # spent an attempt holds the path for `start --adopt`, so the hint leaves
+    # it out of the pasted value; the twin, a declarer never attempted, holds
+    # nothing, and both offer and accept the path.
+    def _agreement(holder):
+        fx = repos.make()
+        _write(os.path.join(fx["root"], OWNED), "a = 9  # uncommitted\n")
+        plan = {"phases": [{"id": "P1", "tasks": [
+            {"id": TASK, "files": [OWNED], "status": "in_progress",
+             "attempts": 1}, dict({"id": "P1.2", "files": [OWNED]}, **holder)]}]}
+        node = plan["phases"][0]["tasks"][0]
+        said = M.ways_past(plan, node, fx["root"], fx["root"], [OWNED],
+                           "uncommitted work", adopt=True)
+        rels, refusal = AT._adoption(fx["root"], fx["root"], plan, node, None,
+                                     None, [OWNED])
+        return re.findall(r"--adopt (\S+) --reason", said), said, rels, refusal
+
+    values, said, rels, refusal = _agreement({"status": "blocked",
+                                              "attempts": 1})
+    check("ctw-adopt2 a path a blocked declarer with an attempt holds is not "
+          "offered by the hint, and start --adopt refuses it: %r"
+          % ((values, said[-300:], rels, refusal),),
+          values == [] and "declared by started task P1.2" in said
+          and rels is None and "P1.2" in (refusal or ""))
+    values, said, rels, refusal = _agreement({"status": "pending",
+                                              "attempts": 0})
+    check("ctw-adopt2b the twin: a declarer never attempted holds nothing, so "
+          "the hint offers the path and start --adopt accepts it: %r"
+          % ((values, said[-300:], rels, refusal),),
+          values == [shlex.quote(OWNED)] and rels == [OWNED]
+          and refusal is None)
+
     # A TASK COMMIT FOR A TASK THAT IS NOT RUNNING. Never started, and blocked
     # after a start: each is refused before anything is staged, naming the
     # status - a change in its file has no running attempt to belong to.
