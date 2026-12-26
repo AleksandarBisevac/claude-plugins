@@ -2567,6 +2567,17 @@ def _cases(check):
           _rl["problems"] == [] and _rl["runners"] == _rl_table
           and len(_rl_table) > 1)
 
+    # The sentence the shipped document carries names the maestro runner and still
+    # names the runner beside it that was always there, so the list is read as a
+    # whole and not for the one word.
+    _rl_shipped_text, _rl_shipped_problem = M._plugin_doc(M.REPO_ROOT,
+                                                          M.RUNNER_LIST_READER)
+    _rl_shipped = M._named_runners(_rl_shipped_text or "")[0] or []
+    check("rl6 the shipped document's runner list names `maestro` and still names "
+          "`vitest`: %r" % (_rl_shipped,),
+          _rl_shipped_problem is None
+          and "maestro" in _rl_shipped and "vitest" in _rl_shipped)
+
     _rl_src = M.PLUGIN_REL + "/" + "/".join(M.RUNNER_LIST_SOURCE)
     _rl_table_src = ('TALLY_READERS = (("house", _a), ("pytest", _b),\n'
                      '                 ("vitest", _c))\n')

@@ -4898,7 +4898,8 @@
       "P222.8",
       "P220.14-y84",
       "P225.1",
-      "P230.11"
+      "P230.11",
+      "P230.16-5a4"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -16793,7 +16794,8 @@
       "P230.9",
       "P230.10",
       "P230.13",
-      "P230.14"
+      "P230.14",
+      "P230.16-5a4"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -20727,6 +20729,9 @@
     ],
     "changelog.d/P230.15.added.md": [
       "P230.15"
+    ],
+    "changelog.d/P230.16-5a4.fixed.md": [
+      "P230.16-5a4"
     ]
   },
   "bugs": [

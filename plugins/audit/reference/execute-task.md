@@ -148,7 +148,7 @@ verb writes and refuses, and what the run commands leave behind, is
      source checkout unwatched; the user's `~/.npmrc` and an untracked project one never
      reach the fresh home. Any other untracked dependency still comes back
      `could-not-prove`. The runners whose tally the helper reads are `house`, `pytest`,
-     `unittest`, `jest` and `vitest`. The output decides rather than the command, so a
+     `unittest`, `jest`, `vitest` and `maestro`. The output decides rather than the command, so a
      wrapper counts when the runner it wraps prints its own tally, and a run printing
      none of theirs is `could-not-prove` whatever was linked in. `runner_list_drift()`
      in `tools/lints/_refs.py` (in the source repository) reads that list off `TALLY_READERS` and fails
