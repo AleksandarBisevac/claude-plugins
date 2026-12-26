@@ -24040,7 +24040,7 @@
     {
       "id": "BUG-160-jf5",
       "title": "P218 review lows carried to the 4.1 low batch",
-      "status": "open",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-20T16:55:42Z",
       "reportedBy": null,
@@ -24050,13 +24050,13 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "d0e771f0e",
+      "notes": "Fixed by the low-defect batch phase P228 (tasks P228.1-P228.12 and their review fixes), landed on main in merge d0e771f0e."
     },
     {
       "id": "BUG-161-sgf",
       "title": "Wave-2 review lows (low batch phase)",
-      "status": "open",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-21T10:22:01Z",
       "reportedBy": null,
@@ -24066,13 +24066,13 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "d0e771f0e",
+      "notes": "Fixed by the low-defect batch phase P228 (tasks P228.1-P228.12 and their review fixes), landed on main in merge d0e771f0e."
     },
     {
       "id": "BUG-161-y84",
       "title": "Wave-2 review lows (writer brief reuse and test-shape phase)",
-      "status": "open",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-21T06:59:05Z",
       "reportedBy": null,
@@ -24082,13 +24082,13 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "d0e771f0e",
+      "notes": "Fixed by the low-defect batch phase P228 (tasks P228.1-P228.12 and their review fixes), landed on main in merge d0e771f0e."
     },
     {
       "id": "BUG-162-zia",
       "title": "Wave-2 review lows (medium-defects phase)",
-      "status": "open",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-21T19:34:48Z",
       "reportedBy": null,
@@ -24098,13 +24098,13 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "d0e771f0e",
+      "notes": "Fixed by the low-defect batch phase P228 (tasks P228.1-P228.12 and their review fixes), landed on main in merge d0e771f0e."
     },
     {
       "id": "BUG-163-m69",
       "title": "Low findings left by phase P224's review: launch and explain edge cases, a duplicated fixture-directory table, missing monorepo and phase-handout cases",
-      "status": "open",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-24T09:48:28Z",
       "reportedBy": null,
@@ -24117,8 +24117,8 @@
         "tests/test_drive_phase.py"
       ],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "d0e771f0e",
+      "notes": "Fixed by the low-defect batch phase P228 (tasks P228.1-P228.12 and their review fixes), landed on main in merge d0e771f0e."
     },
     {
       "id": "BUG-164-m69",
@@ -24142,7 +24142,7 @@
     {
       "id": "BUG-165-m69",
       "title": "Low defects from phase P224's code review: reader-check switches, attempt counting after a killed drive, hold beside a claim, a broad sweep exemption, red-first and CI-hint edge cases",
-      "status": "open",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-25T03:06:10Z",
       "reportedBy": null,
@@ -24158,8 +24158,8 @@
         "plugins/audit/scripts/governance/derive-phase-gate.py"
       ],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "d0e771f0e",
+      "notes": "Fixed by the low-defect batch phase P228 (tasks P228.1-P228.12 and their review fixes), landed on main in merge d0e771f0e."
     },
     {
       "id": "BUG-166",
@@ -24202,7 +24202,7 @@
     {
       "id": "BUG-168-o5v",
       "title": "A writer scope request naming a moved file stalls the drive: widen is refused every time",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "med",
       "reportedAt": "2026-12-26T00:21:10Z",
       "reportedBy": null,
@@ -24214,8 +24214,8 @@
         "plugins/audit/scripts/governance/drive-phase.py"
       ],
       "taskId": "P228.22-o5v",
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "a2a2b2977",
+      "notes": "Fixed by P228.24-o5v (commit a2a2b2977), the re-add of cancelled P228.22-o5v that held the bug link; landed in merge d0e771f0e."
     },
     {
       "id": "BUG-169-o5v",
@@ -24238,7 +24238,7 @@
     {
       "id": "BUG-170-o5v",
       "title": "The guard-stop tripwire pattern is killed at the 10 s deadline in node on Windows for long escaped quotes in a double-quoted argument",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "med",
       "reportedAt": "2026-12-26T07:41:11Z",
       "reportedBy": null,
@@ -24250,8 +24250,8 @@
         "tests/test_build_shop.py"
       ],
       "taskId": "P228.33-o5v",
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "b15d896cf",
+      "notes": "Fixed by P228.35-o5v (commit b15d896cf), the regression-mode re-add of cancelled P228.33-o5v that held the bug link; landed in merge d0e771f0e."
     }
   ],
   "deferred": {
