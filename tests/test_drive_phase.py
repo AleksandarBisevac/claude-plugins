@@ -5741,6 +5741,75 @@ def _brief_scope_example_cases(check):
           and parked[0]["session"] == "sess-bse")
 
 
+# A module that moved: the writer asks for its old path, which names no file,
+# and its basename stands in one place under the plugin - its move target.
+# Spelled from parts, so the tree's missing-script scan does not read these
+# fixture-only paths as references to scripts this repository ships.
+_WSRM_SCRIPTS = "/".join(("plugins", "audit", "scripts"))
+_WSRM_OLD = _WSRM_SCRIPTS + "/_wsrm_mod.py"
+_WSRM_NEW = _WSRM_SCRIPTS + "/git/_wsrm_mod.py"
+# A path that does not exist yet and whose basename exists nowhere: a new file.
+_WSRM_FRESH = _WSRM_SCRIPTS + "/_wsrm_fresh.py"
+_WSRM_ASK = "I need %s.\n%s" % (_WSRM_OLD, json.dumps({
+    "1": {"delivered": False, "reason": "the module is outside my files"},
+    "scope": {"files": [_WSRM_OLD], "reason": _WSR_REASON}}, sort_keys=True))
+
+
+def _writer_scope_moved_cases(check):
+    """A writer scope request naming a module that moved is repointed to the
+    move target: the scope-gap question names it `old -> new`, `widen`
+    declares the target - which `audit-task.py scope` takes, where the old
+    path is refused - and the resumed session's prompt names the real path.
+    A request for a file that does not exist yet is declared as asked."""
+    M, why = _load("drive_phase_scope_moved")
+    check("wsrm0 the driver loads: %r" % (why,), M is not None)
+    if M is None:
+        return
+    stubs = os.path.realpath(_harness.fixture_root("drive-wsrm-stub-"))
+    bindir = _writer_stub(stubs)
+    log = os.path.join(stubs, "runs.jsonl")
+    root, mpath = _tdd_writer_repo("wsrm-ask", (_wf_gate(),))
+    moved_to = os.path.join(root, *_WSRM_NEW.split("/"))
+    os.makedirs(os.path.dirname(moved_to))
+    _write_lf(moved_to, "V = 1\n")
+    _harness.git(root, "add", _WSRM_NEW)
+    _harness.git(root, "commit", "-qm", "fixture: a module at its new home")
+    _signal_next(M, root, mpath)
+    code, line = _writer_round(M, root, mpath, bindir, log, "0.41",
+                               edit={_WF_SRC: "v = 2\n", _WF_TEST: _WF_NEW_TEST},
+                               result=_WSRM_ASK)
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    check("wsrm1 a request naming a moved module is the scope-gap decision "
+          "naming it as repointed, old -> new, with nothing declared yet: %r"
+          % ((code, line, block[-600:]),),
+          code == 0 and "scope-gap" in line
+          and block.count("repointed: %s -> %s" % (_WSRM_OLD, _WSRM_NEW)) == 1
+          and _WSRM_NEW not in (tasks_of(mpath).get("P1.1") or {}).get(
+              "files", []))
+    widen_code, widened = _signal_next(M, root, mpath, "--answer", "widen")
+    _argv, fed = _clause_prompt(M, root, mpath)
+    files = (tasks_of(mpath).get("P1.1") or {}).get("files") or []
+    check("wsrm2 widen declares the move target, not the old path, with no "
+          "audit-task refusal, and resumes the session that asked with the "
+          "real path in its prompt: %r" % ((widen_code, widened[-600:], files,
+                                            fed[:600]),),
+          widen_code == 0 and _signal_head(widened) == ("dispatch", "P1.1")
+          and "refused" not in widened
+          and _WSRM_NEW in files and _WSRM_OLD not in files
+          and _flag(_argv, "--resume") == WRITER_SESSION
+          and (M.SCOPE_REQUEST_MOVED % (_WSRM_OLD, _WSRM_NEW)) in fed)
+    # THE OTHER DIRECTION: a path naming no file whose basename exists
+    # nowhere is a file the writer creates, so it is kept as asked - and a
+    # path that exists is no move either.
+    fresh = M.repointed_request({"project": root}, [_WSRM_FRESH, _WF_SRC])
+    moved = M.repointed_request({"project": root}, [_WSRM_OLD, _WSRM_NEW])
+    check("wsrm3 a request for a path that does not exist yet, with its "
+          "basename nowhere, is declared as asked and repoints nothing; the "
+          "moved path is read as its target once: %r" % ((fresh, moved),),
+          fresh == ([_WSRM_FRESH, _WF_SRC], [])
+          and moved == ([_WSRM_NEW], [(_WSRM_OLD, [_WSRM_NEW])]))
+
+
 _WSR_CORRECTION = ("operator: keep the aside file to one line, whatever "
                    "the writer proposed")
 
@@ -38422,6 +38491,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("wf-block", "_writer_files_cases"),
           ("xs-block", "_writer_scope_cases"),
           ("wsr-block", "_writer_scope_request_cases"),
+          ("wsrm-block", "_writer_scope_moved_cases"),
           ("wrw-block", "_writer_reuse_widen_cases"),
           ("bse-block", "_brief_scope_example_cases"),
           ("wl-block", "_writer_lock_cases"),

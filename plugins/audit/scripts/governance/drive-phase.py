@@ -9585,6 +9585,46 @@ SCOPE_REQUEST_LINE = ("Finish the work in this tree and save no patch: the drive
 # owner reads what the writer asked for beside the clauses it declined.
 SCOPE_REQUEST_NOTE = ("the writer asked for %s, outside the task's files (%s); "
                       "not widened - no round of its session is left to resume")
+# The line a resumed session reads for each requested path that moved: it asked
+# for the old path, and the widen declared the move target in its place.
+SCOPE_REQUEST_MOVED = ("%s moved to %s: the drive declared the new path, so "
+                       "edit that one")
+
+
+def repointed_request(ctx, paths):
+    """`(files, repoints)` - `paths`, the files a writer asked for, with each
+    one that moved replaced by its move target, in order and without repeats;
+    `repoints` is `[(old, [target, ...])]` for each path replaced. The move is
+    read by `_output.moved_file_target`, the reader `audit-task.py scope`
+    refuses a moved path with, so a request is never widened into that
+    refusal. A path that names no file and whose basename exists nowhere is a
+    file the writer is about to create, and is kept as asked."""
+    plugin = [p for p in paths if _output.is_plugin_py_path(p)]
+    index = _output.moved_index(ctx["project"]) if plugin else None
+    files, repoints = [], []
+    for path in paths:
+        target = (_output.moved_file_target(path, ctx["project"], index)
+                  if path in plugin else None)
+        moved = [t for t in (target or "").split(", ") if t]
+        if moved:
+            repoints.append((path, moved))
+        files.extend(moved or [path])
+    return list(dict.fromkeys(files)), repoints
+
+
+def repoint_words(repoints):
+    """`old -> new` for each of `repoints`, the spelling the record's own
+    repoint reading (`claim_moved_by`) uses."""
+    return "; ".join("%s -> %s" % (old, ", ".join(new)) for old, new in repoints)
+
+
+def scope_request_failing(files, repoints):
+    """The lines a widen's resume prompt carries under `SCOPE_REQUEST_HEAD`:
+    the declared `files`, one `SCOPE_REQUEST_MOVED` line per repointed path,
+    and the closing instruction."""
+    return (list(files) + [SCOPE_REQUEST_MOVED % (old, ", ".join(new))
+                           for old, new in repoints]
+            + ["", SCOPE_REQUEST_LINE])
 
 
 def _request_path(path):
@@ -9656,7 +9696,12 @@ def scope_request_step(ctx, manifest, phase, task):
     over the work in the tree, so the request is noted on the task and the
     round is settled as it stands - its declined clauses are filed as
     declined. A request the drive cannot read, or one for files the task
-    already declares, is said and asks nothing."""
+    already declares, is said and asks nothing.
+
+    Every requested path is read through `repointed_request` first: one that
+    moved is carried as its move target, the question naming it `old -> new`
+    and the resume prompt telling the session the real path - and one whose
+    target the task already declares asks nothing."""
     claim, _why = writer_claim(ctx, task)
     request, bad = scope_request(claim)
     if bad is not None:
@@ -9668,11 +9713,15 @@ def scope_request_step(ctx, manifest, phase, task):
         return None
     fresh = plan_task(ctx, task)
     declared = set(fresh.get("files") or [])
-    new = [p for p in request["files"] if p not in declared]
+    files, repoints = repointed_request(ctx, request["files"])
+    repointed = dict(request, files=files)
+    moved = (" (repointed: %s)" % (repoint_words(repoints),)) if repoints else ""
+    new = [p for p in repointed["files"] if p not in declared]
     if not new:
         ctx["did"].append("%s: the writer asked for %s, which the task already "
-                          "declares, so nothing was widened"
-                          % (task["id"], ", ".join(request["files"])))
+                          "declares%s, so nothing was widened"
+                          % (task["id"], ", ".join(request["files"]),
+                             " once repointed" + moved if repoints else ""))
         return None
     session = recorded_session(task)
     if not session or writer_state(ctx, task)["resumes"] >= MAX_RESUME_ROUNDS:
@@ -9684,15 +9733,21 @@ def scope_request_step(ctx, manifest, phase, task):
             task["id"], said, "" if refused is None
             else " (not noted: %s)" % (refused,)))
         return None
-    why = "the writer asks to edit %s, outside the task's files: %s" % (
-        ", ".join(new), _clip(request["reason"], 160))
+    why = "the writer asks to edit %s%s, outside the task's files: %s" % (
+        ", ".join(new), moved, _clip(request["reason"], 160))
+    asked = {"files": new, "reason": request["reason"]}
+    if repoints:
+        asked["repointed"] = [[old, list(to)] for old, to in repoints]
     pending = {"decision": "scope-gap", "task": task["id"],
                "start": start_key(task), "why": why, "config": None,
-               "request": {"files": new, "reason": request["reason"]},
+               "request": asked,
                "session": session, RESUME_KIND_KEY: SCOPE_REQUEST_KIND,
                "prompt": SCOPE_REQUEST_HEAD,
-               "failing": new + ["", SCOPE_REQUEST_LINE]}
-    named = [(p, naming_clause(fresh, phase, manifest, p)) for p in new]
+               "failing": scope_request_failing(new, repoints)}
+    old_of = dict((to, old) for old, targets in repoints for to in targets)
+    named = [(p, naming_clause(fresh, phase, manifest, p)
+              or (naming_clause(fresh, phase, manifest, old_of[p])
+                  if p in old_of else None)) for p in new]
     if all(where for _p, where in named):
         reason = "the task names %s" % ("; ".join(
             "%s in %s" % (p, where[0]) for p, where in named),)
@@ -9768,9 +9823,18 @@ def widen_requested(ctx, task, pending):
     run is spent, as every resume's is. The prompt's corrections are read
     BEFORE that hand-out is noted: `unseen_operator_notes` stops at the newest
     writer hand-out, so read after it they would drop every operator note made
-    while the request waited - the correction the widen is meant to carry."""
+    while the request waited - the correction the widen is meant to carry.
+
+    The requested files are read through `repointed_request` again, so a file
+    that moved while the request waited is declared at its move target and
+    the prompt names it, rather than `audit-task.py scope` refusing it."""
     request = pending.get("request") or {}
-    stop = widen_task(ctx, task, list(request.get("files") or []),
+    files, repoints = repointed_request(ctx, list(request.get("files") or []))
+    if repoints:
+        pending = dict(pending, failing=scope_request_failing(
+            files, [tuple(r) for r in request.get("repointed") or []]
+            + repoints))
+    stop = widen_task(ctx, task, files,
                       "asked for by the writer: %s" % (request.get("reason"),))
     if stop is not None:
         return stop
