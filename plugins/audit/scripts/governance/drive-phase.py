@@ -23759,7 +23759,7 @@ def widening_cover(red):
     return [], dict((s, list(failing[DEFERRED_WIDEN_OWNER])) for s in named)
 
 
-def deferred_findings(red, merged=True):
+def deferred_findings(red, merged=True, wide=True):
     """The findings the red record `red` files: one per failing suite, its
     file the suite (`finding_suites`), every path its failing lines name, the
     files they name in prose (`text_named_files`, each with the line that
@@ -23772,7 +23772,9 @@ def deferred_findings(red, merged=True):
     introducer was read. The widening's owner label is folded into the
     findings of the suites it shares with them (`widening_cover`); `merged`
     False gives the shape filed before that fold, which a review may already
-    hold."""
+    hold. `wide` False keeps the file to the suites alone and leaves out the
+    words naming prose-named files, so the issue claims no scope the file
+    does not carry."""
     head = str(red.get("head") or "?")[:7]
     intro = red.get("introducers") or {}
     uncovered, folded = widening_cover(red) if merged else (None, {})
@@ -23784,11 +23786,11 @@ def deferred_findings(red, merged=True):
         mine = intro.get(suite) or {}
         names = (uncovered if suite == DEFERRED_WIDEN_OWNER and uncovered
                  else finding_suites(suite, red))
-        paths = list(dict.fromkeys(names
-                                   + list(mine.get("named") or [])
-                                   + list(mine.get("files") or [])
-                                   + [h["path"] for h in mine.get("text") or []]
-                                   + list(mine.get("fallback") or [])))
+        paths = list(dict.fromkeys(names + (
+            list(mine.get("named") or [])
+            + list(mine.get("files") or [])
+            + [h["path"] for h in mine.get("text") or []]
+            + list(mine.get("fallback") or []) if wide else [])))
         deferred = ("the task gate of %s deferred it to the phase gate, so the "
                     "task closed green without running it" % (", ".join(tids),))
         by = mine.get("tasks") or []
@@ -23808,7 +23810,8 @@ def deferred_findings(red, merged=True):
             resolution = ("make %s pass at the phase head; the cause is in "
                           "what %s changed" % (suite, ", ".join(tids)))
         found.append({"severity": "high", "file": ", ".join(paths),
-                      "issue": issue + text_clause(mine.get("text"))
+                      "issue": issue + (text_clause(mine.get("text"))
+                                        if wide else "")
                       + reported_clause(suite, red),
                       "resolution": resolution})
     return found
@@ -23838,13 +23841,10 @@ FILING_REFUSED_KEY = "filingRefused"
 def suite_only_findings(red):
     """`deferred_findings(red)` in its unfolded shape, each finding's file
     the suites standing for its suite alone (`finding_suites`), no path a
-    failing line named; its words keep the red's own introducers and basis.
-    The filing a refused one falls back to when the operator answers `fix`."""
-    out = []
-    for suite, finding in zip(sorted(red.get("failing") or {}),
-                              deferred_findings(red, merged=False)):
-        out.append(dict(finding, file=", ".join(finding_suites(suite, red))))
-    return out
+    failing line named and none of the words saying one is in scope; its
+    words keep the red's own introducers and basis. The filing a refused one
+    falls back to when the operator answers `fix`."""
+    return deferred_findings(red, merged=False, wide=False)
 
 
 def file_deferred_findings(ctx, phase, red):

@@ -30802,6 +30802,34 @@ def _deferred_introducer_units(check):
                   and "could not be read" not in said
                   and "predates the reading" not in said
                   and "src/mod_b.py" not in filed[0][0]["file"])
+            # A RED WITH A PROSE-NAMED FILE: the wide filing scopes the file
+            # and says so; the refused-filing fallback keeps the file to the
+            # suites, so its issue must not say that path is in scope.
+            prose = {"head": "c" * 40, "failing": {_INTRO_SUITE: ["P1.1", "P1.2"]},
+                     "introducers": {_INTRO_SUITE: {
+                         "tasks": ["P1.2"],
+                         "basis": {"P1.2": {"path": "src/mod_b.py",
+                                            "line": "src/mod_b.py:12"}},
+                         "text": [{"path": "tools/lints/_deps.py",
+                                   "line": "FAIL dw3 add an OTHER_WRITERS row",
+                                   "by": "OTHER_WRITERS"}]}}}
+            wide = M.deferred_findings(prose)
+            narrow = M.suite_only_findings(prose)
+            check("dfi19c a red whose introducers carry a prose-named file "
+                  "(a `text` entry): the wide filing scopes it and says it is "
+                  "in scope: %r" % (wide,),
+                  len(wide) == 1
+                  and wide[0]["file"] == "%s, tools/lints/_deps.py"
+                  % (_INTRO_SUITE,)
+                  and wide[0]["issue"].count("tools/lints/_deps.py is in scope "
+                                             "because the failing line") == 1)
+            check("dfi19d THE FALLBACK of that red: the file is the suite "
+                  "alone and the issue says no path is in scope, so the two "
+                  "agree, while it keeps the introducer: %r" % (narrow,),
+                  len(narrow) == 1 and narrow[0]["file"] == _INTRO_SUITE
+                  and "is in scope because" not in narrow[0]["issue"]
+                  and "tools/lints/_deps.py" not in narrow[0]["issue"]
+                  and "introduced by P1.2" in narrow[0]["issue"])
         finally:
             shutil.rmtree(refused_state, ignore_errors=True)
 
