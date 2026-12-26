@@ -4614,7 +4614,10 @@ def _flag_cases(check):
                    "trail-since": ["trail-since"],
                    # `default-skills` names its list with `--skills`, which its
                    # own door reads, so the bare call is the row.
-                   "default-skills": ["default-skills"]}
+                   "default-skills": ["default-skills"],
+                   # `area` names its tag as the positional, and the
+                   # misplaced-flag check fires before its body asks for a field.
+                   "area": ["area", "t"]}
         _vf_leaks = []
         for _vfv in sorted(M.VERB_FLAGS):
             _vfknown = set(M.VERB_FLAGS[_vfv]) | set(M.UNIVERSAL_FLAGS)
@@ -4809,6 +4812,11 @@ def _flag_cases(check):
         _vf_ok["default-skills/--skills"] = run(
             ["default-skills", "--skills", "writing-python", "--reason", "r",
              "--json", "--project-dir", _vf_ds_proj])[0]
+        _vf_ar_proj, _vf_ar_mp = mk("vf-area", base_manifest())
+        _vf_ok["area/--root"] = run(
+            ["area", "t", "--root", "src", "--skills", "writing-python",
+             "--review-skill", "rev", "--owner", "jane", "--reason", "r",
+             "--json", "--project-dir", _vf_ar_proj])[0]
         # `amend` with every correction flag it reads, on a pending task whose
         # dependency it rewrites to a done task.
         _vf_am_proj, _vf_am_mp = mk("vf-amend", base_manifest())
@@ -8719,6 +8727,8 @@ def _close_cases(check):
                              "--reason", "moved for tw"]),
             ("default-skills", ["default-skills", "--skills",
                                 "writing-python"]),
+            ("area", ["area", "tw-area", "--root", "src", "--reason",
+                      "registered for tw"]),
         )
         # `signoff` gets its own pair too: by its row every other row has left P2
         # with open work, which it rightly refuses.
@@ -23519,6 +23529,193 @@ def _build_command_cases(check):
         _harness.remove_tree(tmp)
 
 
+def _area_cases(check):
+    """`area`: the headless twin of the panel's areas editor. One entry of
+    `meta.areas` is set, replaced or dropped through the lock, the manifest writer
+    and the registry validator the panel shares, with one journal row per write.
+    Every refusal is compared against the plan's BYTES and the row count: a verb
+    that wrote and then complained would pass an exit code alone."""
+    import _areas
+    tmp = tempfile.mkdtemp(prefix="audit-task-selftest-")
+    (run, _run_on_stdin, base_manifest, mk, _mk_empty, _task_in, _pin, _unpin,
+     _PD_SHA, _pd_fixture, _pd_repo, _git) = _at_kit(tmp)
+    # Every variable the skill lookup reads is pinned: a machine holding one of
+    # these names in its own home must not change an answer.
+    saved_env = dict((k, os.environ.get(k)) for k in ("CLAUDE_CONFIG_DIR", "HOME",
+                                                       "USERPROFILE"))
+    home = os.path.join(tmp, "ar-home")
+    os.makedirs(os.path.join(home, "skills", "user-only"))
+    with open(os.path.join(home, "skills", "user-only", "SKILL.md"), "w",
+              encoding="utf-8") as fh:
+        fh.write("---\nname: user-only\ndescription: Personal.\n---\n")
+    os.environ.update({"CLAUDE_CONFIG_DIR": home, "HOME": tmp,
+                       "USERPROFILE": tmp})
+    try:
+        def raw(path):
+            with open(path, "rb") as fh:
+                return fh.read()
+
+        def registry(mpath):
+            return (_mio.load_manifest(mpath).get("meta") or {}).get("areas")
+
+        def rows(project):
+            jmod = _panel_write._journalmod()
+            return [r for r in (jmod.read_all(project) if jmod else [])
+                    if r.get("action") == "composition.write"]
+
+        proj, mpath = mk("ar-write", base_manifest())
+        os.makedirs(os.path.join(proj, "services", "api"))
+        before = registry(mpath)
+        set_code, set_txt = run(["area", "backend", "--root", "services/api",
+                                 "--skills", "writing-python", "--reason", "r",
+                                 "--project-dir", proj])
+        after_set = registry(mpath)
+        set_rows = rows(proj)
+        written = raw(mpath)
+        dup_code, dup_txt = run(["area", "backend", "--root", "services/other",
+                                 "--reason", "r", "--project-dir", proj])
+        refused_clean = (raw(mpath) == written and len(rows(proj)) == 1
+                         and registry(mpath) == after_set)
+        panel_row = {"target": "meta", "field": "areas", "from": None,
+                     "to": after_set}
+        check("arw1 area backend --root services/api --skills writing-python "
+              "--reason r writes meta.areas.backend and ONE journal row whose "
+              "change is the panel's meta areas row (whole registry, from "
+              "null), and the same tag again without --replace is refused "
+              "naming --replace and writing nothing: %r"
+              % ((set_code, after_set, dup_code, dup_txt[-160:]),),
+              before is None and set_code == 0
+              and after_set == {"backend": {"root": "services/api",
+                                            "skills": ["writing-python"]}}
+              and len(set_rows) == 1
+              and [(c["id"], c["field"], c["from"], json.loads(c["to"]))
+                   for c in set_rows[0]["details"]["changes"]]
+              == [("meta", "areas", None, after_set)]
+              and _panel_write._fmt_change(panel_row) in set_rows[0]["summary"]
+              and dup_code == 2 and "--replace" in dup_txt and refused_clean
+              and _areas.validate_registry(after_set) == ([], []))
+
+        # --replace keeps the fields it does not name; the other direction of
+        # the refusal above, and the guard against a replace that rebuilds the
+        # entry from the flags alone.
+        _panel_write.write_areas(proj, {"areas": {"backend": {
+            "root": "services/api", "description": "the api"}}})
+        rep_code, _rep_txt = run(["area", "backend", "--replace", "--owner",
+                                  "jane", "--reason", "owned",
+                                  "--project-dir", proj])
+        rep_entry = (registry(mpath) or {}).get("backend")
+        none_code, _none_txt = run(["area", "ghost", "--replace", "--owner",
+                                    "x", "--reason", "r", "--project-dir", proj])
+        check("arw2 --replace overwrites the fields named and keeps the entry's "
+              "description; --replace on a tag the registry does not hold is "
+              "refused: %r" % ((rep_code, rep_entry, none_code),),
+              rep_code == 0 and rep_entry == {
+                  "root": "services/api", "description": "the api",
+                  "owner": "jane"}
+              and none_code == 2 and "ghost" not in (registry(mpath) or {}))
+
+        rm_before = raw(mpath)
+        both = run(["area", "backend", "--remove", "--root", "x", "--reason",
+                    "r", "--project-dir", proj])
+        no_reason = run(["area", "backend", "--remove", "--project-dir", proj])
+        no_field = run(["area", "fresh", "--reason", "r", "--project-dir", proj])
+        refused_rm = raw(mpath) == rm_before
+        rm_code, _rm_txt = run(["area", "backend", "--remove", "--reason",
+                                "retired", "--project-dir", proj])
+        again = run(["area", "backend", "--remove", "--reason", "r",
+                     "--project-dir", proj])
+        check("arw3 --remove refuses another flag beside it, a missing --reason "
+              "and a tag the registry does not hold, drops the entry otherwise "
+              "(and the key once the registry is empty), writing nothing on "
+              "every refusal: %r" % ((both[0], no_reason[0], no_field[0],
+                                      rm_code, again[0]),),
+              both[0] == 2 and no_reason[0] == 2 and no_field[0] == 2
+              and refused_rm and rm_code == 0 and registry(mpath) is None
+              and again[0] == 2)
+
+        # A root that is no directory is WRITTEN, with a warning naming it; the
+        # twin is a root that exists, which says nothing about a root.
+        wproj, wmpath = mk("ar-warn", base_manifest())
+        os.makedirs(os.path.join(wproj, "present"))
+        miss_code, miss_txt = run(["area", "ghost", "--root", "no/such/dir",
+                                   "--reason", "r", "--project-dir", wproj])
+        here_code, here_txt = run(["area", "real", "--root", "present",
+                                   "--reason", "r", "--project-dir", wproj])
+        check("arw4 a root that does not exist on disk is written with a warning "
+              "naming it, a root that exists draws none, and a tag no phase "
+              "carries is said with the verb that tags one: %r"
+              % ((miss_code, miss_txt, here_code, here_txt),),
+              miss_code == 0 and "no/such/dir" in miss_txt
+              and "WARNING" in miss_txt and "retarget" in miss_txt
+              and here_code == 0 and "WARNING" in here_txt
+              and "present" not in here_txt.replace("area real", "")
+              and sorted(registry(wmpath)) == ["ghost", "real"])
+
+        # An entry validate_registry refuses is refused here, nothing written.
+        bproj, bmpath = mk("ar-bad", base_manifest())
+        bad_bytes = raw(bmpath)
+        absolute = run(["area", "x", "--root", "/etc", "--reason", "r",
+                        "--project-dir", bproj])
+        outside = run(["area", "x", "--root", "../elsewhere", "--reason", "r",
+                       "--project-dir", bproj])
+        spaced = run(["area", "x", "--skills", "two words", "--reason", "r",
+                      "--project-dir", bproj])
+        check("arw5 an absolute root, a root with a '..' segment and a "
+              "multi-word skill name are refused with nothing written: %r"
+              % ((absolute[0], outside[0], spaced[0]),),
+              absolute[0] == 2 and outside[0] == 2 and spaced[0] == 2
+              and raw(bmpath) == bad_bytes and not rows(bproj))
+
+        # THE PORTABILITY TIER. A personal-only skill is the one no clone has.
+        def tier(name, mode, skill):
+            tproj, tmpath = mk(name, base_manifest())
+            os.makedirs(os.path.join(tproj, ".claude", "skills", "vendored"))
+            with open(os.path.join(tproj, ".claude", "skills", "vendored",
+                                   "SKILL.md"), "w", encoding="utf-8") as fh:
+                fh.write("---\nname: vendored\ndescription: Vendored.\n---\n")
+            cfg = os.path.join(tproj, ".claude", "audit.config.json")
+            body = json.loads(raw(cfg).decode("utf-8"))
+            if mode is not None:
+                body["portability"] = mode
+            _panel_write._atomic_write_json(cfg, body)
+            before_bytes = raw(tmpath)
+            code, txt = run(["area", "x", "--skills", skill, "--reason", "r",
+                             "--project-dir", tproj])
+            return code, txt, registry(tmpath), raw(tmpath) == before_bytes
+
+        s_code, s_txt, s_reg, s_same = tier("ar-strict", "strict", "user-only")
+        w_code, w_txt, w_reg, _ = tier("ar-warn-tier", "warn", "user-only")
+        o_code, o_txt, o_reg, _ = tier("ar-off", "off", "user-only")
+        v_code, v_txt, v_reg, _ = tier("ar-vendored", "strict", "vendored")
+        u_code, u_txt, u_reg, _ = tier("ar-unknown", "strict", "nobody-has-this")
+        panel_said = _panel_write.stranded_refusal(
+            _panel_write.stranded_skills(proj, ["user-only"]),
+            "audit.config.json")
+        check("arw6 under portability strict a skill only a home directory holds "
+              "is REFUSED with the basis the panel gives, nothing written; "
+              "under warn it is written with a warning; under off nothing is "
+              "said; a project-vendored skill and a name nothing holds pass "
+              "strict: %r" % ((s_code, s_txt[-200:], w_code, w_txt[-120:],
+                               o_code, v_code, u_code),),
+              s_code == 2 and s_same and s_reg is None
+              and "portability is strict" in s_txt
+              and "a session loads the personal copy at" in s_txt
+              and panel_said in s_txt
+              and w_code == 0 and w_reg == {"x": {"skills": ["user-only"]}}
+              and "would not survive a clone" in w_txt
+              and o_code == 0 and o_reg == {"x": {"skills": ["user-only"]}}
+              and "survive a clone" not in o_txt
+              and v_code == 0 and v_reg == {"x": {"skills": ["vendored"]}}
+              and u_code == 0 and u_reg == {"x": {"skills": ["nobody-has-this"]}})
+    finally:
+        for key, value in saved_env.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def _default_skills_cases(check):
     """`default-skills`: the verb that sets, replaces or drops `meta.defaultSkills`
     on a plan that exists, through the lock, the manifest writer and the
@@ -28410,6 +28607,7 @@ STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("
           ("bcm-block", "_build_command_cases"),
           ("bcp-block", "_bcm_plan_holder_cases"),
           ("dsv-block", "_default_skills_cases"),
+          ("area-block", "_area_cases"),
           ("xf-block", "_crossfile_cases"),
           ("rf-block", "_retired_flag_cases"),
           ("gx-block", "_gate_entry_cases"),

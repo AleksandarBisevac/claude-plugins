@@ -393,15 +393,24 @@ def _cases(check):
     f, w = M.validate_registry({"api": {}})
     check("g7 no root at all is a WARNING - the registry is informational",
           not f and len(w) == 1 and "no 'root'" in w[0], repr((f, w)))
-    _, w = M.validate_registry({"api": {"root": "/Users/me/proj/services/api"}})
-    check("g8 an absolute root warns: it cannot resolve in a second clone",
-          len(w) == 1 and "absolute" in w[0], repr(w))
-    _, w = M.validate_registry({"api": {"root": "C:/proj/api"}})
+    f, w = M.validate_registry({"api": {"root": "/Users/me/proj/services/api"}})
+    check("g8 an absolute root is a FINDING: it cannot resolve in a second clone",
+          len(f) == 1 and "absolute" in f[0] and w == [], repr((f, w)))
+    f, w = M.validate_registry({"api": {"root": "C:/proj/api"}})
     check("g9 ...including the Windows spelling, which has no leading slash",
-          len(w) == 1 and "absolute" in w[0], repr(w))
-    _, w = M.validate_registry({"api": {"root": "../sibling"}})
-    check("g10 a root outside the project directory warns",
-          len(w) == 1 and "outside" in w[0], repr(w))
+          len(f) == 1 and "absolute" in f[0] and w == [], repr((f, w)))
+    f, w = M.validate_registry({"api": {"root": "../sibling"}})
+    check("g10 a root leaving the project directory is a finding",
+          len(f) == 1 and "'..'" in f[0] and w == [], repr((f, w)))
+    f, w = M.validate_registry({"api": {"root": "services/../../x"}})
+    check("g10b ...and so is a '..' segment anywhere in it",
+          len(f) == 1 and "'..'" in f[0], repr((f, w)))
+    # The allow side of g8-g10b: a name that merely contains dots, and a root
+    # with a colon past the drive position, are ordinary relative paths.
+    f, w = M.validate_registry({"api": {"root": "services/..api/v1.2/a:b"},
+                                "web": {"root": "./apps/web"}})
+    check("g10c a relative root with dots inside a segment is accepted",
+          f == [] and w == [], repr((f, w)))
     _, w = M.validate_registry({"api": {"root": "a", "reviewskill": "x"}})
     check("g11 a miscased key warns rather than being a reviewer that never runs",
           len(w) == 1 and "unknown key" in w[0], repr(w))

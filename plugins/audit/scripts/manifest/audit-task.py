@@ -119,6 +119,10 @@ Usage:
   audit-task.py default-skills (--skills a,b [--replace] | --remove)
                 [manifest] [--reason TEXT|-]
                 [--project-dir DIR] [--takeover] [--json]
+  audit-task.py area <tag> ([--root PATH] [--skills a,b]
+                [--review-skill NAME] [--owner NAME] [--replace]
+                | --remove) --reason TEXT|- [manifest]
+                [--project-dir DIR] [--takeover] [--json]
   audit-task.py trail-since --at <YYYY-MM-DDTHH:MM:SSZ> --reason TEXT|-
                 [manifest] [--project-dir DIR] [--takeover] [--json]
   audit-task.py reindex [manifest]
@@ -17782,16 +17786,27 @@ def _default_skills_names(args, out):
             "opt-out, and a plan-wide list has nothing above it to stop -- "
             "use --remove to name no default; nothing written")
         return None
+    names, bad = _one_word_names(raw)
+    if bad is not None:
+        out("[audit-task] default-skills: %r is not one skill name -- a "
+            "name has no whitespace in it, and one with it would load "
+            "nothing; nothing written" % (bad,))
+        return None
+    return names
+
+
+def _one_word_names(raw):
+    """`(names, offender)` for a comma list of skill names: deduped in written
+    order, and the first entry that is not one word (else None). A name with
+    whitespace in it is read back by `resolve_skills` and loaded by name, so it
+    would load nothing."""
     names = []
     for name in _split_csv(raw):
         if len(name.split()) != 1:
-            out("[audit-task] default-skills: %r is not one skill name -- a "
-                "name has no whitespace in it, and one with it would load "
-                "nothing; nothing written" % (name,))
-            return None
+            return [], name
         if name not in names:
             names.append(name)
-    return names
+    return names, None
 
 
 def cmd_default_skills(args, out):
@@ -17884,6 +17899,231 @@ def _locked_default_skills(args, project, config, mpath, names, out):
         return 0
     out("[audit-task] %s" % (summary,))
     _report_tail(out, jres, "defaultskills.change", warnings, written_manifest,
+                 written, index_note)
+    return 0
+
+
+# --- area: one entry of the registry, set on a plan that exists -------------------
+# `meta.areas` is written by the panel's areas editor (`_panel_write.write_areas`)
+# and by this verb, and the two must not disagree about what a valid registry is:
+# the resulting registry goes through the same `_areas.validate_registry` call, and
+# the journal row carries the change in the shape `composition.write` carries for
+# the panel (`meta areas: <registry> -> <registry>`).
+#
+# ONE ENTRY IS NAMED AND THE REST OF THE REGISTRY IS LEFT AS IT IS. Setting a tag
+# the registry already holds needs `--replace`, which overwrites the flags it names
+# and keeps the entry's other fields (a description the verb has no flag for is not
+# dropped by a root change); `--replace` on a tag the registry does not hold is
+# refused, as `default-skills` refuses it. `--remove` takes the entry out and no
+# other flag beside it.
+#
+# A tag NO PHASE CARRIES IS LEGAL - phases are tagged with `add-phase --area` and
+# `retarget --area` - so it is said, never refused. A root that is no directory on
+# disk is said too, and a skill name a clone could not load is judged by the plan's
+# `portability` tier (`_panel_write.stranded_skills`).
+
+
+def _area_fields(args, out):
+    """`{registry key: value}` for the entry fields the flags name, or None after
+    saying why not. `null` on `--skills`, `--review-skill` and `--owner` is written
+    as JSON null, the value `validate_registry` permits for each."""
+    fields = {}
+    if args.root is not None:
+        if not args.root.strip():
+            out("[audit-task] area: --root is empty -- a root is a directory "
+                "of the repository, written relative to it; nothing written")
+            return None
+        fields["root"] = args.root.strip()
+    if args.skills is not None:
+        if args.skills.strip() == "null":
+            fields["skills"] = None
+        else:
+            names, bad = _one_word_names(args.skills)
+            if bad is not None or not names:
+                out("[audit-task] area: --skills needs one-word skill names "
+                    "(or null) -- %s; nothing written"
+                    % ("%r has whitespace in it" % (bad,) if bad is not None
+                       else "a list with no names loads nothing"))
+                return None
+            fields["skills"] = names
+    for flag, key, raw in (("review-skill", "reviewSkill", args.review_skill),
+                           ("owner", "owner", args.owner)):
+        if raw is None:
+            continue
+        if raw.strip() == "null":
+            fields[key] = None
+        elif not raw.strip() or (key == "reviewSkill" and len(raw.split()) != 1):
+            out("[audit-task] area: --%s needs %s (or null); nothing written"
+                % (flag, "one skill name" if key == "reviewSkill" else "a name"))
+            return None
+        else:
+            fields[key] = raw.strip()
+    return fields
+
+
+def cmd_area(args, out):
+    project = _resolve_project(args)
+    if not os.path.isdir(project):
+        out("[audit-task] not a directory: %s" % project)
+        return E_USAGE
+    tag = _areas._norm_tag(args.title)
+    if not tag:
+        out("[audit-task] area needs the tag as its first argument, e.g. "
+            "`area backend --root services/api --reason TEXT`")
+        return E_USAGE
+    reason = (args.reason or "").strip()
+    if not reason:
+        out("[audit-task] area needs --reason TEXT -- the journal row is what "
+            "says why the registry changed; nothing written")
+        return E_USAGE
+    machine = _journal_io.check_free_text(project, "the area tag", tag)
+    if machine:
+        out("[audit-task] " + machine)
+        return E_USAGE
+    given = [v for v in (args.root, args.skills, args.review_skill, args.owner)
+             if v is not None]
+    if args.remove:
+        if given or args.replace:
+            out("[audit-task] area --remove drops the entry and takes no "
+                "--root, --skills, --review-skill, --owner or --replace -- two "
+                "answers to one question; nothing written")
+            return E_USAGE
+        fields = None
+    else:
+        if not given:
+            out("[audit-task] area needs at least one of --root, --skills, "
+                "--review-skill, --owner (or --remove) -- an entry naming "
+                "nothing registers nothing; nothing written")
+            return E_USAGE
+        fields = _area_fields(args, out)
+        if fields is None:
+            return E_USAGE
+    return _under_lock(args, project, out,
+                       lambda config, mpath: _locked_area(
+                           args, project, config, mpath, tag, fields, reason,
+                           out))
+
+
+def _area_refusal(args, was, tag):
+    """Why the verb may not touch `tag` given the entry it holds (`was`), or None."""
+    if args.remove:
+        return (None if was is not None else
+                "area: meta.areas holds no %r -- nothing to remove; nothing "
+                "written" % (tag,))
+    if was is not None and not args.replace:
+        return ("area: meta.areas already holds %r (%s) -- pass --replace to "
+                "overwrite the fields you name; nothing written"
+                % (tag, json.dumps(was, sort_keys=True)))
+    if was is None and args.replace:
+        return ("area: --replace names an area the registry does not hold -- "
+                "drop --replace to register %r; nothing written" % (tag,))
+    return None
+
+
+def _area_notes(manifest, project, tag, entry, fields, config):
+    """`(refusal, warnings)` for the entry about to be written: the portability
+    tier's verdict on the skill names the flags named, and what is worth saying
+    about the entry that is not a refusal."""
+    notes = []
+    names = [n for n in (fields.get("skills") or []) if isinstance(n, str)]
+    if fields.get("reviewSkill"):
+        names.append(fields["reviewSkill"])
+    mode = _config_rules.portability_mode(config)
+    stranded = (_panel_write.stranded_skills(project, names)
+                if names and mode != "off" else [])
+    if stranded and mode == "strict":
+        return _panel_write.stranded_refusal(
+            stranded, "audit.config.json"), notes
+    for name, basis in stranded:
+        notes.append("area %s: skill %r would not survive a clone of this "
+                     "repository (portability is %s, so it is written anyway): "
+                     "%s" % (tag, name, mode, basis))
+    for _tag, root in _areas.missing_roots(
+            {"meta": {"areas": {tag: entry}}}, project):
+        notes.append("area %s: root %r is not a directory under %s -- written "
+                     "anyway; create it or correct the root"
+                     % (tag, root, project))
+    if tag not in _areas.used_tags(manifest):
+        notes.append("area %s: no phase carries this tag yet -- tag one with "
+                     "`audit-task.py add-phase ... --area %s` or `audit-task.py "
+                     "retarget <phaseId> --area %s`" % (tag, tag, tag))
+    return None, notes
+
+
+def _locked_area(args, project, config, mpath, tag, fields, reason, out):
+    """Set, replace or drop one `meta.areas` entry, under lock."""
+    plan = _read_plan(mpath, out)
+    if isinstance(plan, int):
+        return plan
+    raw_index, assembled, vm = plan
+    meta = dict(assembled.get("meta") or {})
+    held = meta.get("areas")
+    registry_was = dict(held) if isinstance(held, dict) else {}
+    key = next((k for k in registry_was if _areas._norm_tag(k) == tag), None)
+    was = registry_was.get(key) if key is not None else None
+    if key is not None and not isinstance(was, dict):
+        out("[audit-task] area: meta.areas.%s is not an object (%s) -- repair "
+            "it before this verb edits it; nothing written"
+            % (tag, type(was).__name__))
+        return E_USAGE
+    refusal = _area_refusal(args, was, tag)
+    if refusal:
+        out("[audit-task] " + refusal)
+        return E_USAGE
+    registry_now = dict(registry_was)
+    notes = []
+    if args.remove:
+        del registry_now[key]
+        verb = "removed"
+    else:
+        entry = dict(was or {})
+        entry.update(fields)
+        registry_now[tag if key is None else key] = entry
+        verb = "replaced" if was is not None else "set"
+        findings, warnings = _areas.validate_registry(registry_now)
+        if findings:
+            for line in findings:
+                out("[audit-task] area: " + str(line))
+            out("[audit-task] area: the registry would be invalid -- nothing "
+                "written")
+            return E_USAGE
+        mine = "meta.areas.%s" % (tag,)
+        notes = [w for w in warnings if w.startswith(mine)]
+        stranded, more = _area_notes(assembled, project, tag, entry, fields,
+                                     config)
+        if stranded:
+            out("[audit-task] area: " + stranded + "; nothing written")
+            return E_USAGE
+        notes += more
+    if registry_now:
+        meta["areas"] = registry_now
+    else:
+        meta.pop("areas", None)
+    assembled["meta"] = meta
+
+    wrote = _write_plan(project, mpath, raw_index, assembled, vm, [],
+                        "the area registry", out, index_fields=("meta",))
+    if isinstance(wrote, int):
+        return wrote
+    written, written_manifest, warnings = wrote
+    warnings = list(warnings) + notes
+    row = {"target": "meta", "field": "areas",
+           "from": registry_was or None, "to": registry_now or None}
+    summary = "meta.areas.%s %s: %s -- 1 change(s): %s" % (
+        tag, verb, reason, _panel_write._fmt_change(row))
+    jres = _journal_row(project, config, mpath, "composition.write", summary,
+                        {"changes": [{"id": row["target"], "field": row["field"],
+                                      "from": row["from"], "to": row["to"]}]})
+    index_note = _index_dirty_note(written, mpath, project, None)
+    if args.as_json:
+        result = {"ok": True, "change": verb, "area": tag, "from": was,
+                  "to": registry_now.get(key if key is not None else tag),
+                  "written": written}
+        out(_json_tail(result, args, jres, warnings, written_manifest,
+                       index_note))
+        return 0
+    out("[audit-task] meta.areas.%s %s: %s" % (tag, verb, reason))
+    _report_tail(out, jres, "composition.write", warnings, written_manifest,
                  written, index_note)
     return 0
 
@@ -18349,6 +18589,11 @@ VERB_FLAGS = {
     # with the `--skills` flag `add` already holds, so the two verbs spell a
     # skill list one way.
     "default-skills": ("skills", "replace", "remove", "reason"),
+    # `area` sets, replaces or drops one `meta.areas` entry, named by the tag
+    # positional; the skill list reuses `--skills`, `--owner` and `--review-skill`
+    # the other verbs hold.
+    "area": ("root", "skills", "review_skill", "owner", "replace", "remove",
+             "reason"),
 }
 
 
@@ -18429,7 +18674,8 @@ def build_parser():
                             "couple", "uncouple", "finding", "resolve-finding",
                             "correct", "bug-add", "bug-close", "reindex", "mute", "unmute",
                             "record-listing", "build-command",
-                            "default-skills", "file-return", "trail-since"])
+                            "default-skills", "area", "file-return",
+                            "trail-since"])
     p.add_argument("title", nargs="?", default="")
     p.add_argument("manifest", nargs="?", default=None)
     p.add_argument("--phase", default=None)
@@ -18443,7 +18689,8 @@ def build_parser():
     p.add_argument("--skills", default=None,
                    help="add: the task's skills, comma-separated (the literal "
                         "null opts the task out); default-skills: the "
-                        "plan-wide default list, comma-separated")
+                        "plan-wide default list, comma-separated; area: the "
+                        "area's default executor skills (null for none)")
     p.add_argument("--model", default=None)
     p.add_argument("--files", action="append", default=None,
                    help=_list_help("repo-relative paths", "--files src/a.ts,src/b.ts",
@@ -18593,7 +18840,12 @@ def build_parser():
     p.add_argument("--id", dest="phase_id", default=None)
     p.add_argument("--outcome", default=None, help=_PROSE_HELP)
     p.add_argument("--area", default=None)
-    p.add_argument("--review-skill", dest="review_skill", default=None)
+    p.add_argument("--review-skill", dest="review_skill", default=None,
+                   help="add-phase: the phase's sign-off skill; area: the "
+                        "area's default sign-off reviewer (null for none)")
+    p.add_argument("--root", default=None, metavar="PATH",
+                   help="area: the area's directory, relative to the "
+                        "repository (no leading slash, no '..' segment)")
     # `done` only. The SHA of the commit the task's work landed in, which is what
     # `task.commit` has always been and what `_commit_trail` asks git about. Not
     # `--sha`: the field is `commit` on every surface that renders it, and a flag
@@ -18809,7 +19061,8 @@ def build_parser():
     # already carry: who answers for lifting it, the last UTC day it holds,
     # and the bug tracking the failure it hides.
     p.add_argument("--owner", default=None, metavar="NAME",
-                   help="mute: who answers for lifting the mute")
+                   help="mute: who answers for lifting the mute; area: the "
+                        "advisory owner of the area (null for nobody)")
     p.add_argument("--until", default=None, metavar="YYYY-MM-DD",
                    help="mute: the last UTC calendar day the mute holds, "
                         "inclusive")
@@ -18841,12 +19094,14 @@ def build_parser():
                    help="build-command: overwrite a key that already exists "
                         "(refused without it, naming the current value); "
                         "default-skills: overwrite a list the plan already "
-                        "holds; scope: let a --gate list drop the entries it "
+                        "holds; area: overwrite the fields named on an area "
+                        "the registry holds; scope: let a --gate list drop the entries it "
                         "leaves out")
     p.add_argument("--remove", action="store_true", default=False,
                    help="build-command: drop the key (refused while a "
                         "phase's testGate or a task's tests.gate names it); "
-                        "default-skills: drop meta.defaultSkills")
+                        "default-skills: drop meta.defaultSkills; area: drop "
+                        "the area's entry")
     p.add_argument("--at", default=None, metavar="YYYY-MM-DDTHH:MM:SSZ",
                    help="trail-since: the UTC time the trail is meant to be "
                         "complete from; not in the future")
@@ -19452,6 +19707,7 @@ def _dispatch(args, argv, out):
              "record-listing": cmd_record_listing,
              "build-command": cmd_build_command,
              "default-skills": cmd_default_skills,
+             "area": cmd_area,
              "file-return": cmd_file_return,
              "trail-since": cmd_trail_since}
     filed, stop = _task_tree_door(args, plan_writing_verbs(doors), out)

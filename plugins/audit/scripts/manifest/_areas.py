@@ -430,10 +430,14 @@ def validate_registry(areas, where="meta.areas"):
     object, a field of the wrong type. Those are typos with silent consequences and
     the validator treats them the way it treats every other wrong type.
 
+    A root that is absolute or has a `..` segment is a finding too: it names a place
+    no second clone has, and both writers of the registry (the panel and
+    `audit-task.py area`) share this refusal.
+
     Warnings are CONTENT — an area with no root (nothing for the doctor to check
-    and nothing for `/audit:init` to have written), a root that could not survive a
-    second clone, an unknown key. Content stays warn-only because the registry is
-    informational: nothing in the pipeline refuses to run over a bad description.
+    and nothing for `/audit:init` to have written), an unknown key. Content stays
+    warn-only because the registry is informational: nothing in the pipeline
+    refuses to run over a bad description.
     """
     findings, warnings = [], []
     if areas is None:
@@ -471,12 +475,17 @@ def validate_registry(areas, where="meta.areas"):
         else:
             clean = root.strip().replace("\\", "/")
             if clean.startswith("/") or (len(clean) > 1 and clean[1] == ":"):
-                warnings.append("%s.root: %r is absolute - it will not resolve in "
-                                "another clone; use a path relative to the project "
-                                "directory" % (awhere, root))
-            elif clean.split("/")[0] == "..":
-                warnings.append("%s.root: %r points outside the project directory"
-                                % (awhere, root))
+                findings.append(_output.finding(
+                    "areas.validate_registry.root-absolute",
+                    "%s.root: %r is absolute - it will not resolve in another "
+                    "clone; use a path relative to the project directory"
+                    % (awhere, root)))
+            elif ".." in clean.split("/"):
+                findings.append(_output.finding(
+                    "areas.validate_registry.root-outside",
+                    "%s.root: %r has a '..' segment - a root names a directory "
+                    "inside the project, written relative to it"
+                    % (awhere, root)))
         desc = entry.get("description")
         if "description" in entry and not isinstance(desc, str):
             findings.append(_output.finding("areas.validate_registry.string", "%s.description: must be a string, got %s"

@@ -170,6 +170,42 @@ def _cases(check):
           pairs == [("personal", False, False), ("project", True, True),
                     ("plugin", True, True)])
 
+    # --- the names a clone could not load ----------------------------------------
+    scan = {"only-project": {"name": "only-project", "travels": True,
+                             "travelsBasis": "SCAN", "path": own_only}}
+    stranded = M.stranded_names(
+        ["only-personal", "only-project", "ghost"], scan, tree,
+        home, plugin)
+    check("sp21 the shared verdict returns a personal-only name with the basis of "
+          "the copy a session loads, and passes a project-vendored name and a name "
+          "nothing holds: %r" % (stranded,),
+          [name for name, _basis in stranded] == ["only-personal"]
+          and "a session loads the personal copy at" in stranded[0][1]
+          and stranded[0][1].count(os.path.join(home, "skills", "only-personal"))
+          == 1)
+    unknown = M.stranded_names(
+        ["only-project"],
+        {"only-project": {"name": "only-project", "travels": None,
+                          "travelsBasis": "NOBASIS", "path": project}},
+        tree, home, plugin)
+    check("sp22 ...a verdict of UNKNOWN is not folded into stranded, and a scan "
+          "verdict of False about the loaded file stands: %r"
+          % (unknown, ),
+          unknown == [] and M.stranded_names(
+              ["only-project"],
+              {"only-project": {"name": "only-project", "travels": False,
+                                "travelsBasis": "SCANFALSE",
+                                "path": os.path.join(
+                                    tree, ".claude", "skills", "only-project",
+                                    "SKILL.md")}},
+              tree, home, plugin) == [("only-project", "SCANFALSE")])
+    check("sp23 the inventory is keyed by name, the last record of a name stands "
+          "and a record without a name is dropped",
+          M.inventory_by_name({"skills": [{"name": "a", "n": 1}, {"n": 2},
+                                          {"name": "a", "n": 3}, "junk"]})
+          == {"a": {"name": "a", "n": 3}}
+          and M.inventory_by_name(None) == {})
+
     # --- the running plugin's name ----------------------------------------------
     manifest = os.path.join(plugin, ".claude-plugin", "plugin.json")
     os.makedirs(os.path.dirname(manifest))

@@ -1722,6 +1722,34 @@ as are an empty `--skills`, a name with whitespace in it and `--remove` beside `
 and journaled as `defaultskills.change` with the old and the new list as comma-joined `from`
 and `to`.
 
+### Subcommand: `area <tag> [--root PATH] [--skills a,b|null] [--review-skill NAME|null] [--owner NAME|null] [--replace]` / `area <tag> --remove`
+
+The headless twin of the panel's areas editor, for a plan whose `meta.areas` nobody should
+hand-edit:
+
+```
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/manifest/audit-task.py" area backend --root services/api --skills writing-python --reason TEXT [--replace] [<manifestPath>] [--json]
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/manifest/audit-task.py" area backend --remove --reason TEXT [<manifestPath>] [--json]
+```
+
+The tag is trimmed as `_areas._norm_tag` trims it. A tag the registry already holds is refused
+without `--replace`, naming the entry it holds; `--replace` overwrites the fields it names and
+keeps the entry's others (a `description` has no flag and survives a root change), and is refused
+on a tag the registry does not hold. `--remove` drops the entry and takes no field flag or
+`--replace` beside it; `--reason` is required for both. `null` on `--skills`, `--review-skill`
+and `--owner` writes JSON null. A skill name is one word.
+
+The resulting registry goes through `_areas.validate_registry`, the call the panel's `PUT
+/api/areas` makes, so a finding refuses the call with the plan's bytes untouched — an absolute
+root and a root with a `..` segment are findings for both writers. A root that is not a
+directory under the project, and a tag no phase carries (tag a phase with `add-phase --area` or
+`retarget <phaseId> --area`), are written with a warning. The explicit `--skills` and
+`--review-skill` names are judged by `portability`, with the verdict the panel uses
+(`_panel_write.stranded_skills`): under `strict` a name only a home directory holds is refused
+with that basis, under `warn` it is written with a warning, under `off` nothing is said. The
+write is index-only, revalidated, and journaled as `composition.write` with the panel's
+`meta areas` change row.
+
 ### Subcommand: `priority <phaseId> <tier|--clear>` — the legacy spelling
 
 **This still works.** It is what `/audit:phase priority <phaseId> <tier|--clear>` was called

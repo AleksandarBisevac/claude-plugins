@@ -2138,33 +2138,39 @@ def _reject_stranded(project, config, patch, _discover=None):
     names = _patched_skill_names(patch)
     if not names:
         return None
+    bad = stranded_skills(project, names, _discover)
+    if not bad:
+        return None
+    return stranded_refusal(bad)
+
+
+def stranded_skills(project, names, _discover=None):
+    """`[(name, basis), ...]` for the names a session loads from a place a clone
+    does not carry: the shared verdict (`_skill_places.stranded_names`) over this
+    machine's inventory and home.
+
+    The tier a caller applies is its own: the panel refuses under strict, the CLI
+    writers refuse under strict and warn under warn. Fails OPEN on a scan that
+    raises, as `_reject_stranded` says why."""
     try:
         found = (_discover or _panel_discovery.discover)(project) or {}
     except Exception:
-        return None
-    have = {}
-    for entry in (found.get("skills") or []):
-        if isinstance(entry, dict) and entry.get("name"):
-            have[entry["name"]] = entry
-    plugin_root = _output.PLUGIN_ROOT
-    home = _claude_home.claude_home()
-    running = _skill_places.plugin_name(plugin_root)
-    bad = []
-    for name in names:
-        hit = _skill_places.resolve_skill(name, project, home, plugin_root,
-                                          running)
-        verdict = _skill_places.loaded_verdict(have.get(name), hit)
-        if verdict is None or verdict["travels"] is not False:
-            continue
-        bad.append("%r - %s" % (name, verdict["basis"]))
-    if not bad:
-        return None
+        return []
+    return _skill_places.stranded_names(
+        names, _skill_places.inventory_by_name(found), project,
+        _claude_home.claude_home(), _output.PLUGIN_ROOT)
+
+
+def stranded_refusal(bad, setting="the Settings tab"):
+    """The refusal sentence for `stranded_skills`' result, `setting` naming where
+    `portability` is changed."""
+    named = ["%r - %s" % (name, basis) for name, basis in bad]
     return ("portability is strict and %s would not survive a clone of this "
             "repository: %s. Vendor the skill under .claude/skills/, declare its "
             "plugin in the COMMITTED .claude/settings.json (both keys), or set "
-            "portability to 'warn' in the Settings tab to record it anyway"
+            "portability to 'warn' in %s to record it anyway"
             % ("this name" if len(bad) == 1 else "these names",
-               _output.some_of(bad, sep="; ")))
+               _output.some_of(named, sep="; "), setting))
 
 
 def apply_composition_patch(manifest, patch):

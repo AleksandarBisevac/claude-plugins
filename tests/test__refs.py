@@ -2917,8 +2917,8 @@ def _cases(check):
           "procedure - enumerated, so a rename on either side is a finding "
           "rather than a silent skip: %r"
           % ((_tk_shared, sorted(_tk_flags)),),
-          _tk_shared == ["add", "add-phase", "amend", "block", "build-command", "cancel",
-                         "couple", "done", "hold", "move", "mute", "note",
+          _tk_shared == ["add", "add-phase", "amend", "area", "block", "build-command",
+                         "cancel", "couple", "default-skills", "done", "hold", "move", "mute", "note",
                          "reindex", "release", "reopen", "scope", "set-model",
                          "start", "trail-since", "unblock", "uncouple",
                          "unmute"]
@@ -3100,8 +3100,8 @@ def _cases(check):
           "copy of the script would each leave pf1 green over nothing at all: %r"
           % ((_pf_verbs, _pf_checked),),
           _pf_checked != [] and "--gate-clear" in _pf_checked
-          and _pf_verbs == ["add", "add-phase", "amend", "block", "build-command",
-                            "cancel", "couple", "done", "hold", "move", "mute",
+          and _pf_verbs == ["add", "add-phase", "amend", "area", "block", "build-command",
+                            "cancel", "couple", "default-skills", "done", "hold", "move", "mute",
                             "note", "release", "reopen", "scope", "set-model",
                             "start", "trail-since", "unblock", "uncouple",
                             "unmute"]
