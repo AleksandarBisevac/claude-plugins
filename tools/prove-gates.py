@@ -847,7 +847,7 @@ TABLE = (
  # operator the helper reads fewer runners than it does, which is the shape a list
  # written from memory takes the day the table grows a reader.
  ("runner_list_drift", "plugins/audit/reference/execute-task.md", "replace",
-  "`jest` and `vitest`. The output decides", "and `jest`. The output decides",
+  "`jest`, `vitest` and `maestro`. The output decides", "and `jest`. The output decides",
   REF, "rl1"),
  # A followed row goes back to citing reference prose - the state every row was in
  # before the pipeline stopped reading it - so the rule names a section its reader
