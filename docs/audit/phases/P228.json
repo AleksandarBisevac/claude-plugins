@@ -13732,6 +13732,11 @@
           "reader": "tools/prove-gates.py",
           "reads": "PLUGIN-BUILD-GUIDE.md",
           "text": "declared to answer a reading: tools/prove-gates.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: '**Its spelling is a fixed literal in the scope position**...'"
+        },
+        {
+          "at": "2026-12-26T05:12:24Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-26T05:11:45Z over scope a5acd765ca6a",
+          "origin": "drive"
         }
       ],
       "fixes": [
@@ -13752,7 +13757,7 @@
     {
       "id": "P228.29-o5v",
       "title": "fix P228-R5: The strengthened cq1 was never seen red: the executor says it di...",
-      "status": "pending",
+      "status": "in_progress",
       "description": "The strengthened cq1 was never seen red: the executor says it did not mutate cq1. The added conjuncts (first line, `(import)`, no sampled names, totals equal to cp1's) are read-only equalities against cp1's own regexes, so they are likely to fire if the bounded block regressed. That is a judgement from reading only.\n\nAcceptance:\n(1) Mutate the bounded block once (drop `(import)` or change a total) and confirm cq1 goes red.",
       "files": [
         "tests/test__impact.py",
@@ -13774,14 +13779,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-26T05:12:28Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -13800,7 +13805,18 @@
       ],
       "fixes": [
         "P228-R5"
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-26T05:12:28Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-26T05:12:28Z",
+        "dirtyPaths": 2,
+        "record": "4aa060b7d8529fdf1de2523e444a030b"
+      }
     },
     {
       "id": "P228.30-o5v",
@@ -14081,7 +14097,8 @@
       "widthBasis": "executor.waveWidth 5",
       "held": [
         "P228.26-o5v",
-        "P228.27-o5v"
+        "P228.27-o5v",
+        "P228.28-o5v"
       ],
       "records": [
         "docs/audit/audit-plan.json",
