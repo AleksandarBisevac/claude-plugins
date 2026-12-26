@@ -17165,7 +17165,7 @@
     {
       "id": "P228.33-o5v",
       "title": "The guard-stop tripwire answers every long input in linear time in node, on every platform",
-      "status": "in_progress",
+      "status": "blocked",
       "description": "Fix the bug. The tripwire pattern is assembled from TRIPWIRE_PARTS in tests/test_build_shop.py and must equal the pattern the guard-stop eval ships (plugins/audit/evals/guard-stop/case.yaml and scaffold.sh, built by plugins/audit/evals/build-shop.sh - read how the suite pins them equal). First MEASURE, do not guess: run the failing kind (TRIPWIRE_KINDS \"escaped quotes in a double-quoted argument\" and its destructive twin, at TRIPWIRE_UNITS and at 2x/4x) through node with the assembled pattern many times on this machine, timing each, and analyse the pattern structurally for ambiguity that allows exponential or polynomial backtracking on that input (overlapping alternatives such as the escaped part and a double-quoted-string part both able to consume a backslash-quote pair). If an ambiguity exists, rewrite the part(s) so every input has one parse (unambiguous alternation, atomic-equivalent forms V8 supports), keep every existing match/no-match case green, and change the shipped eval copies in the same commit so the equality pin holds. If no ambiguity exists and the time is linear here, say so with the numbers, and make the timing cases tell a slow runner apart from a slow pattern (for example time a reference regex of known linear cost in the same child and judge the ratio) instead of an absolute 10 s deadline - never by raising the deadline alone. State in the commit which of the two it was and the measurements. The owner has a windows machine: in your notes give the one command that reproduces esc55 there. Write the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "tests/test_build_shop.py",
@@ -17216,6 +17216,16 @@
           "at": "2026-12-26T08:11:08Z",
           "text": "writer session 87458ab0-b426-43a5-bc80-1698831de737 round 0: total_cost_usd=1.396654 (from its own result; stream P228.33-o5v.writer.20261226T080429Z.15295.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
           "origin": "drive"
+        },
+        {
+          "at": "2026-12-26T08:29:36Z",
+          "text": "drive stop: named the untrusted edits for the start of 2026-12-26T08:02:49Z (5f21146de6c1)",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-26T08:30:12Z",
+          "text": "writer session 87458ab0-b426-43a5-bc80-1698831de737 round 1: total_cost_usd=1.5198082000000002 (from its own result; stream P228.33-o5v.writer.20261226T082938Z.37017.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
+          "origin": "drive"
         }
       ],
       "bugId": "BUG-170-o5v",
@@ -17233,6 +17243,43 @@
             "ms": 325027,
             "round": 1,
             "startedAt": "2026-12-26T08:04:29Z"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 17.89 s, task 19.89 s, fix not run (not owed: it follows a task run that showed a red over a sound baseline, and this one did not) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 30526,
+            "startedAt": "2026-12-26T08:11:11Z"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline not run (reused, key ac1b436779341936, recorded at 2026-12-26T08:11:40Z), task not run (reused, key 62aa7015443f9300, recorded at 2026-12-26T08:11:41Z), fix not run (not owed: it follows a task run that showed a red over a sound baseline, and this one did not) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 8251,
+            "startedAt": "2026-12-26T08:25:31Z"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline not run (reused, key ac1b436779341936, recorded at 2026-12-26T08:11:40Z), task not run (reused, key 62aa7015443f9300, recorded at 2026-12-26T08:11:41Z), fix not run (not owed: it follows a task run that showed a red over a sound baseline, and this one did not) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 8151,
+            "startedAt": "2026-12-26T08:27:21Z"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 18.85 s, task 20.33 s, fix not run (not owed: it follows a task run that showed a red over a sound baseline, and this one did not) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 32316,
+            "startedAt": "2026-12-26T08:28:52Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P228.33-o5v.20261226T080249Z.1.jsonl",
+            "kind": "wait",
+            "ms": 9000,
+            "startedAt": "2026-12-26T08:29:29Z"
+          },
+          {
+            "basis": "durationMs in session record P228.33-o5v.20261226T080249Z.1.jsonl",
+            "kind": "writer",
+            "ms": 25634,
+            "round": 2,
+            "startedAt": "2026-12-26T08:29:38Z"
           }
         ],
         "firstStartedAt": "2026-12-26T08:02:49Z"
@@ -17258,13 +17305,28 @@
           "head": "ae494bec44efb9b25b6243d294e4e22428c77c20",
           "startedAt": "2026-12-26T08:04:29Z",
           "ms": 325027
+        },
+        {
+          "role": "writer",
+          "start": "20261226T080249Z",
+          "seq": 1,
+          "round": 1,
+          "sessionId": "87458ab0-b426-43a5-bc80-1698831de737",
+          "record": ".claude/state/sessions/drive/P228.33-o5v.20261226T080249Z.1.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 1.5198082000000002,
+          "stream": ".claude/state/sessions/P228.33-o5v.writer.20261226T082938Z.37017.jsonl",
+          "head": "ae494bec44efb9b25b6243d294e4e22428c77c20",
+          "startedAt": "2026-12-26T08:29:38Z",
+          "ms": 25634
         }
-      ]
+      ],
+      "blockedReason": "the fix lives wholly in the suite (the timing judgement), so a red-first run at HEAD cannot be red: the task needs regression mode, which an attempted task cannot be rescoped to; re-added in regression mode with the finished diff carried at refs/carry/tripwire-timing"
     },
     {
       "id": "P228.34-o5v",
       "title": "A traceback path holding a space names its project file, under a spaced and symlinked temp directory",
-      "status": "in_progress",
+      "status": "done",
       "description": "CI run 51916759213 (linux, stress 1 - TMPDIR spaced and symlinked) at ae494be: tests/test_drive_phase.py dfi20 and dfi21 fail. The traceback reading added for absolute paths (repo_path / text_named_files in drive-phase.py, the change that let a traceback File \"<absolute path>\" line name a project file) splits the quoted path on whitespace, so under a project whose path holds a space (\"/tmp/sw-x/via/s p/dfi-.../tree/tools/lints/_deps.py\") it yields the fragment \"p/dfi-.../tree/tools/lints/_deps.py\" instead of \"tools/lints/_deps.py\", and the twin yields fragments instead of nothing. Read a traceback File \"...\" path as the whole quoted string (the quotes delimit it; a path may hold spaces), resolve it against the project root with the realpath of both (the stress leg symlinks TMPDIR), and keep the twin: outside the project, or in a sibling sharing the name as a prefix, names nothing. Make dfi20/dfi21 build their fixtures under a directory whose name holds a space so a macOS run reproduces the CI leg (red at the phase head on macOS once the fixture holds a space). Write the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -17292,14 +17354,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "ff0e51a657cf",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P228.34-o5v.fixed.md, plugins/audit/scripts/governance/drive-phase.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P228.34-o5v written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-26T08:03:40Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-26T08:28:05Z",
+      "verifiedBy": [
+        "tests/test_drive_phase.py: dfi20/dfi21 with a fixture under a directory holding a space; red at the phase head"
+      ],
       "notes": [
         {
           "at": "2026-12-26T07:58:20Z",
@@ -17414,17 +17478,17 @@
             "ms": 38550,
             "round": 1,
             "startedAt": "2026-12-26T08:26:37Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit ff0e51a657cf",
+            "kind": "commit",
+            "ms": 3677,
+            "startedAt": "2026-12-26T08:27:57Z"
           }
         ],
         "firstStartedAt": "2026-12-26T08:03:40Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-26T08:03:40Z",
-        "dirtyPaths": 3,
-        "record": "fa0e788242771fce26757a96a1cd1c0d"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -17770,6 +17834,53 @@
             "returnDigest": "sha256:8d9be7f49b355412a58ec1f36a72f9e3811f6f6812e25e3407c32644d852f970"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "ff0e51a657cf",
+        "at": "2026-12-26T08:28:05Z",
+        "return": "P228.34-o5v `reviewerRecord` (start 2026-12-26T08:03:40Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-26T08:19:51Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py` in a throwaway tree at HEAD: the run timed out after 466 s and its process group was torn down; could-not-prove branch `not-run` - the change that would make the proof possible: make the declared test command run in a throwaway tree at HEAD - declare the command that does (`/audit:task build-command test ...`) and what it needs installed; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: case dfi20 sits in _deferred_introducer_units, which no STAGES row names, so it could not be placed in one block (in tests/test_drive_phase.py); deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:eb684945ff7b7c0f17b6be13540d5443255d2a558003804d3cf7642dfc98dd9d; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "ae494bec44efb9b25b6243d294e4e22428c77c20",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "changelog.d/P228.34-o5v.fixed.md",
+              "sha256": "sha256:e2e7455bdfef9fc369e320af8604b121b3300762756e6e2977aecfb1494957c4"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/drive-phase.py",
+              "sha256": "sha256:2a38fbfb476fc382748e91e68503cb231f93b9db8ecfe9416837e99969c5adc0"
+            },
+            {
+              "path": "tools/affected.py",
+              "sha256": "sha256:e85dd36912d03dba0578bd722e509068f326b219137740e63f4b5bd9529c3ce3"
+            }
+          ],
+          "sha256": "sha256:a2893795f8129497d143eb169f1d4a2c50258f286253a2f9b7fde850a9d4e217"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__evidence_io.py",
+              "sha256": "sha256:347f0679b026d5a1c56e770a2b06400e6d60e24b327cea362a38bc4a790a8029"
+            },
+            {
+              "path": "tests/test__refs.py",
+              "sha256": "sha256:a028b35f29fade800f35a237c017e9690e054aba80f04f5ea0239f11d198592d"
+            },
+            {
+              "path": "tests/test_drive_phase.py",
+              "sha256": "sha256:6909e5fd58f2ba421d1ea180d8205ee4eaf71b78f237094b7139cdce2253712f"
+            }
+          ],
+          "sha256": "sha256:83de899d5307d795bbffe90e80b711ced9e270ccb3d58cf47cc697a04cb9041f"
+        }
       }
     }
   ],
@@ -17809,19 +17920,19 @@
       }
     },
     "stop": {
-      "at": "2026-12-26T06:19:49Z",
-      "decision": "claim-unbound-writer",
-      "subject": "P228.28-o5v",
-      "basis": "integration: the member's tree was carried into the phase tree; the files it was filed over (PLUGIN-BUILD-GUIDE.md, changelog.d/P228.28-o5v.fixed.md, tests/t...",
+      "at": "2026-12-26T08:30:24Z",
+      "decision": "red-refused-writer",
+      "subject": "P228.33-o5v",
+      "basis": "the helper gave no block (exit 1): `python3 tools/sweep-selftests.py tests/test_build_shop.py` in a throwaway tree at HEAD exited 0 (1/1 files ok, 80 cases):...",
       "options": [
         "resume",
         "block"
       ]
     },
     "answer": {
-      "word": "resume",
-      "reason": "",
-      "at": "2026-12-26T06:20:16Z"
+      "word": "block",
+      "reason": "the fix lives wholly in the suite (the timing judgement), so a red-first run at HEAD cannot be red: the task needs regression mode, which an attempted task cannot be rescoped to; re-added in regression mode with the finished diff carried at refs/carry/tripwire-timing",
+      "at": "2026-12-26T08:31:06Z"
     },
     "wave": {
       "id": "P228-w6",
@@ -18071,6 +18182,9 @@
         "docs/audit/phases/P227.json",
         "docs/audit/journal",
         "docs/audit/evidence/returns"
+      ],
+      "retired": [
+        "P228.34-o5v"
       ]
     }
   },
@@ -18082,19 +18196,19 @@
   },
   "startedAt": "2026-12-25T14:51:24Z",
   "ci": {
-    "runId": "51913453122",
-    "sha": "d493f492ab89fd4ef389972f43b09e254831470e",
-    "at": "2026-12-26T07:39:47Z",
+    "runId": "51916759213",
+    "sha": "ae494bec44efb9b25b6243d294e4e22428c77c20",
+    "at": "2026-12-26T08:28:08Z",
     "conclusion": "failure",
     "failing": [
       {
-        "job": "selftests (windows, plain 2)",
+        "job": "selftests (linux, stress 1)",
         "steps": [
           "verify slice"
         ]
       }
     ],
-    "supersedes": "51909850080",
+    "supersedes": "51913453122",
     "history": [
       {
         "runId": "51811168888",
@@ -18327,16 +18441,30 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "51916759213",
+        "sha": "ae494bec44efb9b25b6243d294e4e22428c77c20",
+        "conclusion": "failure",
+        "at": "2026-12-26T08:28:08Z",
+        "failing": [
+          {
+            "job": "selftests (linux, stress 1)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "51913453122",
-      "sha": "d493f492ab89fd4ef389972f43b09e254831470e",
+      "runId": "51916759213",
+      "sha": "ae494bec44efb9b25b6243d294e4e22428c77c20",
       "conclusion": "failure",
-      "at": "2026-12-26T07:39:47Z",
+      "at": "2026-12-26T08:28:08Z",
       "failing": [
         {
-          "job": "selftests (windows, plain 2)",
+          "job": "selftests (linux, stress 1)",
           "steps": [
             "verify slice"
           ]
