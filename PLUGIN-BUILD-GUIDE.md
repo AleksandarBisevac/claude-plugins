@@ -7098,9 +7098,9 @@ counts only on a line naming no other path). Deferring the suite only let a task
 over the red; touching the named source is what caused it. When no commit touches a named path,
 the red stays charged to the deferring tasks and the decision says why the introducer could not
 be read - never a guess. A high finding is filed on the phase review for each suite
-(`file_deferred_findings`, once), its `file` the suite, every path its failing lines name, every repository path a `FAIL` line names in prose
-or table constant it names whose defining file the tree holds (`text_named_files`) and
-the introducer's declared work files, record paths and changelog fragments left out - so the fix
+(`file_deferred_findings`, once), its `file` the suite, every path its failing lines name, every repository path a `FAIL` line names in prose,
+and the defining file of every table constant it names, where the tree holds that file
+(`text_named_files`), and the introducer's declared work files, record paths and changelog fragments left out - so the fix
 task `add_fix_tasks` adds is scoped over the cause, not only over the check a writer could
 otherwise make green only by weakening it. A widening's own failure is charged to the label
 `DEFERRED_WIDEN_OWNER`, which is an owner and no path - `add --fixes` refuses a finding naming
