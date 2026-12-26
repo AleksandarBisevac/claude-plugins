@@ -13626,6 +13626,11 @@
         {
           "at": "2026-12-26T04:58:06Z",
           "text": "no test runner in this task's gate for the test P228-R3 asks for: the gate is ['python3 tools/sweep-selftests.py tests/test__panel_settings.py'], derived as narrowed to this task's tests.add paths, in the spelling meta.phaseGate.derived.spelling records; name the runner with `retarget --gate-set`, or the test will have nothing that runs it"
+        },
+        {
+          "at": "2026-12-26T05:11:41Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-26T05:11:19Z over scope afb6f2e99031",
+          "origin": "drive"
         }
       ],
       "fixes": [
@@ -13646,7 +13651,7 @@
     {
       "id": "P228.28-o5v",
       "title": "fix P228-R4: The deferred-red sentence reads awkwardly: 'every repository pat...",
-      "status": "pending",
+      "status": "in_progress",
       "description": "The deferred-red sentence reads awkwardly: 'every repository path a `FAIL` line names in prose or table constant it names whose defining file the tree holds' mixes two things in one clause. The facts match `text_named_files`, but a reader can take the 'whose defining file' qualifier as applying to the prose path too.\n\nAcceptance:\n(1) Split it: 'every repository path a FAIL line names in prose, and the defining file of every table constant it names, where the tree holds that file (text_named_files)'.",
       "files": [
         "PLUGIN-BUILD-GUIDE.md",
@@ -13671,14 +13676,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-26T05:11:45Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -13731,7 +13736,18 @@
       ],
       "fixes": [
         "P228-R4"
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-26T05:11:45Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-26T05:11:45Z",
+        "dirtyPaths": 2,
+        "record": "00680243833facab368fb224480b26a4"
+      }
     },
     {
       "id": "P228.29-o5v",
@@ -14064,7 +14080,8 @@
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
       "held": [
-        "P228.26-o5v"
+        "P228.26-o5v",
+        "P228.27-o5v"
       ],
       "records": [
         "docs/audit/audit-plan.json",
