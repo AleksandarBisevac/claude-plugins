@@ -147,11 +147,20 @@
         "severity": "low",
         "file": "tests/test_build_shop.py:2279",
         "issue": "`_line_width_case` opens the suite with `open(...)` and no `encoding`, while the file's other reads pass `encoding=\"utf-8\"` (for example lines 413 and 592). The file is pure ASCII now, so the case passes. A non-ASCII character added to the suite later would raise UnicodeDecodeError under the cp1252 sweep instead of giving a readable red. It would also report only the first 5 over-long lines.",
-        "resolution": "Open the file with `encoding=\"utf-8\"`, as the neighbouring cases do.",
-        "fixTask": "P228.39-o5v"
+        "resolution": "fixed in P228.39-o5v (e8ca1fe66e12): Open the file with `encoding=\"utf-8\"`, as the neighbouring cases do.",
+        "fixTask": "P228.39-o5v",
+        "commit": "e8ca1fe66e12",
+        "status": "fixed"
+      },
+      {
+        "id": "P228-R14",
+        "severity": "low",
+        "file": "changelog.d/P228.40-o5v.fixed.md",
+        "issue": "The stamp scope lists changelog.d/P228.40-o5v.fixed.md but the file was never written. The acceptance only asks for the P228.36 fragment, and the writer says it omitted this one on purpose because it would restate the same fix. If the task's declared files still name it, the repository rule that every declared fragment exists is not met.",
+        "resolution": "Drop changelog.d/P228.40-o5v.fixed.md from the task's declared files. The other option is to write a one-line fragment for it."
       }
     ],
-    "outcome": "[findings: 13 - 1 high, 0 med, 12 low; 11 with a recorded fix commit]"
+    "outcome": "[findings: 14 - 1 high, 0 med, 13 low; 12 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -19790,7 +19799,7 @@
     {
       "id": "P228.39-o5v",
       "title": "fix P228-R13: `_line_width_case` opens the suite with `open(...)` and no `enc...",
-      "status": "in_progress",
+      "status": "done",
       "description": "`_line_width_case` opens the suite with `open(...)` and no `encoding`, while the file's other reads pass `encoding=\"utf-8\"` (for example lines 413 and 592). The file is pure ASCII now, so the case passes. A non-ASCII character added to the suite later would raise UnicodeDecodeError under the cp1252 sweep instead of giving a readable red. It would also report only the first 5 over-long lines.\n\nAcceptance:\n(1) Open the file with `encoding=\"utf-8\"`, as the neighbouring cases do.",
       "files": [
         "tests/test_build_shop.py",
@@ -19814,14 +19823,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "e8ca1fe66e12",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P228.39-o5v.fixed.md, tests/test_build_shop.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P228.39-o5v written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-26T10:05:03Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-26T10:23:33Z",
+      "verifiedBy": [
+        "tests/test_build_shop.py: the case P228-R13 asks for, locking the behaviour at HEAD"
+      ],
       "notes": [
         {
           "at": "2026-12-26T09:53:21Z",
@@ -19921,17 +19932,17 @@
             "ms": 17677,
             "round": 1,
             "startedAt": "2026-12-26T10:22:38Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit e8ca1fe66e12",
+            "kind": "commit",
+            "ms": 3751,
+            "startedAt": "2026-12-26T10:23:25Z"
           }
         ],
         "firstStartedAt": "2026-12-26T10:05:03Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-26T10:05:03Z",
-        "dirtyPaths": 3,
-        "record": "3cd3415d3314757f9d6cc544450cc832"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -20222,6 +20233,18 @@
             "returnDigest": "sha256:883a9589ae3ac6973bc9ac7b3d96680e45b6fee6deb90250d44a739db1082d3e"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "e8ca1fe66e12",
+        "at": "2026-12-26T10:23:33Z",
+        "return": "P228.39-o5v `reviewerRecord` (start 2026-12-26T10:05:03Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-26T10:07:23Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "a9b25c2621c8f64041950865cae43b749560e2af",
+        "status": "not-attempted"
       }
     },
     {
@@ -20302,6 +20325,16 @@
           "at": "2026-12-26T10:22:35Z",
           "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-26T10:05:35Z over round {\"at\":\"2026-12-26T10:22:24Z\",\"round\":1}",
           "origin": "drive"
+        },
+        {
+          "at": "2026-12-26T10:23:58Z",
+          "text": "reviewer session 53e26fc5-927b-4d23-b07c-b078dc4a8e7b round 0: total_cost_usd=0.1578892 (from its own result; stream P228.40-o5v.reviewer.20261226T102238Z.10376.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-26T10:24:11Z",
+          "text": "drive mark: integrated for the start of 2026-12-26T10:05:35Z: {\"followers\":[],\"head\":\"e8ca1fe66e12968ef128a7b551e22ed2d4d9a35d\",\"over\":\"2026-12-26T10:21:58Z.e2818c\",\"paths\":[\"changelog.d/P228.36-o5v.fixed.md\"],\"regate\":false}",
+          "origin": "drive"
         }
       ],
       "fixes": [
@@ -20355,6 +20388,19 @@
             "kind": "wait",
             "ms": 1000,
             "startedAt": "2026-12-26T10:07:45Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P228.40-o5v.20261226T100535Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 0,
+            "startedAt": "2026-12-26T10:22:38Z"
+          },
+          {
+            "basis": "durationMs in session record P228.40-o5v.20261226T100535Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 15239,
+            "round": 1,
+            "startedAt": "2026-12-26T10:22:38Z"
           }
         ],
         "firstStartedAt": "2026-12-26T10:05:35Z"
@@ -20380,6 +20426,21 @@
           "head": "a9b25c2621c8f64041950865cae43b749560e2af",
           "startedAt": "2026-12-26T10:06:01Z",
           "ms": 35934
+        },
+        {
+          "role": "reviewer",
+          "start": "20261226T100535Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "53e26fc5-927b-4d23-b07c-b078dc4a8e7b",
+          "record": ".claude/state/sessions/drive/P228.40-o5v.20261226T100535Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "modelAlias": "sonnet",
+          "cost": 0.1578892,
+          "stream": ".claude/state/sessions/P228.40-o5v.reviewer.20261226T102238Z.10376.jsonl",
+          "head": "a9b25c2621c8f64041950865cae43b749560e2af",
+          "startedAt": "2026-12-26T10:22:38Z",
+          "ms": 15239
         }
       ],
       "lastRun": {
@@ -21097,6 +21158,39 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: the writer's answer named no `casesAdded` list, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
         }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-26T10:05:35Z",
+        "at": "2026-12-26T10:24:01Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "changelog.d/P228.40-o5v.fixed.md",
+              "issue": "The stamp scope lists changelog.d/P228.40-o5v.fixed.md but the file was never written. The acceptance only asks for the P228.36 fragment, and the writer says it omitted this one on purpose because it would restate the same fix. If the task's declared files still name it, the repository rule that every declared fragment exists is not met.",
+              "resolution": "Drop changelog.d/P228.40-o5v.fixed.md from the task's declared files. The other option is to write a one-line fragment for it."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "The task asked for a `fixed` fragment for the earlier spy task, one sentence saying what the commit-route spy now proves, and a passing `release.py changelog-check`. The diff adds changelog.d/P228.36-o5v.fixed.md as one bullet saying the spy records the config the commit hands the held reading, asserts it is the object the verb loaded, and asserts None on the direct twin. That matches commit f5cfd7d6c, which added ctw-adopt4 in tests/test_commit_task_work.py. The executor's claim also matches: only that one file was touched, and `release.py changelog-check` exits 0 (\"167 fragment(s), none the release would refuse\"). The register-citations lint finds 0 citations in the fragment.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "The recorded redFirst status is not-attempted (\"tests.mode regression: only a tdd task owes a red-first proof\"). No tests were added.",
+            "inheritedTests": "not-asked",
+            "inheritedTestsBasis": "The diff is one markdown fragment. The selected gate is the whole-tree sweep (`python3 tools/sweep-selftests.py`), which names no test for this change, so I did not ask the question."
+          },
+          "verdict": "findings",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-26T10:05:35Z",
+            "round": 1,
+            "tag": "2026-12-26T10:05:35Z round 1 sha256:e299df7605e7c3c3ec6fba7704daece42727f687fd4b7306f802512c42f9fc07",
+            "returnDigest": "sha256:f78445095b328a851ea43f7e282ef897e6a97ee4f88b50124f27fbacbe65afb9"
+          }
+        }
       }
     }
   ],
@@ -21408,6 +21502,9 @@
         "docs/audit/phases/P227.json",
         "docs/audit/journal",
         "docs/audit/evidence/returns"
+      ],
+      "retired": [
+        "P228.39-o5v"
       ]
     }
   },
@@ -21419,11 +21516,11 @@
   },
   "startedAt": "2026-12-25T14:51:24Z",
   "ci": {
-    "runId": "51928733208",
-    "sha": "f5cfd7d6cd0252a8cf54508f2838e5c27f845bfc",
-    "at": "2026-12-26T09:51:16Z",
+    "runId": "51930711836",
+    "sha": "0c05a010bc624ce625a6aa562ecd69bc86f0dd54",
+    "at": "2026-12-26T10:23:36Z",
     "conclusion": "success",
-    "supersedes": "51924486115",
+    "supersedes": "51928733208",
     "history": [
       {
         "runId": "51811168888",
@@ -21688,6 +21785,12 @@
         "sha": "f5cfd7d6cd0252a8cf54508f2838e5c27f845bfc",
         "conclusion": "success",
         "at": "2026-12-26T09:51:16Z"
+      },
+      {
+        "runId": "51930711836",
+        "sha": "0c05a010bc624ce625a6aa562ecd69bc86f0dd54",
+        "conclusion": "success",
+        "at": "2026-12-26T10:23:36Z"
       }
     ],
     "red": {
