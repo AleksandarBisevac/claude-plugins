@@ -1438,7 +1438,7 @@
     {
       "id": "P228",
       "title": "Every open low defect fixed before 4.1",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P228.json"
     },
     {

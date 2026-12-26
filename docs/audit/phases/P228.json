@@ -1,7 +1,7 @@
 {
   "id": "P228",
   "title": "Every open low defect fixed before 4.1",
-  "status": "in_progress",
+  "status": "done",
   "description": "Owner decision 2026-12-25: fix the lows, then release. Triage of 101 carried findings at main: 60 still hold, 23 already fixed, 19 not defects, 12 duplicates; the 60 are grouped into 12 tasks by area, the drive-phase tasks chained LB.1-LB.5 and the audit-task tasks LB.6-LB.8.",
   "desiredOutcome": "No low bug stays open at the 4.1 release: each still-holding finding of the six low batches is fixed, and the ones already fixed or not defects are closed with their evidence (wave6/triage.md).",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "273f49a2ee3cd5609edce122b067effa50c29a0b",
   "branch": "audit/p228-every-open-low-defect-fixed-be",
-  "mergedAt": null,
+  "mergedAt": "2026-12-26T12:21:21Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -21265,9 +21265,6 @@
       "word": "no-ff",
       "reason": "",
       "at": "2026-12-26T12:20:48Z"
-    },
-    "signOff": {
-      "noFf": true
     }
   },
   "reviewPerTask": "signals",
@@ -22297,5 +22294,6 @@
     "runId": "2026-12-26T11:53:40Z.b0b8f9",
     "status": "passed",
     "at": "2026-12-26T11:53:40Z"
-  }
+  },
+  "mergedHead": "d0e771f0e0b483f4442e7982589d76cd21b9818d"
 }
