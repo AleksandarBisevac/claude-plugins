@@ -56,11 +56,13 @@
         "severity": "high",
         "file": "tests/test_audit_task.py, tools/measure-context.py",
         "issue": "every suite (a deferred widening) is red at a0e384b; the task gate of P230.4 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of every suite (a deferred widening) names a path at a line; the run reported failing tests/test_audit_task.py, tools/measure-context.py, cases tests/test_audit_task.py: FAIL fb15 the heredoc the add section shows, run by a shell as...; tools/measure-context.py: FAIL mc24 the shipped tree holds the ceilings the pipeline-cos...; tools/measure-context.py: FAIL mc34 the run form of /audit:phase and orchestrator.md are...",
-        "resolution": "make every suite (a deferred widening) pass at the phase head; the cause is in what P230.4 changed",
-        "fixTask": "P230.18-5a4"
+        "resolution": "fixed in P230.18-5a4 (b92ba68edc69): make every suite (a deferred widening) pass at the phase head; the cause is in what P230.4 changed",
+        "fixTask": "P230.18-5a4",
+        "commit": "b92ba68edc69",
+        "status": "fixed"
       }
     ],
-    "outcome": "[findings: 4 - 3 high, 1 med, 0 low; 2 with a recorded fix commit]"
+    "outcome": "[findings: 4 - 3 high, 1 med, 0 low; 3 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -3605,7 +3607,7 @@
     {
       "id": "P230.6",
       "title": "Every fresh writer session is shown every operator note on every prompt path; notes with no recorded author are shown apart, never dropped",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Field report (second time): operator notes still do not reach the writer. At main resume prompts carry `correction_lines`, notes carry an origin, and one selection `_filed_returns.unseen_operator_notes` (~1586) decides; a note added after a red gate does reach the next round. What is still broken, all read at main: (1) `unseen_operator_notes` treats 'not yet shown' as stamped after the newest writer hand-out OF ANY START (~1599-1615), but a new start or a cold send-back opens a FRESH session with no memory - so a note shown to round 1 is absent from every later fresh brief while the description it overrides is still there; `un3` in tests/test_audit_lookup.py (~2586) pins exactly that and must be inverted. (2) The cold send-back / review-fix path (drive-phase.py ~21279-21283) sends the brief file written at the original hand-out plus the findings, with no `correction_lines`: notes added since that hand-out are missing. (3) Notes written by 4.0.0's `note` carry no origin and are assumed not an operator's (~1592-1597, ~1612), so they are dropped. CLASS: what a writer has seen is a property of the session holding the context, not of the plan. FIX: one function computes a prompt's correction section from (task, session): FRESH (any new session - first hand-out, new start, cold send-back) = every operator note of the task, of every start, plus any carried from an amended predecessor (FR2.5); RESUMED(session) = operator notes added after that session's NEWEST PROMPT, whether that prompt was its hand-out or an earlier resume, so a second resume of one session does not repeat what the first quoted. A resume writes no hand-out note today (`_filed_returns.py` ~1606-1608) and a hand-out note carries no session id: record the moment of each prompt a session receives (hand-out and every resume) in the drive's writer state for that session (it already counts `resumes`; `warm_session` ~21259 maps tree to session) and read the newest from there - name that place in the function's docstring. Every prompt path calls the one function: the brief (`audit-lookup.operator_note_lines`), `resume_writer` (~5236), the widen resume, the warm send-back, and the cold send-back (which must re-render the corrections instead of replaying a stale file). ORIGIN-LESS NOTES: every note without a recorded origin is shown under its own heading saying its author is not recorded, below the operator notes and WITHOUT the 'a note wins over the description' authority, and never dropped. Do NOT attribute them from the journal: before origins were stamped, a drive run through Bash in the owner's session journaled its own notes with the same actor as an operator's note, so the actor cannot tell them apart. (An explicit, journaled adopt verb could promote one later; not in this task.) Keep the hand-out-before-brief ordering the widen path documents. The note-origin constants stay where they are (`NOTE_ORIGIN_FIELD`/`_OPERATOR` in `_filed_returns.py` ~1565, `NOTE_ORIGIN_DRIVE` in audit-task.py ~10688). DEPENDANTS: tests/test_audit_lookup.py (`_unseen_note_cases`, `_operator_note_cases`, un1-un4; update un2 deliberately for the new heading; un4's hand-out pin stays), tests/test_drive_phase.py (correction/resume/send-back cases, the case 'a later resume quotes nothing'), tests/test__filed_returns.py, audit-lookup.py's brief-bytes budget cases (a fresh brief now repeats notes - run `python3 tools/measure-context.py --gate`, check the brief size bound and say what happens past it). BASE: main after P228 has landed. This phase runs before P229 (on main, not started), which builds on it; assume no P229 code is in the base. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/manifest/_filed_returns.py",
@@ -3646,14 +3648,14 @@
         "P230.4",
         "P230.5"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-26T19:39:48Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -3699,7 +3701,18 @@
           "reads": "tests/test_drive_phase.py",
           "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-26T19:39:48Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-26T19:39:48Z",
+        "dirtyPaths": 4,
+        "record": "94af719e3efe1ed8c3b31bd604b947eb"
+      }
     },
     {
       "id": "P230.7",
@@ -6639,7 +6652,7 @@
     {
       "id": "P230.18-5a4",
       "title": "fix P230-R4: every suite (a deferred widening) is red at a0e384b; the task ga...",
-      "status": "in_progress",
+      "status": "done",
       "description": "every suite (a deferred widening) is red at a0e384b; the task gate of P230.4 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of every suite (a deferred widening) names a path at a line; the run reported failing tests/test_audit_task.py, tools/measure-context.py, cases tests/test_audit_task.py: FAIL fb15 the heredoc the add section shows, run by a shell as...; tools/measure-context.py: FAIL mc24 the shipped tree holds the ceilings the pipeline-cos...; tools/measure-context.py: FAIL mc34 the run form of /audit:phase and orchestrator.md are...\n\nAcceptance:\n(1) make every suite (a deferred widening) pass at the phase head; the cause is in what P230.4 changed",
       "files": [
         "tests/test_audit_task.py",
@@ -6667,13 +6680,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "b92ba68edc69",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P230.18-5a4.fixed.md, plugins/audit/reference/orchestrator.md; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P230.18-5a4 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-26T19:03:30Z",
-      "completedAt": null,
+      "completedAt": "2026-12-26T19:19:44Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -6835,17 +6848,17 @@
             "ms": 103730,
             "round": 1,
             "startedAt": "2026-12-26T19:14:14Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit b92ba68edc69",
+            "kind": "commit",
+            "ms": 4030,
+            "startedAt": "2026-12-26T19:19:09Z"
           }
         ],
         "firstStartedAt": "2026-12-26T19:03:30Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-26T19:03:30Z",
-        "dirtyPaths": 3,
-        "record": "c9a38b08efbc7d92aeb11aabc7b75aff"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -7173,13 +7186,408 @@
             "returnDigest": "sha256:78ccf4c9974b851ba35a48a09a925bf39cb5b3493012f4f4f842ab1f718f6e20"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "b92ba68edc69",
+        "at": "2026-12-26T19:19:44Z",
+        "return": "P230.18-5a4 `reviewerRecord` (start 2026-12-26T19:03:30Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-26T19:06:41Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "a0e384b4507d821e7215e86f9e9c115cf16ee637",
+        "status": "not-attempted"
       }
+    },
+    {
+      "id": "P230.19-5a4",
+      "title": "A base run measures in a tree the project's setup built, and a red every step of which the base shares in that tree is named the environment's",
+      "status": "pending",
+      "description": "Field report 3, item 4 (and the cause behind item 5). TODAY: the drive measures a red's base in a bare detached tree - `_base_in` (governance/drive-phase.py ~6672) runs `git worktree add --detach` (~6685) and run-test-gate `--base-of` there, and the comment above it (~5432-5435) says so on purpose: 'The tree is the commit alone - no executor.worktreeSetup, no ignored dependency directory - so a step needing those fails there differently, which reads as not reproduced.' The field shows that claim false: the base e2e step exited non-zero in 503 ms with nothing installed and was read as measured and red at base (item 5). Separately, a `worktreeSetup` of `pnpm install` left the generated Prisma client missing, every step of all three gates went red in ~80 s, and the drive offered resume as the writer's red. README.md's executor.worktreeSetup row (~738) warns only that the setup must not rewrite tracked files; nothing says it must also run every generator the gate needs. PRIOR ART: CI systems classify a job by whether the environment came up before judging the code (GitLab's failure reasons `runner_system_failure` vs `script_failure`, which `retry: when:` keys on); the comparison that settles it here is the base measured in an environment built the same way. OPTIONS: (a) measure the base in the task's own tree with the work stashed - reuses the environment but edits a tree a writer may be in; (b) RECOMMENDED: provision the base tree the way a task tree is provisioned; (c) a speed heuristic ('every step failed fast') - a proxy, rejected. FIX: (1) after `worktree add`, `_base_in` runs `manage-worktrees.py phase-setup --tree <base tree> --json` (`ensure_tree_setup`, already a verb; confirm it copies `.worktreeinclude` too, or add that) when `executor.worktreeSetup` is declared; a setup that fails is 'base not measured: its setup did not complete (<error>)' - could-not-run, never a red at base - and the mark records the setup's outcome. Do the same in the background base verb (`base_argv`/`run_base_run`). (2) Rewrite the comment at ~5432 to the new rule. (3) When every red step of a task gate is red at base too in a tree the same setup built (the reading's at-base plus 'red at base too, neither named' entries cover every red step, and the gate has more than one step), the decision's basis says 'every red step is red at base %s in a tree the same executor.worktreeSetup built - the environment, not the work, is the likely cause: the setup must make everything the gate needs (dependency install AND code generation)' and `resume` is not its recommended answer. (4) Docs: README.md worktreeSetup row, commands/worktree.md (~50, ~87) and the doctor's `worktree env` line (status/_doctor_setup.py ~1230) say the setup must also run code generation the gate needs (e.g. an ORM client generator). Measure and report the added seconds of one base run with a setup on this repository (no setup here - say so) and estimate for a pnpm project from the field figures; do not add a cache in this task. ACCEPTANCE: a base run in a project declaring a setup runs it in the base tree before the steps; a failing setup leaves the base unmeasured with the setup's error and no at-base reading; a gate whose every step is red at task and base in set-up trees is worded environment and does not recommend resume; a red introduced by the work (base step green) still goes to the writer. DEPENDANTS: `measure_base`, `base_need`, `base_reading_for`, `gate_red_decision`/`red_decision_name`, `remove_base_tree` (the setup may write ignored dirs - removal unchanged, confirm), `phase_setup_stop` (~14887, the phase checkout's own setup - one reading of the key), tests/test_drive_phase.py base cases (grep 'base measured at'), tests/test_manage_worktrees.py phase-setup cases, ID.2/ID.3 (P234) which add carried-recorder maps to base runs - they must read the provisioned tree. COMPATIBILITY.md ~675 says a declared worktreeSetup runs on the phase checkout and task trees: add that it runs in the base tree too (a widening of where a declared key acts, not a change of meaning). Phase, task, bug and finding ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint itself. Stdlib only, Python 3.8, no annotations/typing/f-strings/walrus, %-formatting. Line numbers are at the P230 checkout head a0e384b45 (~); re-read every one at your base. STOP-KIND RULE (only when DE.1 is at your base): every `_stopped` call you add or change passes a kind from `_decide.STOP_KINDS`; a stop whose condition would hold again on the next `next` is not a stop but a decision with an answer that changes an input to its condition. KEYS NAMED ABOVE: ID.2/ID.3 = the queued identity tasks that compare a base run to a red by the recorder bytes it laid and reuse a held base by code identity.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/git/manage-worktrees.py",
+        "plugins/audit/scripts/status/_doctor_setup.py",
+        "plugins/audit/README.md",
+        "plugins/audit/commands/worktree.md",
+        "COMPATIBILITY.md",
+        "tests/test_drive_phase.py",
+        "tests/test_manage_worktrees.py",
+        "tests/test__doctor_setup.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a base measurement in a project declaring executor.worktreeSetup runs the setup in the base tree before run-test-gate --base-of (the setup's marker file is present when the step runs); red at the P230 head (bare tree)",
+          "tests/test_drive_phase.py: a setup that exits non-zero in the base tree leaves the base unmeasured with the setup's error and records no at-base reading; red at the P230 head",
+          "tests/test_drive_phase.py: a two-step gate red on both steps at task and base (neither naming a case), both trees set up, is decided with the environment basis and resume not recommended; the twin - one step green at base and red in the task goes to the writer as today"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_manage_worktrees.py tests/test__doctor_setup.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P230.22-5a4",
+        "P230.23-5a4"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:21:06Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:21:06Z",
+          "reader": "tests/test_manage_worktrees.py",
+          "reads": "plugins/audit/scripts/git/manage-worktrees.py",
+          "text": "declared to answer a reading: tests/test_manage_worktrees.py reads plugins/audit/scripts/git/manage-worktrees.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:21:06Z",
+          "reader": "tests/test__doctor_setup.py",
+          "reads": "plugins/audit/scripts/status/_doctor_setup.py",
+          "text": "declared to answer a reading: tests/test__doctor_setup.py reads plugins/audit/scripts/status/_doctor_setup.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P230.20-5a4",
+      "title": "The task reviewer is told what the gate ran: each step's recorded result, and each suite the task adds or changes that no gate step runs",
+      "status": "pending",
+      "description": "Field report 3, items 6 and 8 (third part). TODAY: `compose_reviewer_brief` (status/audit-lookup.py ~2269) shows 'The recorded gate run' as runId/status/at only (~2315-2320) and the gate's commands; per-step results are not there. `_tests_add_review_lines` (~2120) prints 'Ids the drive never compared with a printed label (the submit's command did not run their suite ...)' from `_filed_returns.case_binding_unchecked` (~654) - which reads the WRITER's submit command, so a Maestro suite the gate ran green is presented as not run, and the field reviewer reported exactly that. Suites no gate step runs are named only in the writer prompt (`unrun_lines`, WHO_NONE, ~1445/1491); the field project's new API e2e specs (`jest --config jest-e2e.json`, in CI only) were never executed by the drive and no reviewer was told. FIX: (1) 'The recorded gate run' lists, from the evidence row of `testEvidence.runId`, each step: name, exit or outcome, `ran` when known, up to a bounded number of `failing` names with the row's basis; a step the row holds muted says so. Under `beside_gate` keep BESIDE_GATE_LINES (no verdict is an input there) and add nothing from an earlier run. (2) A section 'Suites no gate step runs': every suite path the task's `tests.add` declares or its diff changes that no gate step names or selects - computed by the same `_suites.suite_plan(...)['entries']` WHO_NONE reading the writer prompt uses (one reading, not a second) plus the diff's changed suite paths through `_manifest_phases.is_suite_path` - each with the reason line; 'none' when empty. (3) Each `_filed_unchecked` id says which: 'the writer's submit did not run <suite>; gate step <name> ran it (exit 0)' when a recorded step ran that suite (`_evidence_io.step_runs_suite`), else today's words. ACCEPTANCE: a reviewer brief for a task whose gate ran a Maestro step green and whose writer's submit ran only unit tests names the Maestro step's exit 0 and does not call its suite not run; a task adding `apps/api/test/x.e2e-spec.ts` that no step runs gets that path under 'Suites no gate step runs'. A task with no evidence and no unrun suite keeps today's bytes except the new section's 'none' line (budget it in `tools/measure-context.py --gate`). DEPENDANTS: P230.13 (P230.13) adds a resolved-skills section to this brief - land after it and keep sections apart; SC.11 (P233) adds operator notes inside the claim section - unaffected, it sits after; tests/test_audit_lookup.py reviewer-brief pins; agents/audit-reviewer.md if it names the brief's sections; _filed_returns `case_binding_unchecked` docstring. Phase, task, bug and finding ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint itself. Stdlib only, Python 3.8, no annotations/typing/f-strings/walrus, %-formatting. Line numbers are at the P230 checkout head a0e384b45 (~); re-read every one at your base. KEYS NAMED ABOVE: P230.13 = the pending P230 task giving the reviewer the resolved skills; SC.11 = the queued task showing the reviewer and validation pass the operator notes.",
+      "files": [
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "plugins/audit/scripts/manifest/_filed_returns.py",
+        "tests/test_audit_lookup.py",
+        "tests/test__filed_returns.py",
+        "plugins/audit/agents/audit-reviewer.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_lookup.py: a reviewer brief over an evidence row with steps unit (exit 0) and e2e-tablet (exit 0) lists both steps with their exits; red at the P230 head (runId/status only)",
+          "tests/test_audit_lookup.py: a tests.add id whose suite the writer's submit did not run but a recorded gate step ran is worded as run by that step, not 'did not run'; red at the P230 head",
+          "tests/test_audit_lookup.py: a task adding a suite no gate step names lists it under 'Suites no gate step runs' with the writer prompt's reason line; the twin - a suite a step names is not listed"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_lookup.py tests/test__filed_returns.py",
+          "python3 tools/measure-context.py --gate"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:21:17Z",
+          "reader": "tests/test_audit_lookup.py",
+          "reads": "plugins/audit/scripts/status/audit-lookup.py",
+          "text": "declared to answer a reading: tests/test_audit_lookup.py reads plugins/audit/scripts/status/audit-lookup.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:21:17Z",
+          "reader": "tests/test__filed_returns.py",
+          "reads": "plugins/audit/scripts/manifest/_filed_returns.py",
+          "text": "declared to answer a reading: tests/test__filed_returns.py reads plugins/audit/scripts/manifest/_filed_returns.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P230.21-5a4",
+      "title": "A bug filed from a task tree is filed in the phase tree's plan, with its id allocated there; every other plan write from a task tree is refused by name",
+      "status": "pending",
+      "description": "Field report 3, item 1 (high). TODAY: `audit-task.py bug-add` (manifest/audit-task.py `cmd_bug_add` ~16609, `_locked_bug_add` ~16626, id from `_id_shape.next_bug_id` ~16699) resolves its root through `resolve_basis` (~2316: --project-dir, manifest argument, $CLAUDE_PROJECT_DIR, cwd). A writer in a wave member's task tree therefore writes the TASK TREE's copy of the plan. git/integrate-task.py excludes every record path from what it carries (`changes = {... not is_record_path}` ~377) and `refresh_records` (~517) checks the phase HEAD's records out over the task tree, so the bug row is dropped twice over, while the writer's committed test names an id no plan ever allocated; the next allocation in the phase plan reuses it. Measured in the field: 8 reports lost in one wave, found only because a reviewer wrote 'bug filing unverified'. CLASS: any plan write made in a task tree is discarded at integration - bug-add is only the one writers reach for. OPTIONS: (a) carry `bugs[]` additions across at integration and re-allocate ids in the phase plan - rejected: the writer's committed bytes already name the old id, so the carry would have to rewrite the writer's code; (b) refuse bug-add in a task tree - the report is still lost, only loudly; (c) RECOMMENDED: the id is allocated where the record is kept. FIX: (1) one predicate `task_tree_home(root)` - for a root that is a linked worktree whose marker names a `taskId` (git/_worktrees.read_provenance; the marker records `phaseTree`, manage-worktrees.py ~673) answers the phase tree, else None; a marker naming a phase tree that is gone is a refusal naming it. Put it beside the other marker readers in git/_worktrees.py so audit-task (and later MD.10) read one answer. (2) `bug-add` run with a task tree as its root takes the phase tree's lock, plan, journal and id, and prints `filed in the phase tree <path>, not this task tree, whose plan is discarded at integration` beside the id. `--project-dir` naming the task tree explicitly is redirected the same way (it is the same discarded copy). (3) every OTHER plan-mutating verb of audit-task.py run with a task tree as its root is refused by name: `this is task <id>'s tree; its plan is replaced by the phase tree's at integration, so a write here is lost - run it in <phase tree>` (read-only verbs untouched). Derive the mutating set from the verb table the lock wrapper already reads (`_under_lock` callers), never a second hand list. ACCEPTANCE: in a scratch repo with a phase tree and a marked task tree, `bug-add` run from the task tree adds the row to the phase tree's plan with an id the phase plan allocated, leaves the task tree's plan bytes unchanged, and a following integration of that task leaves the bug in the phase plan; `note` (or any other mutating verb) run there is refused and writes nothing; the same verbs in the phase tree behave as today. DEPENDANTS, each of which you answer for: `resolve_basis` and `_panel_write.PROJECT_BASES` (if the redirect is a new row of that table, the panel's project-basis rendering and its pins in tests/test__panel_write.py; if it is applied after resolution, say so in resolve_basis' docstring); `_taskless_bug_line` (the commit that carries the row is the phase tree's); integrate-task.py `record_paths`/`refresh_records` unchanged (confirm with a case); reference/verbs-in-full.md bug-writers section (~1676) and reference/orchestrator.md ~60 (where plan writes happen); MD.10 (P235) refuses a writer session widening its own scope through the verbs - it should read `task_tree_home` rather than a second marker reading. COMPATIBILITY.md: verb behaviour is not promised there; no `bugs[]` shape changes, so no entry is owed - confirm. Phase, task, bug and finding ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint itself. Stdlib only, Python 3.8, no annotations/typing/f-strings/walrus, %-formatting. Line numbers are at the P230 checkout head a0e384b45 (~); re-read every one at your base. KEYS NAMED ABOVE: MD.10 = the queued task that refuses a writer or reviewer session's own scope widening through the manifest verbs. Also: `note` run from a task tree is redirected to the phase tree the same way as bug-add (not refused); and the writer brief states how to file a defect found while working (bug-add, which files into the phase plan), so a writer does not depend on the project's own rules to know it.",
+      "files": [
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "plugins/audit/scripts/git/_worktrees.py",
+        "tests/test_audit_task.py",
+        "tests/test__worktrees.py",
+        "tests/test_integrate_task.py",
+        "plugins/audit/reference/verbs-in-full.md",
+        "plugins/audit/reference/orchestrator.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_task.py: bug-add run with a marked task tree as its root writes the bug into the phase tree's plan with the id the phase plan allocates, the task tree's plan bytes unchanged; red at the P230 head (the row lands in the task tree's plan)",
+          "tests/test_audit_task.py: the twin - two bug-adds, one from each of two task trees of one phase, get two distinct ids in the phase plan; red at the P230 head (both allocate the same id in their own copies)",
+          "tests/test_audit_task.py: `note` run with a task tree as its root is refused naming the phase tree and writes nothing; the same note in the phase tree is written",
+          "tests/test_integrate_task.py: after a task tree's bug-add, integrating that task leaves the bug in the phase plan (refresh_records no longer has anything to drop)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py tests/test__worktrees.py tests/test_integrate_task.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:21:24Z",
+          "reader": "tests/test_audit_task.py",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:21:24Z",
+          "reader": "tests/test__worktrees.py",
+          "reads": "plugins/audit/scripts/git/_worktrees.py",
+          "text": "declared to answer a reading: tests/test__worktrees.py reads plugins/audit/scripts/git/_worktrees.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P230.22-5a4",
+      "title": "A base step that ran no check is not a measurement: it is never 'measured at base already' and never red at base",
+      "status": "pending",
+      "description": "Field report 3, item 5. TODAY: `_evidence_io.step_answered` (governance/_evidence_io.py ~1504) counts any base step with an integer exit >= 0 and no `outcome` as answered; `base_step` (~1516) and `base_unmeasured` (~1613) read it, so a base e2e step that exited 1 after 503 ms having started nothing is 'measured'. The drive then says KEPT_BASE_WHY (drive-phase.py ~6121, returned by `base_need` ~6299): 'no base run is started: every red step was measured at base already', and the decision withheld that the red was the task's own (a new flow). `never_started` (run-test-gate.py ~2248) reads only a positive `ran == 0`, and `ran` is None for a runner that prints no count, so it does not catch this. PRIOR ART: pytest's exit code 5, 'no tests were collected', is distinct from 1, 'tests failed' - a runner that ran nothing has not failed a test. FIX: one predicate `step_measured(step)` in _evidence_io: exit 0, or exit > 0 AND positive evidence a check ran - `ran` a positive int, or `failing` naming a check (a basis of the 'no failing case readable' form, a progress tail or an unread-runner signal excerpt is not a named check). `base_step`, `base_unmeasured`, `base_row_for` and run-test-gate `_charge_words`' silent branch (~804) ask it in place of `step_answered` for a BASE step (the red side is unchanged); an unmeasured base step reads 'the base run's step of that name ran no check (exit N, nothing counted or named)' and is owed a measurement - so `base_need` no longer returns KEPT_BASE_WHY over it, and a base run that measured nothing is never 'red at base'. Old records keep reading: the predicate uses fields every run record already carries (COMPATIBILITY.md: a run record field read before keeps being read). ACCEPTANCE: the field shape - a red task run naming a failing flow, a base row at the same commit whose step exited 1 with ran None and no named check - yields a base measurement due (not KEPT_BASE_WHY) and no at-base reading; a base step that exited 1 naming a failing case stays measured. DEPENDANTS: `kept_base_answer` (run-test-gate.py ~7637), `kept_base_runs`, `base_need`, `_per_suite_base`/`_suites_unmeasured`, the drive's `measured_reading`, tests/test__evidence_io.py base_run cases, tests/test_run_test_gate.py rcw* and kept-base cases, tests/test_drive_phase.py KEPT_BASE cases; UNMEASURED_BOUND (a base re-measured because it measured nothing counts toward the bound, as a measurement that 'ended without a reading' already does - confirm the wording in `bound_said`). ID.2/ID.3 (P234) build on `base_step`; they inherit the predicate. Phase, task, bug and finding ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint itself. Stdlib only, Python 3.8, no annotations/typing/f-strings/walrus, %-formatting. Line numbers are at the P230 checkout head a0e384b45 (~); re-read every one at your base. KEYS NAMED ABOVE: ID.2/ID.3 = the queued identity tasks over base comparability. Also: a failing Maestro flow, or any failing case, in a file the task itself added cannot be red at base; read it as the task's own without a base run, extending the suite-level own-red rule to such flows.",
+      "files": [
+        "plugins/audit/scripts/governance/_evidence_io.py",
+        "plugins/audit/scripts/governance/run-test-gate.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test__evidence_io.py",
+        "tests/test_run_test_gate.py",
+        "tests/test_drive_phase.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__evidence_io.py: base_unmeasured over a red step and a base row at its commit whose same-named step exited 1 with ran None and no named check lists that step as unmeasured; red at the P230 head ([] - read as measured)",
+          "tests/test__evidence_io.py: the twin - a base step that exited 1 naming a failing case stays measured, and a base step that exited 0 with ran None stays measured",
+          "tests/test_drive_phase.py: the field shape is decided with a base measurement due, never KEPT_BASE_WHY's 'measured at base already'; red at the P230 head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__evidence_io.py tests/test_run_test_gate.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:22:28Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/_evidence_io.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/_evidence_io.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:22:28Z",
+          "reader": "tests/test_run_test_gate.py",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "text": "declared to answer a reading: tests/test_run_test_gate.py reads plugins/audit/scripts/governance/run-test-gate.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:22:28Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P230.23-5a4",
+      "title": "A wave's print tells each member's run by its kind: a session by its brief, a gate or base run by its run: line",
+      "status": "pending",
+      "description": "Field report 3, item 3 (first half). TODAY: `wave_said` (governance/drive-phase.py ~2731) gives the wave ONE `next` text, 'one run per member, in one message: brief --role <role> <id>' (~2772), and WAVE_RULE (~606) says 'dispatch every member together in one message'. A gate or base member has no brief: its hand-out is a `.gate.json` launch (LAUNCH_SUFFIX ~14644), not a `.dispatch.json` (HANDOUT_SUFFIX ~4094), so a main loop following the text looks for a brief that does not exist and starts nothing (the field run then waited on gates nobody started - item 8a's wait is the next print). FIX: the wave's `next` text is built per member from its `step`: a session member (dispatch-writer/-reviewer, resume-writer) keeps `brief --role <role> <id>`; a member whose signal carries `runs` and no `prompts` (`auto_member_runs` ~25568 is that predicate - reuse it) reads `run: line of <id> (--explain <id>)`. WAVE_RULE says 'start every member's run (--explain <id> prints each)' - drop 'in one message' for run members, which are background commands. Gates that cannot share the machine are serialised where they run (FR3.3b), not by this print; until it lands the rule says nothing about concurrency. Keep the print inside INSTRUCTION_BYTES (`tools/measure-context.py --gate`). ACCEPTANCE: a wave of one writer and two gate members prints a next text naming the writer's brief and each gate member's run: line; `--explain <gate member>` prints that member's run: line and no other member's. DEPENDANTS: `wave_said` callers (walk_wave), `explain`/`explain_text` member filtering, `auto_member_runs`/`auto_answer` (auto unchanged - confirm), STEPS['dispatch-wave'], reference/orchestrator.md and commands/phase.md step 3 if they quote the rule, tests/test_drive_phase.py wave print pins (grep 'dispatch wave of'). Phase, task, bug and finding ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint itself. Stdlib only, Python 3.8, no annotations/typing/f-strings/walrus, %-formatting. Line numbers are at the P230 checkout head a0e384b45 (~); re-read every one at your base. KEYS NAMED ABOVE: FR3.3b = the task that serialises gate steps sharing a declared resource inside run-test-gate.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "plugins/audit/reference/orchestrator.md",
+        "plugins/audit/commands/phase.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a wave holding a writer member and two gate members prints a next text naming `brief --role writer <id>` for the writer and the run: line of each gate member, never a brief for a gate member; red at the P230 head",
+          "tests/test_drive_phase.py: the twin - a wave of two writer members keeps today's brief wording byte for byte"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py",
+          "python3 tools/measure-context.py --gate"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:22:39Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P230.24-5a4",
+      "title": "A wait on a launch the drive never saw start prints the run: line that starts it",
+      "status": "pending",
+      "description": "Field report 3, item 8 (first part): after `--answer widen` the drive printed 'wait <task>: the gate was handed out at ... no run recorded for it since' with no run: line. TODAY: `gate_wait_said` (governance/drive-phase.py ~14943) and `base_wait_said` put the command in the signal's `runs`, and `render` prints run: lines only into the text `--explain` keeps (~25313); the plain print says 'Killed or not started: run the run: line --explain prints'. In a wave whose gate members were never started (FR3.3's print sent the main loop looking for a brief), every later print is such a wait and the command to start it is one call away and never shown. FIX: when `gate_launch`/`base_launch` answer LAUNCH_UNSEEN or LAUNCH_NOT_STARTED, the plain print carries the run: line itself (one command; measure it against INSTRUCTION_BYTES and say what is cut if it does not fit, never drop it silently); a launch observed started keeps today's print. ACCEPTANCE: after a widen answer on a wave member whose gate was handed out and never started, the next plain `next` prints the gate's run: line; a wait on a gate whose pid is alive does not. DEPENDANTS: `render`/`fitted_did`, `launch_words`, `auto_answer` (a wait on a command auto never started stays needs-model - unchanged), tests/test_drive_phase.py wait pins (grep 'the gate was handed out'), `tools/measure-context.py --gate`. Phase, task, bug and finding ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint itself. Stdlib only, Python 3.8, no annotations/typing/f-strings/walrus, %-formatting. Line numbers are at the P230 checkout head a0e384b45 (~); re-read every one at your base.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a wait-gate whose launch mark holds no pid prints a run: line in the plain print; red at the P230 head",
+          "tests/test_drive_phase.py: the twin - a wait-gate whose launch pid is alive prints no run: line"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py",
+          "python3 tools/measure-context.py --gate"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:26:07Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P230.25-5a4",
+      "title": "The undeclared-change decision shows what changed in each undeclared path",
+      "status": "pending",
+      "description": "Field report 3, item 8 (second part). TODAY: the integration's `undeclared-change` decision (governance/drive-phase.py ~16454: `decision(ctx, \"undeclared-change\", task, _clip(\", \".join(paths), 120), extra={\"paths\": paths})`) names the paths only; the human choosing widen, discard or block sees no diff, and the task tree is removed after integration. FIX: the decision's --explain text carries, per undeclared path, a bounded excerpt of the task tree's change against its base (`git diff --no-color <base> -- <path>` in the member tree, NUL-safe path handling): a stat line, then at most a named constant of lines per path and in all, each cut announcing its count; a new file says 'new file, N lines' with its first lines; a binary file says so. The excerpt is shown, never written to the journal or the plan (the decision record keeps `paths` only). ACCEPTANCE: an undeclared change to `a.txt` adding two lines prints those two lines under the decision; a 500-line change is cut with its count; the journal row is unchanged. DEPENDANTS: `decision`/`park` (the extra stays `paths`), STEPS['decide-undeclared-change'] rule, MD.6 (P235) which may widen by the drive with a computed basis - unaffected; MD.7 shows declared paths where a human looks - complementary; tests/test_drive_phase.py undeclared-change cases. Phase, task, bug and finding ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint itself. Stdlib only, Python 3.8, no annotations/typing/f-strings/walrus, %-formatting. Line numbers are at the P230 checkout head a0e384b45 (~); re-read every one at your base. KEYS NAMED ABOVE: MD.6/MD.7 = the queued tasks that let the drive widen on a computed basis and show every path it declared.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: an undeclared-change decision over a two-line addition to an undeclared file shows those lines in its --explain text and keeps `paths` alone on the record; red at the P230 head",
+          "tests/test_drive_phase.py: the twin - a change past the bound is cut with a count, and a new file is shown as new with its line count"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:27:26Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ]
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
   "openChoices": [],
   "drive": {
-    "waves": 2,
+    "waves": 3,
     "stop": {
       "at": "2026-12-26T19:07:32Z",
       "decision": "clauses-uncovered-writer",
@@ -7203,97 +7611,26 @@
         "P230.7": "2026-12-26T13:02:08Z.c06292",
         "P230.15": "2026-12-26T14:07:34Z.0d2e65",
         "P230.16-5a4": "2026-12-26T14:45:23Z.8fe1cd",
-        "P230.3": "2026-12-26T13:54:21Z.41ebbe"
-      },
-      "red": {
-        "head": "a0e384b4507d821e7215e86f9e9c115cf16ee637",
-        "records": {
-          "P230.4": "2026-12-26T16:25:42Z.10b9c9"
-        },
-        "failing": {
-          "every suite (a deferred widening)": [
-            "P230.4"
-          ]
-        },
-        "tails": {
-          "every suite (a deferred widening)": "SS mc33 every text file this repository tracks checks out with LF on every platform - its attributes say eol=lf - so a windows checkout measures the bytes a POSIX one does; the census is not empty and holds the shipped markdown and the committed JSON: unpinned=[] (2658 text files)\n\nSELFTEST FAILED: 39/41 cases passed\n\nFAIL  tests/test_audit_task.py: exited 1\nFAIL  tools/measure-context.py: exited 1\nskipped: 10 cases in 6 files, each counted as passed in the total below\n201/203 files ok, 21510 cases\ncoverage: 169 shipped and development modules, each with a suite in tests/ or a named exemption\n"
-        },
-        "failed": {
-          "every suite (a deferred widening)": [
-            "tests/test_audit_task.py",
-            "tools/measure-context.py"
-          ]
-        },
-        "cases": {
-          "every suite (a deferred widening)": [
-            "tests/test_audit_task.py: FAIL fb15 the heredoc the add section shows, run by a shell as...",
-            "tools/measure-context.py: FAIL mc24 the shipped tree holds the ceilings the pipeline-cos...",
-            "tools/measure-context.py: FAIL mc34 the run form of /audit:phase and orchestrator.md are..."
-          ]
-        },
-        "at": "2026-12-26T19:01:15Z",
-        "held": [
-          ".claude/hooks/arm-release-bypass.py",
-          ".claude/hooks/guard-release.py",
-          ".claude/hooks/guard-uncommitted.py",
-          ".claude/hooks/require-claim-block.py",
-          "tests/test__ado_connect.py",
-          "tests/test__ado_conventions.py",
-          "tests/test__ado_drift.py",
-          "tests/test__ado_fetch.py",
-          "tests/test__ado_fields.py",
-          "tests/test__ado_parent.py",
-          "tests/test__ado_tracked.py",
-          "tests/test__affected_tests.py",
-          "tests/test__areas.py",
-          "tests/test__branch.py",
-          "tests/test__claude_home.py",
-          "tests/test__clause_coverage.py",
-          "tests/test__cli_fmt.py",
-          "tests/test__commit_trail.py",
-          "tests/test__config.py",
-          "tests/test__config_rules.py",
-          "tests/test__config_rules_lints.py",
-          "tests/test__demo_cast.py",
-          "tests/test__deps.py",
-          "tests/test__doctor_ado.py",
-          "tests/test__doctor_completions.py",
-          "tests/test__doctor_hygiene.py",
-          "tests/test__doctor_policy.py",
-          "tests/test__doctor_report.py",
-          "tests/test__doctor_setup.py",
-          "tests/test__doctor_trail.py",
-          "tests/test__evidence_view.py",
-          "tests/test__excerpt.py",
-          "tests/test__filed_returns.py",
-          "tests/test__fmt.py",
-          "tests/test__gate_derive.py",
-          "tests/test__gate_feed.py",
-          "tests/test__held_reading.py",
-          "tests/test__manifest_merge.py",
-          "tests/test_gen_demo_manifest.py",
-          "tools/gate-parity.py"
-        ],
-        "introducers": {
-          "every suite (a deferred widening)": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of every suite (a deferred widening) names a path at a line",
-            "text": [],
-            "fallback": []
-          }
-        },
-        "findings": [
-          "P230-R4"
-        ]
+        "P230.3": "2026-12-26T13:54:21Z.41ebbe",
+        "P230.18-5a4": "2026-12-26T19:13:37Z.5bbf3c",
+        "P230.4": "2026-12-26T16:25:42Z.10b9c9"
       }
     },
     "signOff": {
       "continued": [
         "P230.16-5a4 intent diverges: <tvoje reči>"
       ]
+    },
+    "wave": {
+      "id": "P230-w3",
+      "base": "b92ba68edc69a6323880eacc09f4089abfb27e8f",
+      "tasks": [
+        "P230.6",
+        "P230.21-5a4"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
