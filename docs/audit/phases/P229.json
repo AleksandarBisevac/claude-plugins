@@ -2,7 +2,7 @@
   "id": "P229",
   "title": "Catch a red where it is made",
   "status": "pending",
-  "description": "Speed design 2026-12-25 (quality-gates-internal reports/2026-12-25-plugin-cycle/speed-design.html, research/01-04, reviewed in wave7/review-specs.md). Measured: 42 of 42 phase-head sweeps ran all 201 suites (changelog fragments select the full set; the reach graph collapses through the test harness); 151 of 320 CI runs red in two weeks, 86 from suites the task gate did not run, 62 re-paying a known red, 20 on plan state; deferred sweeps 25-34% of phase wall clock. Targets: escapes 0, CI red under 15% with carried reds 0, sweep under 10% of phase wall.",
+  "description": "Speed design 2026-12-25 (quality-gates-internal reports/2026-12-25-plugin-cycle/speed-design.html, research/01-04, reviewed in wave7/review-specs.md). Measured: 42 of 42 phase-head sweeps ran all 201 suites (changelog fragments select the full set; the reach graph collapses through the test harness); 151 of 320 CI runs red in two weeks, 86 from suites the task gate did not run, 62 re-paying a known red, 20 on plan state; deferred sweeps 25-34% of phase wall clock. Targets: escapes 0, CI red under 15% with carried reds 0, sweep under 10% of phase wall.\n\nThe gate-gaps study of the 2026-12-26 mechanism audit adds P229.11-P229.15: near suites run early whichever arm named them, directory and line-range entries read as the paths they cover, a deferred list is recorded whole instead of read as a widening, one affected split for the brief and the gate, and every locally runnable CI slice reachable from verify.sh. Its findings are high and med, so this phase holds 4.1. The deferred-run speed-up of P229.9/P229.10 is measured after P229.13. Field report 3 (quality-gates-internal wave10/field3-study.md) adds P229.16: gate steps that share a machine resource never run at once.",
   "desiredOutcome": "A suite that would redden CI or the phase head runs in the task gate that caused it, the phase-head run selects only what a change can affect, CI is dispatched only for settled heads and never re-pays a known red, and every stage of the phase records its own duration so the effect is measured from the plan.",
   "testGate": [
     "selftests",
@@ -78,7 +78,7 @@
       "id": "P229.2",
       "title": "The phase records how long its deferred run, invariants, lint probe, review, CI wait and each decision stop took",
       "status": "pending",
-      "description": "Today only per-task stages are recorded (`_task_timing.py` kinds writer, proof, gate, selection, base, reviewer, commit, wait). The phase-head deferred run, `verify-invariants`, the lint probe, the phase review, the CI wait and the time a decision stop stayed open are recorded nowhere in the plan, so none of the speed work that follows can be measured from the plugin's own records (they exist only in an orchestrator's private log). Add an ADDITIVE phase-level timing record: per stage kind (deferred, invariants, lintProbe, phaseReview, ciWait, decisionOpen), each entry {kind, startedAt, endedAt, seconds, head, basis} written by the step that ran it, in the phase shard, under the plan-file lock the drive already takes for its record writes (`write_drive_record`, drive-phase.py ~3003). A missing measurement is absent, never a default 0 (CLAUDE.md: every claim carries its basis). The deferred run's start/end are known at `launch_deferred` and when its result is written (`deferred_run`, drive-phase.py ~23861-23938); invariants and the lint probe in `run_signoff` (~22181-22298); decisionOpen from the stop's timestamp to the answer's (the journal already holds both rows - derive, do not duplicate a clock). Schema: audit-plan.schema.json gains the optional key; COMPATIBILITY.md states it is additive and what is promised (key name, kinds may gain members, seconds measured not defaulted). Readers: `/audit:status` and the report need not show it in this task. DEPENDANTS of the files you touch, each of which you answer for: tests/test_drive_phase.py (drive record and sign-off cases), tests/test__task_timing.py, tests/test_validate_manifest.py and schema pins in tests/test__refs.py (schema keys), validate-manifest.py rules that reject unknown phase keys, tools/check-example-ledgers.py and examples/ plans (must still validate), COMPATIBILITY.md lint rows in tests that read it. A new phase key needs a MERGE_UNITS row in scripts/manifest/_manifest_merge.py (how two branches' copies of the key merge - a timing record is appended per run, so merge as a union keyed by kind+startedAt+head), or tests/test__manifest_merge.py goes red; that suite runs in every task gate here (executor.taskGateAlways).\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "description": "Today only per-task stages are recorded (`_task_timing.py` kinds writer, proof, gate, selection, base, reviewer, commit, wait). The phase-head deferred run, `verify-invariants`, the lint probe, the phase review, the CI wait and the time a decision stop stayed open are recorded nowhere in the plan, so none of the speed work that follows can be measured from the plugin's own records (they exist only in an orchestrator's private log). Add an ADDITIVE phase-level timing record: per stage kind (deferred, invariants, lintProbe, phaseReview, ciWait, decisionOpen), each entry {kind, startedAt, endedAt, seconds, head, basis} written by the step that ran it, in the phase shard, under the plan-file lock the drive already takes for its record writes (`write_drive_record`, drive-phase.py ~3003). A missing measurement is absent, never a default 0 (CLAUDE.md: every claim carries its basis). The deferred run's start/end are known at `launch_deferred` and when its result is written (`deferred_run`, drive-phase.py ~23861-23938); invariants and the lint probe in `run_signoff` (~22181-22298); decisionOpen from the stop's timestamp to the answer's (the journal already holds both rows - derive, do not duplicate a clock). Schema: audit-plan.schema.json gains the optional key; COMPATIBILITY.md states it is additive and what is promised (key name, kinds may gain members, seconds measured not defaulted). Readers: `/audit:status` and the report need not show it in this task. DEPENDANTS of the files you touch, each of which you answer for: P233.18 holds a lint probe that did not prove green and reads the probe's stage as this task records it; keep the probe's duration a stage of its own. tests/test_drive_phase.py (drive record and sign-off cases), tests/test__task_timing.py, tests/test_validate_manifest.py and schema pins in tests/test__refs.py (schema keys), validate-manifest.py rules that reject unknown phase keys, tools/check-example-ledgers.py and examples/ plans (must still validate), COMPATIBILITY.md lint rows in tests that read it. A new phase key needs a MERGE_UNITS row in scripts/manifest/_manifest_merge.py (how two branches' copies of the key merge - a timing record is appended per run, so merge as a union keyed by kind+startedAt+head), or tests/test__manifest_merge.py goes red; that suite runs in every task gate here (executor.taskGateAlways).\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
         "plugins/audit/scripts/manifest/_task_timing.py",
@@ -321,7 +321,7 @@
       "id": "P229.7",
       "title": "The drive dispatches CI only for a head whose deferred suites are settled, and never again over a red nothing has touched",
       "status": "pending",
-      "description": "`ci_after_close` (drive-phase.py ~12288, called at ~14055 right after a task closes) dispatches before the next loop runs the phase-head deferred sweep, so CI always grades a head whose deferred suites have not run locally; and it never consults `ci_open_red` (~12355), so a known red is paid again at every close (62 of 151 red runs carried no new cause). Change the drive: (a) a cadence dispatch waits until the head's deferred suites are settled green (the deferred step's `checked` covers every done task) - dispatch from the step that folds a green deferred run, or at the next close after it; (b) never dispatch while the phase's own deferred run is red (it knows the failing suites); and while the branch's last recorded CI run is red, dispatch at most once per fix-task close (the CI record holds failing jobs, not suites, so path matching is not available - say so in the code); (c) before dispatching, run `audit-status.py --gate` locally with the fail-on conditions the project names in a new optional `ci.preflight` key (list of the conditions its CI's status step uses); a failing preflight is a stop with the reason, not a dispatch. COMPATIBILITY.md does not promise ci.cadence's dispatch timing, so (a) and (b) are fixes of the cadence's intent (the changelog says so); re-check before writing. README.md (~747), plugins/audit/reference/config.md and the schema description say 'dispatches at a task close' - correct all of them; a new ci key needs a Settings control or exemption (tests/test__panel_settings.py checks KNOWN_CI too). Keep the phase.ci record's promised shape (COMPATIBILITY.md ~263-272). This repo: set ci.preflight to invalid and open-high-bugs with the same --ci-job semantics CI uses - NOT blocked-tasks, which would stop the drive at every close while any task is blocked (S.8 removes it from phase-branch CI for the same reason). FALLBACK: when the deferred run cannot be launched or is not owed (no ready task, sign-off), 'settled' never happens - then dispatch as today at the close, with a line saying why, so CI is never silently skipped. DEPENDANTS: tests/test_drive_phase.py (ci cadence cases ci*, settle/dispatch), plugins/audit/scripts/status/_status_facts.py (the conditions' names - read, do not redefine), audit-config.schema.json and KNOWN_* in _config_rules.py (new ci key), tests/test_validate_config.py, COMPATIBILITY.md, .claude/audit.config.json.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "description": "`ci_after_close` (drive-phase.py ~12288, called at ~14055 right after a task closes) dispatches before the next loop runs the phase-head deferred sweep, so CI always grades a head whose deferred suites have not run locally; and it never consults `ci_open_red` (~12355), so a known red is paid again at every close (62 of 151 red runs carried no new cause). Change the drive: (a) a cadence dispatch waits until the head's deferred suites are settled green (the deferred step's `checked` covers every done task) - dispatch from the step that folds a green deferred run, or at the next close after it; (b) never dispatch while the phase's own deferred run is red (it knows the failing suites); re-dispatch over an open CI red is not this task's: P233.13 owns it, keyed on the identity of what CI graded (the whole tree, narrowed to the code only where `ci.preflight` reproduces CI's plan-reading step). Do not add a per-close count; leave `ci_red_stop`'s re-dispatch as it is; (c) before dispatching, run `audit-status.py --gate` locally with the fail-on conditions the project names in a new optional `ci.preflight` key (list of the conditions its CI's status step uses); a failing preflight is a stop with the reason, not a dispatch. COMPATIBILITY.md does not promise ci.cadence's dispatch timing, so (a) and (b) are fixes of the cadence's intent (the changelog says so); re-check before writing. README.md (~747), plugins/audit/reference/config.md and the schema description say 'dispatches at a task close' - correct all of them; a new ci key needs a Settings control or exemption (tests/test__panel_settings.py checks KNOWN_CI too). Keep the phase.ci record's promised shape (COMPATIBILITY.md ~263-272). This repo: set ci.preflight to invalid and open-high-bugs with the same --ci-job semantics CI uses - NOT blocked-tasks, which would stop the drive at every close while any task is blocked (S.8 removes it from phase-branch CI for the same reason). FALLBACK: when the deferred run cannot be launched or is not owed (no ready task, sign-off), 'settled' never happens - then dispatch as today at the close, with a line saying why, so CI is never silently skipped. DEPENDANTS: P233.11 turns the in-flight arms of `ci_red_stop` (~12485) into a `wait-ci` step - a dispatch `auto` runs - whose `run:` line is a bounded `ci-wait` subcommand, P233.12 turns its graded-red arm into the `ci-red` decision (with a `fix` answer naming the introducers, and `rerun-ci` re-dispatching the same head for a runner-side conclusion), and P233.13 owns re-dispatch over an open red. All three land after this task in the same function: leave `ci_red_stop`'s structure alone beyond what (a)-(c) need. The `ci.preflight` key this task adds is what P233.13 reads to decide whether a record-only commit can change CI's verdict - keep its conditions readable by a caller, not only by the dispatch. tests/test_drive_phase.py (ci cadence cases ci*, settle/dispatch), plugins/audit/scripts/status/_status_facts.py (the conditions' names - read, do not redefine), audit-config.schema.json and KNOWN_* in _config_rules.py (new ci key), tests/test_validate_config.py, COMPATIBILITY.md, .claude/audit.config.json.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
         "plugins/audit/scripts/config/_config_rules.py",
@@ -339,7 +339,6 @@
         "mode": "tdd",
         "add": [
           "tests/test_drive_phase.py: a task close with deferred suites unsettled does not dispatch; the fold of a green deferred run at that head does; red at main",
-          "tests/test_drive_phase.py: with the last recorded run red and no commit since touching a failing suite's path, a close does not dispatch; a fix commit touching it does",
           "tests/test_drive_phase.py: a ci.preflight condition that fails stops with the reason and dispatches nothing"
         ],
         "expectRedFirst": true,
@@ -388,7 +387,7 @@
       "id": "P229.8",
       "title": "Registry suites and tree scanners run in every task gate, for this repository and as an opt-in key for any project",
       "status": "pending",
-      "description": "86 of 151 red CI runs (2026-12-11..25) came from registry and tree-wide lint suites the task gate did not run. Five of them (test__deps, test__config, test__manifest_merge, test_gen_demo_manifest, tools/gate-parity.py) are in taskGateAlways since P226.1 and S.0 adds the rest; this task makes the guarantee independent of the selection. `executor.taskGateAlways` is promised (COMPATIBILITY.md ~692-698) to mean 'a suite the selection picked runs in the task gate instead of being deferred' - it cannot add a suite the selection did not pick. (1) PRODUCT: add an additive executor key (name it for what it does, e.g. `taskGateRequired`) listing suites that run in every task gate whether or not the selection picked them; absent or empty changes nothing (COMPATIBILITY.md: absence keeps the documented default); a value that is not a list of non-empty strings stops the gate, as taskGateAlways does. Wire it beside `keep_always` (run-test-gate.py ~3426) and `task_gate_always_setting` (~3410); add it to KNOWN_EXECUTOR in scripts/config/_config_rules.py and to audit-config.schema.json; document it in COMPATIBILITY.md and plugins/audit/reference/config.md (where taskGateAlways is documented). (2) THE KEY MUST ALSO HOLD WHEN THE SELECTION WIDENS: today keep_always does not run on a widened selection (a change to tests/_harness.py), so no kept suite runs at all - make the required suites run in that path too, and pin it. (3) THIS REPO: S.0 already put the registry suites in taskGateAlways; move or copy them into the new key in .claude/audit.config.json so they survive S.4/S.5's narrowing. Measure their cost on this machine (`python3 tools/sweep-selftests.py <suites>` timed; .github/sweep-costs.json is a Windows 4-worker table, not this machine) and report the added per-task gate time. Do NOT edit meta.buildCommands (a plan write the orchestrator owns). (4) The new key needs a Settings control in scripts/panel/_panel_settings.py or a stated exemption in tests/test__panel_settings.py (`_settings_nested_exempt` holds the list-valued executor.sessionMcp - a list-valued key belongs beside it with the reason; a control would also force a screenshot re-capture). DEPENDANTS: tests/test_run_test_gate.py (tga cases for the sibling key), tests/test_validate_config.py (known keys; P228 adds a case that every schema executor key is known - keep it green), tests/test__config.py (dg8/dg9 config readers), hooks/_config.py if it mirrors executor defaults, tools/gate-parity.py (reason-carrying tables), audit-config.schema.json pins in tests/test__refs.py, the plan's buildCommands are written with `/audit:task build-command` (audit-task.py build-command), never by hand.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "description": "86 of 151 red CI runs (2026-12-11..25) came from registry and tree-wide lint suites the task gate did not run. Five of them (test__deps, test__config, test__manifest_merge, test_gen_demo_manifest, tools/gate-parity.py) are in taskGateAlways since P226.1 and S.0 adds the rest; this task makes the guarantee independent of the selection. `executor.taskGateAlways` is promised (COMPATIBILITY.md ~692-698) to mean 'a suite the selection picked runs in the task gate instead of being deferred' - it cannot add a suite the selection did not pick. (1) PRODUCT: add an additive executor key (name it for what it does, e.g. `taskGateRequired`) listing suites that run in every task gate whether or not the selection picked them; absent or empty changes nothing (COMPATIBILITY.md: absence keeps the documented default); a value that is not a list of non-empty strings stops the gate, as taskGateAlways does. Wire it beside `keep_always` (run-test-gate.py ~3426) and `task_gate_always_setting` (~3410); add it to KNOWN_EXECUTOR in scripts/config/_config_rules.py and to audit-config.schema.json; document it in COMPATIBILITY.md and plugins/audit/reference/config.md (where taskGateAlways is documented). (2) THE KEY MUST ALSO HOLD WHEN THE SELECTION WIDENS: today keep_always does not run on a widened selection (a change to tests/_harness.py), so no kept suite runs at all - make the required suites AND the `executor.taskGateAlways` suites run in that path too, and pin both. Today `run-test-gate.py` (~3500-3510) calls `keep_near`/`keep_always` only when the selection did not widen, and `_affected_tests.defer_to_signoff` (~1546-1549) returns no steps on a widening. So a deferring task that touches test support runs only its own `tests.add` suite, and no `taskGateAlways` suite runs. A widening is the selection answering \"every suite\", so running the named suites there is within the promise of COMPATIBILITY.md ~692-698. Add one sentence there saying so: a clarification, not a change of precedence. (3) THIS REPO: S.0 already put the registry suites in taskGateAlways; move or copy them into the new key in .claude/audit.config.json so they survive S.4/S.5's narrowing. Measure their cost on this machine (`python3 tools/sweep-selftests.py <suites>` timed; .github/sweep-costs.json is a Windows 4-worker table, not this machine) and report the added per-task gate time. Do NOT edit meta.buildCommands (a plan write the orchestrator owns). (4) The new key needs a Settings control in scripts/panel/_panel_settings.py or a stated exemption in tests/test__panel_settings.py (`_settings_nested_exempt` holds the list-valued executor.sessionMcp - a list-valued key belongs beside it with the reason; a control would also force a screenshot re-capture). DEPENDANTS: P229.14 (this phase) later moves the split - keep_near, keep_always, this key and the widened-path rule - into one `_affected_tests.task_gate_split` that the writer brief also calls. Keep the new rule in one place (next to `keep_always`) so that move is mechanical. tests/test_run_test_gate.py (tga cases for the sibling key), tests/test_validate_config.py (known keys; P228 adds a case that every schema executor key is known - keep it green), tests/test__config.py (dg8/dg9 config readers), hooks/_config.py if it mirrors executor defaults, tools/gate-parity.py (reason-carrying tables), audit-config.schema.json pins in tests/test__refs.py, the plan's buildCommands are written with `/audit:task build-command` (audit-task.py build-command), never by hand.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "plugins/audit/scripts/governance/run-test-gate.py",
         "plugins/audit/scripts/governance/_affected_tests.py",
@@ -408,7 +407,8 @@
         "mode": "tdd",
         "add": [
           "tests/test_run_test_gate.py: a suite named in the new key runs in the task gate although the selection did not pick it; red without the wiring",
-          "tests/test_run_test_gate.py: the new key absent or empty leaves the task gate's selection exactly as before; a non-list value stops the gate"
+          "tests/test_run_test_gate.py: the new key absent or empty leaves the task gate's selection exactly as before; a non-list value stops the gate",
+          "tests/test_run_test_gate.py: a deferring task whose change widens (a test-support path) runs the taskGateAlways suite in its own gate; with the key absent it runs only its own tests.add suite; red at the phase head"
         ],
         "expectRedFirst": true,
         "gate": [
@@ -463,7 +463,7 @@
       "id": "P229.9",
       "title": "Changelog fragments, the project config and repository hooks select their real readers instead of the whole tree",
       "status": "pending",
-      "description": "WHAT THIS BUYS, stated exactly: a task's gate runs only the suites near the change (keep_near, _affected_tests.py ~1494) plus executor.taskGateAlways / the S.6 key; every other suite the related listing names goes to the deferred run at the phase head. So narrowing the listing makes the DEFERRED RUN SMALLER (speed); it catches nothing more in the task gate - S.6 does that. In tools/affected.py `_select`, a path no rule matches falls to 'UNRECOGNISED, so the full set is selected' (~1311-1315) and `full` becomes the whole listing (~985-993). Every task in this repo declares changelog.d/<id>.<kind>.md, so EVERY task's listing is all ~201 suites (measured: `--list-related changelog.d/P1.1-x.fix.md` prints 201). Add explicit rules: changelog.d/*.md -> the suites and checks that read changelog.d (tools/release.py changelog-check and whatever its suite is; find them by grep and by S.3's read map, not by guess); .claude/audit.config.json -> the suites that read the project config (validate-config, run-test-gate taskGateAlways cases, gate-parity, the hooks' config readers); .claude/hooks/*.py -> their own suites under tests/ and the suites that load them (sweep-selftests runs .claude/hooks suites). Keep the fall-through for genuinely unknown paths. Prove safety with S.2's regression set (must stay green) and name every rule's evidence (a grep hit or a recorded read) in a comment that speaks to the code. DEPENDANTS: tools/affected.py's own --selftest (68 cases at main), tests/test__affected_tests.py, tests/test__gate_derive.py, tests/test__refs.py and tests/test_derive_phase_gate.py (they import or read affected.py), tools/verify.sh --affected, tools/measure-affected-miss.py.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "description": "WHAT THIS BUYS, stated exactly: a task's gate runs only the suites near the change (keep_near, _affected_tests.py ~1494) plus executor.taskGateAlways / the S.6 key; every other suite the related listing names goes to the deferred run at the phase head. So narrowing the listing makes the DEFERRED RUN SMALLER (speed); it catches nothing more in the task gate - S.6 does that. ...and only for deferred lists the run records whole: P229.13 (this phase) stops a list over `_evidence_io.MAX_PATHS` being owed as the whole tree, and P229.11 (this phase) makes `keep_near` keep the near suites under a recorded listing. Measured at the P228 head (a9b25c262): a change to `_decide.py` gave arms {related: 200}, near None, keep_near kept 0. In tools/affected.py `_select`, a path no rule matches falls to 'UNRECOGNISED, so the full set is selected' (~1311-1315) and `full` becomes the whole listing (~985-993). Every task in this repo declares changelog.d/<id>.<kind>.md, so EVERY task's listing is all ~201 suites (measured: `--list-related changelog.d/P1.1-x.fix.md` prints 201). Add explicit rules: changelog.d/*.md -> the suites and checks that read changelog.d (tools/release.py changelog-check and whatever its suite is; find them by grep and by S.3's read map, not by guess); .claude/audit.config.json -> the suites that read the project config (validate-config, run-test-gate taskGateAlways cases, gate-parity, the hooks' config readers); .claude/hooks/*.py -> their own suites under tests/ and the suites that load them (sweep-selftests runs .claude/hooks suites). Keep the fall-through for genuinely unknown paths. Prove safety with S.2's regression set (must stay green) and name every rule's evidence (a grep hit or a recorded read) in a comment that speaks to the code. DEPENDANTS: tools/affected.py's own --selftest (68 cases at main), tests/test__affected_tests.py, tests/test__gate_derive.py, tests/test__refs.py and tests/test_derive_phase_gate.py (they import or read affected.py), tools/verify.sh --affected, tools/measure-affected-miss.py.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
       "files": [
         "tools/affected.py",
         "changelog.d/P229.9.changed.md"
@@ -510,7 +510,7 @@
       "id": "P229.10",
       "title": "The reach graph stops collapsing through the test harness, so one plugin module no longer selects every suite",
       "status": "pending",
-      "description": "`--why-related plugins/audit/scripts/governance/_decide.py` shows the dominant chain: imported by _filed_returns.py > run by tools/lints/_output_lints.py > imported by tools/sweep-selftests.py > run by tests/_harness.py > imported by every tests/test_*.py, so almost any plugin .py reaches ~199 suites. Mechanics: a development file 'runs' every path it names inside a call (tools/affected.py ~688-691, `runs = set(scan['in_call'])`), and `reach_chains` follows imports AND runs transitively (~766-787). Fix the class, not the instance: a path named by a test-RUNNER or harness (sweep-selftests, _harness, _suite) is not a dependency of every suite that imports the harness - the harness runs suites, it is not read by them as code under test. Decide the rule from evidence (S.3's read map: which suites really read _output_lints' targets), keep the documented design for the whole-tree scanners (the related listing leaves them out, tools/affected.py ~48-66 and ~1361-1368; they are graded by the phase gate, and the ones that redden task work run in every task gate through executor.taskGateAlways / the S.6 key - check each such scanner is in one of those lists and say which), and prove: S.2's regression set green, and report the before/after suite counts for _decide.py, _locks.py, _fmt.py, tests/_harness.py. DEPENDANTS: same as S.4 (affected.py's own cases, test__affected_tests, test__gate_derive, test__refs, test_derive_phase_gate, verify.sh --affected, measure-affected-miss), plus the task gate of THIS repo: `executor.taskGateAlways` only keeps suites the selection picked, so a registry suite the narrowed selection no longer picks would silently stop running in task gates - S.6 owns that; do not land S.5 without checking each taskGateAlways suite is still selected for the changes that redden it (S.2's set covers this). The mutation half of measure-affected-miss (`--compare-selector`) takes hours and is NOT run inside this task; the orchestrator runs it at the phase head before sign-off. This task runs last in the phase because the phase's own task gates use tools/affected.py.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "description": "`--why-related plugins/audit/scripts/governance/_decide.py` shows the dominant chain: imported by _filed_returns.py > run by tools/lints/_output_lints.py > imported by tools/sweep-selftests.py > run by tests/_harness.py > imported by every tests/test_*.py, so almost any plugin .py reaches ~199 suites. Mechanics: a development file 'runs' every path it names inside a call (tools/affected.py ~688-691, `runs = set(scan['in_call'])`), and `reach_chains` follows imports AND runs transitively (~766-787). Fix the class, not the instance: a path named by a test-RUNNER or harness (sweep-selftests, _harness, _suite) is not a dependency of every suite that imports the harness - the harness runs suites, it is not read by them as code under test. Decide the rule from evidence (S.3's read map: which suites really read _output_lints' targets), keep the documented design for the whole-tree scanners (the related listing leaves them out, tools/affected.py ~48-66 and ~1361-1368; they are graded by the phase gate, and the ones that redden task work run in every task gate through executor.taskGateAlways / the S.6 key - check each such scanner is in one of those lists and say which), and prove: S.2's regression set green, and report the before/after suite counts for _decide.py, _locks.py, _fmt.py, tests/_harness.py. DEPENDANTS: same as S.4 (affected.py's own cases, test__affected_tests, test__gate_derive, test__refs, test_derive_phase_gate, verify.sh --affected, measure-affected-miss), plus the task gate of THIS repo: `executor.taskGateAlways` only keeps suites the selection picked, so a registry suite the narrowed selection no longer picks would silently stop running in task gates - S.6 owns that; do not land S.5 without checking each taskGateAlways suite is still selected for the changes that redden it (S.2's set covers this). The mutation half of measure-affected-miss (`--compare-selector`) takes hours and is NOT run inside this task; the orchestrator runs it at the phase head before sign-off. This task runs last in the phase because the phase's own task gates use tools/affected.py. At the P228 head (a9b25c262), `python3 tools/affected.py --list-related <path> | wc -l` printed 200 for governance/_decide.py, scripts/_fmt.py, governance/_task_timing.py and tests/_harness.py, and 202 for a changelog fragment, against 202 for `--list-all`. Not every `run by` edge is the harness's. Some product scripts really start others as subprocesses (`close-phase.py` run by `.claude/hooks/guard-release.py`; `drive-phase.py` run by `audit-lookup.py`), and those stay edges. The rule cuts the edge through a test runner or harness only (`tools/sweep-selftests.py`, `tests/_harness.py`, `tools/_suite.py`), not `run` edges in general.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
       "files": [
         "tools/affected.py",
         "changelog.d/P229.10.changed.md"
@@ -519,7 +519,9 @@
         "mode": "tdd",
         "add": [
           "tools/affected.py: --list-related plugins/audit/scripts/governance/_decide.py names its own suite and its importers' suites, far fewer than 199; red at main",
-          "tools/affected.py: a module a suite really imports (directly or transitively through code under test) still selects that suite"
+          "tools/affected.py: a module a suite really imports (directly or transitively through code under test) still selects that suite",
+          "tools/affected.py: for governance/_decide.py, scripts/_fmt.py and governance/_locks.py, no suite in --list-related is reached ONLY through tests/_harness.py (every --why-related chain of each named suite avoids the harness edge); red at main",
+          "tools/affected.py: --list-related tests/_harness.py still names every suite (a harness change reaches them all)"
         ],
         "expectRedFirst": true,
         "gate": [
@@ -536,7 +538,8 @@
       "risk": "high",
       "blockedBy": [],
       "dependsOn": [
-        "P229.9"
+        "P229.9",
+        "P229.13"
       ],
       "attempts": 0,
       "maxAttempts": 3,
@@ -549,6 +552,366 @@
       "completedAt": null,
       "verifiedBy": [],
       "notes": []
+    },
+    {
+      "id": "P229.11",
+      "title": "The suites one import from a change run early whichever arm named them",
+      "status": "pending",
+      "description": "plugins/audit/scripts/governance/_affected_tests.py `select` (~882-1025) runs the related arm first, and `add` dedups by path, so when the plan records a related listing the python arm adds nothing. `near_suites` is then computed only over suites whose arm is 'python' (~963-964), so `near` is absent and `keep_near` keeps nothing. Measured in a scratch copy at the P228 head (a change to governance/_decide.py, this repo's plan meta): arms {related: 200}, near None, keep_near kept 0. With the listing removed, the python arm gives near = own suite + 3 importer suites. So under a recorded listing not even a changed module's OWN suite runs in the task gate. Fix: compute near over every selected suite whichever arm named it - `near_suites(changed, importers, [s['path'] for s in suites])` - after the walk and e2e arms have added theirs. Keep the first namer's arm and basis on each suite and keep the arm order. `importers` exists only when a .py changed and sources were read; otherwise near stays absent, as today. DEPENDANTS, each of which you answer for: `keep_near` (~1494) and its NEAR_IMPORTER_SUITES_MAX cap (unchanged); run-test-gate.py `affected_steps` (~3447) and audit-lookup.py `affected_commands` (~1178) both call keep_near, so the task gate and the writer brief now list the near suites. No case in tests/test_run_test_gate.py or tests/test_audit_lookup.py was found asserting today's empty kept set under a recorded listing (af3 stubs `select`); if a run of those suites shows one, name it in your last message. CACHE: selections are cached per tree under `_SELECTION_VERSION = 2` (~2051, read ~2087); an answer cached before this change has no `near` and would keep answering - bump the version. PLUGIN-BUILD-GUIDE.md (~5359) says near is 'a suite the python arm selected' - correct it to every selected suite. afn7 in tests/test__affected_tests.py (python arm alone) must stay green. Run `python3 tools/measure-context.py --gate` (the brief grows). Measure and report the added task-gate seconds on two recent P228 tasks' changed paths in a scratch copy (tests/test_drive_phase.py becomes a near importer suite for many governance modules). Do not add a cost cap in this task. BASE: main after P228 has landed. Do not copy phase or task ids, or any register id, into code, comments or docs; state the constraint itself.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/_affected_tests.py",
+        "tests/test__affected_tests.py",
+        "tests/test_run_test_gate.py",
+        "tests/test_audit_lookup.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "changelog.d/P229.11.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__affected_tests.py: with a recorded related listing naming the changed module's own suite and a direct importer's suite, select() carries near {own, importer} and keep_near keeps both; red at the phase head (near absent)",
+          "tests/test__affected_tests.py: a suite only the listing names, two imports from the change, is not near; with no .py changed near stays absent; passes at the phase head - an allow twin and regression pin, claiming no red",
+          "tests/test__affected_tests.py: a selection cached at the old _SELECTION_VERSION is recomputed and carries near; red at the phase head (the version is unchanged and the cached answer is served)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__affected_tests.py tests/test_run_test_gate.py tests/test_audit_lookup.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:19:13Z",
+          "reader": "tests/test__affected_tests.py",
+          "reads": "plugins/audit/scripts/governance/_affected_tests.py",
+          "text": "declared to answer a reading: tests/test__affected_tests.py reads plugins/audit/scripts/governance/_affected_tests.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P229.12",
+      "title": "A serial or phase-tree task's gate reads its directory and line-range entries as the paths they cover",
+      "status": "pending",
+      "description": "plugins/audit/scripts/governance/run-test-gate.py `task_changed_paths` (~3248-3271) keeps, when the task has no tree of its own (`own_tree` false: a serial task, or one on the phase tree), only changed paths that are EXACTLY a raw `files` entry: `keep = set(_declared_files(declared))`. Every other reader - the plan gate, the commit scope, the dependants reading - uses one rule, `_task_outputs.covers` (scripts/manifest/_task_outputs.py ~170: an entry covers itself and everything under it, `:line-range` dropped). Proved in a scratch copy: entries ['governance/_decide.py:1-3', 'docs'] and ['governance/', 'docs/'] with both files edited give []. So the gate says the task changed no path, nothing joins and nothing is deferred, and the break shows up as gate-red-base on the next task. Fix: keep a path when any declared entry covers it (`_task_outputs.covers`; run-test-gate may import it - commit-task-work.py in the same layer does). Do not spell the rule a second time. DEPENDANTS: `affected_steps` (~3484, the only caller) now hands more paths to `_affected_tests.select` - a directory entry may select suites or widen ('unrecognised'), which is intended; `_impact._declared_covers` is the same rule, held equal by tests/test__impact.py (keep it green). `coverage` (~2787, `_names_declared`) reads raw entries for a different question: check whether it has the same defect and, if so, say it in your last message as a finding - do not fix it here. Cases near tests/test_run_test_gate.py:5746 and :15138 use plain entries and must stay green. BASE: main after P228 has landed. Do not copy phase or task ids, or any register id, into code, comments or docs; state the constraint itself.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/run-test-gate.py",
+        "tests/test_run_test_gate.py",
+        "changelog.d/P229.12.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_run_test_gate.py: on a shared tree a task declaring `dir` and `a.py:1-3` gets every changed file under dir/ and a.py from task_changed_paths; red at the phase head ([])",
+          "tests/test_run_test_gate.py: a changed `dir-old/x` (shared prefix, not under the entry) and an undeclared file are still left out"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:19:16Z",
+          "reader": "tests/test_run_test_gate.py",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "text": "declared to answer a reading: tests/test_run_test_gate.py reads plugins/audit/scripts/governance/run-test-gate.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P229.13",
+      "title": "A task's run records every suite it deferred, so a long list is owed by name and never read as a widening",
+      "status": "pending",
+      "description": "plugins/audit/scripts/governance/_evidence_io.py (~2149-2154) writes a task run's `deferred` list cut at MAX_PATHS (40, ~819), with `deferredDropped` beside it. `_affected_tests.deferred_owed` (~1589) reads any record carrying `deferredDropped` as a widening. drive-phase.py `deferred_owed`/`suite_owners`/`deferred_commands` (~23023-23083) then run the plan's spelling BARE - every suite - before the next task starts (`deferred_step` ~23127). The cut exists to bound the hash-chained row, but the list's real bound is the project's suite count: the row grammar puts no length bound on it ((DEFERRED_KEY, _TEXTS) ~4831), the journal's per-value bound applies to each string, and the record's byte target RECORD_MAX_BYTES (~3734) holds a few hundred paths. Today this costs little, because lists are ~200 of 202 suites anyway. Once tools/affected.py is narrowed (P229's selection-narrowing tasks), every list of 41 to ~150 suites would still cost the whole tree. Fix: write the whole deferred list (redacted as now). `deferred` is already absent from `RECORD_CUT_ORDER` (~3735), so the cut never removes it; say so in the comment above it (it is the basis of what the phase gate owes, like the failing lines), and correct the comment at ~3680-3687 that says each path list is at most `MAX_PATHS` - the deferred list is no longer. PLUGIN-BUILD-GUIDE.md (~5373-5379, 'a deferred widening, or a list cut at MAX_PATHS, is answered by the recorded spelling called bare') stays true for old records; add that a record written now holds the whole list. Stop writing `deferredDropped`, but keep every reader of it: a record written by an older build still reads as a widening. DEPENDANTS: `_affected_tests.deferred_owed` and `deferred_signoff_refusal` (unchanged readers); drive-phase.py ~14546 counts deferred + deferredDropped (keeps working); afd6 (tests/test__affected_tests.py ~1708), dfr4 (tests/test_drive_phase.py ~29713) and the record built near tests/test_run_test_gate.py:13134 stay green as cases about old records; rs1/rs2 in tests/test__evidence_io.py (row keys carried on the record); audit-plan.schema.json `lastRun` (already unbounded - check); COMPATIBILITY.md: the 4.0.0 entry names deferredDropped as written - add to the unreleased section that it is still read and no longer written, and that the list is whole; plugins/audit/reference/execute-task.md (~326) describes the record - correct it if it says 'cut'. Check that no report/panel/status reader reads deferredDropped (grep) and say what you found. BASE: main after P228 has landed. Do not copy phase or task ids, or any register id, into code, comments or docs; state the constraint itself.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/_evidence_io.py",
+        "COMPATIBILITY.md",
+        "plugins/audit/reference/execute-task.md",
+        "tests/test__evidence_io.py",
+        "tests/test__affected_tests.py",
+        "tests/test_drive_phase.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "changelog.d/P229.13.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__evidence_io.py: a run deferring MAX_PATHS+1 suites writes all of them and no deferredDropped; red at the phase head",
+          "tests/test__affected_tests.py: deferred_owed over that record owes each suite by name with widen == []; a record holding deferredDropped is still owed as a widening; passes at the phase head - an allow twin and regression pin, claiming no red",
+          "tests/test_drive_phase.py: deferred_commands for that record (built through `_evidence_io`'s own record writer, never a literal record, so the case reads what the writer now writes) spells a path list over the suites, not the bare spelling; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__evidence_io.py tests/test__affected_tests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P229.11"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:19:23Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/_evidence_io.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/_evidence_io.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:19:23Z",
+          "reader": "tests/test__affected_tests.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test__affected_tests.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: 'related listing'"
+        },
+        {
+          "at": "2026-12-26T19:19:23Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: '# --- deciding a step on facts'"
+        }
+      ]
+    },
+    {
+      "id": "P229.14",
+      "title": "The writer brief and the task gate take the affected split from one function, the always-run suites included",
+      "status": "pending",
+      "description": "Two copies of one decision. audit-lookup.py `affected_commands` (~1178-1238) selects over the declared files and cuts the selection with `keep_near` only. run-test-gate.py `affected_steps` (~3447-3518) cuts it with `keep_near`, then `keep_always` (executor.taskGateAlways, ~3426, read ~3410/~8709), plus the always-run key and the widened-path rule P229's registry-suite task adds beside them. So the brief tells the writer that a taskGateAlways suite is 'left to the phase gate' (AFFECTED_DEFERRED ~1114); the gate then runs it, and a red costs another writer round. Fix: one function in plugins/audit/scripts/governance/_affected_tests.py, e.g. `task_gate_split(info, always, required)` -> (kept_info, far). It holds keep_near, taskGateAlways, the always-run key, and the widened-path rule. run-test-gate and audit-lookup both call it, and keep_always moves into it. Move the config readers (`task_gate_always_setting` and the always-run key's reader) to plugins/audit/scripts/config/_config_rules.py, so the status layer can read them. A malformed value stops the gate as today; in the brief it is said, not read as empty. The brief passes the declared files (no diff exists yet) and the gate passes the diff. That difference is the input, not the rule; say so in the docstring. DEPENDANTS: tga1-tga3 and the always-run key's cases in tests/test_run_test_gate.py (subject moves, behaviour unchanged); tests/test_audit_lookup.py brief cases (wpb* re-derive from affected_commands - keep the plain composition's bytes unchanged); tools/measure-context.py --gate (brief size); tests/test__config_rules.py; `_brief_context` in audit-lookup.py must read the project config through the moved reader. BASE: main after P228 has landed. Do not copy phase or task ids, or any register id, into code, comments or docs; state the constraint itself.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/_affected_tests.py",
+        "plugins/audit/scripts/governance/run-test-gate.py",
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "plugins/audit/scripts/config/_config_rules.py",
+        "tests/test__affected_tests.py",
+        "tests/test_run_test_gate.py",
+        "tests/test_audit_lookup.py",
+        "tests/test__config_rules.py",
+        "changelog.d/P229.14.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_lookup.py: a brief for a task whose declared module selects a taskGateAlways suite lists that suite's command and does not say it is left to the phase gate; red at the phase head",
+          "tests/test_audit_lookup.py: for one fixture the brief's kept suites equal run-test-gate affected_steps' kept suites; with no key set the brief is byte-identical to before (the allow twin)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_lookup.py tests/test__affected_tests.py tests/test_run_test_gate.py tests/test__config_rules.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P229.11",
+        "P229.8"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:19:26Z",
+          "reader": "tests/test__affected_tests.py",
+          "reads": "plugins/audit/scripts/governance/_affected_tests.py",
+          "text": "declared to answer a reading: tests/test__affected_tests.py reads plugins/audit/scripts/governance/_affected_tests.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:19:26Z",
+          "reader": "tests/test_run_test_gate.py",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "text": "declared to answer a reading: tests/test_run_test_gate.py reads plugins/audit/scripts/governance/run-test-gate.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:19:26Z",
+          "reader": "tests/test_audit_lookup.py",
+          "reads": "plugins/audit/scripts/status/audit-lookup.py",
+          "text": "declared to answer a reading: tests/test_audit_lookup.py reads plugins/audit/scripts/status/audit-lookup.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:19:26Z",
+          "reader": "tests/test__config_rules.py",
+          "reads": "plugins/audit/scripts/config/_config_rules.py",
+          "text": "declared to answer a reading: tests/test__config_rules.py reads plugins/audit/scripts/config/_config_rules.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P229.15",
+      "title": "Every per-run CI slice this machine can run is reachable from one verify.sh selector, and gate-parity names the rest as CI-only",
+      "status": "pending",
+      "description": "This repository only. Its phase gate (meta.buildCommands entries in each phase's testGate: selftests, validate, plugin-validate, gate, report, lint = ruff+vermin, shots, interactive = acme page, vitest) runs none of these per-run CI slices: selftests-floor, selftests-stress (cp1252 + spaced, symlinked TMPDIR), selftests-cp1252, runner, e2e, the lint extras (gate-parity, bench-hooks, measure-context, changelog-check, pii, example-ledgers, browser-install), the manifests extras (ajv, doctor, status gate + render, rendered artifacts, docs index copy, ledger reproducible, scale demo, demo GIF check), js ui_parts_parse, report demo-large and the rendered-plan legs (`sh tools/verify.sh --list`). So a defect they catch is found by CI hours after close: one P228 task's defect came from a spaced TMPDIR, which --spaced finds locally. Add to tools/verify.sh a selector derived from its own slice table, e.g. `--per-run-here`: every per-run slice this OS can run, never a hand-written list. Declare each slice that cannot run here (the windows code-page cells and windows-only legs) as CI-only, with its reason, in one table in verify.sh. Extend tools/gate-parity.py: every per-run slice is either reached by the selector or declared CI-only with a reason; red when a slice is neither. A slice the selector owes but cannot run here (the floor interpreter is absent on the owner's Mac) FAILS the selector, naming the interpreter to install and the FLOOR_PYTHON variable - never a silent skip. The owner may decide otherwise (gate-gaps study, open question 1): if he picks 'CI-only with vermin as the local proxy', declare the floor CI-only with that reason instead. Measure the selector's wall time on this machine and report it. Do NOT edit meta.buildCommands or any phase's testGate: adding `sh tools/verify.sh --per-run-here` as a build command (`/audit:task build-command`) and to new phases' testGate is the orchestrator's plan write, which your last message proposes with the measured cost. DEPENDANTS: .github/workflows/ci.yml (unchanged - CI keeps calling --only <slice>; gate-parity reads it); tools/gate-parity.py --selftest and --list; tools/verify.sh --list consumers (tools/sweep-selftests.py reads nothing of it; check tools/prove-gates.py's derived rows if the check is a new lint); CONTRIBUTING.md gate section (name the selector; no number without the command that prints it). BASE: main after P228 has landed. Do not copy phase or task ids, or any register id, into code, comments or docs; state the constraint itself.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "files": [
+        "tools/verify.sh",
+        "tools/gate-parity.py",
+        "CONTRIBUTING.md",
+        "changelog.d/P229.15.changed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tools/gate-parity.py: a per-run slice that is neither reached by --per-run-here nor declared CI-only fails parity by name; red when the check is removed",
+          "tools/gate-parity.py: a windows cell declared CI-only with a reason passes; a CI-only row with no reason fails (the allow twin and its red counterpart)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tools/gate-parity.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P229.6"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:19:38Z",
+          "reader": "tools/gate-parity.py",
+          "reads": "tools/verify.sh",
+          "text": "declared to answer a reading: tools/gate-parity.py reads tools/verify.sh - quotes its text beside its path: 'npx vitest run'"
+        }
+      ]
+    },
+    {
+      "id": "P229.16",
+      "title": "Gate steps that share a machine resource never run at once: a declared resource lock is held by the step, wherever it was started",
+      "status": "pending",
+      "description": "Field report 3, item 3 (second half). TODAY: a wave's gate members are started together - `auto_run` (drive-phase.py ~25644) starts every command at once, and so does a main loop following WAVE_RULE. No config key or gate field says two steps cannot run concurrently (grep `gateConcurrency`, `parallel`: nothing in config/_config_rules.py KNOWN_EXECUTOR ~92). The field project's e2e steps share fixed ports, Docker containers and one Android emulator, so three gates at once go red on each other. PRIOR ART: CTest's RESOURCE_LOCK (tests naming the same lock never run concurrently) versus RUN_SERIAL (a test runs alone) - the documented lesson is that the whole-run switch serialises far more than needed; Bazel's `exclusive` tag and GitHub Actions `concurrency` groups are the same two shapes. OPTIONS: (a) `executor.gateConcurrency: 1`, the field user's suggestion - serialises lint and unit steps that could overlap, and holds only for runs the drive schedules; (b) RECOMMENDED: named resources per gate step, enforced by run-test-gate itself around the step, so the exclusion holds for a wave, a hand run, a second drive and a base run alike. FIX: add the additive config key `executor.gateResources` - `{\"<resource>\": [\"<gate entry name>\", ...]}` (absent or empty changes nothing; a value that is not that shape stops the gate as taskGateAlways does). run-test-gate takes a lock per resource the step's entry name holds (governance/_locks.py, keyed by the git common dir and the resource, so every worktree of one repository shares it), in sorted order to rule out deadlock, for the step only; the step record gains `waited` {resource, seconds, holder} and the wait is NOT counted against the step's timeout. While waiting the run's progress record says so, so the drive's wait (`gate_wait_said` ~14943, `unread_launch` bound) reads 'waiting for <resource> held by <run>' and does not cut it as gate-cancelled. A derived step (the affected suites) inherits the resources of the declared entry it was derived from. ACCEPTANCE: two gate runs in two worktrees of one repo whose `e2e` entry holds resource `emulator` run their e2e steps one after the other (records show non-overlapping step windows and one `waited`), while their lint steps overlap; with the key absent both e2e steps overlap as today. DEPENDANTS: KNOWN_EXECUTOR and schema/audit-config.schema.json, panel settings (_panel_settings.py executor rows), reference/config.md, COMPATIBILITY.md config section (an added key: absence keeps today's behaviour - add its paragraph), `_evidence_io` run record shape and its byte bound (one small optional field), the drive's wait reading, tests/test_run_test_gate.py, tests/test__config_rules.py, tests/test__panel_settings.py. Phase, task, bug and finding ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint itself. Stdlib only, Python 3.8, no annotations/typing/f-strings/walrus, %-formatting. Line numbers are at the P230 checkout head a0e384b45 (~); re-read every one at your base.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/governance/run-test-gate.py",
+        "plugins/audit/scripts/governance/_locks.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/config/_config_rules.py",
+        "plugins/audit/schema/audit-config.schema.json",
+        "plugins/audit/scripts/panel/_panel_settings.py",
+        "plugins/audit/hooks/_config.py",
+        "plugins/audit/reference/config.md",
+        "COMPATIBILITY.md",
+        "tests/test_run_test_gate.py",
+        "tests/test__config_rules.py",
+        "tests/test__panel_settings.py",
+        "tests/test_drive_phase.py",
+        "changelog.d/P229.16.added.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_run_test_gate.py: two concurrent gate runs in two worktrees of one scratch repo whose `e2e` entry holds resource `emulator` record non-overlapping e2e step windows and a `waited` field on the second; red at the P229 base (they overlap)",
+          "tests/test_run_test_gate.py: the twin - the same runs with `executor.gateResources` absent overlap, and a lint step holding no resource overlaps in both",
+          "tests/test_drive_phase.py: a gate whose progress record says it waits for a resource is read as waiting, never as gate-cancelled, past the launch bound"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__config_rules.py tests/test__panel_settings.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:21:55Z",
+          "reader": "tests/test_run_test_gate.py",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "text": "declared to answer a reading: tests/test_run_test_gate.py reads plugins/audit/scripts/governance/run-test-gate.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:21:55Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:21:55Z",
+          "reader": "tests/test__config_rules.py",
+          "reads": "plugins/audit/scripts/config/_config_rules.py",
+          "text": "declared to answer a reading: tests/test__config_rules.py reads plugins/audit/scripts/config/_config_rules.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:21:55Z",
+          "reader": "tests/test__panel_settings.py",
+          "reads": "plugins/audit/scripts/panel/_panel_settings.py",
+          "text": "declared to answer a reading: tests/test__panel_settings.py reads plugins/audit/scripts/panel/_panel_settings.py - its own suite"
+        }
+      ]
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",

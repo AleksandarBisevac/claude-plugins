@@ -1,0 +1,1261 @@
+{
+  "id": "P231",
+  "title": "Every drive stop has a kind, an empty diff closes without a commit refusal, and a finding has one holder",
+  "status": "pending",
+  "description": "Mechanism audit 2026-12-26 (quality-gates-internal reports/2026-12-26-mechanism-audit/); the nine wave9 studies integrated and reviewed in plans/2026-12-17-4-1/wave9/INTEGRATION.md (tasks from integrated-tasks.json, review response in its section 8). Every med/high finding holds 4.1, which releases after P235. Tasks are added in the integration's file order: two tasks sharing a declared file land in id order. Content: the six primitives' first owners, the no-op path, commit refusals by kind, the commit path's NUL reader, claim re-binding. Runs after P229.",
+  "desiredOutcome": "The primitives every later fix reads exist and have one owner each: a closed table of drive stop kinds and its lint, the stale-claim vocabulary, one reading of whether declared work changed since its start, one code identity, one holder per finding, the bug-status derivation; an empty declared diff is decided before the commit; a task commit refusal carries a kind from one table and the drive answers each kind; the commit path reads git listings NUL-separated; every act that moves a writer's claim re-binds it.",
+  "testGate": [
+    "selftests",
+    "validate",
+    "plugin-validate",
+    "gate",
+    "report",
+    "lint",
+    "shots",
+    "interactive",
+    "vitest"
+  ],
+  "blockedBy": [
+    "P229"
+  ],
+  "baseRef": null,
+  "branch": null,
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": []
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P231.1",
+      "title": "Every drive stop declares its kind from one closed table, and a stop whose condition persists can only be added as a decision",
+      "status": "pending",
+      "description": "PRIMITIVE (every stop is a decision): a stop whose condition would hold again on the next `next` is a decision with an answer that changes an input to its condition. TODAY: drive-phase.py `_stopped(ctx, why)` (~24265) records nothing, so `--answer` after it is routed `answer-nothing` by `_pending_route` (~13518); 124 call sites carry no statement of whether their condition persists. FIX: (1) add `STOP_KINDS` to _decide.py beside DECISIONS - an ordered dict of kind -> one-sentence definition: `environment` (git, a file, a process or a launch failed or was unreadable at this call; the next `next` asks again), `outside-edit` (the remedy is an edit only a human can make outside the plugin's records - config, the work tree, a command the plan names; the words name that edit and never a plugin verb), `verb-refusal` (refuses the caller's own invocation - submit, --slice, deferred-run - and is not printed by `next` as a step), `answer-outcome` (an answer could not be carried out and the decision is recomputed with its answers on the next `next`), `terminal` (the step stands, nothing re-asks it), `defect` (an input the drive built itself is malformed; only a code fix clears it), `relayed` (a sub-verb's refusal in its own words and remedy; persistence is the verb's), and the transitional `owed-decision` (a persisting stop not yet converted). (2) Change the signature to `_stopped(ctx, kind, why)`; it raises ValueError for a kind not in STOP_KINDS, sets `ctx['stopKind']`, and `signal()` (~25212) adds a `stopKind` field to the `--signal` JSON (additive; `step` stays `stopped`); `relay_refusal` sets `stopKind` `relayed`, and the one `_stopped` that re-emits a kept relay (row 38 below) passes it; the lint allows `relayed` nowhere else. (3) Pass the kind at every call site per the CLASSIFICATION APPENDIX at the end of this description (the reviewed table - the reviewer grades your call sites against it; only the owed rows land in code, as the frozen table): its owed rows get `owed-decision`. A site you judge differently from the appendix is not relabelled silently - name it and why in your last message. (3b) DIRECT STOPS: the stops that return `E_STOPPED` without `_stopped` (listed after the appendix) would carry no `stopKind`; route the `stopped - ` ones through `_stopped` and the others through one helper `_stop_text(ctx, kind, text)` (validates the kind, sets `ctx['stopKind']`, returns the text as it is), so no stop reaches `--signal` without a kind. (4) `_unrouted_stops` (~18847) reads a stop's words as `call.args[1]` (~18863); after the signature change that argument is the kind literal, so ps1 would pass vacuously over the real source - a green guard asserting nothing. Make the walker read `args[2]` (the words), and add a planted case proving ps1 still goes red on an unrouted stop written in the three-argument form. Then, in tests/test_drive_phase.py, beside `ps1` and modelled on `_unrouted_stops`/`_PLANTED_STOPS` (~18799-18960), add an AST case over drive-phase.py's source: every `_stopped` call's kind argument is a string literal in STOP_KINDS; no `environment` or `outside-edit` call whose literal words name a plugin verb (`audit-task.py`, `/audit:`, `commit-task-work.py`, `--accept-open`, `by hand`) - a plugin verb as remedy is an answer the drive should run; every `owed-decision` call's enclosing function is a row of an exact frozen table `_OWED_DECISION_SITES` (function name -> count), and a row with no such call is stale and fails - so a new persisting stop cannot be added without editing that table in review, and each later task of this phase deletes its rows; any `E_STOPPED` in a returned tuple or an assignment outside `_stopped` and `_stop_text` is reported (so a new direct stop cannot skip the kind); a planted fixture holds one bad call per rule (red twins) and one compliant call (the allow twin). State in the case's message that persistence is a judgement made at the raise site and reviewed there. DEPENDANTS you answer for: every caller of `_stopped` (124 sites, mechanical), tests that call `M._stopped` (~33920, ~34006) and the ps1 fixture (`_PLANTED_STOPS` uses the two-argument form - update it), `signal()`/`--explain` readers and `auto` (D ~25449, reads `verb` only - confirm unchanged), tests/test__decide.py (a STOP_KINDS shape case), reference/orchestrator.md (one paragraph: what a stop kind tells the orchestrator - `environment` may clear on the next `next`, `outside-edit` owes the named edit, nothing else is a stop), plugins/audit/README.md's drive section (one sentence: `--signal` carries `stopKind` - operator loops script against the signal, so its vocabulary is named where they read, though it is not a COMPATIBILITY promise). Files of 400+ lines owe section markers (both already have them). BASE: main after P228 has landed; the queued keys in blockedBy land first, so re-read every line number at your base - they are P228-head numbers (~). Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint. No register ids anywhere. Every decision you add or change: its DECISIONS row (and the needs-reason tuple), a `decide-<name>` STEPS entry with line and rule, SIGNAL_VERBS, PHASE_DECISIONS when sign-off owns it, `withheld` when an answer can be dead, and the decision list in reference/execute-task.md or reference/phase-signoff.md; COMPATIBILITY.md ~284 already says `decision` and `word` may gain members, so no entry is owed for an added one.  CLASSIFICATION APPENDIX (the reviewed table; rows are `n ~line function: kind [-> the task that converts it]`, line numbers at the P228 head - re-find each by function at your base; a row range covers that many calls): 1 ~1454 _verb_with_text: defect; 2 ~2828 decision (writer setting): outside-edit; 3 ~3635 dispatch (writer setting / no session): outside-edit; 4 ~3656 dispatch (hand-out not recorded): environment; 5 ~3667 dispatch (reviewer hand-out not recorded): environment; 6 ~3677 dispatch (review-fix unknown): environment; 7 ~3802 writer_preflight: outside-edit; 8 ~3955 reviewer_dispatch (setting): outside-edit; 9 ~3961 reviewer_dispatch (brief unreadable): environment; 10 ~4834 reviewer_unread (opened no file twice): owed-decision -> P232.11; 11 ~4867 reviewer_session_step (stream uncountable): owed-decision -> P232.11; 12 ~4889 reviewer_session_step (machine path): owed-decision -> P232.9; 13 ~4918 reviewer_session_step (filed read): environment; 14 ~5257 resume_writer (no session): outside-edit; 15 ~5269 resume_writer (prompt write): environment; 16 ~7795 note_mark (fails path scrub): defect; 17 ~7800 note_mark (save refused): environment; 18 ~9851 widen_requested: environment; 19 ~11185 writer_answer (git/stream read): environment; 20 ~11263 file_writer_return (tree moved): environment; 21 ~11335 file_writer_return (run read): environment; 22 ~11649 scope_gate (SCOPE_SETTLED): owed-decision -> P232.16; 23 ~11968 follow_red_gate (recipe): outside-edit; 24 ~12540 ci_red_stop: owed-decision -> P233.12; 25 ~14176 close_task (note refused after close): terminal; 26 ~14850 phase_setup_stop: environment; 27 ~15404 handout_refusal (gate line refused): outside-edit; 28 ~15504 background_gate: environment; 29 ~15792 add_tree (setup): environment; 30 ~15914 commit_member_records (status): environment; 31 ~15934 commit_member_records (dirty checkout): outside-edit; 32 ~16013 unsettled_stop (copy stands; names restore): owed-decision -> P232.18; 33 ~16068 advance_member (move error): environment; 34-37 ~16797-16828 keep_old_tree: answer-outcome; 38 ~17669 stop (redo keeping relay): relayed; 39-51 ~17883-17978 recut_tree / after_kept: answer-outcome; 52 ~17996 recut_tree (remove kept by hand): outside-edit; 53 ~18001 recut_tree: answer-outcome; 54 ~18020 recut_tree (remove kept by hand): outside-edit; 55 ~18074 rebind_claim: environment; 56 ~18543 open_wave (no HEAD): environment; 57-58 ~18785-18794 kept_tree_stop: outside-edit; 59 ~19408 finish (record not spent): environment; 60-62 ~19564-19665 phase review dispatch (setting): outside-edit; 63 ~19824 phase_review_session_step (uncountable): owed-decision -> P232.11; 64 ~19839 phase_review_session_step (opened no file twice): owed-decision -> P232.11; 65-69 ~19990-20020 take_slice: verb-refusal; 70-74 ~20359-20446 triage (record reads): environment; 75 ~20975 collective_return_unread (blocked): owed-decision -> P232.7; 76 ~21027 phase_return_unread_answer (block): owed-decision -> P232.7; 77 ~21062 validation_dispatch (setting): outside-edit; 78-82 ~21129-21169 validation_step: owed-decision -> P232.6; 83 ~21237 hand_back (owner not done): owed-decision -> P232.5; 84 ~21245 hand_back (journal read): environment; 85 ~21254 hand_back (closed again, no commit): owed-decision -> P232.4; 86 ~21388 findings_dispatch (brief): environment; 87 ~21441 sendback_dispatch (setting): outside-edit; 88 ~21542 review_high_fix (no review read): environment; 89 ~21563 review_high_fix (nothing to add): owed-decision -> P232.15; 90 ~21588 blocked_tree_stop (git unknown): environment; 91 ~21604 blocked_tree_stop (names cancel/unblock): owed-decision -> P232.18; 92 ~21673 cap_stop: owed-decision -> P232.4; 93-95 ~21699-21712 review_findings_step (git): environment; 96 ~21718 review_findings_step (unowned): owed-decision -> P232.5; 97 ~21732 review_findings_step (rounds read): environment; 98 ~21846 chosen_phase_gate: environment; 99 ~22063 lint_probe (timeout/unrunnable): owed-decision -> P233.18; 100 ~22071 lint_probe (status unread): environment; 101 ~22075 lint_probe (checkout moved): outside-edit; 102 ~22083 lint_probe (not proven): owed-decision -> P233.18; 103 ~22092 lint_probe (refused): owed-decision -> P233.18; 104 ~22480 apply_phase_answer (not-reachable): answer-outcome; 105 ~22530 decline_answer: answer-outcome; 106 ~22697 drive_task (unknown status): outside-edit; 107 ~22893 drive_phase (wave width): outside-edit; 108 ~23948 fix_refused_filing: owed-decision -> P232.15; 109 ~23984 deferred_red_answer (queued refused): answer-outcome; 110 ~24004 deferred_red_answer (fix adds nothing): owed-decision -> P232.15; 111 ~24145 deferred_run: verb-refusal; 112-124 ~24498-24840 red_run, take_stamp, submit_tree, submit: verb-refusal. DIRECT STOPS (not `_stopped` today; route each as stated): `close_task` ~14074 and `advance` ~14258, ~14298, ~14320, ~14333 (a filed return or review key unreadable) -> `_stopped(ctx, 'environment', ...)`; `drive` ~22736, `one_next` ~25483, `run_base_run` ~26122, `run_deferred_run` ~26143, `run_review_beside` ~26164, `run_prove_beside` ~26186 (a ValueError caught at the top) -> `defect`; `restore_tree` ~26085 -> `verb-refusal`; `measure_launch` ~7478 and `deferred_run` ~24208/~24211 (subcommand results) -> `verb-refusal` through `_stop_text`; `relay_refusal` ~1425 -> `relayed` through `_stop_text`; `drive_task`'s `stop-blocked` arm ~22701 -> `owed-decision` through `_stop_text`, converted by P232.17; `red_gate_stop` ~21883 (its remedy is `audit-task.py add`) -> `owed-decision` through `_stop_text`, converted by P233.19. The frozen `_OWED_DECISION_SITES` table is the owed rows above plus those two, counted per enclosing function. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P232.11 = A reviewer that opened no file twice, or left a stream the drive cannot count, ends on the no-reviewer-return decision instead of a repeating stop; P232.9 = A reviewer return naming a machine path is resumed once with the refusal and then decided, never a bare stop; P232.16 = A green that cannot be bound to the declared files is a decision with retry, not a stop; P233.12 = A CI run still in flight is a wait, and a red CI at the graded head is a decision; P232.18 = A start held by a blocked task's uncommitted work, or by an unsettled tree, is a decision whose answers the drive runs; P232.7 = An unreadable phase or validation return a human blocked on can be taken back up: validation offers a fresh pass, and the review's blocked stop names the filing verb; P232.6 = A refused validation return is spent: the next pass covers the findings still open, and a spent budget is a decision with redispatch, never a hand edit; P232.5 = A confirmed finding no closed task owns is the triage decision with fix, carry and leave, never a stop; P232.4 = Under a writer session, the round cap and a re-opened task that closed again at no commit are the round-cap decision, so sign-off is always reached through its own checks; P232.15 = deferred-red and review-high withhold fix when it cannot add a task, naming the answer that can; P233.18 = A lint probe that did not prove green is held, and the next step asks a decision instead of running it again; P232.17 = A stalled phase is a decision whose answers unblock or start the task, and tree-not-moved can be rechecked once the tree changed; P233.19 = A red phase gate at sign-off is a decision whose fix answer adds the task the stop tells a human to add.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/governance/_decide.py",
+        "tests/test_drive_phase.py",
+        "tests/test__decide.py",
+        "plugins/audit/reference/orchestrator.md",
+        "plugins/audit/README.md",
+        "changelog.d/P231.1.changed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: the stop-kind lint refuses a planted `_stopped` with no kind, one with an unknown kind, an `outside-edit` stop naming `audit-task.py`, and an `owed-decision` call outside the frozen table, and passes the compliant planted call (the allow twin); red at the phase head (no kind argument exists)",
+          "tests/test_drive_phase.py: the real drive-phase.py source passes the lint, and the owed table's rows match the owed call sites exactly (a stale row fails); red at the phase head",
+          "tests/test_drive_phase.py: a `next --signal` that stops on an environment stop carries `stopKind: environment`; red at the phase head",
+          "tests/test__decide.py: STOP_KINDS holds each kind with a non-empty definition and `_stopped`-style validation refuses an unknown kind; red at the phase head",
+          "tests/test_drive_phase.py: ps1 still goes red on a planted unrouted stop written as `_stopped(ctx, 'environment', <words>)` - the walker reads the words argument; red at the phase head (the walker reads args[1], the kind, and passes it vacuously)",
+          "tests/test_drive_phase.py: a planted `return E_STOPPED, '...'` outside `_stopped`/`_stop_text` is reported by the stop-kind lint and the real source holds none, the thirteen direct `stopped - ` returns included; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__decide.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:19:51Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:19:51Z",
+          "reader": "tests/test__decide.py",
+          "reads": "plugins/audit/scripts/governance/_decide.py",
+          "text": "declared to answer a reading: tests/test__decide.py reads plugins/audit/scripts/governance/_decide.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P231.2",
+      "title": "One 'still owed' predicate: a pure verdict over facts, asked before any paid dispatch, cheap when the facts settle it",
+      "status": "pending",
+      "description": "Several paid dispatches act on a claim recorded earlier, with no check that it still holds: a hand-back mark (a finding confirmed at an older head), a fix task (a finding filed before other landings), a CI dispatch (a head whose code CI already graded), a task gate (a round that changed nothing), a deferred sweep, a session hand-out. FIX: a new pure module plugins/audit/scripts/governance/_still_owed.py holding THE predicate, one function per claim kind behind one entry, e.g. `still_owed(kind, facts) -> (verdict, basis)`, verdict one of OWED, NOT_OWED, INCONCLUSIVE (module constants), basis one sentence naming the fact that decided. Kinds and their ordered arms (the caller gathers the facts; this module calls no git and reads no file): `finding` - plan-settled (fixTask+commit, or a status) -> NOT_OWED; held by another task (the holder the caller read) -> NOT_OWED; the cited paths are known and the commits since the claim's head touching them are known to be none -> OWED; anything else (git could not answer, no readable cite, a commit touched a cited path) -> INCONCLUSIVE. `fix-task` - every finding the task fixes answers NOT_OWED under `finding`, or is a deferred-suite finding whose suite was checked green at a code identity taken after the finding was filed -> NOT_OWED; a task fixing a bug -> OWED always (a bug stays open until its own fix lands); else the worst of its findings. `gate` - the declared files did not move since the start (the caller passes the shared reading's answer) -> NOT_OWED; moves unknown -> OWED. `ci` - the head's code identity equals one CI already graded -> NOT_OWED, except a grading whose conclusion is the runner's own (timed_out, startup_failure) -> OWED; an open red at the same identity -> NOT_OWED; else OWED. `deferred-result` - the result's head identity equals the launch's -> OWED to fold, else INCONCLUSIVE. `handout` - the existing launch facts (status, start, supersession) plus: a phase-level hand-out whose head identity differs from HEAD's -> NOT_OWED; a reviewer hand-out whose writer round is not current -> NOT_OWED. THE FAIL RULE, stated in the module docstring and enforced in one place: a missing fact is never a default; for every kind but `finding`, INCONCLUSIVE is returned to the caller as OWED by a helper (`owed_or_check`) the callers use, so the predicate can remove a dispatch only on positive evidence and never removes a guard; `finding` alone returns INCONCLUSIVE, because it has a read-only reviewer-sized check (the validation pass) its caller sends it to. Facts are a plain dict with documented keys; a fact key the kind needs that is absent reads as unknown, not as false. The five duties for a new .py: tests/test__still_owed.py printing the N/M contract, `_deps.LAYERS` placement (a pure module - the lowest governance layer that holds pure helpers; it imports nothing of the plugin but `_output` if anything), a tree line and section in PLUGIN-BUILD-GUIDE.md, the PATH_PREAMBLE, no `safe_stdio` (no __main__). No caller is wired in this task - each later task wires one kind and owns its call site; this task exposes the vocabulary they all read. DEPENDANTS: every later SC task; tools/prove-gates.py derives lint rows only from lint files, so none owed; `_deps.layer_violations()` and the coverage classifier will fail the build if the five duties are not met. BASE: main after P228 has landed, with the phases queued before this one (P230's tasks, and the tasks named in blockedBy) landed first; every line number here is read at P228 head a9b25c262 and marked ~, so re-read each at your base. Phase, task, study and primitive ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint. No register ids (F-n, BUG-n, P2xx-Rn, C-n) anywhere you write.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/governance/_still_owed.py (new)",
+        "tests/test__still_owed.py (new)",
+        "tools/lints/_deps.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "changelog.d/P231.2.added.md",
+        "tests/test__still_owed.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__still_owed.py: each kind's every arm answers its verdict and a basis naming the deciding fact; red at the phase head (the module does not exist)",
+          "tests/test__still_owed.py: a fact absent from the dict reads as unknown - `finding` gives INCONCLUSIVE and every other kind gives OWED through `owed_or_check` - never NOT_OWED (the fail-loud twin; mutate the helper to return the raw verdict and the case goes red)",
+          "tests/test__still_owed.py: `ci` with the same identity but conclusion timed_out answers OWED (the twin keeping a runner-side red re-dispatchable); `fix-task` holding a bug answers OWED with every finding settled"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__still_owed.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": []
+    },
+    {
+      "id": "P231.3",
+      "title": "One reading of whether a task's declared work changed since its start, structured, shared by every close and the drive",
+      "status": "pending",
+      "description": "Replaces SF.4. TODAY the question 'did the declared work move since the start' is answered twice: plugins/audit/scripts/manifest/audit-task.py `_no_change_moves` (~8137-8187, sentences, `(None, notes)` when it cannot tell), read only by `cmd_done --no-change` (~8900-8928), and commit-task-work.py's pair `changed` (~1603, declared paths pending) + `earlier_attempt` (~1489, the attempt span), which P231.12 moves onto this. Neither handles: a declared path git IGNORES (invisible to `git status`, so it reads 'unchanged'), a task declaring NO work (returns `[]`, which reads 'nothing moved'), and span commits another plan task records as its own (`_scoped_commit.attempt_span` ~1859 drops them silently, so a no-change close cannot name the commit that already landed the work). FIX: add `declared_change(project, git_root, plan, phase, task, start_head=None, records=())` to plugins/audit/scripts/governance/_scoped_commit.py (it already holds `attempt_span`, `start_head_of`, `declared_work`, `status_paths`; `_held_reading.porcelain_paths` is a one-line wrapper over `status_paths`, so no new edge) returning a dict: `state` one of `changed` | `unchanged` | `cannot-tell` | `no-declared-work`; `uncommitted` (status under the declared entries - a deletion and both halves of a rename included); `committed` [(plan path, sha)] in the attempt span, newest first; `landedByOthers` [(plan path, sha, taskId)] - extend `attempt_span` to return the commits it excludes as another task's, keeping its existing callers' answer unchanged; `ignored` (declared paths present and ignored by git: `git check-ignore`; when nothing else moved they make the state `cannot-tell`, mirroring commit-task-work's `ignored_refusal`, which runs ahead of its do-nothing answers for the same reason); `before` - only when `unchanged`, for each declared path the last commit touching it at the start head and the plan task recording that commit, or None (a path absent at the start head says so: a deletion that already held); `notes`; `why`. Declared work is `declared_work` (records excluded, line suffix dropped, a directory entry used as a pathspec). `git_root` is the TREE READ - a wave member's own tree before integration, the phase tree after - so callers pass the tree they stand in. Leave the span's `git log` reading as it is: P231.19 (later in this phase) converts every git path listing in `_scoped_commit.py`, `attempt_span`'s log included, to NUL-separated output through one parser - one owner of that change. `cmd_done --no-change` calls it and words its two refusals from it (same wording as today, plus the landed-by-others basis when present); DELETE `_no_change_moves` in this task (no second path); `_start_head` stays in audit-task.py unless another caller needs it below. Docstring states CANNOT TELL IS NEVER UNCHANGED and the table of declared-work shapes (edit, deletion, rename, generated follower, ignored file, file another task landed, no declared work) with the state each gets. DEPENDANTS you answer for (corrected by review): the caller is `_locked_done` (~8784, the call at ~8900), not `cmd_done`; a fourth `attempt_span` caller, audit-task.py `_close_evidence_refusal` (~8321), must keep its answer; deleting `_no_change_moves` reaches tests/test__config.py ~5105 (the `_FILES_ALONE_EXEMPT` row naming it - delete or repoint it, a stale row is red), tests/test__scoped_commit.py ~1393-1417 and tests/test_audit_task.py ~23766-23808 (direct calls and `NESTED_MOVES_CLAUSE` - move them to `declared_change`), and PLUGIN-BUILD-GUIDE.md ~9801 (names the function); `cmd_done --no-change` and its pinned refusals (tests/test_audit_task.py, grep `closes --no-change`); `own_commit` (drive-phase.py ~13222) and commit-task-work.py `earlier_attempt`, both callers of `attempt_span` whose answer must not change; `_held_reading.declared_rels` (its docstring names `_no_change_moves` - repoint it); P231.12, P231.13, P231.15, P231.16 and the queued SF.7 (gate skip over an unchanged round) all consume this function - its shape is their contract. BASE: main after P228 has landed; the field-report tasks (P230) and the queued tasks named in blockedBy land first, so re-read every line number below at your base - they are P228-head numbers. Phase, task and study keys in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint. No register ids anywhere. TASKS NAMED ABOVE (each id is a task of this plan; a key left as a key is a retired spec another task carries - write no id or key into code, comments or docs): SF.4 = the stale-fix spec replaced by P231.3 (One reading of whether a task's declared work changed since its start, structured, shared by every close and the drive); P231.12 = The task commit exports the declared-work reading as a field of its answer and names the no-change close first when nothing declared changed; P231.19 = Git path listings on the commit path are read NUL-separated through one parser, and a lint refuses a listing without -z; P231.13 = An empty declared diff is decided before the commit: a clean review closes no-change on its basis, anything else is the no-change decision, never commit-refused; P231.15 = High-risk confirmation is asked only over a declared diff that would commit something; P231.16 = The reviewer of an empty declared diff is told so and asked whether nothing was owed, with the basis git gives; SF.7 = the stale-fix spec replaced by P232.20 (No task gate is launched over a writer round that left the declared files unchanged).\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/_scoped_commit.py",
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "plugins/audit/scripts/manifest/_held_reading.py",
+        "tests/test__scoped_commit.py",
+        "tests/test_audit_task.py",
+        "tests/test__config.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "changelog.d/P231.3.changed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__scoped_commit.py: `declared_change` answers each declared-work shape apart - an untouched edit is `unchanged` with `before` naming the last commit; an uncommitted deletion and a span-committed deletion are `changed`; a committed rename is `changed` whether the old or the new name is declared; a declared path absent at the start head and now is `unchanged` with `before` saying absent; a span commit another plan task records is `unchanged` with `landedByOthers` naming that task; a declared ignored file with nothing else moved is `cannot-tell` naming it; a task declaring only records is `no-declared-work`; a start head off HEAD's history is `cannot-tell`; red at the phase head (the function does not exist there)",
+          "tests/test__scoped_commit.py: `attempt_span`'s answer to its existing callers is byte-identical with and without the excluded-commits extension (the twin that keeps own_commit and the task commit unchanged)",
+          "tests/test_audit_task.py: `done --no-change` still refuses a task whose declared file changed in the attempt and one whose span cannot be read, with today's wording, through the shared reading, and now refuses a task whose only declared file is ignored by git (it is never closed over a file git cannot see); red at the phase head for the ignored-file case"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__scoped_commit.py tests/test_audit_task.py tests/test__config.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P230.14"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:19:55Z",
+          "reader": "tests/test__scoped_commit.py",
+          "reads": "plugins/audit/scripts/governance/_scoped_commit.py",
+          "text": "declared to answer a reading: tests/test__scoped_commit.py reads plugins/audit/scripts/governance/_scoped_commit.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:19:55Z",
+          "reader": "tests/test_audit_task.py",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P231.4",
+      "title": "One code identity answers whether two commits or trees hold the same code, and the drive's own copy is deleted",
+      "status": "pending",
+      "description": "BASE: main after P228 has landed. Do not copy phase or task ids into code. TODAY \"the same code\" is computed twice: run-test-gate.py `reuse_identity` (~3977) hashes `_tree_stamp.content_digest` over everything but `_evidence_io.recorded_paths`; drive-phase.py `code_moved` (~6523) and `under_recorded` (~6563) diff two commits with git and drop recorder paths. Every other record compares raw shas (`same_head`, `==`). FIX - add to plugins/audit/scripts/governance/_verdict_binding.py (first layer above `_evidence_io` and `_tree_stamp` in tools/lints/_deps.py LAYERS; the drive already imports it; check run-test-gate.py may import it and add the import line with its noqa reason): (1) `code_key(project, manifest_path, commit=None, tree=None, config=None)` -> `{key, basis, excluded, unexcluded}`: `_tree_stamp.commit_digest` for a commit, `content_digest` for a live tree (`tree` or project), both with `recorded_paths` excluded, so a commit and a clean checkout of it get ONE key; key None with the reason when content is unestablished. (2) `code_moved(project, manifest_path, since, now, within=None, config=None)` -> `(verdict, paths, basis)` with verdict 'same' | 'moved' | 'unestablished' (`_tree_stamp`'s three-word rule: a question that could not be asked is never the comfortable answer): same sha fast path, else one `git diff --name-only --no-renames -z since now`, each path spelled the plan's way (`checkout_top` + `git_to_plan`, as drive `code_moved` does), recorder paths dropped, then narrowed to `within` (declared-scope normalisation `_tree_stamp.declared_scope`) when given. (3) `same_tree(project, a, b)` -> `(verdict, basis)`: `git rev-parse <sha>^{tree}` equality, the WHOLE-tree identity for a reader outside the drive that reads the committed plan (CI); its docstring says why recorder paths count there. Then: `reuse_identity` computes its content through `code_key` - the reuse key must stay BYTE-IDENTICAL (a recorded run's key still matches; pin it); drive-phase.py `code_moved`/`under_recorded` are DELETED and their callers (~6496 `_base_measure`, `records_red`) call the new function (keep each caller's sentence wording via `basis`). NOT A CALLER: the member-move check in `advance_member` (~16040-16056) does not call `code_moved`; it asks `_invariants.is_record_path(rel, member_records(ctx))` over `_changed_between`, a different record definition (the member tree's records) from `_evidence_io.recorded_paths`. Leave it as it is, and add one comment there saying it is deliberately not the code identity and why. HOW `_verdict_binding` REACHES GIT: today it imports `_evidence_io`, `_journal_io`, `_manifest_io`, `_manifest_vocab` and `_tree_stamp` and runs no git. `checkout_top`/`git_to_plan` live in hooks/_config.py; reach them through `_loader.load_hooks_config`, the door `_tree_stamp` already uses (`_loader` sits below `_tree_stamp` in LAYERS, so the new edge points down and `layer_violations()` stays green), and take an injectable `git=None` runner argument defaulting to a `subprocess.run` call shaped like `_tree_stamp._git_fields`. Docstrings state the shared soundness limit once: the key leaves the plan out, so a check reading the plan whose command names no recorder path is not re-measured by a record-only change - the gate's reuse key already takes that limit (COMPATIBILITY.md ~966) and `grades_left_out` is the escape. DEPENDANTS you answer for: tests/test_drive_phase.py brc6 (~43699-43747) calls `M.code_moved(ctx, since, now)` directly and asserts its None-or-sentence answer - repoint it to the new function's `(verdict, paths, basis)`; plugins/audit/reference/execute-task.md ~295 names `code_moved` - keep the sentence true; run-test-gate.py reuse_identity and every reuse case in tests/test_run_test_gate.py (key unchanged); drive-phase.py callers of code_moved/under_recorded and their cases in tests/test_drive_phase.py (base-not-measured 'moved' sentence, records_red, member recut); tests/test__verdict_binding.py; tools/lints/_deps.py (no new edge outside LAYERS); PLUGIN-BUILD-GUIDE.md `_verdict_binding` and drive sections; COMPATIBILITY.md ~966 names 'the drive's code-moved check' - keep the sentence true (it is now this function). Consumed later by P234.1-P234.6, P232.1, P233.13, P232.12, P233.18 and P233.12 - keep the signatures stable. STOP-KIND RULE (P231.1 is at your base): every `_stopped` call you add or change passes a kind from `_decide.STOP_KINDS` as its second argument (`environment`, `outside-edit`, `verb-refusal`, `answer-outcome`, `terminal`, `defect`, `relayed`, and the transitional `owed-decision`, which only the frozen owed-site table admits), and a stop that returns its text without `_stopped` goes through `_stop_text(ctx, kind, text)`; a stop whose condition would hold again on the next `next` is not a stop but a decision with an answer that changes an input to its condition. The stop-kind lint in tests/test_drive_phase.py refuses anything else. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P234.1 = A base run is comparable to a red when it laid the recorder writes the red's tree held, not when it was measured for the red's run id; P234.6 = A red-first proof and a wave member's red base read a record-only move of HEAD as no move; P232.1 = A hand-back is revalidated at the head it is dispatched at: git first, the validation pass only when git cannot settle it, and no writer session over a finding no longer owed; P233.13 = CI is never dispatched again over code it already graded, nor onto an open red whose code nothing changed; P232.12 = gate-red-base can be accepted with a reason: the task closes over a red its base shares, through the drive's own override, with the at-base cases recorded; P233.18 = A lint probe that did not prove green is held, and the next step asks a decision instead of running it again; P233.12 = A CI run still in flight is a wait, and a red CI at the graded head is a decision; P231.1 = Every drive stop declares its kind from one closed table, and a stop whose condition persists can only be added as a decision.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/_verdict_binding.py",
+        "plugins/audit/scripts/governance/run-test-gate.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test__verdict_binding.py",
+        "tests/test_run_test_gate.py",
+        "tests/test_drive_phase.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "plugins/audit/reference/execute-task.md",
+        "changelog.d/P231.4.changed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__verdict_binding.py: a record-only commit (plan shard + journal only) has the same code_key as its parent and code_moved 'same' while same_tree says moved; a commit touching a non-record file moves both; commit and clean checkout keys equal; within narrows (a moved path outside within reads 'same'); an unknown sha is 'unestablished', never 'same', and code_key None never equals None; code_moved(within=None)=='same' iff code_key equal over a fixture of three commits; red at the phase head",
+          "tests/test_run_test_gate.py: reuse_identity key for a fixed fixture equals the key computed before the refactor (literal pinned); passes at the phase head by construction - a regression pin that goes red if the refactor changes the key",
+          "tests/test_drive_phase.py: the member-move check still treats a path under the member tree's records as a record and a recorder path outside them as a move (unchanged definition); passes at the phase head - a regression pin"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__verdict_binding.py tests/test_run_test_gate.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:19:59Z",
+          "reader": "tests/test__verdict_binding.py",
+          "reads": "plugins/audit/scripts/governance/_verdict_binding.py",
+          "text": "declared to answer a reading: tests/test__verdict_binding.py reads plugins/audit/scripts/governance/_verdict_binding.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:19:59Z",
+          "reader": "tests/test_run_test_gate.py",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "text": "declared to answer a reading: tests/test_run_test_gate.py reads plugins/audit/scripts/governance/run-test-gate.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:19:59Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P231.5",
+      "title": "A confirmed finding is handed back to one holder: the owner that can take it, never every task whose diff overlaps",
+      "status": "pending",
+      "description": "TODAY: plugins/audit/scripts/governance/drive-phase.py `hand_back` (~21220-21274) re-opens every owner `finding_owners` (~20671) returns (`for tid in owners`, ~21230), each with its own `REVIEW_FIX` mark; the comment above `REVIEW_FIX` (~1099-1107) and reference/phase-signoff.md (~150) say so, and `pv12` pins it. When one co-owner's last hand-back closed at no new commit, the guard at ~21244-21257 stops the whole round although another owner could take the finding. FIX (one rule, a pure function): `finding_holder(phase, finding, owners, spent)` names THE task that takes a confirmed finding - over `finding_owners`' order (most cited lines, then id), drop each owner whose last hand-back of this finding closed at no commit of its own - PER (task, finding): the test at ~21246 is per task, so read it as 'the task's standing `REVIEW_FIX` mark lists this finding and that hand-back closed at no commit of its own'; an owner spent on another finding can still hold this one (the same test as ~21246-21247: `review_fix(task)` standing, task commit in (None, mark from), the journal showing that re-open taken); among the rest prefer the first whose declared files cover every cited path (`cited_paths` ~20911, `_task_outputs.covers`), else the first; None when every owner is spent. `hand_back` groups findings by holder, re-opens only holders, and keeps today's stop only for a finding with no holder (its words say every owner is spent; a later class turns that stop into a decision - do not invent one here). Expose `held_here(ctx, phase, task, fid)` - true only for the holder; it takes `ctx` because the owners need git diffs (`finding_owners(ctx, ...)`) and spent-ness needs the journal (`reopen_record`) - so a dispatch of a mark written before this change (naming a finding two tasks hold) can be read through the same rule. This replaces the stale-fix spec SF.1 whole. DEPENDANTS you answer for: the module docstring at ~330-340 ('A confirmed blocking finding re-opens every task whose own diff ... holds a cited line') - rewrite it to the one-holder rule; `review_findings_step` (~21681, the only caller); `cap_stop` (~21652) keeps noting every owner (its note is about lines, not who fixes); `reopen_record`'s `handed` (~20640) and the round count (~21733) now get one hand-back per round; `fixed_by` (~20726) reads the last hand-back, now the holder; tests: `pv12` INVERTS, `pv10` unchanged, `rw3` stays green (its only owner is spent, so it still stops), re-read `_review_fix_bound_cases` (~9621) and `_same_moment_handback_cases` (~12038); the later tasks of this class (holder written on the finding, round count) build on this function. BASE: main after P228 has landed; the field-report and stale-fix tasks named in blockedBy land first, so re-read every line number at your base - they are numbers at the P228 head. Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint. No register ids anywhere. STOP-KIND RULE (P231.1 is at your base): every `_stopped` call you add or change passes a kind from `_decide.STOP_KINDS` as its second argument (`environment`, `outside-edit`, `verb-refusal`, `answer-outcome`, `terminal`, `defect`, `relayed`, and the transitional `owed-decision`, which only the frozen owed-site table admits), and a stop that returns its text without `_stopped` goes through `_stop_text(ctx, kind, text)`; a stop whose condition would hold again on the next `next` is not a stop but a decision with an answer that changes an input to its condition. The stop-kind lint in tests/test_drive_phase.py refuses anything else. TASKS NAMED ABOVE (each id is a task of this plan; a key left as a key is a retired spec another task carries - write no id or key into code, comments or docs): SF.1 = the stale-fix spec replaced by P231.5 (A confirmed finding is handed back to one holder: the owner that can take it, never every task whose diff overlaps); P231.1 = Every drive stop declares its kind from one closed table, and a stop whose condition persists can only be added as a decision.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "plugins/audit/reference/phase-signoff.md",
+        "changelog.d/P231.5.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: pv12 inverted - a confirmed finding whose cited lines two tasks' diffs hold re-opens exactly one task, the owner with the most cited lines whose declared files cover the cited paths, and the other is neither noted nor re-opened; red at the phase head (both are re-opened)",
+          "tests/test_drive_phase.py: an owner declaring every cited path is chosen over one with more cited lines declaring only some (the twin that keeps the declared-files arm); red at the phase head",
+          "tests/test_drive_phase.py: of two owners, the top-ranked one spent (its last hand-back closed at no new commit), the other is re-opened and no stop is returned; red at the phase head (the 'closed again at no new commit' stop)",
+          "tests/test_drive_phase.py: held_here answers true for the holder alone over a mark written before the change naming a finding two tasks hold; red at the phase head (no such reader)",
+          "tests/test_drive_phase.py: an owner spent on finding A (its mark lists A and closed at no new commit) is still chosen as holder of finding B it owns (the per-finding reading); red once spent-ness is read per task"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P230.14"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:20:04Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P231.6",
+      "title": "A hand-back's holder is written on the finding (`heldBy`) by reopen --hands, and one reader refuses a second holder everywhere",
+      "status": "pending",
+      "description": "TODAY: a hand-back's ownership lives only in a task mark and a journal reason; `live_fix_task` (drive-phase.py ~20100) and `audit-task.py _fixes_targets` (~4635-4668, refusal ~4657) read only `fixTask`, so `add --fixes` (or the triage's fix answer) adds a second task for a finding a re-opened task already holds. Writing the hand-back into `fixTask` is WRONG: `done` runs `record_fix_on_findings` (~14413) on every finding naming the task and would mark it fixed with no validation re-read. FIX: (1) schema plugins/audit/schema/audit-plan.schema.json `$defs/finding` gains optional `heldBy` (a task id: the task a confirmed finding was handed back to; additive, additionalProperties is already true). (2) plugins/audit/scripts/manifest/_manifest_phases.py gains `live_holder(phase, finding)` - the pending or in_progress task `fixTask` names, else the one `heldBy` names, else None - beside `open_findings`, the one reader for verb and drive. (3) `audit-task.py reopen <id> --reason R --hands FID[,FID]` writes `heldBy` on each named finding of the task's phase in the SAME write as the re-open, journaled in the row's `changes`; it refuses (nothing written) a finding that is not open, not of that phase, or whose `live_holder` is another task. (4) `_fixes_targets` keeps refusing any finding that names a `fixTask` exactly as today (~4657, whatever that task's status - a finding whose fix task closed `--no-change` stays refused with today's words; narrowing that arm to `live_holder` would newly accept it, which is not this task's change), and also refuses one a live `heldBy` holder holds ('handed back to X'). (5) `_release_findings` (~5131) clears `heldBy` naming a cancelled task and points it at amend's successor (`to`), exactly as it does `fixTask`. Writing `fixTask` and `heldBy` in one write trips the co-write scanner unless `_manifest_merge.MERGE_UNITS` (finding rows ~218-222) holds a unit naming both: add `heldBy` to the finding unit `_release_findings` and `reopen --hands` write, with its case in tests/test__manifest_merge.py. (6) `_id_refs.SCALAR_REFS` gains `heldBy` so `move` rewrites it; `_manifest_crossrefs` warns on a dangling `heldBy` as it does for `fixTask`. DEPENDANTS you answer for: P232.24 adds `sameAs` on a finding: identity at filing, which is a different fact from `heldBy`, the hand-back holder. A `sameAs` finding is handed back through its target's holder and never gets its own. every `add --fixes` caller (the drive's triage `fix` answer and deferred-red `fix`); `cancel`, `amend`, `move`, `reopen` and their journal rows; `validate-manifest` (the warning); reference/verbs-in-full.md (reopen, add --fixes, the finding fields); tests/test_audit_task.py cases that pin the --fixes refusal wording; COMPATIBILITY.md needs no change (adding a key is free) - confirm. The drive starts writing and reading the field in the next task of this class; this task only adds the field, the verb flag and the reader. BASE: main after P228 has landed; the field-report and stale-fix tasks named in blockedBy land first, so re-read every line number at your base - they are numbers at the P228 head. Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint. No register ids anywhere.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/schema/audit-plan.schema.json",
+        "plugins/audit/scripts/manifest/_manifest_phases.py",
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "plugins/audit/scripts/manifest/_id_refs.py",
+        "plugins/audit/scripts/manifest/_manifest_crossrefs.py",
+        "plugins/audit/reference/verbs-in-full.md",
+        "tests/test_audit_task.py",
+        "tests/test__manifest_phases.py",
+        "tests/test__id_refs.py",
+        "tests/test__manifest_crossrefs.py",
+        "plugins/audit/scripts/manifest/_manifest_merge.py",
+        "tests/test__manifest_merge.py",
+        "changelog.d/P231.6.added.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_task.py: `add --fixes R` after `reopen T --hands R` is refused naming T, nothing written; red at the phase head (no --hands flag, and --fixes accepts it)",
+          "tests/test_audit_task.py: after T is cancelled, `add --fixes R` is accepted (the twin: a released holder holds nothing), and the cancel row's changes name heldBy",
+          "tests/test_audit_task.py: `done` of a holder records no fix commit on a finding it only holds by heldBy (the finding stays open until the validation pass settles it); passes at the phase head - an allow twin and regression pin, claiming no red",
+          "tests/test__manifest_phases.py: live_holder answers the fixTask task, else the heldBy task, only while pending or in_progress; red at the phase head (no such function)",
+          "tests/test__id_refs.py: move rewrites heldBy",
+          "tests/test__manifest_crossrefs.py: a heldBy naming no task is warned like a dangling fixTask",
+          "tests/test_audit_task.py: `add --fixes R` for an open finding whose fixTask names a task closed --no-change is still refused with today's words (the twin keeping the fixTask arm unnarrowed); passes at the phase head - an allow twin and regression pin, claiming no red",
+          "tests/test__manifest_merge.py: a write setting fixTask and heldBy on one finding is one merge unit, and the co-write scanner stays quiet; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py tests/test__manifest_phases.py tests/test__id_refs.py tests/test__manifest_crossrefs.py tests/test__manifest_merge.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P230.14"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:20:08Z",
+          "reader": "tests/test__manifest_phases.py",
+          "reads": "plugins/audit/scripts/manifest/_manifest_phases.py",
+          "text": "declared to answer a reading: tests/test__manifest_phases.py reads plugins/audit/scripts/manifest/_manifest_phases.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:20:08Z",
+          "reader": "tests/test_audit_task.py",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:20:08Z",
+          "reader": "tests/test__id_refs.py",
+          "reads": "plugins/audit/scripts/manifest/_id_refs.py",
+          "text": "declared to answer a reading: tests/test__id_refs.py reads plugins/audit/scripts/manifest/_id_refs.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:20:08Z",
+          "reader": "tests/test__manifest_crossrefs.py",
+          "reads": "plugins/audit/scripts/manifest/_manifest_crossrefs.py",
+          "text": "declared to answer a reading: tests/test__manifest_crossrefs.py reads plugins/audit/scripts/manifest/_manifest_crossrefs.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P231.7",
+      "title": "The drive writes the holder through reopen --hands and reads ownership through live_holder alone",
+      "status": "pending",
+      "description": "TODAY: drive-phase.py reads a finding's owner from `fixTask` (`live_fix_task` ~20100, used by `triage_findings` ~20112, `sort_findings` ~20755, `noted_now` ~20774) and a hand-back's from the journal (`reopen_record` ~20640 -> `fixed_by` ~20726). FIX: (1) `hand_back` passes `--hands <its findings>` to the `reopen` it already runs (~21267), so the holder chosen by `finding_holder` is written on the finding in the verb's own write; a refusal of --hands (another live holder) is the verb's stop, relayed as today. (2) `live_fix_task` is replaced by `_phases.live_holder` at every call site (delete the old function in this task - no second path); the triage's `handed` list (findings it offers no word on) now includes findings under a live hand-back. (3) `fixed_by` reads `heldBy` first (the holder, done at a commit of its own) and falls back to the journal's last hand-back only for a finding with no `heldBy` (plans written before the field). (4) `held_here` (from the holder task) reads `heldBy` when present. DEPENDANTS you answer for: the validation pass now skips a finding while its holder is live (sort_findings' first `continue`), which is the intended order - confirm `review_findings_step` never waits forever on a holder that is blocked or held (a blocked holder is not live: it is pending/in_progress only); `resolve_fixed` (~21637) records on the holder; the stale-fix specs that revalidate a hand-back and attribute a landing (class 3) read `live_holder`/`fixed_by` - keep their contracts; tests/test_drive_phase.py triage and hand-back cases, the e2e hand-back runs (each now sees heldBy on the finding); reference/phase-signoff.md (~150) says the holder is written on the finding. BASE: main after P228 has landed; the field-report and stale-fix tasks named in blockedBy land first, so re-read every line number at your base - they are numbers at the P228 head. Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint. No register ids anywhere. STOP-KIND RULE (P231.1 is at your base): every `_stopped` call you add or change passes a kind from `_decide.STOP_KINDS` as its second argument (`environment`, `outside-edit`, `verb-refusal`, `answer-outcome`, `terminal`, `defect`, `relayed`, and the transitional `owed-decision`, which only the frozen owed-site table admits), and a stop that returns its text without `_stopped` goes through `_stop_text(ctx, kind, text)`; a stop whose condition would hold again on the next `next` is not a stop but a decision with an answer that changes an input to its condition. The stop-kind lint in tests/test_drive_phase.py refuses anything else. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P231.1 = Every drive stop declares its kind from one closed table, and a stop whose condition persists can only be added as a decision.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "plugins/audit/reference/phase-signoff.md",
+        "changelog.d/P231.7.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a hand-back writes heldBy on the finding through reopen --hands, and the triage then offers that finding no fix answer; red at the phase head (the triage offers fix over a handed-back finding)",
+          "tests/test_drive_phase.py: fixed_by names the heldBy task once it is done at a new commit, and a finding with no heldBy still reads the journal's last hand-back (the twin for plans written before the field)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P231.5",
+        "P231.6"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:20:12Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P231.8",
+      "title": "A review round is counted once per hand-back round of a finding, not once per task it was handed to",
+      "status": "pending",
+      "description": "TODAY: drive-phase.py `review_findings_step` (~21733) computes `rounds = max([filed] + [1 + len(handed[fid])])`, and `reopen_record` (~20640) appends one entry per `task.reopen` row, so a round shared by two tasks counts twice and `cap_stop` (a human stop) arrives a round early. FIX: `reopen_record` also returns `rounds` `{finding id: set of round identities}`, the identity being the validation identity the reopen reason carries (`REOPEN_REASON` ~1110 prints the head the pass judged at; read it with the existing `_REOPEN_IDS` match extended to capture it); `handed` keeps its shape for `fixed_by`, `finding_note` and `noted_now`. The round count is `1 + len(rounds[fid])`. CONSUMES the code-identity primitive (class 9): when that study's function lands and the validation pass is keyed on it, the reopen reason carries that identity and two heads of one code count once - write the reader so an identity of either shape is one opaque string. DEPENDANTS you answer for: every caller of `reopen_record` (grep - `noted_now`, `hand_back`, `review_findings_step`), journal rows are read only; tests/test_drive_phase.py cap cases (`cap_stop`). BASE: main after P228 has landed; the field-report and stale-fix tasks named in blockedBy land first, so re-read every line number at your base - they are numbers at the P228 head. Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint. No register ids anywhere. STOP-KIND RULE (P231.1 is at your base): every `_stopped` call you add or change passes a kind from `_decide.STOP_KINDS` as its second argument (`environment`, `outside-edit`, `verb-refusal`, `answer-outcome`, `terminal`, `defect`, `relayed`, and the transitional `owed-decision`, which only the frozen owed-site table admits), and a stop that returns its text without `_stopped` goes through `_stop_text(ctx, kind, text)`; a stop whose condition would hold again on the next `next` is not a stop but a decision with an answer that changes an input to its condition. The stop-kind lint in tests/test_drive_phase.py refuses anything else. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P231.1 = Every drive stop declares its kind from one closed table, and a stop whose condition persists can only be added as a decision.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "changelog.d/P231.8.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: two reopen rows of one round (one head) for two tasks count one round, and with maxRounds 3 no cap stop fires; red at the phase head (it fires)",
+          "tests/test_drive_phase.py: two hand-back rounds at two heads count two (the twin that keeps the count from collapsing)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P231.7"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:20:16Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P231.9",
+      "title": "A cancelled task gives its bug back: the bug reads as unfixed, a new fix task can be linked, and the cancelled task keeps its link as history",
+      "status": "pending",
+      "description": "WHAT IS WRONG (re-verified, probe and field): `cancel` (audit-task.py `_locked_cancel` ~5172-5300) moves findings off a cancelled task but never touches its bug link, so the bug keeps `status: in_progress` and `taskId` naming a cancelled task. `add --bug <id>` then passes `_bug_for_add` (a terminal owner is allowed) but the write is rolled back by the validator: `crossrefs.bugs.bugid-bug-taskid` (`_manifest_crossrefs.py` ~811-823) demands the CANCELLED task's `bugId` be reciprocal (probe: `FINDING: task P1.1: bugId 'BUG-1' but that bug's taskId is 'P1.2-...'`). So the bug can never be re-materialized without a hand edit, and it reads `in_progress` forever - which the release guard counts as open. In the dogfood plan today two bugs (BUG-168-o5v and BUG-170-o5v) still read in_progress linked to a cancelled task whose re-added successor landed the fix without the link. CLASS: the bug link has two halves with different meanings - the bug's `taskId` is 'the live (or finished) fix', the task's `bugId` is 'what this task was for' - and the validator holds them reciprocal even when the task can no longer be the fix. FIX (derive, do not rewrite - the trail keeps the cancelled task's link): (1) `_manifest_io.effective_bug_status` derives `triaged` for a bug whose stored status is `in_progress` and whose `taskId` names a CANCELLED task (a human verdict still wins; `fixed` from a done task unchanged); add the row to `_mio.derived_disagreements` and `_DERIVED_BASIS` (`_manifest_crossrefs.py` ~857) so `settle` can store it and the doctor names it - but that table is keyed `(kind, field)` and already holds `('bug', 'status'): 'its fix task is done'`, so re-key the bug-status entry by the derivation that fired (or let each `derived_disagreements` row carry its own basis, which `_derived_body` already falls back to) so the new row says the fix task is cancelled; and make `_manifest_io.bug_basis` (~1282) word this case ('fix task X is cancelled'), not 'is not done'. (2) The reciprocity rule `bugid-bug-taskid` exempts a task whose status is `cancelled`: its `bugId` is history. `taskid-task-bugid` (bug -> task) is unchanged. (3) `amend` stops popping the predecessor's `bugId` (`_locked_amend` ~5525-5528): with (2) the predecessor keeps its link as history and only the bug's `taskId` moves; update the journal `changes` it writes accordingly. (5, added by review) `_invariants.owned_index` (~678-736) builds `linked` from every task's `bugId`, the last one winning - with a cancelled predecessor keeping its `bugId` under (2) and (3), the answer would depend on task order: skip cancelled tasks there (their `bugId` is history), with a case. (4) `cancel` of a bug-linked task prints and journals that the bug is free for a new fix task (a line beside 'free for a new fix task' for findings), writing NOTHING on the bug. COMPATIBILITY.md: the validator now accepts a cancelled task naming a bug that names another task (additive - a plan valid before stays valid), and the derived bug status gains one derivation (stored values are never rewritten by a reader; `settle` writes it under the index lock); commands/bug.md lifecycle gains the sentence. DEPENDANTS you answer for: tests/test_audit_task.py am11-am13 (am12 stays; any case asserting the predecessor lost `bugId` inverts - name it), tests/test__manifest_crossrefs.py reciprocity cases, tests/test__manifest_io.py effective status cases, `_report_html._bug_view` and `_status_facts` (both read the one derivation - check their rendered word for `triaged`), `.claude/hooks/guard-release.py` and `verify.sh --release`'s open-bug read (a triaged bug is still open - unchanged, confirm), the ADO sync's bug state map (`stateMap` reads stored or effective? check `_ado_fields`/`_manifest_ado` and say), audit-status's bug list. BASE: main after P228 has landed; the P230 phase is assumed landed where blockedBy names a P230 task. Phase, task, bug and finding ids in this brief are for you: do not write them into code, comments or docs - state the constraint.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/manifest/_manifest_io.py",
+        "plugins/audit/scripts/manifest/_manifest_crossrefs.py",
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test__manifest_io.py",
+        "tests/test__manifest_crossrefs.py",
+        "tests/test_audit_task.py",
+        "plugins/audit/commands/bug.md",
+        "COMPATIBILITY.md",
+        "plugins/audit/scripts/governance/_invariants.py",
+        "tests/test__invariants.py",
+        "changelog.d/P231.9.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_task.py: after `cancel` of a task materialized from a bug, `add --bug <that bug>` exits 0, the bug's taskId names the new task and the cancelled task still carries bugId; red at the phase head (rolled back on bugid-bug-taskid)",
+          "tests/test__manifest_io.py: effective_bug_status reads `triaged` for a stored in_progress bug linked to a cancelled task; red at the phase head (in_progress)",
+          "tests/test__manifest_io.py: the twins - linked to an in_progress task it stays in_progress, linked to a done task it reads fixed, and a wontfix verdict wins over a cancelled link",
+          "tests/test__manifest_crossrefs.py: a cancelled task whose bug names another task validates; a PENDING task in the same shape is still the reciprocity finding (the twin that keeps the exemption to cancelled)",
+          "tests/test__invariants.py: owned_index over a shard holding a cancelled predecessor and its live successor, both carrying the bugId, links the bug to the successor whichever order the tasks are in; red at the phase head for the predecessor-last order",
+          "tests/test__manifest_crossrefs.py: the derived-status warning for a bug linked to a cancelled task says its fix task is cancelled, and bug_basis words it the same; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py tests/test__manifest_io.py tests/test__manifest_crossrefs.py tests/test__invariants.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:20:20Z",
+          "reader": "tests/test__manifest_io.py",
+          "reads": "plugins/audit/scripts/manifest/_manifest_io.py",
+          "text": "declared to answer a reading: tests/test__manifest_io.py reads plugins/audit/scripts/manifest/_manifest_io.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:20:20Z",
+          "reader": "tests/test__manifest_crossrefs.py",
+          "reads": "plugins/audit/scripts/manifest/_manifest_crossrefs.py",
+          "text": "declared to answer a reading: tests/test__manifest_crossrefs.py reads plugins/audit/scripts/manifest/_manifest_crossrefs.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:20:20Z",
+          "reader": "tests/test_audit_task.py",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:20:20Z",
+          "reader": "tests/test__invariants.py",
+          "reads": "plugins/audit/scripts/governance/_invariants.py",
+          "text": "declared to answer a reading: tests/test__invariants.py reads plugins/audit/scripts/governance/_invariants.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P231.10",
+      "title": "The carry ref helpers move to one module the manifest verbs and the drive both import",
+      "status": "pending",
+      "description": "WHY: a task's carried work lives in `refs/audit/carry/<id>`, and every function naming or moving it is inside drive-phase.py (`CARRY_NS`, `carry_ref`, `carry_git`, `carry_commit`, `carried_commit`, `drop_carry`, `carry_pushes`, `carry_remote`, ~17052-17576). The lineage work after this task needs `audit-task.py amend` to re-key a carry and `cancel` to keep one, and an entry point may not import another, so the naming and the ref moves need a home both can import. Create `plugins/audit/scripts/governance/_carry.py` holding the ref naming, the git runner for refs, read/move/drop of a carry (local, and remote only under `ci.pushCarry` via `_config_rules.carry_push_setting`) - pure functions taking the git root and config, returning `(result, why)` shapes; `carry_work`/`restore_carry` stay in the drive (they write did-lines and read drive state) and call the module. NO BEHAVIOUR CHANGE: every did-line text and the ref namespace stay byte-identical. A new .py owes the five CLAUDE.md duties: tests/test__carry.py printing `N/M cases passed` (ref naming of odd ids, read/drop against a real scratch repo with no remote and with a bare remote, push only under the key), `safe_stdio()` does not apply (not an entry point - say so if a lint asks), a row in `_deps.LAYERS` (governance helper, below both entry points), a tree line and section in PLUGIN-BUILD-GUIDE.md, `_output_lints.PATH_PREAMBLE` byte for byte. DEPENDANTS you answer for: tools/lints/_deps.py's same-checkout table names `drive-phase.py restore_carry` (~2144) - keep the row correct for where the reading now lives, tests/test_drive_phase.py carry cases (search `carry_ref`, `CARRY_NS`, `drop_carry`; a case that monkeypatches a drive-level name must still reach the call), `_SAME_CHECKOUT` reasons, basename uniqueness across scripts/ (`layer_violations()`). BASE: main after P228 has landed; the P230 phase is assumed landed where blockedBy names a P230 task. Phase, task, bug and finding ids in this brief are for you: do not write them into code, comments or docs - state the constraint. STOP-KIND RULE (P231.1 is at your base): every `_stopped` call you add or change passes a kind from `_decide.STOP_KINDS` as its second argument (`environment`, `outside-edit`, `verb-refusal`, `answer-outcome`, `terminal`, `defect`, `relayed`, and the transitional `owed-decision`, which only the frozen owed-site table admits), and a stop that returns its text without `_stopped` goes through `_stop_text(ctx, kind, text)`; a stop whose condition would hold again on the next `next` is not a stop but a decision with an answer that changes an input to its condition. The stop-kind lint in tests/test_drive_phase.py refuses anything else. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P231.1 = Every drive stop declares its kind from one closed table, and a stop whose condition persists can only be added as a decision.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/_carry.py (new)",
+        "tests/test__carry.py (new)",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tools/lints/_deps.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test_drive_phase.py",
+        "changelog.d/P231.10.changed.md",
+        "tests/test__carry.py"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [
+          "tests/test__carry.py: the carry ref of an id with characters a ref may not hold is the drive's spelling; read, move and drop against a scratch repo (gate-only: a move with no behaviour change, so no red-first proof is claimed)",
+          "tests/test__carry.py: with a bare remote and ci.pushCarry unset nothing is pushed or deleted remotely; with it true the drop reaches the remote (the twin)"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__carry.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:20:24Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P231.11",
+      "title": "The task commit verb's answer names its refusal by kind from one closed table",
+      "status": "pending",
+      "description": "TODAY: plugins/audit/scripts/governance/commit-task-work.py `_commit_work` (~1510-1776) answers every refusal as free text in `refused` (through `_scoped_commit.answer`); the drive can tell only the verdict arm (`carries_verdict`, drive-phase.py ~12737). FIX: add a `refusalKind` key to the `--json` answer for every refusal, from one table in commit-task-work.py (or `_scoped_commit.py` if both commit paths need it): `done-closed`, `not-running`, `foreign-staged`, `ignored-declared`, `unreadable-status`, `unheld-index-rows`, `return-unread`, `close-evidence` (with a sub-field naming tests.add-missing vs records-only), `attempt`, `verdict`, `hook` (pre-commit hook refused), `trailer`, `lock`, `timeout`, `committed-refused` (whatever P230.4 leaves). A refusal reached by no table row raises in the selftest rather than defaulting. The `--state` path (~2130-2206) gets kinds for its refusals too. COMPATIBILITY: an added key on the `--json` answer is additive - check whether the answer shape is documented (grep commit-task-work in plugins/audit/reference and COMPATIBILITY.md) and add the key there. DEPENDANTS: tests/test_commit_task_work.py (every refusal case gains its kind assertion), the drive's readers of the answer (`commit_refused`, `carries_verdict` - unchanged here; P231.17 maps kinds), P230.3/P230.4 (land first; they change the commit bound and the landed-commit answer). BASE: main after P228 has landed; the queued keys in blockedBy land first, so re-read every line number at your base - they are P228-head numbers (~). Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint. No register ids anywhere. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P230.4 = queued P230 task P230.4: A commit that landed is closed on, never offered as a plain commit-refused, in the drive and at landing; P231.17 = commit-refused offers only answers that can change what the commit is refused over, chosen by the refusal's kind; P230.3 = queued P230 task P230.3: One commit bound, from config, that every caller honours; the inner bound tears down the hook and fires first.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/governance/commit-task-work.py",
+        "plugins/audit/scripts/governance/_scoped_commit.py",
+        "tests/test_commit_task_work.py",
+        "COMPATIBILITY.md",
+        "changelog.d/P231.11.added.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_commit_task_work.py: each refusal arm's --json answer carries its refusalKind (one case per kind, a pre-commit hook refusal answering `hook`); red at the phase head",
+          "tests/test_commit_task_work.py: a successful commit carries no refusalKind (the twin)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_commit_task_work.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P230.3",
+        "P230.4"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:20:26Z",
+          "reader": "tests/test_commit_task_work.py",
+          "reads": "plugins/audit/scripts/governance/commit-task-work.py",
+          "text": "declared to answer a reading: tests/test_commit_task_work.py reads plugins/audit/scripts/governance/commit-task-work.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P231.12",
+      "title": "The task commit exports the declared-work reading as a field of its answer and names the no-change close first when nothing declared changed",
+      "status": "pending",
+      "description": "TODAY plugins/audit/scripts/governance/commit-task-work.py refuses a records-only tree (~1592-1620: `changed` false -> `earlier_attempt` -> `_scoped_commit.close_evidence_refusal` ~1937) at exit 1 with the reason only in prose; a reader of `--json` cannot tell this refusal from any other without parsing the sentence, and the sentence offers restart and cancel before `done --no-change`, though an empty declared diff over a filed return is exactly the no-change case. FIX: (1) the verb asks P231.3's `declared_change` once (in the tree it commits from) and derives `changed` (any `uncommitted` path under the declared work) and `earlier` (the `committed` shas) from it; DELETE `earlier_attempt` (no second span reader). (2) Every answer the verb returns past the point where it is read carries `declared`: the reading's `state` plus its lists (`_scoped_commit.answer` gains an optional `declared` argument; absent on the do-nothing answers reached before it). (3) The refusal keeps exit 1 and stages nothing - a commit of records alone is still never the task's work - but when `state` is `unchanged` its sentence names the no-change close FIRST (`/audit:task done <id> --no-change --reason`), with the basis (`before` / `landedByOthers`: 'unchanged since <sha>', 'already landed by <task> in <sha>'), then restart/cancel; `cannot-tell` names why; the existing `earlier` arm (`done --commit <sha>`) is unchanged. The exit code does NOT move: reference/execute-task.md documents exit 0 as committed-or-nothing-to-commit for every caller, and the drive (P231.13) asks the reading before it ever runs the verb. Update execute-task.md ~925-929 (the 'work nobody did' paragraph) to state the field and the remedy order. DEPENDANTS you answer for: ctw-ce1 (~3801, stays exit 1; now also pins `declared.state`), the other close-evidence cases in tests/test_commit_task_work.py, `_scoped_commit.render` (the text form is unchanged except the sentence), drive-phase.py `carries_verdict` / `undeclared_split` (read other fields; must ignore `declared`), the P230.4 `landed` field (independent, keep both), close-phase.py's `_commit_verb` (reads `refused`/`committed` only). COMPATIBILITY.md: additive `--json` key only, no promise touched. BASE: main after P228 has landed; the field-report tasks (P230) and the queued tasks named in blockedBy land first, so re-read every line number below at your base - they are P228-head numbers. Phase, task and study keys in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint. No register ids anywhere. INTEGRATION: P231.11 lands first and gives the commit verb's answer a refusal kind from one closed table. The records-only answer is a row of that table (a kind naming 'the declared work did not change'), and the `declared` field this task adds sits beside `kind`; one table, no second vocabulary. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P231.3 = One reading of whether a task's declared work changed since its start, structured, shared by every close and the drive; P231.13 = An empty declared diff is decided before the commit: a clean review closes no-change on its basis, anything else is the no-change decision, never commit-refused; P230.4 = queued P230 task P230.4: A commit that landed is closed on, never offered as a plain commit-refused, in the drive and at landing; P231.11 = The task commit verb's answer names its refusal by kind from one closed table.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/commit-task-work.py",
+        "plugins/audit/scripts/governance/_scoped_commit.py",
+        "plugins/audit/reference/execute-task.md",
+        "tests/test_commit_task_work.py",
+        "tests/test__scoped_commit.py",
+        "changelog.d/P231.12.changed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_commit_task_work.py: a records-only tree over a filed return is refused at exit 1 with `declared.state == \"unchanged\"` in `--json`, nothing staged, and the refusal names `done <id> --no-change` before restart and cancel; red at the phase head (no `declared` field)",
+          "tests/test_commit_task_work.py: a span commit another plan task records as its own leaves the refusal naming that task and commit as the basis; red at the phase head",
+          "tests/test_commit_task_work.py: an uncommitted declared change still commits at exit 0 and its answer carries `declared.state == \"changed\"` (the twin that keeps the commit path)",
+          "tests/test__scoped_commit.py: `answer()` without `declared` is byte-identical to today's shape (the do-nothing answers keep their shape)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_commit_task_work.py tests/test__scoped_commit.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P231.3",
+        "P230.4",
+        "P231.11"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:20:27Z",
+          "reader": "tests/test_commit_task_work.py",
+          "reads": "plugins/audit/scripts/governance/commit-task-work.py",
+          "text": "declared to answer a reading: tests/test_commit_task_work.py reads plugins/audit/scripts/governance/commit-task-work.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:20:27Z",
+          "reader": "tests/test__scoped_commit.py",
+          "reads": "plugins/audit/scripts/governance/_scoped_commit.py",
+          "text": "declared to answer a reading: tests/test__scoped_commit.py reads plugins/audit/scripts/governance/_scoped_commit.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P231.13",
+      "title": "An empty declared diff is decided before the commit: a clean review closes no-change on its basis, anything else is the no-change decision, never commit-refused",
+      "status": "pending",
+      "description": "Replaces SF.5. TODAY plugins/audit/scripts/governance/drive-phase.py `close_task` (~14066) files findings, checks the lock, then asks the commit (`writer_commit` ~13128 / `executor_commit` ~13168); the commit verb refuses a records-only tree at exit 1, so `commit-refused` (`rerun|override|block`) is decided and `_commit_turn`'s `no-change` (~13570) is unreachable for a real empty attempt. FIX: add a close point `noop` to `CLOSE_POINTS` (~13598), asked after the lock point and BEFORE `refused_commit` and any commit, a pure turn over facts read lazily: `declared` (P231.3's `declared_change`, read in the phase tree - the wave path has integrated the member's bytes by then, so they show as uncommitted), `review` (the filed reviewer return of the round the task holds), `bug` (the task is a bug's fix task). Arms: `changed` or `cannot-tell` or `no-declared-work` -> `go-on` (today's commit path, unchanged); `unchanged` + clean review (no finding above low: `sendback_owed(reviewer)` ~12027 empty; `review_items` ~12038 empty, so intent `matches` and red-first not `not-proved`; `review_holding` ~21506 empty) + not a bug's fix task + `risk` not `high` -> `close-no-change`: `close_carrying(ctx, task, ['--no-change'], ...)` with `--reason` built from the reviewer's own intent note and session, plus the reading's basis (`before`, `landedByOthers` - 'already landed by <task> in <sha>'), and a did-line saying the drive closed it no-change on the review; `unchanged` and `risk` high with the same clean review -> the existing `no-change` decision with the reason pre-filled from the review and the basis, so one human word closes it (P231.15, after this task, skips the high-risk confirmation over an empty declared diff and writes no confirmation, so this is where a human still answers for a high-risk task); `unchanged` otherwise -> the existing `no-change` decision (`_decide.DECISIONS` ~188) with a reason naming what is missing (no per-task review filed, a finding held, intent not matched) - never `commit-refused`; for a bug's fix task the `no-change` answer is withheld (`_decide.withheld`) because `done` refuses it (audit-task.py ~8880-8897), and the reason names the route (cancel, then `/audit:bug close`) - the dead-end-stops study (it owns 'every stop is a decision') decides whether an extra answer is added; do not invent a decision word here. Low findings are filed by the existing findings point before this one, as on the commit route. TESTS THAT LIE, fixed here because their behaviour changes here: tests/test_drive_phase.py `tm11` (~35373) and `tcc5` (~45173) stub `commit-task-work.py` into `0, \"nothing to commit\"`, an answer ctw-ce1 proves the real verb never gives for that tree - rewrite tm11 to run the real verb and assert the task closes `--no-change` with commit-task-work never run and every queued stage carried; delete tcc5 (its premise - a commit step that made no commit over uncommitted declared work - is impossible; the `oc*` own_commit cases cover its intent) and say so in the case's place. `tcc4` (~45158) pins `no-change` for a task whose carrier commit is in the attempt span with its row withdrawn - an answer `done --no-change` itself refuses (the span commit is a move) - so it INVERTS: the step must not offer `no-change` there; it goes to the commit path, whose refusal names `done --commit <sha>`. DEPENDANTS you answer for: `own_commit` (~13222) - a commit this attempt landed makes the reading `changed`, so it still closes on that commit; `refused_commit` (~12721) - a start already holding a refusal over a tree that is now empty goes to `noop` first; `apply_answer`'s `no-change` (~19275) stays the human route; the wave path (`integrate_member` ~16324 before `close_task`); `_commit_turn` stays for a verb answer of exit 0 with no SHA; tests/test__decide.py only if `withheld` needs a new rule; reference/execute-task.md ~734 and ~929 and reference/orchestrator.md where `no-change` is listed say the drive makes this close on a clean review and what the reason carries. BASE: main after P228 has landed; the field-report tasks (P230) and the queued tasks named in blockedBy land first, so re-read every line number below at your base - they are P228-head numbers. Phase, task and study keys in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint. No register ids anywhere. STOP-KIND RULE (P231.1 is at your base): every `_stopped` call you add or change passes a kind from `_decide.STOP_KINDS` as its second argument (`environment`, `outside-edit`, `verb-refusal`, `answer-outcome`, `terminal`, `defect`, `relayed`, and the transitional `owed-decision`, which only the frozen owed-site table admits), and a stop that returns its text without `_stopped` goes through `_stop_text(ctx, kind, text)`; a stop whose condition would hold again on the next `next` is not a stop but a decision with an answer that changes an input to its condition. The stop-kind lint in tests/test_drive_phase.py refuses anything else. TASKS NAMED ABOVE (each id is a task of this plan; a key left as a key is a retired spec another task carries - write no id or key into code, comments or docs): SF.5 = the stale-fix spec replaced by P231.13 (An empty declared diff is decided before the commit: a clean review closes no-change on its basis, anything else is the no-change decision, never commit-refused); P231.3 = One reading of whether a task's declared work changed since its start, structured, shared by every close and the drive; P231.15 = High-risk confirmation is asked only over a declared diff that would commit something; P231.1 = Every drive stop declares its kind from one closed table, and a stop whose condition persists can only be added as a decision.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "plugins/audit/reference/execute-task.md",
+        "plugins/audit/reference/orchestrator.md",
+        "changelog.d/P231.13.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a started task whose declared files carry no change since its start and whose filed review holds no finding above low with intent matching is closed `--no-change` by the drive, the reason quoting the reviewer's note and the basis, and commit-task-work is never run (real verb, no stub); red at the phase head (commit-refused is decided)",
+          "tests/test_drive_phase.py: the same empty diff whose declared file another task's recorded commit landed closes with a reason naming that task and commit; red at the phase head",
+          "tests/test_drive_phase.py: the same empty diff with a review answering `diverges` is the `no-change` decision, not commit-refused and not a close (the twin that keeps the clean-review condition)",
+          "tests/test_drive_phase.py: the same empty diff with no per-task review filed is the `no-change` decision whose reason says no review is filed",
+          "tests/test_drive_phase.py: a bug's fix task with an empty declared diff and a clean review is never closed no-change; the decision withholds `no-change` and names the cancel-then-bug-close route; red at the phase head",
+          "tests/test_drive_phase.py: tcc4 inverted - a carrier commit in the span with its row withdrawn is never offered `no-change`; red at the phase head",
+          "tests/test_drive_phase.py: a task whose work landed in an earlier commit of the attempt still closes on that commit (`own_commit`), never no-change",
+          "tests/test_drive_phase.py: a HIGH-risk task with an empty declared diff and a clean review is never closed no-change by the drive: it is the `no-change` decision with the reason pre-filled, and answering it closes the task (the twin keeping a human in the loop); red once the risk condition is dropped"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P231.12",
+        "P231.1"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:20:32Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P231.14",
+      "title": "A stubbed commit-verb answer in the drive suite is one the real verb gives: built from its own answer shape, and a literal stub fails the suite",
+      "status": "pending",
+      "description": "The no-change route was reachable only in tests because three cases stubbed `commit-task-work.py` into an exit-0 'nothing to commit' answer the real verb never gives for their tree, and nothing told a stub from a real answer. P231.13 removes those three; this task makes the class impossible to re-enter. FIX: (1) tests/test_drive_phase.py gains one helper that builds a stubbed commit-verb result only through `_scoped_commit.answer` and the verb's own constants (loaded from the module, e.g. NOTHING_UNCOMMITTED, NOTHING_TO_STAGE), rendered as the verb renders it (`--json` and text), keyed by a named state; every remaining stub of the verb in that suite (grep `commit-task-work.py` beside `return`, `_after_verb`, `_step_rig` answers - e.g. the `{\"commit\": \"abc1234\"}` answer at ~31085) goes through it or is replaced by the real verb. (2) tests/test_commit_task_work.py gains one case per named state the helper offers, driving the REAL verb into that state and asserting its exit code and `--json` keys match the helper's - so a state the verb cannot reach cannot be offered. (3) A source-scan case in tests/test_drive_phase.py counts literal-tuple stubs of `commit-task-work.py` in that file (AST: a function that returns a tuple literal whose first element is an int, inside a branch testing the name `commit-task-work.py`) and requires zero; prove it red by planting one in a scratch copy of the source text the case reads, and prove the twin (a helper-built stub is not counted). Read the `no-silent-pass` skill first. DEPENDANTS: every drive case that stubs the verb (update deliberately, never loosen an assertion); the helper's states must cover what P231.12 adds (`declared`). Lives wholly in tests. BASE: main after P228 has landed; the field-report tasks (P230) and the queued tasks named in blockedBy land first, so re-read every line number below at your base - they are P228-head numbers. Phase, task and study keys in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint. No register ids anywhere. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P231.13 = An empty declared diff is decided before the commit: a clean review closes no-change on its basis, anything else is the no-change decision, never commit-refused; P231.12 = The task commit exports the declared-work reading as a field of its answer and names the no-change close first when nothing declared changed.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "files": [
+        "tests/test_drive_phase.py",
+        "tests/test_commit_task_work.py",
+        "changelog.d/P231.14.changed.md"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_drive_phase.py: the literal-stub scan counts zero over the suite and goes red on a planted `return 0, \"nothing to commit\\n\", \"\"` stub of the commit verb, while a helper-built stub is not counted (the allow twin); red at the phase head (the scan does not exist there)",
+          "tests/test_commit_task_work.py: for each state the drive helper offers, the real verb reaches it with the same exit code and `--json` keys; red at the phase head"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_commit_task_work.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P231.13"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": []
+    },
+    {
+      "id": "P231.15",
+      "title": "High-risk confirmation is asked only over a declared diff that would commit something",
+      "status": "pending",
+      "description": "Replaces SF.6. TODAY plugins/audit/scripts/governance/drive-phase.py `advance` asks the risk point (~14423-14435) through `_risk_turn` (~13399), whose facts are `risk`, `confirmed`, `inAdvance` and `standing` - nothing about the diff - before `integrate_member` and `close_task`, so a re-opened high-risk task with nothing to change asks a human to confirm a commit of nothing. FIX - an invariant where confirmation is asked: `_risk_turn` takes a lazy `declared` fact (P231.3's `declared_change`, read only for `risk == high`, in `tree` when the task runs in a wave member - the risk point is before integration, so the member's tree is the one holding its work - else the phase tree). `unchanged` -> a new arm `skip-empty`: no decision, a did-line saying confirmation was not asked because the declared work carries no change (with the basis), NO `confirmed` mark written (a later writer round that changes files in the same start meets the risk point again and is asked), and `standing` is never read (its journal row is not written). `changed` asks as today. `cannot-tell` and `no-declared-work` ask as today (fail closed). The safety property is unchanged: no high-risk change lands unconfirmed. Update reference/execute-task.md ~830 ('always, no exceptions') to 'before any commit that carries a change', and confirm plugins/audit/README.md ~420 stays true. DEPENDANTS you answer for: `confirmed_in_advance` / record-risk-confirmation.py (unchanged: an advance confirmation is simply not spent), `standing_use` (no row on the skip), `apply_answer`'s `confirm` (~19273), the `held` point before it (a review-high still comes first), P231.13's no-change close which follows, tests/test_drive_phase.py up16-up19 (~21077, their tasks change files: unchanged), `_high_risk_repo` (~18417), `_e2e_risk` (~21800) and `_reopened_risk_verb_cases` (~23261, the field's case: a re-opened high-risk task with nothing to change - inverts), tests/test__decide.py if it pins `high-risk`. BASE: main after P228 has landed; the field-report tasks (P230) and the queued tasks named in blockedBy land first, so re-read every line number below at your base - they are P228-head numbers. Phase, task and study keys in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint. No register ids anywhere. INTERACTION (added by review): P231.13 lands first and never closes a high-risk task `--no-change` on its own - an unchanged high-risk task with a clean review reaches the `no-change` decision with the reason pre-filled. Keep that true: the skip here writes no confirmation and no standing row, so nothing downstream may read the skip as a confirmation. Add the end-to-end case. STOP-KIND RULE (P231.1 is at your base): every `_stopped` call you add or change passes a kind from `_decide.STOP_KINDS` as its second argument (`environment`, `outside-edit`, `verb-refusal`, `answer-outcome`, `terminal`, `defect`, `relayed`, and the transitional `owed-decision`, which only the frozen owed-site table admits), and a stop that returns its text without `_stopped` goes through `_stop_text(ctx, kind, text)`; a stop whose condition would hold again on the next `next` is not a stop but a decision with an answer that changes an input to its condition. The stop-kind lint in tests/test_drive_phase.py refuses anything else. TASKS NAMED ABOVE (each id is a task of this plan; a key left as a key is a retired spec another task carries - write no id or key into code, comments or docs): SF.6 = the stale-fix spec replaced by P231.15 (High-risk confirmation is asked only over a declared diff that would commit something); P231.3 = One reading of whether a task's declared work changed since its start, structured, shared by every close and the drive; P231.13 = An empty declared diff is decided before the commit: a clean review closes no-change on its basis, anything else is the no-change decision, never commit-refused; P231.1 = Every drive stop declares its kind from one closed table, and a stop whose condition persists can only be added as a decision.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "plugins/audit/reference/execute-task.md",
+        "changelog.d/P231.15.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a high-risk task whose declared files carry no change since its start is never asked `high-risk`; the step goes on to the close and the did-line says confirmation was not asked over an empty declared diff; red at the phase head",
+          "tests/test_drive_phase.py: a high-risk task with a change in a declared file is still asked `high-risk`, and one whose reading is `cannot-tell` is asked too (the twins that keep the gate, fail closed)",
+          "tests/test_drive_phase.py: the skip writes no standing-approval journal row and no `confirmed` mark, and a later round that changes a declared file in the same start is asked",
+          "tests/test_drive_phase.py: a wave member's risk point reads the member's tree - work present only there is `changed` and is asked",
+          "tests/test_drive_phase.py: end to end, an unchanged high-risk task with a clean review skips `high-risk`, then stops on the `no-change` decision; no close happens without that answer"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P231.13"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:20:38Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P231.16",
+      "title": "The reviewer of an empty declared diff is told so and asked whether nothing was owed, with the basis git gives",
+      "status": "pending",
+      "description": "TODAY a no-op task's reviewer is dispatched with the ordinary diff brief (plugins/audit/scripts/status/audit-lookup.py `compose_reviewer_brief` ~2269): it reads an empty diff with no statement that the diff is empty or why, and its answer is the no-change close's only basis (P231.13) - a reviewer that answers `diverges` because 'nothing was done' sends a task whose work is already present to a human. `reviewer_due` (drive-phase.py) already dispatches a reviewer for every red-first not `proved`, which a no-op task can never prove, so the dispatch is not changed - only the brief. FIX: when P231.3's `declared_change` reads `unchanged` for the task (in the tree the brief's review reads), the reviewer brief carries a short section: the declared work carries no change since the start, the basis (`before`: last commit per path; `landedByOthers`: the task and commit that landed it; a deletion that already held), and the question the review answers - whether the task's intent already holds at HEAD, citing the file and lines that show it - so `matches` means 'nothing was owed' with evidence; `cannot-tell` and `changed` leave the brief as today. State the rule once in plugins/audit/agents/audit-reviewer.md where the role's answers are described. Keep the brief within its existing size bound (grep the brief's byte cap in audit-lookup.py). DEPENDANTS: tests/test_audit_lookup.py reviewer-brief cases (byte pins on the brief - update deliberately), drive-phase.py `dispatch`/`brief_args` (unchanged arguments), the reviewer parser in `_filed_returns` (no new return field), measure-context ceilings if the brief grows (`python3 tools/measure-context.py --gate`). BASE: main after P228 has landed; the field-report tasks (P230) and the queued tasks named in blockedBy land first, so re-read every line number below at your base - they are P228-head numbers. Phase, task and study keys in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint. No register ids anywhere. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P231.13 = An empty declared diff is decided before the commit: a clean review closes no-change on its basis, anything else is the no-change decision, never commit-refused; P231.3 = One reading of whether a task's declared work changed since its start, structured, shared by every close and the drive.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "files": [
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "plugins/audit/agents/audit-reviewer.md",
+        "tests/test_audit_lookup.py",
+        "changelog.d/P231.16.changed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_lookup.py: a reviewer brief for a task whose declared work is unchanged since its start says so, names the basis (the last commit, or the other task and commit that landed it) and asks whether the intent already holds at HEAD; red at the phase head",
+          "tests/test_audit_lookup.py: a task with a declared change, and one whose reading cannot be told, get today's brief byte for byte (the twin)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_lookup.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P231.3"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:20:39Z",
+          "reader": "tests/test_audit_lookup.py",
+          "reads": "plugins/audit/scripts/status/audit-lookup.py",
+          "text": "declared to answer a reading: tests/test_audit_lookup.py reads plugins/audit/scripts/status/audit-lookup.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P231.17",
+      "title": "commit-refused offers only answers that can change what the commit is refused over, chosen by the refusal's kind",
+      "status": "pending",
+      "description": "TODAY: `commit_refused` (drive-phase.py ~12680) offers `rerun | override | block` (`_decide` ~156) for every refusal; `rerun` asks the same commit over the same tree for refusals no rerun clears (a pre-commit hook the writer could fix, a missing tests.add file, unheld index rows the drive could reindex, a task not in_progress). FIX: read P231.11's `refusalKind`, record it on the COMMIT_REFUSAL mark with a digest of the inputs a rerun would re-read (the index's staged list and the porcelain status of the declared files), and map: `hook` and `close-evidence`/tests.add-missing -> add `resume` (the recorded writer session gets the refusal's words as its prompt, a round; withheld with WITHHELD_WHY when no session has a round left); `unheld-index-rows` -> add `reindex` (the drive runs the plan's reindex verb, then asks the commit again); `verdict` -> today's measure-then-commit `rerun` and `override`; `foreign-staged`, `ignored-declared`, `unreadable-status`, `lock`, `timeout` -> `rerun`, refused while the inputs digest is unchanged since the refusal (the refusal names what must change first); `not-running`, `done-closed`, `attempt`, `trailer`, `return-unread` -> `block` and the verb's words, `rerun` withheld. `_decide.withheld` reads the pending record's kind so the printed offer and the refusal of an answer agree. Every kind P231.11 defines has a row, and a kind the drive has no row for is offered `block` only and named (never a default rerun). DEPENDANTS: SF.5 (empty diff closes no-change before the commit - lands first, so `close-evidence`/records-only should not reach here; keep its row honest), P230.4 (landed commit never commit-refused), `apply_answer`'s commit-refused arm (~19089-19118), `refusal_decision`, tests `rrp2` (~15180) and every commit-refused case, tests/test__decide.py withheld pins, reference/execute-task.md. BASE: main after P228 has landed; the queued keys in blockedBy land first, so re-read every line number at your base - they are P228-head numbers (~). Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint. No register ids anywhere. Every decision you add or change: its DECISIONS row (and the needs-reason tuple), a `decide-<name>` STEPS entry with line and rule, SIGNAL_VERBS, PHASE_DECISIONS when sign-off owns it, `withheld` when an answer can be dead, and the decision list in reference/execute-task.md or reference/phase-signoff.md; COMPATIBILITY.md ~284 already says `decision` and `word` may gain members, so no entry is owed for an added one. Delete the rows this task converts from the owed-decision site table P231.1 added to tests/test_drive_phase.py (the case fails on a stale row) and drop the `owed-decision` kind at those call sites - the condition becomes a decision, never a re-labelled stop. INTEGRATION: P231.13 lands first, so an empty declared diff never reaches commit-refused; P231.18 lands after and adds the 'did it land' check in front of the kind routing. STOP-KIND RULE (P231.1 is at your base): every `_stopped` call you add or change passes a kind from `_decide.STOP_KINDS` as its second argument (`environment`, `outside-edit`, `verb-refusal`, `answer-outcome`, `terminal`, `defect`, `relayed`, and the transitional `owed-decision`, which only the frozen owed-site table admits), and a stop that returns its text without `_stopped` goes through `_stop_text(ctx, kind, text)`; a stop whose condition would hold again on the next `next` is not a stop but a decision with an answer that changes an input to its condition. The stop-kind lint in tests/test_drive_phase.py refuses anything else. TASKS NAMED ABOVE (each id is a task of this plan; a key left as a key is a retired spec another task carries - write no id or key into code, comments or docs): P231.11 = The task commit verb's answer names its refusal by kind from one closed table; SF.5 = the stale-fix spec replaced by P231.13 (An empty declared diff is decided before the commit: a clean review closes no-change on its basis, anything else is the no-change decision, never commit-refused); P230.4 = queued P230 task P230.4: A commit that landed is closed on, never offered as a plain commit-refused, in the drive and at landing; P231.1 = Every drive stop declares its kind from one closed table, and a stop whose condition persists can only be added as a decision; P231.13 = An empty declared diff is decided before the commit: a clean review closes no-change on its basis, anything else is the no-change decision, never commit-refused; P231.18 = A commit refusal recomputed on a later step, or one with no answer read, first asks whether this attempt's commit landed.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/governance/_decide.py",
+        "tests/test_drive_phase.py",
+        "tests/test__decide.py",
+        "plugins/audit/reference/execute-task.md",
+        "changelog.d/P231.17.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a commit refused by a pre-commit hook offers `resume` and withholds `rerun`, and `--answer resume` sends the hook's words to the writer session; red at the phase head",
+          "tests/test_drive_phase.py: a foreign-staged refusal answered `rerun` with the index unchanged is refused naming what must change, and accepted once the index changed; red at the phase head",
+          "tests/test_drive_phase.py: a verdict refusal still offers `rerun` and `override` (the twin)",
+          "tests/test__decide.py: `withheld` of a commit-refused record withholds `rerun` for a kind whose row says no rerun clears it; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__decide.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P231.1",
+        "P231.11",
+        "P231.13",
+        "P230.4"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:20:43Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:20:43Z",
+          "reader": "tests/test__decide.py",
+          "reads": "plugins/audit/scripts/governance/_decide.py",
+          "text": "declared to answer a reading: tests/test__decide.py reads plugins/audit/scripts/governance/_decide.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P231.18",
+      "title": "A commit refusal recomputed on a later step, or one with no answer read, first asks whether this attempt's commit landed",
+      "status": "pending",
+      "description": "P230.4 closes on a landed commit when the commit verb's own answer says committed, and asks `own_commit` before a commit-refused decision is WRITTEN. Two routes it leaves: (a) plugins/audit/scripts/governance/drive-phase.py `refused_commit` (~12721), asked at the top of `close_task` on every later `next`, re-derives `commit-refused` from the stored `COMMIT_REFUSAL` mark through `refusal_decision` (~12707) without asking whether the work has landed since - a hook that finished after the drive's bound, a commit made by hand, a sibling's move that put it on HEAD - so a landed commit is offered as refused one step later; (b) a commit run that printed no readable answer (killed at the bound, crashed) has no `committed` field to read, and `own_commit` is then the only basis. FIX: ask `own_commit(ctx, task)` (~13222) inside `refusal_decision` - the one function both the fresh and the recomputed path reach - and, when it names this attempt's commit, close on it through the same `close_carrying` route as the commit path (stage timing as there), spend the refusal mark, and print the stored refusal's first sentence as a did-line; no decision. Also route the no-answer case of the commit step through it. `own_commit`'s identity rule (trailer of a row of this attempt, newest span commit touching declared work) is unchanged. DEPENDANTS: P230.4's `landed` field and its `rerun` closing on it (keep), `apply_answer`'s `rerun`/`override`/`block` over commit-refused (~19054), the `cr*` cases in tests/test_drive_phase.py (a stored refusal with no landed commit is repeated: the twin), tests/test__decide.py (no option change). BASE: main after P228 has landed; the field-report tasks (P230) and the queued tasks named in blockedBy land first, so re-read every line number below at your base - they are P228-head numbers. Phase, task and study keys in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint. No register ids anywhere. INTEGRATION: P231.17 lands first (commit-refused answers chosen by the refusal's kind). The 'did this attempt's commit land' question is asked before P231.17's kind routing, in the same decision. ALSO (added by review): a commit made by hand over a refused verdict and closed here goes through `done --commit`, which re-reads the verdict binding (audit-task.py ~8526-8575, `_vb.task_binding` and `_fr.record_verdict_binding`) - confirm, and pin it: the close is refused there and the drive raises the same commit-refused decision, never a silent close. STOP-KIND RULE (P231.1 is at your base): every `_stopped` call you add or change passes a kind from `_decide.STOP_KINDS` as its second argument (`environment`, `outside-edit`, `verb-refusal`, `answer-outcome`, `terminal`, `defect`, `relayed`, and the transitional `owed-decision`, which only the frozen owed-site table admits), and a stop that returns its text without `_stopped` goes through `_stop_text(ctx, kind, text)`; a stop whose condition would hold again on the next `next` is not a stop but a decision with an answer that changes an input to its condition. The stop-kind lint in tests/test_drive_phase.py refuses anything else. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P230.4 = queued P230 task P230.4: A commit that landed is closed on, never offered as a plain commit-refused, in the drive and at landing; P231.17 = commit-refused offers only answers that can change what the commit is refused over, chosen by the refusal's kind; P231.1 = Every drive stop declares its kind from one closed table, and a stop whose condition persists can only be added as a decision.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "changelog.d/P231.18.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a start holding a commit refusal, after which a commit carrying this attempt's row trailer lands, is closed on that commit by the next step instead of being offered commit-refused again; red at the phase head",
+          "tests/test_drive_phase.py: a commit step whose run printed no readable answer while its commit landed closes on it; red at the phase head",
+          "tests/test_drive_phase.py: a stored refusal with no landed commit is the same commit-refused decision as before (the twin)",
+          "tests/test_drive_phase.py: a commit landed by hand over a refused verdict is refused by `done --commit`'s verdict binding and the step raises commit-refused again, the task not closed; passes at the phase head if done already refuses - a regression pin"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P230.4",
+        "P231.13",
+        "P231.17"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:20:48Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P231.19",
+      "title": "Git path listings on the commit path are read NUL-separated through one parser, and a lint refuses a listing without -z",
+      "status": "pending",
+      "description": "TODAY: `_scoped_commit.foreign_staged` (~412) and the staged report (~949) run `git diff --cached --name-only --no-renames` and split by line (`lines` ~219); git quotes a non-ASCII path (`\"caf\\303\\251.py\"`), `lines()` turns the backslashes into slashes, and a declared `café.py` reads as foreign, so the task commit is refused on every rerun (proved in a scratch repo: foreign_staged returns ['\"caf/303/251.py\"']). Same shape at `_scoped_commit` ~895 (`ls-files -s` without -z) and ~1924 (`log --format=@%H --name-only` - `attempt_span`'s log, which P231.3 extended earlier in this phase to return the commits it excludes: keep both answers byte-identical, P231.3's twin stays green), `commit-task-work._changed_shards` (~1902, `status --porcelain` with a hand `strip('\"')`). `_scoped_commit.named()` (~480) already does it right. FIX: (1) a new floor module `plugins/audit/scripts/governance/_git_paths.py` (reaches only `_output`) holding the parsers of NUL output - `names(out)` for --name-only/ls-files/ls-tree --name-only, `status_entries(out)` for `status --porcelain -z` (a rename/copy record carries two paths), `log_names(out, marker)` for `log --format=<marker>%H --name-only -z` - and `LISTING_WORDS`, the argv words that make a call a path listing (`--name-only`, `--name-status`, `--porcelain`, `ls-files`, `ls-tree`, `diff-tree`, `--raw`, `--numstat`). It runs no git: each caller keeps its own runner, passes `-z` and parses through it. (2) Convert every listing in `_scoped_commit.py` and `commit-task-work.py` (foreign_staged, the staged report, ~895, ~1924, `named`'s split, `_changed_shards`). (3) An AST lint in `tools/lints/_output_lints.py` (`unquoted_git_listings()` or a name fitting the reporting shapes) over every .py under plugins/audit/scripts and plugins/audit/hooks: an argv list literal holding a LISTING_WORDS member and no `\"-z\"` is reported, unless the file:function is a row in a new reason-carrying `GIT_LISTING_EXEMPT` table (name who audits it, as gate-parity requires of every exemption table). Seed the table from the lint's OWN first run over the tree, never from a list in a brief (a probe found the list this brief used to carry wrong both ways: it missed `_journal_io`, `_panel_viewer` and `stamp-verification`, and named `audit-task`, `_merge_install`, `merge-manifest` and `guard-bash-writes` where the flat argv scan has no hit) - every site this task does not convert, each with reason `converted by the follow-up task`, and `git worktree list --porcelain` with reason `-z needs git 2.36 and no git floor is stated`. `-c core.quotepath=off` is NOT an exemption: it still quotes `\"`, `\\`, tab and newline. Add the lint's row to tools/prove-gates.py (its tables are derived; a lint without a row fails the sweep). DEPENDANTS you answer for: every caller of `foreign_staged`, `stage_and_commit`, `commit_from_index` (commit-task-work, close-phase, drive-phase) - their answers' `foreign`/`staged` lists now carry real names; `_invariants._under`/`under_any` unchanged; tests/test__scoped_commit.py and tests/test_commit_task_work.py pin the staged-list shapes; tests/test__output_lints.py; tools/prove-gates.py; the P230.2/P230.4 edits to the same two files land first. A new .py owes the five CLAUDE.md duties: a suite at tests/test_<name>.py printing `N/M cases passed`, safe_stdio() only if it has a __main__ (it should not), a row in tools/lints/_deps.py LAYERS, a tree line and a section in PLUGIN-BUILD-GUIDE.md, and PATH_PREAMBLE pasted from a neighbour. BASE: main after P228 has landed; the field-report phase (P230) and the stale-fix tasks named in blockedBy land first, so re-read every line number at your base - they are P228-head numbers. Phase, task and finding ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint. Stdlib only, Python 3.8, no annotations/typing/f-strings, %-formatting. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P231.3 = One reading of whether a task's declared work changed since its start, structured, shared by every close and the drive; P230.2 = queued P230 task P230.2: Every commit header the plugin writes is fitted and normalised where git commit is called; P230.4 = queued P230 task P230.4: A commit that landed is closed on, never offered as a plain commit-refused, in the drive and at landing.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/_git_paths.py (new)",
+        "tests/test__git_paths.py (new)",
+        "plugins/audit/scripts/governance/_scoped_commit.py",
+        "plugins/audit/scripts/governance/commit-task-work.py",
+        "tools/lints/_output_lints.py",
+        "tests/test__output_lints.py",
+        "tools/prove-gates.py",
+        "tools/lints/_deps.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__scoped_commit.py",
+        "tests/test_commit_task_work.py",
+        "changelog.d/P231.19.fixed.md",
+        "tests/test__git_paths.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__scoped_commit.py: in a real git repo a task declaring `café.py` and `locales/über.json` commits both through stage_and_commit; red at the phase head (refused as foreign under an octal-quoted name)",
+          "tests/test__scoped_commit.py: the twin - an UNdeclared `naïve.py` staged beside them is reported foreign under its real name, not a quoted one",
+          "tests/test__git_paths.py: names/status_entries/log_names read NUL output holding a space, a quote, a tab, a newline and a non-ASCII byte verbatim, a rename record yields both paths, and empty output yields []; red at the phase head (module absent)",
+          "tests/test__output_lints.py: an argv `[\"diff\", \"--name-only\"]` in a fixture module is reported; the same argv with `\"-z\"` and an exempted site are quiet; a `-c core.quotepath=off` argv without -z is still reported; red at the phase head (no such lint)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__scoped_commit.py tests/test__git_paths.py tests/test__output_lints.py tests/test_commit_task_work.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P230.4"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:20:53Z",
+          "reader": "tests/test__scoped_commit.py",
+          "reads": "plugins/audit/scripts/governance/_scoped_commit.py",
+          "text": "declared to answer a reading: tests/test__scoped_commit.py reads plugins/audit/scripts/governance/_scoped_commit.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:20:53Z",
+          "reader": "tests/test_commit_task_work.py",
+          "reads": "plugins/audit/scripts/governance/commit-task-work.py",
+          "text": "declared to answer a reading: tests/test_commit_task_work.py reads plugins/audit/scripts/governance/commit-task-work.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:20:53Z",
+          "reader": "tests/test__output_lints.py",
+          "reads": "tools/lints/_output_lints.py",
+          "text": "declared to answer a reading: tests/test__output_lints.py reads tools/lints/_output_lints.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:20:53Z",
+          "reader": "tools/prove-gates.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "text": "declared to answer a reading: tools/prove-gates.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: '**Its spelling is a fixed literal in the scope position**...'"
+        }
+      ]
+    },
+    {
+      "id": "P231.20",
+      "title": "Every act of the drive that moves a writer's claim re-binds it at the act, so the commit never decides a fact the drive created",
+      "status": "pending",
+      "description": "TODAY: a wave integration moves the declared-work digest (`integrate_member` D ~16324 records `INTEGRATED`, re-binding nothing); the claim is re-filed only at commit (`close_task` ~14122 -> `refile_moved_claim` ~18397), which requires the newest run to have graded the current digest and `integration_explains` against the merge head or one only drive commits moved since. By commit time those can have moved, giving `commit-refused` and, on rerun, `claim-unbound-writer` - two decisions and a writer round for an act the drive performed. The recut path re-binds eagerly at its act (`rebind_owed`/`rebind_claim` ~18045-18100, `REBIND_OWED`). FIX: one eager mechanism: each drive act that moves the digest - integration, a widen the drive applies, a repoint, the recut - notes `REBIND_OWED` with its act words (`claim_moved_by`'s), and the re-binding is made at the first step where its facts hold: right after the integration against the head it merged on (where `integration_explains` holds by construction), or after the re-gate's green when the integration re-gates. Then DELETE the commit-time `refile_moved_claim` call and the function (one path); the commit's own refusal stays for any digest move no noted act explains - the writer's own bytes, a hand edit - so no guard is widened. `TASK_CLAIM_REFILED` rows are written at the act, the action name unchanged. DEPENDANTS: `claim_moved_by`, `act_modes`, `repointed_drops`, `integration_explains`, `rebind_claim`, `widen_task`, `advance`'s integrate/re-gate order, `claim-unbound-writer` (still asked when the writer's own bytes moved); tests/test_drive_phase.py rfw cases (rfw2 ~14958 stays: the writer's own file moved), the integration e2e; `_fr.REBOUND_FIELD` readers. BASE: main after P228 has landed, with the phases queued before this one (P230's tasks, and the tasks named in blockedBy) landed first; every line number here is read at P228 head a9b25c262 and marked ~, so re-read each at your base. Phase, task, study and primitive ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint. No register ids (F-n, BUG-n, P2xx-Rn, C-n) anywhere you write. INTEGRATION: absorbs DE.13 (dead-end stops). Past the resume cap, or with no session recorded, a claim the drive's own act unbound and could not re-bind at the act is the decision `claim-unbound` (`retry | block`, block needs a reason): `retry` starts the task afresh (an attempt spent), since only a writer's new answer binds a claim; no `rerun`, and the commit is never asked over a claim known to refuse. Add its DECISIONS row, STEPS entry, SIGNAL_VERBS and the decision list in reference/execute-task.md, and delete any owed-decision row P231.1's table holds for the call you convert. DE.13's two cases are in testsAdd. STOP-KIND RULE (P231.1 is at your base): every `_stopped` call you add or change passes a kind from `_decide.STOP_KINDS` as its second argument (`environment`, `outside-edit`, `verb-refusal`, `answer-outcome`, `terminal`, `defect`, `relayed`, and the transitional `owed-decision`, which only the frozen owed-site table admits), and a stop that returns its text without `_stopped` goes through `_stop_text(ctx, kind, text)`; a stop whose condition would hold again on the next `next` is not a stop but a decision with an answer that changes an input to its condition. The stop-kind lint in tests/test_drive_phase.py refuses anything else. TASKS NAMED ABOVE (each id is a task of this plan; a key left as a key is a retired spec another task carries - write no id or key into code, comments or docs): DE.13 = split or merged into P231.20; P231.1 = Every drive stop declares its kind from one closed table, and a stop whose condition persists can only be added as a decision.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "plugins/audit/scripts/governance/_decide.py",
+        "tests/test__decide.py",
+        "plugins/audit/reference/execute-task.md",
+        "changelog.d/P231.20.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a wave member is integrated, a drive-only commit follows, and the close commits with no refusal and no decision - the re-filing row is stamped at the integration step; red at the phase head (commit-refused, then claim-unbound-writer)",
+          "tests/test_drive_phase.py: the writer's own claimed file edited after the integration is still refused at commit (the twin that keeps the guard)",
+          "tests/test_drive_phase.py: a widen the drive applies re-binds at the widen, and no `refile_moved_claim` path remains (grep-free: the commit step makes no re-filing call)",
+          "tests/test_drive_phase.py: a claim the drive's integration unbound, with the resume cap spent, is `decide claim-unbound` and commit-task-work is never run; red at the phase head",
+          "tests/test_drive_phase.py: with a round left it is still claim-unbound-writer (the twin)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__decide.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P231.1"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:20:57Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:20:57Z",
+          "reader": "tests/test__decide.py",
+          "reads": "plugins/audit/scripts/governance/_decide.py",
+          "text": "declared to answer a reading: tests/test__decide.py reads plugins/audit/scripts/governance/_decide.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P231.21",
+      "title": "A phase is driven only from the tree that holds its branch: from any other checkout the drive writes nothing and decides where to go",
+      "status": "pending",
+      "description": "Mechanism gap (2026-12-25): `next P230` run from the checkout holding the parent branch (main) planned a wave and wrote drive state onto main instead of refusing or making the phase tree; it was restored by hand and the phase worktree created by hand. TODAY: `drive` (governance/drive-phase.py ~22783) takes the phase lock and walks; nothing asks whether the checkout it runs in holds the phase's branch. The question exists, in the wrong place: audit-task.py `_phase_entry` (~6519) refuses a task `start` on the wrong branch, cuts the branch from the parent, or adopts the composed name - but the wave planner writes its state before any start. OPTIONS: (a) a stop - a persisting condition, so by the stop-kind rule it must be a decision; (b) RECOMMENDED: one predicate asked before the drive's first write, answered as a decision whose answers change the input. FIX: (1) move `_phase_entry` into manifest/_branch.py (or a module both entry points import; an entry point may not import another) as `phase_entry(git_root, meta, phase)`; audit-task's start calls it unchanged. (2) `drive` asks it after the lock and before `drive_locked` writes anything: `on-branch`/`adopt` proceed; `refused` because the branch is checked out in another worktree (`_worktrees.holder_of`) is decision `phase-tree` with answer `go-there` (prints the tree and a chain line to re-run `next` there; nothing written here) and `block`; `cut` at waveWidth above 1, or with the phase branch absent and `executor.worktreeRoot` set, is decision `phase-tree` with `make-tree` (runs `manage-worktrees.py add` for the phase, then prints the chain line into it) and `here` (cut in this checkout, as a start does today at width 1); `cut` at waveWidth 1 with no worktreeRoot proceeds as today. The lock is released on the decision exactly as on any other. (3) A `next` that lands on this decision leaves the plan bytes and the drive state directory as they were (assert both). ACCEPTANCE: from a checkout on the parent while another worktree holds the phase branch, `next` prints `phase-tree` naming that worktree and writes nothing; `--answer make-tree` with no phase tree creates it via the verb and prints the chain line; in the phase tree `next` proceeds as today. DEPENDANTS: audit-task `start` (unchanged behaviour - its pins in tests/test_audit_task.py stay green), `landing_open_why` (~22626, the landed case asks the parent on purpose - exempt a phase already signed off/landed), `sweep_base_trees` (runs before the walk - make sure it writes nothing either, or move it after the question), commands/phase.md step 2, reference/orchestrator.md phase entry, tests/test_drive_phase.py (every fixture that drives from a checkout not on the phase branch must now be on it or answer the decision - count them first and report). Phase, task, bug and finding ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint itself. Stdlib only, Python 3.8, no annotations/typing/f-strings/walrus, %-formatting. Line numbers are at the P230 checkout head a0e384b45 (~); re-read every one at your base. STOP-KIND RULE (only when P231.1 is at your base): every `_stopped` call you add or change passes a kind from `_decide.STOP_KINDS`; a stop whose condition would hold again on the next `next` is not a stop but a decision with an answer that changes an input to its condition. Every decision you add or change: its DECISIONS row, a `decide-<name>` STEPS entry with line and rule, SIGNAL_VERBS, `withheld` when an answer can be dead, and the decision list in reference/execute-task.md (or phase-signoff.md when sign-off owns it); COMPATIBILITY.md already says `decision` and `word` may gain members. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P231.1 = the queued task introducing the closed stop-kind table.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/governance/_decide.py",
+        "plugins/audit/scripts/manifest/_branch.py",
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test_drive_phase.py",
+        "tests/test__decide.py",
+        "tests/test__branch.py",
+        "tests/test_audit_task.py",
+        "plugins/audit/reference/orchestrator.md",
+        "plugins/audit/reference/execute-task.md",
+        "plugins/audit/commands/phase.md",
+        "changelog.d/P231.21.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: `next` from a checkout on the parent while a linked worktree holds the phase branch prints the phase-tree decision naming that worktree, and the plan bytes and the drive state directory are unchanged; red at the P231 base (a wave is planned and state written)",
+          "tests/test_drive_phase.py: the twin - the same `next` in the worktree holding the phase branch proceeds as today",
+          "tests/test__branch.py: phase_entry answers on-branch, adopt, cut and refused exactly as audit-task's start did (the moved function keeps its four answers)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__decide.py tests/test__branch.py tests/test_audit_task.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P231.1"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:22:10Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:22:10Z",
+          "reader": "tests/test__decide.py",
+          "reads": "plugins/audit/scripts/governance/_decide.py",
+          "text": "declared to answer a reading: tests/test__decide.py reads plugins/audit/scripts/governance/_decide.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:22:10Z",
+          "reader": "tests/test__branch.py",
+          "reads": "plugins/audit/scripts/manifest/_branch.py",
+          "text": "declared to answer a reading: tests/test__branch.py reads plugins/audit/scripts/manifest/_branch.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:22:10Z",
+          "reader": "tests/test_audit_task.py",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        }
+      ]
+    }
+  ],
+  "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md - the mechanism audit of 2026-12-26, its wave9 studies integrated in wave9/INTEGRATION.md",
+  "openChoices": []
+}

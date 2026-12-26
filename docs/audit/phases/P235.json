@@ -1,0 +1,626 @@
+{
+  "id": "P235",
+  "title": "The drive answers what it can compute, and records that it did",
+  "status": "pending",
+  "description": "Mechanism audit 2026-12-26 (quality-gates-internal reports/2026-12-26-mechanism-audit/); the nine wave9 studies integrated and reviewed in plans/2026-12-17-4-1/wave9/INTEGRATION.md (tasks from integrated-tasks.json, review response in its section 8). Every med/high finding holds 4.1, which releases after P235. Tasks are added in the integration's file order: two tasks sharing a declared file land in id order. Content: the drive answers what it can compute (mechanical decisions), the lock reclaim. Runs after P234.",
+  "desiredOutcome": "Every decision whose answer the drive can compute from the plan and git is answered by the drive with its basis journaled, behind executor.driveAnswers (default on); a writer session cannot widen its own scope; an abandoned lock is reclaimed and recorded.",
+  "testGate": [
+    "selftests",
+    "validate",
+    "plugin-validate",
+    "gate",
+    "report",
+    "lint",
+    "shots",
+    "interactive",
+    "vitest"
+  ],
+  "blockedBy": [
+    "P234"
+  ],
+  "baseRef": null,
+  "branch": null,
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": []
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P235.1",
+      "title": "An answer the drive gives itself is journaled as the drive's, with the rule and the evidence that decided it",
+      "status": "pending",
+      "description": "TODAY: `answered_by_drive` (drive-phase.py ~9300) records the stop and applies the answer through `apply_answer`, and the journal row is built by `_drive_rows` (~2904) with `_owner_cite` (~2940): when no owner prompt named the word, the row gets `parent: null` and `basis` = `_config.OWNER_PROMPT_NONE` ('no owner prompt named this word for this stop, so the answer came from the session'). So an answer the drive took itself (the scope request the task text names, the listed reuse candidate, the no-JSON clause resume) is journaled as the SESSION's, and the drive's own reason is only in `reason` prose. Measured: every `drive.answer` row this repository holds carries a session or empty basis (`cat docs/audit/journal/*.jsonl | grep '\"drive.answer\"'` and tally `details.basis`), so no reader can tell which answers the drive gave. Every later task of this study makes the drive answer more decisions, so this comes first. CHANGE: `answered_by_drive` takes a rule name and an evidence list (`[{path or subject, kind, evidence}]`, plain data, no machine paths) and the `drive.answer` row it causes carries `answeredBy: \"drive\"`, `rule` and `evidence` instead of the owner/session cite; an answer given by `--answer` keeps today's `parent`/`basis` exactly. The three existing callers pass their rule (`task-text-names`, `brief-lists-reuse`, `no-json-resume`) and the evidence they already compute (the clause, the brief and candidates). The did-line keeps saying 'answered X by the drive'. Keep the row free of machine paths (the journal's redaction rule). IMPACT/DEPENDANTS: `_trail_audit.py` (read, no change expected: `_drive_key` ~139-145 matches an answer on its `word` alone, so a drive-given answer verifies unchanged - pin it), `hooks/detect-plan-skip.py` and `_config.owner_prompt_row` (unchanged: the owner arm), `audit-lookup.py` (reads drive rows), SECURITY.md (*Whose answer a drive stop got* - add the third arm: the drive's own answer, named as such, with its rule), README *Audit trail* (which row carries which key), COMPATIBILITY.md lists `drive.answer` as an added action and keeps row fields outside the promise, so the new keys are free. tests/test__trail_audit.py and tests/test__journal_io.py may pin the row shape - update deliberately. BASE: main after P228 has landed. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint. STOP-KIND RULE (P231.1 is at your base): every `_stopped` call you add or change passes a kind from `_decide.STOP_KINDS` as its second argument (`environment`, `outside-edit`, `verb-refusal`, `answer-outcome`, `terminal`, `defect`, `relayed`; the transitional `owed-decision` is gone - P233.20 removed it), and a stop that returns its text without `_stopped` goes through `_stop_text(ctx, kind, text)`; a stop whose condition would hold again on the next `next` is not a stop but a decision with an answer that changes an input to its condition. The stop-kind lint in tests/test_drive_phase.py refuses anything else. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P231.1 = Every drive stop declares its kind from one closed table, and a stop whose condition persists can only be added as a decision; P233.20 = No stop kind is transitional: the owed-decision kind is gone and the rule is stated where the orchestrator reads it.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "tests/test__trail_audit.py",
+        "SECURITY.md",
+        "plugins/audit/README.md",
+        "changelog.d/P235.1.changed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a scope request the task text names is widened by the drive and the drive.answer row carries answeredBy drive, the rule and the naming clause as evidence, and no owner/session basis; red at the phase head",
+          "tests/test_drive_phase.py: SECOND DIRECTION - an answer given with --answer for the same decision keeps parent/basis as today and carries no answeredBy; red if the drive arm leaks into it",
+          "tests/test__trail_audit.py: a held drive-given answer verifies against its row carrying answeredBy/rule/evidence; passes at the phase head (`_drive_key` matches on word) - a regression pin, red if the trail reader starts keying on the owner cite"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__trail_audit.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:27:34Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P235.2",
+      "title": "A path two tasks both hold only as reader answers does not keep them out of one wave",
+      "status": "pending",
+      "description": "TODAY: `_wave._declared` (~73) reads every `files` entry as a path the task writes, and `select` (~240) defers any task whose entries meet a chosen one's (`overlap`). A reader declared to answer `start`'s reader question (`scope --files +`, recorded as a `{\"reader\": <entry>}` note by audit-task.py `_reader_notes`, read back by `_reader_paths`) is therefore a write for wave planning. Measured over this repository's phase files (pairs of tasks whose declared paths meet, and of those the pairs whose every shared path is a reader answer on BOTH tasks): a large share of the overlapping pairs overlap only through reader answers - re-derive with the probe in the study (md-wave-probe.py). Readers are may-writes, not reads: measured over done tasks, roughly a quarter of reader entries were edited by the task's own commit. So the rule is not 'readers are reads'. CHANGE: a shared path that is a reader answer on both tasks is not an overlap that defers; `select` admits the pair and its result says which reader paths the wave members share (a new key beside `wave`/`deferred`; adding is free). A path that is a reader on one task and work on the other still defers; a non-mergeable path (`is_non_mergeable`) never counts as soft. The backstop for a realized double write is the integration, which already merges per path, refuses a conflict by name and re-gates an overlap (integrate-task.py questions 3 and the `overlapWith` re-gate) - this task changes no integration code; add a case proving the re-gate fires when two members both edit a shared reader. ONE READING of a task's reader answers: move the note reading into `_task_outputs` (a pure function over the task dict) and make audit-task.py `_reader_paths` call it - no second spelling of the note key. DEPENDANTS: drive-phase.py `wave_step` (~18806, prints the wave; add the shared readers to its did-line), integrate-task.py (unchanged, its overlap re-gate is now load-bearing for this case), tests/test__wave.py, tests/test_integrate_task.py, tests/test_drive_phase.py wave cases (none should change meaning), PLUGIN-BUILD-GUIDE.md's `_wave.py` section (it says disjointness is read over files and outputs). Order: independent of the rest of this study; the drive's own reader answers (P235.6) add reader notes at start, and this rule makes wave selection give the same answer whether they were declared before or after selection. BASE: main after P228 has landed. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint. ALSO (added by review): tools/release.py rl33 (~2940-2952) compares `_wave.select(...)` by exact dict equality, so the new key is ABSENT when no reader path is shared - never an empty list; and audit-task.py reads the reader note key directly at ~12445 (`_note_paths(node, key)`) and ~13327 (`_note_paths(task, 'reader')`) - both move to the one `_task_outputs` reading. STOP-KIND RULE (P231.1 is at your base): every `_stopped` call you add or change passes a kind from `_decide.STOP_KINDS` as its second argument (`environment`, `outside-edit`, `verb-refusal`, `answer-outcome`, `terminal`, `defect`, `relayed`; the transitional `owed-decision` is gone - P233.20 removed it), and a stop that returns its text without `_stopped` goes through `_stop_text(ctx, kind, text)`; a stop whose condition would hold again on the next `next` is not a stop but a decision with an answer that changes an input to its condition. The stop-kind lint in tests/test_drive_phase.py refuses anything else. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P235.6 = The drive answers a start's owed readers itself, and the residual is a decision, never a bare stop; P231.1 = Every drive stop declares its kind from one closed table, and a stop whose condition persists can only be added as a decision; P233.20 = No stop kind is transitional: the owed-decision kind is gone and the rule is stated where the orchestrator reads it.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/_wave.py",
+        "plugins/audit/scripts/manifest/_task_outputs.py",
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test__wave.py",
+        "tests/test__task_outputs.py",
+        "tests/test_integrate_task.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "changelog.d/P235.2.changed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__wave.py: two ready tasks whose only shared path is a reader answer on both are chosen into one wave and the result names the shared reader; red at the phase head (deferred as overlap)",
+          "tests/test__wave.py: SECOND DIRECTION - the same path held as a reader by one task and as work by the other still defers; a shared reader that is a lockfile still defers; a reader-only share plus one work overlap still defers",
+          "tests/test__task_outputs.py: the reader-answer reading returns the note entries audit-task records and nothing from a note without the key",
+          "tests/test_integrate_task.py: two members that both edited a shared reader integrate with the second re-gated (or refused on a conflict), never silently merged without a re-gate; passes at the phase head - an allow twin and regression pin, claiming no red",
+          "tests/test__wave.py: a select over tasks sharing no reader path returns exactly {wave, deferred} with no shared-reader key (rl33's shape); red if the key is always present"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__wave.py tests/test__task_outputs.py tests/test_integrate_task.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:27:37Z",
+          "reader": "tests/test__wave.py",
+          "reads": "plugins/audit/scripts/governance/_wave.py",
+          "text": "declared to answer a reading: tests/test__wave.py reads plugins/audit/scripts/governance/_wave.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:27:37Z",
+          "reader": "tests/test__task_outputs.py",
+          "reads": "plugins/audit/scripts/manifest/_task_outputs.py",
+          "text": "declared to answer a reading: tests/test__task_outputs.py reads plugins/audit/scripts/manifest/_task_outputs.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P235.3",
+      "title": "A writer or reviewer session cannot widen its own task's scope through the manifest verbs",
+      "status": "pending",
+      "description": "Added by the independent review, ahead of the drive declaring paths on its own by default. TODAY: `require-plan` refuses a writer or reviewer session's EDIT of the manifest (hooks/require-plan.py ~936-943, `_as_subagent` = `_config.is_subagent` or `_config.writer_role`), but the manifest verbs write it from Python, which no edit hook sees, and audit-task.py has no check of the session mark: a runner-started writer can run `audit-task.py scope <its task> --files +X` (or `amend` of files, tests or gate, or `retarget`) itself and widen its own scope - the plan gate then covers what it chose. The precedent is config/validate-config.py `set_request` (~80-100): a writer or reviewer session is refused whatever it asks for, judged first and on its own. FIX: in audit-task.py, every verb that changes a task's declared files, tests or gate - `scope` (any `--files`/`--tests`/`--gate` change), `amend` of those fields (P232.21's extension included), `retarget` - refuses, writing nothing, when `_journal_io.WRITER_SESSION_ENV` is set (non-blank: a blank mark is no mark, the rule `_journal_io` reads it by), naming the role and saying the scope is the drive's or the orchestrator's to declare; the writer's route is its return's scope request, which the drive judges (P235.8). One predicate, used by each verb (no per-verb copy). The drive's own `scope` calls run in the drive's process, which carries no mark: pin that with a case. Guard, so fail loud: an unreadable environment is not a pass. SECURITY.md: the fail-mode table gains the row (tools/gate-parity.py reads it against what is registered - keep it matching), and the *Known bypass classes* section states what this does not cover (a writer can still run other manifest verbs; their effects are journaled as the session's). DEPENDANTS you answer for: FR3.1 (P230) added `_worktrees.task_tree_home(root)` and refuses every mutating verb run with a task tree as its root (bug-add is redirected to the phase tree). The writer-session refusal here is the other half. Read FR3.1's predicate for the tree question. Do not add a second marker reading. Keep the two refusal sentences apart: one is about where the write would be lost, the other about who may make it. every audit-task.py case that runs these verbs with the writer mark set by the sweep's environment (the sweep filters `AUDIT_WRITER_SESSION` from children - confirm, so no existing case changes), the drive's scope and amend calls (tests/test_drive_phase.py), commands/task.md and reference/verbs-in-full.md (one sentence each). BASE: main after P228 has landed; P232.21 (amend of an attempted task) lands first. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P232.21 = amend corrects the mode, files, tests and gate of an attempted task into a successor that carries its declaration notes; P235.8 = A writer's scope request and an undeclared change are widened by the drive when every path carries a computed basis the policy allows.\nWrite the changelog fragment changelog.d/<this task id>.security.md.",
+      "files": [
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test_audit_task.py",
+        "tests/test_drive_phase.py",
+        "SECURITY.md",
+        "plugins/audit/commands/task.md",
+        "plugins/audit/reference/verbs-in-full.md",
+        "changelog.d/P235.3.security.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_task.py: with AUDIT_WRITER_SESSION=writer set, `scope <id> --files +x.py`, an `amend` of files and a `retarget` each exit non-zero naming the role and write no byte of the plan; red at the phase head (the widen is written)",
+          "tests/test_audit_task.py: with the mark blank or unset the same verbs write as before, and a `scope --skills`/`note` call under the mark is not refused (the allow twins - only scope-widening verbs are refused)",
+          "tests/test_drive_phase.py: the drive's own scope widen runs with no writer mark in its child environment and is written"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P232.21"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:27:46Z",
+          "reader": "tests/test_audit_task.py",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P235.4",
+      "title": "One policy says which paths the drive may declare on its own, and which always go to a human",
+      "status": "pending",
+      "description": "The drive will declare paths itself in three places (the start's owed readers P235.5/P235.6, a writer's scope request and an undeclared change P235.8). They must ask ONE predicate, so a scope bypass cannot open in one caller while the others hold. CHANGE: a new pure helper module `plugins/audit/scripts/manifest/_auto_scope.py` with `drive_may_declare(paths, task, phase, config, project)` -> `{\"ok\": bool, \"rows\": [{\"path\", \"ok\", \"rule\", \"why\"}]}`, all-or-nothing (one refused path sends the whole request to a human, as today's request is one decision). A path is REFUSED when: (a) it is no relative path inside the project, or a record path (`_invariants.is_record_path` - plan, shards, journal, evidence); (b) it lies under the never-list - a new config key `executor.driveNeverDeclares` (path prefixes, relative to the project; product default `.claude/`, `.github/`, `.gitlab-ci.yml`, `.git/` - the surfaces that configure the agent's own guards and CI) - the list is additive to the record refusal, never a replacement; (c) another unfinished task of the plan holds it as WORK (in its `files` and not one of its reader answers - P235.2's reading), which would make the drive create a second holder (consumes P5, owned by the ownership study); (d) the task waived it (its waiver says the change cannot reach it; declaring it contradicts the record); (e) it is a test file (use the plugin's existing reading of a test path - find it, do not write a second) and its basis is not `task-text-names` or `reader-of-diff` - a reuse match never opens a suite, the reason `REUSE_WIDEN_NEVER` exists. The caller supplies the basis per path; this module never computes evidence, it judges it. A second config key `executor.driveAnswers` (boolean, default true - the owner's decision) turns every drive answer of this study off, restoring the decision. COMPATIBILITY: the two keys are additions and free, but the shipped DEFAULT changes behaviour in every existing project - the drive now declares paths and answers scope decisions on its own - so COMPATIBILITY.md gets its own paragraph in the house shape ('The shipped default now ...'): what the drive now answers itself, that each such answer is journaled as the drive's with its rule and evidence (P235.1) and listed by status (P235.7), and how to restore the old behaviour (`executor.driveAnswers: false`). SECURITY.md gets a paragraph beside *Whose answer a drive stop got*: the plan gate's covered set can now grow without a human, bounded by this policy's refusals and the never-list, and a writer or reviewer session cannot reach the verbs that grow it (P235.3 refuses them). THIS REPOSITORY's .claude/audit.config.json adds `plugins/audit/hooks/`, `tools/verify.sh`, `tools/gate-parity.py`, `tools/prove-gates.py` to the never-list (the guards a writer must not loosen). New .py owes the five CLAUDE.md duties: tests/test__auto_scope.py printing the N/M contract, `_deps.LAYERS` (manifest layer), the PLUGIN-BUILD-GUIDE.md tree line and section, `_output_lints.PATH_PREAMBLE` byte for byte (no __main__, so no safe_stdio). Config keys owe the schema, `_config_rules` KNOWN_* and a Settings control or exemption (tests/test__panel_settings.py checks it), plugins/audit/reference/config.md. DEPENDANTS: P235.5, P235.6, P235.8 call it; `_invariants.is_record_path` and the test-path reader are read, not changed; the panel Settings page (a control or a recorded exemption). BASE: main after P228 has landed. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P235.5 = start --answer-readers declares exactly the owed readers itself and refuses as data what policy leaves to a human; P235.6 = The drive answers a start's owed readers itself, and the residual is a decision, never a bare stop; P235.8 = A writer's scope request and an undeclared change are widened by the drive when every path carries a computed basis the policy allows; P235.2 = A path two tasks both hold only as reader answers does not keep them out of one wave; P5 = one holder per finding, lock, hand-out and red charge (P231.5/P231.7, P232.3, P233.7, P233.8); P235.1 = An answer the drive gives itself is journaled as the drive's, with the rule and the evidence that decided it; P235.7 = Every path the drive declared is visible where a human looks: the journal row names it uncut, the reviewer is told, and status lists it; P235.3 = A writer or reviewer session cannot widen its own task's scope through the manifest verbs.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/manifest/_auto_scope.py (new)",
+        "tests/test__auto_scope.py (new)",
+        "tools/lints/_deps.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "plugins/audit/schema/audit-config.schema.json",
+        "plugins/audit/scripts/config/_config_rules.py",
+        "plugins/audit/scripts/panel/_panel_settings.py",
+        "tests/test__panel_settings.py",
+        "plugins/audit/reference/config.md",
+        ".claude/audit.config.json",
+        "COMPATIBILITY.md",
+        "SECURITY.md",
+        "changelog.d/P235.4.added.md",
+        "tests/test__auto_scope.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__auto_scope.py: a path under the never-list, a record path, a path another unfinished task holds as work, a waived path and a test path with only a reuse basis are each refused with their rule; red at the phase head (module absent)",
+          "tests/test__auto_scope.py: SECOND DIRECTION - a source path with a reader-of-diff basis, a test path with a reader-of-diff basis and a path another task holds only as a reader answer are allowed; one refused path refuses the whole request",
+          "tests/test__auto_scope.py: executor.driveAnswers false refuses every path with that rule; a never-list entry with a trailing slash and without one read the same"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__auto_scope.py tests/test__panel_settings.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P235.2",
+        "P235.3"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:27:50Z",
+          "reader": "tests/test__panel_settings.py",
+          "reads": "plugins/audit/scripts/panel/_panel_settings.py",
+          "text": "declared to answer a reading: tests/test__panel_settings.py reads plugins/audit/scripts/panel/_panel_settings.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P235.5",
+      "title": "start --answer-readers declares exactly the owed readers itself and refuses as data what policy leaves to a human",
+      "status": "pending",
+      "description": "TODAY: `start` (audit-task.py ~7134) refuses a task whose declared file is read by a tracked file it neither declares nor waives (`_unanswered_readers` ~6725 over `_impact.owed`), exit E_USAGE, prose only (`_unanswered_refusal` ~6855). The answer is mechanical: the refusal prints the exact `scope --files +...` command, and the operator scripted it (drive-loop.sh greps the explain text and runs it). Measured from the drive logs (see the study): every reader refusal of the P224-P228 drives was answered by declaring exactly the printed set. CHANGE: `start --answer-readers` computes the owed set in the same locked call and declares exactly those entries through the code path `scope --files +` uses (`_answered_readers` / `_reader_notes`, so each is recorded as a reader answer, with the note origin `drive` - `NOTE_ORIGIN_DRIVE`), only when `_auto_scope.drive_may_declare` allows every one with basis `reader-of-declared` (the `_impact` row's file/reads/basis is the evidence); then the start proceeds as if the human had answered. The declared set can never exceed the owed set: it IS the owed set, computed in-process, so no caller-supplied path is declared. The `task.start` journal row (or a `task.scope` row written in the same call) carries `readersAnswered: [{entry, reads, basis}]` uncut. Refused (policy, or an unsearched scan): exit as today, and with `--json` a structured answer `{\"refused\": \"readers\", \"unanswered\": [...], \"unread\": [...], \"policy\": [rows]}` so no caller parses prose. Without the flag nothing changes. DEPENDANTS: drive-phase.py `start_task` (P235.6 passes the flag), the reader warning at add/scope (unchanged text), `scope --phase` (unchanged; still the human's phase-wide answer), tests/test_audit_task.py reader cases (~25258 `rp*`, ~25352 pin the refusal text - they stay for the flagless path), commands/task.md and reference/verbs-in-full.md (document the flag). Reversal: a drive-declared reader is a reader answer on a started task; dropping it is the repair verb P6 owns (irreversible-records study) - do not add a second drop path here. BASE: main after P228 has landed. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P235.6 = The drive answers a start's owed readers itself, and the residual is a decision, never a bare stop; P6 = amend with lineage, the one repair path (owned by P232.21).\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test_audit_task.py",
+        "plugins/audit/commands/task.md",
+        "plugins/audit/reference/verbs-in-full.md",
+        "changelog.d/P235.5.added.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_task.py: start --answer-readers over a task with owed readers declares exactly the owed set as drive-origin reader notes, journals them uncut and starts; red at the phase head (flag absent)",
+          "tests/test_audit_task.py: SECOND DIRECTION - an owed reader under the never-list, or an unsearched scan, refuses with the structured --json answer and writes nothing; the same task without the flag refuses with today's text",
+          "tests/test_audit_task.py: a reader reached only once another is declared (the `after` chain) is declared in the same call, so the next start asks nothing"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P235.4"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:27:53Z",
+          "reader": "tests/test_audit_task.py",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P235.6",
+      "title": "The drive answers a start's owed readers itself, and the residual is a decision, never a bare stop",
+      "status": "pending",
+      "description": "TODAY: `start_task` (drive-phase.py ~3604) runs `audit-task.py start` through `_verb_or_stop`, so the reader refusal is relayed by `relay_refusal` (~1401) as kind `stopped`: no decision, no answer, and the next `next` re-runs the same refused start. It was the most frequent stop of the P224-P228 drives (study, measured from drive-*.log). CHANGE: when `executor.driveAnswers` is not false, `start_task` passes `--answer-readers --json`; a start that declared readers says so in a did-line (`<task>: declared N reader(s) the start was owed - <entries>`), and the journal holds the verb's own row (P235.5) - no `drive.answer` row, because no decision was raised. A structured refusal becomes the decision `readers-owed` (new in `_decide.DECISIONS`: `declare` - the human's yes over the policy-refused paths, needs `--reason`; `waive` - needs `--reason`, recorded as the waiver; `block`), raised through `decision()` so it is recomputed every `next` and an answer binds only to it (consumes P1, owned by the dead-end-stops study: a stop whose condition persists is a decision with an answer that changes its input). Its step `decide-readers-owed` maps to `ask` in `SIGNAL_VERBS` (`signal_verb_gaps` names a step mapping to none). Wave members are started through the same `start_task`, so a wave gets the same answers. DEPENDANTS: `relay_refusal` (unchanged for every other refusal), `open_wave`/`walk_wave` (start members), `auto` (`readers-owed` is an `ask`, it ends auto like any ask), tests/test_drive_phase.py cases around start refusals, reference/orchestrator.md (decision table and the stop list), commands/phase.md if it lists decisions. Consumer: the dead-end-stops study's lint over `_stopped` call sites should then find no reader-refusal stop. BASE: main after P228 has landed. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint. STOP-KIND RULE (P231.1 is at your base): every `_stopped` call you add or change passes a kind from `_decide.STOP_KINDS` as its second argument (`environment`, `outside-edit`, `verb-refusal`, `answer-outcome`, `terminal`, `defect`, `relayed`; the transitional `owed-decision` is gone - P233.20 removed it), and a stop that returns its text without `_stopped` goes through `_stop_text(ctx, kind, text)`; a stop whose condition would hold again on the next `next` is not a stop but a decision with an answer that changes an input to its condition. The stop-kind lint in tests/test_drive_phase.py refuses anything else. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P235.5 = start --answer-readers declares exactly the owed readers itself and refuses as data what policy leaves to a human; P1 = every stop whose condition persists is a decision (owned by P231.1); P231.1 = Every drive stop declares its kind from one closed table, and a stop whose condition persists can only be added as a decision; P233.20 = No stop kind is transitional: the owed-decision kind is gone and the rule is stated where the orchestrator reads it.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/governance/_decide.py",
+        "tests/test_drive_phase.py",
+        "tests/test__decide.py",
+        "plugins/audit/reference/orchestrator.md",
+        "changelog.d/P235.6.changed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a ready task with owed readers is started by one next, with the readers declared and named in the did-line, and no stop; red at the phase head (stopped with audit-task.py refused)",
+          "tests/test_drive_phase.py: SECOND DIRECTION - an owed reader the policy refuses raises readers-owed with declare|waive|block, and the next next raises it again unanswered; declare --reason starts the task; executor.driveAnswers false raises readers-owed for every owed reader",
+          "tests/test__decide.py: readers-owed is in DECISIONS with its options and maps to ask"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__decide.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P235.1",
+        "P235.5",
+        "P231.1"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:27:58Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:27:58Z",
+          "reader": "tests/test__decide.py",
+          "reads": "plugins/audit/scripts/governance/_decide.py",
+          "text": "declared to answer a reading: tests/test__decide.py reads plugins/audit/scripts/governance/_decide.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P235.7",
+      "title": "Every path the drive declared is visible where a human looks: the journal row names it uncut, the reviewer is told, and status lists it",
+      "status": "pending",
+      "description": "TODAY: a `task.scope` journal row carries `files` as `from`/`to` strings clipped with '[truncated]' (measured: the rows for the scope-gap widens of P225 cannot say which path was added), so the journal cannot show what a widen added; the reviewer brief does not say which files were widened mid-attempt or why; `/audit:status` shows no drive-declared path. A drive answer is safe only if a human can see it and reverse it. CHANGE: (1) audit-task.py's `task.scope` and `task.start` rows carry `added` and `removed` path lists beside the clipped `from`/`to` - uncut up to a named bound, past it the exact count and a digest of the list, never a silent cut; (2) the reviewer brief (audit-lookup.py `brief --role reviewer`) lists every path declared during the attempt by the drive - reader answers with origin drive and drive widens - with its rule and evidence, and says to grade each edit to such a path against that basis - a REVIEWER RULE, stated in the brief and the review skill's grading section: an assertion weakened, deleted or loosened in a suite the drive widened onto is a finding of at least med (P235.8 lands after this task and relies on it: P235.4's rule (e) lets a reader-of-diff basis open a suite, and this rule is what keeps that from becoming a way to weaken a pin); (3) `/audit:status` (text and `--json`) shows, per started task, the paths the drive declared and on what rule, and an `answers` view - per decision, each word with who gave it (owner / session / drive), read off `drive.answer` rows (P235.1's `answeredBy`) - the measurement this study made by hand, now a command. Reversal stays the repair verb P6 owns; status names it. DEPENDANTS: `_journal_io` (row details: adding keys is free under COMPATIBILITY.md's *Not promised*), audit-lookup.py and tests/test_audit_lookup.py (brief text pins), audit-status.py / `_status_facts` and tests/test_audit_status.py, the panel and report render status data - if they render task notes, check the drive-origin notes show; if a UI change is needed it is a follow-up shown to the owner first, not part of this task. README *Audit trail* table. BASE: main after P228 has landed. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P235.8 = A writer's scope request and an undeclared change are widened by the drive when every path carries a computed basis the policy allows; P235.4 = One policy says which paths the drive may declare on its own, and which always go to a human; P235.1 = An answer the drive gives itself is journaled as the drive's, with the rule and the evidence that decided it; P6 = amend with lineage, the one repair path (owned by P232.21).\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test_audit_task.py",
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "tests/test_audit_lookup.py",
+        "plugins/audit/scripts/status/audit-status.py",
+        "tests/test_audit_status.py",
+        "plugins/audit/README.md",
+        "changelog.d/P235.7.added.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_task.py: a scope widen of a task holding a long list writes added naming the new path uncut while from/to stay clipped; red at the phase head",
+          "tests/test_audit_lookup.py: a reviewer brief for a task with a drive-declared reader and a drive widen lists both with rule and evidence; a task with none says nothing extra",
+          "tests/test_audit_status.py: the answers view counts words per decision and splits owner, session and drive from the rows; a row with no answeredBy and no parent counts as session",
+          "tests/test_audit_task.py: a scope widen of a short list writes added/removed beside from/to, and from/to stay unclipped (the twin)",
+          "tests/test_audit_lookup.py: the reviewer brief for a task with a drive-widened suite states the weakened-assertion rule; a task with no drive-widened suite does not; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py tests/test_audit_lookup.py tests/test_audit_status.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P235.1",
+        "P235.5"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:28:08Z",
+          "reader": "tests/test_audit_task.py",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:28:08Z",
+          "reader": "tests/test_audit_lookup.py",
+          "reads": "plugins/audit/scripts/status/audit-lookup.py",
+          "text": "declared to answer a reading: tests/test_audit_lookup.py reads plugins/audit/scripts/status/audit-lookup.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:28:08Z",
+          "reader": "tests/test_audit_status.py",
+          "reads": "plugins/audit/scripts/status/audit-status.py",
+          "text": "declared to answer a reading: tests/test_audit_status.py reads plugins/audit/scripts/status/audit-status.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P235.8",
+      "title": "A writer's scope request and an undeclared change are widened by the drive when every path carries a computed basis the policy allows",
+      "status": "pending",
+      "description": "TODAY: `scope_request_step` (drive-phase.py ~9680) widens by the drive only when the task text names every requested path or every one holds a reuse candidate the brief listed (outside `REUSE_WIDEN_NEVER`); otherwise `scope-gap` is parked and `auto` stops. `settle_undeclared` (~13084) and the integration's `undeclared-change` (~16400) always ask. Measured from this repository's journal (`drive.answer` rows, decision and word): scope-gap was answered widen in all but one case (that one was a path audit-task refused), undeclared-change widen in every case - see the study's table. An invariant answer is not a licence: the basis must be computable and the policy must hold. CHANGE: add two computed bases and route all of them through `_auto_scope.drive_may_declare` (P235.4): `reader-of-diff` - `_impact.owed` over the task's declared files with `regions` = the hunks the writer's tree changed in those declared files, and the READER RELATION JUDGED AT THE START COMMIT: the candidate path must have imported, named or pinned the changed passage in its content at the task's start head, not in the writer's tree. `_impact._references` runs `git grep` with no revision (status/_impact.py ~305-333), so today it reads the working tree - a writer that adds an import of a declared module to any undeclared file would manufacture its own basis. Add a `rev=None` argument to `_impact.owed`/`_references` (None keeps today's working-tree reading for every existing caller) that runs `git grep ... <rev> --` and strips the `<rev>:` prefix git puts on each name, and pass the start head (evidence = the `_impact` row, naming the start head it was read at) - and `companion` - `_scope_companions.derive` for the change's intent (evidence = its basis sentence). The existing `task-text-names` and `brief-lists-reuse` bases stay. When every path has a basis and the policy allows all, the drive answers `widen` through `answered_by_drive` with the rule and per-path evidence (P235.1); otherwise the decision is raised as today, its `why` naming which path lacked a basis or which rule refused it. The same predicate decides `undeclared-change` (an edit already made outside scope: the drive widens only on the same bases, never `discard`; a guard path edited without asking is always the human's), and there `reader-of-diff` additionally requires that the EDITED file was a reader at the start commit - a file that became a reader only through the writer's own edit is the human's, the same as a basis that is only the writer's reason text. Name this in SECURITY.md beside the paragraph P235.4 adds: the drive widens only on a basis computed from content the writer did not author. DELETE `REUSE_WIDEN_NEVER` and `never_reuse_widened`: their rule is P235.4's rule (e), one copy. What a writer asking for a file it should not touch looks like, and stays human: a guard or CI path, a record, a path another running task holds as work, a path the task waived, a suite with no pin on what this round changed, any path whose only basis is the writer's own reason text. DEPENDANTS: P234.17 (P234) raises `scope-gap` for undeclared files a task gate red's failing lines name, with each naming line as its basis. Decide whether \"named by the failing line of this task's own red\" is one of the bases the policy (`_auto_scope.drive_may_declare`) admits; if it is, add it to the table here, not in P234.17. `widen_task` (~11916; the class-6 study changes it to send additions only - rebase onto that if it landed, do not fix it here), `repointed_request` (moved paths, unchanged), `_impact.owed` (read), `_scope_companions.derive` (read), the reviewer brief (P235.7 lists drive-widened paths), tests/test_drive_phase.py scope-request cases (named-clause and reuse cases keep their meaning; the `REUSE_WIDEN_NEVER` cases move to the policy's wording). BASE: main after P228 has landed. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint. INTEGRATION: P233.1 (widen sends additions only), P234.16 (a request judged path by path) and P234.18 (the one move reader) land first; `widen_task` and `repointed_request` are theirs - call them, do not edit them here. STOP-KIND RULE (P231.1 is at your base): every `_stopped` call you add or change passes a kind from `_decide.STOP_KINDS` as its second argument (`environment`, `outside-edit`, `verb-refusal`, `answer-outcome`, `terminal`, `defect`, `relayed`; the transitional `owed-decision` is gone - P233.20 removed it), and a stop that returns its text without `_stopped` goes through `_stop_text(ctx, kind, text)`; a stop whose condition would hold again on the next `next` is not a stop but a decision with an answer that changes an input to its condition. The stop-kind lint in tests/test_drive_phase.py refuses anything else. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P235.4 = One policy says which paths the drive may declare on its own, and which always go to a human; P235.1 = An answer the drive gives itself is journaled as the drive's, with the rule and the evidence that decided it; P235.7 = Every path the drive declared is visible where a human looks: the journal row names it uncut, the reviewer is told, and status lists it; P233.1 = A widen declares only what it adds, and a held path that moved is repointed onto its move target instead of refused; P234.16 = A writer's scope request is judged path by path: an absolute path inside the project is read as relative, and a path the drive cannot use is told back to the session; P234.18 = A scope request for a moved file is repointed by git's rename detection in any project; P231.1 = Every drive stop declares its kind from one closed table, and a stop whose condition persists can only be added as a decision; P233.20 = No stop kind is transitional: the owed-decision kind is gone and the rule is stated where the orchestrator reads it.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "plugins/audit/reference/orchestrator.md",
+        "plugins/audit/scripts/status/_impact.py",
+        "tests/test__impact.py",
+        "SECURITY.md",
+        "changelog.d/P235.8.changed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a writer requesting a suite that pins a line its round changed is widened by the drive with rule reader-of-diff and the _impact row as evidence; red at the phase head (scope-gap parked)",
+          "tests/test_drive_phase.py: SECOND DIRECTION - a request for a suite with no pin on the changed hunks, for a never-list path, or for a path another running task holds as work raises scope-gap with the path and rule named; a request mixing one based and one unbased path raises scope-gap",
+          "tests/test_drive_phase.py: an undeclared change on a reader-of-diff path is widened by the drive; one on a guard path raises undeclared-change",
+          "tests/test_drive_phase.py: a writer that adds an import of a declared module to an undeclared file and edits it raises `undeclared-change` (the file was no reader at the start commit), never a drive widen; and a scope request for a file that names the declared module only in the writer's tree raises scope-gap naming the reader-of-diff rule; red once the relation is read from the working tree (the twin pinning the start-commit reading)",
+          "tests/test__impact.py: owed with rev=<start> reports a reader that held the reference at start and not one that gained it after; owed with rev=None answers exactly as before (the allow twin for every existing caller); red at the phase head (no rev argument)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__impact.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P235.1",
+        "P235.4",
+        "P233.1",
+        "P234.18",
+        "P235.7"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:28:13Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:28:13Z",
+          "reader": "tests/test__impact.py",
+          "reads": "plugins/audit/scripts/status/_impact.py",
+          "text": "declared to answer a reading: tests/test__impact.py reads plugins/audit/scripts/status/_impact.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P235.9",
+      "title": "A plugin lock whose holder is observed gone is reclaimed by the lock library and recorded",
+      "status": "pending",
+      "description": "The library half (P235.10 is the drive's decision). TODAY: `_locks.holder_gone` (~569) is the one predicate for 'the end of the claim's run was observed' (an empty claim file, or a recorded pid gone on this host); `acquire(reclaim=True)` exists (base-run claims use it, drive-phase.py ~6962) but takes over every not-live claim, the age-only and other-host readings included; a plain acquire over a gone holder answers E_STALE 'looks abandoned - confirm with the human, then rerun with --takeover' (`_locks.acquire` ~1816). CHANGE: `_locks.acquire` reclaims a claim `holder_gone` reads as ended for every plugin-named lock (index, phase-, base-, the start and repair locks - not a `user-` name, `is_user_name`), recording the displaced claim and `takenOverBasis` as a takeover does, and printing one line naming the gone holder; an age-only, other-host or unprobeable claim answers E_STALE as today. The audit-lock.py CLI keeps exit 4 for that residual. WHICH PID: a handed-off claim (the phase lock the drive takes from a shell) records the session's `CLAUDE_PID` (`_holder_pid`, ~935-962), not the short-lived command's, so 'gone' there means the SESSION ended - while a detached writer that session started may still run. The reclaim relies on P233.7's one live session per task to keep that writer visible (P235.10 pins it in the drive); say so in `holder_gone`'s docstring. Containers sharing one hostname and git dir would read a live holder in another pid namespace as gone - say so there as the known limit. DEPENDANTS: every `_locks.acquire` caller (audit-task.py ~5978, _evidence_io.py ~3417, _invariants.py ~2873, merge-manifest.py ~651, _panel_write.py, repair-*.py, _proposals.py) - none passes a new argument; audit-lock.py; README (~386, ~433: 'an abandoned one only with a human's yes' becomes 'one whose holder is observed gone is reclaimed; one that cannot be observed needs a human's yes'), reference/orchestrator.md (~366 exit 4 row), reference/manifest-conventions.md (~51); tests/test__locks.py and tests/test_audit_lock.py cases using a dead pid for E_STALE invert - name each. BASE: main after P228 has landed; P232.3 and P233.7 land first. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P235.10 = Under the drive, a lock the library cannot reclaim is the lock-abandoned decision, and a reclaim is journaled; P233.7 = One live session per task, start and role: launch refuses any hand-out while a sibling's session runs; P232.3 = One drive process per phase at a time: a second `next` of the same session waits, then stops naming the first.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/_locks.py",
+        "plugins/audit/scripts/governance/audit-lock.py",
+        "tests/test__locks.py",
+        "tests/test_audit_lock.py",
+        "plugins/audit/README.md",
+        "plugins/audit/reference/orchestrator.md",
+        "plugins/audit/reference/manifest-conventions.md",
+        "changelog.d/P235.9.changed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__locks.py: acquire over a phase- claim whose pid is gone on this host takes it, records takenOverBasis and the displaced claim; red at the phase head (E_STALE)",
+          "tests/test__locks.py: SECOND DIRECTION - a claim with no pid past the age bound, one from another host, and a user- claim with a gone pid all answer E_STALE; a live holder answers E_LIVE",
+          "tests/test__locks.py: a handed-off claim records CLAUDE_PID, and its reclaim is decided by that pid alone, not by the command that took it; red at the phase head (E_STALE)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__locks.py tests/test_audit_lock.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P232.3",
+        "P233.7"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:28:14Z",
+          "reader": "tests/test__locks.py",
+          "reads": "plugins/audit/scripts/governance/_locks.py",
+          "text": "declared to answer a reading: tests/test__locks.py reads plugins/audit/scripts/governance/_locks.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:28:14Z",
+          "reader": "tests/test_audit_lock.py",
+          "reads": "plugins/audit/scripts/governance/audit-lock.py",
+          "text": "declared to answer a reading: tests/test_audit_lock.py reads plugins/audit/scripts/governance/audit-lock.py - its own suite"
+        }
+      ]
+    },
+    {
+      "id": "P235.10",
+      "title": "Under the drive, a lock the library cannot reclaim is the lock-abandoned decision, and a reclaim is journaled",
+      "status": "pending",
+      "description": "The drive half (P235.9 lands first and makes the library reclaim an observed-gone holder). TODAY: the drive takes the phase lock through `audit-lock.py acquire` (drive-phase.py `take_lock` ~19329) and keeps it while a decision is pending (`one_next` ~22719); a residual E_STALE (age-only, other host, unprobeable) is relayed as a bare `stop-lock`. CHANGE: under the drive the residual is the decision `lock-abandoned` (`takeover` - needs --reason, runs the acquire with --takeover - and `block`); a reclaim P235.9 made is journaled by the drive (a row naming the lock, the gone holder and the basis, no machine paths). SAFETY: a reclaimed phase lock does not make a still-running detached writer of the dead session invisible - the drive's dispatch-out reading waits on it through P233.7's launch claim; this task adds the case and no guard. DEPENDANTS: `take_lock`, `relay_refusal`'s `stop-lock` arm, tests/test_drive_phase.py ewr8r (a dead run's plan-file claim stops finish) inverts - keep its intent with an age-only claim and add the reclaim case; dl1 (live holder) unchanged; reference/orchestrator.md. BASE: main after P228 has landed. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint. Every decision you add or change: its DECISIONS row (and the needs-reason tuple), a `decide-<name>` STEPS entry with line and rule, SIGNAL_VERBS, PHASE_DECISIONS when sign-off owns it, `withheld` when an answer can be dead, and the decision list in reference/execute-task.md or reference/phase-signoff.md. STOP-KIND RULE (P231.1 is at your base): every `_stopped` call you add or change passes a kind from `_decide.STOP_KINDS` as its second argument (`environment`, `outside-edit`, `verb-refusal`, `answer-outcome`, `terminal`, `defect`, `relayed`; the transitional `owed-decision` is gone - P233.20 removed it), and a stop that returns its text without `_stopped` goes through `_stop_text(ctx, kind, text)`; a stop whose condition would hold again on the next `next` is not a stop but a decision with an answer that changes an input to its condition. The stop-kind lint in tests/test_drive_phase.py refuses anything else. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P235.9 = A plugin lock whose holder is observed gone is reclaimed by the lock library and recorded; P233.7 = One live session per task, start and role: launch refuses any hand-out while a sibling's session runs; P231.1 = Every drive stop declares its kind from one closed table, and a stop whose condition persists can only be added as a decision; P233.20 = No stop kind is transitional: the owed-decision kind is gone and the rule is stated where the orchestrator reads it.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/governance/_decide.py",
+        "tests/test_drive_phase.py",
+        "tests/test__decide.py",
+        "plugins/audit/reference/orchestrator.md",
+        "plugins/audit/reference/execute-task.md",
+        "changelog.d/P235.10.changed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a next over a phase lock left by a gone session proceeds and journals the reclaim; over an age-only stale claim it raises lock-abandoned with takeover|block",
+          "tests/test_drive_phase.py: a phase lock reclaimed from a gone session whose detached writer still runs dispatches no second writer for that task - the launch claim holds it; red if the reclaim is read as the writer gone",
+          "tests/test__decide.py: lock-abandoned offers takeover and block, takeover needs a reason; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__decide.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P235.9",
+        "P231.1"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T19:28:19Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-26T19:28:19Z",
+          "reader": "tests/test__decide.py",
+          "reads": "plugins/audit/scripts/governance/_decide.py",
+          "text": "declared to answer a reading: tests/test__decide.py reads plugins/audit/scripts/governance/_decide.py - its own suite"
+        }
+      ]
+    }
+  ],
+  "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md - the mechanism audit of 2026-12-26, its wave9 studies integrated in wave9/INTEGRATION.md",
+  "openChoices": []
+}
