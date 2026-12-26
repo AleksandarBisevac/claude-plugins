@@ -21252,19 +21252,19 @@
       }
     },
     "stop": {
-      "at": "2026-12-26T10:25:21Z",
-      "decision": "triage",
+      "at": "2026-12-26T12:20:12Z",
+      "decision": "not-fast-forward",
       "subject": "P228",
-      "basis": "no phase review is due; no finding open",
+      "basis": "exit 3",
       "options": [
-        "sign-off",
-        "fix",
-        "carry",
-        "leave",
-        "accept",
-        "decline",
-        "re-review"
-      ]
+        "no-ff",
+        "leave"
+      ],
+      "parked": {
+        "decision": "not-fast-forward",
+        "task": null,
+        "start": null
+      }
     },
     "answer": {
       "word": "sign-off",
