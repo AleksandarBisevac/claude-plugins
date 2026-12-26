@@ -32,6 +32,7 @@ import json
 import os
 import re
 import sys
+import time
 import xml.etree.ElementTree as ElementTree
 
 # The path bootstrap: byte-identical in every `.py` under `scripts/`, counted by
@@ -68,7 +69,8 @@ _output.install_path()
 # jest's own `N total` -- which includes them -- would re-open the "gate that did
 # nothing" failure mode one runner along. `error` is out for the same reason from the
 # other end: a pytest collection error is a test that never started.
-_SUMMARY_PAIR = re.compile(r"(\d+) ([a-z]+)")
+# A capital is allowed because Maestro's summary spells its word `Flow`.
+_SUMMARY_PAIR = re.compile(r"(\d+) ([A-Za-z]+)")
 # One terminal control sequence of any kind - a colour, and also the cursor
 # moves a live reporter prints before it rewrites a line. `_ANSI` further down
 # is the narrower colour-only reading `run-test-gate` strips its own text with.
@@ -114,6 +116,13 @@ _SUMMARY_READERS = (
      re.compile(r"^[=\s]*((?:no tests ran|\d+ \w+(?:, \d+ \w+)*)"
                 r" in [\d.]+m?s.*)$", re.M),
      ("passed", "failed", "xpassed", "xfailed")),
+    # maestro: `1/3 Flow Failed` (tests/fixtures/maestro/console-failed.txt,
+    # last line) and `3/3 Flows Passed in 2m 12s` (console-passed.txt, last
+    # line). The pair read is the total and its word, so the count is the
+    # flows that ran whichever way the run ended.
+    ("maestro",
+     re.compile(r"^[ \t]*\d+/(\d+ Flows?) (?:Failed|Passed)\b.*$", re.M),
+     ("Flow", "Flows")),
     # playwright: `  1 failed`, `  1 flaky` and `  1 passed (590ms)`, each ALONE
     # on its line and the last with its duration. The line reporter prints
     # cursor escapes in front of the block, which is why any may lead. `flaky`
@@ -217,6 +226,10 @@ _FAILURE_READERS = {
     # spelled identically and only the heading above tells them apart.
     # MULTILINE, so `^`/`$` anchor each line of a whole run's text and not only
     # its first and last; run-test-gate's per-line `.match` is unaffected.
+    # maestro prints one line per flow and tags a failed one `[Failed]`
+    # (tests/fixtures/maestro/console-failed.txt, line 3); the line names the
+    # flow, its duration and its error message.
+    "maestro": re.compile(r"^[ \t]*\[Failed\][ \t]+(\S.*?)[ \t]*$", re.M),
     "playwright": re.compile(
         r"^[ \t]+((?:\[[^\]]+\][ \t]*›[ \t]*)?\S+:\d+:\d+[ \t]*›[ \t]*.+?)"
         r"(?:[ \t]+─+)?[ \t]*$", re.M),
@@ -601,9 +614,78 @@ def _vitest_cases(text):
     return out
 
 
+# --- Maestro's console summary ---------------------------------------------
+# Under `--format junit` Maestro prints no step trace, only one line per flow
+# and a closing count. Every pattern here is matched against the files in
+# tests/fixtures/maestro/, captured from Maestro CLI 2.14.0.
+MAESTRO_RUNNER = "maestro"
+# `[Failed] note-edited (1m 2s) (Assertion is false: "..." is visible)`
+# (console-failed.txt, line 3) and `[Passed] note-edited (37s)`
+# (console-passed.txt, line 3). The flow name stops at the first
+# parenthesised duration (`58s`, `1m`, `1m 2s`); the message runs from the
+# duration's closing paren to the last `)` of the line, greedily, because it
+# may hold parentheses of its own (console-failed-parens.txt, line 2).
+_MAESTRO_FLOW = re.compile(
+    r"^[ \t]*\[(Passed|Failed)\][ \t]+(\S.*?)[ \t]+"
+    r"\((\d+m(?: \d+s)?|\d+s)\)(?:[ \t]+\((.*)\))?[ \t]*$", re.M)
+# `1/3 Flow Failed` (console-failed.txt, line 6), `1/1 Flow Failed`
+# (console-failed-parens.txt, line 4), `3/3 Flows Passed in 2m 12s`
+# (console-passed.txt, line 6). Lines around the block (a wrapper's banner,
+# Gradle's output) match neither pattern and are not read.
+_MAESTRO_COUNT = re.compile(
+    r"^[ \t]*(\d+)/(\d+) Flows? (Failed|Passed)\b", re.M)
+_MAESTRO_ASSERTION = "Assertion is false:"
+
+
+def maestro_flows(text):
+    """`[{"flow", "passed", "duration", "message"}]` - each flow line of a
+    Maestro console summary, in printed order; `message` is None on a passed
+    flow and on a failed one printed without one."""
+    return [{"flow": m.group(2), "passed": m.group(1) == "Passed",
+             "duration": m.group(3), "message": m.group(4)}
+            for m in _MAESTRO_FLOW.finditer(plain_text(text))]
+
+
+def maestro_cases(text):
+    """`failing_cases`' shape for each `[Failed]` flow line: `id` is the flow,
+    `label` the flow and its message. Empty when the output carries no
+    `N/M Flow(s)` count line: as for every runner here, the summary is what
+    recognises the run, and a `[Failed]` line alone may be anyone's."""
+    text = plain_text(text)
+    if not _MAESTRO_COUNT.search(text):
+        return []
+    out = []
+    for flow in maestro_flows(text):
+        if flow["passed"]:
+            continue
+        why = flow["message"]
+        out.append({"id": flow["flow"],
+                    "label": ("%s: %s" % (flow["flow"], why) if why
+                              else flow["flow"]),
+                    "assertion": bool(why) and why.startswith(
+                        _MAESTRO_ASSERTION),
+                    "why": why})
+    return out
+
+
+def maestro_tally(text):
+    """`read_tally`'s shape from the LAST `N/M Flow(s) Failed|Passed` line, or
+    None when the output carries none. A failed flow counts as an assertion
+    when its message opens `Assertion is false:`."""
+    text = plain_text(text)
+    counts = _MAESTRO_COUNT.findall(text)
+    if not counts:
+        return None
+    failed, total, word = counts[-1]
+    return {"runner": MAESTRO_RUNNER, "collected": int(total),
+            "failed": int(failed) if word == "Failed" else 0,
+            "assertions": len([c for c in maestro_cases(text)
+                               if c["assertion"]])}
+
+
 CASE_READERS = {"house": _house_cases, "pytest": _pytest_cases,
                 "unittest": _unittest_cases, "jest": _jest_cases,
-                "vitest": _vitest_cases}
+                "vitest": _vitest_cases, "maestro": maestro_cases}
 
 
 def failing_cases(text, runner=None):
@@ -718,7 +800,8 @@ def _vitest_tally(text):
 
 TALLY_READERS = (("house", _house_tally), ("pytest", _pytest_tally),
                  ("unittest", _unittest_tally), ("jest", _jest_tally),
-                 ("vitest", _vitest_tally))
+                 ("vitest", _vitest_tally),
+                 ("maestro", maestro_tally))
 
 
 def command_runner(cmd):
@@ -1271,6 +1354,133 @@ def _junit_in_text(text):
     end = text.rfind(">")
     root, _why = junit_root(text[min(starts):end + 1])
     return root
+
+
+# --- Maestro's debug artifacts ----------------------------------------------
+# Maestro writes `<home>/.maestro/tests/<yyyy-MM-dd_HHmmss>/<flow>/` for a run,
+# its `commands.json` an array of `{command, metadata}`. Only that default
+# location is read: no override of it is honoured here.
+_MAESTRO_RUN_DIR = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{6}$")
+# `"status": "FAILED"` (tests/fixtures/maestro/commands-failed.json). WARNED
+# is an optional assertion that failed, and is not a failure.
+_MAESTRO_FAILED = "FAILED"
+
+
+def _maestro_run_epoch(name):
+    """The local epoch second a run directory's name spells, or None."""
+    if not _MAESTRO_RUN_DIR.match(name):
+        return None
+    try:
+        return time.mktime(time.strptime(name, "%Y-%m-%d_%H%M%S"))
+    except (ValueError, OverflowError):
+        return None
+
+
+def maestro_fresh_runs(home, started):
+    """`[path]` - the run directories under `<home>/.maestro/tests` written at
+    or after epoch second `started`, newest first. A directory qualifies only
+    when BOTH its name and its mtime are no older than `started` cut to a
+    whole second, so a run from before the step is never read."""
+    root = os.path.join(home, ".maestro", "tests")
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return []
+    floor = int(started)
+    out = []
+    for name in sorted(names, reverse=True):
+        epoch = _maestro_run_epoch(name)
+        path = os.path.join(root, name)
+        try:
+            fresh = (epoch is not None and epoch >= floor
+                     and os.stat(path).st_mtime >= floor)
+        except OSError:
+            continue
+        if fresh and os.path.isdir(path):
+            out.append(path)
+    return out
+
+
+def maestro_failed_step(flow_dir):
+    """`(step, None)` - `{"command", "message", "sequence", "screenshot"}`
+    for the first FAILED step of `<flow_dir>/commands.json`, `screenshot` the
+    SCREENSHOT artifact joined to `flow_dir` (None when it names none); or
+    `(None, why none was read)`."""
+    path = os.path.join(flow_dir, "commands.json")
+    try:
+        if os.stat(path).st_size > JUNIT_MAX_BYTES:
+            return None, "its commands.json is larger than %d bytes" % (
+                JUNIT_MAX_BYTES,)
+        with open(path, "rb") as handle:
+            steps = json.loads(handle.read().decode("utf-8"))
+    except OSError:
+        return None, "it holds no readable commands.json"
+    except ValueError as exc:
+        return None, "its commands.json is not parsable JSON (%s)" % (exc,)
+    if not isinstance(steps, list):
+        return None, "its commands.json is not an array"
+    for entry in steps:
+        meta = entry.get("metadata") if isinstance(entry, dict) else None
+        if not isinstance(meta, dict) or meta.get("status") != _MAESTRO_FAILED:
+            continue
+        error = meta.get("error") if isinstance(meta.get("error"), dict) else {}
+        command = entry.get("command")
+        shots = [a.get("path") for a in meta.get("artifacts") or ()
+                 if isinstance(a, dict) and a.get("type") == "SCREENSHOT"
+                 and isinstance(a.get("path"), str)]
+        return {"command": (sorted(command)[0] if isinstance(command, dict)
+                            and command else None),
+                "message": _first_line(error.get("message")) or None,
+                "sequence": meta.get("sequenceNumber"),
+                "screenshot": (os.path.join(flow_dir, shots[0]) if shots
+                               else None)}, None
+    return None, "its commands.json holds no FAILED step"
+
+
+def maestro_failures(text, started=None, home=None, project=None):
+    """`{"cases", "basis"}` for each `[Failed]` flow of a Maestro console
+    summary, or None when the output names no failed flow. A case found in
+    the newest debug run written since `started` that holds its flow carries
+    the failed step's command, `sequenceNumber` and message, and its
+    screenshot in `artifact_spelling`'s form; `junit_case_lines` renders
+    them. Without `home` or `started` no directory is read and the console's
+    line is all a case says, which the basis states."""
+    cases = maestro_cases(text)
+    if not cases:
+        return None
+    if not (home and started):
+        return {"cases": cases,
+                "basis": "%d failed flow(s) read from Maestro's console "
+                         "summary; no debug run read, for want of the step's "
+                         "start and home directory" % (len(cases),)}
+    runs = maestro_fresh_runs(home, started)
+    notes = []
+    for case in cases:
+        case["artifacts"] = []
+        held = [r for r in runs if os.path.isdir(os.path.join(r, case["id"]))]
+        if not held:
+            notes.append("%s: no debug run written since the step started "
+                         "holds it" % (case["id"],))
+            continue
+        newest = held[0]
+        step, why = maestro_failed_step(os.path.join(newest, case["id"]))
+        if step is None:
+            notes.append("%s: %s" % (case["id"], why))
+            continue
+        where = step["command"] or "a step"
+        if step["sequence"] is not None:
+            where += " (sequenceNumber %s)" % (step["sequence"],)
+        case["label"] = "%s > %s: %s" % (case["id"], where,
+                                         step["message"] or case["why"])
+        shot = step["screenshot"] and artifact_spelling(step["screenshot"],
+                                                        home, project)
+        if shot:
+            case["artifacts"] = [shot]
+    basis = ("%d failed flow(s) read from Maestro's console summary"
+             % (len(cases),))
+    if notes:
+        basis += "; debug artifacts not read for %s" % ("; ".join(notes),)
+    return {"cases": cases, "basis": basis}
 
 
 if __name__ == "__main__":

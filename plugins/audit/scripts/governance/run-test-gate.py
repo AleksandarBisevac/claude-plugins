@@ -1644,7 +1644,30 @@ def _argv_of(command):
 
 # How a basis names the runner whose lines it read.
 _RUNNER_WORDS = {_ro.HOUSE_RUNNER: "the house suite",
-                 _ro.JUNIT_RUNNER: "the JUnit report"}
+                 _ro.JUNIT_RUNNER: "the JUnit report",
+                 _ro.MAESTRO_RUNNER: "Maestro's console summary"}
+
+
+def maestro_failures(text, report_at, limit):
+    """`(lines, basis)` - each failed flow Maestro's console summary names,
+    with the failed step, its message and its screenshot from the debug run
+    written since the step started (`_runner_output.maestro_failures`); or
+    `([], None)` when the output names no failed flow. `report_at` is
+    `report_failures`' `(cwd, started, home)`, None reading no directory.
+
+    A fresh JUnit report the same run wrote wins over these lines: the
+    caller hands the writer one source or the other, never both, so one
+    failed flow is never handed over twice, and these lines are what is left
+    when no readable report is."""
+    cwd, started, home = report_at or (None, None, None)
+    got = _ro.maestro_failures(text, started, home, cwd)
+    if got is None:
+        return [], None
+    lines = _ro.junit_case_lines(got["cases"])
+    kept = lines[:limit]
+    cut = ("; %d of %d kept, %s" % (len(kept), len(lines), CASES_CUT)
+           if len(lines) > len(kept) else "")
+    return kept, "%s%s" % (got["basis"], cut)
 
 
 def report_failures(command, report_at, limit):
@@ -5753,6 +5776,18 @@ def observed_step(name, command, code, text, facts, duration_ms, sweep_keep=(),
     if step["exit"] != 0:
         step["failing"], step["failingBasis"] = failing_lines(
             text, _ev.MAX_FAILING, name, command)
+        flows, flows_basis = maestro_failures(text, report_at,
+                                              _ev.MAX_FAILING)
+        if flows:
+            got, got_basis = report_failures(command, report_at,
+                                             _ev.MAX_FAILING)
+            if got:
+                step["failing"], step["failingBasis"] = got, got_basis
+            else:
+                step["failing"] = flows
+                step["failingBasis"] = (
+                    "%s; %s" % (flows_basis, got_basis) if got_basis
+                    else flows_basis)
         if not step["failing"]:
             got, got_basis = report_failures(command, report_at,
                                              _ev.MAX_FAILING)

@@ -20401,6 +20401,26 @@ def _junit_report_gate_cases(check):
               stale.get("failing") == []
               and "report out/report.xml predates this step; not read"
               in (stale.get("failingBasis") or ""))
+        summary = ("[Passed] login (5s)\n[Failed] checkout (12s) "
+                   "(Assertion is false: \"Pay\" is visible)\n\n"
+                   "1/2 Flow Failed\n")
+        os.utime(path, None)
+        both = M.observed_step("e2e", cmd, 1, summary, {}, 1,
+                               report_at=(tmp, started, tmp))
+        check("jx5 a Maestro console summary beside a fresh JUnit report "
+              "hands the writer the report's case alone, never the console's "
+              "line as well: %r" % (both.get("failing"),),
+              both.get("failing") == [want])
+        os.utime(path, (started - 60, started - 60))
+        alone = M.observed_step("e2e", cmd, 1, summary, {}, 1,
+                                report_at=(tmp, started, tmp))
+        check("jx6 ...and with no fresh report the console's failed flow is "
+              "what the writer gets, its basis saying the report was not "
+              "read: %r / %r" % (alone.get("failing"),
+                                 alone.get("failingBasis")),
+              alone.get("failing")
+              == ['checkout: Assertion is false: "Pay" is visible']
+              and "predates this step" in (alone.get("failingBasis") or ""))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     plain = M.observed_step("e2e", "maestro test flows/", 1, console, {}, 1)

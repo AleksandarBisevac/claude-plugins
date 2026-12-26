@@ -1,0 +1,85 @@
+[
+{
+ "addedForTheTest": "this COMPLETED step is not Maestro output; it was added beside the captured FAILED step",
+ "command": {
+  "tapOnElement": {
+   "selector": {
+    "textRegex": "Notes",
+    "optional": false
+   },
+   "optional": false
+  }
+ },
+ "metadata": {
+  "status": "COMPLETED",
+  "timestamp": 1798214910000,
+  "duration": 800,
+  "sequenceNumber": 28,
+  "depth": 0
+ }
+},
+{
+ "addedForTheTest": "this WARNED step is not Maestro output; it was added beside the captured FAILED step",
+ "command": {
+  "assertConditionCommand": {
+   "condition": {
+    "visible": {
+     "textRegex": "Optional banner",
+     "optional": true
+    }
+   },
+   "optional": true
+  }
+ },
+ "metadata": {
+  "status": "WARNED",
+  "timestamp": 1798214913000,
+  "duration": 17000,
+  "error": {
+   "message": "Assertion is false: \"Optional banner\" is visible"
+  },
+  "sequenceNumber": 29,
+  "depth": 0,
+  "artifacts": [
+   {
+    "type": "SCREENSHOT",
+    "path": "screenshots/step-030-assertCondition-Optional_banner.png"
+   }
+  ]
+ }
+},
+{
+ "command": {
+  "assertConditionCommand": {
+   "condition": {
+    "visible": {
+     "textRegex": "Jane Example",
+     "optional": false
+    }
+   },
+   "optional": false
+  }
+ },
+ "metadata": {
+  "status": "FAILED",
+  "timestamp": 1798214930630,
+  "duration": 16990,
+  "error": {
+   "message": "Assertion is false: \"Jane Example\" is visible",
+   "debugMessage": "Assertion '\"Jane Example\" is visible' failed. Check the UI hierarchy in debug artifacts to verify the element state and properties."
+  },
+  "sequenceNumber": 30,
+  "depth": 0,
+  "artifacts": [
+   {
+    "type": "SCREEN_HIERARCHY",
+    "path": "screen-hierarchy/step-031-assertCondition-Jane_Example.json"
+   },
+   {
+    "type": "SCREENSHOT",
+    "path": "screenshots/step-031-assertCondition-Jane_Example.png"
+   }
+  ]
+ }
+}
+]

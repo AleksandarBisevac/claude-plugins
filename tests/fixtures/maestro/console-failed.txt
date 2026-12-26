@@ -1,0 +1,6 @@
+Waiting for flows to complete...
+[Passed] login-and-accept-order (58s)
+[Failed] note-edited (1m 2s) (Assertion is false: "Enter your email|Type your email" is visible)
+[Passed] urgent-order-seen (36s)
+
+1/3 Flow Failed
