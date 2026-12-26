@@ -3008,12 +3008,20 @@ def _attempt_cases(check, repos):
     # names no manifest is the twin that records none.
     reading = M._held_reading
     real_reading = reading.held_reading
-    given = []
+    given, configs, loaded = [], [], []
+    jio = M._journal_io
+    real_load = jio.load_config
 
     def spy(project, git_root, plan, node, mpath=None, config=None, **kw):
         given.append(mpath)
+        configs.append(config)
         return real_reading(project, git_root, plan, node, mpath, config, **kw)
+
+    def load_spy(*a, **kw):
+        loaded.append(real_load(*a, **kw))
+        return loaded[-1]
     reading.held_reading = spy
+    jio.load_config = load_spy
     try:
         again_code, _again_text = _run(fx)
         _manifest, _phase, node = _phase_and_task(fx)
@@ -3021,6 +3029,7 @@ def _attempt_cases(check, repos):
                     adopt=True)
     finally:
         reading.held_reading = real_reading
+        jio.load_config = real_load
     check("ctw-adopt3 the commit's refusal hands the manifest it was given to "
           "the held reading its --adopt hint is spelled from, and a hint "
           "asked with no manifest hands it none, so a pairing the start "
@@ -3028,6 +3037,12 @@ def _attempt_cases(check, repos):
           % ((again_code, given),),
           again_code == 1 and len(given) == 2
           and given[0] == fx["manifest"] and given[1] is None)
+    check("ctw-adopt4 the commit's refusal hands the held reading the very "
+          "config object the verb loaded, and a hint asked with no config "
+          "hands it None: %r" % ((len(loaded), len(configs)),),
+          len(configs) == 2 and len(loaded) >= 1
+          and configs[0] is not None
+          and any(configs[0] is c for c in loaded) and configs[1] is None)
     plain = M.ways_past({"phases": []}, {"id": "P1.1", "files": [OWNED]},
                         fx["root"], fx["root"], [OWNED], "x")
     check("ctw-adp2 the twin: ways past asked without the adoption - every "
