@@ -21259,17 +21259,15 @@
       "options": [
         "no-ff",
         "leave"
-      ],
-      "parked": {
-        "decision": "not-fast-forward",
-        "task": null,
-        "start": null
-      }
+      ]
     },
     "answer": {
-      "word": "sign-off",
-      "reason": "Every open low defect of the 4.1 batch fixed (the six low bugs, the taskGateAlways config warning), plus every finding the phase's own review and code review raised: the recycled-pid launch check, the stderr twin exemption, one held reading for --adopt, restart attempts on runner evidence, npm flags after the script name, two drive stalls (a moved path in a widen request; a deferred-red finding built from non-paths), the guard-stop tripwire timing judged against a linear reference, spaced traceback paths, and the review lows. One finding left with its reason (a fragment-only task's own fragment).",
-      "at": "2026-12-26T10:25:47Z"
+      "word": "no-ff",
+      "reason": "",
+      "at": "2026-12-26T12:20:48Z"
+    },
+    "signOff": {
+      "noFf": true
     }
   },
   "reviewPerTask": "signals",
