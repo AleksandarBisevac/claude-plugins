@@ -14052,7 +14052,8 @@
       "P228.26-o5v",
       "P228.31-o5v",
       "P228.32-o5v",
-      "P228.34-o5v"
+      "P228.34-o5v",
+      "P228.37-o5v"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -17324,7 +17325,8 @@
       "P225.5-aqu",
       "P228.7",
       "P228.18-o5v",
-      "P228.30-o5v"
+      "P228.30-o5v",
+      "P228.36-o5v"
     ],
     "tests/test_derive_phase_gate.py": [
       "P131.1",
@@ -17779,7 +17781,8 @@
       "P228.31-o5v",
       "P228.32-o5v",
       "P228.28-o5v",
-      "P228.34-o5v"
+      "P228.34-o5v",
+      "P228.37-o5v"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -19808,7 +19811,8 @@
       "P219.7",
       "P219.8",
       "P228.33-o5v",
-      "P228.35-o5v"
+      "P228.35-o5v",
+      "P228.38-o5v"
     ],
     "changelog.d/P217.3.added.md": [
       "P217.3"
@@ -20378,6 +20382,15 @@
     ],
     "changelog.d/P228.35-o5v.fixed.md": [
       "P228.35-o5v"
+    ],
+    "changelog.d/P228.36-o5v.fixed.md": [
+      "P228.36-o5v"
+    ],
+    "changelog.d/P228.37-o5v.fixed.md": [
+      "P228.37-o5v"
+    ],
+    "changelog.d/P228.38-o5v.fixed.md": [
+      "P228.38-o5v"
     ]
   },
   "bugs": [

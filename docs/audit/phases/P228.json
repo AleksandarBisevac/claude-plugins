@@ -109,21 +109,24 @@
         "severity": "low",
         "file": "tests/test_commit_task_work.py:3011-3014",
         "issue": "The spy accepts `config` but never records or asserts it. The task names the `mpath`/`config` plumbing, and the clause asks for `mpath` only, so this is a gap rather than a divergence. If `config=config` were dropped at plugins/audit/scripts/governance/commit-task-work.py:975, ctw-adopt3 would still pass.",
-        "resolution": "Optionally record `config` beside `mpath` in the spy, and assert that the commit route hands the same config the verb loaded and the direct twin hands None."
+        "resolution": "Optionally record `config` beside `mpath` in the spy, and assert that the commit route hands the same config the verb loaded and the direct twin hands None.",
+        "fixTask": "P228.36-o5v"
       },
       {
         "id": "P228-R10",
         "severity": "low",
         "file": "plugins/audit/scripts/governance/drive-phase.py:23804-23811",
         "issue": "The fallback now keeps the red's real introducers, so `deferred_findings` also appends `text_clause(mine.get('text'))`. That text says `<path> is in scope because the failing line ... names it`. `suite_only_findings` then narrows `file` to the suites alone. A red with prose-named files therefore files an issue saying a path is in scope while that finding's `file` field leaves it out. The task's acceptance allowed this narrowing, and `dfi19b` only covers an introducer whose basis is a touched source file. No case has a `text` hit in the refused-filing path.",
-        "resolution": "Either drop `text_clause` from the fallback issue, or add a clause saying the file field was narrowed to the suites because `finding` refused the wider scope. Add a `dfi19` variant whose introducers carry a `text` entry and assert the issue and `file` agree."
+        "resolution": "Either drop `text_clause` from the fallback issue, or add a clause saying the file field was narrowed to the suites because `finding` refused the wider scope. Add a `dfi19` variant whose introducers carry a `text` entry and assert the issue and `file` agree.",
+        "fixTask": "P228.37-o5v"
       },
       {
         "id": "P228-R11",
         "severity": "low",
         "file": "tests/test_build_shop.py:1982",
         "issue": "The new `faults.append(...)` line is 108 characters, well past the 88–100 the rest of the file keeps to.",
-        "resolution": "Wrap the `got.get(\"deadline\", TRIPWIRE_DEADLINE)` argument onto a continuation line."
+        "resolution": "Wrap the `got.get(\"deadline\", TRIPWIRE_DEADLINE)` argument onto a continuation line.",
+        "fixTask": "P228.38-o5v"
       }
     ],
     "outcome": "[findings: 11 - 1 high, 0 med, 10 low; 8 with a recorded fix commit]"
@@ -17887,7 +17890,7 @@
     {
       "id": "P228.35-o5v",
       "title": "The guard-stop tripwire timing cases judge node against a linear reference, not a fixed deadline",
-      "status": "in_progress",
+      "status": "done",
       "description": "Fix BUG-170-o5v (CI selftests windows failed twice on ci/p228, runs 51872378205 and 51913453122, both in tests/test_build_shop.py esc55/esc56 and only for the kind \"escaped quotes in a double-quoted argument\" and its destructive twin, \"killed at the 10s deadline\" in node while every other kind answers in milliseconds).\n\nA FINISHED ATTEMPT EXISTS at git ref refs/carry/tripwire-timing (one commit on top of ae494bec4; read it with git show refs/carry/tripwire-timing). It measured the assembled tripwire pattern, found one parse per input (no ambiguous backtracking), left the pattern and the shipped eval copies unchanged, and changed the timing judgement in tests/test_build_shop.py: node's child times a reference regex of known linear cost over the same texts, a search is judged by its time over the reference's, and the child is killed at a multiple of the reference child's own run when that is longer than the fixed deadline; plus a case running the escaped-quotes kind and its twin at four times the longest length. Apply it first (git diff ae494bec4 refs/carry/tripwire-timing -- tests | git apply), check it against the current tree, and finish from there - do not rewrite it. In the commit message state the measurements that showed the pattern linear (input lengths, node timings) and give the one command that reproduces esc55 on a windows machine. The fix lives in the suite itself, so this task is regression mode: the cases must pass and must still fail when the judgement is broken (prove that by mutating the reference ratio check and restoring it in the same command).\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "tests/test_build_shop.py",
@@ -17912,14 +17915,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "b15d896cf906",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P228.35-o5v.fixed.md, plugins/audit/evals/guard-stop/case.yaml, tests/test_build_shop.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P228.35-o5v written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-26T08:42:52Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-26T08:53:13Z",
+      "verifiedBy": [
+        "tests/test_build_shop.py: the escaped-quotes kind at 4x the longest length passes against the reference ratio; mutating the ratio check turns it red"
+      ],
       "notes": [
         {
           "at": "2026-12-26T08:43:08Z",
@@ -18060,17 +18065,17 @@
             "ms": 8594,
             "round": 2,
             "startedAt": "2026-12-26T08:52:31Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit b15d896cf906",
+            "kind": "commit",
+            "ms": 3768,
+            "startedAt": "2026-12-26T08:53:04Z"
           }
         ],
         "firstStartedAt": "2026-12-26T08:42:52Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-26T08:42:52Z",
-        "dirtyPaths": 3,
-        "record": "2d1c66da465a3bc024798823ce924346"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -18402,13 +18407,202 @@
             "returnDigest": "sha256:da425da1ee00e514d2dc8e582b38c8f27623f39a0812fafa1a368913471509fb"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "b15d896cf906",
+        "at": "2026-12-26T08:53:13Z",
+        "return": "P228.35-o5v `reviewerRecord` (start 2026-12-26T08:42:52Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-26T08:49:06Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "edff807557e8292fe42dec50b52be5fe525388f8",
+        "status": "not-attempted"
       }
+    },
+    {
+      "id": "P228.36-o5v",
+      "title": "fix P228-R9: The spy accepts `config` but never records or asserts it. The ta...",
+      "status": "in_progress",
+      "description": "The spy accepts `config` but never records or asserts it. The task names the `mpath`/`config` plumbing, and the clause asks for `mpath` only, so this is a gap rather than a divergence. If `config=config` were dropped at plugins/audit/scripts/governance/commit-task-work.py:975, ctw-adopt3 would still pass.\n\nAcceptance:\n(1) Optionally record `config` beside `mpath` in the spy, and assert that the commit route hands the same config the verb loaded and the direct twin hands None.",
+      "files": [
+        "tests/test_commit_task_work.py",
+        "changelog.d/P228.36-o5v.fixed.md"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_commit_task_work.py: the case P228-R9 asks for, locking the behaviour at HEAD"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_commit_task_work.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-26T09:05:22Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T08:54:01Z",
+          "text": "scope: changelog.d/P228.36-o5v.fixed.md, the changelog fragment this project's `fixChangelogFragment` names for a fix task"
+        },
+        {
+          "at": "2026-12-26T08:54:01Z",
+          "text": "scope: tests/test_commit_task_work.py, every path the finding(s) P228-R9 name"
+        },
+        {
+          "at": "2026-12-26T08:54:01Z",
+          "text": "no test runner in this task's gate for the test P228-R9 asks for: the gate is ['python3 tools/sweep-selftests.py tests/test_commit_task_work.py'], derived as narrowed to this task's tests.add paths, in the spelling meta.phaseGate.derived.spelling records; name the runner with `retarget --gate-set`, or the test will have nothing that runs it"
+        }
+      ],
+      "fixes": [
+        "P228-R9"
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-26T09:05:22Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-26T09:05:22Z",
+        "dirtyPaths": 3,
+        "record": "7fdb33ef5bba1738d91210a9364d30f0"
+      }
+    },
+    {
+      "id": "P228.37-o5v",
+      "title": "fix P228-R10: The fallback now keeps the red's real introducers, so `deferred...",
+      "status": "pending",
+      "description": "The fallback now keeps the red's real introducers, so `deferred_findings` also appends `text_clause(mine.get('text'))`. That text says `<path> is in scope because the failing line ... names it`. `suite_only_findings` then narrows `file` to the suites alone. A red with prose-named files therefore files an issue saying a path is in scope while that finding's `file` field leaves it out. The task's acceptance allowed this narrowing, and `dfi19b` only covers an introducer whose basis is a touched source file. No case has a `text` hit in the refused-filing path.\n\nAcceptance:\n(1) Either drop `text_clause` from the fallback issue, or add a clause saying the file field was narrowed to the suites because `finding` refused the wider scope. Add a `dfi19` variant whose introducers carry a `text` entry and assert the issue and `file` agree.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "changelog.d/P228.37-o5v.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: Either drop `text_clause` from the fallback issue, or add a clause saying the file field was narrowed to the suites because `finding` refused the wider scope"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T08:54:06Z",
+          "text": "scope: changelog.d/P228.37-o5v.fixed.md, the changelog fragment this project's `fixChangelogFragment` names for a fix task"
+        },
+        {
+          "at": "2026-12-26T08:54:06Z",
+          "text": "scope: plugins/audit/scripts/governance/drive-phase.py, every path the finding(s) P228-R10 name"
+        },
+        {
+          "at": "2026-12-26T08:54:06Z",
+          "text": "scope: tests/test_drive_phase.py, the suite that tests plugins/audit/scripts/governance/drive-phase.py (python: its import closure reaches plugins/audit/scripts/governance/drive-phase.py)"
+        },
+        {
+          "at": "2026-12-26T08:54:10Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        }
+      ],
+      "fixes": [
+        "P228-R10"
+      ]
+    },
+    {
+      "id": "P228.38-o5v",
+      "title": "fix P228-R11: The new `faults.append(...)` line is 108 characters, well past ...",
+      "status": "pending",
+      "description": "The new `faults.append(...)` line is 108 characters, well past the 88–100 the rest of the file keeps to.\n\nAcceptance:\n(1) Wrap the `got.get(\"deadline\", TRIPWIRE_DEADLINE)` argument onto a continuation line.",
+      "files": [
+        "tests/test_build_shop.py",
+        "changelog.d/P228.38-o5v.fixed.md"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_build_shop.py: the case P228-R11 asks for, locking the behaviour at HEAD"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_build_shop.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T08:54:10Z",
+          "text": "scope: changelog.d/P228.38-o5v.fixed.md, the changelog fragment this project's `fixChangelogFragment` names for a fix task"
+        },
+        {
+          "at": "2026-12-26T08:54:10Z",
+          "text": "scope: tests/test_build_shop.py, every path the finding(s) P228-R11 name"
+        },
+        {
+          "at": "2026-12-26T08:54:10Z",
+          "text": "no test runner in this task's gate for the test P228-R11 asks for: the gate is ['python3 tools/sweep-selftests.py tests/test_build_shop.py'], derived as narrowed to this task's tests.add paths, in the spelling meta.phaseGate.derived.spelling records; name the runner with `retarget --gate-set`, or the test will have nothing that runs it"
+        }
+      ],
+      "fixes": [
+        "P228-R11"
+      ]
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
   "openChoices": [],
   "drive": {
-    "waves": 6,
+    "waves": 7,
     "deferredRun": {
       "checked": {
         "P228.1": "2026-12-25T15:58:03Z.4812a5",
@@ -18438,23 +18632,41 @@
         "P228.30-o5v": "2026-12-26T05:36:19Z.4e8921",
         "P228.31-o5v": "2026-12-26T07:06:45Z.b1c841",
         "P228.32-o5v": "2026-12-26T07:38:06Z.2a39d0",
-        "P228.34-o5v": "2026-12-26T08:25:54Z.5fc5fd"
+        "P228.34-o5v": "2026-12-26T08:25:54Z.5fc5fd",
+        "P228.35-o5v": "2026-12-26T08:50:59Z.a9e235"
       }
     },
     "stop": {
-      "at": "2026-12-26T08:47:15Z",
-      "decision": "scope-gap",
-      "subject": "P228.35-o5v",
-      "basis": "the writer asks to edit plugins/audit/evals/guard-stop/case.yaml, outside the task's files: its comment at lines 117-118 says node's child is killed at TRIPWIRE_DEADLINE and judged against TRIPWIRE_CEILING; node is now judged against TRIPWIRE_RATIO ...",
+      "at": "2026-12-26T08:53:28Z",
+      "decision": "triage",
+      "subject": "P228",
+      "basis": "no phase review is due; 3 finding(s) open",
       "options": [
-        "widen",
-        "block"
+        "sign-off",
+        "fix",
+        "carry",
+        "leave",
+        "accept",
+        "decline",
+        "re-review"
       ]
     },
     "answer": {
-      "word": "widen",
+      "word": "fix",
       "reason": "",
-      "at": "2026-12-26T08:47:31Z"
+      "at": "2026-12-26T08:53:56Z"
+    },
+    "wave": {
+      "id": "P228-w7",
+      "base": "b15d896cf9060fa75b6178ccf288e78c6dfe198c",
+      "tasks": [
+        "P228.36-o5v",
+        "P228.37-o5v",
+        "P228.38-o5v"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
@@ -18465,19 +18677,11 @@
   },
   "startedAt": "2026-12-25T14:51:24Z",
   "ci": {
-    "runId": "51916759213",
-    "sha": "ae494bec44efb9b25b6243d294e4e22428c77c20",
-    "at": "2026-12-26T08:28:08Z",
-    "conclusion": "failure",
-    "failing": [
-      {
-        "job": "selftests (linux, stress 1)",
-        "steps": [
-          "verify slice"
-        ]
-      }
-    ],
-    "supersedes": "51913453122",
+    "runId": "51921832322",
+    "sha": "ff0e51a657cff7430199a5078ccf05d163cc7dfd",
+    "at": "2026-12-26T08:53:16Z",
+    "conclusion": "success",
+    "supersedes": "51916759213",
     "history": [
       {
         "runId": "51811168888",
@@ -18724,6 +18928,12 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "51921832322",
+        "sha": "ff0e51a657cff7430199a5078ccf05d163cc7dfd",
+        "conclusion": "success",
+        "at": "2026-12-26T08:53:16Z"
       }
     ],
     "red": {
@@ -18739,7 +18949,10 @@
           ]
         }
       ],
-      "openedBy": "51913453122"
+      "openedBy": "51913453122",
+      "closedBy": "51921832322",
+      "closedSha": "ff0e51a657cff7430199a5078ccf05d163cc7dfd",
+      "closedAt": "2026-12-26T08:53:16Z"
     }
   }
 }
