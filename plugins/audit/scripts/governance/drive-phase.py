@@ -23274,7 +23274,10 @@ def fold_deferred(ctx, manifest, phase, launch, result):
            "at": _utc_stamp(),
            "held": sorted(s for s in owners if s != DEFERRED_WIDEN_OWNER)}
     red["introducers"] = deferred_introducers(ctx, phase, red)
-    red["findings"] = file_deferred_findings(ctx, phase, red)
+    try:
+        red["findings"] = file_deferred_findings(ctx, phase, red)
+    except FilingRefused as exc:
+        red["findings"], red[FILING_REFUSED_KEY] = [], str(exc)
     if isinstance(queued, dict):
         ctx["did"].append("queued fix %s left the deferred suites red: %s "
                           "stay open" % (queued.get("task"), finding_list(
@@ -23321,18 +23324,69 @@ def resolve_queued_fix(ctx, queued):
     return None
 
 
-def failing_line_paths(suite, tail):
+def failing_line_paths(ctx, suite, tail):
     """`[(line, [path])]` - each line of a failing suite's `tail` that cites a
-    path at a line (`cited_ranges`), with the paths it names. The suite file
-    itself counts only on a line naming no other path: a test's traceback
-    names the test on every line, and the source it points at is the cause."""
+    repository path at a line (`cited_ranges`, judged by `repo_path`), with
+    the paths it names. A `PASS ` line is skipped: a passing case's label
+    names paths the failure has nothing to do with. The suite file itself
+    counts only on a line naming no other path: a test's traceback names the
+    test on every line, and the source it points at is the cause."""
     out = []
-    for line in str(tail or "").splitlines():
-        paths = list(dict.fromkeys(p for p, _a, _b in cited_ranges(line)))
+    for raw in _ro.plain_text(str(tail or "")).splitlines():
+        line = raw.strip()
+        if line.startswith("PASS "):
+            continue
+        paths = list(dict.fromkeys(
+            p for p in (repo_path(ctx, c) for c, _a, _b in cited_ranges(line))
+            if p is not None))
         others = [p for p in paths if p != suite]
         if others or paths:
-            out.append((line.strip(), others or paths))
+            out.append((line, others or paths))
     return out
+
+
+# What surrounds a path a run prints inside a list or a quotation, and the
+# characters no repository path holds: a quote, a bracket, a comma, a glob.
+_PATH_WRAP = "\"'`[]{}()<>"
+_NOT_PATH = re.compile(r"[\"'`\[\]{}()<>,*?]")
+
+
+def repo_path(ctx, token):
+    """`token` as a path of the repository, its surrounding quotes and
+    brackets stripped first - or None when what is left holds a quote,
+    bracket, comma or glob character, is absolute or climbs out with `..`, or
+    is neither a file the checkout has (`repo_has_path`) nor under a
+    directory of it."""
+    path = str(token or "").replace("\\", "/").strip(_PATH_WRAP)
+    if not path or _NOT_PATH.search(path) or path.startswith("/") \
+            or re.match(r"[A-Za-z]:", path) or ".." in path.split("/"):
+        return None
+    return path if repo_has_path(ctx, path) else None
+
+
+def repo_has_path(ctx, path):
+    """Whether the project-relative `path` is a file of the checkout, sits
+    under a directory the checkout has, or is tracked there (`git ls-files`,
+    for a file a commit deleted). Git reads the pathspec from the checkout's
+    top, so the path goes through the plan's own pair (`plan_to_git`); one
+    outside the checkout is tracked by none."""
+    project = ctx["project"]
+    parent = os.path.dirname(path)
+    if os.path.isfile(os.path.join(project, path)) or (
+            parent and os.path.isdir(os.path.join(project, parent))):
+        return True
+    top = ctx.get("gitRoot") or project
+    spec = _loader.load_hooks_config(modname="audit__config").plan_to_git(
+        path, top, project)
+    if spec is None:
+        return False
+    try:
+        done = subprocess.run(
+            ["git", "-C", top, "ls-files", "--", spec], capture_output=True,
+            text=True, encoding="utf-8", errors="replace", timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return done.returncode == 0 and bool(done.stdout.strip())
 
 
 _TEXT_PATH = re.compile(r"[\w.-]+(?:/[\w.-]+)+\.\w+")
@@ -23463,7 +23517,7 @@ def deferred_introducers(ctx, phase, red):
     cache = {}
     out = {}
     for suite in sorted(red.get("failing") or {}):
-        lines = failing_line_paths(suite, tails.get(suite))
+        lines = failing_line_paths(ctx, suite, tails.get(suite))
         named = list(dict.fromkeys(p for _l, paths in lines for p in paths))
         basis, unread = {}, []
         for task in closed if lines else []:
@@ -23734,10 +23788,33 @@ def text_clause(text):
                    for h in text or [])
 
 
+class FilingRefused(ValueError):
+    """`finding` refused the findings a red deferred suite files; the text is
+    why, which the deferred-red decision carries (`FILING_REFUSED_KEY`)."""
+
+
+# The red record's key holding why `finding` refused its findings: the
+# deferred-red decision is still asked, and its `fix` files each finding with
+# its suites alone as the file (`suite_only_findings`).
+FILING_REFUSED_KEY = "filingRefused"
+
+
+def suite_only_findings(red):
+    """`deferred_findings(red)`, each finding's file the suites standing for
+    its suite alone (`finding_suites`), no path a failing line named: the
+    filing a refused one falls back to when the operator answers `fix`."""
+    out = []
+    for suite, finding in zip(sorted(red.get("failing") or {}),
+                              deferred_findings(dict(red, introducers={}),
+                                                merged=False)):
+        out.append(dict(finding, file=", ".join(finding_suites(suite, red))))
+    return out
+
+
 def file_deferred_findings(ctx, phase, red):
     """File `deferred_findings(red)` on the phase review - once: a review that
     already holds them is not written again - and answer the ids the open
-    findings carry for them."""
+    findings carry for them. `FilingRefused` when `finding` refuses them."""
     found = deferred_findings(red)
     # A review filed before the widening was folded holds the old shape; its
     # ids are the answer, and the new shape would be a further filing.
@@ -23750,10 +23827,15 @@ def file_deferred_findings(ctx, phase, red):
             "finding", phase["id"], ctx["manifest"], "--project-dir",
             ctx["project"], "--findings-file", "-"], stdin=json.dumps(found))
         if stop is not None:
-            raise ValueError("the finding for a red deferred suite was not "
-                             "filed: %s" % (_flat(stop[1]),))
+            raise FilingRefused(_clip(_flat(stop[1]), 240))
         ctx["did"].append("%d finding(s) filed for red deferred suite(s)"
                           % (len(found),))
+    return held_finding_ids(ctx, found)
+
+
+def held_finding_ids(ctx, found):
+    """The ids of the phase review's open findings matching `found`, each
+    matched once."""
     wanted = [_finding_key(f) for f in found]
     ids = []
     for each in open_findings(load_phase(ctx)[1]):
@@ -23799,11 +23881,16 @@ def deferred_red_decision(ctx, manifest, phase, red):
     # are what a fix is scoped from and what the reader acts on.
     said = "".join(reported_clause(s, red, named=True)
                    for s in sorted(failing))
-    why = "%s%s; red at %s; the next task is not started over it" % (
+    refused = red.get(FILING_REFUSED_KEY)
+    why = "%s%s; red at %s; the next task is not started over it%s" % (
         _clip("; ".join(deferred_red_clause(s, failing[s], intro.get(s))
                         for s in sorted(failing)), 240),
-        said, str(red.get("head") or "?")[:7])
-    return decision(ctx, DEFERRED_RED, task, why, extra={
+        said, str(red.get("head") or "?")[:7],
+        "; its finding was not filed (%s): answer fix to file it with the "
+        "suite alone as its file, queued --to a task of the phase, or block"
+        % (refused,) if refused else "")
+    extra = {"refused": refused} if refused else {}
+    return decision(ctx, DEFERRED_RED, task, why, extra=dict(extra, **{
         "suites": sorted(failing),
         "owners": sorted(set(t for ts in charged.values() for t in ts),
                          key=_id_key),
@@ -23813,7 +23900,36 @@ def deferred_red_decision(ctx, manifest, phase, red):
                             key=_id_key),
         "findings": list(red.get("findings") or []),
         "reported": dict((s, reported_shown(s, red))
-                         for s in sorted(failing))})
+                         for s in sorted(failing))}))
+
+
+def fix_refused_filing(ctx, phase):
+    """`fix` on a red whose filing was refused: its findings filed with the
+    suites alone as their file (`suite_only_findings`), their ids put on the
+    red record, and a fix task added over them. None, or the stop."""
+    red = deferred_held(ctx).get("red")
+    if not isinstance(red, dict):
+        return _stopped(ctx, "deferred-red was answered fix, and the phase "
+                        "holds no red record to file the finding from")
+    found = suite_only_findings(red)
+    if not findings_held(load_phase(ctx)[1], found):
+        stop = record_findings(ctx, phase, found)
+        if stop is not None:
+            return stop
+        ctx["did"].append("%d finding(s) filed for red deferred suite(s), "
+                          "each with its suite alone as the file"
+                          % (len(found),))
+    ids = held_finding_ids(ctx, found)
+
+    def change(held):
+        kept = held.get("red")
+        if isinstance(kept, dict):
+            kept = dict(kept, findings=ids)
+            kept.pop(FILING_REFUSED_KEY, None)
+            held["red"] = kept
+        return held
+    put_deferred(ctx, change, "the deferred red's finding, filed by suite")
+    return add_fix_tasks(ctx, load_phase(ctx)[1], ids)
 
 
 def deferred_red_answer(ctx, manifest, phase, pending, answer, reason):
@@ -23842,6 +23958,8 @@ def deferred_red_answer(ctx, manifest, phase, pending, answer, reason):
         ctx["did"].append("%s queued as the fix of %s, started first"
                           % (target, finding_list(pending.get("findings") or [])))
         return None
+    if answer == "fix" and pending.get("refused"):
+        return fix_refused_filing(ctx, phase)
     if answer == "fix":
         open_ids = set(f["id"] for f in open_findings(phase)
                        if live_fix_task(phase, f) is None)

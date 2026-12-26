@@ -30384,6 +30384,8 @@ def _intro_rig(M, phase, state, touched, green=None):
         asked.append((sha, path))
         return (touched.get((sha, path), []), []), None
     M.commit_hunks = hunks
+    # The rig's sources are on no disk: every path of the right shape is one.
+    M.repo_has_path = lambda ctx, path: True
     _file_findings_onto(M, phase)
     return calls, ran, asked
 
@@ -30437,6 +30439,7 @@ def _deferred_introducer_units(check):
                                % (_INTRO_SUITE,))
               and "deferred by P1.1, P1.2" in asked
               and "introduced by P1.1" not in asked
+              and "was not filed" not in asked
               and computed.get("task") == "P1.2"
               and computed.get("introducers") == ["P1.2"]
               and computed.get("owners") == ["P1.2"]
@@ -30669,6 +30672,79 @@ def _deferred_introducer_units(check):
               len(filed) == 1 and filed[0]["file"] == deps
               and mine.get("text", []) == []
               and "is in scope because" not in filed[0]["issue"])
+
+        # A PASS LINE QUOTING A LIST: a passing case prints the paths it
+        # checked as a list, and no fragment of it joins the scope. The twin,
+        # a failing line citing a path of the tree in the same list shape,
+        # scopes that path with its quote and bracket stripped, and leaves out
+        # the listed name the tree does not have.
+        M, _w = _unit_driver("drive_phase_deferred_listed_paths")
+        listed = "FAIL  %s: exit 1\nPASS dw1 prints [\"a.py:4\", \"a.js:4\"]\n" \
+            % (deps,)
+        mine, filed = table_finding(listed)
+        check("dfi16 a red whose tail has a PASS line printing [\"a.py:4\", "
+              "\"a.js:4\"]: the finding names the suite and no fragment: %r"
+              % ((mine, filed),),
+              len(filed) == 1 and filed[0]["file"] == deps
+              and mine["named"] == [])
+        cited = ("FAIL dw3 prints [\"tools/lints/_deps.py:4\", \"a.js:4\"]\n")
+        mine, filed = table_finding(cited)
+        check("dfi17 THE TWIN: a FAIL line citing [\"tools/lints/_deps.py:4\", "
+              "\"a.js:4\"] names tools/lints/_deps.py, stripped, and not a.js, "
+              "which the tree does not have: %r" % ((mine, filed),),
+              len(filed) == 1
+              and filed[0]["file"] == "%s, tools/lints/_deps.py" % (deps,)
+              and mine["named"] == ["tools/lints/_deps.py"])
+
+        # A REFUSED FILING IS A DECISION: `finding` refuses the red's findings;
+        # deferred-red is still asked, saying so, and `fix` files the finding
+        # with the suite alone as its file and adds the fix task over it.
+        refused_state = tempfile.mkdtemp(prefix="dfi-refused-")
+        try:
+            M, _w = _unit_driver("drive_phase_deferred_refused_filing")
+            phase = _intro_phase([_step_task("P1.3", status="pending")])
+            calls, _ran, _looked = _intro_rig(
+                M, phase, refused_state,
+                {("b" * 40, "src/mod_b.py"): [(10, 14)]})
+            refuse = {"on": True}
+            filing = M.run_verb
+
+            def refusing(ctx, script, args, stdin=None, record=False):
+                if refuse["on"] and script == "audit-task.py" \
+                        and (args or [""])[0] == "finding":
+                    return 1, "", "finding: a file names no path of the tree"
+                return filing(ctx, script, args, stdin=stdin, record=record)
+            M.run_verb = refusing
+            asked, computed = _intro_red(M, phase, refused_state)
+            again = _drive_text(_caught(M.drive_phase, _step_ctx(
+                stateDir=refused_state, manifest="/nowhere/audit-plan.json"),
+                phase))
+            check("dfi18 a refused filing yields the deferred-red decision "
+                  "naming the refusal, not a stop, and the next step asks it "
+                  "again rather than stopping: %r" % ((asked, again, computed),),
+                  asked.startswith("decide deferred-red P1.2:")
+                  and asked.count("its finding was not filed") == 1
+                  and "a file names no path of the tree" in asked
+                  and again.startswith("decide deferred-red P1.2:")
+                  and computed.get("findings") == []
+                  and bool(computed.get("refused")))
+            refuse["on"] = False
+            del calls[:]
+            fixed = _caught(M.deferred_red_answer,
+                            _step_ctx(stateDir=refused_state),
+                            _step_plan(phase, _DEFERRED_META), phase, computed,
+                            "fix", "")
+            filed = [json.loads(i) for sc, a, i in calls
+                     if sc == "audit-task.py" and a[:1] == ["finding"]]
+            added = [json.loads(i) for sc, a, i in calls
+                     if sc == "audit-task.py" and a[:1] == ["add"]]
+            check("dfi19 deferred-red answered fix over a refused filing: the "
+                  "finding is filed with the suite alone as its file and one "
+                  "fix task is added: %r" % ((fixed, filed, added),),
+                  fixed is None and len(filed) == 1 and len(filed[0]) == 1
+                  and filed[0][0]["file"] == _INTRO_SUITE and len(added) == 1)
+        finally:
+            shutil.rmtree(refused_state, ignore_errors=True)
 
         # PASS LINES ARE NOT FAILING LINES: the tail is mostly passing cases,
         # whose labels name paths and constants the failure has nothing to do
