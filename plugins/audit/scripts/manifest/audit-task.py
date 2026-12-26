@@ -77,7 +77,8 @@ Usage:
                 [--gate CMD ... [--replace] | --gate-add CMD ... | --gate-clear
                  | --gate-set entry ... | --gate-drop entry ...]
                 [--description TEXT|-] [--rename TITLE|-]
-                [--risk low|med|high] [--blocked-by id,id] [--depends-on id,id]
+                [--risk low|med|high] [--skills a,b|null]
+                [--blocked-by id,id] [--depends-on id,id]
                 [--introduces KIND ...]
                 [--project-dir DIR] [--takeover] [--json]
   audit-task.py amend <taskId> --reason "<why>|-" [manifest]
@@ -2057,6 +2058,17 @@ _WIDENABLE = ("files", "tests.add", "waivers", "readers", "removes")
 # call the permission was written for.
 _FORWARD_ONLY = ("tests.gate", "tests.gateBasis")
 
+# ...AND `skills` IS A THIRD KIND, BECAUSE IT IS SESSION CONFIGURATION AND NOT A
+# SCOPE CLAIM. It is what the NEXT dispatch loads - like the model, and unlike
+# `files`, no recorded verdict reads it back - so a task that has started takes
+# it in either direction, and it is neither a widening (`WIDENED`) nor a gate.
+_SESSION_FIELDS = ("skills",)
+
+
+def _session_rows(changes):
+    """The rows in `changes` that move a field of the next session."""
+    return [row for row in changes if row["field"] in _SESSION_FIELDS]
+
 
 def _gate_rows(changes):
     """The rows in `changes` that move a forward-only field."""
@@ -2064,7 +2076,7 @@ def _gate_rows(changes):
 
 
 def _grown_rows(changes):
-    """The rows in `changes` that are NOT forward-only.
+    """The rows in `changes` that are neither forward-only nor a session field.
 
     THE COMPLEMENT, not a second list of names. Read as `_WIDENABLE` membership
     this would silently drop any field a future entry lets through, and the two
@@ -2073,7 +2085,8 @@ def _grown_rows(changes):
     reaching either caller has already passed `_narrowings`, so what is left here
     is by construction a widening.
     """
-    return [row for row in changes if row["field"] not in _FORWARD_ONLY]
+    return [row for row in changes
+            if row["field"] not in _FORWARD_ONLY + _SESSION_FIELDS]
 
 
 def _started(task):
@@ -2186,7 +2199,7 @@ def _narrowings(changes, project=None, git_root=None):
     out = []
     for row in changes:
         was, now = row.get("from") or [], row.get("to") or []
-        if row["field"] in _FORWARD_ONLY:
+        if row["field"] in _FORWARD_ONLY + _SESSION_FIELDS:
             continue
         if row["field"] in _WIDENABLE:
             # A `files` entry replaced by a directory that covers it is a
@@ -3045,7 +3058,8 @@ def _journal_scope(project, config, mpath, task_id, phase_id, changes, task,
     # it is the row a reader is looking for.
     written = []
     for event, rows in (("WIDENED", _grown_rows(changes)),
-                        ("GATE CHANGED", _gate_rows(changes))):
+                        ("GATE CHANGED", _gate_rows(changes)),
+                        ("SKILLS CHANGED", _session_rows(changes))):
         if not rows:
             continue
         written.append(_journal_row(
@@ -10094,16 +10108,34 @@ def cmd_set_model(args, out):
 def _set_model_refusal(node, tid):
     """Why `node`'s model cannot be changed, or None: only a task that has not
     started a session (pending, blocked, held) takes one."""
+    return _session_setting_refusal(
+        node, tid, "model", "the model it ran on",
+        "on %s" % (node.get("model"),), "--model")
+
+
+def _session_setting_refusal(node, tid, noun, kept, dispatched, add_flag):
+    """Why a setting of the task's SESSION (`noun`: its model, its skills)
+    cannot change on `node`, or None. Terminal work keeps what it ran with
+    (`kept`) and its follow-up is a new task carrying `add_flag`; a running
+    task's session already holds what it was `dispatched` with, so the way is
+    to stop it first. Pending, blocked and held tasks have yet to dispatch."""
     status = node.get("status")
     if status in _mio.TERMINAL:
-        return ("%s is %s -- terminal work keeps the model it ran on; the "
-                "follow-up is a new task (/audit:task add --model)"
-                % (tid, status))
+        return ("%s is %s -- terminal work keeps %s; the follow-up is a new "
+                "task (/audit:task add %s)" % (tid, status, kept, add_flag))
     if status == "in_progress":
-        return ("%s is in_progress -- its session was dispatched on %s; stop it "
-                "with `block %s --reason ...` first, and change the model once "
-                "it is not running" % (tid, node.get("model"), tid))
+        return ("%s is in_progress -- its session was dispatched %s; stop it "
+                "with `block %s --reason ...` first, and change the %s once "
+                "it is not running" % (tid, dispatched, tid, noun))
     return None
+
+
+def _skills_refusal(node, tid):
+    """Why `scope --skills` cannot change `node`'s skills, or None: the
+    eligibility `set-model` applies to the model."""
+    return _session_setting_refusal(
+        node, tid, "skills", "the skills it ran with",
+        "with skills %s" % (json.dumps(node.get("skills")),), "--skills")
 
 
 def _locked_set_model(args, project, config, mpath, tid, model, reason, out):
@@ -12036,6 +12068,51 @@ def _scope_gate_refusal(args, tid, node):
             % (tid, json.dumps(held), json.dumps(dropped), pronoun, pronoun))
 
 
+def _skills_flag(raw, node, tid, project, config):
+    """`(skills, notes, refusal)` for `scope --skills RAW` on task `node`: the
+    task's state first, then `_skills_value`. `skills` means nothing when `raw`
+    is None."""
+    if raw is None:
+        return [], [], None
+    refusal = _skills_refusal(node, tid)
+    if refusal:
+        return [], [], "[audit-task] %s. Nothing written." % (refusal,)
+    return _skills_value(raw, "task %s" % (tid,), project, config)
+
+
+def _skills_value(raw, subject, project, config):
+    """`(skills, notes, refusal)` for the value of `scope --skills`: `skills`
+    is `_parse_skills`' reading (a list, `[]` for unconsidered, None for the
+    opt-out). A name no skill can carry is refused, then the `portability`
+    tier's verdict on the names about to be written to `subject`; under `warn`
+    that verdict is `notes`."""
+    skills = _parse_skills(raw)
+    if skills:
+        skills, bad = _one_word_names(raw)
+        if bad is not None:
+            return [], [], ("[audit-task] scope --skills needs one-word skill "
+                            "names (or null) - %r has whitespace in it, and a "
+                            "name with it loads nothing. Nothing written."
+                            % (bad,))
+    verdict, notes = _portability_verdict(project, config, skills or [],
+                                          subject)
+    if verdict:
+        return [], [], "[audit-task] scope --skills: %s. Nothing written." % (
+            verdict,)
+    return skills, notes, None
+
+
+def _set_skills(node, tid, skills, changes):
+    """`node`'s skills set to `skills`, and the row recording it appended to
+    `changes` when it differs. A task without the key reads as `[]`, the way
+    the validator reads it."""
+    was = node.get("skills", [])
+    if was != skills:
+        changes.append({"id": tid, "field": "skills", "from": was,
+                        "to": skills})
+    node["skills"] = skills
+
+
 def _locked_scope(args, project, config, mpath, tid, out):
     """Give an unscoped task its `files` (and optionally its tests), under lock.
 
@@ -12159,6 +12236,11 @@ def _locked_scope(args, project, config, mpath, tid, out):
         out("[audit-task] scope takes a TASK id; %r is %s"
             % (tid, "not in this manifest" if kind is None else "a " + kind))
         return E_USAGE
+    skills_now, skill_notes, refusal = _skills_flag(args.skills, node, tid,
+                                                    project, config)
+    if refusal:
+        out(refusal)
+        return E_USAGE
     # `cancelled` AND `done` ARE BOTH REFUSED, for different reasons. A done
     # task's recorded commit was graded against the `files` it holds
     # (`_invariants.commit_scope` reads them LIVE), so a widening after the fact
@@ -12255,11 +12337,12 @@ def _locked_scope(args, project, config, mpath, tid, out):
             and not args.gate_add \
             and args.risk is None and args.blocked_by is None \
             and args.depends_on is None and not args.introduces \
-            and not waivers and not retitle:
+            and not waivers and not retitle and args.skills is None:
         out("[audit-task] scope needs --files (and may take --tests-mode / "
             "--tests-add / --gate / --gate-add / --gate-clear / --gate-set / "
             "--gate-drop / --description / --risk / "
-            "--blocked-by / --depends-on / --introduces / --waive / --rename) "
+            "--blocked-by / --depends-on / --introduces / --waive / --rename / "
+            "--skills) "
             "-- a "
             "scope call that changes nothing is a lock taken for no reason")
         return E_USAGE
@@ -12508,6 +12591,8 @@ def _locked_scope(args, project, config, mpath, tid, out):
             changes.append({"id": tid, "field": "risk",
                             "from": was_risk, "to": args.risk})
         node["risk"] = args.risk
+    if args.skills is not None:
+        _set_skills(node, tid, skills_now, changes)
     # ONE LOOP FOR THE TWO REF LISTS. They are the same field twice over -- a
     # comma list of ids, replaced outright, empty spelled by an empty value -- and
     # two blocks of it is how the pair would come to disagree about whether an
@@ -12678,6 +12763,7 @@ def _locked_scope(args, project, config, mpath, tid, out):
         for line in findings:
             out("FINDING: " + line)
         return E_INVALID
+    warnings = list(warnings) + skill_notes
 
     jres = _journal_scope(project, config, mpath, tid, phase_id, changes, node,
                           _companion_basis(companions))
@@ -13238,6 +13324,14 @@ def cmd_scope(args, out):
 # `_unanswered_readers` finds, closed over the chain a declaration reaches - and
 # nothing else. A path no selected task owes is refused with the plan untouched,
 # so a phase-wide call can never widen a task by a path it was not asked about.
+#
+# `--skills` IS THE ONE PER-TASK FIELD IT ALSO TAKES, and the reason is what
+# separates it from the rest: every other field is part of the brief an attempt
+# is judged against, so changing it is a judgement about one task, while a
+# task's skills are the configuration its next session loads - the same
+# setting for every task of a phase until somebody says otherwise, which is
+# the call this verb makes once. Each selected task that has no session
+# running and is not finished takes it; one that does is skipped and named.
 _PHASE_SCOPE_OTHER_FLAGS = ("tests_mode", "tests_add", "gate", "gate_add",
                             "gate_clear", "gate_set", "gate_drop", "description",
                             "risk", "blocked_by", "depends_on", "introduces",
@@ -13252,48 +13346,76 @@ def _phase_scope_command(phase_id, entries):
 
 def _phase_scope_refusal(args):
     """Why `scope --phase` cannot take this call as given, or None: it answers
-    readers (`--files +...`, `--waive`) and nothing else, for the tasks `--tasks`
-    names."""
+    readers (`--files +...`, `--waive`) and sets skills (`--skills`), for the
+    tasks `--tasks` names, and takes no other field."""
     if (args.title or "").strip():
         return ("[audit-task] scope --phase takes no task id (%r) - the tasks are "
                 "named by --tasks all|id,id. Nothing written." % (args.title,))
     other = [flag for flag in _PHASE_SCOPE_OTHER_FLAGS
              if getattr(args, flag, None) not in (None, [], "", False)]
     if other:
-        return ("[audit-task] scope --phase answers readers only (--files +... "
-                "and --waive); %s is a per-task change - scope each task on its "
-                "own. Nothing written."
+        return ("[audit-task] scope --phase answers readers (--files +... and "
+                "--waive) and sets skills (--skills); %s is a per-task change - "
+                "scope each task on its own. Nothing written."
                 % (", ".join("--" + flag.replace("_", "-") for flag in other),))
-    if not (args.files or args.waive):
-        return ("[audit-task] scope --phase needs --files +<paths> and/or "
-                "--waive \"<path>: <why>\" - a call that changes nothing is a "
-                "lock taken for no reason. Nothing written.")
+    if not (args.files or args.waive or args.skills is not None):
+        return ("[audit-task] scope --phase needs --files +<paths>, "
+                "--waive \"<path>: <why>\" and/or --skills a,b|null - a call "
+                "that changes nothing is a lock taken for no reason. Nothing "
+                "written.")
     if not (args.tasks or "").strip():
         return ("[audit-task] scope --phase needs --tasks all|<id>,<id> - which "
                 "of the phase's tasks take the declaration. Nothing written.")
     return None
 
 
-def _phase_scope_targets(phase, raw):
-    """`(apply, skipped, refusal)`: the selected tasks that take a declaration,
-    and `[(id, status)]` for the selected ones that do not - running or terminal,
-    which `start` never asks the reader question of."""
+def _phase_selected(phase, raw):
+    """`(tasks, refusal)`: the phase's tasks `--tasks` RAW names, or the
+    refusal when it names one the phase does not hold."""
     tasks = [t for t in (phase.get("tasks") or []) if isinstance(t, dict)]
     wanted = _split_csv(raw)
     if wanted != ["all"]:
         known = [t.get("id") for t in tasks]
         unknown = [w for w in wanted if w not in known]
         if unknown or "all" in wanted:
-            return [], [], (
+            return [], (
                 "[audit-task] --tasks takes `all` or ids of %s's tasks, and %s. "
                 "Nothing written." % (phase.get("id"), "%s %s not in it" % (
                     ", ".join(unknown), "is" if len(unknown) == 1 else "are")
                     if unknown else "`all` cannot be listed beside ids"))
         tasks = [t for t in tasks if t.get("id") in wanted]
+    return tasks, None
+
+
+def _phase_scope_targets(phase, raw):
+    """`(apply, skipped, refusal)`: the selected tasks that take a declaration,
+    and `[(id, status)]` for the selected ones that do not - running or terminal,
+    which `start` never asks the reader question of."""
+    tasks, refusal = _phase_selected(phase, raw)
+    if refusal:
+        return [], [], refusal
     apply = [t for t in tasks if _start_asks_readers(t)]
     skipped = [(t.get("id"), t.get("status")) for t in tasks
                if not _start_asks_readers(t)]
     return apply, skipped, None
+
+
+def _phase_skills_targets(phase, raw, skills_raw):
+    """`(ids, skipped)` for `scope --phase --skills`: the ids of the selected
+    tasks that take the skills, and `[(id, status, why)]` for those that do
+    not, each with `_skills_refusal`'s reason. Both empty when no `--skills`
+    was passed."""
+    if skills_raw is None:
+        return [], []
+    ids, skipped = [], []
+    for task in _phase_selected(phase, raw)[0]:
+        tid = task.get("id")
+        why = _skills_refusal(task, tid)
+        if why is None:
+            ids.append(tid)
+        else:
+            skipped.append((tid, task.get("status"), why))
+    return ids, skipped
 
 
 def _owed_part(items, owed_entries):
@@ -13335,6 +13457,17 @@ def _locked_phase_scope(args, project, config, mpath, out):
     if refusal:
         out(refusal)
         return E_USAGE
+    if not (args.files or args.waive):
+        # Skills alone: no reader is asked of any task.
+        targets, skipped = [], []
+    skills_now, skill_notes, refusal = (
+        _skills_value(args.skills, "phase %s" % (phase_id,), project, config)
+        if args.skills is not None else ([], [], None))
+    if refusal:
+        out(refusal)
+        return E_USAGE
+    skill_ids, skills_skipped = _phase_skills_targets(
+        phase, args.tasks, args.skills)
     mode, files, refusal = _files_delta(args.files)
     if not refusal and args.files and mode != "add":
         refusal = ("[audit-task] scope --phase adds readers to the lists the "
@@ -13381,11 +13514,14 @@ def _locked_phase_scope(args, project, config, mpath, out):
     stamp = _utc_stamp.utc_stamp()
     fidx = assembled.setdefault("fileIndex", {})
     results, moved_rows = [], False
-    for task in targets:
+    reader_ids = [t.get("id") for t in targets]
+    for task in _phase_selected(phase, args.tasks)[0]:
         tid = task.get("id")
-        part = _owed_part(files, owed[tid])
+        if tid not in reader_ids and tid not in skill_ids:
+            continue
+        part = _owed_part(files, owed.get(tid, []))
         mine = [(path, why) for path, why in waivers
-                if _owed_part([path], owed[tid])]
+                if _owed_part([path], owed.get(tid, []))]
         was_files = list(task.get("files") or [])
         prior_tests = task.get("tests") if isinstance(task.get("tests"), dict) \
             else {}
@@ -13430,6 +13566,8 @@ def _locked_phase_scope(args, project, config, mpath, out):
             task["notes"] = list(task.get("notes") or []) + notes
             changes.append({"id": tid, "field": "readers", "from": was_held,
                             "to": was_held + [n["reader"] for n in notes]})
+        if tid in skill_ids:
+            _set_skills(task, tid, skills_now, changes)
         results.append((task, changes))
     changed = [(t, c) for t, c in results if c]
     if not changed:
@@ -13456,7 +13594,7 @@ def _locked_phase_scope(args, project, config, mpath, out):
         return E_INVALID
     journaled = []
     for task, changes in changed:
-        if _started(task) and _grown_rows(changes):
+        if _started(task):
             res = _journal_scope(project, config, mpath, task.get("id"),
                                  phase_id, changes, task)
         else:
@@ -13474,9 +13612,11 @@ def _locked_phase_scope(args, project, config, mpath, out):
                             for t, c in changed],
                   "unchanged": unchanged,
                   "skipped": [{"id": i, "status": s} for i, s in skipped],
+                  "skillsSkipped": [{"id": i, "status": s, "why": why}
+                                    for i, s, why in skills_skipped],
                   "journaled": all(journaled),
                   "readersUnsearched": [dict(row, id=i) for i, row in unread],
-                  "warnings": list(warnings)}
+                  "warnings": list(warnings) + skill_notes}
         result.update(project_basis_key(args))
         out(json.dumps(result, indent=2, sort_keys=True))
         return 0
@@ -13488,16 +13628,18 @@ def _locked_phase_scope(args, project, config, mpath, out):
             out("    %s: %s -> %s" % (row["field"], json.dumps(row["from"]),
                                       json.dumps(row["to"])))
     if unchanged:
-        out("  owed nothing from this call: %s" % (", ".join(unchanged),))
+        out("  nothing to change from this call: %s" % (", ".join(unchanged),))
     if skipped:
         out("  skipped (running or finished - not asked the reader question): %s"
             % ", ".join("%s (%s)" % pair for pair in skipped))
+    for _tid, _status, why in skills_skipped:
+        out("  skills skipped: %s" % (why,))
     for tid, row in unread:
         out("  %s: %s - its readers could not be searched: %s"
             % (tid, row["path"], row["error"]))
     if not all(journaled):
         out("  note: not every row was journaled")
-    for line in warnings:
+    for line in list(warnings) + skill_notes:
         out("WARNING: " + line)
     return 0
 
@@ -18020,14 +18162,12 @@ def _area_refusal(args, was, tag):
     return None
 
 
-def _area_notes(manifest, project, tag, entry, fields, config):
-    """`(refusal, warnings)` for the entry about to be written: the portability
-    tier's verdict on the skill names the flags named, and what is worth saying
-    about the entry that is not a refusal."""
+def _portability_verdict(project, config, names, subject):
+    """`(refusal, notes)` for skill `names` a write is about to record on
+    `subject`: under `strict` a name a clone would not load is the refusal, and
+    under `warn` each is one note saying it is written anyway. `off` and an
+    empty list say nothing."""
     notes = []
-    names = [n for n in (fields.get("skills") or []) if isinstance(n, str)]
-    if fields.get("reviewSkill"):
-        names.append(fields["reviewSkill"])
     mode = _config_rules.portability_mode(config)
     stranded = (_panel_write.stranded_skills(project, names)
                 if names and mode != "off" else [])
@@ -18035,9 +18175,23 @@ def _area_notes(manifest, project, tag, entry, fields, config):
         return _panel_write.stranded_refusal(
             stranded, "audit.config.json"), notes
     for name, basis in stranded:
-        notes.append("area %s: skill %r would not survive a clone of this "
+        notes.append("%s: skill %r would not survive a clone of this "
                      "repository (portability is %s, so it is written anyway): "
-                     "%s" % (tag, name, mode, basis))
+                     "%s" % (subject, name, mode, basis))
+    return None, notes
+
+
+def _area_notes(manifest, project, tag, entry, fields, config):
+    """`(refusal, warnings)` for the entry about to be written: the portability
+    tier's verdict on the skill names the flags named, and what is worth saying
+    about the entry that is not a refusal."""
+    names = [n for n in (fields.get("skills") or []) if isinstance(n, str)]
+    if fields.get("reviewSkill"):
+        names.append(fields["reviewSkill"])
+    refusal, notes = _portability_verdict(project, config, names,
+                                          "area %s" % (tag,))
+    if refusal:
+        return refusal, notes
     for _tag, root in _areas.missing_roots(
             {"meta": {"areas": {tag: entry}}}, project):
         notes.append("area %s: root %r is not a directory under %s -- written "
@@ -18491,7 +18645,7 @@ VERB_FLAGS = {
     "scope": ("files", "tests_mode", "tests_add", "gate", "gate_clear",
               "gate_set", "gate_drop", "gate_add", "replace", "description",
               "risk", "blocked_by", "depends_on", "introduces", "waive", "phase",
-              "tasks", "rename"),
+              "tasks", "rename", "skills"),
     "retarget": ("gate", "gate_clear", "gate_drop", "gate_set", "area",
                  "outcome", "description", "rename", "parent_branch"),
     # `seed` writes where nothing exists yet, so it has no target to describe,
@@ -18687,8 +18841,10 @@ def build_parser():
                    help="add-phase: write the phase as a parked proposal instead, to "
                         "materialize on the development branch after this branch merges")
     p.add_argument("--skills", default=None,
-                   help="add: the task's skills, comma-separated (the literal "
-                        "null opts the task out); default-skills: the "
+                   help="add, scope: the task's skills, comma-separated (the "
+                        "literal null opts the task out; scope takes a task "
+                        "that is not running or finished, or with --phase the "
+                        "selected ones); default-skills: the "
                         "plan-wide default list, comma-separated; area: the "
                         "area's default executor skills (null for none)")
     p.add_argument("--model", default=None)
@@ -18723,9 +18879,10 @@ def build_parser():
     # `scope --phase` only: which of the phase's tasks take the declaration.
     p.add_argument("--tasks", default=None, metavar="all|ID,ID",
                    help="scope --phase: `all`, or the ids of the phase's tasks "
-                        "that take the --files +/--waive declaration; each "
-                        "pending one takes only the part of it in its own owed "
-                        "set, and running or finished ones are skipped")
+                        "that take the --files +/--waive declaration and the "
+                        "--skills; each pending one takes only the part of a "
+                        "declaration in its own owed set, and running or "
+                        "finished ones are skipped")
     p.add_argument("--risk", choices=["low", "med", "high"], default=None)
     p.add_argument("--blocked-by", dest="blocked_by", action="append", default=None,
                    help=_list_help("task, phase or decision ids",

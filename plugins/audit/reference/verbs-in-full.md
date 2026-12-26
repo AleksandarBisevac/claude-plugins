@@ -1578,6 +1578,18 @@ was first written on>`, so the new writer's brief quotes the corrections. The dr
 the field existed — are not carried, since neither is known to be an operator's word. The
 successor carries no `ado` link.
 
+**`--skills a,b|null` sets a task's skills**, in the three states `add --skills` spells: a list, the
+literal `null` (JSON null, the opt-out that stops the area fallback) and an empty value (`[]`,
+unconsidered). Skills are session configuration like the model - not part of the brief an
+attempt was judged against - so eligibility is `set-model`'s: `pending` (attempts spent or not),
+`blocked` and `held` take it; `in_progress` is refused naming `block <taskId> --reason ...` first,
+and `done` or `cancelled` naming a new task (`add --skills`). The refusal is the whole call's, so
+a `--files` beside it is not written either, and none of them names `amend`, which takes no
+`--skills`. The row is one `task.scope` row with a `skills` change; on a task that has started it
+is dated `SKILLS CHANGED`, a third event beside `WIDENED` and `GATE CHANGED`. The names are graded
+by the `portability` tier as `area --skills` grades them: `strict` refuses a name a clone would
+not load, with the basis the panel gives, and `warn` writes it with a warning.
+
 ### Subcommand: `scope --phase <phaseId> --files +a,b --tasks all|ids`
 
 `scope --phase <phaseId> --files +a,b --tasks all|id,id` (and `--waive "<path>: <why>"`, once per
@@ -1588,8 +1600,12 @@ are answered together and none is widened by another's. A path outside every sel
 set (a directory above a reader counts as outside) is refused and nothing is written, the plan
 byte-identical. Each task takes one `task.scope` journal row and one dated note per waiver it
 owes. A selected task that is running or finished is skipped and named, and a pending one owed
-nothing from the call is named as unchanged. `--files` must be the `+` spelling; any other `scope`
-flag is refused, being a per-task change. The refusal of `start` prints this command, with the
+nothing from the call is named as unchanged. `--files` must be the `+` spelling. `--skills a,b|null` is the one per-task field this
+form also takes, alone or beside the readers: each selected task that is `pending`, `blocked` or
+`held` takes it in the same write, and each selected one that is running or finished is skipped
+and named with the reason `scope <taskId> --skills` gives (`skillsSkipped` under `--json`); with
+no `--files` or `--waive` no reader is asked of any task. Any other `scope` flag is refused,
+being a per-task change. The refusal of `start` prints this command, with the
 phase's id and every reader it found, as its one-line remedy.
 
 ### Subcommand: `move <taskId> --to <phaseId>`

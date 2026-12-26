@@ -26274,6 +26274,193 @@ def _phase_scope_cases(check):
         _harness.remove_tree(tmp)
 
 
+def _skills_scope_cases(check):
+    """`scope --skills` sets the skills of a task no session is running or has
+    finished, one task or a phase's selected tasks.
+
+    The fixture holds one task in each state the eligibility reads: P2.3 is
+    pending WITH attempts spent, P2.4 is running, P2.5 is blocked, P2.6 is
+    held and P2.1 is done. Every value written differs from the `[]` the
+    fixture starts with, and each refusal is compared against the plan's bytes.
+    """
+    tmp = tempfile.mkdtemp(prefix="audit-task-selftest-")
+    (run, _run_on_stdin, base_manifest, mk, _mk_empty, task_in, _pin, _unpin,
+     _PD_SHA, _pd_fixture, _pd_repo, _git) = _at_kit(tmp)
+    saved_env = dict((k, os.environ.get(k)) for k in ("CLAUDE_CONFIG_DIR", "HOME",
+                                                       "USERPROFILE"))
+    home = os.path.join(tmp, "sk-home")
+    os.makedirs(os.path.join(home, "skills", "user-only"))
+    with open(os.path.join(home, "skills", "user-only", "SKILL.md"), "w",
+              encoding="utf-8") as fh:
+        fh.write("---\nname: user-only\ndescription: Personal.\n---\n")
+    os.environ.update({"CLAUDE_CONFIG_DIR": home, "HOME": tmp,
+                       "USERPROFILE": tmp})
+
+    def raw(path):
+        with open(path, "rb") as fh:
+            return fh.read()
+
+    def skills_of(mpath, tid):
+        return (task_in(mpath, tid) or {}).get("skills", "absent")
+
+    def scope_rows(proj):
+        return [r for r in _journal_io.read_all(proj)
+                if r.get("action") == "task.scope"]
+
+    def fixture(name, mode=None):
+        man = base_manifest()
+        tasks = man["phases"][1]["tasks"]
+        tasks[1].update(skills=[], attempts=2, maxAttempts=3)
+        for tid, status in (("P2.4", "in_progress"), ("P2.5", "blocked"),
+                            ("P2.6", "held")):
+            node = {"id": tid, "title": tid, "status": status, "skills": [],
+                    "files": ["src/%s.ts" % tid]}
+            if status != "in_progress":
+                node["blockedReason"] = "waiting"
+            else:
+                node.update(attempts=1, maxAttempts=3)
+            tasks.append(node)
+            man["fileIndex"]["src/%s.ts" % tid] = [tid]
+        proj, mpath = mk(name, man)
+        if mode is not None:
+            cfg = os.path.join(proj, ".claude", "audit.config.json")
+            body = json.loads(raw(cfg).decode("utf-8"))
+            body["portability"] = mode
+            _panel_write._atomic_write_json(cfg, body)
+        return proj, mpath
+
+    try:
+        proj, mpath = fixture("sk-one")
+        code, txt = run(["scope", "P2.3", "--skills", "writing-python",
+                         "--project-dir", proj])
+        rows = scope_rows(proj)
+        check("sk1 `scope --skills` on a pending task WITH attempts writes the "
+              "list and one task.scope row naming the skills field: %r"
+              % ((code, skills_of(mpath, "P2.3"), txt[-200:]),),
+              code == 0 and skills_of(mpath, "P2.3") == ["writing-python"]
+              and len(rows) == 1
+              and [c["field"] for c in rows[0]["details"]["changes"]]
+              == ["skills"])
+        code, txt = run(["scope", "P2.3", "--skills", "null",
+                         "--project-dir", proj])
+        check("sk2 `--skills null` writes JSON null, the opt-out that stops the "
+              "area fallback: %r" % ((code, skills_of(mpath, "P2.3"), txt[-200:]),),
+              code == 0 and skills_of(mpath, "P2.3") is None)
+        code, txt = run(["scope", "P2.3", "--skills", "", "--project-dir", proj])
+        check("sk3 an empty value writes [], the unconsidered state: %r"
+              % ((code, skills_of(mpath, "P2.3"), txt[-200:]),),
+              code == 0 and skills_of(mpath, "P2.3") == [])
+        before = raw(mpath)
+        code, txt = run(["scope", "P2.3", "--skills", "", "--project-dir", proj])
+        check("sk4 asking for the skills the task already holds is the no-op, "
+              "nothing written: %r" % ((code, txt[-120:]),),
+              code == 0 and raw(mpath) == before)
+        code, txt = run(["scope", "P2.5", "--skills", "a,b", "--project-dir",
+                         proj])
+        code2, txt2 = run(["scope", "P2.6", "--skills", "a", "--project-dir",
+                           proj])
+        check("sk5 a blocked and a held task take skills: %r"
+              % ((code, code2, skills_of(mpath, "P2.5"),
+                  skills_of(mpath, "P2.6")),),
+              (code, code2) == (0, 0) and skills_of(mpath, "P2.5") == ["a", "b"]
+              and skills_of(mpath, "P2.6") == ["a"])
+
+        before = raw(mpath)
+        rows_before = len(scope_rows(proj))
+        code, txt = run(["scope", "P2.4", "--skills", "a", "--project-dir", proj])
+        code2, txt2 = run(["scope", "P2.1", "--skills", "a", "--project-dir",
+                           proj])
+        check("sk6 a running task is refused naming the stop route `set-model` "
+              "names, a done task is refused naming a new task, neither names "
+              "`amend`, and nothing is written: %r"
+              % ((code, txt[-260:], code2, txt2[-260:]),),
+              code == 2 and "block P2.4 --reason" in txt
+              and "change the skills once it is not running" in txt
+              and code2 == 2 and "/audit:task add --skills" in txt2
+              and "amend" not in txt + txt2
+              and raw(mpath) == before and len(scope_rows(proj)) == rows_before)
+        code, txt = run(["scope", "P2.4", "--skills", "a", "--files", "+x.ts",
+                         "--project-dir", proj])
+        check("sk7 --skills on a running task refuses the whole call, a "
+              "`--files +` beside it included: %r" % ((code, txt[-160:]),),
+              code == 2 and "change the skills once it is not running" in txt
+              and raw(mpath) == before)
+        code, txt = run(["scope", "P2.3", "--skills", "two words",
+                         "--project-dir", proj])
+        check("sk8 a name with whitespace is refused, nothing written: %r"
+              % ((code, txt[-160:]),),
+              code == 2 and "has whitespace in it" in txt
+              and raw(mpath) == before)
+
+        proj, mpath = fixture("sk-phase")
+        code, txt = run(["scope", "--phase", "P2", "--tasks", "all", "--skills",
+                         "writing-python", "--project-dir", proj])
+        check("sk9 `scope --phase --tasks all --skills` writes every eligible "
+              "task: %r" % ((code, [skills_of(mpath, t) for t in
+                                    ("P2.3", "P2.5", "P2.6")], txt[-300:]),),
+              code == 0
+              and all(skills_of(mpath, t) == ["writing-python"]
+                      for t in ("P2.3", "P2.5", "P2.6")))
+        check("sk10 ...and names each one it skipped, the running one and the "
+              "done one, with why, leaving their skills as they were: %r"
+              % (txt[-500:],),
+              "P2.4 is in_progress" in txt and "P2.1 is done" in txt
+              and skills_of(mpath, "P2.4") == []
+              and skills_of(mpath, "P2.1") == "absent")
+        check("sk11 one task.scope row per written task: %r"
+              % ([(r.get("details") or {}).get("taskId")
+                  for r in scope_rows(proj)],),
+              sorted((r.get("details") or {}).get("taskId")
+                     for r in scope_rows(proj)) == ["P2.3", "P2.5", "P2.6"])
+        before = raw(mpath)
+        code, txt = run(["scope", "--phase", "P2", "--tasks", "P2.3,P2.4",
+                         "--skills", "null", "--project-dir", proj])
+        check("sk12 `--tasks` ids select: the named eligible task is written, "
+              "the named running one is skipped, an unnamed one is left: %r"
+              % ((code, skills_of(mpath, "P2.3"), skills_of(mpath, "P2.4"),
+                  skills_of(mpath, "P2.5")),),
+              code == 0 and skills_of(mpath, "P2.3") is None
+              and skills_of(mpath, "P2.4") == []
+              and skills_of(mpath, "P2.5") == ["writing-python"])
+        before = raw(mpath)
+        code, txt = run(["scope", "--phase", "P2", "--tasks", "all",
+                         "--skills", "a", "--risk", "high", "--project-dir",
+                         proj])
+        check("sk13 SECOND DIRECTION: `scope --phase` still refuses every other "
+              "per-task field beside --skills, naming it: %r"
+              % ((code, txt[-200:]),),
+              code != 0 and "--risk" in txt and raw(mpath) == before)
+
+        proj, mpath = fixture("sk-strict", "strict")
+        before = raw(mpath)
+        code, txt = run(["scope", "P2.3", "--skills", "user-only",
+                         "--project-dir", proj])
+        code2, txt2 = run(["scope", "--phase", "P2", "--tasks", "all",
+                           "--skills", "user-only", "--project-dir", proj])
+        panel_said = _panel_write.stranded_refusal(
+            _panel_write.stranded_skills(proj, ["user-only"]),
+            "audit.config.json")
+        check("sk14 under portability strict a skill only a home directory "
+              "holds is refused with the shared basis, one task and a phase "
+              "alike, nothing written: %r" % ((code, txt[-200:], code2),),
+              code == 2 and code2 == 2 and panel_said in txt
+              and panel_said in txt2 and raw(mpath) == before)
+        proj, mpath = fixture("sk-warn", "warn")
+        code, txt = run(["scope", "P2.3", "--skills", "user-only",
+                         "--project-dir", proj])
+        check("sk15 SECOND DIRECTION: under warn the same name is written, with "
+              "the warning: %r" % ((code, txt[-200:]),),
+              code == 0 and skills_of(mpath, "P2.3") == ["user-only"]
+              and "would not survive a clone" in txt)
+    finally:
+        for key, value in saved_env.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+        _harness.remove_tree(tmp)
+
+
 def _gate_keep_cases(check):
     """`scope --gate` never loses a gate entry the caller did not name.
 
@@ -28620,6 +28807,7 @@ STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("
           ("ra-block", "_reader_spelling_cases"),
           ("sib-block", "_sibling_reader_cases"),
           ("phs-block", "_phase_scope_cases"),
+          ("sks-block", "_skills_scope_cases"),
           ("gk-block", "_gate_keep_cases"),
           ("lr-block", "_list_flag_cases"),
           ("grt-block", "_gate_reach_cases"),
