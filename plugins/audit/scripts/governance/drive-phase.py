@@ -12555,10 +12555,13 @@ def ci_red_stop(ctx, phase, what):
 # so the drive holds no second reading of "undeclared". The executor path keeps
 # the refusal: an agent's brief names the task's files.
 SET_ASIDE_DIR = "set-aside"
-_COMMITTED = re.compile(r"\bcommitted ([0-9a-f]{7,40})\b")
 
 
 COMMIT_OVERRIDE = "commitOverride"
+# The SHA a `rerun` answered over a commit-refused carrying `landed` closes on:
+# the run that refused had already committed, so asking the commit again would
+# find nothing to commit.
+COMMIT_LANDED = "commitLanded"
 
 
 def commit_args(ctx, task, override=None):
@@ -12677,7 +12680,7 @@ def words_or_not_kept(ctx, task, kind, digest, remedy):
 COMMIT_REFUSAL = "commitRefusal"
 
 
-def commit_refused(ctx, task, code, text, verdict=False):
+def commit_refused(ctx, task, code, text, verdict=False, landed=None):
     """The decision a refused task commit stops at, `commit-refused`: the verb's
     own words, whole - the refusal and the remedy it names are what the human
     answers over - collapsed to one line, which the signal line bounds as it
@@ -12689,10 +12692,15 @@ def commit_refused(ctx, task, code, text, verdict=False):
     words are kept off the plan (`keep_words`); one that could not be kept is
     a did-line, never a stop, since no decision reads them.
     `verdict` is whether the refusal carried the gate verdict it refused over
-    (`carries_verdict`): `override` is offered only then (`_decide.withheld`)."""
+    (`carries_verdict`): `override` is offered only then (`_decide.withheld`).
+    `landed` is `{"sha", "why"}` for a run that committed and was not
+    confirmed as this attempt's commit: the decision carries the SHA as
+    `landed` and the reason as `landedWhy`, and `rerun` closes on it."""
     words = " ".join((text or "").split())
     held = {"code": code, WORDS_DIGEST: words_digest(words),
             "verdict": bool(verdict), "run": newest_run_id(plan_task(ctx, task))}
+    if landed:
+        held.update({"landed": landed["sha"], "landedWhy": landed["why"]})
     stop = note_mark(ctx, task, COMMIT_REFUSAL, held)
     if stop is not None:
         return stop
@@ -12712,10 +12720,12 @@ def refusal_decision(ctx, task, held, words=None):
             "answer rerun to ask the commit again and read them")
     return decision(ctx, "commit-refused", task,
                     "exit %d: %s" % (held["code"], words),
-                    extra={"code": held["code"], "verdict": held["verdict"],
+                    extra=dict({"code": held["code"], "verdict": held["verdict"],
                            STOP_BASIS: "exit %d: the task's commit was refused%s"
                            % (held["code"], " at its gate verdict"
-                              if held["verdict"] else "")})
+                              if held["verdict"] else "")},
+                               **{k: held[k] for k in ("landed", "landedWhy")
+                                  if held.get(k)}))
 
 
 def refused_commit(ctx, task):
@@ -12741,12 +12751,6 @@ def carries_verdict(answer):
     return isinstance(verdict, dict) and verdict.get("state") == "refused"
 
 
-def committed_sha(out):
-    """The commit a `commit-task-work.py` run printed it made, or None."""
-    found = _COMMITTED.search(out or "")
-    return found.group(1) if found else None
-
-
 def commit_verb(ctx, args):
     """`run_verb` of `commit-task-work.py` with `args`, its length added to
     `ctx[COMMIT_MS]` when the close is timing the commit - so the commit stage
@@ -12759,19 +12763,82 @@ def commit_verb(ctx, args):
             ctx[COMMIT_MS].append((time.monotonic() - clock) * 1000.0)
 
 
-def refusal_answer(ctx, task, override=None):
-    """The JSON answer (`_scoped_commit.answer`'s shape) of a `commit-task-work.py
-    --json` run, asked after a refusal to read WHICH arm refused; None when its
-    stdout holds no object. A refusal stages nothing, so the run asks the same
-    question of the same tree - and a refusal that came and went commits here,
-    which the answer then says."""
-    _code, out, _err = commit_verb(
+COMMIT_VERB_PREFIX = "[commit-task-work]"
+
+
+def commit_ask(ctx, task, override=None):
+    """`(code, answer, text)` of ONE `commit-task-work.py --json` run of `task`:
+    the exit code, the JSON answer (`_scoped_commit.answer`'s shape; None when
+    stdout holds no object) and the lines a reader is shown, rendered from that
+    same answer (`_scoped_commit.render`) with the verb's stderr after them.
+    The verb mutates, so its outcome is read off this run and never by running
+    it again: a second run asks a different tree."""
+    code, out, err = commit_verb(
         ctx, commit_args(ctx, task, override) + ["--json"])
     try:
         answer = json.loads(out)
     except ValueError:
-        return None
-    return answer if isinstance(answer, dict) else None
+        answer = None
+    if not isinstance(answer, dict):
+        answer = None
+    lines = []
+    if answer is None:
+        lines.append((out or "").rstrip("\n"))
+    else:
+        _scoped_commit.render(dict(_scoped_commit.answer([]), **answer),
+                              COMMIT_VERB_PREFIX, out=lines.append)
+    if (err or "").strip():
+        lines.append(err.rstrip("\n"))
+    return code, answer, "\n".join(line for line in lines if line)
+
+
+def landed_sha(answer):
+    """The SHA an answer says its run committed (`committed` true and a
+    `commit`), whatever else it says; else None."""
+    if isinstance(answer, dict) and answer.get("committed") and answer.get("commit"):
+        return str(answer["commit"])
+    return None
+
+
+def shown_sha(answer):
+    """The SHA a plain successful commit run is closed on, spelled as the verb's
+    text form prints it (`_scoped_commit.render`) - the spelling the plan
+    records for a task commit; None when the answer committed nothing."""
+    sha = landed_sha(answer)
+    return sha[:12] if sha else None
+
+
+def refusal_of(answer):
+    """The refusal sentence an answer carries, or "" (None reads as none)."""
+    return str((answer or {}).get("refused") or "") if isinstance(
+        answer, dict) else ""
+
+
+def refused_or_landed(ctx, task, code, answer, text):
+    """`(sha, None)` or `(None, decision)` for a commit run that did not answer
+    a plain success. A RUN THAT COMMITTED IS A LANDED COMMIT, whatever else it
+    says: an answer naming a commit (`landed_sha`) that `own_commit` confirms
+    as this attempt's is closed on, its refusal printed as a did-line. Before
+    any refusal is decided, `own_commit` is asked too: a commit of this attempt
+    that already holds the work is closed on. Otherwise the decision
+    `commit-refused`, carrying `landed` - the SHA and why it is not confirmed -
+    when the run committed, so `rerun` closes on that commit rather than
+    finding nothing to commit."""
+    sha = landed_sha(answer)
+    own = own_commit(ctx, task)
+    if own and (sha is None or own == sha):
+        ctx["did"].append("%s: commit %s landed%s" % (
+            task["id"], own[:12], "; the verb then refused: %s"
+            % (refusal_of(answer),) if refusal_of(answer) else ""))
+        return own, None
+    landed = None
+    if sha:
+        landed = {"sha": sha, "why": (
+            "the commit of this attempt is %s, not this one" % (own[:12],)
+            if own else "no commit of this attempt carrying its journal row "
+            "and holding its declared files is found")}
+    return None, commit_refused(ctx, task, code, text,
+                                verdict=carries_verdict(answer), landed=landed)
 
 
 HELD_ASIDE = "dirty before the attempt, or no start snapshot to tell"
@@ -13128,59 +13195,46 @@ def settle_undeclared(ctx, phase, task, paths, code, text):
 def writer_commit(ctx, phase, task, override=None):
     """`(sha, None)` for a commit made, `(None, None)` when there was nothing to
     commit, else `(None, decision)`: the writer path's `commit-task-work.py`,
-    asked with `override` (`commit_args`) when a human answered a refusal with
-    one. A refusal is read again through `--json` (`refusal_answer`); one whose
+    asked once with `--json` (`commit_ask`) and with `override` (`commit_args`)
+    when a human answered a refusal with one. An answer that committed is
+    weighed by `refused_or_landed` before anything is refused. A refusal whose
     whole reason is paths no in_progress task declares (`undeclared_split`)
     settles those clean at the start (`settle_undeclared`) - the decision for
     the ones the gate measured, a set-aside for the rest - and asks the commit
-    once more. A path dirty before the attempt, or with no snapshot to tell, is never
-    put back: the refusal is named after the clean ones are set aside and the
-    work gated again, so a later close stands on that gate. Any other refusal
-    stops at the decision `commit-refused` (`commit_refused`), the verb's own
-    words in it."""
-    code, out, err = commit_verb(ctx, commit_args(ctx, task, override))
-    if code == 0:
-        return committed_sha(out), None
-    answer = refusal_answer(ctx, task, override)
-    if isinstance(answer, dict) and answer.get("committed") and answer.get("commit") \
-            and not answer.get("refused"):
-        return str(answer["commit"]), None
+    once more, over the tree that leaves. A path dirty before the attempt, or
+    with no snapshot to tell, is never put back: the refusal is named after the
+    clean ones are set aside and the work gated again, so a later close stands
+    on that gate. Any other refusal stops at the decision `commit-refused`
+    (`commit_refused`), the verb's own words in it."""
+    code, answer, text = commit_ask(ctx, task, override)
+    if code == 0 and not refusal_of(answer):
+        return shown_sha(answer), None
     clean, held = undeclared_split(answer)
     said = ("\n%s %s not set aside: %s" % (
         PREFIX, ", ".join(aside_plan_paths(ctx, held)), HELD_ASIDE)) if held else ""
     if not clean:
-        return None, commit_refused(ctx, task, code,
-                                    (out + err).rstrip("\n") + said,
-                                    verdict=carries_verdict(answer))
-    stop = settle_undeclared(ctx, phase, task, clean, code,
-                             (out + err).rstrip("\n") + said)
+        return refused_or_landed(ctx, task, code, answer, text + said)
+    stop = settle_undeclared(ctx, phase, task, clean, code, text + said)
     if stop is not None:
         return None, stop
-    # Asked again, so a refusal now names what the tree still holds.
-    code, out, err = commit_verb(ctx, commit_args(ctx, task, override))
-    if code != 0:
-        return None, commit_refused(
-            ctx, task, code, (out + err).rstrip("\n") + said,
-            verdict=carries_verdict(refusal_answer(ctx, task, override)))
-    return committed_sha(out), None
+    # A new question over the tree the set-aside left, so a refusal now names
+    # what the tree still holds.
+    code, answer, text = commit_ask(ctx, task, override)
+    if code == 0 and not refusal_of(answer):
+        return shown_sha(answer), None
+    return refused_or_landed(ctx, task, code, answer, text + said)
 
 
 def executor_commit(ctx, task, override=None):
-    """`(sha, None)` for a commit made, else `(None, decision)`: the executor
-    path's `commit-task-work.py`, asked with `override` (`commit_args`). A
-    refusal is read again through `--json` (`refusal_answer`) to learn which
-    check refused: a commit that refusal's re-ask made is the commit, and any
-    other stops at the decision `commit-refused`, offering override only for
-    the verdict check's (`carries_verdict`)."""
-    code, out, err = commit_verb(ctx, commit_args(ctx, task, override))
-    if code == 0:
-        return committed_sha(out), None
-    answer = refusal_answer(ctx, task, override)
-    if isinstance(answer, dict) and answer.get("committed") and answer.get("commit") \
-            and not answer.get("refused"):
-        return str(answer["commit"]), None
-    return None, commit_refused(ctx, task, code, out + err,
-                                verdict=carries_verdict(answer))
+    """`(sha, None)` for a commit made, `(None, None)` when there was nothing to
+    commit, else `(None, decision)`: the executor path's `commit-task-work.py`,
+    asked once with `--json` (`commit_ask`) and with `override`
+    (`commit_args`); a refusal goes through `refused_or_landed`, which offers
+    override only for the verdict check's (`carries_verdict`)."""
+    code, answer, text = commit_ask(ctx, task, override)
+    if code == 0 and not refusal_of(answer):
+        return shown_sha(answer), None
+    return refused_or_landed(ctx, task, code, answer, text)
 
 
 def _attempt_start_moment(rows, task):
@@ -14123,7 +14177,16 @@ def close_task(ctx, phase, task, intent_basis=None):
     if refused is not None:
         return refused
     began, ctx[COMMIT_MS] = _utc_stamp(), []
-    if route == "writer-commit":
+    landed = _fr.start_mark(plan_task(ctx, task), COMMIT_LANDED)
+    if landed:
+        # A rerun answered over a refusal whose run committed closes on that
+        # commit: the verb, asked again, would find nothing to commit.
+        stop = note_mark(ctx, task, COMMIT_LANDED, False)
+        sha = None if stop is not None else str(landed)
+        if sha:
+            ctx["did"].append("%s: closed on %s, the commit the refused run "
+                              "made" % (task["id"], sha[:12]))
+    elif route == "writer-commit":
         sha, stop = writer_commit(ctx, phase, task, override)
     else:
         sha, stop = executor_commit(ctx, task, override)
@@ -19096,6 +19159,8 @@ def apply_answer(ctx, manifest, phase, pending, answer, reason,
         stop = note_mark(ctx, task, COMMIT_REFUSAL, False)
         if stop is None and answer == "override":
             stop = note_mark(ctx, task, COMMIT_OVERRIDE, reason.strip())
+        if stop is None and answer == "rerun" and pending.get("landed"):
+            stop = note_mark(ctx, task, COMMIT_LANDED, str(pending["landed"]))
         if stop is not None:
             return stop
         measure = answer == "rerun" and bool(pending.get("verdict"))

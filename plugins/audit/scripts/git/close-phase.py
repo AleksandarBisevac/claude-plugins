@@ -1833,7 +1833,8 @@ def commit_bounds(config):
 
 
 def _commit_verb(script, manifest_path, phase_id, project, subject):
-    """`(answer, None)` - the state commit's `--json` answer - or `(None, why)`.
+    """`(answer, None)` - the state commit's `--json` answer, also when it
+    committed and was then refused - or `(None, why)`.
 
     The verb is handed the configured commit bound and held to the backstop
     `commit_bounds` derives from it. A backstop that fires stops the verb with
@@ -1864,6 +1865,11 @@ def _commit_verb(script, manifest_path, phase_id, project, subject):
         return None, "%s exited %d with no answer it could read: %s" % (
             script, proc.returncode,
             _excerpt.reason_of(err.decode("utf-8", "replace"), text))
+    # A run that committed is a landed commit whatever else it says (a commit
+    # on a HEAD that moved is committed AND refused): its answer is returned,
+    # the refusal inside it for the caller to print beside the commit.
+    if isinstance(answer, dict) and answer.get("committed") and answer.get("commit"):
+        return answer, None
     if proc.returncode != 0 or answer.get("refused"):
         return None, "%s refused: %s" % (script, answer.get("refused")
                                          or "exit %d" % (proc.returncode,))
@@ -2232,7 +2238,9 @@ def ignored_stamp_refusal(manifest_path, project, git_root):
 def _commit_stamp(target, phase_id, project, parent):
     """The stamp committed by the one commit verb's state commit, run in
     `project` - the phase's file and, in a sharded plan, the index beside it,
-    in one commit. `landingCommitLeft` carries the verb's `indexLeft`: what of
+    in one commit. A commit the verb made and then refused is the landing
+    commit, its refusal kept as `landingCommitWarning`, never as
+    `landingCommitWhy`. `landingCommitLeft` carries the verb's `indexLeft`: what of
     the index it left uncommitted and why, which the close prints beside the
     commit rather than reporting the index as landed with it."""
     answer, why = _commit_verb("commit-task-work.py", target, phase_id, project,
@@ -2241,11 +2249,16 @@ def _commit_stamp(target, phase_id, project, parent):
         return {"landingCommits": [], "landingCommitWhy": why}
     return {"landingCommits": [answer["commit"]] if answer.get("commit") else [],
             "landingCommitWhy": "",
-            "landingCommitLeft": list(answer.get("indexLeft") or [])}
+            "landingCommitLeft": list(answer.get("indexLeft") or []),
+            "landingCommitWarning": str(answer.get("refused") or "")}
 
 
 def _render_left(answer, out):
-    """One line per part of the index a landing's state commit left behind."""
+    """One line per part of the index a landing's state commit left behind,
+    after the refusal a state commit that landed was given, when it had one."""
+    if answer.get("landingCommitWarning"):
+        out("  warning: the landing commit was made and then refused: %s"
+            % (answer["landingCommitWarning"],))
     for line in answer.get("landingCommitLeft") or []:
         out("  %s" % (line,))
 

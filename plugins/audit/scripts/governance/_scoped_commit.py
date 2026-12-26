@@ -2257,6 +2257,10 @@ def render(result, prefix, out=print):
         out("  degraded: %s" % (line,))
     if result["refused"]:
         out("%s REFUSED: %s" % (prefix, result["refused"]))
+        # Committed and refused (a commit on a HEAD that moved, a stopped
+        # commit git had already made): the commit exists, so its SHA is said.
+        if result["committed"] and result.get("commit"):
+            out("%s committed %s" % (prefix, result["commit"][:12]))
         for path in result["foreign"]:
             out("    already staged: %s" % (path,))
         withdrawn = result.get("withdrawn")

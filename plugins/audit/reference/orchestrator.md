@@ -35,6 +35,10 @@ waits for it); an unknowable base is `gate-red-base-unknown` (execute-task.md).
   can't run (infra) → don't burn an attempt, human action item; interrupted → `/audit:resume`.
   **A `rerun` answer measures:** the next gate run of that start gets `--no-reuse`, once — a
   reused red verdict would hand the same decision back.
+  **A commit run that committed is a landed commit**, whatever refusal it also carries (a commit
+  on a HEAD that moved): when it is the attempt's own commit the task closes on it and the refusal
+  is printed as a did-line; otherwise `commit-refused` carries `landed` (the SHA) and `landedWhy`
+  (why it is not confirmed as the attempt's), withholds `override`, and `rerun` closes on that SHA.
 - **One task per session:** the drive hands a writer session one task and never a second;
   `executor.maxHours` (default 3) bounds continuing one agent across tasks and no run reads it —
   `reference/execute-task.md`'s continuation rule.

@@ -6543,6 +6543,47 @@ def _conflict_cases(check):
             _harness.remove_tree(base)
 
 
+def _landed_refused_stamp_cases(check):
+    """A state commit the verb made and then refused (a commit on a HEAD that
+    moved) is the landing commit, its refusal a warning beside it; a refusal
+    that committed nothing stays `landingCommitWhy`."""
+    sha = "0123456789abcdef0123456789abcdef01234567"
+
+    class _Proc(object):
+        def __init__(self, answer, code):
+            self.returncode, self._out = code, json.dumps(answer).encode("utf-8")
+
+        def communicate(self, timeout=None):
+            return self._out, b""
+
+    real = M.subprocess.Popen
+    try:
+        M.subprocess.Popen = lambda *a, **k: _Proc(
+            {"committed": True, "commit": sha, "refused": "HEAD moved during "
+             "the commit", "indexLeft": []}, 1)
+        landed = M._commit_stamp("plan.json", "P1", os.getcwd(), "main")
+        M.subprocess.Popen = lambda *a, **k: _Proc(
+            {"committed": False, "commit": None, "refused": "HEAD moved "
+             "during the commit"}, 1)
+        refused = M._commit_stamp("plan.json", "P1", os.getcwd(), "main")
+    finally:
+        M.subprocess.Popen = real
+    lines = []
+    M._render_left(landed, lines.append)
+    check("lcr1 a landing-mark commit made on a moved HEAD (committed, then "
+          "refused) is recorded as the landing commit, the refusal a warning "
+          "line beside it and not landingCommitWhy: %r" % ((landed, lines),),
+          landed.get("landingCommits") == [sha]
+          and landed.get("landingCommitWhy") == ""
+          and landed.get("landingCommitWarning") == "HEAD moved during the commit"
+          and lines == ["  warning: the landing commit was made and then "
+                        "refused: HEAD moved during the commit"])
+    check("lcr2 THE TWIN: a refusal that committed nothing is still the "
+          "landingCommitWhy, with no landing commit: %r" % (refused,),
+          refused.get("landingCommits") == []
+          and "HEAD moved during the commit" in refused.get("landingCommitWhy", ""))
+
+
 STAGES = (("tk-block", "_takeover_cases"), ("lk-block", "_lock_cases"),
           ("ns-block", "_no_survivor_cases"),
           ("ls-block", "_landed_survivor_cases"), ("cp-block", "_cases"),
@@ -6578,7 +6619,8 @@ STAGES = (("tk-block", "_takeover_cases"), ("lk-block", "_lock_cases"),
           ("nu-block", "_nested_uncommitted_cases"),
           ("ho-block", "_head_on_target_cases"),
           ("tr-block", "_two_landings_cases"),
-          ("cf-block", "_conflict_cases"))
+          ("cf-block", "_conflict_cases"),
+          ("lcr-block", "_landed_refused_stamp_cases"))
 
 
 if __name__ == "__main__":

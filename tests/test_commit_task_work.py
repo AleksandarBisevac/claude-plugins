@@ -6352,7 +6352,32 @@ def _record_place_cases(check, repos):
           plain == [True, False] and followed == [False, True])
 
 
+def _committed_refused_text_cases(check):
+    """The text form of a run that committed and was then refused names the
+    commit it made beside the refusal; a refusal that committed nothing names
+    none."""
+    sha = "89abcdef0123456789abcdef0123456789abcdef"
+    landed, plain = [], []
+
+    class _Args(object):
+        as_json = False
+
+    M._print(M._scoped_commit.answer([], committed=True, commit=sha,
+                                     refused="HEAD moved during the commit"),
+             1, _Args(), landed.append)
+    M._print(M._scoped_commit.answer([], refused="HEAD moved during the commit"),
+             1, _Args(), plain.append)
+    check("ctr1 the text form of a committed-and-refused run prints the SHA it "
+          "made beside REFUSED: %r" % (landed,),
+          landed[:2] == ["%s REFUSED: HEAD moved during the commit" % (M.PREFIX,),
+                         "%s committed %s" % (M.PREFIX, sha[:12])])
+    check("ctr2 THE TWIN: a refusal that committed nothing prints no commit: %r"
+          % (plain,), not [l for l in plain if " committed " in l]
+          and plain[0] == "%s REFUSED: HEAD moved during the commit" % (M.PREFIX,))
+
+
 STAGES = (("nm-block", "_no_maintenance_cases"),
+          ("ctr-block", "_committed_refused_text_cases"),
           ("fg-block", "_fixture_git_cases"),("or-block", "_ordinary_cases"),("dc-block", "_declared_cases"),
           ("rc-block", "_records_cases"), ("ix-block", "_index_cases"),
           ("dr-block", "_declared_record_cases"),

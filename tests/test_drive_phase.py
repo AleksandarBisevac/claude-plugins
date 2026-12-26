@@ -23588,8 +23588,9 @@ def _verb_rig(answers=None):
     stock = {"run-test-gate.py": (0, "[run-test-gate] GATE GREEN: true\n", ""),
              "audit-lookup.py": (0, "written: .claude/state/briefs/P1.1/b.md\n",
                                  ""),
-             "commit-task-work.py": (0, "[commit-task-work] committed "
-                                        "abc1234def5\n", ""),
+             "commit-task-work.py": (0, json.dumps({
+                 "committed": True, "commit": "abc1234def5", "refused": ""}),
+                 ""),
              "audit-lock.py": (0, "[audit-lock] acquired phase-P1\n", "")}
     calls = []
 
@@ -35287,7 +35288,7 @@ def _timing_close_cases(check):
     # task declares, the drive sets it aside, proves and gates again, then
     # commits. The gate in between takes a second of its own, so a commit stage
     # timed around the whole step is longer than the verb's own calls by it -
-    # the refused commit, the re-read of its refusal and the commit made.
+    # the refused commit ask and the commit made.
     root, mpath = _tdd_writer_repo("tm-aside", (_wf_gate(), _TM_SLOW))
     _xs_with_aside(root)
     _signal_next(M, root, mpath)
@@ -35311,10 +35312,10 @@ def _timing_close_cases(check):
                   if r.get("taskId") == "P1.1"
                   and r.get(_evio.VERDICT_SOURCE) != _evio.REUSED)
     summary = _task_timing.summarize(task)
-    # The answer's `next` first computes the decision again - a refused commit
-    # and its `--json` re-ask - before the answer is applied; the commit stage
-    # is the landed commit's calls alone, the ones after those two.
-    landed = lengths[2:]
+    # The answer's `next` first computes the decision again - one refused
+    # commit ask - before the answer is applied; the commit stage is the
+    # landed commit's calls alone, the ones after it.
+    landed = lengths[1:]
     verb_ms = sum(landed)
     # The window's stamps are whole seconds and most stages milliseconds, so
     # the stages may sum past the stamps' difference by under one step of
@@ -35645,11 +35646,95 @@ def _timing_unread_cases(check):
 
 
 def _commit_calls(calls):
-    """The args of each plain `commit-task-work.py` task commit in a rig's
-    calls: a `--json` re-ask of a refusal is the same question read again, and
-    a state commit (`--state`) is the record's."""
+    """The args of each `commit-task-work.py` task commit in a rig's calls - one
+    `--json` run per ask; a state commit (`--state`) is the record's."""
     return [a for s, a, _i in calls if s == "commit-task-work.py"
-            and "--json" not in a and "--state" not in a]
+            and "--state" not in a]
+
+
+_LC_SHA = "abc1234def5abc1234def5abc1234def5abc1234"
+_LC_OK = (0, json.dumps({"committed": True, "commit": _LC_SHA, "refused": ""}), "")
+_LC_LANDED = (1, json.dumps({"committed": True, "commit": _LC_SHA,
+                             "refused": "HEAD moved during the commit"}), "")
+
+
+def _lc_drive(M, phase, reply, own):
+    """A step rig whose task commit answers `reply` to every `--json` ask and
+    whose `own_commit` names `own`; the commit asks are counted by the rig."""
+    calls = _step_rig(M, phase, answers={"commit-task-work.py": lambda args: (
+        (0, '{"commit": null}', "") if "--state" in args else reply())})
+    M.own_commit = lambda ctx, task: own
+    return calls
+
+
+def _landed_commit_cases(check):
+    """A commit run that committed is a landed commit whatever else it says:
+    confirmed as this attempt's it is closed on, never offered as a plain
+    commit-refused; unconfirmed it stops at commit-refused carrying `landed`,
+    with no override, and `rerun` closes on that SHA. Each ask is one `--json`
+    run, and the commit is never run again to read a refusal."""
+    M, why = _unit_driver("drive_phase_landed_commit")
+    if M is None:
+        check("ldc1 the driver loads", False, why)
+        return
+    task_u = _step_task()
+    phase = _step_phase([task_u], key="phase")
+    calls = _lc_drive(M, phase, lambda: _LC_LANDED, _LC_SHA)
+    ctx = _step_ctx()
+    sha, stop = M.executor_commit(ctx, task_u)
+    check("ldc1 a commit answer with committed true, a SHA and a refusal (HEAD "
+          "moved) that own_commit names closes on that SHA, offers no "
+          "commit-refused, and prints the refusal as a did-line: %r"
+          % ((sha, stop, ctx.get("did")),),
+          sha == _LC_SHA and stop is None
+          and any("HEAD moved during the commit" in d for d in ctx["did"])
+          and len(_commit_calls(calls)) == 1)
+    calls = _lc_drive(M, phase, lambda: _LC_LANDED, None)
+    ctx = _step_ctx()
+    sha_n, stop_n = M.executor_commit(ctx, task_u)
+    text = _text_of(stop_n)
+    pending = _computed(M)
+    check("ldc2 THE TWIN: the same answer own_commit does not confirm stops at "
+          "commit-refused carrying `landed` naming the SHA and why, the commit "
+          "rendered beside REFUSED, and no override offered: %r"
+          % ((sha_n, text[:400], pending),),
+          sha_n is None and text.startswith("decide commit-refused P1.1")
+          and pending.get("landed") == _LC_SHA and pending.get("landedWhy")
+          and "committed %s" % (_LC_SHA[:12],) in text
+          and "override" not in text.rsplit("answer", 1)[-1]
+          and "override" in M._decide.withheld(pending)
+          and len(_commit_calls(calls)) == 1)
+    manifest, phase_now = M.load_phase(ctx)
+    answered = _caught(M.apply_answer, ctx, manifest, phase_now, pending,
+                       "rerun", "")
+    before = len(_commit_calls(calls))
+    redone = _caught(M.close_task, ctx, phase, task_u)
+    check("ldc3 `rerun` over a commit-refused carrying `landed` closes on that "
+          "SHA rather than asking the commit again and finding nothing: %r"
+          % ((answered, redone, _commit_calls(calls)[before:],
+              _scripts(calls)[-2:]),),
+          answered is None and redone is None
+          and len(_commit_calls(calls)) == before
+          and _scripts(calls)[-1] == ("audit-task.py", "done")
+          and [a for s, a, _i in calls if s == "audit-task.py"
+               and a[:1] == ["done"] and _LC_SHA in a])
+    refusal = (1, json.dumps({"committed": False, "refused": "undeclared",
+                              "attempt": {"during": ["x.txt"]}}), "")
+    replies = [refusal, _LC_OK]
+    calls = _lc_drive(M, phase, lambda: replies.pop(0), None)
+    M.undeclared_split = lambda answer: ((["x.txt"], []) if not (answer or {})
+                                        .get("committed") else ([], []))
+    settled = []
+    M.settle_undeclared = lambda *a: settled.append(a) and None
+    ctx = _step_ctx()
+    sha_w, stop_w = M.writer_commit(ctx, phase, task_u)
+    check("ldc4 one commit run per ask: a refusal is decided on the run that "
+          "gave it, never read by running the commit again, and the one re-ask "
+          "after the set-aside still happens - two runs, both --json: %r"
+          % ((sha_w, stop_w, _commit_calls(calls), len(settled)),),
+          sha_w == _LC_SHA[:12] and stop_w is None and len(settled) == 1
+          and len(_commit_calls(calls)) == 2
+          and all("--json" in a for a in _commit_calls(calls)))
 
 
 def _commit_refused_cases(check):
@@ -35683,7 +35768,7 @@ def _commit_refused_cases(check):
         calls = _step_rig(M, phase, answers={
             "commit-task-work.py": lambda args: (
                 (0, '{"commit": null}', "") if "--state" in args
-                else mode["json"] if "--json" in args else mode["now"])})
+                else _LC_OK if mode["now"][0] == 0 else mode["json"])})
         if writer:
             M.recorded_session = lambda task_: "s-writer"
         return M, calls, None
@@ -36003,8 +36088,9 @@ def _refusal_off_plan_cases(check):
     outside the plan, or said to be held nowhere."""
     refusal = ("[commit-task-work] REFUSED: %s changed during the attempt and "
                "no task declares it\n%s\n" % (_RK_PATH, _RK_HOOK))
-    answer = (1, json.dumps({"committed": False, "refused": "undeclared",
-                             "verdict": None, "attempt": None}), "")
+    answer = (1, json.dumps({"committed": False, "refused": (
+        "%s changed during the attempt and no task declares it\n%s"
+        % (_RK_PATH, _RK_HOOK)), "verdict": None, "attempt": None}), "")
     root = os.path.realpath(_harness.fixture_root("drive-refusal-words-"))
     _harness.git(root, "init", "-q")
     try:
@@ -38795,6 +38881,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("tm10-block", "_timing_close_cases"),
           ("ssg-block", "_settle_stale_gate_cases"),
           ("cf-block", "_commit_refused_cases"),
+          ("ldc-block", "_landed_commit_cases"),
           ("dsr-block", "_drive_record_cases"),
           ("rcm-block", "_recompute_cases"),
           ("ss-block", "_session_record_cases"),
