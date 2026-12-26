@@ -23353,13 +23353,35 @@ _PATH_WRAP = "\"'`[]{}()<>"
 _NOT_PATH = re.compile(r"[\"'`\[\]{}()<>,*?]")
 
 
+def absolute_in_project(ctx, path):
+    """The absolute `path` spelled from `ctx['project']`, or None when it lies
+    outside it or on another drive. It is tried as spelled and then with the
+    project and the path both resolved through symlinks, so a project reached
+    through a link still matches a path a run printed from its real
+    location."""
+    for root, have in ((ctx["project"], path),
+                       (os.path.realpath(ctx["project"]),
+                        os.path.realpath(path))):
+        try:
+            rel = project_relative(dict(ctx, project=root), have)
+        except ValueError:
+            continue
+        if rel != "." and not os.path.isabs(rel):
+            return rel
+    return None
+
+
 def repo_path(ctx, token):
     """`token` as a path of the repository, its surrounding quotes and
     brackets stripped first - or None when what is left holds a quote,
-    bracket, comma or glob character, is absolute or climbs out with `..`, or
-    is neither a file the checkout has (`repo_has_path`) nor under a
-    directory of it."""
+    bracket, comma or glob character, climbs out with `..`, is an absolute
+    path outside the project, or is neither a file the checkout has
+    (`repo_has_path`) nor under a directory of it. An absolute path under
+    the project is read as its project-relative spelling, as a traceback
+    prints it."""
     path = str(token or "").replace("\\", "/").strip(_PATH_WRAP)
+    if os.path.isabs(path):
+        path = absolute_in_project(ctx, path)
     if not path or _NOT_PATH.search(path) or path.startswith("/") \
             or re.match(r"[A-Za-z]:", path) or ".." in path.split("/"):
         return None

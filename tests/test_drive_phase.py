@@ -30845,6 +30845,34 @@ def _deferred_introducer_units(check):
         check("dfi15 THE TWIN: the same coloured line saying PASS scopes "
               "nothing: %r" % (green,), green == [])
 
+        # AN ABSOLUTE PATH: a traceback prints the file as the interpreter
+        # opened it; one under the project reads as its relative spelling, one
+        # outside it, or sharing only the project's name as a prefix, names
+        # nothing.
+        abs_ctx = _step_ctx(project=repo, gitRoot=repo, stateDir=state)
+
+        def cited(path):
+            return M.failing_line_paths(
+                abs_ctx, deps, 'File "%s", line 5, in f' % path)
+
+        inside_abs = cited(os.path.join(repo, "tools", "lints", "_deps.py"))
+        check("dfi20 a traceback line citing tools/lints/_deps.py by its "
+              "absolute path under the project names that file by its "
+              "project-relative path: %r" % (inside_abs,),
+              [paths for _l, paths in inside_abs]
+              == [["tools/lints/_deps.py"]])
+        outside_abs = cited(os.path.join(state, "elsewhere", "_deps.py"))
+        sibling_abs = cited(
+            os.path.join(repo + "-copy", "tools", "lints", "_deps.py"))
+        check("dfi21 THE TWIN: an absolute path outside the project, or in a "
+              "directory only sharing its name as a prefix, names no file: %r"
+              % ((outside_abs, sibling_abs),),
+              outside_abs == [] and sibling_abs == [])
+        relative = cited("tools/lints/_deps.py")
+        check("dfi22 THE TWIN: the project-relative spelling still names the "
+              "file: %r" % (relative,),
+              [paths for _l, paths in relative] == [["tools/lints/_deps.py"]])
+
         # PROJECT IN A SUBDIRECTORY: a constant's file is spelled from the
         # project, as a plan names it, and one defined outside it adds nothing.
         outer = os.path.join(state, "outer")
