@@ -835,7 +835,7 @@ def commit_from_index(git_root, paths, paragraphs, head, commit_timeout=None):
             return "", ("HEAD moved from %s to %s before the commit, so nothing "
                         "was committed" % (was, now or "nothing"))
         argv = ["commit", "-q"]
-        for paragraph in paragraphs:
+        for paragraph in git_paragraphs(paragraphs):
             argv.extend(["-m", paragraph])
         code, out, err, stopped = run_git_group(
             git_root, argv, COMMIT_SECONDS if commit_timeout is None
@@ -964,7 +964,7 @@ def stage_and_commit(git_root, paths, kinds, paragraphs, refuse_foreign,
         out["committed"], out["sha"], out["refused"] = True, sha, why
         return out
     argv = ["commit"]
-    for paragraph in paragraphs:
+    for paragraph in git_paragraphs(paragraphs):
         argv.extend(["-m", paragraph])
     argv.extend(["--"] + list(paths))
     code, c_out, c_err, stopped = run_git_group(
@@ -1181,6 +1181,29 @@ def fitted_header(fixed, subject, limit=HEADER_MAX_CHARS):
     return "%s%s%s" % (fixed, subject[:room], SUBJECT_TRUNCATED)
 
 
+def header_line(header):
+    """The one header line git is handed for `header`, a `(lead, subject)` pair
+    or a bare string read as a subject with no lead.
+
+    The subject is made one line (every run of whitespace, newlines included,
+    becomes one space) and loses its trailing full stop and whitespace, which
+    commitlint's `subject-full-stop` refuses; then `fitted_header` cuts it to
+    `HEADER_MAX_CHARS`. The lead is the command's own text and passes through
+    untouched, so a reader matching `type(scope): ` still finds it.
+    """
+    lead, subject = header if isinstance(header, tuple) else ("", header)
+    subject = " ".join(str(subject).split()).rstrip(". ")
+    return fitted_header(lead, subject)
+
+
+def git_paragraphs(paragraphs):
+    """`paragraphs` as the `-m` values of a commit: the first one through
+    `header_line`, the rest as given. Both commit builders hand git this and
+    nothing else, so no caller has to remember to fit its own header."""
+    paragraphs = list(paragraphs)
+    return [header_line(paragraphs[0])] + paragraphs[1:] if paragraphs else []
+
+
 def coauthor_of(manifest):
     """`meta.commit.coauthor` when it is a string with something in it, else None.
 
@@ -1236,10 +1259,11 @@ def commit_message(header, coauthor, claims=None, trailers=None):
     paragraph of trailers, so the claims paragraph never becomes the one git
     reads trailers from.
 
-    THE HEADER IS THE CALLER'S, whole. What goes into it - the type, the scope,
-    the lowercase lead, the id, and whether the subject is bounded by
-    `fitted_header` - differs between the three commands on purpose, because each
-    one's header is how a log tells its commit from the others; the order of the
+    THE HEADER IS THE CALLER'S, as a `(lead, subject)` pair. What goes into the
+    lead - the type, the scope, the lowercase word, the id - differs between the
+    three commands on purpose, because each one's header is how a log tells its
+    commit from the others. Fitting it is not the caller's: the commit builders
+    pass it through `header_line`, which cuts only the subject. The order of the
     paragraphs after it is the one fact they share, and it lives here once.
 
     A claims or co-author value that is not a string with something in it adds no

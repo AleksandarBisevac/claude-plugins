@@ -30,7 +30,7 @@
     {
       "id": "P230.1",
       "title": "A cancelled task or phase leaves every test-evidence condition, the gate says why, and its record stays",
-      "status": "in_progress",
+      "status": "done",
       "description": "Field report: a cancelled task keeps testEvidence status failed and `audit-status.py --gate --fail-on failing-tests` counts it forever (CI red: `GATE FAILED: failing-tests (1 subject(s): task P9.1 failed)`); no verb clears it. At main it is worse: `amend` cancels the predecessor through `_cancel_task` (audit-task.py ~5496) and `_AMEND_RUN_KEYS` (~5367) keep the evidence off the successor, so amending a task after a red gate - the verb's main use - makes the condition red for good. ROOT: scripts/status/_status_facts.py `test_evidence_summary` builds `failing` (~1213), `noVerdict`, `unrecognised` from every recorded row whatever `subjectStatus` (which `evidence_rows` ~1107 already carries); `missingOnDone` filters on done. CLASS AND FIX: one predicate - name it for what it answers, e.g. `evidence_subject_answerable(row)` - that every subject list of the block goes through: a subject whose WORKFLOW status (`subjectStatus`) is `cancelled` (task or phase) is out of `failing`, `noVerdict`, `unrecognised` and every GAP class. The predicate reads `subjectStatus`, never the pointer's own `testEvidence.status`: `cancelled` is also a word of that enum (a run the operator stopped, commands/status.md ~178), and a run recorded as `cancelled` on an in_progress task still trips `failing-tests` exactly as today. Add a list beside them (e.g. `leftOutCancelled`) naming each cancelled subject that carries a pointer, and make the gate's text surface print it: scripts/status/audit-status.py (the gate reads `evidence_subjects(summary, 'failing')` ~525) names each left-out subject and why, e.g. `P9.1 (cancelled; its failed pointer is history)`, so a CI log that turns green says what it left out (a basis, never a silent drop - the rule `LEFT_OUT_CANCELLED` ~1375 follows for completion). DO NOT touch the record: cancel and amend keep the pointer (the audit trail must not lose it). Do NOT exclude in_progress/pending/blocked subjects - an unfinished task's red is real news (the user's wider ask is refused for that reason; say so in the comment). Do not reshape the `NO_SIGN_OFF_EVIDENCE = frozenset({...})` assignment line: `_areas.py` anchors a claim in reference/orchestrator.md to that line's source text with a regex. COMPATIBILITY: this narrows an opt-in refusal into a pass, the direction the comment ~708-716 says must not happen quietly - add an explicit COMPATIBILITY.md entry beside the `failing-tests` paragraph (~490-500) stating that a cancelled subject's pointer is history and trips no evidence condition, and update commands/status.md's `failing-tests` and `no-test-evidence` bullets (~173-185). DEPENDANTS you answer for: tests/test__status_facts.py (~954 and ~1066 pin the block's exact sorted key list - both gain the new key), tests/test_audit_status.py (gate text and --json testEvidence block shape - EVIDENCE_SUBJECT_KEYS is derived from the block, so a new list key is picked up; check every reader of it), _doctor_completions and _invariants `evidence-committed` (they read the record; must be unchanged), the report and panel renderers reading testEvidence.failing (grep `failing` under scripts/report and scripts/panel), tools/verify.sh's status step in this repo (default conditions only - confirm unaffected). BASE: main after P228 has landed. This phase runs before P229 (on main, not started), which builds on it; assume no P229 code is in the base. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
       "files": [
         "plugins/audit/scripts/status/_status_facts.py",
@@ -70,14 +70,19 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "f4239babbabe",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches COMPATIBILITY.md, changelog.d/P230.1.changed.md, plugins/audit/commands/status.md, plugins/audit/scripts/status/_status_facts.py, plugins/audit/scripts/status/audit-status.py, tests/test__status_facts.py, tests/test_audit_status.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P230.1 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-26T12:28:03Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-26T12:53:18Z",
+      "verifiedBy": [
+        "tests/test__status_facts.py: a cancelled task whose testEvidence.status is failed is in no subject list the gate reads and is named in the left-out list; `--fail-on failing-tests` passes; red at main",
+        "tests/test__status_facts.py: an amended task (predecessor cancelled with a failed pointer, successor pending) leaves failing-tests green and the predecessor's pointer unchanged on the record; red at main",
+        "tests/test__status_facts.py: an in_progress task with a failed pointer still trips failing-tests, and an in_progress task whose pointer status is `cancelled` still trips it too (the twins that keep the predicate on the workflow status and from widening)",
+        "tests/test_audit_status.py: `--gate --fail-on failing-tests` over a cancelled task with a failed pointer passes and its output names `P9.1 (cancelled; its failed pointer is history)`; red at main (gate fails)"
+      ],
       "notes": [
         {
           "at": "2026-12-25T19:37:47Z",
@@ -169,17 +174,35 @@
             "ms": 102287,
             "basis": "durationMs in run 2026-12-26T12:50:16Z.7b03b3's record (run-test-gate --record)",
             "runId": "2026-12-26T12:50:16Z.7b03b3"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 23.58 s, task 23.53 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 36140,
+            "startedAt": "2026-12-26T12:43:35Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-26T12:50:16Z.7b03b3",
+            "kind": "wait",
+            "ms": 220000,
+            "startedAt": "2026-12-26T12:44:16Z"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline not run (reused, key 995b0e415a47aeff, recorded at 2026-12-26T12:44:09Z), task not run (reused, key 23a94107d46ca901, recorded at 2026-12-26T12:44:10Z), fix 22.15 s (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 33314,
+            "startedAt": "2026-12-26T12:52:15Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit f4239babbabe",
+            "kind": "commit",
+            "ms": 3637,
+            "startedAt": "2026-12-26T12:53:10Z"
           }
         ],
         "firstStartedAt": "2026-12-26T12:28:03Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-26T12:28:03Z",
-        "dirtyPaths": 3,
-        "record": "ac50c80f03d225433daea1ce10e166a0"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -529,6 +552,73 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "f4239babbabe",
+        "at": "2026-12-26T12:53:18Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-26T12:52:47Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test__status_facts.py tests/test_audit_status.py` in a throwaway tree at HEAD exited 1 with 3 of 609 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code), each passing with the working tree's implementation - lc1 (house FAIL), lc2 (house FAIL), lc4 (house FAIL): SELFTEST FAILED: 462/463 cases passed; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__status_facts.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: no time held back, .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; task leg keyed on the declared tests' code without comments (sha256:a58e38c13c6a14785bba00d472c3a922d533c663223bccc6465f0f322a7d468f; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; the fix leg was made here because the task gate could not stand for it: run 2026-12-26T12:50:16Z.7b03b3 (whose verdict held run 2026-12-26T12:51:45Z.0a1702 repeated) ran no step of the gate entry `python3 tools/sweep-selftests.py tests/test__status_facts.py tests/test_audit_status.py tests/test__config_rules.py tests/test__manifest_phases.py`, which the proof's command `python3 tools/sweep-selftests.py tests/test__status_facts.py tests/test_audit_status.py` was made from, so it did not show every proof file passing",
+        "head": "ca26ab4237a528d2c586508d0c506d8353d59f7e",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "COMPATIBILITY.md",
+              "sha256": "sha256:139988ba150f637a270ce1eaf2536bc2661371fe2c02f4051ef02a48bd89fbba"
+            },
+            {
+              "path": "changelog.d/P230.1.changed.md",
+              "sha256": "sha256:528e425bddb7c9b817933d121b9085edc87a6d1c6c67a7a6d9b97b25e377d1ee"
+            },
+            {
+              "path": "plugins/audit/commands/status.md",
+              "sha256": "sha256:0c159f26e430eb93c11653171e784a1af3d4a615b7aeaa069e79e744ee05eb91"
+            },
+            {
+              "path": "plugins/audit/scripts/manifest/_branch.py",
+              "sha256": "sha256:c4ba21564a8fa5896c6100e926a2df1d2f369fe3131161fbcf2f4e363b7f0917"
+            },
+            {
+              "path": "plugins/audit/scripts/status/_status_facts.py",
+              "sha256": "sha256:f7e949e512ba4640d193413c947a7d58f5867902a9909d065bad0192c41d5b2a"
+            },
+            {
+              "path": "plugins/audit/scripts/status/audit-status.py",
+              "sha256": "sha256:e8043a689a564c355f2ef8f93260a59998476b061f357e98271b8ba236f59cb9"
+            },
+            {
+              "path": "tools/prove-gates.py",
+              "sha256": "sha256:bffe089fd8043a30380abab55d410cab590dc294286ab949acd71bdfd712d236"
+            }
+          ],
+          "sha256": "sha256:10fe368e87e6a7ec2abd189dd59178bd0c4d8d6bf8b3d79ecedec654ab664cb7"
+        },
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__config_rules.py",
+              "sha256": "sha256:4a5fc937c135c411581fb312142635507ae2602daf6e6ea51d233bddea005ef0"
+            },
+            {
+              "path": "tests/test__manifest_phases.py",
+              "sha256": "sha256:712ba855c80cae8408d0dd70bba27d997a768eeec5042174b27ce9df81f37b3a"
+            },
+            {
+              "path": "tests/test__status_facts.py",
+              "sha256": "sha256:01462ebbbc8a1b83d78f5f6698075f24bff33500cb214efcdb33dfc9b1ccd977"
+            },
+            {
+              "path": "tests/test_audit_status.py",
+              "sha256": "sha256:56677afacf79bf2f3824c0181dbedd71e1ffed0f5fa0d66ebe89977bce16d39d"
+            }
+          ],
+          "sha256": "sha256:ea97b945e51d2b32e2d650636d5ceed1729195fb1576d33a25e51746fda89d5b"
+        }
       }
     },
     {
@@ -612,6 +702,21 @@
           "at": "2026-12-26T12:44:21Z",
           "text": "writer session 3b2e931f-ea39-4804-aaa3-0293653056e8 round 0: total_cost_usd=1.6546151999999998 (from its own result; stream P230.2.writer.20261226T123108Z.61670.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
           "origin": "drive"
+        },
+        {
+          "at": "2026-12-26T12:53:40Z",
+          "text": "drive mark: measured for the start of 2026-12-26T12:28:58Z: \"2026-12-26T12:51:27Z.827c1f:sha256-825cd3f810c1f900248187ccbaacc634\"",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-26T12:55:56Z",
+          "text": "drive mark: measured for the start of 2026-12-26T12:28:58Z: \"2026-12-26T12:55:52Z.952133:sha256-8d6ddc7e65d58155e96bfbd92ede4720\"",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-26T12:59:36Z",
+          "text": "drive mark: integrated for the start of 2026-12-26T12:28:58Z: {\"followers\":[],\"head\":\"f4239babbabec81e602620a04874334dc0bb9e40\",\"over\":\"2026-12-26T12:55:52Z.952133\",\"paths\":[\"changelog.d/P230.2.fixed.md\",\"plugins/audit/scripts/git/close-phase.py\",\"plugins/audit/scripts/governance/_scoped_commit.py\",\"plugins/audit/scripts/governance/commit-task-work.py\",\"tests/test__scoped_commit.py\",\"tests/test_commit_task_work.py\"],\"regate\":false}",
+          "origin": "drive"
         }
       ],
       "timing": {
@@ -642,6 +747,20 @@
             "ms": 173863,
             "basis": "durationMs in run 2026-12-26T12:51:27Z.827c1f's record (run-test-gate --record)",
             "runId": "2026-12-26T12:51:27Z.827c1f"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-26T12:53:41Z",
+            "ms": 32851,
+            "basis": "selectionMs in run 2026-12-26T12:55:52Z.952133's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-26T12:55:52Z.952133"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-26T12:54:14Z",
+            "ms": 98066,
+            "basis": "durationMs in run 2026-12-26T12:55:52Z.952133's record (run-test-gate --record)",
+            "runId": "2026-12-26T12:55:52Z.952133"
           }
         ],
         "firstStartedAt": "2026-12-26T12:28:58Z"
@@ -670,9 +789,9 @@
         }
       ],
       "lastRun": {
-        "runId": "2026-12-26T12:51:27Z.827c1f",
+        "runId": "2026-12-26T12:55:52Z.952133",
         "status": "passed",
-        "durationMs": 173863,
+        "durationMs": 98066,
         "failed": [],
         "observations": {
           "ranTotal": null,
@@ -688,7 +807,7 @@
           "coverageBasis": "the runner named 18 path(s); the work under test declares 8 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 14 more; declared but not named by the run: changelog.d/P230.2.fixed.md, plugins/audit/scripts/git/close-phase.py, plugins/audit/scripts/governance/_scoped_commit.py and 1 more; breadth: the run named 11 suite path(s) and this task declares 8 file(s), and 6 of them are suites the task neither declares nor is named after (test__deps.py, tests/_harness.py, tests/test__config.py, tests/test__deps.py, tests/test__manifest_merge.py, tests/test_gen_demo_manifest.py) - this gate asks more than the task changed; that is reported, not refused"
         },
         "banners": [],
-        "recorderHeld": true,
+        "recorderHeld": false,
         "gateReach": {
           "gaps": []
         },
@@ -737,22 +856,21 @@
           "tests/test__gate_derive.py"
         ],
         "deferredDropped": 159,
-        "reuseKey": "1:sha256:f159b528727e10408df6267cf52e3433b63d6b52694cfeb1a8cbe5f7ba2418f2",
+        "reuseKey": "1:sha256:65f935c5db9a2d27e07fc7c61e1d5af5bc2a2f39dec9b6a7c11e8db2b20c8958",
         "attempt": 1,
         "via": "cli",
         "sessionId": "9207ad91-de09-40c7-94cf-37b727513947",
-        "startedAt": "2026-12-26T12:48:34Z",
-        "launch": "2026-12-26T12:46:12Z-48492e19",
-        "selectionMs": 37144,
-        "at": "2026-12-26T12:51:27Z",
+        "startedAt": "2026-12-26T12:54:14Z",
+        "selectionMs": 32851,
+        "at": "2026-12-26T12:55:52Z",
         "testedState": {
-          "head": "ca26ab423",
+          "head": "f4239babb",
           "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
           "scopeDigest": "sha256:8ee0fdcf47ae60973de626c0a626dcb91f9bf979a6261910b54c3325772e3568",
           "scopeBasis": "8 declared file(s); 8 read, 0 missing",
           "scopeListDigest": "sha256:3873c9c0fe269f07881ed842239c13880761ca7fa054d87f66fc55f97025e4c9",
-          "dirtyDigest": "sha256:526e4b6d666218fef6a52beeb69a84c38d61ed30d60c71c1866c0e08721f3a55",
-          "dirtyBasis": "git described the tree before the run; 9 dirty path(s)",
+          "dirtyDigest": "sha256:a5c96fc26e176a2c799ad07376558fa6882fd09d4d713a209bd78877e772ee35",
+          "dirtyBasis": "git described the tree before the run; 6 dirty path(s)",
           "treeKey": "ce674bcdafd7"
         },
         "steps": [
@@ -761,7 +879,7 @@
             "exit": 0,
             "ran": null,
             "measured": "not-knowable",
-            "durationMs": 20559,
+            "durationMs": 18874,
             "suiteReader": "none",
             "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
           },
@@ -770,7 +888,7 @@
             "exit": 0,
             "ran": null,
             "measured": "not-knowable",
-            "durationMs": 153252,
+            "durationMs": 79145,
             "suiteReader": "none",
             "sweepCases": {
               "total": 1931,
@@ -783,7 +901,7 @@
                 {
                   "path": "tests/test_commit_task_work.py",
                   "cases": 332,
-                  "seconds": 278.1
+                  "seconds": 272.1
                 },
                 {
                   "path": "tests/test__config.py",
@@ -793,42 +911,164 @@
                 {
                   "path": "tests/test__deps.py",
                   "cases": 330,
-                  "seconds": 163.3
+                  "seconds": 164.2
                 },
                 {
                   "path": "tests/test__manifest_merge.py",
                   "cases": 90,
-                  "seconds": 3.5
+                  "seconds": 3.4
                 },
                 {
                   "path": "tests/test_close_phase.py",
                   "cases": 318,
-                  "seconds": 157.6
+                  "seconds": 157.9
                 },
                 {
                   "path": "tests/test_gen_demo_manifest.py",
                   "cases": 148,
-                  "seconds": 1.9
+                  "seconds": 2.1
                 },
                 {
                   "path": "tools/gate-parity.py",
                   "cases": 147,
-                  "seconds": 60.0
+                  "seconds": 56.7
                 }
               ]
             },
-            "sweepBasis": "longest files by the seconds the sweep printed (8 timed); tests/test_commit_task_work.py 278.1s; tests/test__deps.py 163.3s; tests/test_close_phase.py 157.6s",
+            "sweepBasis": "longest files by the seconds the sweep printed (8 timed); tests/test_commit_task_work.py 272.1s; tests/test__deps.py 164.2s; tests/test_close_phase.py 157.9s",
             "commandSha256": "38c12dde68caabb9e5dd6be10bcb0a6fe19cea789bdaec77041f1357dc568397",
             "commandBytes": 243,
             "program": "python3"
           }
         ],
-        "machine": "2 other gate run(s) shared this window (2026-12-26T12:50:16Z.7b03b3, 2026-12-26T12:51:06Z.fcb3f1). A full suite takes the cores, the ports and the scratch directories, so a red here may be the crowd rather than the work"
+        "machine": "this run had the machine to itself",
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-26T12:51:27Z.827c1f",
+            "launch": "2026-12-26T12:46:12Z-48492e19",
+            "status": "passed",
+            "at": "2026-12-26T12:51:27Z"
+          }
+        ]
       },
       "testEvidence": {
-        "runId": "2026-12-26T12:51:27Z.827c1f",
+        "runId": "2026-12-26T12:55:52Z.952133",
         "status": "passed",
-        "at": "2026-12-26T12:51:27Z"
+        "at": "2026-12-26T12:55:52Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-26T12:28:58Z",
+        "round": 1,
+        "at": "2026-12-26T12:59:24Z",
+        "scopeDigest": "sha256:8ee0fdcf47ae60973de626c0a626dcb91f9bf979a6261910b54c3325772e3568",
+        "scope": [
+          "plugins/audit/scripts/governance/_scoped_commit.py",
+          "plugins/audit/scripts/governance/commit-task-work.py",
+          "plugins/audit/scripts/git/close-phase.py",
+          "tests/test__scoped_commit.py",
+          "tests/test_commit_task_work.py",
+          "tests/test_close_phase.py",
+          "changelog.d/P230.2.fixed.md",
+          ".claude/hooks/guard-release.py"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P230.2.fixed.md, plugins/audit/scripts/git/close-phase.py, plugins/audit/scripts/governance/_scoped_commit.py, plugins/audit/scripts/governance/commit-task-work.py, tests/test__scoped_commit.py, tests/test_commit_task_work.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P230.2 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_commit_task_work.py: a task titled with 110 characters commits with a header of at most HEADER_MAX_CHARS that opens `feat(<id>): audit - ` and ends with the truncation marker; red at main (the header is longer than HEADER_MAX_CHARS)",
+            "tests/test_commit_task_work.py: a title ending in `.` and one holding a newline commit with a one-line subject and no trailing full stop; red at main",
+            "tests/test__scoped_commit.py: fit - no argv that stage_and_commit or commit_from_index hands git carries a first paragraph longer than HEADER_MAX_CHARS, and the `type(scope): ` lead survives intact"
+          ],
+          "redFirst": {
+            "at": "2026-12-26T12:59:17Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test_commit_task_work.py tests/test__scoped_commit.py` in a throwaway tree at HEAD exited 1 with 8 of 345 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code), each passing with the working tree's implementation - sc-hf1-pathspec (house FAIL), sc-hf2-pathspec (house FAIL), sc-hf1-index (house FAIL), sc-hf2-index (house FAIL), sc-hf3 (house FAIL), hf1 (house FAIL) and 2 more: SELFTEST FAILED: 299/304 cases passed; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__scoped_commit.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: no time held back, .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; task leg keyed on the declared tests' code without comments (sha256:7212dc3b3f7dd3b89e1101eaf6a3c31a2b58af45a0c8fc565ce34877d5dc08f1; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; the fix leg was made here because the task gate could not stand for it: run 2026-12-26T12:55:52Z.952133 ran no step of the gate entry `python3 tools/sweep-selftests.py tests/test_commit_task_work.py tests/test__scoped_commit.py tests/test_close_phase.py`, which the proof's command `python3 tools/sweep-selftests.py tests/test_commit_task_work.py tests/test__scoped_commit.py` was made from, so it did not show every proof file passing",
+            "head": "f4239babbabec81e602620a04874334dc0bb9e40",
+            "implementationDigest": {
+              "files": [
+                {
+                  "path": ".claude/hooks/guard-release.py",
+                  "sha256": "sha256:d9aaf2c3ae55e6f3bf3959169ba449c1f8962fac71268ce1a244cd71ebb8f709"
+                },
+                {
+                  "path": "changelog.d/P230.2.fixed.md",
+                  "sha256": "sha256:e4f8d1ba42174f934c365d9b2f8ab33063a8873b4b0299e955919cf2fcf16269"
+                },
+                {
+                  "path": "plugins/audit/scripts/git/close-phase.py",
+                  "sha256": "sha256:588550883a7b51565a03e27e5a3c444fa5ed606cbcee62512537c1ea3c7e1f3f"
+                },
+                {
+                  "path": "plugins/audit/scripts/governance/_scoped_commit.py",
+                  "sha256": "sha256:4aa05af592eba924e916038ffc25e38be37343b542c31d947ac47a94bf4b81af"
+                },
+                {
+                  "path": "plugins/audit/scripts/governance/commit-task-work.py",
+                  "sha256": "sha256:7066c31c9def6ac6556b1f8dc809f5ae98d9d5a984c0463befc08076fdd6f9a5"
+                }
+              ],
+              "sha256": "sha256:dd2af33db5c1f939655231c5a1787f44fefd037f8b4eaeda220b1538237a80d8"
+            },
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__scoped_commit.py",
+                  "sha256": "sha256:c07954fa03fe0159e674bc82690100e9f8cd2e5de50e21da18986a4cc7d0ad28"
+                },
+                {
+                  "path": "tests/test_close_phase.py",
+                  "sha256": "sha256:9ecbbf7a12a4c5281c26e35f7229550520ac9227c8893d38a765a910ee499e33"
+                },
+                {
+                  "path": "tests/test_commit_task_work.py",
+                  "sha256": "sha256:85c56d20402afcdf7b048a24d8b6d30188ef92fba8bf89a9601d3cc5f1a09243"
+                }
+              ],
+              "sha256": "sha256:dcef911d126a34e0736a09dfb7a7c1e982ab3c332c151de49a84530f27550704"
+            }
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:852261384dd6634b2b9d22fadaa7eb38151be3c6d0eb47303ce4fba92bbf62b4\",\"dirtyDigest\":\"sha256:a5c96fc26e176a2c799ad07376558fa6882fd09d4d713a209bd78877e772ee35\",\"dirtyPaths\":{\"changelog.d/P230.2.fixed.md\":\"e4f8d1ba42174f93\",\"plugins/audit/scripts/git/close-phase.py\":\"588550883a7b5156\",\"plugins/audit/scripts/governance/_scoped_commit.py\":\"4aa05af592eba924\",\"plugins/audit/scripts/governance/commit-task-work.py\":\"7066c31c9def6ac6\",\"tests/test__scoped_commit.py\":\"c07954fa03fe0159\",\"tests/test_commit_task_work.py\":\"85c56d20402afcdf\"},\"head\":\"f4239babb\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\".claude/hooks/guard-release.py\",\"changelog.d/P230.2.fixed.md\",\"plugins/audit/scripts/git/close-phase.py\",\"plugins/audit/scripts/governance/_scoped_commit.py\",\"plugins/audit/scripts/governance/commit-task-work.py\",\"tests/test__scoped_commit.py\",\"tests/test_close_phase.py\",\"tests/test_commit_task_work.py\"],\"scopeDigest\":\"sha256:8ee0fdcf47ae60973de626c0a626dcb91f9bf979a6261910b54c3325772e3568\",\"v\":2}",
+          "writerClaim": "I moved header fitting to the one place git is asked to commit. Callers no longer fit their own headers. Both required sweeps pass: `tests/test_commit_task_work.py` (332 cases) and `tests/test__scoped_commit.py` (108 cases). The pre-gate, ruff, vermin and `release.py changelog-check` are clean too. I did not run `tests/test_close_phase.py`; the drive runs it.\n\n**What changed**\n- `_scoped_commit.header_line(header)` takes a `(lead, subject)` pair. A bare string is read as a subject with no lead. It makes the subject one line, strips a trailing `.` and whitespace, then calls `fitted_header`, which cuts only the subject. `git_paragraphs` applies it to the first paragraph.\n- `commit_from_index` and `stage_and_commit` now build their `-m` arguments from `git_paragraphs(paragraphs)`. I scanned every list literal under `scripts/` that starts with `\"commit\"`: these two are the only builders.\n- `message_parts`, `state_header` and close-phase's `commit_leftovers` now return the lead and subject as a pair. Their own `fitted_header` calls are deleted, so there is no second path.\n\n**Red proof**\nI made `header_line` return `lead + subject` unchanged, after clearing `__pycache__`. Then hf1/hf3/hf4 and sc-hf1-pathspec, sc-hf1-index and sc-hf3 failed. The twin cases on near inputs (hf2, hf5, sc-hf2-*) stayed green. I restored the file and cleared `__pycache__` again.\n\n**Declared files left untouched**\n- `tests/test_close_phase.py`: its only pin on the record commit is `subjects.count(\"record left uncommitted on main\")`. That subject is well under the limit and has no trailing full stop, so fitting leaves it unchanged.\n- `.claude/hooks/guard-release.py`: it only names close-phase by path. Nothing it reads about commit headers changed.\n\n**Dependants**\n- `commit-task-work.py`: changed, as above. The tests that import it still pass. No module outside it and its suite calls `message_parts` or `state_header` (checked by grep).\n- `close-phase.py`: changed. The record header is now a pair, and `stage_and_commit` fits it. Its importers don't use the header.\n- `_scoped_commit.py`: changed. New `header_line` and `git_paragraphs`; `fitted_header` behaves as before, so sc11–sc13 still pass. Its importers (`drive-phase.py`, `audit-task.py`, `_held_reading.py`, `_live_copy.py`, `audit-lookup.py`) don't build commit messages. drive-phase's `commit-tree` runs no hooks.\n- The header readers (`_invariants.STATE_HEADER`/`INDEX_HEADER`, drive-phase `_opens_task_header`, `own_commit`) still work: the `type(scope): ` lead is never cut. hf1 and sc-hf1-* assert the lead survives a cut.\n- `tests/test_commit_task_work.py`: updated. `task_message` and the new `state_message` now go through `git_paragraphs`. The cas8e/cas8g headers go through `header_line`. The long task-commit literal is now 67 `y` plus ` [truncated]`. The hf block was added to `STAGES`.\n- `tests/test__scoped_commit.py`: sc-hf1 to sc-hf6 added.\n- `changelog.d/P230.2.fixed.md`: new. It says body lines are not fitted, so commitlint's `body-max-line-length` can still refuse a long line.\n\nclaims:\n1. A header longer than the limit, one holding a newline, or one ending in a full stop is fitted on both builder paths: sc-hf1-pathspec, sc-hf1-index and sc-hf3 commit in a real repo and read the result back with `git log`.\n2. No `git commit` argv under `scripts/` is built outside the two builders: sc-hf5 scans every `.py` under `SCRIPTS_DIR` with the AST.\n3. The new cases fail when the fit is removed (mutation above).\n4. The changelog fragment states no number; the prose-number lint reports 0.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_commit_task_work.py\", \"line\": 1232}, \"2\": {\"delivered\": true, \"file\": \"tests/test_commit_task_work.py\", \"line\": 1246}, \"3\": {\"delivered\": true, \"file\": \"tests/test__scoped_commit.py\", \"line\": 731}, \"4\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/governance/_scoped_commit.py\", \"line\": 1184}, \"5\": {\"delivered\": true, \"file\": \"tests/test__scoped_commit.py\", \"line\": 789}, \"6\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/governance/_scoped_commit.py\", \"line\": 838}, \"7\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/governance/commit-task-work.py\", \"line\": 1299}, \"8\": {\"delivered\": true, \"file\": \"changelog.d/P230.2.fixed.md\", \"line\": 1}, \"casesAdded\": [[\"hf1\", \"hf2\"], [\"hf3\", \"hf4\", \"hf5\"], [\"sc-hf1-pathspec\", \"sc-hf2-pathspec\", \"sc-hf1-index\", \"sc-hf2-index\", \"sc-hf3\", \"sc-hf4\", \"sc-hf5\", \"sc-hf6\"]]}",
+          "diffPaths": [
+            "changelog.d/P230.2.fixed.md",
+            "plugins/audit/scripts/git/close-phase.py",
+            "plugins/audit/scripts/governance/_scoped_commit.py",
+            "plugins/audit/scripts/governance/commit-task-work.py",
+            "tests/test__scoped_commit.py",
+            "tests/test_commit_task_work.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n1. A header longer than the limit, one holding a newline, or one ending in a full stop is fitted on both builder paths: sc-hf1-pathspec, sc-hf1-index and sc-hf3 commit in a real repo and read the result back with `git log`.\n2. No `git commit` argv under `scripts/` is built outside the two builders: sc-hf5 scans every `.py` under `SCRIPTS_DIR` with the AST.\n3. The new cases fail when the fit is removed (mutation above).\n4. The changelog fragment states no number; the prose-number lint reports 0.",
+          "casesAdded": [
+            [
+              "hf1",
+              "hf2"
+            ],
+            [
+              "hf3",
+              "hf4",
+              "hf5"
+            ],
+            [
+              "sc-hf1-pathspec",
+              "sc-hf2-pathspec",
+              "sc-hf1-index",
+              "sc-hf2-index",
+              "sc-hf3",
+              "sc-hf4",
+              "sc-hf5",
+              "sc-hf6"
+            ]
+          ],
+          "testsAddGaps": [],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
+        }
       }
     },
     {
@@ -2612,6 +2852,9 @@
         "docs/audit/phases/P229.json",
         "docs/audit/journal",
         "docs/audit/evidence/returns"
+      ],
+      "retired": [
+        "P230.1"
       ]
     }
   },

@@ -827,8 +827,13 @@ def _records_cases(check, repos):
     manifest, phase, task = _phase_and_task(fx)
 
     def task_message(task_id, subject, manifest, claims=None, models=()):
-        return _scoped_commit.commit_message(
-            *M.message_parts(task_id, subject, manifest, models), claims=claims)
+        return _scoped_commit.git_paragraphs(_scoped_commit.commit_message(
+            *M.message_parts(task_id, subject, manifest, models),
+            claims=claims))
+
+    def state_message(phase_id, subject, coauthor):
+        return _scoped_commit.git_paragraphs(_scoped_commit.commit_message(
+            M.state_header(phase_id, subject), coauthor))
 
     check("ctw26 the conventional TYPE comes from `meta.commit.type` - a "
           "task commit carries implementation, so a project's own convention "
@@ -861,8 +866,8 @@ def _records_cases(check, repos):
     # THE EXPECTED LISTS ARE LITERALS read off the code at 571becfd, not built
     # from the constants the command owns: a case that composed its expectation
     # from `SUBJECT_LEAD` would pass for a command that changed the lead. The
-    # long subject separates a bounded header from an unbounded one -- a state
-    # commit cuts it to fit, a task commit never has. One literal moved since:
+    # long subject is cut to fit in both, since the commit builders fit every
+    # header they hand git (`_scoped_commit.git_paragraphs`). One literal moved since:
     # the task commit's co-author paragraph names the recorded model rather
     # than repeating the plan's line, which was a false claim whenever another
     # model wrote the work. The state rows hand the composer a trailer
@@ -870,9 +875,9 @@ def _records_cases(check, repos):
     _long = "y" * 200
     _claims = "claims:\n1 x"
     _seen = [
-        _scoped_commit.commit_message(M.state_header("P9", "why"), "Co: x"),
-        _scoped_commit.commit_message(M.state_header("P9", None), None),
-        _scoped_commit.commit_message(M.state_header("P9", _long), "Co: x"),
+        state_message("P9", "why", "Co: x"),
+        state_message("P9", None, None),
+        state_message("P9", _long, "Co: x"),
         task_message("P9.1", "why", {"meta": {"commit": {
             "type": "fix", "coauthor": "Co: x"}}}, claims=_claims,
             models=["claude-opus-5-5"]),
@@ -888,7 +893,7 @@ def _records_cases(check, repos):
          "Co-Authored-By: claude-opus-5-5 <noreply@anthropic.com>"],
         ["chore(P9.1): audit - the task's own files, and the record beside "
          "them"],
-        ["chore(P9.1): audit - " + _long],
+        ["chore(P9.1): audit - " + "y" * 67 + " [truncated]"],
     ]
     check("the shared commit_message gives the 571becfd message for a task "
           "commit and a state commit",
@@ -1203,6 +1208,52 @@ def _git_trailer(fx, sha, key):
         fx["root"], "log", "-1",
         "--format=%%(trailers:key=%s,valueonly)" % (key,), sha).splitlines()
         if ln.strip()]
+
+
+def _subject_commit(repos, subject):
+    """`(exit code, header git recorded)` of a task commit in a fresh fixture
+    whose plan sets `meta.commit.type` to `feat`, given `--subject subject`."""
+    fx = repos.make()
+    index = _mio.read_json(fx["manifest"])
+    index.setdefault("meta", {})["commit"] = {"type": "feat"}
+    TI._write_json(fx["manifest"], index)
+    _file_executor_return(fx)
+    _write(os.path.join(fx["root"], OWNED), "a = 2  # the task's own work\n")
+    _gate(fx)
+    code, _text = _run(fx, TASK, "--subject", subject)
+    return code, _message(fx, _head(fx)).split("\n\n")[0]
+
+
+@_own_repos
+def _header_fit_cases(check, repos):
+    lead = "feat(%s): %s - " % (TASK, M.SUBJECT_LEAD)
+    title = "x" * 55 + " " + "y" * 54
+    code, header = _subject_commit(repos, title)
+    check("hf1 a task titled with %d characters commits with a header of at "
+          "most HEADER_MAX_CHARS that opens with its `type(id): audit - ` lead "
+          "whole and ends with the truncation marker: %r"
+          % (len(title), header),
+          code == 0 and len(title) == 110
+          and len(header) <= _scoped_commit.HEADER_MAX_CHARS
+          and header.startswith(lead)
+          and header.endswith(_scoped_commit.SUBJECT_TRUNCATED)
+          and "\n" not in header)
+    code, header = _subject_commit(repos, "the short work")
+    check("hf2 ...and a title with room to spare is carried whole, unmarked: "
+          "%r" % (header,),
+          code == 0 and header == lead + "the short work")
+    code, header = _subject_commit(repos, "end the work.")
+    check("hf3 a title ending in a full stop commits with a subject that does "
+          "not, which commitlint's `subject-full-stop` refuses: %r" % (header,),
+          code == 0 and header == lead + "end the work")
+    code, header = _subject_commit(repos, "first line\n  second   line")
+    check("hf4 ...and a title holding a newline commits with a one-line "
+          "subject, its whitespace runs made one space: %r" % (header,),
+          code == 0 and header == lead + "first line second line")
+    code, header = _subject_commit(repos, "version 1.2 of the work")
+    check("hf5 ...while a full stop inside the subject is kept: %r"
+          % (header,),
+          code == 0 and header == lead + "version 1.2 of the work")
 
 
 @_own_repos
@@ -4828,7 +4879,8 @@ def _state_cases(check, repos):
           all(label in names for label, names in fired.items())
           and fired["sentence-case"] == ["sentence-case"]
           and len(fired) == len(FORBIDDEN_CASES))
-    composed = [M.state_header(PHASE, body) for body in
+    composed = [_scoped_commit.header_line(M.state_header(PHASE, body))
+                for body in
                 ("preserved by hand after a red gate",
                  "Preserved by hand after a red gate")]
     check("cas8e ...and no `--subject` can put a capital, or the id, back in "
@@ -4843,7 +4895,8 @@ def _state_cases(check, repos):
           "`header-max-length`: %d against a limit of %d"
           % (len(subject), HEADER_MAX_LENGTH),
           len(subject) <= HEADER_MAX_LENGTH)
-    spent = M.state_header(PHASE, "y" * (HEADER_MAX_LENGTH * 2))
+    spent = _scoped_commit.header_line(
+        M.state_header(PHASE, "y" * (HEADER_MAX_LENGTH * 2)))
     check("cas8g ...and a `--subject` longer than the whole budget is CUT "
           "rather than carried past it, and says it was cut: %r" % (spent,),
           len(spent) <= HEADER_MAX_LENGTH and header_offences(spent) == []
@@ -6285,7 +6338,7 @@ STAGES = (("nm-block", "_no_maintenance_cases"),
           ("ag-block", "_affected_gate_cases"),
           ("lpg-block", "_left_to_phase_gate_cases"),
           ("kd-block", "_kept_deletion_hook_cases"),
-          ("cl-block", "_claims_cases"), ("sl-block", "_success_line_cases"),
+          ("cl-block", "_claims_cases"), ("hf-block", "_header_fit_cases"), ("sl-block", "_success_line_cases"),
           ("wcc-block", "_record_claims_cases"),
           ("cm-block", "_commit_limit_cases"),
           ("dp-block", "_default_project_cases"),

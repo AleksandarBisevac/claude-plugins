@@ -1788,8 +1788,7 @@ def commit_leftovers(tree, paths, parent, phase_id):
     commit (`_scoped_commit.stage_and_commit`): an index already holding
     anything else refuses it, and every refusal puts the index back."""
     kinds = _scoped_commit.classify(tree, [(rel, True) for rel in paths])
-    header = _scoped_commit.fitted_header("chore(audit-state): ",
-                                          RECORD_SUBJECT % (parent, phase_id))
+    header = ("chore(audit-state): ", RECORD_SUBJECT % (parent, phase_id))
 
     def refuse(foreign):
         return ("the index of %s already holds %s, which is not the record "
