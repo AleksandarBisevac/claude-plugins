@@ -2906,7 +2906,7 @@ def _cases(check):
           "procedure - enumerated, so a rename on either side is a finding "
           "rather than a silent skip: %r"
           % ((_tk_shared, sorted(_tk_flags)),),
-          _tk_shared == ["add", "add-phase", "block", "build-command", "cancel",
+          _tk_shared == ["add", "add-phase", "amend", "block", "build-command", "cancel",
                          "couple", "done", "hold", "move", "mute", "note",
                          "reindex", "release", "reopen", "scope", "set-model",
                          "start", "trail-since", "unblock", "uncouple",

@@ -17907,6 +17907,113 @@ def _amend_cases(check):
               "(%s), not the bare P1.3 the development branch mints: %r"
               % (sfx, sorted(lby)),
               bool(sfx) and succ_id in lby and "P1.3" not in lby)
+
+        # ---- a retitle, and the operator's notes a successor keeps ----
+        stamp = "2026-02-%02dT10:00:00Z"
+        notes = [{"at": stamp % 1, "text": "operator: use the retry path",
+                  "origin": "operator"},
+                 {"at": stamp % 2, "text": "drive: handed out the writer",
+                  "origin": "drive"},
+                 {"at": stamp % 3, "text": "no origin: waived the reader",
+                  "waives": "src/x.ts"},
+                 {"at": stamp % 4, "text": "operator: second correction",
+                  "origin": "operator"}]
+        proj, mpath = project("retitle", [
+            tk("P1.1", "blocked", 2, blockedReason="stuck", notes=notes,
+               title="old title"),
+            tk("P1.2", "pending", 0, title="pending title"),
+            tk("P1.3", "pending", 1, title="retried title"),
+            tk("P1.4", "done", 1, commit="b" * 40, title="done title"),
+            tk("P1.5", "pending", 0, title="stamped title",
+               startedAt="2026-01-01T00:00:00Z")])
+        code, txt = verb(proj, "amend", "P1.1", "--reason", "title refused",
+                         "--rename", "fix: the corrected title")
+        by = tasks(mpath)
+        succ = next((t for t in by.values()
+                     if (t.get("replaces") or {}).get("id") == "P1.1"), {})
+        check("am16 amend --rename writes a successor holding that title and "
+              "leaves the predecessor's: %r"
+              % ((code, succ.get("title"), by["P1.1"].get("title"), txt[-160:]),),
+              code == 0 and succ.get("title") == "fix: the corrected title"
+              and by["P1.1"].get("title") == "old title")
+        row = (amend_rows(proj) or [{}])[-1]
+        titled = [c for c in (row.get("details") or {}).get("changes") or []
+                  if c.get("field") == "title"]
+        check("am17 the task.amend row's changes name the title move on the "
+              "successor: %r" % (titled,),
+              len(titled) == 1 and titled[0].get("id") == succ.get("id")
+              and titled[0].get("from") == "old title"
+              and titled[0].get("to") == "fix: the corrected title")
+        held = succ.get("notes") or []
+        check("am18 the successor holds exactly the two operator notes, each "
+              "with its at and text and the predecessor's id as `from`: %r"
+              % (held,),
+              [(n.get("at"), n.get("text"), n.get("from")) for n in held]
+              == [(stamp % 1, "operator: use the retry path", "P1.1"),
+                  (stamp % 4, "operator: second correction", "P1.1")]
+              and all(n.get("origin") == "operator" for n in held))
+        check("am19 QUIET TWIN: neither the drive's note nor the note with no "
+              "origin is on the successor, and the predecessor keeps all four: "
+              "%r" % ([n.get("text") for n in held],),
+              not any("drive:" in (n.get("text") or "")
+                      or "no origin:" in (n.get("text") or "") for n in held)
+              and len(by["P1.1"].get("notes") or []) == len(notes))
+        again_code, _again = verb(proj, "amend", succ["id"], "--reason", "again",
+                                  "--description", "second correction")
+        second = next((t for t in tasks(mpath).values()
+                       if (t.get("replaces") or {}).get("id") == succ["id"]), {})
+        check("am20 a note carried twice still names the task it was first "
+              "written on: %r"
+              % ([(n.get("text"), n.get("from")) for n in
+                  second.get("notes") or []],),
+              again_code == 0 and [n.get("from") for n in
+                                   second.get("notes") or []]
+              == ["P1.1", "P1.1"])
+        blank_code, blank_txt = verb(proj, "amend", "P1.2", "--reason", "x",
+                                     "--rename", "   ")
+        check("am21 amend --rename of only blanks is refused and writes no "
+              "successor: %r" % (blank_txt[-200:],),
+              blank_code != 0
+              and not any((t.get("replaces") or {}).get("id") == "P1.2"
+                          for t in tasks(mpath).values()))
+
+        code, txt = verb(proj, "scope", "P1.2", "--rename", "fix: a better title")
+        after = tasks(mpath)
+        srows = [r for r in _journal_io.read_all(proj)
+                 if r.get("action") == "task.scope"
+                 and (r.get("details") or {}).get("taskId") == "P1.2"]
+        check("am22 scope --rename retitles a never-started task and journals "
+              "the title move: %r"
+              % ((code, after["P1.2"].get("title"), txt[-160:]),),
+              code == 0 and after["P1.2"].get("title") == "fix: a better title"
+              and len(srows) == 1
+              and [c.get("field") for c in
+                   (srows[0].get("details") or {}).get("changes") or []]
+              == ["title"])
+        refused = {}
+        for tid in ("P1.3", "P1.5", "P1.4", "P1.1"):
+            before = open(mpath, "rb").read()
+            r_code, r_txt = verb(proj, "scope", tid, "--rename", "fix: nope")
+            refused[tid] = (r_code != 0, open(mpath, "rb").read() == before,
+                            "`/audit:task amend %s --rename" % (tid,) in r_txt,
+                            tasks(mpath)[tid].get("title"))
+        check("am23 QUIET TWIN of am22: a task put back to pending with an "
+              "attempt, one carrying a start stamp, a done one and a cancelled "
+              "one are each refused with nothing written, and the two that "
+              "`amend` takes are sent to it: %r" % (refused,),
+              refused["P1.3"] == (True, True, True, "retried title")
+              and refused["P1.5"] == (True, True, True, "stamped title")
+              and refused["P1.4"] == (True, True, False, "done title")
+              and refused["P1.1"] == (True, True, False, "old title"))
+        b_code, b_txt = verb(proj, "scope", "P1.2", "--rename", "   ")
+        check("am24 scope --rename of only blanks is refused and the title "
+              "stays: %r" % (b_txt[-200:],),
+              b_code != 0
+              and tasks(mpath)["P1.2"].get("title") == "fix: a better title")
+        s_code, s_txt = verb(proj, "scope", "--phase", "P1", "--files", "+a.ts",
+                             "--tasks", "all", "--rename", "x")
+        check("am25 scope --phase takes no --rename: %r" % (s_txt[-200:],),
+              s_code != 0 and "--rename" in s_txt)
     finally:
         shutil.rmtree(root, ignore_errors=True)
 

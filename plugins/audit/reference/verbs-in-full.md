@@ -1393,7 +1393,7 @@ a task that has **not started**; a started task is refused with the spellings it
 `--gate-add`, `--gate ... --replace` or `--gate-clear` — `--description TEXT`
 (or `--description -` to read the brief from stdin — see *A brief the shell has
 eaten is refused* above, and prefer it whenever the text holds backticks),
-`--risk low|med|high`, `--blocked-by ids`, `--depends-on ids`. Runs `scripts/manifest/audit-task.py scope` — the same
+`--risk low|med|high`, `--blocked-by ids`, `--depends-on ids`, `--rename TITLE` (a task that was never started only). Runs `scripts/manifest/audit-task.py scope` — the same
 lock, the same revalidate-or-roll-back, the same journal row shape as `add`. At least
 one of them is required; a call that would change nothing is refused.
 
@@ -1552,6 +1552,31 @@ is `tdd` names the case it is about to author before that file exists, so declar
 stays legal and stays quiet. It is reported as a note naming the paths, the root that was
 searched, and both readings of the silence — a file this task will create, or a scope
 resolved against a root these paths are not relative to.
+
+**`--rename TITLE` retitles a task nothing has run** — status `pending`, no attempt, no
+`startedAt`. A title becomes the commit subject, so one a commit linter refuses is corrected
+here rather than by cancelling the task. A started task is refused naming
+`amend <taskId> --rename TITLE --reason "<why>"`; a done or cancelled one is not retitled at
+all. The value passes the same free-text door as `add`'s title (a machine path or a shell-eaten
+span is refused) and an all-blank one is refused. `scope --phase` takes no `--rename`. A task
+linked to Azure DevOps keeps its `ado` link, and the work item's title changes only through the
+sync's own rule on its next run — this verb does not call the sync.
+
+### Subcommand: `amend <taskId> --reason "<why>"`
+
+Replaces a task that has started with a corrected successor under a new id, in one lock and one
+`task.amend` row: the predecessor is cancelled, its unfinished dependants move onto the
+successor, and each task names the other. The corrections are `--description`, `--risk`,
+`--depends-on`, `--blocked-by` and `--rename TITLE`; the row's `changes` lists each as a
+`from`/`to` pair on the successor, a title change included. The successor carries the declaration
+and none of the run record.
+
+**The operator's notes come with it.** Every note stamped `origin: operator` (what `note`
+writes) is on the successor with its `at`, its text and its `origin`, plus `from: <the task it
+was first written on>`, so the new writer's brief quotes the corrections. The drive's own notes
+(`origin: drive`) and notes with no `origin` — waivers, answered readers, anything written before
+the field existed — are not carried, since neither is known to be an operator's word. The
+successor carries no `ado` link.
 
 ### Subcommand: `scope --phase <phaseId> --files +a,b --tasks all|ids`
 

@@ -1,6 +1,6 @@
 ---
 description: Add a tracked task to the audit manifest — every answer is a flag, and the dialogue only covers what the caller did not pass — promote one to running, close one that landed, move one between phases, or cancel work that will not be done. `add` allocates the id, initializes all orchestrator fields, updates fileIndex, and revalidates; `start` promotes a task to in_progress so the plan gate resolves its files, without spawning anything; `done` closes it against the commit its work landed in, writing status, completedAt, commit, outcome and verifiedBy in one write — or, with `--no-change --reason`, closes a task whose answer was that nothing needed to change; `reopen` puts a done task back to pending with the reason recorded; `move` renumbers a task into another phase, rewrites every reference, and records a chained task.move journal row; `block` sets a task blocked with the reason beside the status; `unblock` takes a blocked task back to pending on a human's recorded reason, resetting the attempts it has spent when they have reached the ceiling; `hold` parks a task as held with a reason, outside the ready set and the gate's blocked count, and `release` puts it back to pending; `set-model` changes the model of a task that is not running; `note` appends a dated note, the one addition a started task takes; `build-command` sets, replaces or drops one `meta.buildCommands` key on a plan that exists; `trail-since` moves where the audit trail claims to be complete, with a journal row; `reindex` re-derives fileIndex from the files the shards declare; `cancel` closes a task — or, as the legacy spelling of `/audit:phase cancel`, a whole phase — as terminal-but-not-done, recording the reason, the moment and a journal row; `amend` cancels a started task into a corrected successor, recording the lineage both ways and moving its unfinished dependants onto the new id. `priority` is the legacy spelling of `/audit:phase priority` and still works.
-argument-hint: 'add "<title>" [--phase <id>] [--description TEXT] [--files a,b] [--outputs pat,pat] [--tests-mode MODE] [--tests-add TEXT] [--gate CMD] [--gate-clear] [--failing-from RUNID] [--risk RISK] [--model NAME] [--skills a,b] [--blocked-by ids] [--depends-on ids] [--dry-run] [--from-file PATH] [--fixes findingIds] [--bug bugId] [--introduces KIND ...] | start <taskId> [--force --reason "<why>"] [--adopt a,b --reason "<why>"] | done <taskId> [--commit <sha>] [--no-change --reason "<why>"] [--descriptive TEXT] [--technical TEXT] [--verified-by t1,t2] [--intent ANSWER] [--intent-basis TEXT] [--override-verdict TEXT] [--from-return] | reopen <taskId> --reason "<why>" | scope <taskId> [--phase <phaseId>] [--files [+]a,b] [--waive "<path>: <why>"] [--tasks TASKS] [--tests-mode MODE] [--tests-add TEXT] [--gate CMD] [--replace] [--gate-add CMD] [--gate-clear] [--gate-set entry ...] [--gate-drop entry] [--description TEXT] [--risk RISK] [--blocked-by ids] [--depends-on ids] [--introduces KIND ...] | move <taskId> --to <phaseId> | block <taskId> --reason "<why>" | unblock <taskId> --reason "<why>" | hold <taskId> --reason "<why>" | release <taskId> --reason "<why>" | set-model <taskId> --model NAME [--reason "<why>"] | note <taskId> --text TEXT | couple --test <path> --sources a,b --basis-run <runId> --basis-head <sha> [--phases id,id], or --test <path> --caught <runId> | uncouple --test <path> | mute --test <path> --reason TEXT --owner NAME --until <YYYY-MM-DD> --bug <bugId> | unmute --test <path> | build-command <key> [--command "<cmd>"] [--replace] [--remove] [--reason "<why>"] | trail-since --at <ISO UTC> --reason "<why>" | reindex | cancel <id> --reason "<why>" | amend <taskId> --reason "<why>" [--description TEXT] [--risk RISK] [--depends-on ids] [--blocked-by ids]'
+argument-hint: 'add "<title>" [--phase <id>] [--description TEXT] [--files a,b] [--outputs pat,pat] [--tests-mode MODE] [--tests-add TEXT] [--gate CMD] [--gate-clear] [--failing-from RUNID] [--risk RISK] [--model NAME] [--skills a,b] [--blocked-by ids] [--depends-on ids] [--dry-run] [--from-file PATH] [--fixes findingIds] [--bug bugId] [--introduces KIND ...] | start <taskId> [--force --reason "<why>"] [--adopt a,b --reason "<why>"] | done <taskId> [--commit <sha>] [--no-change --reason "<why>"] [--descriptive TEXT] [--technical TEXT] [--verified-by t1,t2] [--intent ANSWER] [--intent-basis TEXT] [--override-verdict TEXT] [--from-return] | reopen <taskId> --reason "<why>" | scope <taskId> [--phase <phaseId>] [--files [+]a,b] [--waive "<path>: <why>"] [--tasks TASKS] [--tests-mode MODE] [--tests-add TEXT] [--gate CMD] [--replace] [--gate-add CMD] [--gate-clear] [--gate-set entry ...] [--gate-drop entry] [--description TEXT] [--rename TITLE] [--risk RISK] [--blocked-by ids] [--depends-on ids] [--introduces KIND ...] | move <taskId> --to <phaseId> | block <taskId> --reason "<why>" | unblock <taskId> --reason "<why>" | hold <taskId> --reason "<why>" | release <taskId> --reason "<why>" | set-model <taskId> --model NAME [--reason "<why>"] | note <taskId> --text TEXT | couple --test <path> --sources a,b --basis-run <runId> --basis-head <sha> [--phases id,id], or --test <path> --caught <runId> | uncouple --test <path> | mute --test <path> --reason TEXT --owner NAME --until <YYYY-MM-DD> --bug <bugId> | unmute --test <path> | build-command <key> [--command "<cmd>"] [--replace] [--remove] [--reason "<why>"] | trail-since --at <ISO UTC> --reason "<why>" | reindex | cancel <id> --reason "<why>" | amend <taskId> --reason "<why>" [--description TEXT] [--rename TITLE] [--risk RISK] [--depends-on ids] [--blocked-by ids]'
 allowed-tools: Read, Edit, Bash, Glob, Grep, AskUserQuestion
 ---
 
@@ -62,8 +62,7 @@ abandoned - ask the human (AskUserQuestion), then re-run with `--takeover`.
 unready task or another live session's claim is refused, naming why; `--force --reason "<why>"`
 is the human's recorded way past it. A `tdd` or `regression` task that declares no `files` is
 refused too: nothing says what its work is. Declare them with `scope <taskId> --files a,b`.
-A reader refusal also names `scope <taskId> --files=-<path>`. A declared file
-dirty at start is warned of (its commit is refused): commit it, set it aside, or adopt
+A declared file dirty at start is warned of (its commit is refused): commit it, set it aside, or adopt
 it as this task's work with `--adopt a,b --reason "<why>"`.
 
 ## Subcommand: `done <taskId> --commit <sha>`
@@ -106,20 +105,19 @@ with `/audit:bug add` first.
 ## Subcommand: `cancel <id> --reason "<why>"` / `amend <taskId>`
 
 `T cancel` closes a task, or a phase and its open tasks, as `cancelled`, the reason
-in `outcome.descriptive`, with a journal row; `amend` adds a corrected successor and moves
-its dependants.
+in `outcome.descriptive`, with a journal row; `amend` adds a corrected
+successor carrying the operator's notes, and moves its dependants.
 
 ## Subcommand: `scope <taskId> [--files a,b]`
 
 `T scope <taskId>` with the hint's flags. `--files=-a.py` drops a held path (the `=`: argparse
-reads a separate `-a.py` as an option). Once started, `--risk`, `--description`,
+reads a separate `-a.py` as an option). `--rename TITLE`: a task never started, else `amend`; an ADO title follows on the sync's next run. Once started, `--risk`, `--description`,
 `--tests-mode`, `--blocked-by` and `--depends-on` all keep the old refusal; `--files` and
-`--tests-add` only grow (done: `reopen`), and `tests.gate` may be replaced outright - read forwards only
+`--tests-add` only grow, and `tests.gate` may be replaced outright
 (a `--gate` list leaving out a held entry needs `--replace`).
 `--gate*`, `--tests-add` and `--waive` take one entry per flag: a value whose every comma part
-reads as an entry is refused, naming the repeated spelling. On a task not started, a derived gate
-follows `--files` and `--tests-add`; a wide one a later spelling narrows is rewritten by
-`/audit:phase settle`.
+reads as an entry is refused, naming the repeated spelling. A not-started task's derived gate
+follows `--files` and `--tests-add`; `/audit:phase settle` narrows a stale wide one.
 
 `T scope --phase <phaseId> --files +a,b [--waive "<path>: <why>"] --tasks all|ids` answers a phase's readers in one write; a path no selected task owes is refused (verbs-in-full).
 

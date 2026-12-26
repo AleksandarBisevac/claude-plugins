@@ -1701,6 +1701,14 @@
               "text": {
                 "type": "string",
                 "description": "The note, verbatim."
+              },
+              "origin": {
+                "type": "string",
+                "description": "Who wrote the note: `operator` for `/audit:task note`, `drive` for the drive's own record. A note with no origin is of unknown authorship and is never read as an operator's."
+              },
+              "from": {
+                "type": "string",
+                "description": "On a note an `amend` carried onto a successor: the id of the task it was first written on."
               }
             }
           }

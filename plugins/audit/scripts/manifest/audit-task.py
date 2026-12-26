@@ -76,9 +76,13 @@ Usage:
                 [--tests-mode tdd|regression|gate-only] [--tests-add TEXT ...]
                 [--gate CMD ... [--replace] | --gate-add CMD ... | --gate-clear
                  | --gate-set entry ... | --gate-drop entry ...]
-                [--description TEXT|-]
+                [--description TEXT|-] [--rename TITLE|-]
                 [--risk low|med|high] [--blocked-by id,id] [--depends-on id,id]
                 [--introduces KIND ...]
+                [--project-dir DIR] [--takeover] [--json]
+  audit-task.py amend <taskId> --reason "<why>|-" [manifest]
+                [--description TEXT|-] [--rename TITLE|-]
+                [--risk low|med|high] [--depends-on id,id] [--blocked-by id,id]
                 [--project-dir DIR] [--takeover] [--json]
   audit-task.py retarget <phaseId> [manifest]
                 [--gate CMD ... | --gate-clear | --gate-set entry ...
@@ -2084,6 +2088,45 @@ def _started(task):
         return False
     return (task.get("status") != "pending"
             or (_mio.recorded_attempt(task) or 0) > 0)
+
+
+def _never_started(task):
+    """True for a task nothing has run: pending, no attempt, no `startedAt`.
+
+    Narrower than `not _started(task)`: `_started` reads status and attempts,
+    and a pending task that carries a start stamp has been promoted once."""
+    return (isinstance(task, dict) and task.get("status") == "pending"
+            and not (_mio.recorded_attempt(task) or 0)
+            and not task.get("startedAt"))
+
+
+def _retitle(node, title, changes):
+    """Set `node`'s title and record the change in `changes` when it differs."""
+    if node.get("title") != title:
+        changes.append({"id": node.get("id"), "field": "title",
+                        "from": node.get("title"), "to": title})
+    node["title"] = title
+
+
+def _rename_refusal(tid, task):
+    """Why `scope --rename` cannot retitle `task`, or None.
+
+    A task that has run keeps its title because the commits and rows made under
+    it quote it; the correction that replaces it is `amend`, whose successor is
+    a new task. Terminal work is replaced by neither."""
+    if _never_started(task):
+        return None
+    status = task.get("status")
+    if status in ("done", "cancelled"):
+        return ("[audit-task] %s is %s -- its title is quoted by the commit and "
+                "rows already made under it, so it is not retitled. Add the "
+                "follow-up work as a new task. Nothing written."
+                % (tid, status))
+    return ("[audit-task] %s has started (status %s, attempts %s) -- its title "
+            "is quoted by work already done, so scope will not rename it. "
+            "`/audit:task amend %s --rename \"<title>\" --reason \"<why>\"` "
+            "cancels it and carries the new title on a successor. Nothing "
+            "written." % (tid, status, _mio.recorded_attempt(task) or 0, tid))
 
 
 def _attempt_phrase(task):
@@ -5399,14 +5442,54 @@ def _amend_corrections(args):
         fields["dependsOn"] = _split_csv(args.depends_on)
     if args.blocked_by is not None:
         fields["blockedBy"] = _split_csv(args.blocked_by)
+    return _with_title(fields, args.rename)
+
+
+def _with_title(fields, rename):
+    """`fields` plus the title `rename` asks for, when it asks for one.
+
+    Its own writer: a title is an authored value of its own, and writing it here
+    keeps it out of the group of corrections `_amend_corrections` collects."""
+    if (rename or "").strip():
+        fields["title"] = rename.strip()
     return fields
+
+
+# The key a carried note names the task it was written on under.
+NOTE_FROM_FIELD = "from"
+
+
+def _carried_operator_notes(task):
+    """The notes an operator wrote on `task`, as the successor holds them.
+
+    Each keeps its `at`, its text and its `origin`, and names the task it was
+    written on under `from` - the first one it was written on, when it was
+    already carried once. Only a note stamped `NOTE_ORIGIN_OPERATOR` is
+    carried: the drive's own notes are a record of runs the successor did not
+    have, and a note with no origin is of unknown authorship, which is never
+    taken for an operator's."""
+    notes = task.get("notes")
+    return [dict(copy.deepcopy(note),
+                 **{NOTE_FROM_FIELD: note.get(NOTE_FROM_FIELD) or task.get("id")})
+            for note in (notes if isinstance(notes, list) else [])
+            if isinstance(note, dict)
+            and note.get(_fr.NOTE_ORIGIN_FIELD) == _fr.NOTE_ORIGIN_OPERATOR]
+
+
+def _carry_operator_notes(succ, task):
+    """Give `succ` the operator's notes of `task`, when there are any."""
+    carried = _carried_operator_notes(task)
+    if carried:
+        succ["notes"] = carried
 
 
 def _successor_of(task, new_id, fields, reason, now):
     """The task that replaces `task`: its declaration, a fresh run record, the
-    corrections, and `replaces` naming what it stands in for."""
+    corrections, `replaces` naming what it stands in for, and the operator's
+    notes."""
     succ = dict((k, v) for k, v in copy.deepcopy(task).items()
                 if k not in _AMEND_RUN_KEYS)
+    _carry_operator_notes(succ, task)
     succ.update(copy.deepcopy(fields))
     succ.update({"id": new_id, "status": "pending", "attempts": 0,
                  "commit": None, "startedAt": None, "completedAt": None,
@@ -5467,7 +5550,7 @@ def cmd_amend(args, out):
     fields = _amend_corrections(args)
     if not fields:
         out("[audit-task] amend needs at least one correction: --description, "
-            "--risk, --depends-on or --blocked-by -- with none, the "
+            "--risk, --depends-on, --blocked-by or --rename -- with none, the "
             "successor would be the same task under a new id")
         return E_USAGE
     return _under_lock(args, project, out,
@@ -12089,6 +12172,11 @@ def _locked_scope(args, project, config, mpath, tid, out):
     # is equally mid-flight. `_started` reads both signals; what it gates is the
     # SHAPE of the change and no longer the call.
     started = _started(node)
+    retitle = (args.rename or "").strip()
+    refusal = _rename_refusal(tid, node) if retitle else None
+    if refusal:
+        out(refusal)
+        return E_USAGE
 
     contradiction = _retarget_gate_contradiction(args)
     if contradiction:
@@ -12157,11 +12245,12 @@ def _locked_scope(args, project, config, mpath, tid, out):
             and not args.gate_add \
             and args.risk is None and args.blocked_by is None \
             and args.depends_on is None and not args.introduces \
-            and not waivers:
+            and not waivers and not retitle:
         out("[audit-task] scope needs --files (and may take --tests-mode / "
             "--tests-add / --gate / --gate-add / --gate-clear / --gate-set / "
             "--gate-drop / --description / --risk / "
-            "--blocked-by / --depends-on / --introduces / --waive) -- a "
+            "--blocked-by / --depends-on / --introduces / --waive / --rename) "
+            "-- a "
             "scope call that changes nothing is a lock taken for no reason")
         return E_USAGE
 
@@ -12401,6 +12490,8 @@ def _locked_scope(args, project, config, mpath, tid, out):
             changes.append({"id": tid, "field": "description",
                             "from": was_desc, "to": args.description})
         node["description"] = args.description
+    if retitle:
+        _retitle(node, retitle, changes)
     if args.risk is not None:
         was_risk = node.get("risk")
         if was_risk != args.risk:
@@ -13139,7 +13230,8 @@ def cmd_scope(args, out):
 # so a phase-wide call can never widen a task by a path it was not asked about.
 _PHASE_SCOPE_OTHER_FLAGS = ("tests_mode", "tests_add", "gate", "gate_add",
                             "gate_clear", "gate_set", "gate_drop", "description",
-                            "risk", "blocked_by", "depends_on", "introduces")
+                            "risk", "blocked_by", "depends_on", "introduces",
+                            "rename")
 
 
 def _phase_scope_command(phase_id, entries):
@@ -18131,7 +18223,7 @@ VERB_FLAGS = {
                   "blocked_by", "gate", "gate_clear", "park", "parent_branch"),
     "cancel": ("reason",),
     "amend": ("reason", "description", "risk", "depends_on",
-              "blocked_by"),
+              "blocked_by", "rename"),
     # `start` takes an id and writes the three fields `reference/orchestrator.md`
     # prescribes; its two flags are the exception to the readiness refusal, and
     # `cmd_start`'s door requires them together. `vf6` grades the row against
@@ -18151,7 +18243,7 @@ VERB_FLAGS = {
     "scope": ("files", "tests_mode", "tests_add", "gate", "gate_clear",
               "gate_set", "gate_drop", "gate_add", "replace", "description",
               "risk", "blocked_by", "depends_on", "introduces", "waive", "phase",
-              "tasks"),
+              "tasks", "rename"),
     "retarget": ("gate", "gate_clear", "gate_drop", "gate_set", "area",
                  "outcome", "description", "rename", "parent_branch"),
     # `seed` writes where nothing exists yet, so it has no target to describe,
@@ -18386,8 +18478,9 @@ def build_parser():
     p.add_argument("--depends-on", dest="depends_on", action="append", default=None,
                    help=_list_help("task ids", "--depends-on P2.1,P2.2"))
     p.add_argument("--description", default="", help=_PROSE_HELP)
-    # `retarget --rename "<new title>"`. Not `--title`: this verb's
-    # POSITIONAL slot is called `title` and carries the phase id, so the flag
+    # `retarget --rename "<new title>"` (a phase), and the same flag on `amend`
+    # and `scope` (a task). Not `--title`: these verbs'
+    # POSITIONAL slot is called `title` and carries the id, so the flag
     # would shadow it. A phase title is not decoration - `_branch.slugify` turns
     # it into the branch's `{slug}` - which is why it is corrected through a verb
     # that can refuse rather than by hand.

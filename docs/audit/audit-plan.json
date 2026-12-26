@@ -3675,7 +3675,8 @@
       "P228.7",
       "P228.8",
       "P229.7",
-      "P230.11"
+      "P230.11",
+      "P230.5"
     ],
     "plugins/audit/SECURITY.md": [
       "P72.1"
@@ -6902,7 +6903,8 @@
       "P215.29",
       "P224.16-m69",
       "P224.44-m69",
-      "P229.2"
+      "P229.2",
+      "P230.5"
     ],
     "plugins/audit/scripts/manifest/_manifest_phases.py": [
       "P22.4",
