@@ -1158,9 +1158,12 @@ _HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", re.M)
 # A cited line in a finding's `file`: `path:291-294,308` (the shape the
 # reviewer is asked for), `path:L5`, `path#L5-L7`, `path line 5`, `path (lines
 # 5-6)`.
-_CITED = re.compile(
-    r"([^\s,;:#()]+)(?::|#|,?\s+\(?lines?\s+)"
-    r"(L?\d+(?:\s*[-–]\s*L?\d+)?(?:\s*,\s*L?\d+(?:\s*[-–]\s*L?\d+)?)*)")
+_CITED_TAIL = (r"(?::|#|,?\s+\(?lines?\s+)"
+               r"(L?\d+(?:\s*[-–]\s*L?\d+)?(?:\s*,\s*L?\d+(?:\s*[-–]\s*L?\d+)?)*)")
+_CITED = re.compile(r"([^\s,;:#()]+)" + _CITED_TAIL)
+# The same cite with its path in double quotes, as a traceback's `File "...",
+# line N` prints it: the quotes delimit the path, which may hold spaces.
+_CITED_QUOTED = re.compile(r'"([^"\n]+)"' + _CITED_TAIL)
 # The gate's banners a green exit still prints, and the clause each becomes.
 GATE_BANNERS = (("NO OVERLAP WITH THIS WORK", "NO OVERLAP"),
                 ("TREE CHANGED OUTSIDE THIS WORK", "TREE CHANGED"))
@@ -20563,10 +20566,19 @@ def finding_list(ids):
 def cited_ranges(file_field):
     """`[(path, first, last)]` - every line range a finding's `file` cites, in
     the spellings a reviewer writes: `path:291-294,308`, `path:L5`,
-    `path#L5-L7`, `path line 5`, `path (lines 5-6)`. A path with no line, or a
-    word that is no path, cites no line."""
+    `path#L5-L7`, `path line 5`, `path (lines 5-6)`. A path in double quotes
+    is read whole, spaces included, and its span is blanked before the
+    unquoted reading so no fragment of it is read again. A path with no line,
+    or a word that is no path, cites no line."""
+    text = str(file_field or "").replace("\\", "/")
+    quoted = list(_CITED_QUOTED.finditer(text))
+    rest = list(text)
+    for hit in quoted:
+        rest[hit.start():hit.end()] = " " * (hit.end() - hit.start())
+    hits = sorted(quoted + list(_CITED.finditer("".join(rest))),
+                  key=lambda h: h.start())
     out = []
-    for hit in _CITED.finditer(str(file_field or "").replace("\\", "/")):
+    for hit in hits:
         path = hit.group(1)
         if "." not in path and "/" not in path:
             continue

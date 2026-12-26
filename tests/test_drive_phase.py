@@ -30848,7 +30848,13 @@ def _deferred_introducer_units(check):
         # AN ABSOLUTE PATH: a traceback prints the file as the interpreter
         # opened it; one under the project reads as its relative spelling, one
         # outside it, or sharing only the project's name as a prefix, names
-        # nothing.
+        # nothing. The project sits under a directory whose name holds a
+        # space, so the quoted path is read whole rather than split there.
+        repo = os.path.join(state, "s p", "tree")
+        os.makedirs(os.path.join(repo, "tools", "lints"))
+        with open(os.path.join(repo, "tools", "lints", "_deps.py"), "w",
+                  encoding="utf-8") as fh:
+            fh.write("OTHER_WRITERS = ()\n")
         abs_ctx = _step_ctx(project=repo, gitRoot=repo, stateDir=state)
 
         def cited(path):
@@ -30856,12 +30862,18 @@ def _deferred_introducer_units(check):
                 abs_ctx, deps, 'File "%s", line 5, in f' % path)
 
         inside_abs = cited(os.path.join(repo, "tools", "lints", "_deps.py"))
+        inside_real = cited(os.path.realpath(
+            os.path.join(repo, "tools", "lints", "_deps.py")))
         check("dfi20 a traceback line citing tools/lints/_deps.py by its "
-              "absolute path under the project names that file by its "
-              "project-relative path: %r" % (inside_abs,),
+              "absolute path under a project whose path holds a space names "
+              "that file by its project-relative path, as spelled and through "
+              "symlinks resolved: %r" % ((inside_abs, inside_real),),
               [paths for _l, paths in inside_abs]
+              == [["tools/lints/_deps.py"]]
+              and [paths for _l, paths in inside_real]
               == [["tools/lints/_deps.py"]])
-        outside_abs = cited(os.path.join(state, "elsewhere", "_deps.py"))
+        outside_abs = cited(
+            os.path.join(state, "s p", "elsewhere", "tools", "lints", "_deps.py"))
         sibling_abs = cited(
             os.path.join(repo + "-copy", "tools", "lints", "_deps.py"))
         check("dfi21 THE TWIN: an absolute path outside the project, or in a "
