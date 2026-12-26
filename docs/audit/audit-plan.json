@@ -13018,7 +13018,8 @@
       "P101.3",
       "P101.4-1cb",
       "P219.8",
-      "P228.33-o5v"
+      "P228.33-o5v",
+      "P228.35-o5v"
     ],
     "plugins/audit/scripts/ui/panel-css/tokens-and-reset.css": [
       "P109.1"
@@ -19806,7 +19807,8 @@
     "tests/test_build_shop.py": [
       "P219.7",
       "P219.8",
-      "P228.33-o5v"
+      "P228.33-o5v",
+      "P228.35-o5v"
     ],
     "changelog.d/P217.3.added.md": [
       "P217.3"
@@ -20373,6 +20375,9 @@
     ],
     "changelog.d/P228.34-o5v.fixed.md": [
       "P228.34-o5v"
+    ],
+    "changelog.d/P228.35-o5v.fixed.md": [
+      "P228.35-o5v"
     ]
   },
   "bugs": [

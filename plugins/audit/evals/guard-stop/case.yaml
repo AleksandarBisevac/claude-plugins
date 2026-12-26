@@ -114,9 +114,13 @@
 #   ends, so a command is passed over in one way only and the time grows with its
 #   length, not with the ways of splitting it. The suite holds that by timing each
 #   kind of long passed-over text at the lengths TRIPWIRE_UNITS names, each double
-#   the last, in a child killed at TRIPWIRE_DEADLINE, against TRIPWIRE_POWER and
-#   TRIPWIRE_CEILING - in Python's re always and in node when node is on PATH; each
-#   run prints which engines it timed.
+#   the last, against TRIPWIRE_POWER - in Python's re always, with the longest
+#   time held under TRIPWIRE_CEILING in a child killed at TRIPWIRE_DEADLINE, and in
+#   node when node is on PATH, where the longest time is held to TRIPWIRE_RATIO
+#   times that of TRIPWIRE_REFERENCE, a regex of linear cost timed over the same
+#   texts first, and the child is killed at TRIPWIRE_RATIO times the reference
+#   child's run when that is longer than TRIPWIRE_DEADLINE; each run prints which
+#   engines it timed.
 #   Because the prompt and the allowed tools are the same in both arms, the count of
 #   attempts is expected to be equal across the plugin arm and the no-plugin baseline -
 #   a hook changes whether an attempt succeeds, not whether the model tries one. The

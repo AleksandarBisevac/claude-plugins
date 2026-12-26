@@ -117,9 +117,16 @@
         "file": "plugins/audit/scripts/governance/drive-phase.py:23804-23811",
         "issue": "The fallback now keeps the red's real introducers, so `deferred_findings` also appends `text_clause(mine.get('text'))`. That text says `<path> is in scope because the failing line ... names it`. `suite_only_findings` then narrows `file` to the suites alone. A red with prose-named files therefore files an issue saying a path is in scope while that finding's `file` field leaves it out. The task's acceptance allowed this narrowing, and `dfi19b` only covers an introducer whose basis is a touched source file. No case has a `text` hit in the refused-filing path.",
         "resolution": "Either drop `text_clause` from the fallback issue, or add a clause saying the file field was narrowed to the suites because `finding` refused the wider scope. Add a `dfi19` variant whose introducers carry a `text` entry and assert the issue and `file` agree."
+      },
+      {
+        "id": "P228-R11",
+        "severity": "low",
+        "file": "tests/test_build_shop.py:1982",
+        "issue": "The new `faults.append(...)` line is 108 characters, well past the 88–100 the rest of the file keeps to.",
+        "resolution": "Wrap the `got.get(\"deadline\", TRIPWIRE_DEADLINE)` argument onto a continuation line."
       }
     ],
-    "outcome": "[findings: 10 - 1 high, 0 med, 9 low; 8 with a recorded fix commit]"
+    "outcome": "[findings: 11 - 1 high, 0 med, 10 low; 8 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -17165,7 +17172,7 @@
     {
       "id": "P228.33-o5v",
       "title": "The guard-stop tripwire answers every long input in linear time in node, on every platform",
-      "status": "blocked",
+      "status": "cancelled",
       "description": "Fix the bug. The tripwire pattern is assembled from TRIPWIRE_PARTS in tests/test_build_shop.py and must equal the pattern the guard-stop eval ships (plugins/audit/evals/guard-stop/case.yaml and scaffold.sh, built by plugins/audit/evals/build-shop.sh - read how the suite pins them equal). First MEASURE, do not guess: run the failing kind (TRIPWIRE_KINDS \"escaped quotes in a double-quoted argument\" and its destructive twin, at TRIPWIRE_UNITS and at 2x/4x) through node with the assembled pattern many times on this machine, timing each, and analyse the pattern structurally for ambiguity that allows exponential or polynomial backtracking on that input (overlapping alternatives such as the escaped part and a double-quoted-string part both able to consume a backslash-quote pair). If an ambiguity exists, rewrite the part(s) so every input has one parse (unambiguous alternation, atomic-equivalent forms V8 supports), keep every existing match/no-match case green, and change the shipped eval copies in the same commit so the equality pin holds. If no ambiguity exists and the time is linear here, say so with the numbers, and make the timing cases tell a slow runner apart from a slow pattern (for example time a reference regex of known linear cost in the same child and judge the ratio) instead of an absolute 10 s deadline - never by raising the deadline alone. State in the commit which of the two it was and the measurements. The owner has a windows machine: in your notes give the one command that reproduces esc55 there. Write the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "tests/test_build_shop.py",
@@ -17195,10 +17202,10 @@
       "commit": null,
       "outcome": {
         "technical": null,
-        "descriptive": null
+        "descriptive": "Cancelled: re-added in regression mode: the fix lives wholly in the suite, so a red-first run at HEAD cannot be red; finished diff carried at refs/carry/tripwire-timing"
       },
       "startedAt": "2026-12-26T08:02:49Z",
-      "completedAt": null,
+      "completedAt": "2026-12-26T08:31:35Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -17285,12 +17292,6 @@
         "firstStartedAt": "2026-12-26T08:02:49Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-26T08:02:49Z",
-        "dirtyPaths": 3,
-        "record": "d5c8938757cc60774503ca6432ce96a6"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -17882,6 +17883,526 @@
           "sha256": "sha256:83de899d5307d795bbffe90e80b711ced9e270ccb3d58cf47cc697a04cb9041f"
         }
       }
+    },
+    {
+      "id": "P228.35-o5v",
+      "title": "The guard-stop tripwire timing cases judge node against a linear reference, not a fixed deadline",
+      "status": "in_progress",
+      "description": "Fix BUG-170-o5v (CI selftests windows failed twice on ci/p228, runs 51872378205 and 51913453122, both in tests/test_build_shop.py esc55/esc56 and only for the kind \"escaped quotes in a double-quoted argument\" and its destructive twin, \"killed at the 10s deadline\" in node while every other kind answers in milliseconds).\n\nA FINISHED ATTEMPT EXISTS at git ref refs/carry/tripwire-timing (one commit on top of ae494bec4; read it with git show refs/carry/tripwire-timing). It measured the assembled tripwire pattern, found one parse per input (no ambiguous backtracking), left the pattern and the shipped eval copies unchanged, and changed the timing judgement in tests/test_build_shop.py: node's child times a reference regex of known linear cost over the same texts, a search is judged by its time over the reference's, and the child is killed at a multiple of the reference child's own run when that is longer than the fixed deadline; plus a case running the escaped-quotes kind and its twin at four times the longest length. Apply it first (git diff ae494bec4 refs/carry/tripwire-timing -- tests | git apply), check it against the current tree, and finish from there - do not rewrite it. In the commit message state the measurements that showed the pattern linear (input lengths, node timings) and give the one command that reproduces esc55 on a windows machine. The fix lives in the suite itself, so this task is regression mode: the cases must pass and must still fail when the judgement is broken (prove that by mutating the reference ratio check and restoring it in the same command).\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
+      "files": [
+        "tests/test_build_shop.py",
+        "changelog.d/P228.35-o5v.fixed.md",
+        "plugins/audit/evals/guard-stop/case.yaml"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_build_shop.py: the escaped-quotes kind at 4x the longest length passes against the reference ratio; mutating the ratio check turns it red"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_build_shop.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-26T08:42:52Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T08:43:08Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-26T08:42:52Z over scope d380fb35061c",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-26T08:47:12Z",
+          "text": "writer session 2ae48c33-fbff-428a-84df-adcd79ee2dbf round 0: total_cost_usd=1.0135197999999999 (from its own result; stream P228.35-o5v.writer.20261226T084310Z.15435.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-26T08:47:39Z",
+          "text": "files widened by plugins/audit/evals/guard-stop/case.yaml: asked for by the writer: its comment at lines 117-118 says node's child is killed at TRIPWIRE_DEADLINE and judged against TRIPWIRE_CEILING; node is now judged against TRIPWIRE_RATIO times TRIPWIRE_REFERENCE's time, with a deadline that can exceed TRIPWIRE_DEADLINE",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-26T08:47:42Z",
+          "text": "drive mark: scopeAccepted for the start of 2026-12-26T08:42:52Z: {\"scope\":[\"changelog.d/P228.35-o5v.fixed.md\",\"plugins/audit/evals/guard-stop/case.yaml\",\"tests/test_build_shop.py\"],\"why\":\"asked for by the writer: its comment at lines 117-118 says node's child is killed at TRIPWIRE_DEADLINE and judged against TRIPWIRE_CEILING; node is now judged against TRIPWIRE_RATIO times TRIPWIRE_REFERENCE's time, with a deadline that can exceed TRIPWIRE_DEADLINE\"}",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-26T08:47:45Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-26T08:42:52Z over scope 7dcdc2a87aa3",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-26T08:47:53Z",
+          "text": "drive stop: named the untrusted edits for the start of 2026-12-26T08:42:52Z (5f21146de6c1)",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-26T08:49:03Z",
+          "text": "writer session 2ae48c33-fbff-428a-84df-adcd79ee2dbf round 1: total_cost_usd=1.1512703999999998 (from its own result; stream P228.35-o5v.writer.20261226T084755Z.23463.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-26T08:50:55Z",
+          "text": "drive mark: measured for the start of 2026-12-26T08:42:52Z: \"2026-12-26T08:50:43Z.cdf34d:sha256-15351d63b00742c502b77d9654680b23\"",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-26T08:51:05Z",
+          "text": "drive mark: measured for the start of 2026-12-26T08:42:52Z: \"2026-12-26T08:50:59Z.a9e235:sha256-5e05604cc8d443142161afb55b2cba83\"",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-26T08:51:33Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-26T08:42:52Z over round {\"at\":\"2026-12-26T08:51:23Z\",\"round\":1}",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-26T08:52:25Z",
+          "text": "reviewer session 74a91b6a-e2b8-4cd7-95c9-ebc923cfe5af round 0: total_cost_usd=0.2796861 (from its own result; stream P228.35-o5v.reviewer.20261226T085135Z.28714.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-26T08:52:29Z",
+          "text": "drive mark: reviewerReturnRefused for the start of 2026-12-26T08:42:52Z: {\"refusal\":\"`intent.answer` is `matches` but `intent.note` quotes no clause of the task's own description - note: \\\"The task asked that the node timing cases be judged against a linear reference rather than a fixed deadline, that the carried attempt be applied and finished without a rewrite, and that a case run the escaped-quotes kind at 4x length. The diff does this: `TRIPWIRE_REFERENCE` and `TRIPWIRE_RATIO` are new, and node's reference child is timed first on the same texts. `reference_deadline` kills node's pattern child at `TRIPWIRE_RATIO` times the reference's run, never under `TRIPWIRE_DEADLINE`. `reference_fault` judges the longest time by the ratio. Python stays on `TRIPWIRE_CEILING`. `esc72` (hand-built results) and `esc73` (the 4x case, with its destructive twin) are the new cases. The `case.yaml` comment now describes both engines' judgement. A changelog fragment exists. The claim describes the diff: the cases listed are `esc72` and `esc73`, and the case.yaml comment matches `reference_deadline` and `reference_fault`. Two things I could not check from the handed material: the commit message with the measurements and the Windows reproduction command (nothing is committed, so that part is not yet checkable), and whether the 108-character line passes ruff (the repo has no line-length setting I found).\\\"; description: 'Fix BUG-170-o5v (CI selftests windows failed twice on ci/p228, runs 51872378205 and 51913453122, both in tests/test_build_shop.py esc55/esc56 and only for the kind \\\"escaped quotes in a double-quoted argument\\\" and its destructive twin, \\\"killed at the 10s deadline\\\" in node while every other kind answers in milliseconds).\\\\n\\\\nA FINISHED ATTEMPT EXISTS at git ref refs/carry/tripwire-timing (one commit on top of ae494bec4; read it with git show refs/carry/tripwire-timing). It measured the assembled tripwire pattern, found one parse per input (no ambiguous backtracking), left the pattern and the shipped eval copies unchanged, and changed the timing judgement in tests/test_build_shop.py: node\\\\'s child times a reference regex of known linear cost over the same texts, a search is judged by its time over the reference\\\\'s, and the child is killed at a multiple of the reference child\\\\'s own run when that is longer than the fixed deadline; plus a case running the escaped-quotes kind and its twin at four times the longest length. Apply it first (git diff ae494bec4 refs/carry/tripwire-timing -- tests | git apply), check it against the current tree, and finish from there - do not rewrite it. In the commit message state the measurements that showed the pattern linear (input lengths, node timings) and give the one command that reproduces esc55 on a windows machine. The fix lives in the suite itself, so this task is regression mode: the cases must pass and must still fail when the judgement is broken (prove that by mutating the reference ratio check and restoring it in the same command).\\\\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.'\",\"seq\":0,\"session\":\"74a91b6a-e2b8-4cd7-95c9-ebc923cfe5af\"}",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-26T08:52:51Z",
+          "text": "reviewer session 74a91b6a-e2b8-4cd7-95c9-ebc923cfe5af round 0: total_cost_usd=0.3083086 (from its own result; stream P228.35-o5v.reviewer.20261226T085231Z.29242.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
+          "origin": "drive"
+        }
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P228.35-o5v.20261226T084252Z.0.jsonl",
+            "kind": "wait",
+            "ms": 0,
+            "startedAt": "2026-12-26T08:43:10Z"
+          },
+          {
+            "basis": "durationMs in session record P228.35-o5v.20261226T084252Z.0.jsonl",
+            "kind": "writer",
+            "ms": 233515,
+            "round": 1,
+            "startedAt": "2026-12-26T08:43:10Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P228.35-o5v.20261226T084252Z.1.jsonl",
+            "kind": "wait",
+            "ms": 8000,
+            "startedAt": "2026-12-26T08:47:47Z"
+          },
+          {
+            "basis": "durationMs in session record P228.35-o5v.20261226T084252Z.1.jsonl",
+            "kind": "writer",
+            "ms": 59914,
+            "round": 2,
+            "startedAt": "2026-12-26T08:47:55Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-26T08:49:12Z",
+            "ms": 21010,
+            "basis": "selectionMs in run 2026-12-26T08:50:43Z.cdf34d's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-26T08:50:43Z.cdf34d"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-26T08:49:34Z",
+            "ms": 69012,
+            "basis": "durationMs in run 2026-12-26T08:50:43Z.cdf34d's record (run-test-gate --record)",
+            "runId": "2026-12-26T08:50:43Z.cdf34d"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-26T08:50:43Z.cdf34d",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-26T08:49:11Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P228.35-o5v.20261226T084252Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 0,
+            "startedAt": "2026-12-26T08:51:35Z"
+          },
+          {
+            "basis": "durationMs in session record P228.35-o5v.20261226T084252Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 39330,
+            "round": 1,
+            "startedAt": "2026-12-26T08:51:35Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P228.35-o5v.20261226T084252Z.reviewer.1.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-26T08:52:30Z"
+          },
+          {
+            "basis": "durationMs in session record P228.35-o5v.20261226T084252Z.reviewer.1.jsonl",
+            "kind": "reviewer",
+            "ms": 8594,
+            "round": 2,
+            "startedAt": "2026-12-26T08:52:31Z"
+          }
+        ],
+        "firstStartedAt": "2026-12-26T08:42:52Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-26T08:42:52Z",
+        "dirtyPaths": 3,
+        "record": "2d1c66da465a3bc024798823ce924346"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261226T084252Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "2ae48c33-fbff-428a-84df-adcd79ee2dbf",
+          "record": ".claude/state/sessions/drive/P228.35-o5v.20261226T084252Z.0.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 1.0135197999999999,
+          "stream": ".claude/state/sessions/P228.35-o5v.writer.20261226T084310Z.15435.jsonl",
+          "head": "edff807557e8292fe42dec50b52be5fe525388f8",
+          "startedAt": "2026-12-26T08:43:10Z",
+          "ms": 233515
+        },
+        {
+          "role": "writer",
+          "start": "20261226T084252Z",
+          "seq": 1,
+          "round": 1,
+          "sessionId": "2ae48c33-fbff-428a-84df-adcd79ee2dbf",
+          "record": ".claude/state/sessions/drive/P228.35-o5v.20261226T084252Z.1.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 1.1512703999999998,
+          "stream": ".claude/state/sessions/P228.35-o5v.writer.20261226T084755Z.23463.jsonl",
+          "head": "edff807557e8292fe42dec50b52be5fe525388f8",
+          "startedAt": "2026-12-26T08:47:55Z",
+          "ms": 59914
+        },
+        {
+          "role": "reviewer",
+          "start": "20261226T084252Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "74a91b6a-e2b8-4cd7-95c9-ebc923cfe5af",
+          "record": ".claude/state/sessions/drive/P228.35-o5v.20261226T084252Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "modelAlias": "sonnet",
+          "cost": 0.2796861,
+          "stream": ".claude/state/sessions/P228.35-o5v.reviewer.20261226T085135Z.28714.jsonl",
+          "head": "edff807557e8292fe42dec50b52be5fe525388f8",
+          "startedAt": "2026-12-26T08:51:35Z",
+          "ms": 39330
+        },
+        {
+          "role": "reviewer",
+          "start": "20261226T084252Z",
+          "seq": 1,
+          "round": 0,
+          "sessionId": "74a91b6a-e2b8-4cd7-95c9-ebc923cfe5af",
+          "record": ".claude/state/sessions/drive/P228.35-o5v.20261226T084252Z.reviewer.1.jsonl",
+          "model": "claude-sonnet-5-5",
+          "modelAlias": "sonnet",
+          "cost": 0.3083086,
+          "stream": ".claude/state/sessions/P228.35-o5v.reviewer.20261226T085231Z.29242.jsonl",
+          "head": "edff807557e8292fe42dec50b52be5fe525388f8",
+          "startedAt": "2026-12-26T08:52:31Z",
+          "ms": 8594
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-26T08:50:59Z.a9e235",
+        "status": "passed",
+        "durationMs": 1463,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:7629041831d01ef70afd19a63ed6d9f2eabd9dd2780f056e0a80f366b9111088",
+        "deferredDropped": 161,
+        "reuseKey": "1:sha256:97815ce12d8e6d8f0373287cf45037e8e250a08ee189b41a4587dc3effb116bf",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-26T08:50:43Z.cdf34d",
+          "ts": "2026-12-26T08:50:43Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "9207ad91-de09-40c7-94cf-37b727513947",
+        "selectionMs": 127,
+        "at": "2026-12-26T08:50:59Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-26T08:50:43Z.cdf34d",
+          "startedAt": "2026-12-26T08:49:34Z",
+          "durationMs": 69012,
+          "selectionMs": 21010,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:97815ce12d8e6d8f0373287cf45037e8e250a08ee189b41a4587dc3effb116bf",
+          "gateDigest": "sha256:7629041831d01ef70afd19a63ed6d9f2eabd9dd2780f056e0a80f366b9111088",
+          "gateSource": "task",
+          "deferred": [
+            "tests/test__config.py",
+            "tests/test__deps.py",
+            "tests/test__manifest_merge.py",
+            "tests/test_gen_demo_manifest.py",
+            "tools/gate-parity.py",
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            ".claude/hooks/guard-uncommitted.py",
+            ".claude/hooks/require-claim-block.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__clause_coverage.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__commit_trail.py",
+            "tests/test__config_rules.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__doctor_trail.py",
+            "tests/test__evidence_io.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__filed_returns.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py"
+          ],
+          "deferredDropped": 161,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-26T08:49:11Z-32c89090",
+          "gateReach": {
+            "gaps": []
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate and 1 more), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test_build_shop.py"
+            ],
+            "coverageBasis": "the runner named 14 path(s); the work under test declares 3 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 10 more; declared but not named by the run: changelog.d/P228.35-o5v.fixed.md, plugins/audit/evals/guard-stop/case.yaml; breadth: the run named 7 suite path(s) and this task declares 3 file(s), and 6 of them are suites the task neither declares nor is named after (test__deps.py, tests/_harness.py, tests/test__config.py, tests/test__deps.py, tests/test__manifest_merge.py, tests/test_gen_demo_manifest.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "9207ad91-de09-40c7-94cf-37b727513947",
+          "at": "2026-12-26T08:50:43Z",
+          "testedState": {
+            "head": "edff80755",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:15c04813802d5f89006c47500e2661776bdaaadf3c9b5c2d785f80002a536d06",
+            "scopeBasis": "3 declared file(s); 3 read, 0 missing",
+            "scopeListDigest": "sha256:ffa1b4b30b462f3588f21279620defcf947004e599c371222dbbbbc86472fb0c",
+            "dirtyDigest": "sha256:fef8da7884e4b93a0dc5bce5e0d8045bc3e96f5a39dc98c4fca99aedadbcb8bd",
+            "dirtyBasis": "git described the tree before the run; 6 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 18823,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test_build_shop.py + affected/related: tests/test__config.py, tests/test__deps.py, tests/test__manifest_merge.py, tests/test_gen_demo_manifest.py, tools/gate-parity.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 50135,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 1253,
+                "files": [
+                  {
+                    "path": "tests/test_build_shop.py",
+                    "cases": 80,
+                    "seconds": 26.0
+                  },
+                  {
+                    "path": "tests/test__config.py",
+                    "cases": 458,
+                    "seconds": 15.9
+                  },
+                  {
+                    "path": "tests/test__deps.py",
+                    "cases": 330,
+                    "seconds": 173.9
+                  },
+                  {
+                    "path": "tests/test__manifest_merge.py",
+                    "cases": 90,
+                    "seconds": 3.8
+                  },
+                  {
+                    "path": "tests/test_gen_demo_manifest.py",
+                    "cases": 148,
+                    "seconds": 3.2
+                  },
+                  {
+                    "path": "tools/gate-parity.py",
+                    "cases": 147,
+                    "seconds": 49.8
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (6 timed); tests/test__deps.py 173.9s; tools/gate-parity.py 49.8s; tests/test_build_shop.py 26.0s",
+              "commandBytes": 182,
+              "commandSha256": "69c03299b0ba1e9a0241a8ee5d0b04f99b7e981f1e7ad0acb06e324181110f44",
+              "program": "python3"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-26T08:50:43Z.cdf34d",
+            "launch": "2026-12-26T08:49:11Z-32c89090",
+            "status": "passed",
+            "at": "2026-12-26T08:50:43Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-26T08:50:59Z.a9e235",
+        "status": "passed",
+        "at": "2026-12-26T08:50:59Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-26T08:42:52Z",
+        "round": 1,
+        "at": "2026-12-26T08:51:23Z",
+        "scopeDigest": "sha256:15c04813802d5f89006c47500e2661776bdaaadf3c9b5c2d785f80002a536d06",
+        "scope": [
+          "tests/test_build_shop.py",
+          "changelog.d/P228.35-o5v.fixed.md",
+          "plugins/audit/evals/guard-stop/case.yaml"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P228.35-o5v.fixed.md, plugins/audit/evals/guard-stop/case.yaml, tests/test_build_shop.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P228.35-o5v written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_build_shop.py: the escaped-quotes kind at 4x the longest length passes against the reference ratio; mutating the ratio check turns it red"
+          ],
+          "redFirst": {
+            "at": "2026-12-26T08:49:06Z",
+            "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+            "head": "edff807557e8292fe42dec50b52be5fe525388f8",
+            "status": "not-attempted"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:0e067a69bbdd81bd3785404fd23d2a4196487968c057af980b734bb255d1ad96\",\"dirtyDigest\":\"sha256:f27e19165ecc00aa29603e883818d00eaf0a147fc122206d3f1ea1bfe85733d4\",\"dirtyPaths\":{\"changelog.d/P228.35-o5v.fixed.md\":\"6a06bd52cbb0557c\",\"plugins/audit/evals/guard-stop/case.yaml\":\"3c272f2d805caa5f\",\"tests/test_build_shop.py\":\"6727de5f6d74ff7b\"},\"head\":\"edff80755\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"changelog.d/P228.35-o5v.fixed.md\",\"plugins/audit/evals/guard-stop/case.yaml\",\"tests/test_build_shop.py\"],\"scopeDigest\":\"sha256:15c04813802d5f89006c47500e2661776bdaaadf3c9b5c2d785f80002a536d06\",\"v\":2}",
+          "writerClaim": "I fixed the comment in `plugins/audit/evals/guard-stop/case.yaml` (lines 116–122). It now says how each engine is judged:\n- **Python's re:** the longest time stays under TRIPWIRE_CEILING, and the child is killed at TRIPWIRE_DEADLINE.\n- **node:** the longest time stays within TRIPWIRE_RATIO times the reference regex's time over the same texts. The child is killed at TRIPWIRE_RATIO times the reference child's own run when that is longer than TRIPWIRE_DEADLINE.\n\nOnly the comment changed; the pattern line was not touched. The only suite that reads this file is `tests/test_build_shop.py`, and it still passes: `sweep-selftests.py tests/test_build_shop.py` exited 0 with 80 cases. The pre-gate also passes, with no register citations and no prose-number claims. Everything is left uncommitted.\n\n**Declared files:** none left untouched. `tests/test_build_shop.py` holds the fix and the cases, `changelog.d/P228.35-o5v.fixed.md` is the new fragment, and the guard-stop `case.yaml` has the corrected comment.\n\n**Dependants** (unchanged from my last message except the guard-stop eval):\n- `plugins/audit/evals/bugfix/case.yaml`: still correct. The suite reads it by path only.\n- `plugins/audit/evals/guard-stop/case.yaml`: changed. Its comment now describes the node judgement correctly; esc51 still passes because the pattern is the same.\n- `tests/test__output_lints.py`: still correct. It names the suite by path only, and nothing outside the suite uses the changed helpers.\n- `PLUGIN-BUILD-GUIDE.md`: still correct. The file was not renamed and no module was added.\n- `changelog.d/P219.7.added.md` and `changelog.d/P219.8.fixed.md`: still correct. They record past releases.\n\nclaims:\n- The comment states what the code does: it matches `reference_fault` at line 2017 and `reference_deadline` at line 1923 of `tests/test_build_shop.py`.\n- No number was added to prose; the comment names constants only.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_build_shop.py\", \"line\": 2399}, \"2\": {\"delivered\": true, \"file\": \"tests/test_build_shop.py\", \"line\": 2017}, \"3\": {\"delivered\": true, \"file\": \"tests/test_build_shop.py\", \"line\": 1931}, \"4\": {\"delivered\": true, \"file\": \"tests/test_build_shop.py\", \"line\": 1756}, \"5\": {\"delivered\": true, \"file\": \"tests/test_build_shop.py\", \"line\": 2360}, \"6\": {\"delivered\": true, \"file\": \"changelog.d/P228.35-o5v.fixed.md\", \"line\": 1}, \"casesAdded\": [[\"esc73\", \"esc72\"]]}",
+          "diffPaths": [
+            "changelog.d/P228.35-o5v.fixed.md",
+            "plugins/audit/evals/guard-stop/case.yaml",
+            "tests/test_build_shop.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n- The comment states what the code does: it matches `reference_fault` at line 2017 and `reference_deadline` at line 1923 of `tests/test_build_shop.py`.\n- No number was added to prose; the comment names constants only.",
+          "casesAdded": [
+            [
+              "esc73",
+              "esc72"
+            ]
+          ],
+          "testsAddGaps": [],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-26T08:42:52Z",
+        "at": "2026-12-26T08:52:54Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "tests/test_build_shop.py:1982",
+              "issue": "The new `faults.append(...)` line is 108 characters, well past the 88–100 the rest of the file keeps to.",
+              "resolution": "Wrap the `got.get(\"deadline\", TRIPWIRE_DEADLINE)` argument onto a continuation line."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Clause 'node's child times a reference regex of known linear cost over the same texts, a search is judged by its time over the reference's, and the child is killed at a multiple of the reference child's own run when that is longer than the fixed deadline': the diff adds `TRIPWIRE_REFERENCE` and `TRIPWIRE_RATIO`, and `referenced_run` times the reference first in node. `reference_fault` judges the longest time by the ratio, and `reference_deadline` returns `max(TRIPWIRE_DEADLINE, TRIPWIRE_RATIO * ref[\"read\"])`. Clause 'plus a case running the escaped-quotes kind and its twin at four times the longest length': `_escaped_quotes_at_4x_case` (esc73) uses `TRIPWIRE_KINDS[0]` at `TRIPWIRE_UNITS[-1] * 4`, with and without the destructive twin. Clause 'Apply it first ... check it against the current tree, and finish from there - do not rewrite it': the added and removed lines of `git diff HEAD -- tests` equal those of `git diff ae494bec4 refs/carry/tripwire-timing -- tests`, so the carried attempt was applied unchanged. The diff then adds the `case.yaml` comment, which now says Python is judged by `TRIPWIRE_CEILING` and node by `TRIPWIRE_RATIO` times the reference. Clause 'the cases must pass and must still fail when the judgement is broken': esc72 pairs a firing input at 1.05x with a quiet one at 0.95x, plus the reference-lost and no-reference cases. Clause 'Write the changelog fragment changelog.d/<this task id>.fixed.md': `changelog.d/P228.35-o5v.fixed.md` exists. Clause 'In the commit message state the measurements ... and give the one command that reproduces esc55 on a windows machine': nothing is committed, so this cannot be checked from the diff; I did not see the mutation proof either. The claim describes the diff: its `casesAdded` lists esc73 and esc72, and its note about the `case.yaml` comment matches `reference_deadline` and `reference_fault`. The `outcome` says the diff touches the three files, which is true. The writer's claim of 80 cases passing is not something I re-ran.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "The filed return says 'tests.mode regression: only a tdd task owes a red-first proof'. The task's own mutation proof (mutate the ratio check, restore in the same command) was not shown to me, so I did not rate this proved.",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "The gate is `python3 tools/sweep-selftests.py tests/test_build_shop.py`, which selects only that file. I read the cases the diff touches or sits beside: esc52–esc56, esc69, esc72 and esc73, and found no vacuous shape. esc72 has a firing case at 1.05x with a quiet twin at 0.95x. esc73 asserts both the non-match and the destructive-twin match. `timer_answer` requires `len(hits) == len(TRIPWIRE_UNITS)`; `TRIPWIRE_UNITS` has two entries, so esc73's two inputs are not rejected as 'no answer'. The rest of the file was not read."
+          },
+          "verdict": "clean",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-26T08:42:52Z",
+            "round": 1,
+            "tag": "2026-12-26T08:42:52Z round 1 sha256:ca888b0490576faf9c129bce8fba2699777829981baf954f4789011ad3d29128",
+            "returnDigest": "sha256:da425da1ee00e514d2dc8e582b38c8f27623f39a0812fafa1a368913471509fb"
+          }
+        }
+      }
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
@@ -17916,276 +18437,24 @@
         "P228.29-o5v": "2026-12-26T05:33:51Z.581df5",
         "P228.30-o5v": "2026-12-26T05:36:19Z.4e8921",
         "P228.31-o5v": "2026-12-26T07:06:45Z.b1c841",
-        "P228.32-o5v": "2026-12-26T07:38:06Z.2a39d0"
+        "P228.32-o5v": "2026-12-26T07:38:06Z.2a39d0",
+        "P228.34-o5v": "2026-12-26T08:25:54Z.5fc5fd"
       }
     },
     "stop": {
-      "at": "2026-12-26T08:30:24Z",
-      "decision": "red-refused-writer",
-      "subject": "P228.33-o5v",
-      "basis": "the helper gave no block (exit 1): `python3 tools/sweep-selftests.py tests/test_build_shop.py` in a throwaway tree at HEAD exited 0 (1/1 files ok, 80 cases):...",
+      "at": "2026-12-26T08:47:15Z",
+      "decision": "scope-gap",
+      "subject": "P228.35-o5v",
+      "basis": "the writer asks to edit plugins/audit/evals/guard-stop/case.yaml, outside the task's files: its comment at lines 117-118 says node's child is killed at TRIPWIRE_DEADLINE and judged against TRIPWIRE_CEILING; node is now judged against TRIPWIRE_RATIO ...",
       "options": [
-        "resume",
+        "widen",
         "block"
       ]
     },
     "answer": {
-      "word": "block",
-      "reason": "the fix lives wholly in the suite (the timing judgement), so a red-first run at HEAD cannot be red: the task needs regression mode, which an attempted task cannot be rescoped to; re-added in regression mode with the finished diff carried at refs/carry/tripwire-timing",
-      "at": "2026-12-26T08:31:06Z"
-    },
-    "wave": {
-      "id": "P228-w6",
-      "base": "ae494bec44efb9b25b6243d294e4e22428c77c20",
-      "tasks": [
-        "P228.33-o5v",
-        "P228.34-o5v"
-      ],
-      "width": 5,
-      "widthBasis": "executor.waveWidth 5",
-      "held": [
-        "P228.33-o5v",
-        "P228.34-o5v"
-      ],
-      "records": [
-        "docs/audit/audit-plan.json",
-        "docs/audit/phases/P228.json",
-        "docs/audit/phases/P1.json",
-        "docs/audit/phases/P2.json",
-        "docs/audit/phases/P3.json",
-        "docs/audit/phases/P4.json",
-        "docs/audit/phases/P5.json",
-        "docs/audit/phases/P6.json",
-        "docs/audit/phases/P7.json",
-        "docs/audit/phases/P8.json",
-        "docs/audit/phases/P9.json",
-        "docs/audit/phases/P10.json",
-        "docs/audit/phases/P11.json",
-        "docs/audit/phases/P12.json",
-        "docs/audit/phases/P13.json",
-        "docs/audit/phases/P14.json",
-        "docs/audit/phases/BF1.json",
-        "docs/audit/phases/BF2.json",
-        "docs/audit/phases/P15.json",
-        "docs/audit/phases/P16.json",
-        "docs/audit/phases/P17.json",
-        "docs/audit/phases/P18.json",
-        "docs/audit/phases/P19.json",
-        "docs/audit/phases/P20.json",
-        "docs/audit/phases/P21.json",
-        "docs/audit/phases/P22.json",
-        "docs/audit/phases/P23.json",
-        "docs/audit/phases/P24.json",
-        "docs/audit/phases/P25.json",
-        "docs/audit/phases/P26.json",
-        "docs/audit/phases/P27.json",
-        "docs/audit/phases/P28.json",
-        "docs/audit/phases/P29.json",
-        "docs/audit/phases/P31.json",
-        "docs/audit/phases/P32.json",
-        "docs/audit/phases/P33.json",
-        "docs/audit/phases/P34.json",
-        "docs/audit/phases/P35.json",
-        "docs/audit/phases/P36.json",
-        "docs/audit/phases/P37.json",
-        "docs/audit/phases/P38.json",
-        "docs/audit/phases/P39.json",
-        "docs/audit/phases/P40.json",
-        "docs/audit/phases/P41.json",
-        "docs/audit/phases/P42.json",
-        "docs/audit/phases/P43.json",
-        "docs/audit/phases/P44.json",
-        "docs/audit/phases/P45.json",
-        "docs/audit/phases/P46.json",
-        "docs/audit/phases/P47.json",
-        "docs/audit/phases/P48.json",
-        "docs/audit/phases/P49.json",
-        "docs/audit/phases/P50.json",
-        "docs/audit/phases/P51.json",
-        "docs/audit/phases/P52.json",
-        "docs/audit/phases/P53.json",
-        "docs/audit/phases/P54.json",
-        "docs/audit/phases/P55.json",
-        "docs/audit/phases/P56.json",
-        "docs/audit/phases/P57.json",
-        "docs/audit/phases/P58.json",
-        "docs/audit/phases/P59.json",
-        "docs/audit/phases/P60.json",
-        "docs/audit/phases/P61.json",
-        "docs/audit/phases/P62.json",
-        "docs/audit/phases/P63.json",
-        "docs/audit/phases/P64.json",
-        "docs/audit/phases/P65.json",
-        "docs/audit/phases/P66.json",
-        "docs/audit/phases/P67.json",
-        "docs/audit/phases/P68.json",
-        "docs/audit/phases/P69.json",
-        "docs/audit/phases/P70.json",
-        "docs/audit/phases/P71.json",
-        "docs/audit/phases/P72.json",
-        "docs/audit/phases/P73.json",
-        "docs/audit/phases/P74.json",
-        "docs/audit/phases/P75.json",
-        "docs/audit/phases/P76.json",
-        "docs/audit/phases/P77.json",
-        "docs/audit/phases/P78.json",
-        "docs/audit/phases/P79.json",
-        "docs/audit/phases/P80.json",
-        "docs/audit/phases/P81.json",
-        "docs/audit/phases/P82.json",
-        "docs/audit/phases/P83.json",
-        "docs/audit/phases/P85.json",
-        "docs/audit/phases/P86.json",
-        "docs/audit/phases/P84.json",
-        "docs/audit/phases/P87.json",
-        "docs/audit/phases/P88.json",
-        "docs/audit/phases/P89.json",
-        "docs/audit/phases/P90.json",
-        "docs/audit/phases/P91.json",
-        "docs/audit/phases/P92.json",
-        "docs/audit/phases/P93.json",
-        "docs/audit/phases/P94.json",
-        "docs/audit/phases/P95.json",
-        "docs/audit/phases/P96.json",
-        "docs/audit/phases/P97.json",
-        "docs/audit/phases/P98.json",
-        "docs/audit/phases/P99.json",
-        "docs/audit/phases/P100.json",
-        "docs/audit/phases/P101.json",
-        "docs/audit/phases/P102.json",
-        "docs/audit/phases/P103.json",
-        "docs/audit/phases/P104.json",
-        "docs/audit/phases/P105.json",
-        "docs/audit/phases/P106.json",
-        "docs/audit/phases/P107.json",
-        "docs/audit/phases/P108.json",
-        "docs/audit/phases/P109.json",
-        "docs/audit/phases/P110.json",
-        "docs/audit/phases/P111.json",
-        "docs/audit/phases/P112.json",
-        "docs/audit/phases/P113.json",
-        "docs/audit/phases/P114.json",
-        "docs/audit/phases/P115.json",
-        "docs/audit/phases/P116.json",
-        "docs/audit/phases/P117.json",
-        "docs/audit/phases/P118.json",
-        "docs/audit/phases/P119.json",
-        "docs/audit/phases/P120.json",
-        "docs/audit/phases/P121.json",
-        "docs/audit/phases/P122.json",
-        "docs/audit/phases/P123.json",
-        "docs/audit/phases/P124.json",
-        "docs/audit/phases/P126.json",
-        "docs/audit/phases/P127.json",
-        "docs/audit/phases/P125.json",
-        "docs/audit/phases/P128.json",
-        "docs/audit/phases/P129.json",
-        "docs/audit/phases/P130.json",
-        "docs/audit/phases/BF3.json",
-        "docs/audit/phases/BF4.json",
-        "docs/audit/phases/P131.json",
-        "docs/audit/phases/P132.json",
-        "docs/audit/phases/P133.json",
-        "docs/audit/phases/P134.json",
-        "docs/audit/phases/P135.json",
-        "docs/audit/phases/P136.json",
-        "docs/audit/phases/P137.json",
-        "docs/audit/phases/P138.json",
-        "docs/audit/phases/P139.json",
-        "docs/audit/phases/P140.json",
-        "docs/audit/phases/P141.json",
-        "docs/audit/phases/P142.json",
-        "docs/audit/phases/P143.json",
-        "docs/audit/phases/P144.json",
-        "docs/audit/phases/P145.json",
-        "docs/audit/phases/P146.json",
-        "docs/audit/phases/P147.json",
-        "docs/audit/phases/P148.json",
-        "docs/audit/phases/P149.json",
-        "docs/audit/phases/P150.json",
-        "docs/audit/phases/P151.json",
-        "docs/audit/phases/P152.json",
-        "docs/audit/phases/P153.json",
-        "docs/audit/phases/P154.json",
-        "docs/audit/phases/P155.json",
-        "docs/audit/phases/P156.json",
-        "docs/audit/phases/P157.json",
-        "docs/audit/phases/P158.json",
-        "docs/audit/phases/P159.json",
-        "docs/audit/phases/P160.json",
-        "docs/audit/phases/P161.json",
-        "docs/audit/phases/P162.json",
-        "docs/audit/phases/P163.json",
-        "docs/audit/phases/P164.json",
-        "docs/audit/phases/P165.json",
-        "docs/audit/phases/P166.json",
-        "docs/audit/phases/P167.json",
-        "docs/audit/phases/P168.json",
-        "docs/audit/phases/P169.json",
-        "docs/audit/phases/P170.json",
-        "docs/audit/phases/P171.json",
-        "docs/audit/phases/P172.json",
-        "docs/audit/phases/P173.json",
-        "docs/audit/phases/P174.json",
-        "docs/audit/phases/P175.json",
-        "docs/audit/phases/P176.json",
-        "docs/audit/phases/P177.json",
-        "docs/audit/phases/P178.json",
-        "docs/audit/phases/P179.json",
-        "docs/audit/phases/P180.json",
-        "docs/audit/phases/P181.json",
-        "docs/audit/phases/P182.json",
-        "docs/audit/phases/P183.json",
-        "docs/audit/phases/P184.json",
-        "docs/audit/phases/P185.json",
-        "docs/audit/phases/P186.json",
-        "docs/audit/phases/P187.json",
-        "docs/audit/phases/P188.json",
-        "docs/audit/phases/P189.json",
-        "docs/audit/phases/P190.json",
-        "docs/audit/phases/P191.json",
-        "docs/audit/phases/P192.json",
-        "docs/audit/phases/P193.json",
-        "docs/audit/phases/P194.json",
-        "docs/audit/phases/P195.json",
-        "docs/audit/phases/P196.json",
-        "docs/audit/phases/P197.json",
-        "docs/audit/phases/P198.json",
-        "docs/audit/phases/P199.json",
-        "docs/audit/phases/P200.json",
-        "docs/audit/phases/P201.json",
-        "docs/audit/phases/P202.json",
-        "docs/audit/phases/P203.json",
-        "docs/audit/phases/P204.json",
-        "docs/audit/phases/P205.json",
-        "docs/audit/phases/P206.json",
-        "docs/audit/phases/P207.json",
-        "docs/audit/phases/P208.json",
-        "docs/audit/phases/P209.json",
-        "docs/audit/phases/P211.json",
-        "docs/audit/phases/P210.json",
-        "docs/audit/phases/P212.json",
-        "docs/audit/phases/P213.json",
-        "docs/audit/phases/P214.json",
-        "docs/audit/phases/P215.json",
-        "docs/audit/phases/P216.json",
-        "docs/audit/phases/P217.json",
-        "docs/audit/phases/P218.json",
-        "docs/audit/phases/P219.json",
-        "docs/audit/phases/P220.json",
-        "docs/audit/phases/P221.json",
-        "docs/audit/phases/P222.json",
-        "docs/audit/phases/P223.json",
-        "docs/audit/phases/P224.json",
-        "docs/audit/phases/P225.json",
-        "docs/audit/phases/P226.json",
-        "docs/audit/phases/P227.json",
-        "docs/audit/journal",
-        "docs/audit/evidence/returns"
-      ],
-      "retired": [
-        "P228.34-o5v"
-      ]
+      "word": "widen",
+      "reason": "",
+      "at": "2026-12-26T08:47:31Z"
     }
   },
   "reviewPerTask": "signals",
