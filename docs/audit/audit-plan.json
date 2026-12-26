@@ -19815,7 +19815,8 @@
       "P219.8",
       "P228.33-o5v",
       "P228.35-o5v",
-      "P228.38-o5v"
+      "P228.38-o5v",
+      "P228.39-o5v"
     ],
     "changelog.d/P217.3.added.md": [
       "P217.3"
@@ -20387,13 +20388,20 @@
       "P228.35-o5v"
     ],
     "changelog.d/P228.36-o5v.fixed.md": [
-      "P228.36-o5v"
+      "P228.36-o5v",
+      "P228.40-o5v"
     ],
     "changelog.d/P228.37-o5v.fixed.md": [
       "P228.37-o5v"
     ],
     "changelog.d/P228.38-o5v.fixed.md": [
       "P228.38-o5v"
+    ],
+    "changelog.d/P228.39-o5v.fixed.md": [
+      "P228.39-o5v"
+    ],
+    "changelog.d/P228.40-o5v.fixed.md": [
+      "P228.40-o5v"
     ]
   },
   "bugs": [

@@ -129,25 +129,29 @@
         "severity": "low",
         "file": "tests/test_build_shop.py:1982",
         "issue": "The new `faults.append(...)` line is 108 characters, well past the 88–100 the rest of the file keeps to.",
-        "resolution": "Wrap the `got.get(\"deadline\", TRIPWIRE_DEADLINE)` argument onto a continuation line.",
-        "fixTask": "P228.38-o5v"
+        "resolution": "fixed in P228.38-o5v (a9b25c2621c8): Wrap the `got.get(\"deadline\", TRIPWIRE_DEADLINE)` argument onto a continuation line.",
+        "fixTask": "P228.38-o5v",
+        "commit": "a9b25c2621c8",
+        "status": "fixed"
       },
       {
         "id": "P228-R12",
         "severity": "low",
         "file": "changelog.d/P228.36-o5v.fixed.md:1",
         "issue": "The fragment the task declared was not written. The executor says a test-only change has nothing to describe. The two neighbouring tasks, P228.35 and P228.34, each wrote one for work that was largely test-side, and this one's absence is not caught by anything I read.",
-        "resolution": "Either write a one-line fixed fragment saying the commit route's config hand-over to the held reading is now pinned by a case, or drop the file from the task's declared files."
+        "resolution": "Either write a one-line fixed fragment saying the commit route's config hand-over to the held reading is now pinned by a case, or drop the file from the task's declared files.",
+        "fixTask": "P228.40-o5v"
       },
       {
         "id": "P228-R13",
         "severity": "low",
         "file": "tests/test_build_shop.py:2279",
         "issue": "`_line_width_case` opens the suite with `open(...)` and no `encoding`, while the file's other reads pass `encoding=\"utf-8\"` (for example lines 413 and 592). The file is pure ASCII now, so the case passes. A non-ASCII character added to the suite later would raise UnicodeDecodeError under the cp1252 sweep instead of giving a readable red. It would also report only the first 5 over-long lines.",
-        "resolution": "Open the file with `encoding=\"utf-8\"`, as the neighbouring cases do."
+        "resolution": "Open the file with `encoding=\"utf-8\"`, as the neighbouring cases do.",
+        "fixTask": "P228.39-o5v"
       }
     ],
-    "outcome": "[findings: 13 - 1 high, 0 med, 12 low; 10 with a recorded fix commit]"
+    "outcome": "[findings: 13 - 1 high, 0 med, 12 low; 11 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -19352,7 +19356,7 @@
     {
       "id": "P228.38-o5v",
       "title": "fix P228-R11: The new `faults.append(...)` line is 108 characters, well past ...",
-      "status": "in_progress",
+      "status": "done",
       "description": "The new `faults.append(...)` line is 108 characters, well past the 88–100 the rest of the file keeps to.\n\nAcceptance:\n(1) Wrap the `got.get(\"deadline\", TRIPWIRE_DEADLINE)` argument onto a continuation line.",
       "files": [
         "tests/test_build_shop.py",
@@ -19376,14 +19380,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "a9b25c2621c8",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P228.38-o5v.fixed.md, tests/test_build_shop.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P228.38-o5v written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-26T09:07:01Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-26T09:52:05Z",
+      "verifiedBy": [
+        "tests/test_build_shop.py: the case P228-R11 asks for, locking the behaviour at HEAD"
+      ],
       "notes": [
         {
           "at": "2026-12-26T08:54:10Z",
@@ -19497,17 +19503,17 @@
             "ms": 21456,
             "round": 1,
             "startedAt": "2026-12-26T09:50:09Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit a9b25c2621c8",
+            "kind": "commit",
+            "ms": 3679,
+            "startedAt": "2026-12-26T09:51:56Z"
           }
         ],
         "firstStartedAt": "2026-12-26T09:07:01Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-26T09:07:01Z",
-        "dirtyPaths": 2,
-        "record": "b152f89aa555750c8b04e1c4149aa1f5"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -19767,13 +19773,148 @@
             "returnDigest": "sha256:0921cc7fbebaab9a43722ed4542479858c701eb0e44dfc0c446ad0bde53a9f77"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "a9b25c2621c8",
+        "at": "2026-12-26T09:52:05Z",
+        "return": "P228.38-o5v `reviewerRecord` (start 2026-12-26T09:07:01Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-26T09:49:38Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "f5cfd7d6cd0252a8cf54508f2838e5c27f845bfc",
+        "status": "not-attempted"
       }
+    },
+    {
+      "id": "P228.39-o5v",
+      "title": "fix P228-R13: `_line_width_case` opens the suite with `open(...)` and no `enc...",
+      "status": "in_progress",
+      "description": "`_line_width_case` opens the suite with `open(...)` and no `encoding`, while the file's other reads pass `encoding=\"utf-8\"` (for example lines 413 and 592). The file is pure ASCII now, so the case passes. A non-ASCII character added to the suite later would raise UnicodeDecodeError under the cp1252 sweep instead of giving a readable red. It would also report only the first 5 over-long lines.\n\nAcceptance:\n(1) Open the file with `encoding=\"utf-8\"`, as the neighbouring cases do.",
+      "files": [
+        "tests/test_build_shop.py",
+        "changelog.d/P228.39-o5v.fixed.md"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_build_shop.py: the case P228-R13 asks for, locking the behaviour at HEAD"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_build_shop.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-26T10:05:03Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T09:53:21Z",
+          "text": "scope: changelog.d/P228.39-o5v.fixed.md, the changelog fragment this project's `fixChangelogFragment` names for a fix task"
+        },
+        {
+          "at": "2026-12-26T09:53:21Z",
+          "text": "scope: tests/test_build_shop.py, every path the finding(s) P228-R13 name"
+        },
+        {
+          "at": "2026-12-26T09:53:21Z",
+          "text": "no test runner in this task's gate for the test P228-R13 asks for: the gate is ['python3 tools/sweep-selftests.py tests/test_build_shop.py'], derived as narrowed to this task's tests.add paths, in the spelling meta.phaseGate.derived.spelling records; name the runner with `retarget --gate-set`, or the test will have nothing that runs it"
+        }
+      ],
+      "fixes": [
+        "P228-R13"
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-26T10:05:03Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-26T10:05:03Z",
+        "dirtyPaths": 3,
+        "record": "3cd3415d3314757f9d6cc544450cc832"
+      }
+    },
+    {
+      "id": "P228.40-o5v",
+      "title": "Write the changelog fragment the held-reading spy task declared",
+      "status": "pending",
+      "description": "Acceptance: (1) the changelog fragment that the earlier spy task declared and never wrote exists, kind fixed, one sentence saying what the commit-route spy now proves (it records and asserts the config the verb loaded, and None on the direct twin); (2) python3 tools/release.py changelog-check passes. The repository rule in CONTRIBUTING.md (Release rule) wants every fragment a task declares.",
+      "files": [
+        "changelog.d/P228.36-o5v.fixed.md",
+        "changelog.d/P228.40-o5v.fixed.md"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "selftests",
+          "validate",
+          "plugin-validate",
+          "gate",
+          "report",
+          "lint",
+          "shots",
+          "interactive",
+          "vitest"
+        ],
+        "gateBasis": "files-no-suite"
+      },
+      "model": "claude-sonnet-5-5",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-26T09:53:38Z",
+          "text": "scope: changelog.d/P228.40-o5v.fixed.md, the changelog fragment this project's `fixChangelogFragment` names for a fix task"
+        },
+        {
+          "at": "2026-12-26T09:53:38Z",
+          "text": "scope: changelog.d/P228.36-o5v.fixed.md matches no tracked file and is not written"
+        },
+        {
+          "at": "2026-12-26T09:53:38Z",
+          "text": "no tests.add clause for P228-R12: no test file is named, placed or mapped for it; name the case with `scope --tests-add \"<path>: <what it asserts>\"`"
+        }
+      ],
+      "fixes": [
+        "P228-R12"
+      ]
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
   "openChoices": [],
   "drive": {
-    "waves": 7,
+    "waves": 8,
     "deferredRun": {
       "checked": {
         "P228.1": "2026-12-25T15:58:03Z.4812a5",
@@ -19804,14 +19945,17 @@
         "P228.31-o5v": "2026-12-26T07:06:45Z.b1c841",
         "P228.32-o5v": "2026-12-26T07:38:06Z.2a39d0",
         "P228.34-o5v": "2026-12-26T08:25:54Z.5fc5fd",
-        "P228.35-o5v": "2026-12-26T08:50:59Z.a9e235"
+        "P228.35-o5v": "2026-12-26T08:50:59Z.a9e235",
+        "P228.36-o5v": "2026-12-26T09:16:59Z.1b16d5",
+        "P228.37-o5v": "2026-12-26T09:38:45Z.573437",
+        "P228.38-o5v": "2026-12-26T09:49:29Z.8f3775"
       }
     },
     "stop": {
-      "at": "2026-12-26T08:53:28Z",
+      "at": "2026-12-26T09:52:57Z",
       "decision": "triage",
       "subject": "P228",
-      "basis": "no phase review is due; 3 finding(s) open",
+      "basis": "no phase review is due; 2 finding(s) open",
       "options": [
         "sign-off",
         "fix",
@@ -19825,263 +19969,18 @@
     "answer": {
       "word": "fix",
       "reason": "",
-      "at": "2026-12-26T08:53:56Z"
+      "at": "2026-12-26T09:53:16Z"
     },
     "wave": {
-      "id": "P228-w7",
-      "base": "b15d896cf9060fa75b6178ccf288e78c6dfe198c",
+      "id": "P228-w8",
+      "base": "a9b25c2621c8f64041950865cae43b749560e2af",
       "tasks": [
-        "P228.36-o5v",
-        "P228.37-o5v",
-        "P228.38-o5v"
+        "P228.39-o5v",
+        "P228.40-o5v"
       ],
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
-      "held": [
-        "P228.36-o5v",
-        "P228.37-o5v",
-        "P228.38-o5v"
-      ],
-      "records": [
-        "docs/audit/audit-plan.json",
-        "docs/audit/phases/P228.json",
-        "docs/audit/phases/P1.json",
-        "docs/audit/phases/P2.json",
-        "docs/audit/phases/P3.json",
-        "docs/audit/phases/P4.json",
-        "docs/audit/phases/P5.json",
-        "docs/audit/phases/P6.json",
-        "docs/audit/phases/P7.json",
-        "docs/audit/phases/P8.json",
-        "docs/audit/phases/P9.json",
-        "docs/audit/phases/P10.json",
-        "docs/audit/phases/P11.json",
-        "docs/audit/phases/P12.json",
-        "docs/audit/phases/P13.json",
-        "docs/audit/phases/P14.json",
-        "docs/audit/phases/BF1.json",
-        "docs/audit/phases/BF2.json",
-        "docs/audit/phases/P15.json",
-        "docs/audit/phases/P16.json",
-        "docs/audit/phases/P17.json",
-        "docs/audit/phases/P18.json",
-        "docs/audit/phases/P19.json",
-        "docs/audit/phases/P20.json",
-        "docs/audit/phases/P21.json",
-        "docs/audit/phases/P22.json",
-        "docs/audit/phases/P23.json",
-        "docs/audit/phases/P24.json",
-        "docs/audit/phases/P25.json",
-        "docs/audit/phases/P26.json",
-        "docs/audit/phases/P27.json",
-        "docs/audit/phases/P28.json",
-        "docs/audit/phases/P29.json",
-        "docs/audit/phases/P31.json",
-        "docs/audit/phases/P32.json",
-        "docs/audit/phases/P33.json",
-        "docs/audit/phases/P34.json",
-        "docs/audit/phases/P35.json",
-        "docs/audit/phases/P36.json",
-        "docs/audit/phases/P37.json",
-        "docs/audit/phases/P38.json",
-        "docs/audit/phases/P39.json",
-        "docs/audit/phases/P40.json",
-        "docs/audit/phases/P41.json",
-        "docs/audit/phases/P42.json",
-        "docs/audit/phases/P43.json",
-        "docs/audit/phases/P44.json",
-        "docs/audit/phases/P45.json",
-        "docs/audit/phases/P46.json",
-        "docs/audit/phases/P47.json",
-        "docs/audit/phases/P48.json",
-        "docs/audit/phases/P49.json",
-        "docs/audit/phases/P50.json",
-        "docs/audit/phases/P51.json",
-        "docs/audit/phases/P52.json",
-        "docs/audit/phases/P53.json",
-        "docs/audit/phases/P54.json",
-        "docs/audit/phases/P55.json",
-        "docs/audit/phases/P56.json",
-        "docs/audit/phases/P57.json",
-        "docs/audit/phases/P58.json",
-        "docs/audit/phases/P59.json",
-        "docs/audit/phases/P60.json",
-        "docs/audit/phases/P61.json",
-        "docs/audit/phases/P62.json",
-        "docs/audit/phases/P63.json",
-        "docs/audit/phases/P64.json",
-        "docs/audit/phases/P65.json",
-        "docs/audit/phases/P66.json",
-        "docs/audit/phases/P67.json",
-        "docs/audit/phases/P68.json",
-        "docs/audit/phases/P69.json",
-        "docs/audit/phases/P70.json",
-        "docs/audit/phases/P71.json",
-        "docs/audit/phases/P72.json",
-        "docs/audit/phases/P73.json",
-        "docs/audit/phases/P74.json",
-        "docs/audit/phases/P75.json",
-        "docs/audit/phases/P76.json",
-        "docs/audit/phases/P77.json",
-        "docs/audit/phases/P78.json",
-        "docs/audit/phases/P79.json",
-        "docs/audit/phases/P80.json",
-        "docs/audit/phases/P81.json",
-        "docs/audit/phases/P82.json",
-        "docs/audit/phases/P83.json",
-        "docs/audit/phases/P85.json",
-        "docs/audit/phases/P86.json",
-        "docs/audit/phases/P84.json",
-        "docs/audit/phases/P87.json",
-        "docs/audit/phases/P88.json",
-        "docs/audit/phases/P89.json",
-        "docs/audit/phases/P90.json",
-        "docs/audit/phases/P91.json",
-        "docs/audit/phases/P92.json",
-        "docs/audit/phases/P93.json",
-        "docs/audit/phases/P94.json",
-        "docs/audit/phases/P95.json",
-        "docs/audit/phases/P96.json",
-        "docs/audit/phases/P97.json",
-        "docs/audit/phases/P98.json",
-        "docs/audit/phases/P99.json",
-        "docs/audit/phases/P100.json",
-        "docs/audit/phases/P101.json",
-        "docs/audit/phases/P102.json",
-        "docs/audit/phases/P103.json",
-        "docs/audit/phases/P104.json",
-        "docs/audit/phases/P105.json",
-        "docs/audit/phases/P106.json",
-        "docs/audit/phases/P107.json",
-        "docs/audit/phases/P108.json",
-        "docs/audit/phases/P109.json",
-        "docs/audit/phases/P110.json",
-        "docs/audit/phases/P111.json",
-        "docs/audit/phases/P112.json",
-        "docs/audit/phases/P113.json",
-        "docs/audit/phases/P114.json",
-        "docs/audit/phases/P115.json",
-        "docs/audit/phases/P116.json",
-        "docs/audit/phases/P117.json",
-        "docs/audit/phases/P118.json",
-        "docs/audit/phases/P119.json",
-        "docs/audit/phases/P120.json",
-        "docs/audit/phases/P121.json",
-        "docs/audit/phases/P122.json",
-        "docs/audit/phases/P123.json",
-        "docs/audit/phases/P124.json",
-        "docs/audit/phases/P126.json",
-        "docs/audit/phases/P127.json",
-        "docs/audit/phases/P125.json",
-        "docs/audit/phases/P128.json",
-        "docs/audit/phases/P129.json",
-        "docs/audit/phases/P130.json",
-        "docs/audit/phases/BF3.json",
-        "docs/audit/phases/BF4.json",
-        "docs/audit/phases/P131.json",
-        "docs/audit/phases/P132.json",
-        "docs/audit/phases/P133.json",
-        "docs/audit/phases/P134.json",
-        "docs/audit/phases/P135.json",
-        "docs/audit/phases/P136.json",
-        "docs/audit/phases/P137.json",
-        "docs/audit/phases/P138.json",
-        "docs/audit/phases/P139.json",
-        "docs/audit/phases/P140.json",
-        "docs/audit/phases/P141.json",
-        "docs/audit/phases/P142.json",
-        "docs/audit/phases/P143.json",
-        "docs/audit/phases/P144.json",
-        "docs/audit/phases/P145.json",
-        "docs/audit/phases/P146.json",
-        "docs/audit/phases/P147.json",
-        "docs/audit/phases/P148.json",
-        "docs/audit/phases/P149.json",
-        "docs/audit/phases/P150.json",
-        "docs/audit/phases/P151.json",
-        "docs/audit/phases/P152.json",
-        "docs/audit/phases/P153.json",
-        "docs/audit/phases/P154.json",
-        "docs/audit/phases/P155.json",
-        "docs/audit/phases/P156.json",
-        "docs/audit/phases/P157.json",
-        "docs/audit/phases/P158.json",
-        "docs/audit/phases/P159.json",
-        "docs/audit/phases/P160.json",
-        "docs/audit/phases/P161.json",
-        "docs/audit/phases/P162.json",
-        "docs/audit/phases/P163.json",
-        "docs/audit/phases/P164.json",
-        "docs/audit/phases/P165.json",
-        "docs/audit/phases/P166.json",
-        "docs/audit/phases/P167.json",
-        "docs/audit/phases/P168.json",
-        "docs/audit/phases/P169.json",
-        "docs/audit/phases/P170.json",
-        "docs/audit/phases/P171.json",
-        "docs/audit/phases/P172.json",
-        "docs/audit/phases/P173.json",
-        "docs/audit/phases/P174.json",
-        "docs/audit/phases/P175.json",
-        "docs/audit/phases/P176.json",
-        "docs/audit/phases/P177.json",
-        "docs/audit/phases/P178.json",
-        "docs/audit/phases/P179.json",
-        "docs/audit/phases/P180.json",
-        "docs/audit/phases/P181.json",
-        "docs/audit/phases/P182.json",
-        "docs/audit/phases/P183.json",
-        "docs/audit/phases/P184.json",
-        "docs/audit/phases/P185.json",
-        "docs/audit/phases/P186.json",
-        "docs/audit/phases/P187.json",
-        "docs/audit/phases/P188.json",
-        "docs/audit/phases/P189.json",
-        "docs/audit/phases/P190.json",
-        "docs/audit/phases/P191.json",
-        "docs/audit/phases/P192.json",
-        "docs/audit/phases/P193.json",
-        "docs/audit/phases/P194.json",
-        "docs/audit/phases/P195.json",
-        "docs/audit/phases/P196.json",
-        "docs/audit/phases/P197.json",
-        "docs/audit/phases/P198.json",
-        "docs/audit/phases/P199.json",
-        "docs/audit/phases/P200.json",
-        "docs/audit/phases/P201.json",
-        "docs/audit/phases/P202.json",
-        "docs/audit/phases/P203.json",
-        "docs/audit/phases/P204.json",
-        "docs/audit/phases/P205.json",
-        "docs/audit/phases/P206.json",
-        "docs/audit/phases/P207.json",
-        "docs/audit/phases/P208.json",
-        "docs/audit/phases/P209.json",
-        "docs/audit/phases/P211.json",
-        "docs/audit/phases/P210.json",
-        "docs/audit/phases/P212.json",
-        "docs/audit/phases/P213.json",
-        "docs/audit/phases/P214.json",
-        "docs/audit/phases/P215.json",
-        "docs/audit/phases/P216.json",
-        "docs/audit/phases/P217.json",
-        "docs/audit/phases/P218.json",
-        "docs/audit/phases/P219.json",
-        "docs/audit/phases/P220.json",
-        "docs/audit/phases/P221.json",
-        "docs/audit/phases/P222.json",
-        "docs/audit/phases/P223.json",
-        "docs/audit/phases/P224.json",
-        "docs/audit/phases/P225.json",
-        "docs/audit/phases/P226.json",
-        "docs/audit/phases/P227.json",
-        "docs/audit/journal",
-        "docs/audit/evidence/returns"
-      ],
-      "retired": [
-        "P228.36-o5v",
-        "P228.37-o5v"
-      ]
+      "held": []
     }
   },
   "reviewPerTask": "signals",
