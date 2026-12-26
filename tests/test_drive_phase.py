@@ -5929,8 +5929,13 @@ def _writer_scope_request_cases(check):
     with _Env(root):
         _verb(root, "audit-task.py", ["note", "P1.1", mpath, "--project-dir",
                                       root, "--text", _WSR_CORRECTION])
+    # The note is stamped at the round's own dispatch, the moment a resume
+    # of that session counts from, so it is ordered by stamp without waiting
+    # for the clock.
+    round_at = max(d.get("at") or "" for d in M.writer_state(
+        _drive_ctx(root, mpath), tasks_of(mpath).get("P1.1") or {})["dispatches"])
     _date_notes(M, mpath, "P1.1", "2000-01-01T00:00:00Z", _WSR_CORRECTION,
-                "2000-01-01T00:00:01Z")
+                round_at)
     widen_code, widened = _signal_next(M, root, mpath, "--answer", "widen")
     argv, fed = _clause_prompt(M, root, mpath)
     task = tasks_of(mpath).get("P1.1") or {}
@@ -5953,12 +5958,20 @@ def _writer_scope_request_cases(check):
           fed.count(_WSR_CORRECTION) == 1 and fed.count(note_line) == 1
           and fed.index("Operator corrections since your session started:")
           < fed.index(_WSR_CORRECTION))
-    # THE OTHER DIRECTION: the widen's hand-out note now stands newest, so the
-    # same note is not quoted again by a resume made after it.
-    shown = M.correction_lines(None, tasks_of(mpath).get("P1.1") or {})
-    check("wsr3c once the widen's hand-out is noted, the note it carried is no "
-          "longer unseen - a later resume quotes nothing: %r" % (shown,),
-          shown == [])
+    # THE OTHER DIRECTION: the widen's resume is now the session's newest
+    # prompt, so a later resume of it does not quote the same note again.
+    # A stamp in the same second as the session's newest prompt is quoted
+    # again by rule, so the case reads which side of it the note fell.
+    after_widen = tasks_of(mpath).get("P1.1") or {}
+    since = M.session_prompted_at(_drive_ctx(root, mpath), after_widen,
+                                  WRITER_SESSION)
+    shown = "\n".join(M.correction_lines(None, after_widen, since))
+    check("wsr3c the widen's resume is the session's newest prompt, and a "
+          "later resume quotes the note it carried only when stamped in that "
+          "same second: %r" % ((round_at, since, shown),),
+          bool(since) and since >= round_at
+          and (shown.count(_WSR_CORRECTION) == 1 if since == round_at
+               else shown == ""))
 
     _code_f, line_f = _writer_round(M, root, mpath, bindir, log, "0.42",
                                     edit={_XS_ASIDE: _WSR_GUIDE},
@@ -39029,7 +39042,9 @@ def _wrc_widen_correction_cases(check):
                              "origin": "drive"})
     M.unsettled_stop = lambda ctx, task, tree=None: None
     M.task_writer = lambda ctx, task: ("writer", None)
-    M.writer_state = lambda ctx, task: {"resumes": 0, "seq": 1, "dispatches": []}
+    M.writer_state = lambda ctx, task: {"resumes": 0, "seq": 1, "dispatches": [
+        {"seq": 0, "round": 0, "at": "2000-01-01T00:00:01Z",
+         "argv": ["--resume", WRITER_SESSION]}]}
     M.session_record = lambda ctx, task, seq: os.path.join(scratch, "rec.jsonl")
     M.open_dispatch = lambda ctx, task, round_n, build, tree, kind=None: (
         {}, ["argv"])
@@ -39084,7 +39099,9 @@ def _rsc_resume_correction_cases(check):
         check("rsc1 the driver loads", False, why)
         return
     scratch = tempfile.mkdtemp(prefix="rsc-")
-    held = {"resumes": 0, "seq": 1, "dispatches": []}
+    held = {"resumes": 0, "seq": 1, "dispatches": [
+        {"seq": 0, "round": 0, "at": "2000-01-01T00:00:01Z",
+         "argv": ["--resume", WRITER_SESSION]}]}
     prompt = os.path.join(scratch, "rec.prompt.md")
     M.unsettled_stop = lambda ctx, task, tree=None: None
     M.task_writer = lambda ctx, task: ("writer", None)
@@ -39112,11 +39129,13 @@ def _rsc_resume_correction_cases(check):
              M.REVIEW_NOTE % ("session", _STEP_START, 1),
              M.SCOPE_REQUEST_NOTE % ("src/x.py", "needs it"),
              "%s after the red proof (submit): tests/t.py" % (M.TESTS_DRIFT,)]
-    after = [{"at": "2999-01-01T00:00:01Z", "text": mark}] + [
-        {"at": "2999-01-01T00:00:02Z", "text": text} for text in drive] + [
-        {"at": "2999-01-01T00:00:03Z", "text": "scope: x", "reader": "y"}]
-    # The old note is an operator's, and an earlier writer hand-out came after
-    # it, so a writer was already shown it; the note the verb wrote after that
+    after = [{"at": "2999-01-01T00:00:01Z", "text": mark, "origin": "drive"}] + [
+        {"at": "2999-01-01T00:00:02Z", "text": text, "origin": "drive"}
+        for text in drive] + [
+        {"at": "2999-01-01T00:00:03Z", "text": "scope: x", "reader": "y",
+         "origin": "drive"}]
+    # The old note is an operator's, and the session's hand-out (its dispatch
+    # in `held`) came after it, so this session was already shown it; the note the verb wrote after that
     # hand-out carries the operator's origin, as `audit-task.py note` stamps it.
     shown = [{"at": "2000-01-01T00:00:00Z", "text": old_note, "origin": "operator"},
              {"at": "2000-01-01T00:00:01Z", "text": M.stop_note_text(
@@ -39216,6 +39235,131 @@ def _rsf_findings_correction_cases(check):
           % (texts["quiet"],),
           texts["quiet"] == M.resume_prompt(lines, head)
           and "Operator corrections" not in texts["quiet"])
+
+
+def _csb_cold_sendback_cases(check):
+    """A findings hand-out to a COLD writer session opens a fresh session, so
+    its prompt carries every operator note on the task as it stands now -
+    including one written after the brief on disk was - rendered again, not
+    replayed from that brief, and quoted once."""
+    M, why = _unit_driver("drive_phase_csb")
+    if M is None:
+        check("csb1 the driver loads", False, why)
+        return
+    scratch = tempfile.mkdtemp(prefix="csb-")
+    prompt = os.path.join(scratch, "rec.prompt.md")
+    brief = os.path.join(scratch, "brief.md")
+    early = "operator: keep the endpoint name"
+    late = "operator: the ceiling is 1.6x, written after the hand-out"
+    reason = "flaky infra the first time; rerun as-is"
+    reason_line = "- Retry reason given with this start: %s" % (reason,)
+    section = ("Operator notes on this attempt:\nThese notes correct the "
+               "description below; where a note and the description "
+               "disagree, the note wins.\n")
+    plain = "Task title\n\n%s- Note of 2000-01-01T00:00:00Z: %s\n\nthe description\n" % (
+        section, early)
+    retried = "Task title\n\n%s%s\n- Note of 2000-01-01T00:00:00Z: %s\n\nthe description\n" % (
+        section, reason_line, early)
+    M.warm_session = lambda ctx, task, last, tree=None: (None, "cold")
+    M.writer_state = lambda ctx, task: {"resumes": 0, "seq": 1, "dispatches": []}
+    M.session_record = lambda ctx, task, seq: os.path.join(scratch, "rec.jsonl")
+    M.open_dispatch = lambda ctx, task, round_n, build, tree, kind=None: (
+        {}, ["argv"])
+    M.writer_said = lambda *a, **k: ("said",)
+    M.project_relative = lambda ctx, path: path
+    lines = ["- high src/f1.txt: the ceiling is read from the wrong key"]
+    head = "The review found these:"
+    notes = [{"at": "2000-01-01T00:00:00Z", "text": early, "origin": "operator"},
+             {"at": "2000-01-01T00:00:01Z", "origin": "drive",
+              "text": M.stop_note_text(_step_task(), "executor", "session")},
+             {"at": "2999-01-01T00:00:00Z", "text": late, "origin": "operator"}]
+    texts = {}
+    try:
+        for name, task, text in (("noted", _step_task(notes=notes), plain),
+                                 ("quiet", _step_task(), plain),
+                                 ("retried", _step_task(), retried)):
+            with open(brief, "w", encoding="utf-8") as fh:
+                fh.write(text)
+            M.findings_dispatch(_step_ctx(), task, "writer", brief, lines, head,
+                                {"session": WRITER_SESSION}, what="findings")
+            with open(prompt, "r", encoding="utf-8") as fh:
+                texts[name] = fh.read()
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    said = texts["noted"]
+    late_line = "- Note of 2999-01-01T00:00:00Z: %s" % (late,)
+    check("csb1 a cold send-back's prompt carries every operator note, each "
+          "once - the one the brief already held and one written after the "
+          "hand-out - above the findings: %r" % (said,),
+          said.count(late_line) == 1 and said.count(early) == 1
+          and said.count("- Note of ") == 2
+          and said.index(late_line) < said.index(head) < said.index(lines[0])
+          and "the description" in said)
+    check("csb2 THE TWIN: a cold send-back of a task with no note replays "
+          "the brief with its stale note section taken out, and adds no "
+          "correction heading: %r" % (texts["quiet"],),
+          early not in texts["quiet"] and "Operator" not in texts["quiet"]
+          and texts["quiet"].count(head) == 1 and "the description" in texts["quiet"])
+    kept = texts["retried"]
+    check("csb4 the start's retry reason in the brief stays in a cold "
+          "send-back's prompt, once, under the brief's operator-notes heading "
+          "and above the description, while the brief's stale note is taken "
+          "out: %r" % (kept,),
+          kept.count(reason_line) == 1 and early not in kept
+          and kept.count("Operator notes on this attempt:") == 1
+          and kept.index("Operator notes on this attempt:")
+          < kept.index(reason_line) < kept.index("\nthe description\n")
+          < kept.index(head))
+    check("csb5 THE TWIN: a brief with no retry reason gives a cold "
+          "send-back's prompt no retry-reason line and no operator-notes "
+          "heading: %r" % (texts["quiet"],),
+          "Retry reason" not in texts["quiet"]
+          and "Operator notes on this attempt:" not in texts["quiet"])
+    check("csb3 THE PIN: the brief heading the drive strips is the one "
+          "audit-lookup writes",
+          M.BRIEF_NOTE_HEADINGS[0] == "%s:" % (_loader.load_script(
+              "audit-lookup.py", "audit_lookup_csb").OPERATOR_NOTES_TITLE,))
+
+
+def _rss_second_resume_cases(check):
+    """Each resume of one session quotes only the operator notes written since
+    that session's newest prompt: the first resume those since the hand-out,
+    the second those since the first resume - read off the dispatches the
+    drive's writer state holds for the session."""
+    M, why = _unit_driver("drive_phase_rss")
+    if M is None:
+        check("rss1 the driver loads", False, why)
+        return
+    a = "operator: before the hand-out"
+    b = "operator: after the hand-out, before resume 1"
+    c = "operator: after resume 1"
+    task = _step_task(notes=[
+        {"at": "2000-01-01T00:00:00Z", "text": a, "origin": "operator"},
+        {"at": "2000-01-01T00:00:20Z", "text": b, "origin": "operator"},
+        {"at": "2000-01-01T00:00:40Z", "text": c, "origin": "operator"}])
+    handout = {"seq": 0, "round": 0, "at": "2000-01-01T00:00:10Z", "argv": ["w"]}
+    resume1 = {"seq": 1, "round": 1, "at": "2000-01-01T00:00:30Z",
+               "argv": ["w", "--resume", WRITER_SESSION]}
+    other = {"seq": 2, "round": 0, "at": "2000-01-01T00:00:50Z",
+             "argv": ["w", "--resume", "another-session"]}
+    M.task_sessions = lambda task, role: [{"seq": 0, "sessionId": WRITER_SESSION}]
+    held = {"dispatches": [handout, other]}
+    M.writer_state = lambda ctx, task: dict(held)
+    first = "\n".join(M.resumed_corrections(_step_ctx(), task, WRITER_SESSION))
+    held["dispatches"] = [handout, resume1, other]
+    second = "\n".join(M.resumed_corrections(_step_ctx(), task, WRITER_SESSION))
+    check("rss1 the first resume quotes only the note since the hand-out: %r"
+          % (first,), first.count(b) == 1 and a not in first and c in first
+          and first.count("- Note of ") == 2)
+    check("rss2 the second resume quotes only the note since the first resume, "
+          "not what the first quoted: %r" % (second,),
+          second.count(c) == 1 and b not in second and a not in second
+          and second.count("- Note of ") == 1)
+    held["dispatches"] = []
+    check("rss3 THE TWIN: a session with no prompt on record is quoted every "
+          "note rather than none",
+          [t for t in (a, b, c) if t in "\n".join(
+              M.resumed_corrections(_step_ctx(), task, WRITER_SESSION))] == [a, b, c])
 
 
 def _ewr_record_cases(check):
@@ -39382,6 +39526,8 @@ def _ewr_cases(check):
     _ewr_resume_kind_cases(check)
     _rsc_resume_correction_cases(check)
     _rsf_findings_correction_cases(check)
+    _csb_cold_sendback_cases(check)
+    _rss_second_resume_cases(check)
     _wrc_widen_correction_cases(check)
     _ewr_record_cases(check)
     _ewr_said_cases(check)

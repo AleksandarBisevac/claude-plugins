@@ -507,21 +507,26 @@ OPERATOR_NOTES_LEAD = ("These notes correct the description below; where a "
 def operator_note_lines(phase, task):
     """The section the writer's prompt carries ABOVE the description - the
     retry reason of the current start (`retry_reason`) and every operator note
-    no writer was shown yet (`_filed_returns.unseen_operator_notes`), each
-    verbatim, under `OPERATOR_NOTES_TITLE` and `OPERATOR_NOTES_LEAD` - or []
-    when there is neither, so a task nobody corrected keeps its prompt's bytes. A retry
-    reason whose note does not read is said to be unknown, with the reason it
-    does not read, rather than dropped."""
+    on the task (`_filed_returns.prompt_notes` for a fresh session: a brief
+    always opens one), each verbatim, under `OPERATOR_NOTES_TITLE` and
+    `OPERATOR_NOTES_LEAD`, then every note whose author is not recorded under
+    its own heading without that authority
+    (`_filed_returns.unattributed_note_lines`) - or [] when there is none of
+    them, so a task nobody corrected keeps its prompt's bytes. A retry reason
+    whose note does not read is said to be unknown, with the reason it does
+    not read, rather than dropped."""
     try:
         reason = retry_reason(None, phase, task)
         items = ["- Retry reason given with this start: %s" % (reason,)] \
             if reason else []
     except _fr.MarkUnreadable as exc:
         items = ["- The retry reason of this start is not known: %s" % (exc,)]
-    items += ["- Note of %s: %s" % (at, text) for at, text in _fr.unseen_operator_notes(task)]
+    operator, unattributed = _fr.prompt_notes(task)
+    items += ["- Note of %s: %s" % (at, text) for at, text in operator]
+    below = _fr.unattributed_note_lines(unattributed)
     if not items:
-        return []
-    return ["%s:" % (OPERATOR_NOTES_TITLE,), OPERATOR_NOTES_LEAD] + items + [""]
+        return below
+    return ["%s:" % (OPERATOR_NOTES_TITLE,), OPERATOR_NOTES_LEAD] + items + [""] + below
 
 
 def gate_lines(manifest, entries):

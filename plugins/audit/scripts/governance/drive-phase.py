@@ -5220,21 +5220,48 @@ CORRECTIONS_LEAD = ("These come from the operator and take precedence over the "
                     "session; where they disagree, the correction wins.")
 
 
-def correction_lines(reason=None, task=None):
-    """The section a resumed writer's prompt carries ABOVE the failing lines:
-    the operator's `--reason` given with the answer, then every operator note
-    on `task` no writer was shown yet (`_filed_returns.unseen_operator_notes`,
-    the selection the writer's brief quotes),
-    each verbatim, under `CORRECTIONS_TITLE` and
-    `CORRECTIONS_LEAD` - or [] when there is neither, so an uncorrected
-    resume keeps its prompt's bytes."""
+def session_prompted_at(ctx, task, session):
+    """The `at` of the newest prompt `session` received for `task`'s current
+    start - its hand-out or any resume - or None when none is on record. Read
+    off the drive's writer state (`writer_state`'s `dispatches`, each stamped
+    by `open_dispatch`): a dispatch went to `session` when its command resumes
+    it (`--resume`) or when the outcome noted for its sequence names it."""
+    if not session:
+        return None
+    named = dict((e.get("seq"), e.get("sessionId"))
+                 for e in task_sessions(task, "writer") if e.get("sessionId"))
+    stamps = [d["at"] for d in writer_state(ctx, task)["dispatches"]
+              if isinstance(d.get("at"), str)
+              and session in (_argv_after(d.get("argv"), "--resume"),
+                              named.get(d.get("seq")))]
+    return max(stamps) if stamps else None
+
+
+def correction_lines(reason=None, task=None, since=None):
+    """The section a writer's prompt carries ABOVE the failing lines or
+    findings: the operator's `--reason` given with the answer, then the
+    operator notes on `task` the session has not been shown, each verbatim,
+    under `CORRECTIONS_TITLE` and `CORRECTIONS_LEAD`, then the notes whose
+    author is not recorded under their own heading
+    (`_filed_returns.unattributed_note_lines`) - or [] when there is none, so
+    an uncorrected resume keeps its prompt's bytes. `since` is the session's
+    newest prompt (`session_prompted_at`) for a resumed session; None for a
+    fresh one, which is given every note (`_filed_returns.prompt_notes`)."""
     items = ["- Reason given with this answer: %s" % (reason,)] \
         if isinstance(reason, str) and reason.strip() else []
-    items += ["- Note of %s: %s" % (at, text)
-              for at, text in _fr.unseen_operator_notes(task or {})]
+    operator, unattributed = _fr.prompt_notes(task or {}, since)
+    items += ["- Note of %s: %s" % (at, text) for at, text in operator]
+    below = _fr.unattributed_note_lines(unattributed)
     if not items:
-        return []
-    return ["%s:" % (CORRECTIONS_TITLE,), CORRECTIONS_LEAD] + items + [""]
+        return below
+    return ["%s:" % (CORRECTIONS_TITLE,), CORRECTIONS_LEAD] + items + [""] + below
+
+
+def resumed_corrections(ctx, task, session, reason=None):
+    """`correction_lines` for a prompt resuming `session`: the notes since its
+    newest prompt, or every note when no prompt to it is on record - a
+    session whose moment cannot be read is quoted all rather than none."""
+    return correction_lines(reason, task, session_prompted_at(ctx, task, session))
 
 
 def resume_prompt(lines, head=None, corrections=()):
@@ -5264,7 +5291,8 @@ def resume_writer(ctx, task, pending, tree=None):
             fh.write(resume_prompt(
                 pending.get("failing") or [], pending.get("prompt"),
                 pending[CORRECTIONS_KEY] if CORRECTIONS_KEY in pending
-                else correction_lines(pending.get(OPERATOR_REASON_KEY), task)))
+                else resumed_corrections(ctx, task, pending.get("session"),
+                                         pending.get(OPERATOR_REASON_KEY))))
     except OSError as exc:
         return _stopped(ctx, paths_last(
             "the resume prompt for %s could not be written" % (task["id"],),
@@ -9826,9 +9854,10 @@ def widen_requested(ctx, task, pending):
     nothing leaves it. The hand-out is noted again under the scope the task
     now holds, since the resumed session was told it, and the start's newest
     run is spent, as every resume's is. The prompt's corrections are read
-    BEFORE that hand-out is noted: `unseen_operator_notes` stops at the newest
-    writer hand-out, so read after it they would drop every operator note made
-    while the request waited - the correction the widen is meant to carry.
+    BEFORE that hand-out is noted: they are the notes since the session's
+    newest prompt (`resumed_corrections`), and the hand-out noted first would
+    stand as a newer moment, dropping every operator note made while the
+    request waited - the correction the widen is meant to carry.
 
     The requested files are read through `repointed_request` again, so a file
     that moved while the request waited is declared at its move target and
@@ -9844,8 +9873,8 @@ def widen_requested(ctx, task, pending):
     if stop is not None:
         return stop
     fresh = plan_task(ctx, task)
-    pending = dict(pending, **{CORRECTIONS_KEY: correction_lines(
-        pending.get(OPERATOR_REASON_KEY), fresh)})
+    pending = dict(pending, **{CORRECTIONS_KEY: resumed_corrections(
+        ctx, fresh, pending.get("session"), pending.get(OPERATOR_REASON_KEY))})
     refused = note_task(ctx, fresh, stop_note_text(fresh, "executor", "session"))
     if refused is not None:
         return _stopped(ctx, "the widened scope of %s could not be noted as the "
@@ -21425,6 +21454,56 @@ def warm_session(ctx, task, fix, tree=None):
     return (fix["session"] if idle < CACHE_LIFE_SECONDS else None), said
 
 
+def cold_prompt(brief_text, task, head, lines):
+    """The prompt a fresh session takes findings with: the notes rendered
+    again for a fresh session (`correction_lines`, every note on `task` as it
+    stands now), the brief written at the task's hand-out with its note lines
+    taken out (`strip_note_lines`), then the findings under `head`. The brief
+    on disk was written before any note added since, so replaying its note
+    lines would hand the session a stale set; its start's retry reason is
+    not a note and stays where the brief put it."""
+    corrections = correction_lines(None, task)
+    brief = strip_note_lines(brief_text).rstrip("\n")
+    if not corrections:
+        return "%s\n\n%s\n\n%s\n" % (brief, head, "\n".join(lines))
+    return "%s\n%s\n%s\n\n%s\n" % ("\n".join(corrections), brief, head,
+                                     "\n".join(lines))
+
+
+# The headings a brief's note sections open with (`audit-lookup.py`'s
+# `OPERATOR_NOTES_TITLE`, `_filed_returns.UNATTRIBUTED_NOTES_TITLE`); each is
+# followed by its lead line and runs to the first blank line. `audit-lookup.py`
+# is not imported here, so its title is restated and `test_drive_phase` pins it.
+BRIEF_NOTE_HEADINGS = ("Operator notes on this attempt:",
+                       _fr.UNATTRIBUTED_NOTES_TITLE + ":")
+BRIEF_NOTE_LINE = "- Note of "
+
+
+def strip_note_lines(text):
+    """`text` with every `BRIEF_NOTE_LINE` item of a section opening on a
+    `BRIEF_NOTE_HEADINGS` line removed. A section left with other items - the
+    start's retry reason - keeps its heading, lead and closing blank line; a
+    section left with none is removed whole."""
+    out, section = [], None
+    for line in text.split("\n"):
+        if section is not None:
+            if line != "":
+                section.append(line)
+                continue
+            items = [ln for ln in section[2:] if not ln.startswith(BRIEF_NOTE_LINE)]
+            out += section[:2] + items + [""] if items else []
+            section = None
+            continue
+        if line in BRIEF_NOTE_HEADINGS:
+            section = [line]
+            continue
+        out.append(line)
+    if section is not None:
+        items = [ln for ln in section[2:] if not ln.startswith(BRIEF_NOTE_LINE)]
+        out += section[:2] + items if items else []
+    return "\n".join(out)
+
+
 def findings_dispatch(ctx, task, writer, brief, lines, head, last, tree=None,
                       fresh=None, mark=None, what="", step=None, kind=None):
     """THE ONE ROUTE FINDINGS TAKE TO A TASK'S WRITER - the phase review's
@@ -21454,9 +21533,8 @@ def findings_dispatch(ctx, task, writer, brief, lines, head, last, tree=None,
                                         [("why", exc), ("brief", brief)]))
     os.makedirs(os.path.dirname(prompt), exist_ok=True)
     with open(prompt, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(resume_prompt(lines, head, correction_lines(None, task))
-                 if session else
-                 "%s\n\n%s\n\n%s\n" % (text.rstrip("\n"), head, "\n".join(lines)))
+        fh.write(resume_prompt(lines, head, resumed_corrections(ctx, task, session))
+                 if session else cold_prompt(text, task, head, lines))
     said = "%s go to %s (%s)" % (what, "a resume of session %s" % (
         session,) if session else "a fresh writer session", why)
     _record, argv = open_dispatch(ctx, task, 0, lambda record: writer_argv(

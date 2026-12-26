@@ -10209,8 +10209,8 @@ def cmd_note(args, out):
 
 # Who wrote a note the `note` verb appends: an operator, unless the drive says
 # it is its own record (`--from-drive`). The field is what the writer's brief
-# and a resumed writer's prompt select an operator's notes on
-# (`_filed_returns.unseen_operator_notes`), so no reader has to guess a note's
+# and every resumed or sent-back writer's prompt select an operator's notes on
+# (`_filed_returns.prompt_notes`), so no reader has to guess a note's
 # author from its words. The field's name and the operator's value are
 # `_filed_returns`', which reads them; only the drive's value is this verb's.
 NOTE_ORIGIN_DRIVE = "drive"

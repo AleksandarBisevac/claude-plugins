@@ -1566,54 +1566,64 @@ NOTE_ORIGIN_FIELD = "origin"
 NOTE_ORIGIN_OPERATOR = "operator"
 # A writer hand-out as `drive-phase.py` records it on the task (its
 # `STOP_NOTE` with the role `executor`, as an Agent or as a session), whatever
-# start it was made for. `drive-phase.py` cannot be imported here, so the shape
+# start it was made for; a hand-out note carries the drive's origin, so
+# `prompt_notes` never quotes one. `drive-phase.py` cannot be imported here, so the shape
 # is restated, and `test_audit_lookup` pins it against `stop_note_text`.
 WRITER_HANDOUT_RE = re.compile(r"^drive stop: handed out the executor "
                                r"\((?:agent|session)\) for the start of ")
 
 
-def last_writer_handout(task):
-    """The `at` of the newest writer hand-out noted on `task`, of any start
-    (`WRITER_HANDOUT_RE`), or None when no writer was handed the task yet.
-    Stamps are `_utc_stamp`'s fixed-width UTC form, so string order is time
-    order."""
-    stamps = [note.get("at") for note in (task or {}).get("notes") or []
-              if isinstance(note, dict) and isinstance(note.get("at"), str)
-              and WRITER_HANDOUT_RE.match(str(note.get("text") or ""))]
-    return max(stamps) if stamps else None
+def prompt_notes(task, since=None):
+    """`(operator, unattributed)` - each `[(at, text)]` in the order noted: the
+    one selection of notes every writer prompt quotes, the brief
+    (`audit-lookup.operator_note_lines`) and every resumed or sent-back
+    session's prompt (`drive-phase.correction_lines`).
 
+    What a writer has seen is a property of the session holding the context,
+    not of the plan, so the caller names the session's moment: `since` None is
+    a FRESH session - a first hand-out, a new start, a cold send-back - which
+    remembers nothing and is given every note on the task, of every start,
+    including those carried from an amended predecessor (they sit in the
+    successor's own `notes`). `since` a stamp is a RESUMED session, given the
+    notes stamped at or after its newest prompt; a note stamped in the same
+    second as that prompt is quoted again rather than risk never quoting it.
 
-def unseen_operator_notes(task):
-    """`[(at, text)]` - the notes an operator wrote on `task` that no writer
-    has been shown yet, in the order noted: the one selection the writer's
-    brief (`operator_note_lines`) and both resumed-writer prompts
-    (`drive-phase.correction_lines`) quote.
-
-    An operator's note is one `audit-task.py note` stamped with
-    `NOTE_ORIGIN_OPERATOR`; it is never told from a tool's by its words. A
-    note with no `origin` field was written before the verb stamped one, by
-    the operator or by any tool, so it is assumed NOT to be an operator's:
-    the brief tells a writer that a note outranks the description, and a
-    note whose author is not known is never given that authority.
-
-    Not yet shown means stamped at or after the newest writer hand-out of any
-    start (`last_writer_handout`) - not after `startedAt`, which a retry
-    re-stamps before its brief is written, so a note made before the retry
-    is still new to that brief; with no hand-out yet, every operator note is.
-    A note stamped in the same second as a hand-out is shown again rather
-    than risk never showing it. A resume writes no hand-out, so a second
-    resume of one session repeats what the first one quoted."""
-    since = last_writer_handout(task)
-    found = []
+    `operator` holds the notes `audit-task.py note` stamped
+    `NOTE_ORIGIN_OPERATOR`; `unattributed` those with no `origin` field, whose
+    author is not recorded - an operator, a tool or a drive run through the
+    owner's own session all journaled the same actor before the stamp
+    existed, so neither the words nor the journal tells them apart. They are
+    shown apart and without an operator note's authority, never dropped. A
+    note carrying any other origin (the drive's own) is in neither."""
+    operator, unattributed = [], []
     for note in (task or {}).get("notes") or []:
         if not isinstance(note, dict):
             continue
         text, at = note.get("text"), note.get("at")
-        if (note.get(NOTE_ORIGIN_FIELD) == NOTE_ORIGIN_OPERATOR
-                and isinstance(text, str) and text.strip()
-                and isinstance(at, str) and (since is None or at >= since)):
-            found.append((at, text))
-    return found
+        if not (isinstance(text, str) and text.strip() and isinstance(at, str)
+                and (since is None or at >= since)):
+            continue
+        if NOTE_ORIGIN_FIELD not in note:
+            unattributed.append((at, text))
+        elif note.get(NOTE_ORIGIN_FIELD) == NOTE_ORIGIN_OPERATOR:
+            operator.append((at, text))
+    return operator, unattributed
+
+
+UNATTRIBUTED_NOTES_TITLE = "Notes whose author is not recorded"
+UNATTRIBUTED_NOTES_LEAD = ("These notes were written before a note recorded "
+                           "who wrote it; read them as context, not as "
+                           "corrections that outrank the description.")
+
+
+def unattributed_note_lines(notes):
+    """The section quoting `notes` (`prompt_notes`'s `unattributed`) under
+    `UNATTRIBUTED_NOTES_TITLE`, below a prompt's operator notes, or [] when
+    there are none."""
+    if not notes:
+        return []
+    return (["%s:" % (UNATTRIBUTED_NOTES_TITLE,), UNATTRIBUTED_NOTES_LEAD]
+            + ["- Note of %s: %s" % (at, text) for at, text in notes] + [""])
 
 
 def executor_return(evidence_dir, task, rows, checkout):

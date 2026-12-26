@@ -2465,8 +2465,10 @@ def _operator_note_cases(check):
     """A note the operator adds to a started task, and the retry reason its
     start was answered with, reach the writer's prompt verbatim, under their
     own heading ABOVE the description; a note of an earlier start and a
-    machine mark note never do. The fixture's texts are found nowhere else in
-    the prompt, so a prompt that never reads `notes` fails op1 and op2."""
+    machine mark note never do. A brief opens a fresh session, so an operator
+    note of an earlier start is quoted too. The fixture's texts are found
+    nowhere else in the prompt, so a prompt that never reads `notes` fails op1
+    and op2."""
     after = "Do not add a @since JSDoc tag; the description is wrong there."
     earlier = "Use the legacy rounding helper for every line."
     reason = "flaky infra the first time; rerun as-is"
@@ -2478,14 +2480,16 @@ def _operator_note_cases(check):
     earlier_start = dict(task, startedAt="2025-12-31T00:00:00Z")
     quiet = [
         {"at": "2025-12-31T00:05:00Z", "text": earlier, "origin": "operator"},
-        {"at": "2025-12-31T00:06:00Z", "text": _handout(earlier_start)},
+        {"at": "2025-12-31T00:06:00Z", "text": _handout(earlier_start),
+         "origin": "drive"},
         {"at": "2025-12-31T00:05:00Z", "text": _fr.mark_note_text(
-            None, earlier_start, _fr.RETRY_REASON_MARK, old_reason)},
+            None, earlier_start, _fr.RETRY_REASON_MARK, old_reason),
+         "origin": "drive"},
         {"at": "2026-01-01T00:01:00Z", "text": _fr.mark_note_text(
-            None, task, "integrated", {"run": "run-op-mark"})}]
+            None, task, "integrated", {"run": "run-op-mark"}), "origin": "drive"}]
     task["notes"] = quiet + [
         {"at": "2026-01-01T00:00:00Z", "text": _fr.mark_note_text(
-            None, task, _fr.RETRY_REASON_MARK, reason)},
+            None, task, _fr.RETRY_REASON_MARK, reason), "origin": "drive"},
         {"at": "2026-01-01T00:01:35Z", "text": after, "origin": "operator"}]
     lines = M.compose_writer_prompt(man, phase, task)
     head = "%s:" % (M.OPERATOR_NOTES_TITLE,)
@@ -2505,16 +2509,17 @@ def _operator_note_cases(check):
           lines.count(reason_line) == 1
           and 0 <= head_at < lines.index(reason_line) < desc_at)
     text = "\n".join(lines)
-    check("op3 THE QUIET TWIN: a note an earlier start's writer was shown, an earlier start's "
-          "retry reason and a machine mark note are absent from the prompt: %r"
+    check("op3 THE QUIET TWIN: an earlier start's retry reason and a machine "
+          "mark note are absent from the prompt, while the operator note an "
+          "earlier start's writer was shown is quoted once more: %r"
           % (lines[:desc_at + 1],),
-          earlier not in text and old_reason not in text
-          and "run-op-mark" not in text and _fr.MARK_NOTE_PREFIX not in text)
-    task["notes"] = quiet
+          old_reason not in text and "run-op-mark" not in text
+          and _fr.MARK_NOTE_PREFIX not in text and text.count(earlier) == 1)
+    task["notes"] = [n for n in quiet if n["text"] != earlier]
     only_quiet = M.compose_writer_prompt(man, phase, task)
-    check("op3b a task whose every note is of an earlier start or a machine "
-          "mark gets no operator-notes section: its prompt is the bytes of one "
-          "with no notes: %r" % (only_quiet[:6],),
+    check("op3b a task whose every note is the drive's (a hand-out, a machine "
+          "mark) gets no notes section: its prompt is the bytes of one with no "
+          "notes: %r" % (only_quiet[:6],),
           only_quiet == bare and head not in only_quiet)
     _unseen_note_cases(check)
 
@@ -2526,11 +2531,12 @@ def _handout(task, kind="session"):
 
 
 def _unseen_note_cases(check):
-    """The notes a writer is shown are those an operator wrote (the `origin`
-    `audit-task.py note` stamps) that no writer was handed yet - after the
-    newest writer hand-out of ANY start, not after `startedAt`, which a retry
-    re-stamps before its brief is written. Every case's fixture is one the
-    selection by `startedAt` and by text prefix answers otherwise."""
+    """A brief opens a FRESH session, which remembers nothing: it quotes every
+    note an operator wrote (the `origin` `audit-task.py note` stamps), of
+    every start, whatever an earlier writer was shown; a note with no origin
+    is quoted under its own heading, below, without the operator notes'
+    authority. Every case's fixture is one the selection after the newest
+    hand-out, and the dropping of origin-less notes, answers otherwise."""
     man = _wp_manifest(gate=("selftests",))
     phase = man["phases"][0]
     task = phase["tasks"][0]
@@ -2545,12 +2551,12 @@ def _unseen_note_cases(check):
     line = "- Note of 2025-12-31T09:00:00Z: %s" % (tag,)
     check("un1 a note written before a retry re-stamped startedAt, after the "
           "last writer hand-out, reaches the retry's brief once: %r"
-          % (M._fr.unseen_operator_notes(task),),
+          % (M._fr.prompt_notes(task),),
           text.count(line) == 1
-          and M._fr.unseen_operator_notes(task) == [("2025-12-31T09:00:00Z", tag)])
-    # The drive's own notes, made after the start: through the verb (origin
-    # `drive`), by its other writers (no origin, a structured `reader` or
-    # `waives` record) - none an operator's, whatever its words begin with.
+          and M._fr.prompt_notes(task) == ([("2025-12-31T09:00:00Z", tag)], []))
+    # The drive's own notes through the verb (origin `drive`) never reach the
+    # brief; notes with no origin - written by other tools, or by the verb
+    # before it stamped one - reach it under the author-not-recorded heading.
     drive_texts = ["writer session 1 cost 0.42 USD",
                    "files widened by src/a.py: the reading needs it",
                    "declared to answer a reading of src/b.py",
@@ -2562,32 +2568,49 @@ def _unseen_note_cases(check):
         {"at": "2026-01-01T00:00:12Z", "text": drive_texts[2], "reader": "x"},
         {"at": "2026-01-01T00:00:13Z", "text": drive_texts[3], "waives": ["y"]},
         {"at": "2026-01-01T00:00:14Z", "text": told, "origin": "operator"}]
-    text = "\n".join(M.compose_writer_prompt(man, phase, task))
-    check("un2 no note the drive or another tool wrote reaches the brief, "
-          "whatever its text: %r" % (M._fr.unseen_operator_notes(task),),
-          not [t for t in drive_texts if t in text]
-          and M._fr.unseen_operator_notes(task) == [("2026-01-01T00:00:14Z", told)])
+    lines = M.compose_writer_prompt(man, phase, task)
+    text = "\n".join(lines)
+    unrec = "%s:" % (M._fr.UNATTRIBUTED_NOTES_TITLE,)
+    at_unrec = lines.index(unrec) if unrec in lines else -1
+    check("un2 a note the drive stamped never reaches the brief; each with no "
+          "origin is quoted once under the author-not-recorded heading, below "
+          "the operator notes: %r" % (M._fr.prompt_notes(task),),
+          drive_texts[0] not in text
+          and all(text.count(t) == 1 and lines.index(
+              [ln for ln in lines if t in ln][0]) > at_unrec
+              for t in drive_texts[1:])
+          and 0 <= lines.index("- Note of 2026-01-01T00:00:14Z: %s" % (told,))
+          < at_unrec
+          and M._fr.prompt_notes(task)[0] == [("2026-01-01T00:00:14Z", told)])
     check("un2b THE TWIN: the same words, written by the note verb for an "
-          "operator, do reach it: %r" % (M._fr.unseen_operator_notes(dict(
+          "operator, are operator notes: %r" % (M._fr.prompt_notes(dict(
               task, notes=[dict(n, origin="operator") for n in task["notes"]])),),
-          [t for _at, t in M._fr.unseen_operator_notes(dict(
-              task, notes=[dict(n, origin="operator") for n in task["notes"]]))]
-          == drive_texts + [told])
-    # Shown already: a note before this start's own hand-out (both after
-    # `startedAt`) went out in that brief; one after it did not.
+          M._fr.prompt_notes(dict(task, notes=[
+              dict(n, origin="operator") for n in task["notes"]])) == (
+                  [(n["at"], n["text"]) for n in task["notes"]], []))
+    # Attempt 1's brief showed `seen`; attempt 2 is a new start, a fresh
+    # session, so its brief quotes `seen` again and `new` too.
     seen = "Round to cents, not to whole units."
     new = "Also keep the CSV header unchanged."
     task["notes"] = [
         {"at": "2026-01-01T00:00:20Z", "text": seen, "origin": "operator"},
-        {"at": "2026-01-01T00:00:30Z", "text": _handout(task, "agent"),
+        {"at": "2026-01-01T00:00:30Z", "text": _handout(first, "agent"),
          "origin": "drive"},
         {"at": "2026-01-01T00:00:40Z", "text": new, "origin": "operator"}]
-    text = "\n".join(M.compose_writer_prompt(man, phase, task))
-    check("un3 a note an earlier brief already showed is not repeated, and one "
-          "written after that hand-out is shown once: %r"
-          % (M._fr.unseen_operator_notes(task),),
-          seen not in text and text.count(new) == 1
-          and M._fr.unseen_operator_notes(task) == [("2026-01-01T00:00:40Z", new)])
+    second = dict(task, startedAt="2026-01-01T00:00:50Z")
+    text = "\n".join(M.compose_writer_prompt(man, phase, second))
+    check("un3 a note attempt 1's brief showed is in attempt 2's fresh brief "
+          "once, beside one written after that hand-out: %r"
+          % (M._fr.prompt_notes(second),),
+          text.count(seen) == 1 and text.count(new) == 1
+          and M._fr.prompt_notes(second)[0] == [
+              ("2026-01-01T00:00:20Z", seen), ("2026-01-01T00:00:40Z", new)])
+    check("un3b THE TWIN: a resumed session whose newest prompt was that "
+          "hand-out is given only the note after it: %r"
+          % (M._fr.prompt_notes(second, "2026-01-01T00:00:30Z"),),
+          M._fr.prompt_notes(second, "2026-01-01T00:00:30Z")[0]
+          == [("2026-01-01T00:00:40Z", new)])
+    _unattributed_note_cases(check, man, phase, task)
     check("un4 THE PIN: the hand-out shape restated here matches the note "
           "drive-phase writes for a writer, as an agent and as a session, and "
           "not the reviewer's",
@@ -2596,6 +2619,45 @@ def _unseen_note_cases(check):
           and not M._fr.WRITER_HANDOUT_RE.match(_loader.load_script(
               "drive-phase.py", "drive_phase_unseen").stop_note_text(
                   task, "reviewer", "agent")))
+
+
+def _unattributed_note_cases(check, man, phase, task):
+    """A note with no recorded origin is quoted on every prompt path - the
+    fresh brief, a resume, a cold send-back - under the author-not-recorded
+    heading, below the operator notes and without their lead's authority."""
+    drive = _loader.load_script("drive-phase.py", "drive_phase_unrec")
+    told = "Use the shared money formatter."
+    unknown = "Prefer the v2 endpoint for exports."
+    task = dict(task, notes=[
+        {"at": "2026-01-01T00:01:00Z", "text": told, "origin": "operator"},
+        {"at": "2026-01-01T00:02:00Z", "text": unknown}])
+    unrec = "%s:" % (M._fr.UNATTRIBUTED_NOTES_TITLE,)
+    line = "- Note of 2026-01-01T00:02:00Z: %s" % (unknown,)
+    brief = M.compose_writer_prompt(man, phase, task)
+    resume = drive.correction_lines(None, task, "2026-01-01T00:00:30Z")
+    cold = drive.cold_prompt("\n".join(brief), task, "Findings:",
+                             ["- f1"]).split("\n")
+    for cid, where, lines, lead in (
+            ("un5", "fresh brief", brief, M.OPERATOR_NOTES_LEAD),
+            ("un5b", "resume", resume, drive.CORRECTIONS_LEAD),
+            ("un5c", "cold send-back", cold, drive.CORRECTIONS_LEAD)):
+        at = lines.index(unrec) if unrec in lines else -1
+        check("%s an origin-less note is in the %s once, under the "
+              "author-not-recorded heading, below the operator notes and "
+              "their lead, with no authority of its own: %r"
+              % (cid, where, lines[:12]),
+              lines.count(line) == 1 and lines.count(unrec) == 1
+              and lines[at + 1:at + 2] == [M._fr.UNATTRIBUTED_NOTES_LEAD]
+              and 0 <= lines.index(lead) < lines.index(
+                  "- Note of 2026-01-01T00:01:00Z: %s" % (told,)) < at
+              < lines.index(line)
+              and "wins" not in M._fr.UNATTRIBUTED_NOTES_LEAD)
+    stamped = dict(task, notes=[dict(n, origin="operator") for n in task["notes"]])
+    check("un5d THE TWIN: the same note stamped by an operator is under the "
+          "operator heading, and no author-not-recorded heading is written",
+          unrec not in M.compose_writer_prompt(man, phase, stamped)
+          and unrec not in drive.correction_lines(None, stamped, None)
+          and line in M.compose_writer_prompt(man, phase, stamped))
 
 
 def _writer_prompt_cases(check):

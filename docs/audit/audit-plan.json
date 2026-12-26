@@ -7437,7 +7437,8 @@
       "P230.8",
       "P230.9",
       "P230.10",
-      "P230.21-5a4"
+      "P230.21-5a4",
+      "P230.6"
     ],
     "plugins/audit/scripts/manifest/merge-manifest.py": [
       "P60.2",
