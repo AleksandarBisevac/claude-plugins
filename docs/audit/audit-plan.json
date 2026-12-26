@@ -7333,7 +7333,8 @@
       "P228.6",
       "P228.7",
       "P228.8",
-      "P228.19-o5v"
+      "P228.19-o5v",
+      "P228.21-o5v"
     ],
     "plugins/audit/scripts/manifest/merge-manifest.py": [
       "P60.2",
@@ -11227,7 +11228,8 @@
       "P228.12",
       "P228.15-o5v",
       "P228.17-o5v",
-      "P228.19-o5v"
+      "P228.19-o5v",
+      "P228.21-o5v"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -11341,7 +11343,8 @@
       "P226.1",
       "P228.10",
       "P228.8",
-      "P228.17-o5v"
+      "P228.17-o5v",
+      "P228.21-o5v"
     ],
     "tools/ui-tests/evidence-badge.test.mjs": [
       "P32.7",
@@ -12967,7 +12970,9 @@
       "P228.10",
       "P228.12",
       "P228.16-o5v",
-      "P228.17-o5v"
+      "P228.17-o5v",
+      "P228.21-o5v",
+      "P228.22-o5v"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -14027,7 +14032,9 @@
       "P228.10",
       "P228.16-o5v",
       "P228.17-o5v",
-      "P228.19-o5v"
+      "P228.19-o5v",
+      "P228.21-o5v",
+      "P228.22-o5v"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -14234,7 +14241,8 @@
       "P224.39-m69",
       "P224.35-m69",
       "P224.43-m69",
-      "P228.19-o5v"
+      "P228.19-o5v",
+      "P228.21-o5v"
     ],
     "plugins/audit/tests/test__filed_returns.py": [
       "P118.3",
@@ -16029,7 +16037,9 @@
       "P228.1",
       "P228.2",
       "P228.3",
-      "P228.16-o5v"
+      "P228.16-o5v",
+      "P228.21-o5v",
+      "P228.22-o5v"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -16076,7 +16086,8 @@
       "P224.2",
       "P224.39-m69",
       "P224.43-m69",
-      "P228.19-o5v"
+      "P228.19-o5v",
+      "P228.21-o5v"
     ],
     "tests/test__fmt.py": [
       "P131.1",
@@ -16557,7 +16568,9 @@
       "P228.12",
       "P228.15-o5v",
       "P228.16-o5v",
-      "P228.19-o5v"
+      "P228.19-o5v",
+      "P228.21-o5v",
+      "P228.22-o5v"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -17160,7 +17173,8 @@
       "P228.7",
       "P228.8",
       "P228.15-o5v",
-      "P228.19-o5v"
+      "P228.19-o5v",
+      "P228.21-o5v"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
@@ -17717,7 +17731,9 @@
       "P228.5",
       "P228.12",
       "P228.16-o5v",
-      "P228.19-o5v"
+      "P228.19-o5v",
+      "P228.21-o5v",
+      "P228.22-o5v"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -20259,6 +20275,12 @@
     ],
     "changelog.d/P228.20-o5v.fixed.md": [
       "P228.20-o5v"
+    ],
+    "changelog.d/P228.21-o5v.fixed.md": [
+      "P228.21-o5v"
+    ],
+    "changelog.d/P228.22-o5v.fixed.md": [
+      "P228.22-o5v"
     ]
   },
   "bugs": [
@@ -23785,6 +23807,24 @@
       ],
       "taskId": "P228.13-o5v",
       "fixedIn": "095b8acb91a3",
+      "notes": null
+    },
+    {
+      "id": "BUG-168-o5v",
+      "title": "A writer scope request naming a moved file stalls the drive: widen is refused every time",
+      "status": "in_progress",
+      "severity": "med",
+      "reportedAt": "2026-12-26T00:21:10Z",
+      "reportedBy": null,
+      "description": "A writer session asked to edit plugins/audit/scripts/governance/_filed_returns.py, a module that now lives at plugins/audit/scripts/manifest/_filed_returns.py. scope_request_step offered the scope-gap decision over the old path; answering widen ran audit-task.py scope, which refuses a moved path (\"moved to ... -- scope the new path instead\"), so the drive stopped. Declaring the new path by hand did not help: the request still names the old path, it is never declared, and every next widen is refused the same way. The only ways past were block, cancel and re-adding the task, which throws away the writer session and its work in the tree.",
+      "repro": "A task whose writer returns a scope request naming a path _output.moved_file_target resolves; answer widen.",
+      "expected": "The drive reads the request through the same move reading audit-task.py refuses with, asks for (and widen declares) the move target, says it repointed the path, and resumes the writer session told the real path.",
+      "actual": "widen stops the drive with audit-task.py refused (exit 2) on every answer.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py"
+      ],
+      "taskId": "P228.22-o5v",
+      "fixedIn": null,
       "notes": null
     }
   ],

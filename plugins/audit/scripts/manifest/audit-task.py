@@ -5694,12 +5694,14 @@ _HANDOUT_LAUNCHED_FIELD = "launchedAt"
 
 def _writer_ran_on_disk(sessions, tid, key):
     """Whether a writer session of `tid` under start `key` left a non-empty
-    outcome record, or a hand-out stamped launched, in `sessions`/drive.
+    outcome record, or a launched hand-out whose session began, in
+    `sessions`/drive.
 
-    An empty record is a file opened for a session that wrote nothing, and a
+    An empty record is a file opened for a session that wrote nothing, a
     hand-out with no `launchedAt` was printed and never launched (a launch
-    whose command could not start takes the stamp off again), so neither is a
-    session that ran.
+    whose command could not start takes the stamp off again), and a stamped
+    one no runner stream followed (`_handout_session_began`) was launched and
+    never began, so none of them is a session that ran.
     """
     base = os.path.join(sessions, "drive")
     try:
@@ -5722,9 +5724,28 @@ def _writer_ran_on_disk(sessions, tid, key):
                     body = json.load(fh)
             except (OSError, ValueError):
                 continue
-            if isinstance(body, dict) and body.get(_HANDOUT_LAUNCHED_FIELD):
+            if (isinstance(body, dict) and body.get(_HANDOUT_LAUNCHED_FIELD)
+                    and _handout_session_began(sessions, tid, body)):
                 return True
     return False
+
+
+def _handout_session_began(sessions, tid, body):
+    """Whether the writer session of the launched hand-out `body` began: a
+    runner stream of `tid` stamped at or after the hand-out's `at`
+    (`_filed_returns.runner_streams`, the reading `drive-phase.session_launch`
+    makes). A launch that died after exec, before the runner began, keeps the
+    stamp with no stream behind it, and that is no session. A hand-out naming
+    no moment, or a sessions directory that cannot be read, cannot say, and
+    counts as the session the stamp claims."""
+    moment = _evidence_io.stamp_moment(body.get("at"))
+    if moment is None:
+        return True
+    try:
+        found, _malformed = _fr.runner_streams(sessions, tid, "writer", moment)
+    except OSError:
+        return True
+    return bool(found)
 
 
 def _start_task(task, now, sessions=None):

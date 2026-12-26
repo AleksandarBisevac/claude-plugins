@@ -4614,7 +4614,6 @@ def wait_said(ctx, task_id, record, argv, step="wait-writer", at=None):
 # hand-out is the receipt of a launch, and its pid is what to ask about. The
 # record the wait is waiting for is written only when the session ends, so it
 # cannot say whether one began.
-STREAM_STAMP_FORMAT = "%Y%m%dT%H%M%SZ"
 LAUNCH_STARTED, LAUNCH_NOT_STARTED, LAUNCH_UNKNOWN, LAUNCH_UNSEEN = (
     "started", "not-started", "cannot-tell", "unobserved")
 
@@ -4635,14 +4634,6 @@ def launch_words(target, state, why):
                        "run: line, " + then,
     }[state]
     return state, why, action
-
-
-def stream_pattern(task, role):
-    """The file name a runner session of `task` under `role` saves its stream
-    under, as a pattern with the stamp and the pid in groups - the task as
-    `run-agent-session.py`'s `_stream_path` spells it."""
-    return re.compile(r"^%s\.%s\.(\d{8}T\d{6}Z)\.(\d+)\.jsonl$" % (
-        re.escape(re.sub(r"[^A-Za-z0-9._-]", "_", task)), re.escape(role)))
 
 
 def session_launch(ctx, argv, since):
@@ -4668,35 +4659,17 @@ def session_launch(ctx, argv, since):
                                  else "moment"))
     where = sessions_dir(ctx)
     try:
-        names = os.listdir(where)
-    except FileNotFoundError:
-        names = []
+        found, malformed = _fr.runner_streams(where, task, role, moment)
     except OSError as exc:
         return LAUNCH_UNKNOWN, (
             "cannot tell whether it started: %s could not be read (%s)" % (
                 project_relative(ctx, where), exc.__class__.__name__))
-    shape = stream_pattern(task, role)
-    found, malformed = [], []
-    for name in names:
-        hit = shape.match(name)
-        if not hit:
-            continue
-        try:
-            began = datetime.datetime.strptime(
-                hit.group(1), STREAM_STAMP_FORMAT).replace(
-                    tzinfo=datetime.timezone.utc).timestamp()
-        except ValueError:
-            malformed.append(name)
-            continue
-        if began >= moment:
-            found.append((began, int(hit.group(2)), name))
     if not found:
         return LAUNCH_NOT_STARTED, (
             "not started: no stream of %s.%s since %s%s" % (
                 task, role, since, "" if not malformed else
                 " (skipped, stamp is no real moment: %s)" % (
-                    ", ".join(sorted(malformed)),)))
-    found.sort()
+                    ", ".join(malformed),)))
     doubts = []
     for began, pid, name in reversed(found):
         if _locks.pid_alive(pid) is not True:

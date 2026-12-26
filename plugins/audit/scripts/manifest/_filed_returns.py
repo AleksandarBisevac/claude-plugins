@@ -3388,3 +3388,46 @@ def tip_phase_returns(checkout, evidence_dir, ref, phase_id):
         return [], ("%s is not a branch in %s" % (ref, top) if known is False
                     else "git could not say whether %s is a branch" % (ref,))
     return ref_phase_returns(top, ref, rel, phase_id), ""
+
+
+# --- the runner's streams ---------------------------------------------------------
+
+RUNNER_STREAM_STAMP_FORMAT = "%Y%m%dT%H%M%SZ"
+
+
+def runner_stream_pattern(task, role):
+    """The file name a runner session of `task` under `role` saves its stream
+    under, as a pattern with the stamp and the pid in groups - the task as
+    `run-agent-session.py`'s `_stream_path` spells it."""
+    return re.compile(r"^%s\.%s\.(\d{8}T\d{6}Z)\.(\d+)\.jsonl$" % (
+        re.escape(re.sub(r"[^A-Za-z0-9._-]", "_", str(task))), re.escape(role)))
+
+
+def runner_streams(where, task, role, moment):
+    """`(found, malformed)`: the streams in the sessions directory `where` of
+    `task` under `role` whose name stamp is at or after `moment` (epoch
+    seconds), as `(began, pid, name)` oldest first, and the names the pattern
+    matches whose stamp is no real moment. The runner saves its stream the
+    moment a session starts, so a stream since a hand-out is the evidence that
+    a session of it began. A missing directory holds no stream; any other
+    failure to read it raises `OSError`, because no stream found and no
+    directory read are different answers."""
+    try:
+        names = os.listdir(where)
+    except FileNotFoundError:
+        names = []
+    shape = runner_stream_pattern(task, role)
+    found, malformed = [], []
+    for name in names:
+        hit = shape.match(name)
+        if not hit:
+            continue
+        try:
+            began = float(calendar.timegm(time.strptime(
+                hit.group(1), RUNNER_STREAM_STAMP_FORMAT)))
+        except ValueError:
+            malformed.append(name)
+            continue
+        if began >= moment:
+            found.append((began, int(hit.group(2)), name))
+    return sorted(found), sorted(malformed)

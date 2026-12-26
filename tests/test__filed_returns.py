@@ -1259,7 +1259,40 @@ def _selftest():
         _harness.stage(check, "tsp-block", _support_path_cases)
         _harness.stage(check, "rw-block", _reviewer_record_cases)
         _harness.stage(check, "fp-block", _finding_path_cases)
+        _harness.stage(check, "rs-block", _runner_stream_cases)
     return _harness.run(body)
+
+
+def _runner_stream_cases(check):
+    """`runner_streams`: the streams of one task and role stamped at or after a
+    moment, oldest first, with a stamp that is no real moment named apart."""
+    root = tempfile.mkdtemp(prefix="fr-rs-")
+    try:
+        for name in ("P1.2.writer.20260101T000005Z.11.jsonl",
+                     "P1.2.writer.20260101T000001Z.12.jsonl",
+                     "P1.2.writer.20251231T235959Z.13.jsonl",
+                     "P1.2.writer.20261399T000000Z.14.jsonl",
+                     "P1.2.reviewer.20260101T000009Z.15.jsonl",
+                     "P1.20.writer.20260101T000009Z.16.jsonl"):
+            with open(os.path.join(root, name), "w", encoding="utf-8") as fh:
+                fh.write("")
+        moment = 1767225600.0  # 2026-01-01T00:00:00Z
+        found, malformed = M.runner_streams(root, "P1.2", "writer", moment)
+        check("rs1 only the task's and role's streams at or after the moment, "
+              "oldest first, with their pids; the bad stamp named apart: %r"
+              % ((found, malformed),),
+              [(b, p) for b, p, _n in found] == [(moment + 1, 12),
+                                                 (moment + 5, 11)]
+              and malformed == ["P1.2.writer.20261399T000000Z.14.jsonl"])
+        later = M.runner_streams(root, "P1.2", "writer", moment + 6)
+        check("rs2 a moment after every stream finds none - the twin of rs1: %r"
+              % (later,), later[0] == [])
+        gone = M.runner_streams(os.path.join(root, "absent"), "P1.2",
+                                "writer", moment)
+        check("rs3 a missing sessions directory holds no stream: %r" % (gone,),
+              gone == ([], []))
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
 
 
 def _finding_path_cases(check):

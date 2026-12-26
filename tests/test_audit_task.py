@@ -5543,9 +5543,10 @@ def _start_cases(check):
         # outcome record under the start's key, or a hand-out stamped launched,
         # stands for it when `task.sessions` holds no entry. An empty record, a
         # reviewer's record and a hand-out never launched are the quiet twins.
-        def ns_disk_start(name, filename, body):
+        def ns_disk_start(name, filename, body, stream=None):
             """`attempts` after start, one file planted under the start's key in
-            the runner's `sessions/drive`, start again."""
+            the runner's `sessions/drive` - and, when `stream` names one, an
+            empty runner stream of that name in `sessions/` - start again."""
             proj, mpath = ns_repo(name)
             run(["start", "P2.4", "--project-dir", proj])
             key = _fr.return_start_key(
@@ -5555,6 +5556,10 @@ def _start_cases(check):
             with open(os.path.join(drive, filename % key), "w",
                       encoding="utf-8") as fh:
                 fh.write(body)
+            if stream:
+                with open(os.path.join(os.path.dirname(drive), stream), "w",
+                          encoding="utf-8") as fh:
+                    fh.write("")
             again = run(["start", "P2.4", "--project-dir", proj])
             return again[0], (task_in(mpath, "P2.4") or {}).get("attempts")
 
@@ -5574,6 +5579,30 @@ def _start_cases(check):
               "task.sessions entry spends an attempt (attempts 2), as does one "
               "whose hand-out was stamped launched: %r" % (_nd,),
               _nd["record"] == (0, 2) and _nd["launched"] == (0, 2))
+        # A hand-out stamped launched with its moment: the runner's stream of
+        # the writer since that moment is the session that began. With none, or
+        # only one stamped before the hand-out, the launch died before the
+        # runner began and the restart spends nothing.
+        _nd_handout = ('{"seq": 0, "at": "2026-01-01T00:00:00Z", '
+                       '"launchedAt": "2026-01-01T00:00:01Z"}')
+        _nd_began = {
+            "no-stream": ns_disk_start("nd-nostream", "P2.4.%s.0.dispatch.json",
+                                       _nd_handout),
+            "stream": ns_disk_start(
+                "nd-stream", "P2.4.%s.0.dispatch.json", _nd_handout,
+                stream="P2.4.writer.20260101T000005Z.4242.jsonl"),
+            "old-stream": ns_disk_start(
+                "nd-oldstream", "P2.4.%s.0.dispatch.json", _nd_handout,
+                stream="P2.4.writer.20251231T235959Z.4242.jsonl"),
+        }
+        check("nd3 a restart over a hand-out stamped launchedAt with no runner "
+              "stream since its moment spends no attempt (attempts stays 1), nor "
+              "with only a stream stamped before the hand-out: %r" % (_nd_began,),
+              _nd_began["no-stream"] == (0, 1)
+              and _nd_began["old-stream"] == (0, 1))
+        check("nd4 the same hand-out with a writer stream stamped after its "
+              "moment spends one (attempts 2) - the twin of nd3: %r"
+              % (_nd_began,), _nd_began["stream"] == (0, 2))
         check("nd2 an empty writer record, a reviewer's record and a hand-out "
               "never launched are not a writer session that ran: attempts stays "
               "1 - the quiet twins of nd1: %r" % (_nd,),
