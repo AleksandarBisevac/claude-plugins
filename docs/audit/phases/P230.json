@@ -27130,17 +27130,12 @@
       "options": [
         "no-ff",
         "leave"
-      ],
-      "parked": {
-        "decision": "not-fast-forward",
-        "task": null,
-        "start": null
-      }
+      ]
     },
     "answer": {
-      "word": "sign-off",
-      "reason": "Every item of the second and third field reports is addressed; the phase code review's two medium findings and the five medium task-review findings were fixed in their own tasks; the CI red from a bare fixture removal was fixed in the test; CI is green on every leg at 4510b57; the low findings are carried to BUG-174-5a4 for the low batch before the release.",
-      "at": "2026-12-27T20:06:01Z"
+      "word": "no-ff",
+      "reason": "",
+      "at": "2026-12-27T21:03:33Z"
     },
     "deferredRun": {
       "checked": {
@@ -27259,6 +27254,9 @@
           "P230-R47"
         ]
       }
+    },
+    "signOff": {
+      "noFf": true
     }
   },
   "reviewPerTask": "signals",
