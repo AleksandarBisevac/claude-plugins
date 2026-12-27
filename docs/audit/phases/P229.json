@@ -207,6 +207,11 @@
           "at": "2026-12-27T21:33:15Z",
           "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`",
           "origin": "tool"
+        },
+        {
+          "at": "2026-12-27T21:35:59Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-27T21:35:07Z over scope edc2bcc0901b",
+          "origin": "drive"
         }
       ],
       "timing": {
@@ -224,7 +229,7 @@
     {
       "id": "P229.3",
       "title": "A narrowed selection is refused unless it still names every suite that history shows going red for the change",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Before the selection in tools/affected.py is narrowed (S.4, S.5), build the safety net that makes narrowing checkable. tools/measure-affected-miss.py already replays commits and compares selectors (`--selector A --compare-selector B`, the CI half reads failed runs). Extend it, or add a committed corpus it reads, so that the known misses are a FIXED REGRESSION SET: every (commit, changed paths, suite that went red because of it) pair from (a) the deferred reds of P222-P228 (findings 'X is red at <sha>' in docs/audit/phases/P22x.json review.findings, introducer by commit touch) and (b) the CI reds whose first failing suite the task gate did not run (quality-gates-internal reports ci-red-causes - copy only the pairs, as data, into the repo: no private ids, no URLs to private reports). A case asserts that the CURRENT selector names each red suite for its pair's changed paths; it must be green at main today (today's selector selects everything) and must go red when a narrowing drops any pair. Keep it fast: one `--list-related` call takes about 19 s, so import tools/affected.py and build its graph ONCE in-process, then ask it per pair; never re-run sweeps. A pair's commit need not resolve in a shallow clone - the pair carries its changed paths and red suite as data, the commit is provenance only. Say in the tool's docstring what the set cannot see (a red no history recorded). DEPENDANTS: tools/measure-affected-miss.py has its own --selftest (tools/ answers with its own cases); tools/prove-gates.py derives rows from lints/checks (a new check owes a row or a NOT_A_GATE entry); tools/verify.sh slices (if you add the check to a slice, gate-parity reads verify.sh --list); tools/gate-parity.py. tests/test__refs.py reads every text file under tools/, JSON included - check what it requires of a new tools/*.json. Do not add the check to tools/verify.sh in this task.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "tools/measure-affected-miss.py",
@@ -257,14 +262,14 @@
       "risk": "med",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-27T21:36:06Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -289,7 +294,18 @@
           "text": "declared to answer a reading: tools/affected.py reads tools/prove-gates.py - names its path and parses source in `_cases()`",
           "origin": "tool"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-27T21:36:06Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-27T21:36:06Z",
+        "dirtyPaths": 2,
+        "record": "f3a8a3c09977c66d6e9c0ae3e2eb366d"
+      }
     },
     {
       "id": "P229.4",
@@ -1537,7 +1553,8 @@
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
       "held": [
-        "P229.1"
+        "P229.1",
+        "P229.2"
       ],
       "records": [
         "docs/audit/audit-plan.json",
