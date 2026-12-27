@@ -1521,7 +1521,7 @@ NAMED_CHECK_MARKS = ("the failing case(s)", "failed flow(s)")
 
 
 # The words a reading carries for a red step whose same-named base step exited
-# having counted and named no check (`step_measured`): the base run measured
+# having executed no check (`step_measured`): the base run measured
 # nothing for it.
 BASE_RAN_NO_CHECK = "the base run's step of that name ran no check"
 
@@ -1541,21 +1541,46 @@ def step_names_check(step):
         mark in basis for mark in (NAMED_FAILING,) + NAMED_CHECK_MARKS)
 
 
+# A non-zero step that recorded no count, named no failing line and ran for
+# less than this many milliseconds executed nothing.
+NOTHING_EXECUTED_MS = 1000
+PYTEST_NO_TESTS_EXIT = 5
+
+
+def _is_count(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _exited_without_executing(step):
+    """Whether a non-zero step whose runner published no count nevertheless
+    executed nothing: pytest's no-tests-collected exit, or an exit that left no
+    failing line and did not run for as long as `NOTHING_EXECUTED_MS` (a step
+    with no recorded duration is read as that short)."""
+    if step.get("exit") == PYTEST_NO_TESTS_EXIT \
+            and "pytest" in str(step.get("command") or ""):
+        return True
+    took = step.get("durationMs")
+    return not step.get("failing") and not (
+        _is_count(took) and took >= NOTHING_EXECUTED_MS)
+
+
 def step_measured(step):
     """Whether a recorded BASE step measured something a red may be compared
     with: it answered (`step_answered`) and either exited 0, or exited above 0
-    with positive evidence a check ran - a positive `ran` count, or a failing
-    suite or case named (`step_names_check`). A runner that exited non-zero having
-    counted and named nothing ran no check, as pytest's exit 5 (no tests
-    collected) is not its exit 1 (tests failed): it is neither red nor green
-    at base, and is owed a measurement."""
+    having named a failing suite or case (`step_names_check`), counted a
+    positive `ran`, or - where its runner publishes no count (`ran` None) -
+    executed something (`_exited_without_executing`): that exit is the verdict.
+    A step that counted zero checks, or whose runner exited having executed
+    nothing, as pytest's exit 5 (no tests collected) is not its exit 1 (tests
+    failed), is neither red nor green at base and is owed a measurement."""
     if not step_answered(step):
         return False
-    if step.get("exit") == 0:
+    if step.get("exit") == 0 or step_names_check(step):
         return True
     ran = step.get("ran")
-    return (isinstance(ran, int) and not isinstance(ran, bool) and ran > 0) \
-        or step_names_check(step)
+    if ran is None:
+        return not _exited_without_executing(step)
+    return _is_count(ran) and ran > 0
 
 
 def base_step(base_steps, step):
@@ -1664,8 +1689,9 @@ def base_unmeasured(steps, head, task_id, rows):
     name (`base_step`) is measured; a derived or joined step's suite is
     measured where a step of that run is known to have run it
     (`step_runs_suite`) - in either case only a base step that measured
-    (`step_measured`): one that exited non-zero having counted and named no
-    check ran nothing, and its step stays unmeasured. Every red step when no such run is recorded, `[]`
+    (`step_measured`): one that exited non-zero having executed
+    no check (`_exited_without_executing`, or a count of zero) ran nothing, and
+    its step stays unmeasured. Every red step when no such run is recorded, `[]`
     when every one is measured, None when nothing in `steps` is red.
 
     A DECLARED STEP MEASURED SUITE BY SUITE is answered per suite once any

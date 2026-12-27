@@ -17555,7 +17555,8 @@
       "P230.2",
       "P230.3",
       "P230.4",
-      "P230.31-5a4"
+      "P230.31-5a4",
+      "P230.34-5a4"
     ],
     "tests/test_commit_audit_state.py": [
       "P131.1",
@@ -20891,6 +20892,9 @@
     ],
     "changelog.d/P230.33-5a4.fixed.md": [
       "P230.33-5a4"
+    ],
+    "changelog.d/P230.34-5a4.fixed.md": [
+      "P230.34-5a4"
     ]
   },
   "bugs": [

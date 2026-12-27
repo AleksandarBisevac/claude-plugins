@@ -5298,6 +5298,47 @@ def _kept_base_cases(check):
               ran_none == ["sweep"] and named == [] and suite_named == []
               and counted == [] and green_none == [])
 
+        # A runner that publishes no count (`ran` None) still gave a verdict
+        # by its exit: an eslint step red at base measured the base. Its
+        # twins - a counted zero, pytest's no-tests exit, and a sub-second
+        # exit that left no failing line - ran no check and stay unmeasured.
+        # The last twin is there for the mutation that reads every `ran` None
+        # as measured.
+        lint_red = [dict(red_steps[0], name="lint", command="npx eslint .")]
+
+        def _lint_base(**change):
+            step = {"name": "lint", "command": "npx eslint .", "exit": 1,
+                    "ran": None, "durationMs": 4200,
+                    "failing": ["src/a.js:1:1 error no-undef"],
+                    "failingBasis": "the tail of the step's output"}
+            return [dict(base, steps=[dict(step, **change)])]
+        eslint_red = M.base_unmeasured(lint_red, _KB_HEAD, "P1.1",
+                                       _lint_base())
+        zero = M.base_unmeasured(lint_red, _KB_HEAD, "P1.1",
+                                 _lint_base(ran=0))
+        pytest_none = M.base_unmeasured(lint_red, _KB_HEAD, "P1.1", _lint_base(
+            command="pytest -q", exit=5, failing=[]))
+        instant = M.base_unmeasured(lint_red, _KB_HEAD, "P1.1", _lint_base(
+            durationMs=503, failing=[]))
+        slow_silent = M.base_unmeasured(lint_red, _KB_HEAD, "P1.1", _lint_base(
+            durationMs=4200, failing=[]))
+        check("kb9 A BASE STEP RED WITH NO PUBLISHED COUNT IS MEASURED BY ITS "
+              "EXIT: an eslint-shaped step (exit 1, ran None, failing lines "
+              "from its tail) leaves nothing unmeasured, as does the same step "
+              "that ran for seconds and left no line; a counted zero, "
+              "pytest's exit 5 and an exit under a second with no failing "
+              "line stay unmeasured: %r"
+              % ((eslint_red, zero, pytest_none, instant, slow_silent),),
+              eslint_red == [] and slow_silent == []
+              and zero == ["lint"] and pytest_none == ["lint"]
+              and instant == ["lint"])
+        check("kb9b A COUNTED ZERO WITH EXIT 1 STILL READS AS RAN NO CHECK: "
+              "the step is no base step for the red one, and `step_measured` "
+              "says so of the step itself: %r"
+              % (M.step_measured(_lint_base(ran=0)[0]["steps"][0]),),
+              M.step_measured(_lint_base(ran=0)[0]["steps"][0]) is False
+              and M.step_measured(_lint_base()[0]["steps"][0]) is True)
+
         # A base of ANOTHER commit is kept on no record, and nothing is written.
         M.write_record(root, mpath, "task", ids, M.run_record(
             _kb_red("R5", "2026-11-18T08:00:00Z")))
