@@ -19686,6 +19686,28 @@ def _hand_out_clause_case(check, M):
           and M.changed_line(warned) == "changed nothing")
 
 
+def _observation_clause_case(check, M):
+    """(ro2f) a step whose only clauses are observations changed nothing; the
+    twin, a real write beside one, still says what it wrote."""
+    seen = {"did": ["CI abc1234 still running",
+                    "CI abc1234 unread: run 7: gh exited 1",
+                    "waited out the plan index lock (held by another run) "
+                    "2 times before writing a stop"]}
+    wrote = dict(seen, did=seen["did"] + ["started P1.1"])
+    check("ro2f a step with only observation clauses says changed nothing in "
+          "the plain print and the signal's did field: %r"
+          % ((M.changed_line(seen), M.did_clauses(seen)[-1]),),
+          M.changed_line(seen) == "changed nothing"
+          and M.did_clauses(seen)[-1] == "changed nothing"
+          and M.changes_of(seen) == [])
+    check("ro2g THE TWIN: an observation beside a real write is not listed as "
+          "a change, and the write is: %r" % (M.changed_line(wrote),),
+          M.changed_line(wrote) == "changed: started P1.1"
+          and M.changes_of(wrote) == ["started P1.1"]
+          and not M.observation_clause("started P1.1")
+          and M.observation_clause("CI abc1234 still running"))
+
+
 def _stop_clause_case(check, M):
     """(ro2e, ro4) a step that recorded a stop on the phase says so, though no
     did-clause of its own does; the same decision printed again, which costs no
@@ -19741,6 +19763,7 @@ def _changed_line_cases(check):
     if M is None:
         return
     _hand_out_clause_case(check, M)
+    _observation_clause_case(check, M)
     _stop_clause_case(check, M)
     root, mpath = _repo("changed-signal", task_ids=TASKS[:2])
     try:

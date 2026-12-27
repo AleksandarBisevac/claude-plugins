@@ -3341,6 +3341,18 @@ def unmet_answer_clause(clause):
         or text.startswith(ADVANCE_NOT_APPLIED.split("%s")[0])
 
 
+OBSERVATION_CLAUSE = re.compile(
+    r"CI \S+ (still running|not listed yet|unread: )"
+    r"|ci\.cadence unread: |waited out the plan index lock")
+
+
+def observation_clause(clause):
+    """Whether a did-clause reports what the step looked at or waited for - a
+    CI run still going or unreadable, a cadence setting it could not read, a
+    lock it waited out - and so writes nothing `changes_of` may count."""
+    return OBSERVATION_CLAUSE.match(_flat(clause)) is not None
+
+
 def kept_whole_clause(clause):
     """Whether `signal_line` carries a did-clause whole, never cut to `+N`: an
     answer not applied, the hand-out a dispatch wrote, and `changed nothing`."""
@@ -25843,12 +25855,13 @@ def written_clauses(ctx):
 
 def changes_of(ctx):
     """The did-clauses of this step that say something changed: every one but
-    the warnings, which report what did not happen as it should, and an answer
-    not applied, which says nothing was done with it. A step with none of its
-    own says the writes `written_clauses` names."""
+    the warnings, which report what did not happen as it should, an answer
+    not applied, which says nothing was done with it, and an observation
+    (`observation_clause`). A step with none of its own says the writes
+    `written_clauses` names."""
     warned = set(ctx.get("warnings") or [])
     own = [c for c in ctx["did"] if _flat(c) and c not in warned
-           and not unmet_answer_clause(c)]
+           and not unmet_answer_clause(c) and not observation_clause(c)]
     return own or written_clauses(ctx)
 
 
