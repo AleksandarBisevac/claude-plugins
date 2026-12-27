@@ -47413,7 +47413,7 @@ def _bts_hand_off_case(check, M, cut):
     M.tree_head = lambda ctx, tree: "abcdef0123"
 
     def remove(ctx, holder):
-        shutil.rmtree(holder, ignore_errors=True)
+        _harness.remove_tree(holder)
         return None, False
     M.remove_base_tree = remove
     holder_ctx = {"gitRoot": tempfile.gettempdir() + "/bts-not-a-parent",
