@@ -148,6 +148,14 @@ def _cases(check):
           real == sorted(L.entries_missing_guard((M.SCRIPTS_DIR,))
                                               + L.entries_missing_guard((M.TESTS_DIR,)))
           and M.py_files(M.TESTS_DIR) != [])
+    f3_walked = sorted(n for n, _p in M.py_files(M.TESTS_DIR))
+    check("f3 the skill-proposals suite is walked by the guard rule and is not among "
+          "the files it names, so its entry block installs `safe_stdio()` before it "
+          "prints: walked %r, named %r"
+          % ("test__skill_proposals.py" in f3_walked,
+             [n for n in real if n == "test__skill_proposals.py"]),
+          "test__skill_proposals.py" in f3_walked
+          and "test__skill_proposals.py" not in real)
 
     # ------------------------------------------------------------ the usage hook
     # Every parser an entry point builds hands itself to the one shared usage hook,

@@ -7,6 +7,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _harness  # noqa: E402,F401  (puts scripts/ on sys.path)
 import _output  # noqa: E402
+from _output import safe_stdio  # noqa: E402
 
 _output.install_path()
 import _skill_proposals as M  # noqa: E402
@@ -91,4 +92,5 @@ def main():
 
 
 if __name__ == "__main__":
+    safe_stdio()
     sys.exit(main())

@@ -18824,7 +18824,8 @@
       "P219.7",
       "P217.5",
       "P221.3",
-      "P221.22-sgf"
+      "P221.22-sgf",
+      "P230.28-5a4"
     ],
     "tests/test__ui_theme_lints.py": [
       "P131.2",
@@ -20750,7 +20751,8 @@
       "P230.10"
     ],
     "tests/test__skill_proposals.py": [
-      "P230.10"
+      "P230.10",
+      "P230.28-5a4"
     ],
     "changelog.d/P230.1.changed.md": [
       "P230.1"
@@ -20823,6 +20825,9 @@
     ],
     "changelog.d/P230.27-5a4.fixed.md": [
       "P230.27-5a4"
+    ],
+    "changelog.d/P230.28-5a4.fixed.md": [
+      "P230.28-5a4"
     ]
   },
   "bugs": [
