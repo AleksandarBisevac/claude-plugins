@@ -7483,7 +7483,7 @@
     {
       "id": "P230.11",
       "title": "A task resolves the skills of every area whose root holds one of its declared files",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Field report A4(2) assumes area skills are inherited by file path at resolve time; they are not: `_areas.resolve_skills` (~257-290) reads `areas_of(phase['area'])` only, so a task of an untagged phase whose files sit under a registered area root resolves none of that area's skills. FIX: add a level to the ONE resolver - after the phase's tagged areas and before the task's own list, every registered area whose `root` (`_areas.root_of` ~143) holds one of the task's declared files, in registry order, deduped first-wins as today; `skills: null` on the task still stops everything. MATCHING: strip a declared entry's `:line` suffix with `_manifest_vocab._strip_line_suffix` (~1118) and test containment with the existing segment-aware path-covering rule `_task_outputs.covers` (~170), the same reading `scope` uses - so `api` does not match `api-v2/`; a glob entry matches an area only when its fixed prefix lies under the root. Do not write a third matcher. Every reader goes through resolve_skills already (session_skills, _help, _doctor_policy, _manifest_typos), so no caller changes - prove it by grep. This can make a plan load MORE skills after an upgrade: add a COMPATIBILITY.md entry (additive resolution; how to opt a task out) and a `changed` fragment. DOCS AND PINS that state the resolution order, all of which gain the new level: `SKILLS_RULE` (`_areas.py` ~562) and the pinned claim in reference/execute-task.md (~66, `CLAIM_ANCHORS` row `skills-rule`, ~714 - claim_drift goes red otherwise); reference/manifest-conventions.md's 'Executor skills' bullet (pinned by `co1`, tests/test_audit_lookup.py ~5135-5154, to the order plan, area, task); scripts/config/_help.py (~590 prints SKILLS_RULE in panel help) and tests/test__help.py (~388); scripts/status/audit-lookup.py, whose brief Skills section names every level the resolver read when none answered (tests/test_audit_lookup.py ~5156-5158) - the new level must be named there; reference/verbs-in-full.md (~1672-1680 states the order) and scripts/manifest/_manifest_vocab.py (~495 comment); the resolve_skills docstring; plugins/audit/README.md; commands/init.md 6.1's area-default sentence. DEPENDANTS: tests/test__areas.py, tests/test__manifest_typos.py (_check_skills reads resolve_skills), tests/test__doctor_policy.py, tests/test_drive_phase.py session-skills cases (expected unchanged - confirm). BASE: main after P228 has landed. This phase runs before P229 (on main, not started), which builds on it; assume no P229 code is in the base. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
       "files": [
         "plugins/audit/scripts/manifest/_areas.py",
@@ -7530,14 +7530,14 @@
       "dependsOn": [
         "P230.13"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-27T03:44:38Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -7589,7 +7589,18 @@
           "reads": "plugins/audit/scripts/manifest/_manifest_vocab.py",
           "text": "declared to answer a reading: tests/test__manifest_vocab.py reads plugins/audit/scripts/manifest/_manifest_vocab.py - its own suite"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-27T03:44:38Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-27T03:44:38Z",
+        "dirtyPaths": 2,
+        "record": "9ec17965fc353c5b527d0bfa44704f8d"
+      }
     },
     {
       "id": "P230.12",
@@ -8095,7 +8106,7 @@
     {
       "id": "P230.13",
       "title": "The reviewer grades the diff against the resolved skills and sees which the writer actually invoked",
-      "status": "in_progress",
+      "status": "done",
       "description": "Field report A4(6). Most of the measurement exists: the writer and per-task reviewer sessions start with the same resolved list (`drive-phase.session_skills` ~3815-3828); the session runner records `skillsInvoked` from the stream - which declared skills the writer actually loaded through the Skill tool (run-agent-session.py ~1125-1139); the drive files it under `INVOKED_FIELD = 'skillsInvoked'` (drive-phase.py ~4143, ~19673) and judges it (`uninvoked_skills` ~4274, `skills_said` ~4302: 'declared skill(s) never invoked through the Skill tool'). That record is stronger than a self-report and is the source of truth here. FIX: (1) the per-task reviewer's brief carries the runner's reading - skills declared, invoked, and never invoked - and lists the resolved skills as rule sources, asking the reviewer to report a breach of a loaded skill's stated rule as a finding naming the skill and the rule; a finding's text carries it, so the findings shape gains nothing. (2) The writer prompt's closing, only when resolve_skills is non-empty, asks the writer to name the skills it applied in its JSON return under the SAME field name `INVOKED_FIELD` (no third field name). The drive cross-checks that self-report against the runner's record: a name claimed but never invoked, or invoked but not claimed, is shown to the reviewer as a discrepancy, never treated as a failure by itself; when the runner has no record (no stream read), say so rather than trusting the self-report. The return is stored inside `return` (`RECORD_KEYS` wraps it, `_filed_returns.py` ~1032), so neither audit-plan.schema.json nor MERGE_UNITS changes - confirm. (3) Keep the byte budgets: add the lines only when skills resolve (an unskilled task keeps its prompts' bytes, the rule operator_note_lines follows). After FR2.10 most tasks will resolve skills, so run `python3 tools/measure-context.py --gate` and state the change in the return. DEPENDANTS: tests/test_audit_lookup.py writer-prompt and reviewer-brief cases (byte pins), tests/test__filed_returns.py return parsing, tests/test_drive_phase.py return filing and the cross-check, agents/audit-reviewer.md if it states what a review checks, tools/measure-context.py ceilings for the briefs. BASE: main after P228 has landed. This phase runs before P229 (on main, not started), which builds on it; assume no P229 code is in the base. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "plugins/audit/scripts/status/audit-lookup.py",
@@ -8138,14 +8149,18 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "677fb337c919",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P230.13.added.md, plugins/audit/scripts/governance/drive-phase.py, plugins/audit/scripts/manifest/_filed_returns.py, plugins/audit/scripts/status/audit-lookup.py, tests/test__filed_returns.py, tests/test_audit_lookup.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P230.13 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-27T02:15:43Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-27T03:33:06Z",
+      "verifiedBy": [
+        "tests/test_audit_lookup.py: a task resolving writing-python gets a reviewer brief listing writing-python as a rule source with the runner's declared/invoked/never-invoked reading, and a writer prompt asking for the applied skills under skillsInvoked; a task resolving none keeps both prompts' bytes; red at main",
+        "tests/test_drive_phase.py: a writer return claiming writing-python that the runner's record shows never invoked reaches the reviewer brief as a discrepancy, and the task is not failed for it; red at main",
+        "tests/test__filed_returns.py: a writer return naming applied skills is recorded with the return"
+      ],
       "notes": [
         {
           "at": "2026-12-25T19:39:08Z",
@@ -8458,17 +8473,17 @@
             "ms": 80572,
             "round": 3,
             "startedAt": "2026-12-27T03:31:08Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 677fb337c919",
+            "kind": "commit",
+            "ms": 3850,
+            "startedAt": "2026-12-27T03:32:57Z"
           }
         ],
         "firstStartedAt": "2026-12-27T02:15:43Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-27T02:15:43Z",
-        "dirtyPaths": 2,
-        "record": "29445d48c63cfdff5f54a33c97f09ea9"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -8995,6 +9010,81 @@
             "tag": "2026-12-27T02:15:43Z round 3 sha256:2cd7787369cb4a09c0ad47d0f184bd13afc288586679573553737ab5250b64d1",
             "returnDigest": "sha256:3db6e42c8612375ba58ded0df753234ae097452b80e0a21cce37de838b0c5d3c"
           }
+        }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "677fb337c919",
+        "at": "2026-12-27T03:33:06Z",
+        "return": "P230.13 `reviewerRecord` (start 2026-12-27T02:15:43Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-27T03:24:22Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_audit_lookup.py tests/test_drive_phase.py tests/test__filed_returns.py` in a throwaway tree at HEAD: the run timed out after 466 s and its process group was torn down; could-not-prove branch `not-run` - the change that would make the proof possible: make the declared test command run in a throwaway tree at HEAD - declare the command that does (`/audit:task build-command test ...`) and what it needs installed; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test_audit_lookup.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:ac6476253380f6c31efe24b17970b70289ab3713d923aac8ce4276cabb914c23; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "55454c89a0c1f0044f9b6cf11aa538e72c00ebf0",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "changelog.d/P230.13.added.md",
+              "sha256": "sha256:a28b12e137ebcdcc94fbd11d70a5e5700dfb6f0987009fe25566c9d665ba6309"
+            },
+            {
+              "path": "plugins/audit/agents/audit-reviewer.md",
+              "sha256": "sha256:1135dea64f736c21c60c33423f8a1e203658deb2244898572126c524909dcdeb"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/drive-phase.py",
+              "sha256": "sha256:35d7f75ca7f808e2f0120f9784db48682a2b4d77a1dcb4f83f36009b8924dc06"
+            },
+            {
+              "path": "plugins/audit/scripts/manifest/_filed_returns.py",
+              "sha256": "sha256:a9866a478ec9254a2f6e2a3f08feff25c73f5cc7b5aaa76b40d5eeca8d1094e5"
+            },
+            {
+              "path": "plugins/audit/scripts/status/audit-lookup.py",
+              "sha256": "sha256:799554565ea9cbc078224b298f2c012007c55bce6e45421c4824fab5986dd9bb"
+            },
+            {
+              "path": "tools/affected.py",
+              "sha256": "sha256:e85dd36912d03dba0578bd722e509068f326b219137740e63f4b5bd9529c3ce3"
+            },
+            {
+              "path": "tools/prove-gates.py",
+              "sha256": "sha256:45307a057b0a5018e820ff360047a369ea605ff946ba579d79310b5a89901b44"
+            },
+            {
+              "path": "tools/sweep-selftests.py",
+              "sha256": "sha256:b89947713a7841a3af11c037573679ba6ddf124edaa76cce79a0a97ca5fdaa27"
+            }
+          ],
+          "sha256": "sha256:a6f68566e54570f4ffb6aaea13167c1b390776fa5ae3d3f4cd1514c9eda27ed7"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__evidence_io.py",
+              "sha256": "sha256:347f0679b026d5a1c56e770a2b06400e6d60e24b327cea362a38bc4a790a8029"
+            },
+            {
+              "path": "tests/test__filed_returns.py",
+              "sha256": "sha256:9f2fd1a97d9da3c49d481adbcfe6a0f9616a91afc33bbf1272e8ed685c0cdb70"
+            },
+            {
+              "path": "tests/test__refs.py",
+              "sha256": "sha256:c49bb2cae844e91984e4429ebf25b8442596a2b89a78a866298c7dccc853750f"
+            },
+            {
+              "path": "tests/test_audit_lookup.py",
+              "sha256": "sha256:321692cc4bb9ac60decef29c7550ef90804a07bf2173fb48be66dd46f3420c66"
+            },
+            {
+              "path": "tests/test_drive_phase.py",
+              "sha256": "sha256:b79772416045c210b15eb85129de93deb583e7a1b7c5c7ae7ed4b261c1c2a898"
+            }
+          ],
+          "sha256": "sha256:a6946dd80c97ffbc3ce0eed6f9ea4d24641d4bd8fd2c26bceff73b5bc949f12b"
         }
       }
     },
@@ -14784,7 +14874,7 @@
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
   "openChoices": [],
   "drive": {
-    "waves": 4,
+    "waves": 5,
     "stop": {
       "at": "2026-12-27T03:08:13Z",
       "decision": "review-high",
@@ -14820,13 +14910,25 @@
         "P230.10": "2026-12-27T00:30:54Z.aacbcd",
         "P230.28-5a4": "2026-12-27T01:09:05Z.af35ea",
         "P230.12": "2026-12-27T01:34:11Z.b429bd",
-        "P230.20-5a4": "2026-12-27T02:03:36Z.d1e57c"
+        "P230.20-5a4": "2026-12-27T02:03:36Z.d1e57c",
+        "P230.13": "2026-12-27T03:30:22Z.a5e4d3"
       }
     },
     "signOff": {
       "continued": [
         "P230.16-5a4 intent diverges: <tvoje reči>"
       ]
+    },
+    "wave": {
+      "id": "P230-w5",
+      "base": "677fb337c919077bef7c09aac5a23e13f39f0cfe",
+      "tasks": [
+        "P230.11",
+        "P230.22-5a4"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
@@ -14837,9 +14939,9 @@
   },
   "startedAt": "2026-12-26T12:28:03Z",
   "ci": {
-    "runId": "52038874263",
-    "sha": "a2f831424f019b23787cc4e315740b42efd76c7b",
-    "at": "2026-12-27T02:04:09Z",
+    "runId": "52041874662",
+    "sha": "55454c89a0c1f0044f9b6cf11aa538e72c00ebf0",
+    "at": "2026-12-27T03:33:09Z",
     "conclusion": "failure",
     "failing": [
       {
@@ -14849,7 +14951,7 @@
         ]
       }
     ],
-    "supersedes": "52036240989",
+    "supersedes": "52038874263",
     "history": [
       {
         "runId": "51950503026",
@@ -15162,13 +15264,27 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "52041874662",
+        "sha": "55454c89a0c1f0044f9b6cf11aa538e72c00ebf0",
+        "conclusion": "failure",
+        "at": "2026-12-27T03:33:09Z",
+        "failing": [
+          {
+            "job": "selftests (windows, plain 4)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "52038874263",
-      "sha": "a2f831424f019b23787cc4e315740b42efd76c7b",
+      "runId": "52041874662",
+      "sha": "55454c89a0c1f0044f9b6cf11aa538e72c00ebf0",
       "conclusion": "failure",
-      "at": "2026-12-27T02:04:09Z",
+      "at": "2026-12-27T03:33:09Z",
       "failing": [
         {
           "job": "selftests (windows, plain 4)",
