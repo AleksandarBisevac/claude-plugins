@@ -2901,26 +2901,32 @@ def _commit_bound_cases(check):
     import time
     import _proc_group
     root = None
+    commit_seconds, backstop = M.commit_bounds({"executor": {"commitSeconds": 2}})
+    hook_seconds = 60
+    ceiling = commit_seconds + 2 * _proc_group.GRACE_SECONDS
     try:
         root, mpath = _commit_bound_fixture(
-            "closephase-commit-bound-stop", 2,
+            "closephase-commit-bound-stop", commit_seconds,
             "echo $$ > \"$PWD/hook.pid\"\n"
             "trap 'echo term > \"$PWD/hook.term\"; exit 1' TERM\n"
-            "sleep 6 & wait $!\n")
+            "sleep %d & wait $!\n" % hook_seconds)
         started = time.time()
         answer, why = M._commit_verb("commit-task-work.py", mpath, "P1", root,
                                      "landed on main")
         took = time.time() - started
         time.sleep(0.5)
         pid = int(open(os.path.join(root, "hook.pid")).read().strip())
-        check("cb1 RED-FIRST: executor.commitSeconds 2 stops the landing's commit "
+        check("cb1 RED-FIRST: executor.commitSeconds %g stops the landing's commit "
               "through the verb's own bound - its refusal, not the backstop - "
-              "within a few seconds, the TERM-trapping hook torn down and no "
-              "index.lock left: answer %r, why %r, took %.1fs" % (
-                  answer, why, took),
+              "inside the bound plus two teardown graces (%gs), well short of "
+              "both the backstop (%gs) and the hook's own %ds, the TERM-trapping "
+              "hook torn down and no index.lock left: answer %r, why %r, "
+              "took %.1fs" % (commit_seconds, ceiling, backstop, hook_seconds,
+                              answer, why, took),
               answer is None and why is not None
               and "refused" in why and "backstop" not in why
-              and took < 5.0
+              and ceiling < min(backstop, hook_seconds)
+              and took < ceiling
               and os.path.exists(os.path.join(root, "hook.term"))
               and not _alive(pid)
               and not os.path.exists(os.path.join(root, ".git", "index.lock")))
