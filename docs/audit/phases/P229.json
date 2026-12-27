@@ -72,7 +72,13 @@
       "startedAt": "2026-12-27T21:30:53Z",
       "completedAt": null,
       "verifiedBy": [],
-      "notes": [],
+      "notes": [
+        {
+          "at": "2026-12-27T21:31:21Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-27T21:30:53Z over scope d6d9573cb33f",
+          "origin": "drive"
+        }
+      ],
       "timing": {
         "stages": [],
         "firstStartedAt": "2026-12-27T21:30:53Z"
@@ -88,7 +94,7 @@
     {
       "id": "P229.2",
       "title": "The phase records how long its deferred run, invariants, lint probe, review, CI wait and each decision stop took",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Today only per-task stages are recorded (`_task_timing.py` kinds writer, proof, gate, selection, base, reviewer, commit, wait). The phase-head deferred run, `verify-invariants`, the lint probe, the phase review, the CI wait and the time a decision stop stayed open are recorded nowhere in the plan, so none of the speed work that follows can be measured from the plugin's own records (they exist only in an orchestrator's private log). Add an ADDITIVE phase-level timing record: per stage kind (deferred, invariants, lintProbe, phaseReview, ciWait, decisionOpen), each entry {kind, startedAt, endedAt, seconds, head, basis} written by the step that ran it, in the phase shard, under the plan-file lock the drive already takes for its record writes (`write_drive_record`, drive-phase.py ~3003). A missing measurement is absent, never a default 0 (CLAUDE.md: every claim carries its basis). The deferred run's start/end are known at `launch_deferred` and when its result is written (`deferred_run`, drive-phase.py ~23861-23938); invariants and the lint probe in `run_signoff` (~22181-22298); decisionOpen from the stop's timestamp to the answer's (the journal already holds both rows - derive, do not duplicate a clock). Schema: audit-plan.schema.json gains the optional key; COMPATIBILITY.md states it is additive and what is promised (key name, kinds may gain members, seconds measured not defaulted). Readers: `/audit:status` and the report need not show it in this task. DEPENDANTS of the files you touch, each of which you answer for: P233.18 holds a lint probe that did not prove green and reads the probe's stage as this task records it; keep the probe's duration a stage of its own. tests/test_drive_phase.py (drive record and sign-off cases), tests/test__task_timing.py, tests/test_validate_manifest.py and schema pins in tests/test__refs.py (schema keys), validate-manifest.py rules that reject unknown phase keys, tools/check-example-ledgers.py and examples/ plans (must still validate), COMPATIBILITY.md lint rows in tests that read it. A new phase key needs a MERGE_UNITS row in scripts/manifest/_manifest_merge.py (how two branches' copies of the key merge - a timing record is appended per run, so merge as a union keyed by kind+startedAt+head), or tests/test__manifest_merge.py goes red; that suite runs in every task gate here (executor.taskGateAlways).\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -99,7 +105,14 @@
         "tests/test__task_timing.py",
         "plugins/audit/scripts/manifest/_manifest_merge.py",
         "tests/test__manifest_merge.py",
-        "changelog.d/P229.2.added.md"
+        "changelog.d/P229.2.added.md",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "tools/prove-gates.py",
+        "plugins/audit/scripts/manifest/_branch.py",
+        "tests/test__config_rules.py",
+        "tests/test__manifest_phases.py",
+        "tests/test__refs.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -110,7 +123,128 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__task_timing.py tests/test__manifest_merge.py"
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__task_timing.py tests/test__manifest_merge.py tests/test__evidence_io.py tests/test__config_rules.py tests/test__manifest_phases.py tests/test__refs.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "claude-opus-5-5",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-27T21:35:07Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-25T17:05:26Z",
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-25T17:05:26Z",
+          "reader": "tests/test__task_timing.py",
+          "reads": "plugins/audit/scripts/manifest/_task_timing.py",
+          "text": "declared to answer a reading: tests/test__task_timing.py reads plugins/audit/scripts/manifest/_task_timing.py - its own suite"
+        },
+        {
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/prove-gates.py",
+          "reads": "plugins/audit/schema/audit-plan.schema.json",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/schema/audit-plan.schema.json - quotes its text beside its path: '\"could-not-prove\",\\n            \"not-attempted\"'",
+          "origin": "tool"
+        },
+        {
+          "reader": "plugins/audit/scripts/manifest/_branch.py",
+          "reads": "COMPATIBILITY.md",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: plugins/audit/scripts/manifest/_branch.py reads COMPATIBILITY.md - quotes its text beside its path: 'which one wins'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__config_rules.py",
+          "reads": "COMPATIBILITY.md",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__config_rules.py reads COMPATIBILITY.md - quotes its text beside its path: '`claude-3-5-sonnet-20241022`, is refused'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__manifest_phases.py",
+          "reads": "COMPATIBILITY.md",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__manifest_phases.py reads COMPATIBILITY.md - quotes its text beside its path: 'names no file'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        }
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-27T21:35:07Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-27T21:35:07Z",
+        "dirtyPaths": 3,
+        "record": "f59129b10aa6bf4cdea080a9531fb6cf"
+      }
+    },
+    {
+      "id": "P229.3",
+      "title": "A narrowed selection is refused unless it still names every suite that history shows going red for the change",
+      "status": "pending",
+      "description": "Before the selection in tools/affected.py is narrowed (S.4, S.5), build the safety net that makes narrowing checkable. tools/measure-affected-miss.py already replays commits and compares selectors (`--selector A --compare-selector B`, the CI half reads failed runs). Extend it, or add a committed corpus it reads, so that the known misses are a FIXED REGRESSION SET: every (commit, changed paths, suite that went red because of it) pair from (a) the deferred reds of P222-P228 (findings 'X is red at <sha>' in docs/audit/phases/P22x.json review.findings, introducer by commit touch) and (b) the CI reds whose first failing suite the task gate did not run (quality-gates-internal reports ci-red-causes - copy only the pairs, as data, into the repo: no private ids, no URLs to private reports). A case asserts that the CURRENT selector names each red suite for its pair's changed paths; it must be green at main today (today's selector selects everything) and must go red when a narrowing drops any pair. Keep it fast: one `--list-related` call takes about 19 s, so import tools/affected.py and build its graph ONCE in-process, then ask it per pair; never re-run sweeps. A pair's commit need not resolve in a shallow clone - the pair carries its changed paths and red suite as data, the commit is provenance only. Say in the tool's docstring what the set cannot see (a red no history recorded). DEPENDANTS: tools/measure-affected-miss.py has its own --selftest (tools/ answers with its own cases); tools/prove-gates.py derives rows from lints/checks (a new check owes a row or a NOT_A_GATE entry); tools/verify.sh slices (if you add the check to a slice, gate-parity reads verify.sh --list); tools/gate-parity.py. tests/test__refs.py reads every text file under tools/, JSON included - check what it requires of a new tools/*.json. Do not add the check to tools/verify.sh in this task.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
+      "files": [
+        "tools/measure-affected-miss.py",
+        "tools/affected-regressions.json",
+        "tools/prove-gates.py",
+        "tests/test__refs.py",
+        "changelog.d/P229.3.added.md",
+        "tools/affected.py",
+        "tests/test__output_lints.py",
+        "tests/_harness.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__refs.py: tools/measure-affected-miss.py: the regression set is green against today's selector and red against a selector stub that drops one recorded pair's suite",
+          "tests/test__refs.py: tools/measure-affected-miss.py: every pair in the set names changed paths and a red suite that exist in the tree (the commit is provenance and is not required to resolve)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__refs.py tests/test__output_lints.py tests/_harness.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -135,63 +269,27 @@
       "verifiedBy": [],
       "notes": [
         {
-          "at": "2026-12-25T17:05:26Z",
-          "reader": "tests/test_drive_phase.py",
-          "reads": "plugins/audit/scripts/governance/drive-phase.py",
-          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+          "reader": "tests/test__output_lints.py",
+          "reads": "tools/measure-affected-miss.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__output_lints.py reads tools/measure-affected-miss.py - quotes its text beside its path: 'summary line'",
+          "origin": "tool"
         },
         {
-          "at": "2026-12-25T17:05:26Z",
-          "reader": "tests/test__task_timing.py",
-          "reads": "plugins/audit/scripts/manifest/_task_timing.py",
-          "text": "declared to answer a reading: tests/test__task_timing.py reads plugins/audit/scripts/manifest/_task_timing.py - its own suite"
+          "reader": "tests/_harness.py",
+          "reads": "tools/prove-gates.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/_harness.py reads tools/prove-gates.py - quotes its text beside its path: 'RED, WRONG CASE'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "tools/prove-gates.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tools/affected.py reads tools/prove-gates.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
         }
       ]
-    },
-    {
-      "id": "P229.3",
-      "title": "A narrowed selection is refused unless it still names every suite that history shows going red for the change",
-      "status": "pending",
-      "description": "Before the selection in tools/affected.py is narrowed (S.4, S.5), build the safety net that makes narrowing checkable. tools/measure-affected-miss.py already replays commits and compares selectors (`--selector A --compare-selector B`, the CI half reads failed runs). Extend it, or add a committed corpus it reads, so that the known misses are a FIXED REGRESSION SET: every (commit, changed paths, suite that went red because of it) pair from (a) the deferred reds of P222-P228 (findings 'X is red at <sha>' in docs/audit/phases/P22x.json review.findings, introducer by commit touch) and (b) the CI reds whose first failing suite the task gate did not run (quality-gates-internal reports ci-red-causes - copy only the pairs, as data, into the repo: no private ids, no URLs to private reports). A case asserts that the CURRENT selector names each red suite for its pair's changed paths; it must be green at main today (today's selector selects everything) and must go red when a narrowing drops any pair. Keep it fast: one `--list-related` call takes about 19 s, so import tools/affected.py and build its graph ONCE in-process, then ask it per pair; never re-run sweeps. A pair's commit need not resolve in a shallow clone - the pair carries its changed paths and red suite as data, the commit is provenance only. Say in the tool's docstring what the set cannot see (a red no history recorded). DEPENDANTS: tools/measure-affected-miss.py has its own --selftest (tools/ answers with its own cases); tools/prove-gates.py derives rows from lints/checks (a new check owes a row or a NOT_A_GATE entry); tools/verify.sh slices (if you add the check to a slice, gate-parity reads verify.sh --list); tools/gate-parity.py. tests/test__refs.py reads every text file under tools/, JSON included - check what it requires of a new tools/*.json. Do not add the check to tools/verify.sh in this task.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
-      "files": [
-        "tools/measure-affected-miss.py",
-        "tools/affected-regressions.json",
-        "tools/prove-gates.py",
-        "tests/test__refs.py",
-        "changelog.d/P229.3.added.md"
-      ],
-      "tests": {
-        "mode": "tdd",
-        "add": [
-          "tests/test__refs.py: tools/measure-affected-miss.py: the regression set is green against today's selector and red against a selector stub that drops one recorded pair's suite",
-          "tests/test__refs.py: tools/measure-affected-miss.py: every pair in the set names changed paths and a red suite that exist in the tree (the commit is provenance and is not required to resolve)"
-        ],
-        "expectRedFirst": true,
-        "gate": [
-          "python3 tools/sweep-selftests.py tests/test__refs.py"
-        ],
-        "gateBasis": "tests.add"
-      },
-      "model": "claude-opus-5-5",
-      "skills": [
-        "writing-python",
-        "no-silent-pass",
-        "before-you-claim"
-      ],
-      "risk": "med",
-      "blockedBy": [],
-      "dependsOn": [],
-      "attempts": 0,
-      "maxAttempts": 3,
-      "commit": null,
-      "outcome": {
-        "technical": null,
-        "descriptive": null
-      },
-      "startedAt": null,
-      "completedAt": null,
-      "verifiedBy": [],
-      "notes": []
     },
     {
       "id": "P229.4",
@@ -201,7 +299,9 @@
       "files": [
         "tools/suite-reads.py",
         "tools/prove-gates.py",
-        "changelog.d/P229.4.added.md"
+        "changelog.d/P229.4.added.md",
+        "tools/affected.py",
+        "tests/_harness.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -211,7 +311,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tools/suite-reads.py"
+          "python3 tools/sweep-selftests.py tools/suite-reads.py tests/_harness.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -234,7 +334,22 @@
       "startedAt": null,
       "completedAt": null,
       "verifiedBy": [],
-      "notes": []
+      "notes": [
+        {
+          "reader": "tests/_harness.py",
+          "reads": "tools/prove-gates.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/_harness.py reads tools/prove-gates.py - quotes its text beside its path: 'RED, WRONG CASE'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "tools/prove-gates.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tools/affected.py reads tools/prove-gates.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        }
+      ]
     },
     {
       "id": "P229.5",
@@ -287,7 +402,13 @@
         ".github/workflows/ci.yml",
         "CONTRIBUTING.md",
         "tools/gate-parity.py",
-        "changelog.d/P229.6.changed.md"
+        "changelog.d/P229.6.changed.md",
+        "tools/affected.py",
+        "tools/prove-gates.py",
+        "tests/test__manifest_phases.py",
+        "tools/sweep-selftests.py",
+        "tests/test__gate_derive.py",
+        "tools/measure-affected-miss.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -296,7 +417,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tools/gate-parity.py"
+          "python3 tools/sweep-selftests.py tools/gate-parity.py tests/test__manifest_phases.py tests/test__gate_derive.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -325,6 +446,48 @@
           "reader": "tools/gate-parity.py",
           "reads": "tools/verify.sh",
           "text": "declared to answer a reading: tools/gate-parity.py reads tools/verify.sh - quotes its text beside its path: 'npx vitest run'"
+        },
+        {
+          "reader": "tools/prove-gates.py",
+          "reads": ".github/workflows/ci.yml",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tools/prove-gates.py reads .github/workflows/ci.yml - quotes its text beside its path: 'shard: [1, 2, 3, 4, 5]'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/sweep-selftests.py",
+          "reads": "CONTRIBUTING.md",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tools/sweep-selftests.py reads CONTRIBUTING.md - quotes its text beside its path: 'refuses to start'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__gate_derive.py",
+          "reads": "tools/gate-parity.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__gate_derive.py reads tools/gate-parity.py - quotes its text beside its path: 'npx vitest run'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__manifest_phases.py",
+          "reads": "tools/gate-parity.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__manifest_phases.py reads tools/gate-parity.py - quotes its text beside its path: 'npx vitest run'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "tools/gate-parity.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tools/affected.py reads tools/gate-parity.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/measure-affected-miss.py",
+          "reads": "tools/gate-parity.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tools/measure-affected-miss.py reads tools/gate-parity.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
         }
       ]
     },
@@ -344,7 +507,14 @@
         ".claude/audit.config.json",
         "tests/test_drive_phase.py",
         "tests/test__panel_settings.py",
-        "changelog.d/P229.7.changed.md"
+        "changelog.d/P229.7.changed.md",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "tools/prove-gates.py",
+        "plugins/audit/scripts/manifest/_branch.py",
+        "tests/test__config_rules.py",
+        "tests/test__manifest_phases.py",
+        "tests/test__refs.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -354,7 +524,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__panel_settings.py"
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__panel_settings.py tests/test__evidence_io.py tests/test__config_rules.py tests/test__manifest_phases.py tests/test__refs.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -391,6 +561,55 @@
           "reader": "tests/test__panel_settings.py",
           "reads": "plugins/audit/scripts/panel/_panel_settings.py",
           "text": "declared to answer a reading: tests/test__panel_settings.py reads plugins/audit/scripts/panel/_panel_settings.py - its own suite"
+        },
+        {
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__config_rules.py",
+          "reads": "plugins/audit/scripts/config/_config_rules.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__config_rules.py reads plugins/audit/scripts/config/_config_rules.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/prove-gates.py",
+          "reads": "plugins/audit/README.md",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/README.md - quotes its text beside its path: '| step `decide-high-risk` |'",
+          "origin": "tool"
+        },
+        {
+          "reader": "plugins/audit/scripts/manifest/_branch.py",
+          "reads": "COMPATIBILITY.md",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: plugins/audit/scripts/manifest/_branch.py reads COMPATIBILITY.md - quotes its text beside its path: 'which one wins'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__manifest_phases.py",
+          "reads": "COMPATIBILITY.md",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__manifest_phases.py reads COMPATIBILITY.md - quotes its text beside its path: 'names no file'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
         }
       ]
     },
@@ -412,7 +631,20 @@
         "tests/test_run_test_gate.py",
         "tests/test__panel_settings.py",
         "tests/test__config_rules.py",
-        "changelog.d/P229.8.added.md"
+        "changelog.d/P229.8.added.md",
+        "tools/affected.py",
+        "tools/prove-gates.py",
+        "plugins/audit/scripts/manifest/_branch.py",
+        "tests/test__manifest_phases.py",
+        "tests/test__refs.py",
+        "tools/sweep-selftests.py",
+        "tools/check-example-ledgers.py",
+        "tests/test__affected_tests.py",
+        "tests/test__config.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/governance/stamp-verification.py",
+        "tests/test__runner_collects.py",
+        "tests/test_stamp_verification.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -423,7 +655,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__panel_settings.py tests/test__config_rules.py"
+          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__panel_settings.py tests/test__config_rules.py tests/test__manifest_phases.py tests/test__refs.py tests/test__affected_tests.py tests/test__config.py tests/test__runner_collects.py tests/test_stamp_verification.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -467,6 +699,97 @@
           "reader": "tests/test__panel_settings.py",
           "reads": "plugins/audit/scripts/panel/_panel_settings.py",
           "text": "declared to answer a reading: tests/test__panel_settings.py reads plugins/audit/scripts/panel/_panel_settings.py - its own suite"
+        },
+        {
+          "reader": "tools/check-example-ledgers.py",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tools/check-example-ledgers.py reads plugins/audit/scripts/governance/run-test-gate.py - quotes its text beside its path: 'the work under test declares no files'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__affected_tests.py",
+          "reads": "plugins/audit/scripts/governance/_affected_tests.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__affected_tests.py reads plugins/audit/scripts/governance/_affected_tests.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__config.py",
+          "reads": "plugins/audit/hooks/_config.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__config.py reads plugins/audit/hooks/_config.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__refs.py",
+          "reads": "plugins/audit/hooks/_config.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__refs.py reads plugins/audit/hooks/_config.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/sweep-selftests.py",
+          "reads": "plugins/audit/hooks/_config.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tools/sweep-selftests.py reads plugins/audit/hooks/_config.py - names its path and parses source in `_claude_watch_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "plugins/audit/scripts/manifest/_branch.py",
+          "reads": "COMPATIBILITY.md",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: plugins/audit/scripts/manifest/_branch.py reads COMPATIBILITY.md - quotes its text beside its path: 'which one wins'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__manifest_phases.py",
+          "reads": "COMPATIBILITY.md",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__manifest_phases.py reads COMPATIBILITY.md - quotes its text beside its path: 'names no file'",
+          "origin": "tool"
+        },
+        {
+          "reader": "plugins/audit/scripts/governance/drive-phase.py",
+          "reads": "tools/sweep-selftests.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: plugins/audit/scripts/governance/drive-phase.py reads tools/sweep-selftests.py - quotes its text beside its path: 'machine budget:'",
+          "origin": "tool"
+        },
+        {
+          "reader": "plugins/audit/scripts/governance/stamp-verification.py",
+          "reads": "tools/sweep-selftests.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: plugins/audit/scripts/governance/stamp-verification.py reads tools/sweep-selftests.py - quotes its text beside its path: 'no --selftest'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__runner_collects.py",
+          "reads": "tools/sweep-selftests.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__runner_collects.py reads tools/sweep-selftests.py - quotes its text beside its path: 'SWEEP_DIRS = ('",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_stamp_verification.py",
+          "reads": "tools/sweep-selftests.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test_stamp_verification.py reads tools/sweep-selftests.py - quotes its text beside its path: 'no --selftest'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "tools/sweep-selftests.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tools/affected.py reads tools/sweep-selftests.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/prove-gates.py",
+          "reads": "tools/sweep-selftests.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tools/prove-gates.py reads tools/sweep-selftests.py - quotes its text beside its path: 'def _selftest():'",
+          "origin": "tool"
         }
       ]
     },
@@ -575,7 +898,12 @@
         "tests/test_run_test_gate.py",
         "tests/test_audit_lookup.py",
         "PLUGIN-BUILD-GUIDE.md",
-        "changelog.d/P229.11.fixed.md"
+        "changelog.d/P229.11.fixed.md",
+        "tools/affected.py",
+        "tools/prove-gates.py",
+        "tests/test__refs.py",
+        "tests/test__doctor_trail.py",
+        "tests/test_drive_phase.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -586,7 +914,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test__affected_tests.py tests/test_run_test_gate.py tests/test_audit_lookup.py"
+          "python3 tools/sweep-selftests.py tests/test__affected_tests.py tests/test_run_test_gate.py tests/test_audit_lookup.py tests/test__refs.py tests/test__doctor_trail.py tests/test_drive_phase.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -611,6 +939,41 @@
           "reader": "tests/test__affected_tests.py",
           "reads": "plugins/audit/scripts/governance/_affected_tests.py",
           "text": "declared to answer a reading: tests/test__affected_tests.py reads plugins/audit/scripts/governance/_affected_tests.py - its own suite"
+        },
+        {
+          "reader": "tests/test__doctor_trail.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__doctor_trail.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: \"**It grades each copy's own age\"",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__refs.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__refs.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: 'Registration stays optional'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_drive_phase.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: '# --- deciding a step on facts'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/prove-gates.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tools/prove-gates.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: '**Its spelling is a fixed literal in the scope position**...'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "tests/test_drive_phase.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tools/affected.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
         }
       ]
     },
@@ -622,7 +985,8 @@
       "files": [
         "plugins/audit/scripts/governance/run-test-gate.py",
         "tests/test_run_test_gate.py",
-        "changelog.d/P229.12.fixed.md"
+        "changelog.d/P229.12.fixed.md",
+        "tools/check-example-ledgers.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -657,6 +1021,13 @@
           "reader": "tests/test_run_test_gate.py",
           "reads": "plugins/audit/scripts/governance/run-test-gate.py",
           "text": "declared to answer a reading: tests/test_run_test_gate.py reads plugins/audit/scripts/governance/run-test-gate.py - its own suite"
+        },
+        {
+          "reader": "tools/check-example-ledgers.py",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tools/check-example-ledgers.py reads plugins/audit/scripts/governance/run-test-gate.py - quotes its text beside its path: 'the work under test declares no files'",
+          "origin": "tool"
         }
       ]
     },
@@ -673,7 +1044,14 @@
         "tests/test__affected_tests.py",
         "tests/test_drive_phase.py",
         "PLUGIN-BUILD-GUIDE.md",
-        "changelog.d/P229.13.fixed.md"
+        "changelog.d/P229.13.fixed.md",
+        "tools/affected.py",
+        "tools/prove-gates.py",
+        "plugins/audit/scripts/manifest/_branch.py",
+        "tests/test__config_rules.py",
+        "tests/test__manifest_phases.py",
+        "tests/test__refs.py",
+        "tests/test__doctor_trail.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -684,7 +1062,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test__evidence_io.py tests/test__affected_tests.py tests/test_drive_phase.py"
+          "python3 tools/sweep-selftests.py tests/test__evidence_io.py tests/test__affected_tests.py tests/test_drive_phase.py tests/test__config_rules.py tests/test__manifest_phases.py tests/test__refs.py tests/test__doctor_trail.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -723,6 +1101,55 @@
           "reader": "tests/test_drive_phase.py",
           "reads": "PLUGIN-BUILD-GUIDE.md",
           "text": "declared to answer a reading: tests/test_drive_phase.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: '# --- deciding a step on facts'"
+        },
+        {
+          "reader": "plugins/audit/scripts/manifest/_branch.py",
+          "reads": "COMPATIBILITY.md",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: plugins/audit/scripts/manifest/_branch.py reads COMPATIBILITY.md - quotes its text beside its path: 'which one wins'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__config_rules.py",
+          "reads": "COMPATIBILITY.md",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__config_rules.py reads COMPATIBILITY.md - quotes its text beside its path: '`claude-3-5-sonnet-20241022`, is refused'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__manifest_phases.py",
+          "reads": "COMPATIBILITY.md",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__manifest_phases.py reads COMPATIBILITY.md - quotes its text beside its path: 'names no file'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/prove-gates.py",
+          "reads": "plugins/audit/reference/execute-task.md",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/reference/execute-task.md - quotes its text beside its path: '`jest`, `vitest` and `maestro`. The output decides'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "tests/test_drive_phase.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tools/affected.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__doctor_trail.py",
+          "reads": "PLUGIN-BUILD-GUIDE.md",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__doctor_trail.py reads PLUGIN-BUILD-GUIDE.md - quotes its text beside its path: \"**It grades each copy's own age\"",
+          "origin": "tool"
         }
       ]
     },
@@ -740,7 +1167,8 @@
         "tests/test_run_test_gate.py",
         "tests/test_audit_lookup.py",
         "tests/test__config_rules.py",
-        "changelog.d/P229.14.fixed.md"
+        "changelog.d/P229.14.fixed.md",
+        "tools/check-example-ledgers.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -796,6 +1224,13 @@
           "reader": "tests/test__config_rules.py",
           "reads": "plugins/audit/scripts/config/_config_rules.py",
           "text": "declared to answer a reading: tests/test__config_rules.py reads plugins/audit/scripts/config/_config_rules.py - its own suite"
+        },
+        {
+          "reader": "tools/check-example-ledgers.py",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tools/check-example-ledgers.py reads plugins/audit/scripts/governance/run-test-gate.py - quotes its text beside its path: 'the work under test declares no files'",
+          "origin": "tool"
         }
       ]
     },
@@ -808,7 +1243,18 @@
         "tools/verify.sh",
         "tools/gate-parity.py",
         "CONTRIBUTING.md",
-        "changelog.d/P229.15.changed.md"
+        "changelog.d/P229.15.changed.md",
+        "tools/affected.py",
+        "tools/prove-gates.py",
+        "tests/test__manifest_phases.py",
+        "tests/_harness.py",
+        "tools/sweep-selftests.py",
+        "tests/test__gate_derive.py",
+        "tools/measure-affected-miss.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/governance/stamp-verification.py",
+        "tests/test__runner_collects.py",
+        "tests/test_stamp_verification.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -818,7 +1264,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tools/gate-parity.py"
+          "python3 tools/sweep-selftests.py tools/gate-parity.py tests/test__manifest_phases.py tests/_harness.py tests/test__gate_derive.py tests/test__runner_collects.py tests/test_stamp_verification.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -845,6 +1291,83 @@
           "reader": "tools/gate-parity.py",
           "reads": "tools/verify.sh",
           "text": "declared to answer a reading: tools/gate-parity.py reads tools/verify.sh - quotes its text beside its path: 'npx vitest run'"
+        },
+        {
+          "reader": "tests/test__gate_derive.py",
+          "reads": "tools/gate-parity.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__gate_derive.py reads tools/gate-parity.py - quotes its text beside its path: 'npx vitest run'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__manifest_phases.py",
+          "reads": "tools/gate-parity.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__manifest_phases.py reads tools/gate-parity.py - quotes its text beside its path: 'npx vitest run'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "tools/gate-parity.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tools/affected.py reads tools/gate-parity.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/measure-affected-miss.py",
+          "reads": "tools/gate-parity.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tools/measure-affected-miss.py reads tools/gate-parity.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/prove-gates.py",
+          "reads": "tools/gate-parity.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tools/prove-gates.py reads tools/gate-parity.py - quotes its text beside its path: \"'selftests-cp1252-whole' ||\"",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/sweep-selftests.py",
+          "reads": "CONTRIBUTING.md",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tools/sweep-selftests.py reads CONTRIBUTING.md - quotes its text beside its path: 'refuses to start'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/_harness.py",
+          "reads": "tools/prove-gates.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/_harness.py reads tools/prove-gates.py - quotes its text beside its path: 'RED, WRONG CASE'",
+          "origin": "tool"
+        },
+        {
+          "reader": "plugins/audit/scripts/governance/drive-phase.py",
+          "reads": "tools/sweep-selftests.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: plugins/audit/scripts/governance/drive-phase.py reads tools/sweep-selftests.py - quotes its text beside its path: 'machine budget:'",
+          "origin": "tool"
+        },
+        {
+          "reader": "plugins/audit/scripts/governance/stamp-verification.py",
+          "reads": "tools/sweep-selftests.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: plugins/audit/scripts/governance/stamp-verification.py reads tools/sweep-selftests.py - quotes its text beside its path: 'no --selftest'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__runner_collects.py",
+          "reads": "tools/sweep-selftests.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__runner_collects.py reads tools/sweep-selftests.py - quotes its text beside its path: 'SWEEP_DIRS = ('",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_stamp_verification.py",
+          "reads": "tools/sweep-selftests.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test_stamp_verification.py reads tools/sweep-selftests.py - quotes its text beside its path: 'no --selftest'",
+          "origin": "tool"
         }
       ]
     },
@@ -867,7 +1390,16 @@
         "tests/test__config_rules.py",
         "tests/test__panel_settings.py",
         "tests/test_drive_phase.py",
-        "changelog.d/P229.16.added.md"
+        "changelog.d/P229.16.added.md",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "plugins/audit/scripts/manifest/_branch.py",
+        "tests/test__manifest_phases.py",
+        "tests/test__refs.py",
+        "tools/sweep-selftests.py",
+        "tools/check-example-ledgers.py",
+        "tests/test__config.py",
+        "tests/test__locks.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -921,6 +1453,69 @@
           "reader": "tests/test__panel_settings.py",
           "reads": "plugins/audit/scripts/panel/_panel_settings.py",
           "text": "declared to answer a reading: tests/test__panel_settings.py reads plugins/audit/scripts/panel/_panel_settings.py - its own suite"
+        },
+        {
+          "reader": "tools/check-example-ledgers.py",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tools/check-example-ledgers.py reads plugins/audit/scripts/governance/run-test-gate.py - quotes its text beside its path: 'the work under test declares no files'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__locks.py",
+          "reads": "plugins/audit/scripts/governance/_locks.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__locks.py reads plugins/audit/scripts/governance/_locks.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__config.py",
+          "reads": "plugins/audit/hooks/_config.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__config.py reads plugins/audit/hooks/_config.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__refs.py",
+          "reads": "plugins/audit/hooks/_config.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__refs.py reads plugins/audit/hooks/_config.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/sweep-selftests.py",
+          "reads": "plugins/audit/hooks/_config.py",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tools/sweep-selftests.py reads plugins/audit/hooks/_config.py - names its path and parses source in `_claude_watch_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "plugins/audit/scripts/manifest/_branch.py",
+          "reads": "COMPATIBILITY.md",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: plugins/audit/scripts/manifest/_branch.py reads COMPATIBILITY.md - quotes its text beside its path: 'which one wins'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__manifest_phases.py",
+          "reads": "COMPATIBILITY.md",
+          "at": "2026-12-27T21:33:15Z",
+          "text": "declared to answer a reading: tests/test__manifest_phases.py reads COMPATIBILITY.md - quotes its text beside its path: 'names no file'",
+          "origin": "tool"
         }
       ]
     }
@@ -928,6 +1523,7 @@
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
   "openChoices": [],
   "drive": {
+    "waves": 1,
     "wave": {
       "id": "P229-w1",
       "base": "d88685133c2dae99f9cda882816c65096a47677d",
@@ -940,9 +1536,253 @@
       ],
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
-      "held": []
-    },
-    "waves": 1
+      "held": [
+        "P229.1"
+      ],
+      "records": [
+        "docs/audit/audit-plan.json",
+        "docs/audit/phases/P229.json",
+        "docs/audit/phases/P1.json",
+        "docs/audit/phases/P2.json",
+        "docs/audit/phases/P3.json",
+        "docs/audit/phases/P4.json",
+        "docs/audit/phases/P5.json",
+        "docs/audit/phases/P6.json",
+        "docs/audit/phases/P7.json",
+        "docs/audit/phases/P8.json",
+        "docs/audit/phases/P9.json",
+        "docs/audit/phases/P10.json",
+        "docs/audit/phases/P11.json",
+        "docs/audit/phases/P12.json",
+        "docs/audit/phases/P13.json",
+        "docs/audit/phases/P14.json",
+        "docs/audit/phases/BF1.json",
+        "docs/audit/phases/BF2.json",
+        "docs/audit/phases/P15.json",
+        "docs/audit/phases/P16.json",
+        "docs/audit/phases/P17.json",
+        "docs/audit/phases/P18.json",
+        "docs/audit/phases/P19.json",
+        "docs/audit/phases/P20.json",
+        "docs/audit/phases/P21.json",
+        "docs/audit/phases/P22.json",
+        "docs/audit/phases/P23.json",
+        "docs/audit/phases/P24.json",
+        "docs/audit/phases/P25.json",
+        "docs/audit/phases/P26.json",
+        "docs/audit/phases/P27.json",
+        "docs/audit/phases/P28.json",
+        "docs/audit/phases/P29.json",
+        "docs/audit/phases/P31.json",
+        "docs/audit/phases/P32.json",
+        "docs/audit/phases/P33.json",
+        "docs/audit/phases/P34.json",
+        "docs/audit/phases/P35.json",
+        "docs/audit/phases/P36.json",
+        "docs/audit/phases/P37.json",
+        "docs/audit/phases/P38.json",
+        "docs/audit/phases/P39.json",
+        "docs/audit/phases/P40.json",
+        "docs/audit/phases/P41.json",
+        "docs/audit/phases/P42.json",
+        "docs/audit/phases/P43.json",
+        "docs/audit/phases/P44.json",
+        "docs/audit/phases/P45.json",
+        "docs/audit/phases/P46.json",
+        "docs/audit/phases/P47.json",
+        "docs/audit/phases/P48.json",
+        "docs/audit/phases/P49.json",
+        "docs/audit/phases/P50.json",
+        "docs/audit/phases/P51.json",
+        "docs/audit/phases/P52.json",
+        "docs/audit/phases/P53.json",
+        "docs/audit/phases/P54.json",
+        "docs/audit/phases/P55.json",
+        "docs/audit/phases/P56.json",
+        "docs/audit/phases/P57.json",
+        "docs/audit/phases/P58.json",
+        "docs/audit/phases/P59.json",
+        "docs/audit/phases/P60.json",
+        "docs/audit/phases/P61.json",
+        "docs/audit/phases/P62.json",
+        "docs/audit/phases/P63.json",
+        "docs/audit/phases/P64.json",
+        "docs/audit/phases/P65.json",
+        "docs/audit/phases/P66.json",
+        "docs/audit/phases/P67.json",
+        "docs/audit/phases/P68.json",
+        "docs/audit/phases/P69.json",
+        "docs/audit/phases/P70.json",
+        "docs/audit/phases/P71.json",
+        "docs/audit/phases/P72.json",
+        "docs/audit/phases/P73.json",
+        "docs/audit/phases/P74.json",
+        "docs/audit/phases/P75.json",
+        "docs/audit/phases/P76.json",
+        "docs/audit/phases/P77.json",
+        "docs/audit/phases/P78.json",
+        "docs/audit/phases/P79.json",
+        "docs/audit/phases/P80.json",
+        "docs/audit/phases/P81.json",
+        "docs/audit/phases/P82.json",
+        "docs/audit/phases/P83.json",
+        "docs/audit/phases/P85.json",
+        "docs/audit/phases/P86.json",
+        "docs/audit/phases/P84.json",
+        "docs/audit/phases/P87.json",
+        "docs/audit/phases/P88.json",
+        "docs/audit/phases/P89.json",
+        "docs/audit/phases/P90.json",
+        "docs/audit/phases/P91.json",
+        "docs/audit/phases/P92.json",
+        "docs/audit/phases/P93.json",
+        "docs/audit/phases/P94.json",
+        "docs/audit/phases/P95.json",
+        "docs/audit/phases/P96.json",
+        "docs/audit/phases/P97.json",
+        "docs/audit/phases/P98.json",
+        "docs/audit/phases/P99.json",
+        "docs/audit/phases/P100.json",
+        "docs/audit/phases/P101.json",
+        "docs/audit/phases/P102.json",
+        "docs/audit/phases/P103.json",
+        "docs/audit/phases/P104.json",
+        "docs/audit/phases/P105.json",
+        "docs/audit/phases/P106.json",
+        "docs/audit/phases/P107.json",
+        "docs/audit/phases/P108.json",
+        "docs/audit/phases/P109.json",
+        "docs/audit/phases/P110.json",
+        "docs/audit/phases/P111.json",
+        "docs/audit/phases/P112.json",
+        "docs/audit/phases/P113.json",
+        "docs/audit/phases/P114.json",
+        "docs/audit/phases/P115.json",
+        "docs/audit/phases/P116.json",
+        "docs/audit/phases/P117.json",
+        "docs/audit/phases/P118.json",
+        "docs/audit/phases/P119.json",
+        "docs/audit/phases/P120.json",
+        "docs/audit/phases/P121.json",
+        "docs/audit/phases/P122.json",
+        "docs/audit/phases/P123.json",
+        "docs/audit/phases/P124.json",
+        "docs/audit/phases/P126.json",
+        "docs/audit/phases/P127.json",
+        "docs/audit/phases/P125.json",
+        "docs/audit/phases/P128.json",
+        "docs/audit/phases/P129.json",
+        "docs/audit/phases/P130.json",
+        "docs/audit/phases/BF3.json",
+        "docs/audit/phases/BF4.json",
+        "docs/audit/phases/P131.json",
+        "docs/audit/phases/P132.json",
+        "docs/audit/phases/P133.json",
+        "docs/audit/phases/P134.json",
+        "docs/audit/phases/P135.json",
+        "docs/audit/phases/P136.json",
+        "docs/audit/phases/P137.json",
+        "docs/audit/phases/P138.json",
+        "docs/audit/phases/P139.json",
+        "docs/audit/phases/P140.json",
+        "docs/audit/phases/P141.json",
+        "docs/audit/phases/P142.json",
+        "docs/audit/phases/P143.json",
+        "docs/audit/phases/P144.json",
+        "docs/audit/phases/P145.json",
+        "docs/audit/phases/P146.json",
+        "docs/audit/phases/P147.json",
+        "docs/audit/phases/P148.json",
+        "docs/audit/phases/P149.json",
+        "docs/audit/phases/P150.json",
+        "docs/audit/phases/P151.json",
+        "docs/audit/phases/P152.json",
+        "docs/audit/phases/P153.json",
+        "docs/audit/phases/P154.json",
+        "docs/audit/phases/P155.json",
+        "docs/audit/phases/P156.json",
+        "docs/audit/phases/P157.json",
+        "docs/audit/phases/P158.json",
+        "docs/audit/phases/P159.json",
+        "docs/audit/phases/P160.json",
+        "docs/audit/phases/P161.json",
+        "docs/audit/phases/P162.json",
+        "docs/audit/phases/P163.json",
+        "docs/audit/phases/P164.json",
+        "docs/audit/phases/P165.json",
+        "docs/audit/phases/P166.json",
+        "docs/audit/phases/P167.json",
+        "docs/audit/phases/P168.json",
+        "docs/audit/phases/P169.json",
+        "docs/audit/phases/P170.json",
+        "docs/audit/phases/P171.json",
+        "docs/audit/phases/P172.json",
+        "docs/audit/phases/P173.json",
+        "docs/audit/phases/P174.json",
+        "docs/audit/phases/P175.json",
+        "docs/audit/phases/P176.json",
+        "docs/audit/phases/P177.json",
+        "docs/audit/phases/P178.json",
+        "docs/audit/phases/P179.json",
+        "docs/audit/phases/P180.json",
+        "docs/audit/phases/P181.json",
+        "docs/audit/phases/P182.json",
+        "docs/audit/phases/P183.json",
+        "docs/audit/phases/P184.json",
+        "docs/audit/phases/P185.json",
+        "docs/audit/phases/P186.json",
+        "docs/audit/phases/P187.json",
+        "docs/audit/phases/P188.json",
+        "docs/audit/phases/P189.json",
+        "docs/audit/phases/P190.json",
+        "docs/audit/phases/P191.json",
+        "docs/audit/phases/P192.json",
+        "docs/audit/phases/P193.json",
+        "docs/audit/phases/P194.json",
+        "docs/audit/phases/P195.json",
+        "docs/audit/phases/P196.json",
+        "docs/audit/phases/P197.json",
+        "docs/audit/phases/P198.json",
+        "docs/audit/phases/P199.json",
+        "docs/audit/phases/P200.json",
+        "docs/audit/phases/P201.json",
+        "docs/audit/phases/P202.json",
+        "docs/audit/phases/P203.json",
+        "docs/audit/phases/P204.json",
+        "docs/audit/phases/P205.json",
+        "docs/audit/phases/P206.json",
+        "docs/audit/phases/P207.json",
+        "docs/audit/phases/P208.json",
+        "docs/audit/phases/P209.json",
+        "docs/audit/phases/P211.json",
+        "docs/audit/phases/P210.json",
+        "docs/audit/phases/P212.json",
+        "docs/audit/phases/P213.json",
+        "docs/audit/phases/P214.json",
+        "docs/audit/phases/P215.json",
+        "docs/audit/phases/P216.json",
+        "docs/audit/phases/P217.json",
+        "docs/audit/phases/P218.json",
+        "docs/audit/phases/P219.json",
+        "docs/audit/phases/P220.json",
+        "docs/audit/phases/P221.json",
+        "docs/audit/phases/P222.json",
+        "docs/audit/phases/P223.json",
+        "docs/audit/phases/P224.json",
+        "docs/audit/phases/P225.json",
+        "docs/audit/phases/P226.json",
+        "docs/audit/phases/P227.json",
+        "docs/audit/phases/P228.json",
+        "docs/audit/phases/P230.json",
+        "docs/audit/phases/P231.json",
+        "docs/audit/phases/P232.json",
+        "docs/audit/phases/P233.json",
+        "docs/audit/phases/P234.json",
+        "docs/audit/phases/P235.json",
+        "docs/audit/journal",
+        "docs/audit/evidence/returns"
+      ]
+    }
   },
   "reviewPerTask": "signals",
   "claim": {
