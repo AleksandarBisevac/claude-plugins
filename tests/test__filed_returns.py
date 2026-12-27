@@ -961,6 +961,14 @@ def _case_binding_cases(check):
           len(named) == 3 and len(unchecked) == 1
           and M.return_problems("executor", _executor(
               **{M.UNCHECKED_FIELD: unchecked, M.GAPS_FIELD: []})) == [])
+    check("cb6 `unchecked_suite` gives the suite of the entry a sentence opens "
+          "with, and None for text that opens with no declared entry: %r"
+          % ((M.unchecked_suite(two, unchecked[0]),
+              M.unchecked_suite(two, "tests/other.py: x - not checked: no"),
+              M.unchecked_suite(two, two["tests"]["add"][1])),),
+          M.unchecked_suite(two, unchecked[0]) == "tests/test_commit_task_work.py"
+          and M.unchecked_suite(two, "tests/other.py: x - not checked: no") is None
+          and M.unchecked_suite(two, two["tests"]["add"][1]) is None)
     shape = [M.return_problems("executor", _executor(casesAdded=v))
              for v in (["gx1"], [["sv35", "sv36"], "gx1"], "gx1", [7], [[]], [""])]
     check("cb3 the shape takes a list of ids or id lists and refuses any other "

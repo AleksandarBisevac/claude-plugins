@@ -2146,7 +2146,51 @@ def _filed_unchecked(filed):
     return [str(g) for g in held] if isinstance(held, list) else []
 
 
-def _tests_add_review_lines(task, filed, per_task=False):
+def _step_ran_suite(row, suite, commands):
+    """The first step of the recorded run `row` known to have run `suite`, or
+    None - also for a row that is None, which says nothing ran it. A step ran
+    it when the row says so (`step_runs_suite`) or when the gate entry the step
+    is (`commands`, `{step name: command}`) names the suite's path: the step
+    then ran that command, whatever exit it recorded."""
+    return next((st for st in (row or {}).get("steps") or []
+                 if _evio.step_runs_suite(st, suite)
+                 or _fr.names_path(commands.get(st.get("name")) or "", suite)),
+                None)
+
+
+def _unchecked_lines(task, unchecked, row, commands):
+    """The review lines for the ids the submit never compared with a printed
+    label. An id whose suite a step of the recorded gate run `row` ran is told
+    apart from one nothing ran: the step's own exit is that suite's result, and
+    the writer's submit not running it leaves nothing for the reviewer to run.
+    The wording of an id no step ran is the submit's own."""
+    ran, rest = [], []
+    for sentence in unchecked:
+        suite = _fr.unchecked_suite(task, sentence)
+        step = _step_ran_suite(row, suite, commands) if suite else None
+        if step is None:
+            rest.append(sentence)
+        else:
+            ran.append("%s - the writer's submit did not run `%s`; gate step "
+                       "%s ran it (exit %s)" % (
+                           sentence.split(" - not checked", 1)[0], suite,
+                           step.get("name"), step.get("exit")))
+    lines = []
+    if rest:
+        lines += ["Ids the drive never compared with a printed label (the "
+                  "submit's command did not run their suite - neither passed "
+                  "nor failed, so verify them yourself):"] + (
+            ["- %s" % (u,) for u in rest])
+    if ran:
+        lines += ["Ids the drive never compared with a printed label, whose "
+                  "suite a recorded gate step ran (that step's exit is the "
+                  "suite's result; the ids were not matched to its labels):"] + (
+            ["- %s" % (u,) for u in ran])
+    return lines
+
+
+def _tests_add_review_lines(task, filed, per_task=False, row=None,
+                            commands=None):
     """`tests.add`, the gaps the drive already named before any reviewer runs
     (`filed` is the executor's return as an object), and the two questions (4)
     asks of every declared test:
@@ -2161,7 +2205,12 @@ def _tests_add_review_lines(task, filed, per_task=False):
     each test have the shape the writer was told, asked in the writer's own
     words (`test_shape_lines`) so the two never read different rules. The
     phase sign-off brief calls this without it, since its questions are
-    `PER_TASK_QUESTIONS` and nothing else."""
+    `PER_TASK_QUESTIONS` and nothing else.
+
+    `row` is the ledger row of the task's recorded gate run, when the caller
+    read it, and `commands` the `{step name: command}` of the task's gate: an
+    unchecked id is then worded by whether one of the row's steps ran the
+    suite."""
     tests = task.get("tests") or {}
     add = [str(a) for a in tests.get("add") or []]
     gaps = _filed_gaps(task, filed)
@@ -2170,12 +2219,7 @@ def _tests_add_review_lines(task, filed, per_task=False):
         lines += ["Declared with no filed counterpart (named by the drive, "
                  "before you run - not yours to re-derive):"] + (
             ["- %s" % (g,) for g in gaps])
-    unchecked = _filed_unchecked(filed)
-    if unchecked:
-        lines += ["Ids the drive never compared with a printed label (the "
-                  "submit's command did not run their suite - neither passed "
-                  "nor failed, so verify them yourself):"] + (
-            ["- %s" % (u,) for u in unchecked])
+    lines += _unchecked_lines(task, _filed_unchecked(filed), row, commands or {})
     if add:
         lines += ["Per declared test, ask: (1) can it fail on the unfixed "
                  "code - read the executor's `redFirst` word and basis, or "
@@ -2278,6 +2322,109 @@ def _task_names_lines(task, diff_lines, new):
         % (DEPENDANTS_TITLE,)]
 
 
+# How many failing names of one step the reviewer's brief lists; the row keeps
+# at most `_evio.MAX_FAILING` of them, and a longer list says how many it cut.
+GATE_RUN_FAILING_SHOWN = 5
+UNRUN_SUITES_TITLE = "Suites no gate step runs"
+UNRUN_SUITES_LEAD = "Named by no gate step, so nothing ran them before you:"
+
+
+def _step_detail_lines(step):
+    """The lines of one recorded step in the reviewer's brief: its result, the
+    count of checks it ran when the row knows it, the mutes that excused it,
+    and the names it recorded as failing with the basis that says where they
+    came from."""
+    text = "- %s" % (_step_result(step),)
+    if isinstance(step.get("ran"), int):
+        text += ", ran %d" % (step["ran"],)
+    lines = [text]
+    mutes = [m for m in step.get("muted") or [] if isinstance(m, dict)]
+    if step.get("muted"):
+        lines.append("  muted (a known failure the run excused): %s" % (
+            "; ".join("%s (%s, until %s)" % (m.get("test"), m.get("bugId"),
+                                             m.get("until")) for m in mutes)
+            or "the row names no test"))
+    failing = [str(f) for f in step.get("failing") or []]
+    if failing:
+        lines.append("  failing (%s): %s%s" % (
+            step.get("failingBasis") or "the row records no basis",
+            "; ".join(failing[:GATE_RUN_FAILING_SHOWN]),
+            "; and %d more" % (len(failing) - GATE_RUN_FAILING_SHOWN,)
+            if len(failing) > GATE_RUN_FAILING_SHOWN else ""))
+    return lines
+
+
+def _recorded_run(ctx, recorded):
+    """`(lines, row)`: the reviewer's 'The recorded gate run' section for a
+    task whose `testEvidence` is `recorded`, and the ledger row of that run
+    (None when there is none to read). The first line is the run's identity as
+    the task records it; the lines after it are the row's own steps, or the
+    reason there are none to show - a step list that is absent is never
+    worded as a run that had no step."""
+    if not recorded:
+        return (["No run is recorded for this task (no task.testEvidence) - "
+                 "read that as absent, not as passed."], None)
+    head = ("runId %s, status %s, at %s (task.testEvidence)"
+            % (recorded.get("runId"), recorded.get("status"), recorded.get("at")))
+    try:
+        rows = recorded_runs(ctx)["rows"]
+    except Exception as exc:                                   # noqa: BLE001
+        return ([head, "Per-step results are not known: the evidence ledger "
+                 "could not be read (%s)." % (str(exc) or exc.__class__.__name__,)],
+                None)
+    row = _evio.row_by_run(rows, recorded.get("runId"))
+    if row is None:
+        return ([head, "Per-step results are not known: no ledger row carries "
+                 "that runId."], None)
+    steps = [s for s in row.get("steps") or [] if isinstance(s, dict)]
+    if not steps:
+        return [head, "The row of that run records no step."], row
+    lines = [head, "Per step, as the row of that run records it:"]
+    for step in steps:
+        lines += _step_detail_lines(step)
+    return lines, row
+
+
+def _changed_suite_paths(ctx, diff_lines, new, tree=None):
+    """The suites the change touches, spelled from the project: the files of
+    the diff `diff_lines` holds that still exist (the diff reads only the
+    task's declared files, and its paths are the checkout's, read in `tree`
+    for a wave member) and the untracked declared files `new`, those
+    `_manifest_phases.is_suite_path` reads as suites."""
+    top = _top(ctx)
+    offset = posixpath.relpath(ctx["project"].replace(os.sep, "/"),
+                               top.replace(os.sep, "/"))
+    seen = []
+    if "```diff" in diff_lines:
+        for git_path in _diff_reading(
+                diff_lines[diff_lines.index("```diff") + 1])[0]:
+            git_path = re.sub(r"^[ab]/", "", git_path)
+            rel = posixpath.relpath(git_path, offset)
+            if (not rel.startswith("../")
+                    and os.path.exists(os.path.join(tree or top, git_path))):
+                seen.append(rel)
+    seen += [plan_path for plan_path, _disk in new]
+    return [p for p in _unique(seen) if _phases.is_suite_path(p)]
+
+
+def unrun_suite_lines(manifest, phase, task, ctx, diff_lines, new, tree=None):
+    """The reviewer's section of suites no gate step runs: the writer prompt's
+    own reading (`suite_plan`'s `none` entries, with the reason line each
+    carries) asked over the task's `tests.add` and over the suites the diff
+    changes - one reading, so the two readers cannot disagree about a suite.
+    Empty when there is none, so the brief carries no heading for it."""
+    added = [a for a in ((task.get("tests") or {}).get("add") or [])
+             if isinstance(a, str)]
+    held = set(_fr.tests_add_files(task))
+    extra = [f for f in _changed_suite_paths(ctx, diff_lines, new, tree)
+             if f not in held]
+    asked = dict(task, tests=dict(task.get("tests") or {}, add=added + extra))
+    plan = _suites.suite_plan(manifest, phase, asked, (), (), ctx["project"])
+    reasons = _unique("- %s" % (e["reason"],) for e in plan["entries"]
+                      if e["who"] == _suites.WHO_NONE)
+    return [UNRUN_SUITES_LEAD] + reasons if reasons else []
+
+
 # What the brief of a reviewer launched beside the task gate (`drive-phase.py`'s
 # `brief_args` passes `--beside-gate`) says in place of the recorded run: the
 # run it would name was taken over a tree this round replaced, or there is
@@ -2335,19 +2482,22 @@ def compose_reviewer_brief(manifest, phase, task, ctx, filed, for_session,
                             function_context=True, exclude=left_out)
     lines += _section(TASK_NAMES_TITLE, _task_names_lines(task, plain, new))
     lines += _section("The intent question", CLAUSE_QUOTING_LINES)
-    lines += _section("tests.add", _tests_add_review_lines(task, filed_obj,
-                                                           per_task=True))
+    # A reviewer launched beside the gate (`beside_gate`) is shown no earlier
+    # run, so its ledger row is not read at all.
+    run_lines, row = ([], None) if beside_gate else _recorded_run(ctx, evidence)
+    commands = dict((st["name"], st["raw"]) for st in
+                    _suites.gate_steps(manifest, phase, task))
+    lines += _section("tests.add", _tests_add_review_lines(
+        task, filed_obj, per_task=True, row=row, commands=commands))
     lines += _section("Comments", [COMMENT_ASK] + list(COMMENT_RULE))
-    # A reviewer launched beside the gate (`beside_gate`) is told the run is
-    # measuring the tree it reads, and is shown no earlier run.
+    # A reviewer launched beside the gate is told the run is measuring the
+    # tree it reads, and is shown no earlier run.
     lines += _section("The recorded gate run", list(BESIDE_GATE_LINES)
-                      if beside_gate else [
-        "runId %s, status %s, at %s (task.testEvidence)"
-        % (evidence.get("runId"), evidence.get("status"), evidence.get("at"))
-        if evidence else "No run is recorded for this task (no "
-        "task.testEvidence) - read that as absent, not as passed."])
+                      if beside_gate else run_lines)
     lines += _section("Gate commands, %s" % (whose,),
                       gate_lines(manifest, entries))
+    unrun = unrun_suite_lines(manifest, phase, task, ctx, plain, new, tree)
+    lines += _section(UNRUN_SUITES_TITLE, unrun) if unrun else []
     lines += refuse_lines(manifest)
     if tree is not None:
         lines += _section("Tree", [
@@ -2565,6 +2715,13 @@ def _recorded_run_line(evidence, rows, rows_why):
     return "%s; %s" % (line, "; ".join(banners)) if banners else line
 
 
+def _step_result(step):
+    """One recorded step's name, exit and - where the row names one - outcome."""
+    return "%s exit %s%s" % (step.get("name") or "?", step.get("exit"),
+                             " (%s)" % (step["outcome"],)
+                             if step.get("outcome") else "")
+
+
 def _gate_results_line(evidence, rows, rows_why):
     """The `gate results:` line of one task in the phase brief: each step of
     its recorded run with the exit it recorded - and the outcome where the row
@@ -2583,9 +2740,7 @@ def _gate_results_line(evidence, rows, rows_why):
     if not steps:
         return "gate results: run %s records no step" % (run_id,)
     return "gate results, per step, of run %s: %s" % (run_id, "; ".join(
-        "%s exit %s%s%s" % (s.get("name") or "?", s.get("exit"),
-                            " (%s)" % (s["outcome"],) if s.get("outcome") else "",
-                            " muted" if s.get("muted") else "")
+        "%s%s" % (_step_result(s), " muted" if s.get("muted") else "")
         for s in steps))
 
 

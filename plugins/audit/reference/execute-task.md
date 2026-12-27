@@ -363,7 +363,12 @@ verb writes and refuses, and what the run commands leave behind, is
         decides. The
         brief of a reviewer beside the gate is written for that (`audit-lookup.py brief
         --beside-gate`): in place of the recorded gate run it says the gate is measuring this
-        tree and is deliberately not an input, and prints no earlier run. The child judges the
+        tree and is deliberately not an input, and prints no earlier run. Any other task reviewer's
+        brief lists the recorded run's steps from its ledger row (exit or outcome, checks run, failing
+        names with their basis, mutes), and - only when there is one - a `## Suites no gate step
+        runs` section: each suite the task adds or its diff changes that no gate step names, with the
+        writer prompt's reason line. An id the writer's submit did not run is worded by the gate step
+        that did, when a recorded step ran its suite. The child judges the
         review as its filing records it, a `low` naming a contradicted clause raised to `med`
         (`floor_contradicted_clause`). A review
         that sends the task back stops the gate's run, which ends with no verdict: the next

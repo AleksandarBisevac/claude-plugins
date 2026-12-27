@@ -655,7 +655,12 @@ def case_binding_unchecked(task, command):
     not graded against what the command printed - it printed nothing of that
     suite - so they are reported as not checked and never as unprinted. Empty
     when `command` names none of the declared suites, since nothing then says
-    which ran."""
+    which ran.
+
+    ONLY THE SUBMIT'S COMMAND IS READ HERE. A sentence says the writer's
+    command did not run a suite, never that nothing did: a gate step may have
+    run it, and the reviewer's brief words each sentence against the recorded
+    run (`unchecked_suite` gives the suite a sentence is about)."""
     ran = _suites_run(task, command)
     if ran is None:
         return []
@@ -664,6 +669,15 @@ def case_binding_unchecked(task, command):
             % (str(e), _entry_suite(e))
             for e in ((task or {}).get("tests") or {}).get("add") or []
             if _entry_suite(e) not in ran]
+
+
+def unchecked_suite(task, sentence):
+    """The suite path of the `tests.add` entry a `case_binding_unchecked`
+    sentence opens with, or None for text that opens with no declared entry."""
+    for entry in ((task or {}).get("tests") or {}).get("add") or []:
+        if str(sentence).startswith("%s - not checked" % (str(entry),)):
+            return _entry_suite(entry)
+    return None
 
 
 def case_binding_gaps(task, cases_added, printed, command=None):

@@ -4908,7 +4908,8 @@
       "P220.14-y84",
       "P225.1",
       "P230.11",
-      "P230.16-5a4"
+      "P230.16-5a4",
+      "P230.20-5a4"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -20828,6 +20829,9 @@
     ],
     "changelog.d/P230.28-5a4.fixed.md": [
       "P230.28-5a4"
+    ],
+    "changelog.d/P230.20-5a4.added.md": [
+      "P230.20-5a4"
     ]
   },
   "bugs": [

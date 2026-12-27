@@ -4507,6 +4507,7 @@ def _selftest():
         _harness.stage(check, "bgb-block", _beside_gate_cases)
         _harness.stage(check, "fc-block", _function_context_cases)
         _harness.stage(check, "gf-block", _generated_files_cases)
+        _harness.stage(check, "gr-block", _recorded_gate_run_cases)
     return _harness.run(body)
 
 
@@ -4548,7 +4549,8 @@ _TN_BEFORE = ("def _at_head():\n    return 1\n\n\n"
 def _tn_brief(root, name, description, new_files=(), before=_TN_BEFORE,
               edit=("def _one_declared():", "def _one_declared(strict=False):"),
               session=True, extra=(), evidence=None, argv_of=None,
-              tracked=(), owner=None, attrs=None):
+              tracked=(), owner=None, attrs=None, claim=None, task_edit=None,
+              rows=()):
     """The task-mode reviewer brief of a project whose one source file holds
     `before` (by default `_at_head` and `_one_declared`), with `edit` - an
     `(old, new)` replacement - made in the working tree, for a task saying
@@ -4561,7 +4563,10 @@ def _tn_brief(root, name, description, new_files=(), before=_TN_BEFORE,
     the three above. Each `(path, before, after)` of `tracked` is a further
     declared file, relative to the project, committed holding `before` and
     changed to `after` (bytes) in the working tree; `owner` is the text of a
-    follower owner script the project holds, and `attrs` its `.gitattributes`."""
+    follower owner script the project holds, and `attrs` its `.gitattributes`.
+    `claim` is merged into the writer's filed return, `task_edit` is called
+    with the plan's one task, and each of `rows` is a ledger row written to
+    the project's evidence ledger."""
     manifest = _bf_manifest()
     task = manifest["phases"][0]["tasks"][0]
     if evidence is not None:
@@ -4569,7 +4574,10 @@ def _tn_brief(root, name, description, new_files=(), before=_TN_BEFORE,
     task.update({"description": description,
                  "files": ["src/refund.py"] + ["src/" + n for n, _ in new_files]
                  + [rel for rel, _b, _a in tracked],
-                 "writerClaim": {"start": _BF_START, "return": {"claims": "c"}}})
+                 "writerClaim": {"start": _BF_START,
+                                 "return": dict({"claims": "c"}, **(claim or {}))}})
+    if task_edit is not None:
+        task_edit(task)
     proj = os.path.join(root, name)
     for rel in (".claude", "src", os.path.join("docs", "audit")):
         os.makedirs(os.path.join(proj, rel))
@@ -4586,6 +4594,12 @@ def _tn_brief(root, name, description, new_files=(), before=_TN_BEFORE,
         os.makedirs(os.path.dirname(os.path.join(proj, rel)), exist_ok=True)
         with open(os.path.join(proj, rel), "wb") as fh:
             fh.write(was)
+    if rows:
+        ledger = os.path.join(proj, "docs", "audit", "evidence",
+                              "2026-01.fixture.jsonl")
+        os.makedirs(os.path.dirname(ledger))
+        with open(ledger, "w", encoding="utf-8", newline="") as fh:
+            fh.write("\n".join(json.dumps(r) for r in rows) + "\n")
     _harness.git(None, "init", "-q", proj)
     _harness.git(None, "-C", proj, "add", "src/refund.py",
                  *[rel for rel, _b, _a in tracked])
@@ -4661,6 +4675,127 @@ def _beside_gate_cases(check):
           % (dispatched[:160],),
           dispatched.count("running beside this review") == 1
           and "run-old-7" not in dispatched)
+
+
+_GR_UNIT = "python3 tests/test_unit.py"
+_GR_TABLET = "python3 tests/test_tablet.py"
+_GR_UNCHECKED = ("tests/test_tablet.py: signs in - not checked: the submit's "
+                 "command did not run `tests/test_tablet.py`, so the ids bound "
+                 "to it were not compared with any printed label")
+
+
+def _gr_row(steps, run_id="run-gr", status="passed"):
+    return {"v": 1, "runId": run_id, "ts": "2026-01-01T00:00:00Z",
+            "scope": "task", "taskId": "P1.1", "status": status,
+            "failed": [], "steps": steps}
+
+
+def _gr_task(add, gate):
+    def edit(task):
+        task["tests"] = {"mode": "tdd", "expectRedFirst": True, "add": add,
+                         "gate": gate}
+    return edit
+
+
+def _gr_section(text, title):
+    """The lines under the brief's `## title` heading, up to the next one."""
+    body = text.split("## %s\n" % (title,), 1)[-1].split("\n## ", 1)[0]
+    return body.rstrip("\n").split("\n")
+
+
+def _recorded_gate_run_cases(check):
+    """(gr) The task reviewer's brief lists each step of the recorded gate run
+    from its ledger row, words an id the writer's submit did not run by the
+    gate step that did, and names the suites no gate step runs."""
+    root = _harness.fixture_root("audit-lookup-gr-")
+    evidence = {"runId": "run-gr", "status": "failed", "at": "2026-01-01T00:00:00Z"}
+    steps = [{"name": _GR_UNIT, "exit": 0, "ran": 4},
+             {"name": _GR_TABLET, "exit": 0, "ran": 9},
+             {"name": "python3 -m ruff", "exit": 1, "outcome": "failed",
+              "failing": ["f%d" % n for n in range(7)],
+              "failingBasis": "runner summary",
+              "muted": [{"test": "tests/test_old.py", "bugId": "BUG-9",
+                         "until": "2027-01-01"}]}]
+    gate = [_GR_UNIT, _GR_TABLET, "python3 -m ruff"]
+    edit = _gr_task(["tests/test_unit.py: sums"], gate)
+    try:
+        ran = _tn_brief(root, "ran", "Make the split strict.", evidence=evidence,
+                        task_edit=edit, rows=[_gr_row(steps, status="failed")])
+        beside = _tn_brief(root, "beside", "Make the split strict.",
+                           evidence=evidence, task_edit=edit,
+                           extra=["--beside-gate"],
+                           rows=[_gr_row(steps, status="failed")])
+        lost = _tn_brief(root, "lost", "Make the split strict.", evidence=evidence,
+                         task_edit=edit, rows=[_gr_row(steps, run_id="other")])
+        first = _tn_brief(root, "claimed", "Make the split strict.",
+                          evidence=evidence, claim={"testsAddUnchecked": [
+                              _GR_UNCHECKED]},
+                          task_edit=_gr_task(["tests/test_tablet.py: signs in"],
+                                             [_GR_UNIT, _GR_TABLET]),
+                          rows=[_gr_row(steps[:2])])
+        unrow = _tn_brief(root, "unrun", "Make the split strict.",
+                          evidence=evidence, claim={"testsAddUnchecked": [
+                              _GR_UNCHECKED]},
+                          task_edit=_gr_task(["tests/test_tablet.py: signs in"],
+                                             [_GR_UNIT]),
+                          rows=[_gr_row(steps[:1])])
+        listed = _tn_brief(
+            root, "listed", "Make the split strict.",
+            new_files=[("test_extra.py", b"x = 1\n")],
+            task_edit=_gr_task(["tests/test_unit.py: sums",
+                                "apps/api/test/x.e2e-spec.ts: lists"], [_GR_UNIT]))
+        named = _tn_brief(
+            root, "named", "Make the split strict.",
+            new_files=[("test_extra.py", b"x = 1\n")],
+            task_edit=_gr_task(["tests/test_unit.py: sums"],
+                               [_GR_UNIT, "python3 src/test_extra.py"]))
+    finally:
+        _harness.remove_tree(root)
+    run = _gr_section(ran, "The recorded gate run")
+    check("gr1 the brief lists each step of the recorded run with its exit and "
+          "the checks it ran, the failing names cut at the bound with their "
+          "basis, and the mute that excused a step: %r" % (run,),
+          "- %s exit 0, ran 4" % (_GR_UNIT,) in run
+          and "- %s exit 0, ran 9" % (_GR_TABLET,) in run
+          and "- python3 -m ruff exit 1 (failed)" in run
+          and "  failing (runner summary): f0; f1; f2; f3; f4; and 2 more" in run
+          and any(ln.startswith("  muted") and "tests/test_old.py (BUG-9, "
+                  "until 2027-01-01)" in ln for ln in run))
+    check("gr2 THE TWIN: a reviewer beside the gate is shown no step, and a "
+          "run whose ledger row is not there says the steps are not known "
+          "instead of listing none: beside=%r lost=%r"
+          % (_gr_section(beside, "The recorded gate run")[:2],
+             _gr_section(lost, "The recorded gate run")),
+          _GR_TABLET not in beside.split("## Gate commands", 1)[0]
+          and "- %s exit 0" % (_GR_UNIT,) not in beside
+          and _gr_section(lost, "The recorded gate run")[1].startswith(
+              "Per-step results are not known: no ledger row carries"))
+    tests_add = _gr_section(first, "tests.add")
+    word = ("tests/test_tablet.py: signs in - the writer's submit did not run "
+            "`tests/test_tablet.py`; gate step %s ran it (exit 0)" % (_GR_TABLET,))
+    check("gr3 an id the writer's submit did not run, whose suite a recorded "
+          "gate step ran, is worded as run by that step with its exit, and "
+          "not as an unrun suite: %r" % (tests_add,),
+          "- " + word in tests_add
+          and not [ln for ln in tests_add if "so the ids bound" in ln
+                   or "verify them yourself" in ln])
+    check("gr4 THE TWIN: with no recorded step running that suite the id keeps "
+          "the submit's own wording: %r" % (_gr_section(unrow, "tests.add"),),
+          "- " + _GR_UNCHECKED in _gr_section(unrow, "tests.add")
+          and "ran it (exit" not in unrow)
+    unrun = _gr_section(listed, "Suites no gate step runs")
+    check("gr5 a suite the task adds and a suite its diff changes, neither "
+          "named by a gate step, are listed with the writer prompt's reason "
+          "line, and the suite a step names is not: %r" % (unrun,),
+          any(ln.startswith("- apps/api/test/x.e2e-spec.ts: no command to run "
+                            "it is given") for ln in unrun)
+          and any(ln.startswith("- src/test_extra.py: no command to run it is "
+                                "given") for ln in unrun)
+          and not [ln for ln in unrun if "tests/test_unit.py" in ln])
+    check("gr6 THE TWIN: a task whose every suite a step names carries no "
+          "such heading at all, not a heading over `none`: %r"
+          % (named.count("Suites no gate step runs"),),
+          "Suites no gate step runs" not in named)
 
 
 def mpath_of(root, name):
