@@ -1,5 +1,5 @@
 ---
-description: 'Audit pipeline: diagnose the setup before it bites — interpreter the hooks will use, git root, config, manifest + shard integrity, which plan-gate tier is active, submodule conflicts, build runners, whether the skills the plan names would resolve from a clone or only here, whether hooks have ever fired and which copy of the plugin ran them, the usage ledger, whether the audit trail still holds, and whether the capability policy is inert, contradicted by the plan, or never enforced. Read-only, no locks, no mutations.'
+description: 'Audit pipeline: diagnose the setup before it bites — interpreter the hooks will use, git root, config, manifest + shard integrity, which plan-gate tier is active, submodule conflicts, build runners, whether the skills the plan names would resolve from a clone or only here, whether open tasks resolve to no skills while the inventory has matching ones, whether hooks have ever fired and which copy of the plugin ran them, the usage ledger, whether the audit trail still holds, and whether the capability policy is inert, contradicted by the plan, or never enforced. Read-only, no locks, no mutations.'
 argument-hint: '[--deep] [--json] [--color auto|always|never] [--transcript <path>]'
 allowed-tools: Bash
 ---
@@ -375,6 +375,26 @@ of which names a test, is a WARNING pointing at `validate-manifest.py`.
 dropping a coupling narrows the sign-off gate, and that is the operator's judgement, taken with
 `audit-task.py uncouple`. Advisory like the rest of this section: a WARNING here changes nothing
 about the exit code.
+
+## The `task skills` row — open tasks that load no skills
+
+`_doctor_policy.check_unresolved_tasks` counts the open tasks whose skills resolve to nothing: no
+skill on the task, none from `meta.defaultSkills`, none from the areas of its phase. A finished
+or cancelled task is not counted, and neither is one that wrote `skills: null`, which answers
+that none applies. The validator stays quiet about a plan where every task holds `[]`, so this
+row is where that plan is told. Its count is computed by the check, never written down.
+
+- **WARNING** — one line: how many open tasks resolve to no skills, whether `meta.defaultSkills`
+  and `meta.areas` are both absent, and for how many of those tasks `_skill_proposals.propose`
+  finds an inventory skill by name. The fix names the verbs: `audit-task.py default-skills`,
+  `audit-task.py area`, `audit-task.py scope <task> --skills`, and `audit-task.py add --dry-run`
+  to preview the proposals for a new task.
+- **OK** — every open task resolves, or the inventory holds no skill whose name matches any
+  unresolved task; the row carries its basis either way.
+- **WARNING, not checked** — the inventory scan raised or came back empty, so whether matching
+  skills exist is unknown. It is never read as an all-clear.
+
+Advisory: nothing here changes the exit code.
 
 Do not modify anything. Related: `/audit:status`, `/audit:init`, `/audit:panel`,
 `/audit:usage`, `/audit:layout`, `/audit:logs`, `/audit:review --full`.

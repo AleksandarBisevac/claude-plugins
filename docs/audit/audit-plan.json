@@ -24409,6 +24409,22 @@
       "taskId": "P228.33-o5v",
       "fixedIn": "b15d896cf",
       "notes": "Fixed by P228.35-o5v (commit b15d896cf), the regression-mode re-add of cancelled P228.33-o5v that held the bug link; landed in merge d0e771f0e."
+    },
+    {
+      "id": "BUG-171-5a4",
+      "title": "tests/test_audit_doctor.py sx1, sx1b, sx1c red at HEAD run directly",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-27T01:27:22Z",
+      "reportedBy": null,
+      "description": "Run as python3 tests/test_audit_doctor.py --selftest in the task worktree, three cases about the standing-approval row fail the same way with and without the task's change: the doctor prints 'not armed - a high-risk task asks before its commit' where the case arms an approval first. Possibly environment-dependent (run outside the sweep's scratch HOME); not confirmed under the sweep.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {

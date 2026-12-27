@@ -63,6 +63,7 @@ import _doctor_report as _base  # noqa: E402  (Report, the loader, the constants
 import _branch  # noqa: E402  (the naming convention, one expansion path)
 import _claude_home  # noqa: E402  (claude_home: where the user's skills live)
 import _skill_places  # noqa: E402  (resolve_skill, loaded_verdict: where a named skill lives and whether that copy travels, shared with the launcher and the panel)
+import _skill_proposals  # noqa: E402  (propose: which inventory skills match a task by name)
 import _manifest_io as _mio  # noqa: E402  (the derived phase status)
 import _evidence_io  # noqa: E402  (plan_file_of: where the configured plan is)
 import _worktrees  # noqa: E402  (contained / not-contained / unknown, one answer)
@@ -451,6 +452,13 @@ def check_plan_skills(rep, project, cfg, cfg_mod, manifest, _discover=None):
     """
     if not manifest:
         return
+    _named_skills(rep, project, cfg, cfg_mod, manifest, _discover)
+    check_unresolved_tasks(rep, project, manifest, _discover)
+
+
+def _named_skills(rep, project, cfg, cfg_mod, manifest, _discover):
+    """The rows for the names the plan carries: whether each resolves here and
+    whether the copy travels with a clone. See `check_plan_skills`."""
     ar = _load("_areas", "_areas.py")
     # One row per NAME, not per reference: a review skill inherited by nineteen
     # phases is one thing to install, and nineteen identical lines is the wall
@@ -520,6 +528,92 @@ def check_plan_skills(rep, project, cfg, cfg_mod, manifest, _discover=None):
                "all %d skill(s) the plan names resolve on this machine"
                % len(named))
     _plan_skills_travel(rep, cfg, cfg_mod, named, have, resolved)
+
+
+def _tasks_without_skills(manifest):
+    """`[(phase, task), ...]` for every open task that resolves to no skills and
+    did not opt out with `skills: null`, in plan order. A finished or cancelled
+    task is not asked: nothing it loads can change."""
+    ar = _load("_areas", "_areas.py")
+    out = []
+    for phase in manifest.get("phases") or []:
+        if not isinstance(phase, dict):
+            continue
+        for task in phase.get("tasks") or []:
+            if not isinstance(task, dict) or task.get("status") in _mio.TERMINAL:
+                continue
+            if ar.skills_opted_out(task) or ar.resolve_skills(manifest, phase, task):
+                continue
+            out.append((phase, task))
+    return out
+
+
+def check_unresolved_tasks(rep, project, manifest, _discover=None):
+    """Which open tasks load no skills, and whether the inventory has some that
+    match them.
+
+    The plan-wide validator warns about a task with no resolved skills only when
+    the plan uses skills somewhere, so a plan whose every task holds `[]` draws
+    nothing from it - and `check_plan_skills` reads only the names a plan carries.
+    This row is the plan that names none: how many open tasks resolve to nothing,
+    whether `meta.defaultSkills` and `meta.areas` are both absent, and for how
+    many of those tasks the proposer finds a skill by name, with the verbs that
+    fix it. The proposer is `_skill_proposals.propose` over the inventory
+    `check_plan_skills` scans, so the row and `add` cannot disagree.
+
+    ADVISORY. A scan that raised or came back empty is said as NOT CHECKED,
+    never as an all-clear; a plan whose tasks all resolve, or whose inventory
+    matches none of them, is an OK row carrying its basis."""
+    if not isinstance(manifest, dict):
+        return
+    ar = _load("_areas", "_areas.py")
+    bare = _tasks_without_skills(manifest)
+    if not bare:
+        rep.ok("task skills",
+               "no open task resolves to an empty skill set (a task that wrote "
+               "`skills: null` counts as answered)")
+        return
+    setup = ("meta.defaultSkills and meta.areas are both absent"
+             if not ar.plan_default_skills(manifest) and not ar.registry(manifest)
+             else "meta.defaultSkills is %s, meta.areas is %s"
+             % ("set" if ar.plan_default_skills(manifest) else "absent",
+                "set" if ar.registry(manifest) else "absent"))
+    lead = "%d open task(s) resolve to no skills (%s)" % (len(bare), setup)
+    try:
+        scan = _discover or _load("_panel_discovery", "_panel_discovery.py").discover
+        found = scan(project)
+    except Exception as exc:
+        rep.warn("task skills",
+                 "%s; the skill scan failed (%s), so whether the inventory has "
+                 "matching skills is NOT CHECKED" % (lead, exc),
+                 "run `audit-status.py <manifest> --json --discovery` to see what "
+                 "this machine can find")
+        return
+    inventory = found if isinstance(found, dict) else {}
+    if not inventory.get("skills"):
+        rep.warn("task skills",
+                 "%s; the skill inventory came back EMPTY, which a working scan "
+                 "never is, so whether it has matching skills is NOT CHECKED"
+                 % (lead,),
+                 "run `audit-status.py <manifest> --json --discovery`; an empty "
+                 "inventory is a broken scan")
+        return
+    proposed = [(phase, task) for phase, task in bare
+                if _skill_proposals.propose(manifest, phase, task, inventory)]
+    if not proposed:
+        rep.ok("task skills",
+               "%s, but none of the %d skill(s) in the inventory matches any of "
+               "them by name, so there is nothing to propose"
+               % (lead, len(inventory["skills"])))
+        return
+    rep.warn("task skills",
+             "%s; the inventory has a matching skill for %d of them"
+             % (lead, len(proposed)),
+             "`audit-task.py default-skills --skills a,b` sets one for every task, "
+             "`audit-task.py area <tag> --skills a,b --reason ...` one per area, "
+             "`audit-task.py scope <task> --skills a,b` one task; `audit-task.py "
+             "add --dry-run` previews the proposals for a new task, and `skills: "
+             "null` records that none applies")
 
 
 def _scan_sighting(entry, places=()):
