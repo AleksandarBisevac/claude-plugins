@@ -432,6 +432,14 @@ current. Neither is legacy, and a mutating command does not nudge you off either
   keys** and keeps the ones it has. `--gate` reads no timing figure, only the validator's
   verdict on the record: a malformed record is a finding, so the default `invalid` condition
   can trip on it, as on any other malformed key.
+- **A phase's `stageTiming` key is additive.** A plan that never writes it validates and
+  behaves exactly as before. The key name is promised; each entry is `kind`, `startedAt`,
+  `endedAt`, `seconds`, `basis` and, when the step ran at a known commit, `head`. `seconds` is
+  measured from the two stamps and never defaulted: a step that did not run, or whose length
+  was not measured, has no entry rather than one of 0. `kind` **may gain members** under the
+  standing enum exclusion below, so a reader switching on it needs a default arm.
+  A `decisionOpen` entry is derived from the journal's stop and answer rows and written when
+  the answer is, with the rows' own stamps; with the journal switched off there is none.
 - **`held` is an additive task status, with the `hold` and `release` verbs.** A held task
   carries its reason in `blockedReason`, is skipped by the ready set, is not counted by the
   gate's `blocked-tasks` condition and is not read as finished work by readiness, so a task

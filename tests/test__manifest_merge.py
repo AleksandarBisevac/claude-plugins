@@ -388,6 +388,7 @@ def _cases(check):
     _drive_record_cases(check)
     _session_record_cases(check)
     _review_record_cases(check)
+    _stage_timing_cases(check)
     _start_record_cases(check)
     _schema_table_cases(check)
     _co_write_cases(check)
@@ -771,6 +772,43 @@ def _review_record_cases(check):
           "%r" % (r["conflicts"],),
           len(r["conflicts"]) == 1 and "a" * 40 in r["conflicts"][0]["reason"])
 
+
+
+# The phase steps' timings: several entries share a head (the invariants and the
+# lint probe of one sign-off), so the union is keyed on kind, start and head.
+def _with_timing(entries):
+    doc = _base()
+    _phase(doc, "P1")["stageTiming"] = entries
+    return doc
+
+
+def _stage_timing_cases(check):
+    head = "a" * 40
+    inv = {"kind": "invariants", "startedAt": "2026-12-01T10:00:00Z",
+           "endedAt": "2026-12-01T10:00:04Z", "seconds": 4, "head": head,
+           "basis": "x"}
+    probe = dict(inv, kind="lintProbe", startedAt="2026-12-01T10:00:05Z",
+                 endedAt="2026-12-01T10:01:05Z", seconds=60)
+    deferred = dict(inv, kind="deferred", startedAt="2026-12-01T09:00:00Z",
+                    endedAt="2026-12-01T09:30:00Z", seconds=1800)
+    base = _with_timing([deferred])
+    r = M.merge3(base, _with_timing([deferred, probe]),
+                 _with_timing([deferred, inv]))
+    rev = M.merge3(base, _with_timing([deferred, inv]),
+                   _with_timing([deferred, probe]))
+    got = _phase(r["doc"], "P1").get("stageTiming") or []
+    check("mt1 two branches each timing a step at ONE head merge as the union, "
+          "each kind+start+head once, ordered by start, the same bytes either "
+          "way: %r" % ((r["conflicts"], [e["kind"] for e in got]),),
+          r["conflicts"] == [] and rev["conflicts"] == []
+          and [e["kind"] for e in got] == ["deferred", "invariants", "lintProbe"]
+          and _dump(r["doc"]) == _dump(rev["doc"]))
+    r = M.merge3(base, _with_timing([deferred, inv]),
+                 _with_timing([deferred, dict(inv, seconds=5)]))
+    check("mt2 THE TWIN: one kind+start+head timed differently on the two sides "
+          "is one conflict: %r" % (r["conflicts"],),
+          len(r["conflicts"]) == 1
+          and "invariants" in r["conflicts"][0]["reason"])
 
 # --- a value that is one account merges whole ------------------------------------
 # A run record and the pointer beside it are one account of one run. Merged field by
@@ -1720,7 +1758,7 @@ def _schema_table_cases(check):
                     if len(set(row[1])) != len(row[1]))
     vocab = sorted(set(row[2] for row in M.MERGE_UNITS)
                    - set(["whole", "newest", "container", "map", "by-start",
-                          "by-head", "earliest"]))
+                          "by-head", "by-entry", "earliest"]))
     # A `newest` row is ONE key: its sides are ordered by that value's own moment,
     # and two keys in one row would make one key's moment decide the other's.
     groups = [row for row in M.MERGE_UNITS if len(row[1]) > 1 and row[2] != "whole"]

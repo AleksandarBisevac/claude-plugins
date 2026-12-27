@@ -62,6 +62,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import calendar
 import time
 import types
 
@@ -8712,6 +8713,7 @@ def _phase_reviewer_session_cases(check):
           and not _answered(root, mpath)
           and _flag(second, "--task") == PHASE
           and _flag(second, "--record") not in (None, _flag(first, "--record")))
+    unfiled = [e for e in _stage_timing_of(mpath) if e.get("kind") == "phaseReview"]
 
     # THE TWIN: a session that read files - its last message is filed as the
     # phase return and the drive goes on past the review.
@@ -8725,6 +8727,13 @@ def _phase_reviewer_session_cases(check):
           % ((code, line, commit, sorted(_answered(root, mpath))),),
           code == 0 and ("P1.1", commit) in _answered(root, mpath)
           and "run-agent-session.py --role reviewer" not in line)
+    filed = [e for e in _stage_timing_of(mpath) if e.get("kind") == "phaseReview"]
+    check("pt8 the filed phase review records ONE phaseReview stage, from the "
+          "first reviewer session's dispatch, its seconds the end minus the "
+          "start; while nothing was filed it recorded none: %r"
+          % ((unfiled, filed),),
+          unfiled == [] and len(filed) == 1 and isinstance(filed[0].get("head"), str)
+          and filed[0]["seconds"] == _timing_seconds(filed[0]))
 
 
 # --- a phase-review finding blocks only once a second pass confirms it ---------
@@ -12331,6 +12340,163 @@ def _probe_direct(M, root, mpath, state, head, **pinned):
     return result, ctx["did"], calls, seconds
 
 
+def _stage_timing_of(mpath):
+    """The phase's `stageTiming` list as the plan holds it, [] when absent."""
+    held = _phase_of(mpath).get("stageTiming")
+    return held if isinstance(held, list) else []
+
+
+def _phase_stage_cases(check, M):
+    """The phase steps' timings: the lint probe's run and the deferred run
+    each write one entry of their own kind; a step that did not run writes
+    none."""
+    root, mpath = _probe_repo("probe-timing")
+    head = _git_out(root, "rev-parse", "HEAD").strip()
+    result, _did, _ran, _s = _probe_direct(M, root, mpath, {}, head)
+    got = [e for e in _stage_timing_of(mpath) if e.get("kind") == "lintProbe"]
+    check("pt1 a lint probe run at sign-off records ONE lintProbe stage at the "
+          "head, its seconds the end minus the start: %r" % ((result, got),),
+          result is None and len(got) == 1 and got[0]["head"] == head
+          and got[0]["seconds"] == _timing_seconds(got[0])
+          and _stage_timing_of(mpath) == got)
+    root, mpath = _probe_repo("probe-timing-unset", named=False)
+    result, did, _ran, _s = _probe_direct(M, root, mpath, {}, head)
+    check("pt2 THE TWIN: a plan naming no probe runs none and records no stage "
+          "- absent, not 0 seconds: %r" % ((did, _stage_timing_of(mpath)),),
+          result is None and _stage_timing_of(mpath) == []
+          and any("unset" in d for d in did))
+    written = []
+    saved = dict((n, getattr(M, n)) for n in (
+        "load_phase", "deferred_held", "deferred_commands", "run_lint_probe",
+        "put_deferred", "git_head", "write_drive_record", "_utc_stamp"))
+    launch = {"token": "t1", "head": "f" * 40, "owners": {"test_a.py": ["X"]},
+              "at": "2026-12-01T10:00:00Z"}
+    try:
+        M.load_phase = lambda ctx: ({}, {"id": PHASE})
+        M.deferred_held = lambda ctx: {"launch": launch}
+        M.deferred_commands = lambda *a: (["true"], None)
+        M.run_lint_probe = lambda *a: (0, "ok", None)
+        M.put_deferred = lambda ctx, change, what: None
+        M.git_head = lambda ctx: "f" * 40
+        M._utc_stamp = lambda: "2026-12-01T10:12:34Z"
+        M.write_drive_record = lambda ctx, change, what, task_id=None, \
+            phase_key=None: written.append((phase_key, change([])))
+        M.deferred_run({"phase": PHASE, "project": root, "did": [], "log": []})
+    finally:
+        for name, value in saved.items():
+            setattr(M, name, value)
+    check("pt3 a deferred run launched and folded writes ONE deferred stage "
+          "from the launch's stamp to the result's write: 754 seconds, at the "
+          "launch head: %r" % (written,),
+          len(written) == 1 and written[0][0] == "stageTiming"
+          and len(written[0][1]) == 1
+          and written[0][1][0]["kind"] == "deferred"
+          and written[0][1][0]["seconds"] == 754
+          and written[0][1][0]["startedAt"] == "2026-12-01T10:00:00Z"
+          and written[0][1][0]["endedAt"] == "2026-12-01T10:12:34Z"
+          and written[0][1][0]["head"] == "f" * 40)
+
+    _signoff_stage_cases(check, M)
+
+
+def _signoff_invariants(M, root, mpath, held=None):
+    """`(result, kinds)`: `run_signoff` over the probe fixture with the phase
+    gate green, `verify-invariants.py` answering 0 and the lint probe stopping,
+    so the sign-off ends right after the invariants; `held` is put in the
+    sign-off record first. `kinds` are the stages the phase then holds."""
+    ctx = _probe_ctx(root, mpath)
+    if held:
+        M.hold_signoff(ctx, "the held answer", **held)
+    saved = dict((n, getattr(M, n)) for n in ("green_phase_gate", "run_verb",
+                                              "lint_probe"))
+    try:
+        M.green_phase_gate = lambda ctx, phase, head: ([], None)
+        M.run_verb = lambda ctx, verb, args: (0, "", "")
+        M.lint_probe = lambda ctx, phase, head: (1, "probe stopped")
+        result = M.run_signoff(ctx, _phase_of(mpath))
+    finally:
+        for name, value in saved.items():
+            setattr(M, name, value)
+    return result, [e.get("kind") for e in _stage_timing_of(mpath)]
+
+
+def _signoff_stage_cases(check, M):
+    root, mpath = _probe_repo("signoff-timing")
+    result, kinds = _signoff_invariants(M, root, mpath)
+    got = [e for e in _stage_timing_of(mpath) if e.get("kind") == "invariants"]
+    check("pt4 run_signoff running verify-invariants records ONE invariants "
+          "stage at the head, its seconds the end minus the start: %r"
+          % ((result, got),),
+          result == (1, "probe stopped") and kinds == ["invariants"]
+          and len(got) == 1
+          and got[0]["head"] == _git_out(root, "rev-parse", "HEAD").strip()
+          and got[0]["seconds"] == _timing_seconds(got[0]))
+    root, mpath = _probe_repo("signoff-timing-held")
+    head = _git_out(root, "rev-parse", "HEAD").strip()
+    result, kinds = _signoff_invariants(
+        M, root, mpath,
+        {"breachAccepted": {"reason": "the human: accept", "head": head}})
+    check("pt5 THE TWIN: a breach accepted at this head skips the invariant "
+          "check, and the step that did not run leaves no stage - absent, not "
+          "0 seconds: %r" % ((result, kinds),),
+          result == (1, "probe stopped") and kinds == [])
+    _ci_wait_stage_cases(check, M)
+
+
+def _ci_wait_written(M, mark, status="completed"):
+    """The `(phase_key, list)` writes `ci_settle` makes over a listed run of
+    `status` at a stubbed head, the cadence's mark being `mark`."""
+    sha = "ab" * 20
+    written = []
+    saved = dict((n, getattr(M, n)) for n in (
+        "ci_left_out", "ci_run", "ci_recorded", "ci_marked",
+        "write_drive_record", "_utc_stamp"))
+    try:
+        M.ci_left_out = lambda ctx, phase: {"sha": sha, "branch": "ci/p1"}
+        M.ci_run = lambda ctx, argv: (0, json.dumps([{
+            "databaseId": 777, "headSha": sha, "status": status}]), "")
+        M.ci_recorded = lambda ctx, run, args, basis=None: (0, "green", None)
+        M.ci_marked = lambda ctx, phase_id: mark
+        M._utc_stamp = lambda: "2026-12-01T10:20:00Z"
+        M.write_drive_record = lambda ctx, change, what, task_id=None, \
+            phase_key=None: written.append((phase_key, change([])))
+        settled = M.ci_settle({"phase": PHASE, "did": [], "log": [],
+                               "gitRoot": ".", "project": "."},
+                              {"id": PHASE}, {"workflow": "ci.yml"})
+    finally:
+        for name, value in saved.items():
+            setattr(M, name, value)
+    return settled, written
+
+
+def _ci_wait_stage_cases(check, M):
+    at = calendar.timegm(time.strptime("2026-12-01T10:00:00Z",
+                                       "%Y-%m-%dT%H:%M:%SZ"))
+    settled, written = _ci_wait_written(M, {"sha": "ab" * 20, "at": float(at)})
+    check("pt6 a CI run read completed records ONE ciWait stage from the "
+          "mark's dispatch to the read: 1200 seconds at the run's head: %r"
+          % ((settled, written),),
+          settled == (True, None) and len(written) == 1
+          and written[0][0] == "stageTiming"
+          and [e["kind"] for e in written[0][1]] == ["ciWait"]
+          and written[0][1][0]["seconds"] == 1200
+          and written[0][1][0]["startedAt"] == "2026-12-01T10:00:00Z"
+          and written[0][1][0]["head"] == "ab" * 20)
+    settled, still = _ci_wait_written(M, {"sha": "ab" * 20, "at": float(at)},
+                                      status="in_progress")
+    _settled, unmarked = _ci_wait_written(M, {"sha": "ab" * 20})
+    check("pt7 THE TWINS: a run still going, or a mark naming no dispatch "
+          "moment, records no ciWait stage - absent, not 0 seconds: %r"
+          % ((settled, still, unmarked),),
+          settled == (False, None) and still == [] and unmarked == [])
+
+def _timing_seconds(stage):
+    """`endedAt - startedAt` in whole seconds, read independently of the
+    module under test."""
+    def epoch(stamp):
+        return calendar.timegm(time.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ"))
+    return epoch(stage["endedAt"]) - epoch(stage["startedAt"])
+
 def _probe_drain_reads(M, root):
     """`((why, asked), (why, asked))` of `run_lint_probe` timing out a sleeping
     child twice: the kill reporting confirmed each time, the drain reporting
@@ -12552,6 +12718,7 @@ def _lint_probe_cases(check):
           and "src/f2.txt" in left_text
           and "restore the tree" not in left_text
           and quiet is None and any("green" in d for d in did_quiet))
+    _phase_stage_cases(check, M)
     # The key the driver reads and the key the default gate skips are one
     # name: a driver holding its own copy could be renamed without the gate's
     # default noticing, and the probe would be a gate step again.
@@ -22233,10 +22400,11 @@ def _plan_sink():
     the phase's through the driver's `drive_held` (`_unit_driver`)."""
     held = {}
 
-    def write(ctx, change, what, task_id=None):
-        held[task_id] = change(list(held.get(task_id) or []) if task_id is not None
-                               else dict(held.get(None) or {}))
-        return held[task_id]
+    def write(ctx, change, what, task_id=None, phase_key=None):
+        slot = phase_key or task_id
+        held[slot] = change(list(held.get(slot) or []) if slot is not None
+                            else dict(held.get(None) or {}))
+        return held[slot]
     write.held = held
     return write
 
@@ -36684,6 +36852,33 @@ def _event_rows(root, action):
             if r.get("action") == action]
 
 
+def _decision_open_cases(M, check):
+    """A stop answered through `write_drive_record` leaves one `decisionOpen`
+    stage on the phase, its stamps the journal rows' own; a stop with no
+    answer yet leaves none."""
+    root, mpath = _sharded_red_repo("dsr-open")
+    ctx = {"manifest": mpath, "phase": PHASE, "project": root, "config": None,
+           "did": []}
+    stop = {"at": "2026-01-02T03:04:05Z", "decision": "gate-red-writer",
+            "subject": "P1.1", "basis": "the gate is red",
+            "options": ["retry", "block"],
+            M.PARKED_FIELD: {"decision": "gate-red-writer", "task": "P1.1",
+                             "start": "s"}}
+    M.write_drive_record(ctx, lambda held: dict(held, stop=stop), "a stop")
+    opened = [e for e in _stage_timing_of(mpath) if e.get("kind") == "decisionOpen"]
+    M.unpark(ctx, "retry", "")
+    got = [e for e in _stage_timing_of(mpath) if e.get("kind") == "decisionOpen"]
+    rows = dict((r.get("action"), r.get("ts"))
+                for r in M._journal_io.read_all(root)
+                if r.get("action") in ("drive.stop", "drive.answer"))
+    check("pt9 a stop answered leaves ONE decisionOpen stage on the phase, from "
+          "the stop row's ts to the answer row's, its seconds the end minus the "
+          "start; the stop alone left none: %r" % ((opened, got, rows),),
+          opened == [] and len(got) == 1
+          and got[0]["startedAt"] == rows.get("drive.stop")
+          and got[0]["endedAt"] == rows.get("drive.answer")
+          and got[0]["seconds"] == _timing_seconds(got[0]))
+
 def _drive_row_cases(M, check):
     """What `write_drive_record` appends to the journal beside the record, over
     writes made one by one with the stamp held still."""
@@ -36854,6 +37049,7 @@ def _drive_record_cases(check):
         check("dsr11 the driver loads", False, why_u)
         return
     _drive_row_cases(unit, check)
+    _decision_open_cases(unit, check)
     _drive_scrubbed_parked_cases(check)
     _drive_member_auto_answer_cases(check)
 

@@ -1238,6 +1238,9 @@
         "drive": {
           "$ref": "#/$defs/drive"
         },
+        "stageTiming": {
+          "$ref": "#/$defs/phaseStageTiming"
+        },
         "fullGateRuns": {
           "$ref": "#/$defs/fullGateRuns"
         },
@@ -1942,6 +1945,31 @@
             "$ref": "#/$defs/timingStage"
           }
         }
+      }
+    },
+    "phaseStageTiming": {
+      "readOnly": true,
+      "type": "array",
+      "description": "Where the phase's own steps spent their wall time: one entry per run of a step, written by the step that ran it. Optional and additive: a plan that never writes it validates and behaves exactly as before, and a step that did not run, or whose length was not measured, has no entry - never one of 0 seconds. `scripts/manifest/_task_timing.py` builds every entry. A `decisionOpen` entry is derived from the journal's stop and answer rows (`_task_timing.decision_open_stages`) and written when the answer is, with the rows' own stamps; with the journal switched off there is none.",
+      "items": {
+        "$ref": "#/$defs/phaseStage"
+      }
+    },
+    "phaseStage": {
+      "type": "object",
+      "required": ["kind", "startedAt", "endedAt", "seconds", "basis"],
+      "additionalProperties": true,
+      "description": "One measured run of a phase step: what it was, when it began and ended, its length, the head it ran at and the record the length was read from.",
+      "properties": {
+        "kind": {
+          "description": "The list `_task_timing.PHASE_KINDS` holds, which may gain members: deferred (the deferred suites' run at the phase head), invariants (verify-invariants), lintProbe (the lint probe), phaseReview (the phase review), ciWait (the wait for CI), decisionOpen (the time a decision stop stayed open).",
+          "enum": ["deferred", "invariants", "lintProbe", "phaseReview", "ciWait", "decisionOpen"]
+        },
+        "startedAt": {"$ref": "#/$defs/timingStamp", "description": "ISO timestamp the step began."},
+        "endedAt": {"$ref": "#/$defs/timingStamp", "description": "ISO timestamp the step ended."},
+        "seconds": {"type": "integer", "minimum": 0, "description": "Whole seconds from startedAt to endedAt, measured, never a default."},
+        "head": {"type": "string", "description": "The commit the step ran at; absent when the record it was read from names none."},
+        "basis": {"type": "string", "description": "The record the two stamps were read from."}
       }
     },
     "timingStage": {

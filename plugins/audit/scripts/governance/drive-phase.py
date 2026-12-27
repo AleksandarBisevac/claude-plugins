@@ -2920,10 +2920,13 @@ open_stop = _decide.open_stop
 STOP_BASIS_BYTES = 300
 
 
-def _drive_holder(phase, task_id):
+def _drive_holder(phase, task_id, phase_key=None):
     """`(holder, key, empty, problem)`: where in `phase` a drive-written record
-    sits - the phase's `drive` record, or task `task_id`'s session record -
-    and the value it starts from when absent; `problem` when no such task."""
+    sits - the phase's `drive` record, its list under `phase_key`, or task
+    `task_id`'s session record - and the value it starts from when absent;
+    `problem` when no such task."""
+    if phase_key is not None:
+        return phase, phase_key, [], None
     if task_id is None:
         return phase, DRIVE_KEY, {}, None
     tasks = [t for t in phase.get("tasks") or []
@@ -2933,7 +2936,7 @@ def _drive_holder(phase, task_id):
     return tasks[0], SESSIONS_KEY, [], None
 
 
-def _put_drive(body, sharded, phase_id, change, task_id=None):
+def _put_drive(body, sharded, phase_id, change, task_id=None, phase_key=None):
     """`write_plan_file`'s change: `(body | None, problem | None, record)` with
     the phase's `drive` record - or task `task_id`'s session record - replaced
     by what `change` makes of a copy of it; no change is no save."""
@@ -2942,7 +2945,7 @@ def _put_drive(body, sharded, phase_id, change, task_id=None):
         if isinstance(p, dict) and str(p.get("id")) == str(phase_id)]
     if not phases or not isinstance(phases[0], dict):
         return None, "no phase %s in this plan file" % (phase_id,), None
-    holder, key, empty, problem = _drive_holder(phases[0], task_id)
+    holder, key, empty, problem = _drive_holder(phases[0], task_id, phase_key)
     if problem:
         return None, problem + " in this plan file", None
     held = holder.get(key)
@@ -3065,9 +3068,10 @@ def _spent_note(waited):
                             INDEX_BUSY_PAUSE_SECONDS))
 
 
-def write_drive_record(ctx, change, what, task_id=None):
+def write_drive_record(ctx, change, what, task_id=None, phase_key=None):
     """Put what `change(record)` makes of phase `ctx["phase"]`'s `drive` record
-    - or, given `task_id`, of that task's session record (`SESSIONS_KEY`) - on
+    - or, given `task_id`, of that task's session record (`SESSIONS_KEY`), or
+    given `phase_key`, of the phase's list under that key - on
     the phase, in the file that holds it, under the plan-file lock, scrubbed of
     machine paths and revalidated; raise ValueError naming `what` when it was
     not written. A new stop or answer in the phase's record is appended to the
@@ -3083,24 +3087,25 @@ def write_drive_record(ctx, change, what, task_id=None):
         raise ValueError("no file holds phase %s, so %s was not written on it"
                          % (ctx["phase"], what))
     validator = _rules.bound_validator()
-    key = DRIVE_KEY if task_id is None else SESSIONS_KEY
+    key = phase_key or (DRIVE_KEY if task_id is None else SESSIONS_KEY)
+    drive = task_id is None and phase_key is None
     # The record as the lock found it, and whether `change` put an answer
     # there. The latter is read by identity, not equality: the same word and
     # reason given within one stamp compare equal to the answer before them.
     seen = {"before": {}, "answered": False}
 
     def scrubbed(held):
-        if task_id is None:
+        if drive:
             seen["before"] = json.loads(json.dumps(held))
             earlier = held.get("answer")
         made = change(held)
-        if task_id is None:
+        if drive:
             seen["answered"] = made.get("answer") is not earlier
         return _mio.scrubbed_plan(path, {key: made})[key]
 
     def checked(body):
         new, problem, record = _put_drive(body, sharded, ctx["phase"], scrubbed,
-                                          task_id)
+                                          task_id, phase_key)
         if new is None or problem:
             return new, problem, record
 
@@ -3109,7 +3114,8 @@ def write_drive_record(ctx, change, what, task_id=None):
                     if isinstance(p, dict) and str(p.get("id")) == str(ctx["phase"])]
             if not held:
                 return "no phase %s in the assembled plan" % (ctx["phase"],)
-            holder, _key, _empty, missing = _drive_holder(held[0], task_id)
+            holder, _key, _empty, missing = _drive_holder(held[0], task_id,
+                                                          phase_key)
             if missing:
                 return missing + " in the assembled plan"
             holder[key] = record
@@ -3137,12 +3143,60 @@ def write_drive_record(ctx, change, what, task_id=None):
     if got["releaseRefused"]:
         warn(ctx, "%s written on phase %s: %s" % (what, ctx["phase"],
                                                    got["releaseRefused"]))
-    if task_id is None:
+    if drive:
         prompts = (_journal_io.read_all(ctx["project"])
                    if seen["answered"] else ())
         _journal_drive(ctx, _drive_rows(ctx, seen["before"], got["answer"],
                                         seen["answered"], prompts))
+        if seen["answered"]:
+            fold_decision_open(ctx)
     return got["answer"]
+
+
+def record_phase_stage(ctx, kind, started_at, head, basis):
+    """Append one `_task_timing` phase stage of `kind`, from `started_at` to
+    now, to the phase's `stageTiming` list through `write_drive_record`.
+    Writes nothing when the stamps give no length. A failed write is a
+    warning: the timing is a measurement, not the step's verdict."""
+    stage = _timing.make_phase_stage(kind, started_at, _utc_stamp(), head,
+                                          basis)
+    if stage is None:
+        return None
+    try:
+        return write_drive_record(
+            ctx, lambda held: _timing.append_phase_stage(held, stage),
+            "the %s stage's timing" % (kind,),
+            phase_key=_timing.PHASE_STAGES_FIELD)
+    except ValueError as exc:
+        warn(ctx, str(exc))
+        return None
+
+
+def fold_decision_open(ctx):
+    """Put on the phase's `stageTiming` every `decisionOpen` stage the journal's
+    stop and answer rows give (`_task_timing.decision_open_stages`) that it
+    does not hold yet. The stamps are the rows' own `ts`; a journal switched
+    off, or a stop with no answer row, gives no stage."""
+    try:
+        rows = _journal_io.read_all(ctx["project"])
+    except (OSError, ValueError) as exc:
+        warn(ctx, "the journal could not be read, so no decisionOpen stage was "
+                  "recorded on phase %s: %s" % (ctx["phase"], exc))
+        return None
+    stages = _timing.decision_open_stages(rows, ctx["phase"])
+    if not stages:
+        return None
+
+    def change(held):
+        for stage in stages:
+            held = _timing.append_phase_stage(held, stage)
+        return held
+    try:
+        return write_drive_record(ctx, change, "the decisionOpen stages' timing",
+                                  phase_key=_timing.PHASE_STAGES_FIELD)
+    except ValueError as exc:
+        warn(ctx, str(exc))
+        return None
 
 
 # --- what the drive records on the phase, beside its stop ---------------------------
@@ -12710,6 +12764,12 @@ def ci_settle(ctx, phase, cadence, at_commit=False):
         return False, None
     if not finished:
         return False, None
+    dispatched = (ci_marked(ctx, phase_id) or {}).get("at")
+    if isinstance(dispatched, (int, float)) and not isinstance(dispatched, bool):
+        record_phase_stage(ctx, "ciWait", datetime.datetime.fromtimestamp(
+            dispatched, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            run["sha"], "the CI mark's dispatch at -> run %s read completed"
+            % (run_id,))
     return True, None
 
 
@@ -20436,6 +20496,12 @@ def phase_review_session_step(ctx, manifest, phase, head):
         ctx["did"].append("%s's phase reviewer session %s filed "
                           "(total_cost_usd=%s)" % (named, run["session"][:8],
                                                    run["cost"]))
+    starts = sorted(str(d["at"]) for _part, _node, _key, held in nodes
+                    for d in held["dispatches"][:1] if d.get("at"))
+    if starts:
+        record_phase_stage(ctx, "phaseReview", starts[0], head,
+                           "the first reviewer session's dispatch at -> its "
+                           "returns filed")
     return True, None
 
 
@@ -22688,12 +22754,15 @@ def lint_probe(ctx, phase, head):
     paths, unread = phase_changed_paths(ctx, phase)
     args = ["--changed"] + paths
     before = checkout_status(ctx)
+    started = _utc_stamp()
     try:
         code, text, why = run_lint_probe(
             ctx["project"], "%s %s" % (command, " ".join(
                 shlex.quote(a) for a in args)), SIGNOFF_STEP_SECONDS)
     finally:
         after = checkout_status(ctx)
+    record_phase_stage(ctx, "lintProbe", started, head,
+                       "%s, exit %s" % (LINT_PROBE_KEY, code))
     ctx["log"].append((LINT_PROBE_KEY, args, code, text))
     moved = (None if before is None or after is None
              else status_moved(before, after))
@@ -22947,8 +23016,11 @@ def run_signoff(ctx, phase):
         return decision(ctx, "gate-coverage", None, "; ".join(banners),
                         extra={"start": (held.get(GATE_HELD) or {}).get("runId")})
     if not held_at(held, "breachAccepted", head):
+        started = _utc_stamp()
         code, out, err = run_verb(ctx, "verify-invariants.py", [
             ctx["manifest"], phase["id"], "--project", ctx["project"]])
+        record_phase_stage(ctx, "invariants", started, head,
+                           "verify-invariants.py, exit %s" % (code,))
         if code == 1:
             first = [ln.strip() for ln in (out + err).splitlines()
                      if ln.strip().startswith("BREACH")]
@@ -24842,6 +24914,8 @@ def deferred_run(ctx):
         held["result"] = result
         return held
     put_deferred(ctx, change, "the deferred suites' result")
+    record_phase_stage(ctx, "deferred", launch.get("at"), launch.get("head"),
+                       "drive.deferredRun.launch.at -> the result's write")
     if inconclusive is not None:
         return E_STOPPED, "%s %s: deferred suite(s) inconclusive: %s" % (
             PREFIX, ctx["phase"], inconclusive_words(inconclusive))

@@ -627,6 +627,50 @@ def _resolution_cases(check):
           and s.get("windowMs") == 3521)
 
 
+
+def _phase_stage_cases(check):
+    def row(action, ts, decision="land", subject="P9", phase="P9"):
+        return {"ts": ts, "action": action,
+                "details": {"phaseId": phase, "decision": decision,
+                            "subject": subject}}
+    stop = row("drive.stop", "2026-12-01T10:00:00Z")
+    answer = row("drive.answer", "2026-12-01T10:07:30Z")
+    got = T.decision_open_stages([stop, answer], "P9")
+    check("ps1 decisionOpen is derived from the stop row's ts to the answer "
+          "row's: one stage of 450 seconds, its stamps the rows' own: %r" % (got,),
+          len(got) == 1 and got[0]["kind"] == "decisionOpen"
+          and got[0]["seconds"] == 450
+          and got[0]["startedAt"] == "2026-12-01T10:00:00Z"
+          and got[0]["endedAt"] == "2026-12-01T10:07:30Z"
+          and "head" not in got[0])
+    got = T.decision_open_stages([stop], "P9")
+    check("ps2 THE TWIN: a stop with no answer yet has no stage - absent, not "
+          "0 seconds: %r" % (got,), got == [])
+    other = row("drive.answer", "2026-12-01T10:05:00Z", decision="sign-off")
+    elsewhere = row("drive.answer", "2026-12-01T10:01:00Z", phase="P8")
+    got = T.decision_open_stages([stop, elsewhere, other, answer], "P9")
+    check("ps3 an answer to another decision, or on another phase, does not "
+          "close the stop: %r" % (got,),
+          [g["seconds"] for g in got] == [450])
+    check("ps4 a stage whose end is before its start, or a stamp that will not "
+          "read, is not built - no length is no stage, never 0",
+          T.make_phase_stage("invariants", "2026-12-01T10:00:05Z",
+                             "2026-12-01T10:00:00Z", "h", "b") is None
+          and T.make_phase_stage("invariants", None, "2026-12-01T10:00:00Z",
+                                 "h", "b") is None)
+    defs = _schema_defs()
+    check("ps5 the phase kinds are the schema's enum, item for item, and the "
+          "phase carries the key: %r" % (list(T.PHASE_KINDS),),
+          list(T.PHASE_KINDS) == defs["phaseStage"]["properties"]["kind"]["enum"]
+          and list(T.PHASE_KINDS) == ["deferred", "invariants", "lintProbe",
+                                      "phaseReview", "ciWait", "decisionOpen"]
+          and T.PHASE_STAGES_FIELD in defs["phase"]["properties"])
+    s1 = T.make_phase_stage("lintProbe", "2026-12-01T10:00:00Z",
+                            "2026-12-01T10:00:09Z", "h", "b")
+    held = T.append_phase_stage(T.append_phase_stage([], s1), dict(s1))
+    check("ps6 appending a stage already held keeps one: %r" % (held,),
+          held == [s1])
+
 def _selftest():
     def body(check):
         _cases(check)
@@ -635,6 +679,7 @@ def _selftest():
         _schema_cases(check)
         _run_stage_cases(check)
         _session_cases(check)
+        _phase_stage_cases(check)
     return _harness.run(body)
 
 

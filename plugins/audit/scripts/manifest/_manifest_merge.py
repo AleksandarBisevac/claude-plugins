@@ -125,7 +125,8 @@ _END = object()
 # records each naming the head it was recorded at, written once per head and
 # never rewritten, so changed on both sides it is every head either side holds,
 # each once, and a conflict only where the two sides hold one head differently
-# (`_merge_by_head`). `earliest`: one moment a claim holds from, so changed on
+# (`_merge_by_head`). `by-entry`: the same, keyed on a record's `kind`, `startedAt` and
+# `head` together, for a list holding several records per head. `earliest`: one moment a claim holds from, so changed on
 # both sides it is the earlier of the two - what holds since the earlier moment
 # holds since the later one too - and a conflict only when one of them is not in
 # the recorder's form or names no real moment (`_earlier`), the moment read from the
@@ -215,6 +216,9 @@ MERGE_UNITS = (
     ("phase", ("reviewerRecords",), "by-head",
      "the phase reviews recorded, one per head and never rewritten: every head "
      "either branch recorded, each once"),
+    ("phase", ("stageTiming",), "by-entry",
+     "the phase steps' timings, appended once per run and never rewritten: every "
+     "entry either branch recorded, each kind, start and head once"),
     ("finding", ("status", "commit", "resolution", "acceptedReason", "carriedTo"),
      "whole", "one finding's disposition: fixed in a commit with what the resolution "
               "says, or accepted with its reason, or carried with where to"),
@@ -290,6 +294,8 @@ _BY_START = frozenset("%s.%s" % (row[0], row[1][0]) for row in MERGE_UNITS
                       if row[2] == "by-start")
 _BY_HEAD = frozenset("%s.%s" % (row[0], row[1][0]) for row in MERGE_UNITS
                      if row[2] == "by-head")
+_BY_ENTRY = frozenset("%s.%s" % (row[0], row[1][0]) for row in MERGE_UNITS
+                      if row[2] == "by-entry")
 
 # The field a `newest` value's moment is read from: the record's own stamp, which a
 # full run's record, a held run and a drive's stop and answer all carry, in the one
@@ -482,6 +488,8 @@ def _merge(path, b, o, t, state, kind):
         return _merge_by_start(path, o, t, state)
     if kind in _BY_HEAD:
         return _merge_by_head(path, b, o, t, state)
+    if kind in _BY_ENTRY:
+        return _merge_by_head(path, b, o, t, state, _ENTRY_KEYED)
     if b is _ABSENT:
         # A RECORD minted on both sides is an id collision, whatever its shape -
         # merging the two bodies would make one id name two things' fields.
@@ -547,40 +555,58 @@ def _merge_by_start(path, o, t, state):
         else -1, str(e.get("role")), _canonical(e)))
 
 
-def _merge_by_head(path, b, o, t, state):
-    """A `by-head` list both sides changed: every record either side holds,
-    each head once - the base's in the base's order, then what the two sides
-    added ordered by their moment and head, so the bytes are the same
-    whichever side is ours. A head the two sides hold differently is a
-    conflict - a record is written once and never rewritten, so two accounts
-    of one head is not a merge question - and so is a side that is not a list
-    of records naming a head, or a record one side dropped."""
+# How a list merged by `_merge_by_head` keys its records: the fields that must
+# be strings, the fields that may be absent, the field its added records are
+# ordered by, and the noun a conflict names. `by-head` keys on the head alone;
+# `by-entry` on the kind, the start and the head, the last of which a record
+# read off rows naming no commit leaves out.
+_HEAD_KEYED = (("head",), (), NEWEST_MOMENT, "head")
+_ENTRY_KEYED = (("kind", "startedAt"), ("head",), "startedAt", "entry")
+
+
+def _merge_by_head(path, b, o, t, state, keyed=_HEAD_KEYED):
+    """A `by-head` (or `by-entry`) list both sides changed: every record either
+    side holds, each identity once - the base's in the base's order, then what
+    the two sides added ordered by their moment and identity, so the bytes are
+    the same whichever side is ours. An identity the two sides hold
+    differently is a conflict - a record is written once and never rewritten,
+    so two accounts of one is not a merge question - and so is a side that is
+    not a list of records naming their identity, or a record one side
+    dropped."""
+    required, optional, moment, noun = keyed
+
+    def named(e):
+        return isinstance(e, dict) and all(isinstance(e.get(k), str)
+                                           for k in required) \
+            and all(e.get(k) is None or isinstance(e.get(k), str)
+                    for k in optional)
+
+    def ident(e):
+        return " ".join(str(e.get(k)) for k in required + optional)
     sides = [s for s in (b, o, t) if s is not _ABSENT]
-    if not all(isinstance(s, list) and all(isinstance(e, dict)
-                                           and isinstance(e.get("head"), str)
-                                           for e in s) for s in sides):
+    if not all(isinstance(s, list) and all(named(e) for e in s) for s in sides):
         return _conflict(state, path, o, t, "changed on both sides, and one side "
-                         "is not a list of records naming their head")
+                         "is not a list of records naming their %s" % (noun,))
     base = [] if b is _ABSENT else b
     ours = [] if o is _ABSENT else o
     theirs = [] if t is _ABSENT else t
     kept, order = {}, []
     for e in base + ours + theirs:
-        head = e["head"]
+        head = ident(e)
         if head in kept and kept[head] != e:
-            return _conflict(state, path, o, t, "the record of head %s differs "
-                             "between the two sides" % (head,))
+            return _conflict(state, path, o, t, "the record of %s %s differs "
+                             "between the two sides" % (noun, head))
         if head not in kept:
             kept[head] = e
             order.append(head)
-    held = set(e["head"] for e in ours) & set(e["head"] for e in theirs)
-    dropped = sorted(e["head"] for e in base if e["head"] not in held)
+    held = set(ident(e) for e in ours) & set(ident(e) for e in theirs)
+    dropped = sorted(ident(e) for e in base if ident(e) not in held)
     if dropped:
-        return _conflict(state, path, o, t, "a recorded review was removed on "
-                         "one side (head %s)" % (", ".join(dropped),))
-    based = set(e["head"] for e in base)
+        return _conflict(state, path, o, t, "a record was removed on one "
+                         "side (%s %s)" % (noun, ", ".join(dropped)))
+    based = set(ident(e) for e in base)
     added = sorted((h for h in order if h not in based),
-                   key=lambda h: (str(kept[h].get(NEWEST_MOMENT)), h))
+                   key=lambda h: (str(kept[h].get(moment)), h))
     return [kept[h] for h in order if h in based] + [kept[h] for h in added]
 
 

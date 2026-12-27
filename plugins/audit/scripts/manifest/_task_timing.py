@@ -441,3 +441,89 @@ def is_unreadable(summary):
     there."""
     return any(m == STAGES_FIELD or m.startswith(STAGES_FIELD + "[")
                for m in (summary or {}).get("missing") or [])
+
+
+# --- the phase's stages ---------------------------------------------------------
+# A phase's own steps, timed on the phase rather than on any task: the deferred
+# suites' run at the phase head, the invariant check, the lint probe, the phase
+# review, the wait for CI, and the time a decision stop stayed open. Each entry
+# is written by the step that ran it, except `decisionOpen`, which is derived
+# from the journal's stop and answer rows (`decision_open_stages`) and folded
+# into the record, stamps unchanged, when the answer is written.
+# The schema's `phaseStage` definition gives `kind` the same list as its enum.
+PHASE_KINDS = ("deferred", "invariants", "lintProbe", "phaseReview", "ciWait",
+               "decisionOpen")
+PHASE_STAGES_FIELD = "stageTiming"
+PHASE_STAGE_KEYS = frozenset(["kind", "startedAt", "endedAt", "seconds", "head",
+                              "basis"])
+DECISION_OPEN_BASIS = "journal drive.stop ts -> drive.answer ts"
+
+
+def stamp_seconds(started_at, ended_at):
+    """Whole seconds from `started_at` to `ended_at`, or None when either will
+    not read or the end is before the start - a length nobody measured is no
+    length, never 0."""
+    start = _usage_core.parse_ts(started_at)
+    end = _usage_core.parse_ts(ended_at)
+    if start is None or end is None or end < start:
+        return None
+    return int(round(end - start))
+
+
+def make_phase_stage(kind, started_at, ended_at, head, basis):
+    """One phase stage, its `seconds` computed from its two stamps; None when
+    those do not give a length, so the caller writes nothing. `head` is left
+    out when None."""
+    seconds = stamp_seconds(started_at, ended_at)
+    if seconds is None:
+        return None
+    stage = {"kind": kind, "startedAt": started_at, "endedAt": ended_at,
+             "seconds": seconds, "basis": basis}
+    if head is not None:
+        stage["head"] = head
+    return stage
+
+
+def phase_stage_identity(stage):
+    """What makes two phase stages one: the kind, the start and the head. The
+    merge keys its union on the same three."""
+    return (stage.get("kind"), stage.get("startedAt"), stage.get("head"))
+
+
+def append_phase_stage(stages, stage):
+    """`stages` (a list, or anything else read as none) with `stage` appended
+    unless one with its identity is already there."""
+    held = [s for s in stages if isinstance(s, dict)] \
+        if isinstance(stages, list) else []
+    if any(phase_stage_identity(s) == phase_stage_identity(stage) for s in held):
+        return held
+    return held + [stage]
+
+
+def decision_open_stages(rows, phase_id):
+    """The `decisionOpen` stages of phase `phase_id`, derived from journal
+    `rows`: each `drive.stop` row paired with the first later `drive.answer`
+    row naming the same decision and subject. A stop with no answer yet has no
+    stage. Neither row carries a head, so the stage carries none."""
+    def details(row):
+        held = row.get("details") if isinstance(row, dict) else None
+        return held if isinstance(held, dict) else {}
+
+    def mine(row):
+        return str(details(row).get("phaseId")) == str(phase_id)
+
+    def matter(row):
+        return (details(row).get("decision"), details(row).get("subject"))
+
+    ordered = [r for r in rows if mine(r)]
+    stages = []
+    for i, row in enumerate(ordered):
+        if row.get("action") != "drive.stop":
+            continue
+        answers = [a for a in ordered[i + 1:] if a.get("action") == "drive.answer"
+                   and matter(a) == matter(row)]
+        stage = make_phase_stage("decisionOpen", row.get("ts"),
+                                 answers[0].get("ts"), None,
+                                 DECISION_OPEN_BASIS) if answers else None
+        stages.extend([stage] if stage else [])
+    return stages

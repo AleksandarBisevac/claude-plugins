@@ -1115,6 +1115,30 @@ SCHEMA_EXEMPTIONS = {
         "demo's phases are all finished and none parked a decision, and no "
         "rendered surface - status, the report, the panel - reads the key yet, "
         "so a record carried here would be a stop nothing ever raised.",
+    "phase.stageTiming":
+        "the timings a drive records for a phase's own steps - the deferred "
+        "suites' run, the invariant check, the lint probe - each written by the "
+        "step as it runs. The demo's phases were never driven, and no rendered "
+        "surface reads the key yet, so a record carried here would be timings "
+        "nobody measured.",
+    "phaseStage.kind":
+        "a field of one `phase.stageTiming` entry, which the demo does not "
+        "carry for the reason `phase.stageTiming` states.",
+    "phaseStage.startedAt":
+        "a field of one `phase.stageTiming` entry, which the demo does not "
+        "carry for the reason `phase.stageTiming` states.",
+    "phaseStage.endedAt":
+        "a field of one `phase.stageTiming` entry, which the demo does not "
+        "carry for the reason `phase.stageTiming` states.",
+    "phaseStage.seconds":
+        "a field of one `phase.stageTiming` entry, which the demo does not "
+        "carry for the reason `phase.stageTiming` states.",
+    "phaseStage.head":
+        "a field of one `phase.stageTiming` entry, which the demo does not "
+        "carry for the reason `phase.stageTiming` states.",
+    "phaseStage.basis":
+        "a field of one `phase.stageTiming` entry, which the demo does not "
+        "carry for the reason `phase.stageTiming` states.",
     "task.sessions":
         "the sessions a task's current start ran, which the step driver writes "
         "as it reads each outcome back and reads again to resume one. The "
