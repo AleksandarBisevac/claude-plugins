@@ -21243,7 +21243,7 @@
     {
       "id": "P230.31-5a4",
       "title": "cb1 tells the verb's own commit bound from the backstop by a margin, not by the machine's speed",
-      "status": "in_progress",
+      "status": "done",
       "description": "CI's windows leg fails tests/test_close_phase.py cb1 on every run since the commit-bound task landed: 'took 7.3s' / '8.6s' against 'took < 5.0'. The other conditions are the evidence the case is about (the verb's refusal, not the backstop; the hook torn down; no index.lock). The 5.0 s wall bound includes interpreter start-up and plan loading, which on windows exceed it, and it is ALSO what proves git was stopped before the hook's 'sleep 6' finished - so the two jobs it does collide. Fix the case, not the code: make the hook sleep long enough that a stop before it ends cannot be confused with the hook finishing (e.g. 60 s), and bound 'took' by what separates the two outcomes - below the hook's own duration and below close-phase's backstop (commit_bounds(config)[1]), with the commit bound plus two _proc_group.GRACE_SECONDS as the expected ceiling - computed from those constants, not a literal. Keep every other condition. Prove red-first that the case still fails when the verb's bound is removed (the backstop or the hook's end then decides). Do not touch plugins/. Write changelog.d/P230.31.fixed.md if a fragment is owed (a test-only change may need none; say which).",
       "files": [
         "tests/test_close_phase.py",
@@ -21268,13 +21268,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "18c0f41edc73",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches tests/test_close_phase.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P230.31-5a4 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-27T14:16:56Z",
-      "completedAt": null,
+      "completedAt": "2026-12-27T14:29:51Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -21355,17 +21355,17 @@
             "ms": 19604,
             "round": 1,
             "startedAt": "2026-12-27T14:28:59Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 18c0f41edc73",
+            "kind": "commit",
+            "ms": 3921,
+            "startedAt": "2026-12-27T14:29:42Z"
           }
         ],
         "firstStartedAt": "2026-12-27T14:16:56Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-27T14:16:56Z",
-        "dirtyPaths": 3,
-        "record": "b8c1fa0ab0282ef9290d0ea6d60562d8"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -21664,13 +21664,137 @@
             "returnDigest": "sha256:a530a3fae20263f533f733d4c0a8211e85e416b1dab8b7aabcf0e42770833088"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "18c0f41edc73",
+        "at": "2026-12-27T14:29:51Z",
+        "return": "P230.31-5a4 `reviewerRecord` (start 2026-12-27T14:16:56Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-27T14:20:01Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "31aea5c9be1c8c8a231a26cfb96599fca300cf36",
+        "status": "not-attempted"
       }
+    },
+    {
+      "id": "P230.32-5a4",
+      "title": "A base step from a runner that publishes no count is measured when it reached a verdict",
+      "status": "in_progress",
+      "description": "_evidence_io.step_measured (~1547-1562) reads a base step with exit > 0, ran None and no named case as 'ran no check'. ran comes from ran_count, which is None for every runner that publishes no count (eslint, tsc, ruff, go test, cargo test, make wrappers); run-test-gate.measured_state (~1423) states None means not-knowable and must not be merged with ran-nothing. Result: a lint/typecheck step already red at base is reported 'the base run's step of that name ran no check', base_unmeasured lists it, and the drive re-measures until UNMEASURED_BOUND - a pre-existing failure is never recognised as pre-existing. An exit code is a verdict. Fix: a step 'ran no check' only when the runner counted and the count is 0 (ran == 0), or a known runner's no-tests exit appears (pytest exit 5), or the step never started (no exit / launch failure / the sub-second nothing-executed shape with no output). ran None with an exit is measured. Keep the field-report case (a base e2e step that executed nothing in 0.5 s reads not measured) green. DEPENDANTS: run-test-gate._unmatched_base_why, drive-phase mark_after / base_ran_nothing (~6979-7003) consume this predicate - read them and state they still hold. Acceptance: (1) {'name':'lint','command':'npx eslint .','exit':1,'ran':None,'failing':[...]} at base is measured and base_unmeasured over it is []; red at base before the fix; (2) a step with ran == 0 and exit 1 still reads ran-no-check; (3) the existing rnc*/bz2/be1/sv2 cases stay green. Write changelog.d/P230.32-5a4.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/governance/_evidence_io.py",
+        "tests/test__evidence_io.py",
+        "tests/test_run_test_gate.py",
+        "changelog.d/P230.32-5a4.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__evidence_io.py: an eslint-shaped base step (exit 1, ran None, failing lines from its tail) is measured and base_unmeasured over it is empty; red at base",
+          "tests/test__evidence_io.py: a step with ran == 0 and exit 1 still reads ran-no-check (twin)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__evidence_io.py tests/test_run_test_gate.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-27T14:34:51Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-27T14:34:22Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/_evidence_io.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/_evidence_io.py - its own suite"
+        }
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-27T14:34:51Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-27T14:34:51Z",
+        "dirtyPaths": 3,
+        "record": "b0bf0e0968e3459b234ecfd766a8f247"
+      }
+    },
+    {
+      "id": "P230.33-5a4",
+      "title": "Notes the plugin writes itself are stamped as the plugin's and never shown to a writer as unattributed operator notes",
+      "status": "pending",
+      "description": "_filed_returns.prompt_notes (~1595-1647) now quotes every note with no origin under 'Notes whose author is not recorded' with the lead 'These notes were written before a note recorded who wrote it'. But audit-task.py add still writes its own bookkeeping notes with no origin today: kind_note (~3842), fix/companion/removal notes (~4950-4954), bug_note (~4963), the skill-proposal note (~4986), _reader_notes (~7016). Only _locked_note stamps an origin. So every fresh writer brief and cold send-back carries the plugin's bookkeeping ('tests.mode derived...', 'scope: dropped...', 'skills: proposed...') labelled as historical notes from an unknown author - false, and the docstrings' 'unchanged when there is none' promise breaks. Fix the class, not the list: every note the plugin writes goes through ONE writer that stamps an origin naming the tool (a value the reader recognises, e.g. 'tool'), and prompt_notes leaves tool-origin notes out of the operator sections (or shows them under an honest heading if a writer needs them - say which and why). 'Unattributed' then means only notes written before origins existed. A lint or test must fail when a new note-writing site bypasses the stamping writer. DEPENDANTS: audit-lookup.py operator_note_lines (~524), drive-phase.py correction_lines (~5364), tests/test__filed_returns.py un*/pn* cases, the brief byte budgets in tools/measure-context.py. Acceptance: (1) a task made by add with no --tests-mode shows none of its add-time notes in the writer's operator-notes section; red at base; (2) a hand-written note with no origin (legacy) still appears under the unattributed heading; (3) a note from note --text still appears as the operator's. Write changelog.d/P230.33-5a4.fixed.md.",
+      "files": [
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "plugins/audit/scripts/manifest/_filed_returns.py",
+        "tests/test_audit_task.py",
+        "tests/test__filed_returns.py",
+        "changelog.d/P230.33-5a4.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__filed_returns.py: add-time notes (tests.mode derived, skills proposed) are absent from prompt_notes' operator and unattributed sections; red at base",
+          "tests/test_audit_task.py: every note audit-task.py writes on add carries the tool origin; a legacy origin-less note still reads as unattributed"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__filed_returns.py tests/test_audit_task.py tests/test_audit_lookup.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-27T14:34:30Z",
+          "reader": "tests/test_audit_task.py",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        },
+        {
+          "at": "2026-12-27T14:34:30Z",
+          "reader": "tests/test__filed_returns.py",
+          "reads": "plugins/audit/scripts/manifest/_filed_returns.py",
+          "text": "declared to answer a reading: tests/test__filed_returns.py reads plugins/audit/scripts/manifest/_filed_returns.py - its own suite"
+        }
+      ]
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
   "openChoices": [],
   "drive": {
-    "waves": 5,
+    "waves": 6,
     "stop": {
       "at": "2026-12-27T13:48:37Z",
       "decision": "gate-red-writer",
@@ -21725,6 +21849,17 @@
         "P230.16-5a4 intent diverges: <tvoje reči>",
         "P230.14 intent diverges: Nastavi - nalazi se popravljaju u P230 pre sign-off-a"
       ]
+    },
+    "wave": {
+      "id": "P230-w6",
+      "base": "18c0f41edc73fdaaab1f189ee10cd669dcf7a982",
+      "tasks": [
+        "P230.32-5a4",
+        "P230.33-5a4"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
@@ -21735,19 +21870,19 @@
   },
   "startedAt": "2026-12-26T12:28:03Z",
   "ci": {
-    "runId": "52114104587",
-    "sha": "d1ad07ccee31d2c0df40206b6e7a94dcd836417c",
-    "at": "2026-12-27T14:03:34Z",
+    "runId": "52119821184",
+    "sha": "31aea5c9be1c8c8a231a26cfb96599fca300cf36",
+    "at": "2026-12-27T14:29:54Z",
     "conclusion": "failure",
     "failing": [
       {
-        "job": "selftests (windows, plain 4)",
+        "job": "selftests (windows, plain 5)",
         "steps": [
           "verify slice"
         ]
       }
     ],
-    "supersedes": "52110438875",
+    "supersedes": "52114104587",
     "history": [
       {
         "runId": "51950503026",
@@ -22314,16 +22449,30 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "52119821184",
+        "sha": "31aea5c9be1c8c8a231a26cfb96599fca300cf36",
+        "conclusion": "failure",
+        "at": "2026-12-27T14:29:54Z",
+        "failing": [
+          {
+            "job": "selftests (windows, plain 5)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "52114104587",
-      "sha": "d1ad07ccee31d2c0df40206b6e7a94dcd836417c",
+      "runId": "52119821184",
+      "sha": "31aea5c9be1c8c8a231a26cfb96599fca300cf36",
       "conclusion": "failure",
-      "at": "2026-12-27T14:03:34Z",
+      "at": "2026-12-27T14:29:54Z",
       "failing": [
         {
-          "job": "selftests (windows, plain 4)",
+          "job": "selftests (windows, plain 5)",
           "steps": [
             "verify slice"
           ]
