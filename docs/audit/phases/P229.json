@@ -293,6 +293,11 @@
           "at": "2026-12-27T21:33:15Z",
           "text": "declared to answer a reading: tools/affected.py reads tools/prove-gates.py - names its path and parses source in `_cases()`",
           "origin": "tool"
+        },
+        {
+          "at": "2026-12-27T21:36:46Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-27T21:36:06Z over scope dc0cd973b23c",
+          "origin": "drive"
         }
       ],
       "timing": {
@@ -370,7 +375,7 @@
     {
       "id": "P229.5",
       "title": "Complexity cases count operations instead of timing them, so a processor-time ceiling no longer depends on the runner",
-      "status": "pending",
+      "status": "in_progress",
       "description": "tests/test__clause_coverage.py cw8 (~1829) asserts a processor-time growth ceiling over reading_line. It has been patched three times (tick-measuring spin, a 10 ms significance floor, min of 3 rounds) and still went red 7 times (6 on the Windows runner, where process_time() moves in steps of about 15.6 ms; once on Linux). Stop patching constants - change the kind of measurement so the clock's resolution cannot decide it. A sys.setprofile call counter does NOT work here: reading_line is regex-driven and setprofile sees only Python calls, not backtracking inside a regex. Options, choose with evidence: (a) scale the inputs so every timed sample is at least ~100 ticks of the platform's process clock and compare the growth ratio against a same-process calibration of linear work of the same size, (b) count work the code does expose. Red-first: plant a quadratic behaviour the measurement must catch - a catastrophic-backtracking regex or a quadratic Python loop in a copy of the function under test - and confirm the case fails, then restore. Keep one generous hang bound for the whole case. DEPENDANTS: the module reading_line lives in (read it, do not change behaviour), the case's siblings in tests/test__clause_coverage.py (the WIDE_SIGNIFICANT growth case changed in P226.3 - keep it green), .github/sweep-costs.json needs no edit.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "tests/test__clause_coverage.py",
@@ -396,17 +401,28 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-27T21:36:50Z",
       "completedAt": null,
       "verifiedBy": [],
-      "notes": []
+      "notes": [],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-27T21:36:50Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-27T21:36:50Z",
+        "dirtyPaths": 2,
+        "record": "0694c2bb22436d2ace4e26910ff9c577"
+      }
     },
     {
       "id": "P229.6",
@@ -1554,7 +1570,8 @@
       "widthBasis": "executor.waveWidth 5",
       "held": [
         "P229.1",
-        "P229.2"
+        "P229.2",
+        "P229.3"
       ],
       "records": [
         "docs/audit/audit-plan.json",
