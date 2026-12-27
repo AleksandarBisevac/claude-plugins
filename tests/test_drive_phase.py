@@ -38561,6 +38561,56 @@ def _launch_evidence_cases(check):
                  for x in [said, live, dead, unreadable, deferred] + base + gate]
         check("le9 every wait stays inside SESSION_PRINT_BYTES with the launch "
               "line: %r" % (sizes,), max(sizes) <= M.SESSION_PRINT_BYTES)
+        # A gate's or a base's wait whose launch nothing saw begin prints the
+        # command that starts it; one whose pid runs prints none. The pairs
+        # share a subject, a hand-out and a command, so only the launch differs.
+        child = subprocess.Popen([sys.executable, "-c",
+                                  "import time; time.sleep(60)"])
+        try:
+            gate_argv = ["python3", "run-test-gate.py", "P1.1", "--record"]
+            plain = lambda said, did=(): M.render(          # noqa: E731
+                dict(ctx, did=list(did)), 0, said, bound=True)
+            waits = dict(
+                (name, M.gate_wait_said(ctx, "P1.1", _LE_AT, gate_argv,
+                                        launched=mark))
+                for name, mark in (("gate-unseen", {}),
+                                   ("gate-gone", {M.GATE_RUN_PID: gone}),
+                                   ("gate-live", {M.GATE_RUN_PID: child.pid})))
+            waits.update(dict(
+                (name, M.base_wait_said(ctx, "P1.1", _LE_AT, gate_argv, held))
+                for name, held in (("base-unseen", None),
+                                   ("base-idle", {"background": True,
+                                                  "ran": False}),
+                                   ("base-live", {"background": True,
+                                                  "ran": True,
+                                                  "pids": [child.pid]}))))
+        finally:
+            child.kill()
+            child.wait()
+        want = "\nrun: %s" % (" ".join(gate_argv),)
+        got = dict((k, plain(v)) for k, v in waits.items())
+        check("le10 a gate's or base's wait on a launch not observed or not "
+              "started prints the run: line in the plain print, once: %r"
+              % ([got[k] for k in ("gate-unseen", "base-unseen",
+                                   "base-idle")],),
+              all(got[k].count(want) == 1 and got[k].endswith(want)
+                  for k in ("gate-unseen", "base-unseen", "base-idle"))
+              and waits["gate-unseen"]["signal"]["runs"] == [want[6:]])
+        check("le11 the twin: a wait whose launch pid runs, or whose pid ended "
+              "with no row, prints no run: line, and every wait's --explain "
+              "text carries the run: line once: %r"
+              % ([got[k] for k in ("gate-live", "base-live", "gate-gone")],),
+              all("\nrun: " not in got[k]
+                  for k in ("gate-live", "base-live", "gate-gone"))
+              and all(M.signal(ctx, 0, v)["explain"].count(want) == 1
+                      for v in waits.values()))
+        crowded = plain(waits["gate-unseen"],
+                        ["rebased branch %d" % (n,) for n in range(1, 13)])
+        check("le12 a did-line that would carry the print past INSTRUCTION_BYTES "
+              "gives way for the run: line, and says how many clauses it left "
+              "out: %r" % (crowded,),
+              crowded.endswith(want) and "12 more: --explain P1.1" in crowded
+              and "rebased branch" not in crowded)
     finally:
         _harness.remove_tree(scratch)
 

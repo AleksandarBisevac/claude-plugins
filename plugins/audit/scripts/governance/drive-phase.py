@@ -2410,7 +2410,7 @@ def did_or_warn(ctx, refused, text):
 
 
 def signal_of(step, subject, basis, nxt, prompts=(), subjects=(), runs=(),
-              members=(), notes=(), halts=()):
+              members=(), notes=(), halts=(), shows=()):
     """The fields of one signal line: the step (its verb is `SIGNAL_VERBS`'),
     what it is about, the basis, the one command to run next, the prompts a
     dispatch sends, the commands it runs instead (a writer session's), every
@@ -2418,13 +2418,18 @@ def signal_of(step, subject, basis, nxt, prompts=(), subjects=(), runs=(),
     step, runs and prompts, which is what `auto` reads a wave's members by.
     `notes` are lines `--explain` prints above the runs and the print does
     not carry, each once. `halts` are the runs whose failure stops the others
-    (`auto_run`); the field is there only when one is named."""
+    (`auto_run`); the field is there only when one is named. `shows` are the
+    runs the plain print carries as `run:` lines of its own (`render`), which
+    `--explain` prints from `runs` and so does not repeat; the field is there
+    only when one is named."""
     fields = {"step": step, "subject": subject, "basis": basis, "next": nxt,
               "prompts": list(prompts), "subjects": list(subjects),
               "runs": list(runs), "members": list(members),
               "notes": list(notes)}
     if halts:
         fields["halts"] = list(halts)
+    if shows:
+        fields["shows"] = list(shows)
     return fields
 
 
@@ -7313,7 +7318,7 @@ def base_wait_said(ctx, task_id, since, argv, held=None):
     return background_wait(
         "wait-base", task_id, lines[:1] + ["  %s" % (why,)] + lines[1:],
         "no base reading for %s since %s%s" % (task_id, since, waited),
-        nxt, argv)
+        nxt, argv, show=launch_unstarted(state))
 
 
 def base_launch(held, since):
@@ -15293,7 +15298,8 @@ def gate_wait_said(ctx, task_id, since, argv, unread=None, launched=None):
         basis += "; its record could not be read%s" % (
             "" if deadline is None else ", cut short at %s" % (
                 _utc_of(deadline),))
-    return background_wait("wait-gate", task_id, lines, basis, nxt, argv)
+    return background_wait("wait-gate", task_id, lines, basis, nxt, argv,
+                           show=launch_unstarted(state))
 
 
 def gate_launch(launched, since):
@@ -15357,16 +15363,26 @@ def background_dispatch(step, subject, argv, lines, basis, why=None,
         step, subject, basis, command, runs=[command, proof], halts=[proof]))
 
 
-def background_wait(step, subject, lines, basis, nxt, argv):
+def launch_unstarted(state):
+    """Whether a launch `state` leaves the command still to be started by
+    whoever reads the wait: no process was seen begin, so waiting on it may
+    wait on nothing. Only `started` and `cannot-tell` name a process that
+    existed."""
+    return state in (LAUNCH_UNSEEN, LAUNCH_NOT_STARTED)
+
+
+def background_wait(step, subject, lines, basis, nxt, argv, show=False):
     """The wait on a gate step left to the background, with its command
     printed again as the `run:` line - the one `auto` ran, or the one a
     killed or never-started run is started with. Not always the same bytes: a
     gate launched beside a proof is printed again without `SHARE_CORES_FLAG`
     (`gate_wait_said`), and `auto` still reads it as the command it ran
-    (`auto_command_key`)."""
+    (`auto_command_key`). `show` puts the line in the plain print as well
+    (`signal_of`'s `shows`), for a launch nothing saw begin."""
     command = " ".join(shlex.quote(word) for word in argv)
-    return instruction("wait", lines, signal_of(step, subject, basis, nxt,
-                                                runs=[command]))
+    return instruction("wait", lines, signal_of(
+        step, subject, basis, nxt, runs=[command],
+        shows=[command] if show else []))
 
 
 # THE RUN A LAUNCH STARTED IS FOUND BY ITS TOKEN. The drive hands each
@@ -25420,8 +25436,10 @@ def ado_echo_lines(ctx):
 def render(ctx, code, said, bound=False):
     """The text of one `next`: the did-line, then the instruction or the stop.
     `bound` fits the did-line of a session's or a gate's dispatch, and of the
-    triage, inside `INSTRUCTION_BYTES` (`fits_did`, `fitted_did`); the text
-    `--explain` keeps is rendered without it, so it holds the did-line whole."""
+    triage, inside `INSTRUCTION_BYTES` (`fits_did`, `fitted_did`), and adds the
+    `run:` lines a print names in `shows`; the text `--explain` keeps is
+    rendered without it, so it holds the did-line whole and takes its `run:`
+    lines from the signal's `runs`."""
     lines = []
     if echo_steps(ctx):
         for script, args, rc, text in ctx["log"]:
@@ -25431,6 +25449,13 @@ def render(ctx, code, said, bound=False):
     rest = []
     if isinstance(said, dict):
         rest.extend(said["lines"])
+        # The command is never cut - a cut one would run something else - so
+        # the room it takes comes out of the did-line (`fitted_did`), which
+        # names how many clauses that left out; with `bound` off the line is
+        # `--explain`'s, which prints it below the text.
+        if bound:
+            rest.extend("run: %s" % (r,) for r in
+                        (said.get("signal") or {}).get("shows") or [])
         rest.extend(ado_echo_lines(ctx))
     else:
         rest.append(said)
@@ -25449,11 +25474,13 @@ def fits_did(said):
     with a process of its own (`runs`) - a wave's own lines are `wave_said`'s
     to bound - and the triage, the prints a session's filing
     rides on - its record, its round, its cost - which the instruction under
-    it leaves almost no room for. Every other print keeps its did-line whole."""
+    it leaves almost no room for, and a wait whose print carries a `run:` line
+    of its own (`shows`). Every other print keeps its did-line whole."""
     fields = said.get("signal") if isinstance(said, dict) else None
     return bool(fields) and bool(
         (said.get("kind") == "dispatch" and fields.get("runs")
          and fields.get("step") != "dispatch-wave")
+        or fields.get("shows")
         or fields.get("step") == "decide-triage")
 
 
