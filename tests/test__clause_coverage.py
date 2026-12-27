@@ -1691,25 +1691,25 @@ def _conservation_check_cases(check):
           named and not silenced, "%r / %r" % (line, quiet_line))
 
 
-# The timing. A kind fails when its time grows by more than 2 ** WIDE_POWER from
-# one length to the next (a time under the growth floor read as the floor), when the
-# longest takes more than WIDE_CEILING seconds or holds more than WIDE_BYTES per
-# character of input at its peak, or when its child is still running at
-# WIDE_DEADLINE - a kill is a failure, never a skip. The time is the child's
-# processor time, the least of its rounds: a loaded machine stretches the wall
-# clock of one length and not the next, while the work a reading does is what
-# grows with its length.
-WIDE_UNITS = tuple(1250 * 2 ** k for k in range(4))
+# The work. A kind fails when the reading's cost per call, in units of linear work
+# over the same text, grows by more than 2 ** (WIDE_POWER - 1) per doubling of the
+# text from the shortest length to the longest; when one call at the longest takes
+# more than WIDE_CEILING seconds or holds more than WIDE_BYTES per character at its
+# peak; or when the child is still running at WIDE_DEADLINE - a kill is a failure,
+# never a skip, and that deadline is the case's only hang bound. Each sample repeats
+# its call until the process clock has moved at least WIDE_SAMPLE_TICKS of its own
+# measured steps (and WIDE_SAMPLE_FLOOR seconds), so the clock's resolution moves a
+# sample by at most one step in WIDE_SAMPLE_TICKS; dividing by a linear scan timed
+# beside it in the same process cancels what a loaded or throttled runner does to
+# both alike.
+WIDE_UNITS = (1250, 10000)
 WIDE_POWER = 1.5
-WIDE_FLOOR = 1e-3
-# A processor clock moves in steps (a Windows tick is 15.625 ms), so a time of zero
-# ticks and one of a single tick differ by the clock, not by the reading. The growth
-# divisor is floored at this many steps, never below WIDE_FLOOR. The step is measured
-# in the child that took the times, by spinning on the clock until it moves: the
-# resolution the clock reports is not its step - Windows reports 1e-07 s for a clock
-# that moves a tick at a time. Each spin gives up after WIDE_SPIN wall seconds; one
-# that saw no step adds nothing, so a clock seen never to move leaves WIDE_FLOOR.
-WIDE_TICKS = 4
+WIDE_SAMPLE_TICKS = 100
+WIDE_SAMPLE_FLOOR = 0.05
+# The step is measured in the child that takes the samples, by spinning on the
+# clock until it moves: the resolution the clock reports is not its step - Windows
+# reports 1e-07 s for a clock that moves 15.625 ms at a time. Each spin gives up
+# after WIDE_SPIN wall seconds, and one that saw no step adds nothing.
 WIDE_SPINS = 5
 WIDE_SPIN = 0.25
 _TICK_SPIN = r'''
@@ -1724,115 +1724,161 @@ def measure_tick(clock, wall, spins, budget):
         largest = max(largest, now - start)
     return largest
 '''
-# A doubling whose later time is under this many seconds is not read as growth:
-# at that size a ratio is scheduler and cache noise on a shared runner (1 ms
-# against 3.5 ms reads 3.5x), and a reading that grows past it shows the growth
-# at a longer length, where WIDE_CEILING bounds it too.
-WIDE_SIGNIFICANT = 1e-2
 WIDE_CEILING = 1.0
 WIDE_BYTES = 2000
-WIDE_DEADLINE = 60.0
+WIDE_DEADLINE = 120.0
+# The subjects: the reading itself, and copies of it carrying a planted quadratic
+# step - a Python loop and a backtracking regex - that the judgement must report.
+# Two lengths read a quadratic step only once it outweighs the reading at the
+# longest, so each plant is sized to cost several times the reading there.
+WIDE_REAL = "the reading"
+WIDE_PLANTS = ("the reading with a quadratic loop",
+               "the reading with a backtracking regex")
 _WIDE_TIMER = _TICK_SPIN + r'''
-import json, sys, time, tracemalloc
+import json, re, sys, time, tracemalloc
 sys.path.insert(0, sys.argv[1])
 import _clause_coverage as M
-tick = measure_tick(time.process_time, time.perf_counter, int(sys.argv[3]),
-                    float(sys.argv[4]))
+clock = time.process_time
+tick = measure_tick(clock, time.perf_counter, int(sys.argv[3]), float(sys.argv[4]))
+target = max(int(sys.argv[5]) * tick, float(sys.argv[6]))
+LINEAR = re.compile(r"\w+|\S")
+BACKTRACK = re.compile(r"[^\x00]*\x00")
+
+
+def linear(text):
+    LINEAR.findall(text)
+
+
+def quadratic_loop(text):
+    M.reading_line(text)
+    for end in range(0, len(text), 2):
+        text.count("(", 0, end)
+
+
+def backtracking(text):
+    M.reading_line(text)
+    BACKTRACK.search(text)
+
+
+def sample(fn, text):
+    calls = 0
+    began = clock()
+    spent = 0.0
+    while spent < target:
+        fn(text)
+        calls += 1
+        spent = clock() - began
+    return spent / calls, spent
+
+
 KINDS = (
     ("list numbers on one line", lambda n: "Acceptance: (1) a" + " (1)" * n),
     ("line-start numbers after one line", lambda n: "Acceptance:\n(1) a" + " 3." * n),
     ("mentions on one line", lambda n: "Acceptance:\n(1) a " + "acceptance : " * n),
     ("markers on one line", lambda n: "Do it. Acceptance: " * n),
 )
+SUBJECTS = [(%r, M.reading_line, KINDS)] + [
+    (name, fn, KINDS[:1]) for name, fn in zip(%r, (quadratic_loop, backtracking))]
 units = json.loads(sys.argv[2])
+scale = {}
 out = []
-for label, make in KINDS:
-    best = []
-    for n in units:
-        text = make(n)
-        least = None
-        for _round in range(3):
-            began = time.process_time()
-            M.reading_line(text)
-            took = time.process_time() - began
-            least = took if least is None else min(least, took)
-        best.append(least)
-    text = make(units[-1])
-    tracemalloc.start()
-    M.reading_line(text)
-    peak = tracemalloc.get_traced_memory()[1]
-    tracemalloc.stop()
-    out.append({"kind": label, "seconds": best, "peak": peak, "chars": len(text),
-                "tick": tick})
+for subject, fn, kinds in SUBJECTS:
+    for label, make in kinds:
+        texts = [make(n) for n in units]
+        if label not in scale:
+            scale[label] = [sample(linear, text) for text in texts]
+        took = [sample(fn, text) for text in texts]
+        run = {"subject": subject, "kind": label, "tick": tick,
+               "chars": [len(text) for text in texts],
+               "reading": [t[0] for t in took], "linear": [s[0] for s in scale[label]],
+               "spans": [t[1] for t in took] + [s[1] for s in scale[label]]}
+        if fn is M.reading_line:
+            tracemalloc.start()
+            fn(texts[-1])
+            run["peak"] = tracemalloc.get_traced_memory()[1]
+            tracemalloc.stop()
+        out.append(run)
 print(json.dumps(out))
-'''
+''' % (WIDE_REAL, WIDE_PLANTS)
 
 
-def _growth_floor(tick):
-    """The least divisor a growth ratio takes: WIDE_TICKS clock steps, never below
-    WIDE_FLOOR, because below that the clock cannot tell one length from the next."""
-    return max(WIDE_FLOOR, WIDE_TICKS * tick)
-
-
-def _growth_fault(kind, secs, tick):
-    """The fault text for per-length times that grow faster than 2 ** WIDE_POWER per
-    doubling, or None; each earlier time is floored at _growth_floor(tick), where
-    tick is the step the process clock was measured to move in, and a doubling
-    whose later time is under WIDE_SIGNIFICANT is not judged."""
-    floor = _growth_floor(tick)
-    growth = [b / max(a, floor) for a, b in zip(secs, secs[1:])]
-    judged = [g for g, b in zip(growth, secs[1:]) if b >= WIDE_SIGNIFICANT]
-    if not judged or max(judged) <= 2 ** WIDE_POWER:
+def _work_fault(run):
+    """The fault text for one subject's samples, or None: a sample that spanned
+    fewer than WIDE_SAMPLE_TICKS of the measured clock step, or a cost per call in
+    units of linear work that grew by more than 2 ** (WIDE_POWER - 1) per doubling
+    of the text between the shortest length and the longest."""
+    least = min(run["spans"])
+    if least < WIDE_SAMPLE_TICKS * run["tick"]:
+        return "%s on %s: a sample spanned %gs, under %d steps of the measured %gs " \
+               "tick" % (run["subject"], run["kind"], least, WIDE_SAMPLE_TICKS,
+                         run["tick"])
+    cost = [r / max(lin, 1e-12) for r, lin in zip(run["reading"], run["linear"])]
+    stretch = float(run["chars"][-1]) / run["chars"][0]
+    bound = stretch ** (WIDE_POWER - 1)
+    excess = cost[-1] / max(cost[0], 1e-12)
+    if excess <= bound:
         return None
-    return "%s grew %s per doubling (each earlier time floored at %gs: %d x the " \
-           "process clock's measured %gs tick, never below %gs; a doubling ending " \
-           "under %gs is not judged)" % (
-               kind, ", ".join("%.2fx" % g for g in growth), floor, WIDE_TICKS,
-               tick, WIDE_FLOOR, WIDE_SIGNIFICANT)
+    return "%s on %s: cost per call over linear work grew %.2fx over a %.2fx longer " \
+           "text, past the %.2fx bound" % (run["subject"], run["kind"], excess,
+                                          stretch, bound)
 
 
-def _wide_timing_cases(check):
-    """The reading's time at doubling lengths, in a child killed at a deadline."""
+def _run_wide_timer():
+    """The child's runs, or (None, fault) when it was killed or gave no answer."""
     import subprocess
     argv = [sys.executable, "-c", _WIDE_TIMER, os.path.dirname(M.__file__),
-            json.dumps(list(WIDE_UNITS)), str(WIDE_SPINS), repr(WIDE_SPIN)]
+            json.dumps(list(WIDE_UNITS)), str(WIDE_SPINS), repr(WIDE_SPIN),
+            str(WIDE_SAMPLE_TICKS), repr(WIDE_SAMPLE_FLOOR)]
     try:
         done = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE, timeout=WIDE_DEADLINE)
-        killed, out, err = False, done.stdout, done.stderr
-    except subprocess.TimeoutExpired as exc:
-        killed, out, err = True, exc.stdout or b"", exc.stderr or b""
+    except subprocess.TimeoutExpired:
+        return None, "killed at the %gs deadline" % (WIDE_DEADLINE,)
     try:
-        runs = json.loads(out.decode("utf-8", "replace").strip().splitlines()[-1])
+        runs = json.loads(done.stdout.decode("utf-8", "replace").strip().splitlines()[-1])
     except (ValueError, IndexError):
         runs = None
-    faults = []
-    ticks = "unmeasured"
-    if killed:
-        faults.append("killed at the %gs deadline" % (WIDE_DEADLINE,))
-    elif not isinstance(runs, list) or not runs:
-        faults.append("no answer: %s" % (" ".join(err.decode("utf-8", "replace")
-                                                    .split())[-300:],))
-    else:
-        ticks = ", ".join(sorted(set("%gs (floor %gs)" % (
-            run["tick"], _growth_floor(run["tick"])) for run in runs)))
-        for run in runs:
-            secs = run["seconds"]
-            grew = _growth_fault(run["kind"], secs, run["tick"])
-            if grew:
-                faults.append(grew)
-            if secs[-1] > WIDE_CEILING:
-                faults.append("%s took %.3fs at the longest" % (run["kind"], secs[-1]))
-            if run["peak"] > WIDE_BYTES * run["chars"]:
-                faults.append("%s held %d bytes for %d characters" % (
-                    run["kind"], run["peak"], run["chars"]))
-    check("cw8 the reading's processor time over list numbers, line-start numbers, mentions "
-          "and markers on one line at %d doubling lengths grows by at most 2 ** "
-          "WIDE_POWER per doubling, stays under WIDE_CEILING seconds and WIDE_BYTES "
-          "per character at the longest, in a child killed at WIDE_DEADLINE; the "
-          "process clock's measured tick was %s"
-          % (len(WIDE_UNITS), ticks),
+    if not isinstance(runs, list) or not runs:
+        return None, "no answer (exit %d): %s" % (
+            done.returncode, " ".join(done.stderr.decode("utf-8", "replace").split())[-300:])
+    return runs, None
+
+
+def _wide_timing_cases(check):
+    """The reading's work at two lengths, beside copies carrying a planted quadratic."""
+    runs, failed = _run_wide_timer()
+    runs = runs or []
+    real = [run for run in runs if run["subject"] == WIDE_REAL]
+    faults = [failed] if failed else []
+    for run in real:
+        grew = _work_fault(run)
+        if grew:
+            faults.append(grew)
+        if run["reading"][-1] > WIDE_CEILING:
+            faults.append("%s took %.3fs per call at the longest" % (
+                run["kind"], run["reading"][-1]))
+        if run["peak"] > WIDE_BYTES * run["chars"][-1]:
+            faults.append("%s held %d bytes for %d characters" % (
+                run["kind"], run["peak"], run["chars"][-1]))
+    if not failed and len(real) != 4:
+        faults.append("%d kinds measured, not the 4 the child builds" % (len(real),))
+    ticks = ", ".join(sorted(set("%gs" % (run["tick"],) for run in runs))) or "unmeasured"
+    check("cw8 the reading's cost per call over list numbers, line-start numbers, "
+          "mentions and markers on one line, in units of linear work, grows by at "
+          "most 2 ** (WIDE_POWER - 1) per doubling across WIDE_UNITS, each sample "
+          "spanning WIDE_SAMPLE_TICKS clock steps; one call stays under WIDE_CEILING "
+          "seconds and WIDE_BYTES per character at the longest, in a child killed at "
+          "WIDE_DEADLINE; the process clock's measured tick was %s" % (ticks,),
           not faults, "%s" % ("; ".join(faults),))
+    planted = dict((run["subject"], _work_fault(run)) for run in runs
+                   if run["subject"] in WIDE_PLANTS)
+    caught = [name for name in WIDE_PLANTS
+              if planted.get(name) and "past the" in planted[name]]
+    check("cw8b the same measurement, in the same child, reports a growth fault for "
+          "each copy of the reading carrying a planted quadratic step (%s) - so cw8's "
+          "pass is the reading's, not a judgement that cannot fire"
+          % (", ".join(WIDE_PLANTS),),
+          not failed and caught == list(WIDE_PLANTS), "%s / %r" % (failed, planted))
 
 
 # Two real task texts with no Acceptance marker: before the title and the
@@ -2057,47 +2103,34 @@ def _pointer_door_cases(check):
 
 
 def _wide_growth_cases(check):
-    """The growth judgement at a coarse clock and above it, and the tick measure."""
+    """The work judgement on built samples, and the tick measure."""
     tick = 0.015625
-    stepped = _growth_fault("k", [0.0, tick, 2 * tick], tick)
-    check("cw17 the Windows tick shape (0.0, 0.015625, 0.03125 seconds at a measured "
-          "0.015625 s tick) reports no growth fault; at the fixed WIDE_FLOOR divisor it "
-          "read 15.62x", stepped is None, "%r" % (stepped,))
-    quadratic = _growth_fault("k", [0.1, 0.4, 1.6], tick)
-    check("cw17b a quadratic shape well above the tick (0.1, 0.4, 1.6 s) is still "
-          "reported, and the text names the measured tick used",
-          bool(quadratic) and "measured 0.015625s tick" in quadratic, "%r" % (quadratic,))
-    # The same per-length times under the floor the reported resolution gave: the
-    # Windows process clock reports 1e-07 s while it moves in 15.625 ms steps.
-    reported = _growth_fault("k", [0.0, tick, 2 * tick], 1e-07)
-    check("cw18 per-length times as a 15.625 ms process clock reports them (0, 0.015625, "
-          "0.03125 s) read no growth with that measured tick, and read growth under the "
-          "floor the clock's reported 1e-07 s resolution gave - so the case tells the "
-          "measured floor from the reported one",
-          stepped is None and bool(reported) and "15.62x" in reported,
-          "%r / %r" % (stepped, reported))
-    # Times near the floor: a first doubling of 1 ms to 3.56 ms is a 3.56x ratio of
-    # two readings the runner's noise decides; the same shape ten times longer is
-    # growth the reading does.
-    noise = _growth_fault("k", [0.0003, 0.00356, 0.0041, 0.0079], 1e-07)
-    grown = _growth_fault("k", [0.003, 0.0356, 0.041, 0.079], 1e-07)
-    check("cw24 a doubling ending under WIDE_SIGNIFICANT (0.0003 to 0.00356 s, 3.56x "
-          "over the 0.001 s floor) reads no growth fault, and the same shape ten times "
-          "longer (0.003 to 0.0356 s) still reads one",
-          noise is None and bool(grown) and "11.87x" in grown,
-          "%r / %r" % (noise, grown))
-    # A quadratic shape is read at its longest length: the earlier doublings end
-    # under WIDE_SIGNIFICANT and are not judged, the last one crosses it.
-    before = WIDE_SIGNIFICANT * 0.2
-    last = WIDE_SIGNIFICANT * 1.1
-    crossing = _growth_fault("k", [before / 4, before, last], 1e-07)
-    under = _growth_fault("k", [before / 4, before, WIDE_SIGNIFICANT * 0.9], 1e-07)
-    check("cw25 a quadratic-shaped sequence whose longest length just crosses "
-          "WIDE_SIGNIFICANT (%gs, %gs, %gs) reads a growth fault naming 5.50x, and "
-          "the same shape ending just under it (%gs) reads none"
-          % (before / 4, before, last, WIDE_SIGNIFICANT * 0.9),
-          bool(crossing) and "5.50x" in crossing and under is None,
-          "%r / %r" % (crossing, under))
+    span = WIDE_SAMPLE_TICKS * tick
+
+    def run(reading, linear, spans=None):
+        return {"subject": "s", "kind": "k", "tick": tick, "chars": [1000, 8000],
+                "reading": reading, "linear": linear,
+                "spans": spans or [span, span, span, span]}
+
+    linear_shape = _work_fault(run([0.001, 0.008], [0.0001, 0.0008]))
+    quadratic = _work_fault(run([0.001, 0.064], [0.0001, 0.0008]))
+    check("cw17 a reading growing with linear work (8x over an 8x text) reads no work "
+          "fault, and one growing 64x over the same text reads one naming 8.00x over "
+          "linear work and the 2.83x bound",
+          linear_shape is None and bool(quadratic) and "grew 8.00x" in quadratic
+          and "2.83x bound" in quadratic, "%r / %r" % (linear_shape, quadratic))
+    over = _work_fault(run([0.001, 0.0232], [0.0001, 0.0008]))
+    under = _work_fault(run([0.001, 0.0220], [0.0001, 0.0008]))
+    check("cw17b cost growth just over the 2.83x bound (2.90x) reads a fault, and just "
+          "under it (2.75x) reads none",
+          bool(over) and "grew 2.90x" in over and under is None, "%r / %r" % (over, under))
+    short = _work_fault(run([0.001, 0.008], [0.0001, 0.0008],
+                            [span, tick, span, span]))
+    check("cw18 a sample spanning one tick of a 0.015625 s clock is reported as under "
+          "WIDE_SAMPLE_TICKS steps even when its ratios read linear, and the same "
+          "samples at WIDE_SAMPLE_TICKS steps read no fault",
+          bool(short) and "spanned 0.015625s, under 100 steps" in short
+          and linear_shape is None, "%r" % (short,))
     space = {}
     exec(_TICK_SPIN, space)
     measure = space["measure_tick"]
@@ -2119,8 +2152,6 @@ def _wide_growth_cases(check):
           "step, and gives up on a clock that never moves within its wall budget, "
           "answering the step it saw (none)",
           abs(found - tick) < 1e-12 and frozen == 0.0, "%r / %r" % (found, frozen))
-
-
 def _cases(check):
     _harness.stage(check, "cp-read", _pointer_reading_cases)
     _harness.stage(check, "cp-door", _pointer_door_cases)

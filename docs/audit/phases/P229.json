@@ -23,7 +23,30 @@
     "tool": null,
     "model": "sonnet",
     "status": "pending",
-    "findings": []
+    "findings": [
+      {
+        "id": "P229-R1",
+        "severity": "low",
+        "file": "tests/test__clause_coverage.py:2154-2155",
+        "issue": "The diff deletes the two blank lines between the end of `_wide_growth_cases` and `def _cases(check):`. The `def` now sits directly under the last `check(...)` line, which is not valid PEP 8 spacing (E302/E305). The repo's ruff config selects only E9, F, W605 and E225, so no gate catches it.",
+        "resolution": "Restore the two blank lines before `def _cases(check):`."
+      },
+      {
+        "id": "P229-R2",
+        "severity": "low",
+        "file": "tests/test__clause_coverage.py:1729-1760",
+        "issue": "cw8b's margin is thin. The writer measured the quadratic-loop plant at 4.06x and 4.08x against a 2.83x bound. The plant's cost relative to the linear regex scan depends on how fast `str.count` runs compared with `re.findall`. A different CPU or Python build, such as the Windows 3.8 runner, could push the plant under the bound. cw8b would then go red with no fault in the code. The plant's size is judged only on the writer's Mac.",
+        "resolution": "Size the loop plant with more headroom, for example a step that costs well over 10x the reading at the longest length. Alternatively, make cw8b compare the plant's growth against the real reading's growth in the same process, not only against the fixed bound."
+      },
+      {
+        "id": "P229-R3",
+        "severity": "low",
+        "file": "tests/test__clause_coverage.py:1819-1860",
+        "issue": "The dependants note said the growth case changed in P226.3 (WIDE_SIGNIFICANT) should be kept green. The diff deletes cw24 and cw25 together with `WIDE_SIGNIFICANT`, `_growth_fault` and `_growth_floor`. Their removal follows from the task's own requirement that no sub-tick ratio remains, and the executor states this. The sub-significance noise-floor behaviour those cases pinned is now covered only indirectly, through the sample-span check in cw18.",
+        "resolution": "No code change needed if the removal is deliberate. The phase reviewer should confirm that dropping the cases, not keeping them, is what the task intended."
+      }
+    ],
+    "outcome": "[findings: 3 - 0 high, 0 med, 3 low; 0 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -1291,7 +1314,7 @@
     {
       "id": "P229.3",
       "title": "A narrowed selection is refused unless it still names every suite that history shows going red for the change",
-      "status": "in_progress",
+      "status": "done",
       "description": "Before the selection in tools/affected.py is narrowed (S.4, S.5), build the safety net that makes narrowing checkable. tools/measure-affected-miss.py already replays commits and compares selectors (`--selector A --compare-selector B`, the CI half reads failed runs). Extend it, or add a committed corpus it reads, so that the known misses are a FIXED REGRESSION SET: every (commit, changed paths, suite that went red because of it) pair from (a) the deferred reds of P222-P228 (findings 'X is red at <sha>' in docs/audit/phases/P22x.json review.findings, introducer by commit touch) and (b) the CI reds whose first failing suite the task gate did not run (quality-gates-internal reports ci-red-causes - copy only the pairs, as data, into the repo: no private ids, no URLs to private reports). A case asserts that the CURRENT selector names each red suite for its pair's changed paths; it must be green at main today (today's selector selects everything) and must go red when a narrowing drops any pair. Keep it fast: one `--list-related` call takes about 19 s, so import tools/affected.py and build its graph ONCE in-process, then ask it per pair; never re-run sweeps. A pair's commit need not resolve in a shallow clone - the pair carries its changed paths and red suite as data, the commit is provenance only. Say in the tool's docstring what the set cannot see (a red no history recorded). DEPENDANTS: tools/measure-affected-miss.py has its own --selftest (tools/ answers with its own cases); tools/prove-gates.py derives rows from lints/checks (a new check owes a row or a NOT_A_GATE entry); tools/verify.sh slices (if you add the check to a slice, gate-parity reads verify.sh --list); tools/gate-parity.py. tests/test__refs.py reads every text file under tools/, JSON included - check what it requires of a new tools/*.json. Do not add the check to tools/verify.sh in this task.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "tools/measure-affected-miss.py",
@@ -1326,14 +1349,17 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "f5f99112bd4b",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P229.3.added.md, tests/test__refs.py, tools/affected-regressions.json, tools/measure-affected-miss.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P229.3 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-27T21:36:06Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-27T22:36:37Z",
+      "verifiedBy": [
+        "tests/test__refs.py: tools/measure-affected-miss.py: the regression set is green against today's selector and red against a selector stub that drops one recorded pair's suite",
+        "tests/test__refs.py: tools/measure-affected-miss.py: every pair in the set names changed paths and a red suite that exist in the tree (the commit is provenance and is not required to resolve)"
+      ],
       "notes": [
         {
           "reader": "tests/test__output_lints.py",
@@ -1410,17 +1436,29 @@
             "ms": 182012,
             "basis": "durationMs in run 2026-12-27T22:12:13Z.0675e3's record (run-test-gate --record)",
             "runId": "2026-12-27T22:12:13Z.0675e3"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 23.34 s, task 23.38 s, second 39.25 s, fix not run (not owed: it follows a task run that showed a red over a sound baseline, and this one did not) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 75635,
+            "startedAt": "2026-12-27T22:03:33Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-27T22:12:13Z.0675e3",
+            "kind": "wait",
+            "ms": 223000,
+            "startedAt": "2026-12-27T22:04:54Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit f5f99112bd4b",
+            "kind": "commit",
+            "ms": 3937,
+            "startedAt": "2026-12-27T22:36:27Z"
           }
         ],
         "firstStartedAt": "2026-12-27T21:36:06Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-27T21:36:06Z",
-        "dirtyPaths": 2,
-        "record": "f3a8a3c09977c66d6e9c0ae3e2eb366d"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -1748,6 +1786,61 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "f5f99112bd4b",
+        "at": "2026-12-27T22:36:37Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-27T22:04:48Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test__refs.py` in a throwaway tree at HEAD exited 1 on \"AttributeError: module 'measure_affected_miss_refs' has no attribute 'REGRESSIONS_REL'\" (read as python), and the task introduces 'REGRESSIONS_REL': absent from HEAD's tools/measure-affected-miss.py, tools/affected-regressions.json, tools/prove-gates.py, changelog.d/P229.3.added.md, tools/affected.py, tests/_harness.py and present in the working tree's tools/measure-affected-miss.py; a second run with the working tree's implementation copied in exited 0 without that error, its tests reaching their assertions; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__refs.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:97ea09f19f19a1df60f112ac3359d66bc6e47e12ccae9a312051a8cc9731e9c5; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "d88685133c2dae99f9cda882816c65096a47677d",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "changelog.d/P229.3.added.md",
+              "sha256": "sha256:a532a75dac48bf7bf8f9c13613a1cfa2ba705ff9761091e8cee6b1b565954a86"
+            },
+            {
+              "path": "tools/affected-regressions.json",
+              "sha256": "sha256:885058d58953c6511d0f9e89c70f7cf640402ca409e64356bec2dc310b4f4a6e"
+            },
+            {
+              "path": "tools/affected.py",
+              "sha256": "sha256:e85dd36912d03dba0578bd722e509068f326b219137740e63f4b5bd9529c3ce3"
+            },
+            {
+              "path": "tools/measure-affected-miss.py",
+              "sha256": "sha256:735f9d7e7b501674d8a043c46fe196a909d290b364f14f79aa5985dcb80a7101"
+            },
+            {
+              "path": "tools/prove-gates.py",
+              "sha256": "sha256:2c5bc96200d539164abc1675d59c83c9e594f4ae96bfe5132430ba9c14845f0f"
+            }
+          ],
+          "sha256": "sha256:023a050cb4b4a817552cc7c815e9e2a9a732e15a31b1c9a052c5934771f8918c"
+        },
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/_harness.py",
+              "sha256": "sha256:7fa5f5aa9927845a70f5a5e93435b695ffe2fa349f14de5ab168694e2c2f2e57"
+            },
+            {
+              "path": "tests/test__output_lints.py",
+              "sha256": "sha256:c216d807897c4ebd1432cb1b22c90dff95f454c89d8b78bb44d3da3c13f1581e"
+            },
+            {
+              "path": "tests/test__refs.py",
+              "sha256": "sha256:eda726dbfb79b19554075b7c514b946a96bda4030f1fab372140a0ec58107e3d"
+            }
+          ],
+          "sha256": "sha256:d3b1bb50bd0dbfce7fc3f56ca2a3f684baa91d9eb38330cfa13e0e64d13a1a45"
+        }
       }
     },
     {
@@ -1869,6 +1962,16 @@
           "at": "2026-12-27T22:07:16Z",
           "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-27T21:36:50Z over round {\"at\":\"2026-12-27T22:07:01Z\",\"round\":1}",
           "origin": "drive"
+        },
+        {
+          "at": "2026-12-27T22:36:57Z",
+          "text": "reviewer session e873ae16-3168-4a44-844d-e613747324c7 round 0: total_cost_usd=0.2659995 (from its own result; stream P229.5.reviewer.20261227T220837Z.72115.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-27T22:37:10Z",
+          "text": "drive mark: integrated for the start of 2026-12-27T21:36:50Z: {\"followers\":[],\"head\":\"f5f99112bd4ba89d8f5b90e609b1a26b5e3592e1\",\"over\":\"2026-12-27T22:06:37Z.979842\",\"paths\":[\"changelog.d/P229.5.fixed.md\",\"tests/test__clause_coverage.py\"],\"regate\":false}",
+          "origin": "drive"
         }
       ],
       "timing": {
@@ -1899,6 +2002,19 @@
             "ms": 71540,
             "basis": "durationMs in run 2026-12-27T22:06:37Z.979842's record (run-test-gate --record)",
             "runId": "2026-12-27T22:06:37Z.979842"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P229.5.20261227T213650Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 79000,
+            "startedAt": "2026-12-27T22:07:18Z"
+          },
+          {
+            "basis": "durationMs in session record P229.5.20261227T213650Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 41131,
+            "round": 1,
+            "startedAt": "2026-12-27T22:08:37Z"
           }
         ],
         "firstStartedAt": "2026-12-27T21:36:50Z"
@@ -1924,6 +2040,21 @@
           "head": "d88685133c2dae99f9cda882816c65096a47677d",
           "startedAt": "2026-12-27T21:38:00Z",
           "ms": 530261
+        },
+        {
+          "role": "reviewer",
+          "start": "20261227T213650Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "e873ae16-3168-4a44-844d-e613747324c7",
+          "record": ".claude/state/sessions/drive/P229.5.20261227T213650Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "modelAlias": "sonnet",
+          "cost": 0.2659995,
+          "stream": ".claude/state/sessions/P229.5.reviewer.20261227T220837Z.72115.jsonl",
+          "head": "d88685133c2dae99f9cda882816c65096a47677d",
+          "startedAt": "2026-12-27T22:08:37Z",
+          "ms": 41131
         }
       ],
       "lastRun": {
@@ -2123,6 +2254,61 @@
           "testsAddGaps": [],
           "testsAddUnchecked": [],
           "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-27T21:36:50Z",
+        "at": "2026-12-27T22:37:00Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "tests/test__clause_coverage.py:2154-2155",
+              "issue": "The diff deletes the two blank lines between the end of `_wide_growth_cases` and `def _cases(check):`. The `def` now sits directly under the last `check(...)` line, which is not valid PEP 8 spacing (E302/E305). The repo's ruff config selects only E9, F, W605 and E225, so no gate catches it.",
+              "resolution": "Restore the two blank lines before `def _cases(check):`."
+            },
+            {
+              "id": 2,
+              "severity": "low",
+              "file": "tests/test__clause_coverage.py:1729-1760",
+              "issue": "cw8b's margin is thin. The writer measured the quadratic-loop plant at 4.06x and 4.08x against a 2.83x bound. The plant's cost relative to the linear regex scan depends on how fast `str.count` runs compared with `re.findall`. A different CPU or Python build, such as the Windows 3.8 runner, could push the plant under the bound. cw8b would then go red with no fault in the code. The plant's size is judged only on the writer's Mac.",
+              "resolution": "Size the loop plant with more headroom, for example a step that costs well over 10x the reading at the longest length. Alternatively, make cw8b compare the plant's growth against the real reading's growth in the same process, not only against the fixed bound."
+            },
+            {
+              "id": 3,
+              "severity": "low",
+              "file": "tests/test__clause_coverage.py:1819-1860",
+              "issue": "The dependants note said the growth case changed in P226.3 (WIDE_SIGNIFICANT) should be kept green. The diff deletes cw24 and cw25 together with `WIDE_SIGNIFICANT`, `_growth_fault` and `_growth_floor`. Their removal follows from the task's own requirement that no sub-tick ratio remains, and the executor states this. The sub-significance noise-floor behaviour those cases pinned is now covered only indirectly, through the sample-span check in cw18.",
+              "resolution": "No code change needed if the removal is deliberate. The phase reviewer should confirm that dropping the cases, not keeping them, is what the task intended."
+            }
+          ],
+          "preExisting": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "tests/test__clause_coverage.py:186",
+              "issue": "The line is 141 characters long, past the other lines in the file.",
+              "resolution": "Wrap it if the repo adopts a line limit."
+            }
+          ],
+          "intent": {
+            "answer": "matches",
+            "note": "The task asked to stop patching constants and change the kind of measurement, using option (a), with a planted quadratic that the measurement must catch and one generous hang bound. The diff does this. Each sample repeats until the process clock has moved at least 100 of its own measured steps (and 0.05 s). The reading's cost per call is divided by a linear regex scan timed in the same process. Growth is judged across an 8x longer text against a 2 ** (WIDE_POWER - 1) per-doubling bound, a 2.83x bound. A sample shorter than the span is reported as a fault, not passed. `WIDE_DEADLINE` is the only hang bound, raised from 60 s to 120 s. cw8b measures, in the same child, copies of the reading carrying a quadratic Python loop and a backtracking regex, and requires both to be reported. cw17 and cw17b have a quiet twin, a linear shape and a 2.75x case just under the bound. cw18 pins the sample-span fault. The module `_clause_coverage.py` is untouched and the changelog fragment was added. The claim in `outcome` and `writerClaim` matches the diff: it names the removed floor and significance machinery, the tick measure kept for cw19, and the removed cw24 and cw25. The claim that the plant run turned cw8 red on the real module was not re-run here and is unverified. Open point: the dependants note said to keep the WIDE_SIGNIFICANT case green, and the diff removes it. That follows from the no-sub-tick-ratio clause, and the executor says so (finding 3).",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "The recorded redFirst reads 'tests.mode regression: only a tdd task owes a red-first proof', so none is owed. cw8b is a permanent in-suite proof that the check fires, reading the planted quadratics in the same child. The writer reports an in-place plant run on the real module, which I did not re-run.",
+            "inheritedTests": "not-asked",
+            "inheritedTestsBasis": "`tests.gate` is `python3 tools/sweep-selftests.py tests/test__clause_coverage.py`, which runs the whole suite of about 135 cases. I read only the cases this diff touches and did not audit the rest of the suite for tests that would still pass with the behaviour deleted."
+          },
+          "verdict": "findings",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-27T21:36:50Z",
+            "round": 1,
+            "tag": "2026-12-27T21:36:50Z round 1 sha256:d02a97c4213a19bdcbad37679affa6da66c566ef745cb7f2d821d9196c498443",
+            "returnDigest": "sha256:52b444c2a2f33e163f1933eace491927947d3705268e53906da6bf70b30c167e"
+          }
         }
       }
     },
@@ -3866,6 +4052,9 @@
         "docs/audit/phases/P235.json",
         "docs/audit/journal",
         "docs/audit/evidence/returns"
+      ],
+      "retired": [
+        "P229.3"
       ]
     }
   },
