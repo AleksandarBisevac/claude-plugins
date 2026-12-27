@@ -15030,9 +15030,11 @@ def write_launch(ctx, task, body):
     """Write the launch `body` as `launch_path`'s hand-out - before its
     dispatch is printed, so it stands while the run does - without the run
     facts (`GATE_RUN_KEYS`): those are the sidecar's, and a body read earlier
-    and written back must not carry them."""
+    and written back must not carry them. It marks the step as one that handed
+    out a dispatch (`HANDED_OUT_KEY`), as `open_dispatch` does for a session."""
     write_json_atomic(launch_path(ctx, task),
                       {k: v for k, v in body.items() if k not in GATE_RUN_KEYS})
+    ctx[HANDED_OUT_KEY] = True
 
 
 def spend_launch(ctx, task=None):

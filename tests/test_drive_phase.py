@@ -3343,6 +3343,13 @@ def _task_gate_runs(calls):
     return [(a, out) for a, out in calls if "--task" in a]
 
 
+def _did_field(line):
+    """The did words of one signal line: what follows `audit PHASE VERB
+    SUBJECT` in its first segment."""
+    words = (line or "").split(" | ")[0].split(" ", 4)
+    return words[4] if len(words) > 4 else ""
+
+
 def _background_gate_cases(check):
     """On the writer path the drive runs no task gate inside `next`: it prints
     the gate as a dispatch whose `run:` line the orchestrator runs in the
@@ -3381,6 +3388,9 @@ def _background_gate_cases(check):
           and argv and _run_argv(wait_block) == argv
           and not _measured_rows(root, mpath, "P1.1"))
     _handout_wait_case(check, M, root, wait_block)
+    check("bg2d THE QUIET TWIN: a wait on a gate already launched wrote "
+          "nothing and says changed nothing in its did field: %r" % (line,),
+          _did_field(line) == "changed nothing")
     ran, said = _play_gate(root, argv)
     code, line = _signal_raw(M, root, mpath)
     check("bg3 the next call after the gate ran decides from its recorded row: "
@@ -4360,6 +4370,10 @@ def _background_kill_case(check, M):
           and _sans_launch(again) == _sans_launch(argv)
           and _flag(again, "--launch") not in (None, _flag(argv, "--launch"))
           and _lt_mark(M, root).get(key) == 1)
+    check("bg4d the gate dispatch that launches the gate again says its "
+          "hand-out was written in the did field, and not changed nothing: %r"
+          % (line,),
+          _did_field(line).startswith("dispatch file written"))
     _cancel_bound_case(check, M, root, mpath, calls)
 
 
