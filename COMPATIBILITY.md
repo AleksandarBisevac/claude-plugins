@@ -380,6 +380,16 @@ current. Neither is legacy, and a mutating command does not nudge you off either
   `task.skills: null` still opts a task out of the plan default as well as the area's.
   Ceasing to read the key, or reading it after the area's skills instead of before them, is a
   major.
+- **An area's `root` now adds its `skills` to every task declaring a file under it, and that
+  is additive resolution, not a reinterpretation.** After the phase's tagged areas and before
+  `task.skills`, a task now also loads the `skills` of every registered area whose `root` holds
+  one of its declared files, in registry order and deduped at the first mention. A plan whose
+  untagged phases declare files under a registered root therefore loads MORE skills after an
+  upgrade; no skill it loaded before is dropped, and the skills it loaded before keep their
+  relative order. A task opts out with `task.skills: null`, which still stops every level and
+  resolves to none; there is no opt-out for this level alone. An area without `root`
+  contributes nothing at this level. Ceasing to read `root` here, or letting a file-root area
+  outrank a tagged one, is a major.
 - **An expired mute is a warning, never a finding.** Every mutating verb refuses a plan that
   already carries a finding, and the default status gate fails on one, so a finding triggered by
   a date would freeze every verb — including `unmute`, the verb that lifts it — and fail every

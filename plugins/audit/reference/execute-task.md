@@ -63,7 +63,8 @@ verb writes and refuses, and what the run commands leave behind, is
      `audit-lookup.py`'s cases in `tests/test_audit_lookup.py` (in the source repository).
    - **The skills the plan names are resolved, then named to the session.** `_areas.resolve_skills`
      resolves a task's list as `meta.defaultSkills` first, then each tag's
-     `meta.areas[tag].skills`, then `task.skills`, deduped, area first — house conventions
+     `meta.areas[tag].skills`, then every area whose root holds a declared file, then
+     `task.skills`, deduped, area first — house conventions
      before task specifics, because a session that reads the specifics first has already made the
      decisions the conventions were meant to inform. The drive passes the resolved names to the
      session runner (`session_skills`, then one `--skill` per name in `writer_argv`), and the

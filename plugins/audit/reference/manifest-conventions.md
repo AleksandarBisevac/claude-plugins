@@ -354,7 +354,10 @@ config resolution, in `execute-task.md`'s executor spawn, in `phase-signoff.md`'
   first level that is **present** answers, and an explicit `null` **is** an answer (skip review;
   tests are the signer) rather than a fall-through.
 - **Executor skills** — `meta.defaultSkills` first, then each tag's `meta.areas[tag].skills`, then
-  `task.skills`: three levels, widest first, deduped with each skill kept at its first mention.
+  the `skills` of every registered area whose `root` holds one of the task's declared files (in
+  registry order; a `:line` suffix is dropped, a glob counts by its fixed prefix, and `api` does
+  not hold `api-v2/`), then `task.skills`: widest first, deduped with each skill kept at its first
+  mention. `task.skills: null` still resolves to none.
 
 When a phase carries **several tags**, WRITTEN ORDER decides: the first tag whose area declares the
 field answers. `/audit:status` prints the resolved reviewer with the basis it came from

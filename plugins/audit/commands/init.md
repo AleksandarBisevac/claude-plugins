@@ -597,8 +597,9 @@ them).
 
 **The three-states rule — apply it as written, do not improvise:** a task with
 nothing suggested or nothing approved is written with `skills: []` —
-"unconsidered", the area default stays in force. Write `skills: null` ONLY when
-the human explicitly says no skills apply to that task — null is the conscious
+"unconsidered", the area default stays in force (the phase's areas, and every
+area whose root holds one of the task's declared files). Write `skills: null`
+ONLY when the human explicitly says no skills apply to that task — null is the conscious
 opt-out that STOPS the area fallback, and an init that invents opt-outs silently
 turns the area defaults off.
 

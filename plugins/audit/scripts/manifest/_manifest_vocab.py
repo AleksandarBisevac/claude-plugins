@@ -72,6 +72,7 @@ if _anchor_dir not in sys.path:
 import _output  # noqa: E402  (the anchor: install_path, py_files, safe_stdio)
 
 _output.install_path()
+import _task_outputs  # noqa: E402  (strip_line_suffix: the one `:<digit range>` rule)
 
 
 # --- vocabulary ------------------------------------------------------------------
@@ -492,7 +493,8 @@ KNOWN_META = {"version", "repo", "title", "createdISO", "node",
               # Registration is optional in both directions — see _check_areas.
               "areas",
               # The plan-wide default skill list `_areas.resolve_skills` reads
-              # before area defaults and a task's own, so a phase with no area
+              # before area defaults (the phase's tagged areas, then every area
+              # whose root holds a declared file) and a task's own, so a phase with no area
               # still resolves skills. `_areas.validate_default_skills` is the
               # shape check, called from `_manifest_phases._check_areas`.
               "defaultSkills",
@@ -1112,7 +1114,7 @@ OFF_SCHEMA = {
 
 
 # --- the shape checks every level shares -----------------------------------------
-_LINE_SUFFIX = re.compile(r":[0-9][0-9,-]*\Z")
+_LINE_SUFFIX = _task_outputs.LINE_SUFFIX
 
 
 def _strip_line_suffix(entry):
@@ -1121,8 +1123,9 @@ def _strip_line_suffix(entry):
     ONLY A TRAILING `:<digit range>` IS A SUFFIX. Splitting on the first colon
     turned an absolute Windows entry (`C:\\repo\\a.py`) into `C`, and a colon
     inside a name into a cut; the digit range is the one shape the schema's
-    `files` suffix takes. The hooks' copy is pinned equal by `mv6b`."""
-    return _LINE_SUFFIX.sub("", str(entry).replace("\\", "/"))
+    `files` suffix takes. The rule is `_task_outputs.strip_line_suffix`; the
+    hooks' copy is pinned equal by `mv6b`."""
+    return _task_outputs.strip_line_suffix(entry)
 
 
 def _safe_list(val):

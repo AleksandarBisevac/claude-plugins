@@ -890,7 +890,8 @@ Three things resolve against it:
 - **Review skill** — `phase.reviewSkill ?? meta.areas[tag].reviewSkill ?? meta.reviewSkill`. The
   first level that is **present** answers; an explicit `null` is an answer (skip review), not a
   fall-through.
-- **Executor skills** — `meta.defaultSkills` first, then the area's `skills`, then `task.skills`,
+- **Executor skills** — `meta.defaultSkills` first, then the phase's areas' `skills`, then the
+  `skills` of every area whose `root` holds one of the task's declared files, then `task.skills`,
   deduped, first occurrence wins (the widest level loads first).
   `task.skills: null` is the explicit opt-out — an answer, not a miss — and STOPS the area
   default; `[]` or absent means unconsidered, and the validator warns (never refuses) when a

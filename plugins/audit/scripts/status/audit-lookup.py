@@ -141,7 +141,7 @@ import _evidence_io as _evio  # noqa: E402  (project/config resolution)
 import _excerpt  # noqa: E402  (a red step's output is quoted both ends, never head-cut)
 import _loader  # noqa: E402  (the one way scripts/ loads hooks/_config as a library)
 import _clause_coverage as _cc  # noqa: E402  (task_clauses: the one numbering of a task's clauses)
-import _areas  # noqa: E402  (resolve_skills: the plan default, then the area's, then the task's; resolve_review_skill: the phase reviewer's)
+import _areas  # noqa: E402  (resolve_skills: the plan default, then the areas', then the task's; resolve_review_skill: the phase reviewer's)
 import _filed_returns as _fr  # noqa: E402  (where `submit` filed a return, and
 #                                            which tasks a phase review owes)
 import _config_rules  # noqa: E402  (review_per_task_mode: the config's reading now)
@@ -2443,6 +2443,19 @@ BESIDE_GATE_LINES = [
 
 
 SKILLS_TITLE = "Skills as rule sources"
+SKILLS_NONE_TITLE = "Skills resolved: none"
+
+
+def skills_none_lines(task):
+    """The reviewer brief's section for a task resolving no skill: an opted-out
+    task is told it opted out, any other is told every level the resolver read,
+    so an empty list is shown as read and empty rather than as nothing to say."""
+    if _areas.skills_opted_out(task):
+        return ["`task.skills` is null: this task opted out of every level, so "
+                "no skill is a rule source for it."]
+    return ["No skill resolved for this task. Levels read, in order: %s; none "
+            "named a skill, so no skill is a rule source for it."
+            % ("; ".join(_areas.SKILL_LEVELS),)]
 
 
 def writer_skills_lines(skills):
@@ -2569,7 +2582,8 @@ def compose_reviewer_brief(manifest, phase, task, ctx, filed, for_session,
     lines += _section("Comments", [COMMENT_ASK] + list(COMMENT_RULE))
     skill_lines = skills_review_lines(_areas.resolve_skills(manifest, phase, task),
                                       skills_reading, filed_obj.get(_fr.INVOKED_FIELD))
-    lines += _section(SKILLS_TITLE, skill_lines) if skill_lines else []
+    lines += (_section(SKILLS_TITLE, skill_lines) if skill_lines
+              else _section(SKILLS_NONE_TITLE, skills_none_lines(task)))
     # A reviewer launched beside the gate is told the run is measuring the
     # tree it reads, and is shown no earlier run.
     lines += _section("The recorded gate run", list(BESIDE_GATE_LINES)

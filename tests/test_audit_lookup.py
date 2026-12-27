@@ -2712,8 +2712,10 @@ def _skill_reading_cases(check):
 def _skill_brief_cases(check):
     """The reviewer brief `brief --role reviewer` writes carries the skills
     section for a skilled task, built from `--skills-reading` and the claim in
-    the writer's filed return; an unskilled task's brief has no such heading,
-    and a `--skills-reading` that is not a JSON object writes no brief."""
+    the writer's filed return; an unskilled task's brief has no such heading
+    and instead names every level the resolver read, an opted-out task's says
+    it opted out, and a `--skills-reading` that is not a JSON object writes no
+    brief."""
     root = _harness.fixture_root("audit-lookup-skb-")
     reading = json.dumps({"declared": ["writing-python"], "invoked": [],
                           "why": None})
@@ -2723,6 +2725,9 @@ def _skill_brief_cases(check):
 
     def unskilled(task):
         task.pop("skills", None)
+
+    def opted(task):
+        task["skills"] = None
     try:
         brief = _tn_brief(root, "skilled", "Make the split strict.",
                           task_edit=skilled,
@@ -2737,6 +2742,8 @@ def _skill_brief_cases(check):
         listed = _tn_brief(root, "listed", "Make the split strict.",
                            task_edit=skilled,
                            extra=["--skills-reading", "[1]"])
+        out = _tn_brief(root, "opted", "Make the split strict.",
+                        task_edit=opted)
     finally:
         _harness.remove_tree(root)
     section = brief.split("## Skills as rule sources", 1)[-1].split("\n## ", 1)[0]
@@ -2749,13 +2756,30 @@ def _skill_brief_cases(check):
           and "never invoked writing-python." in section
           and "claimed but never invoked: writing-python;" in section)
     check("skb2 THE TWIN: an unskilled task's brief, handed the same reading, "
-          "has no skills heading: %r" % (bare[:80],),
+          "has no rule-sources heading: %r" % (bare[:80],),
           bare.startswith("# Brief for P1.1")
           and "## Skills as rule sources" not in bare)
     check("skb3 a --skills-reading that is not JSON, or not a JSON object, "
           "writes no brief: %r" % ((broken[:60], listed[:60]),),
           broken.startswith("no brief written (%r)" % (M.E_USAGE,))
           and listed.startswith("no brief written (%r)" % (M.E_USAGE,)))
+    none_head = "## Skills resolved: none"
+    none = bare.split(none_head, 1)[-1].split("\n## ", 1)[0]
+    check("skb4 a brief whose task resolves no skills names the file-root area "
+          "level among the levels read, after the tagged areas and before the "
+          "task's own list: %r" % (none,),
+          bare.count(none_head) == 1
+          and "the skills of every area whose root holds a declared file" in none
+          and none.index("the skills of each area the phase is tagged with")
+          < none.index("whose root holds a declared file")
+          < none.index("task.skills"))
+    check("skb5 THE TWIN: a skilled task's brief has no none-resolved section, "
+          "and an opted-out task's says it opted out instead of listing levels: "
+          "%r" % (out.split(none_head, 1)[-1][:160],),
+          none_head not in brief
+          and out.count(none_head) == 1
+          and "opted out of every level" in out
+          and "whose root holds a declared file" not in out)
 
 
 def _writer_prompt_cases(check):
@@ -5423,7 +5447,8 @@ def _unborn_head_entry_cases(check):
 
 def _conventions_order_cases(check):
     """The executor-skills bullet of manifest-conventions.md names the levels in
-    the order `_areas.resolve_skills` resolves them, and names all three."""
+    the order `_areas.resolve_skills` resolves them, the file-root level
+    between the tagged areas and the task."""
     import _areas
     manifest = {"meta": {"defaultSkills": ["from-plan"],
                          "areas": {"api": {"skills": ["from-area"]}}}}
@@ -5440,6 +5465,7 @@ def _conventions_order_cases(check):
         if start >= 0 else ""
     at_plan = bullet.find("meta.defaultSkills")
     at_area = bullet.find("meta.areas[tag].skills")
+    at_root = bullet.find("whose `root` holds")
     at_task = bullet.find("task.skills")
     check("co1 the conventions bullet for executor skills states the three "
           "levels in the order the resolver applies them, plan default then "
@@ -5448,10 +5474,16 @@ def _conventions_order_cases(check):
           resolved == ["from-plan", "from-area", "from-task"]
           and 0 <= at_plan < at_area < at_task
           and "area first" not in bullet)
-
-    # The brief's Skills section names every level the resolver read when
-    # none answered - the plan default included - and an opted-out task is
-    # told it opted out rather than that the plan declares nothing.
+    rooted = _areas.resolve_skills(
+        {"meta": {"areas": {"api": {"root": "services/api",
+                                    "skills": ["from-root"]}}}},
+        {"id": "P1"}, {"id": "P1.1", "files": ["services/api/x.py"],
+                       "skills": ["from-task"]})
+    check("co2 the same bullet names the file-root level after the tagged areas "
+          "and before the task, the order the resolver applies it: %r"
+          % ((at_area, at_root, at_task, rooted),),
+          rooted == ["from-root", "from-task"]
+          and 0 <= at_area < at_root < at_task)
 
 
 _RK_HEADING = "## Review skill"

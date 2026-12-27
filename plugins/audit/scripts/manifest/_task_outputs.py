@@ -167,6 +167,18 @@ def _segments_match(pat_segs, path_segs):
     return _segments_match(pat_segs[1:], path_segs[1:])
 
 
+LINE_SUFFIX = re.compile(r":[0-9][0-9,-]*\Z")
+
+
+def strip_line_suffix(entry):
+    """`a/b.tsx:291-294,308` -> `a/b.tsx`, backslashes read as separators.
+
+    Only a trailing `:<digit range>` is a suffix: splitting on the first colon
+    would cut an absolute Windows entry (`C:\\repo\\a.py`) to `C` and a name
+    holding a colon in two."""
+    return LINE_SUFFIX.sub("", str(entry).replace("\\", "/"))
+
+
 def covers(entry, path):
     """Whether a task's `files` entry covers the repository-relative `path`.
 
@@ -178,7 +190,7 @@ def covers(entry, path):
     """
     if not entry or not path:
         return False
-    e = re.sub(r":[0-9][0-9,-]*\Z", "", str(entry).replace("\\", "/")).rstrip("/")
+    e = strip_line_suffix(entry).rstrip("/")
     p = str(path).replace("\\", "/")
     if not e:
         return False

@@ -1730,9 +1730,9 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/manifest/audit-task.py" default-skills --
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/manifest/audit-task.py" default-skills --remove [<manifestPath>] [--json]
 ```
 
-What a task loads is the plan default, then its area's skills, then its own, each skill once at
-its first mention (`_areas.resolve_skills`); `task.skills: null` still opts a task out of all
-three. The list is set whole, trimmed and deduped in written order, one word per name (a plugin
+What a task loads is the plan default, then its phase's areas' skills, then the skills of every
+area whose root holds one of its declared files, then its own, each skill once at its first
+mention (`_areas.resolve_skills`); `task.skills: null` still opts a task out of every level. The list is set whole, trimmed and deduped in written order, one word per name (a plugin
 skill is `plugin:skill`). A plan that already holds a list refuses a second `--skills` without
 `--replace`, naming the list it holds; `--replace` on a plan holding none is refused as well,
 and `--remove` drops the key, so the plan resolves as it did before the key existed. `--skills

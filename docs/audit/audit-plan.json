@@ -14606,7 +14606,8 @@
       "P130.8",
       "P131.1",
       "P131.2",
-      "P156.12-3st"
+      "P156.12-3st",
+      "P230.11"
     ],
     "plugins/audit/tests/test__task_outputs.py": [
       "P122.1",
@@ -15427,7 +15428,8 @@
       "P228.12",
       "P228.18-o5v",
       "P230.10",
-      "P230.8"
+      "P230.8",
+      "P230.11"
     ],
     "tools/lints/_refs.py": [
       "P130.8",
@@ -24422,6 +24424,22 @@
       "reportedAt": "2026-12-27T01:27:22Z",
       "reportedBy": null,
       "description": "Run as python3 tests/test_audit_doctor.py --selftest in the task worktree, three cases about the standing-approval row fail the same way with and without the task's change: the doctor prints 'not armed - a high-risk task asks before its commit' where the case arms an approval first. Possibly environment-dependent (run outside the sweep's scratch HOME); not confirmed under the sweep.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-172-5a4",
+      "title": "_impact._declared_covers docstring says _impact sits below _task_outputs; they now share the floor layer",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-27T04:06:56Z",
+      "reportedBy": null,
+      "description": "plugins/audit/scripts/status/_impact.py _declared_covers docstring: 'spelled here because this module sits below _task_outputs and may not import it'. _task_outputs now sits in the same LAYERS row as _impact (tools/lints/_deps.py), so the reason is a same-layer edge, not a downward one; the conclusion (may not import it) still holds. Reword the reason.",
       "repro": null,
       "expected": null,
       "actual": null,

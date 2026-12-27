@@ -80,6 +80,7 @@ if _anchor_dir not in sys.path:
 import _output  # noqa: E402  (the anchor: install_path, py_files, safe_stdio)
 
 _output.install_path()
+import _task_outputs  # noqa: E402  (covers, strip_line_suffix: the one declared-path rule)
 
 # Keys an area entry may carry. Unknown ones warn — a typo'd `reviewskill` would
 # otherwise be a reviewer that silently never runs.
@@ -254,9 +255,53 @@ def plan_default_skills(manifest):
     return _skill_names(src.get("defaultSkills"))
 
 
+_GLOB_CHARS = ("*", "?", "[")
+
+
+def _fixed_prefix(path):
+    """The segments of `path` before its first segment holding a glob
+    character: `services/api/**/*.py` -> `services/api`, `services/*.py` ->
+    `services`; a path with no glob is itself."""
+    fixed = []
+    for seg in path.split("/"):
+        if any(ch in seg for ch in _GLOB_CHARS):
+            break
+        fixed.append(seg)
+    return "/".join(fixed)
+
+
+def file_root_areas(manifest, task):
+    """The tags, in registry order, of every registered area whose `root`
+    holds one of the task's declared files.
+
+    A file's `:<digit range>` suffix is dropped and containment is
+    `_task_outputs.covers`, the rule the plan gate and the commit scope read,
+    so a root `api` does not hold `api-v2/x.py`. A glob entry is held only
+    when its fixed prefix lies under the root: `services/api/**/*.py` is
+    under `services/api`, `services/*.py` is not. An area with no root, and a
+    `files` value that is not a list, contribute nothing."""
+    files = (task or {}).get("files")
+    if not isinstance(files, list):
+        return []
+    paths = [_fixed_prefix(_task_outputs.strip_line_suffix(f))
+             for f in files if isinstance(f, str) and f.strip()]
+    return [tag for tag, entry in registry(manifest).items()
+            if root_of(entry)
+            and any(_task_outputs.covers(root_of(entry), p) for p in paths)]
+
+
+# The levels `resolve_skills` reads, in its order, as a display names them
+# when none of them answered.
+SKILL_LEVELS = ("meta.defaultSkills",
+                "the skills of each area the phase is tagged with",
+                "the skills of every area whose root holds a declared file",
+                "task.skills")
+
+
 def resolve_skills(manifest, phase, task):
-    """The skills an executor subagent loads: the plan default, then the area
-    defaults, then the task's.
+    """The skills an executor subagent loads: the plan default, then the
+    phase's tagged areas, then every area whose root holds one of the task's
+    declared files, then the task's.
 
     Widest first, because each level narrows the one before it: the plan's
     default is the house style for every phase ("this repository is Python,
@@ -265,6 +310,10 @@ def resolve_skills(manifest, phase, task):
     conventions has already made the decisions the conventions were meant to
     inform. Deduped, first occurrence wins, so naming a skill at two levels is a
     no-op rather than a double load.
+
+    The file-root level reads where the task's files sit, so a task of an
+    untagged phase still gets the skills of the area its code lives in; a
+    tagged area comes first because the phase named it (`file_root_areas`).
 
     `task.skills: null` is a conscious opt-out and resolves to [] REGARDLESS of
     what the plan or the areas declare — stopping the fallback is the point, the
@@ -281,6 +330,8 @@ def resolve_skills(manifest, phase, task):
     levels = [plan_default_skills(manifest)]
     levels.extend(_skill_names(entry_of(manifest, tag).get("skills"))
                   for tag in areas_of((phase or {}).get("area")))
+    levels.extend(_skill_names(entry_of(manifest, tag).get("skills"))
+                  for tag in file_root_areas(manifest, task))
     levels.append(_skill_names((task or {}).get("skills")))
     out = []
     for level in levels:
@@ -568,7 +619,8 @@ def missing_roots(manifest, project):
 # the four files that quote it owe it to whoever edits them.
 REVIEW_RULE = ("phase.reviewSkill ?? meta.areas[tag].reviewSkill "
                "?? meta.reviewSkill")
-SKILLS_RULE = "then task.skills, deduped, area first"
+SKILLS_RULE = ("then every area whose root holds a declared file, "
+               "then task.skills, deduped, area first")
 
 
 def _plain(text):

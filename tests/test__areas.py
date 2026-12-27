@@ -163,6 +163,54 @@ def _cases(check):
           and M.resolve_skills({"meta": {"areas": {"a": {"skills": "conv"}}}},
                                {"area": "a"}, None) == [])
 
+    # --- (fr) areas reached by where a task's files sit --------------------------
+    # The plan's areas are registered with roots and the phase carries no tag, so
+    # before the file-root level every case here resolved only the task's own list.
+    fr_man = {"meta": {"defaultSkills": ["house"],
+                       "areas": {"web": {"root": "services/web", "skills": ["web-conv"]},
+                                 "api": {"root": "services/api/",
+                                         "skills": ["api-conv", "house"]},
+                                 "docs": {"skills": ["docs-conv"]}}}}
+
+    def fr(files, skills=None):
+        task = {"files": files}
+        if skills is not False:
+            task["skills"] = skills if skills is not None else ["own"]
+        return M.resolve_skills(fr_man, {"id": "P1"}, task)
+
+    check("fr1 a task of an untagged phase declaring services/api/x.py resolves "
+          "the skills of the area rooted at services/api, between the plan default "
+          "and its own: %r" % (fr(["services/api/x.py"]),),
+          fr(["services/api/x.py"]) == ["house", "api-conv", "own"])
+    check("fr2 THE TWIN: a root services/api does not hold services/api-v2/x.py: %r"
+          % (fr(["services/api-v2/x.py"]),),
+          fr(["services/api-v2/x.py"]) == ["house", "own"])
+    check("fr3 a `:line` suffix is dropped before matching: %r"
+          % (fr(["services/api/x.py:12"]),),
+          fr(["services/api/x.py:12"]) == ["house", "api-conv", "own"])
+    check("fr4 a glob is held by its fixed prefix: services/api/**/*.py matches, "
+          "services/*.py does not: %r"
+          % ((fr(["services/api/**/*.py"]), fr(["services/*.py"])),),
+          fr(["services/api/**/*.py"]) == ["house", "api-conv", "own"]
+          and fr(["services/*.py"]) == ["house", "own"])
+    check("fr5 skills null on the task still resolves to [] over a held root",
+          fr(["services/api/x.py"], skills=False) == ["house", "api-conv"]
+          and M.resolve_skills(fr_man, {}, {"files": ["services/api/x.py"],
+                                            "skills": None}) == [])
+    check("fr6 several held roots load in REGISTRY order, not files order, and a "
+          "tagged area comes before a file-root one: %r"
+          % (M.resolve_skills(fr_man, {"area": "api"},
+                              {"files": ["services/api/a.py", "services/web/b.py"]}),),
+          fr(["services/api/a.py", "services/web/b.py"])
+          == ["house", "web-conv", "api-conv", "own"]
+          and M.resolve_skills(fr_man, {"area": "api"},
+                               {"files": ["services/web/b.py"]})
+          == ["house", "api-conv", "web-conv"])
+    check("fr7 an area with no root, and a `files` value that is not a list, "
+          "contribute nothing at this level",
+          M.file_root_areas(fr_man, {"files": ["docs/x.md"]}) == []
+          and M.file_root_areas(fr_man, {"files": "services/api/x.py"}) == [])
+
     # --- (ds) the plan-wide default skill list -----------------------------------
     # `meta.defaultSkills` is the level ABOVE the areas: a plan whose phases carry
     # no area resolved nothing before it. The fixture's values are chosen so the
