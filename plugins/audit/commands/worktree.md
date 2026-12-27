@@ -48,7 +48,8 @@ default `../<repo>-<phaseId>`.
 files only, so an ignored `node_modules/`, a virtualenv or a build cache is not there. `add`
 provisions the checkout as `task-add` provisions a task tree: the `.worktreeinclude` files are
 copied in and the command `executor.worktreeSetup` names runs in the new checkout, its outcome
-recorded in that checkout's git directory. A setup that fails or times out leaves the checkout
+recorded in that checkout's git directory. The setup must make everything the gate needs - the
+dependency install and any code generation the gate reads, an ORM client generator for one. A setup that fails or times out leaves the checkout
 made and exits `6` (below). With no `executor.worktreeSetup` declared nothing is installed: say so
 in the next step, and install inside the worktree with the project's own command before the phase
 runs its test gate. Do not symlink the main checkout's `node_modules` in: the link resolves to a path outside the worktree,
@@ -84,15 +85,16 @@ directory, and marked with the task, its phase, the base and the phase tree. A r
 project (or the git root) is refused, because the plan gate judges a tree under the project as the
 project. A tree already marked for the same task is **adopted** at the base it was cut from rather
 than refused (its setup runs again unless the marker records that it completed). The command
-`executor.worktreeSetup` names runs in the new tree and must not rewrite files git tracks: the
-integration reads a rewrite as a change the task never declared. `--path` names somewhere else
+`executor.worktreeSetup` names runs in the new tree, must run every code generator the gate needs
+as well as the install, and must not rewrite files git tracks: the integration reads a rewrite as a change the task never declared. `--path` names somewhere else
 than the default `../<repo>-<taskId>`. Harness-made
 isolation is not a substitute: it lives under the exempt `.claude/` and branches from the default
 branch.
 
 **`phase-setup [--tree DIR]`** — runs `executor.worktreeSetup` in a phase checkout that already
 exists (`--tree`, the git root by default): one made by hand, or one made before the setup was
-declared. It reads the record the setup leaves in the checkout's git directory and runs nothing
+declared; the drive asks it, too, of the tree it builds at a red's base commit, which it first
+gives the `.worktreeinclude` files. It reads the record the setup leaves in the checkout's git directory and runs nothing
 while that record names the configured command as completed; an absent record, one naming another
 command, or one recording a failure runs the setup again. With no setup declared there is nothing
 to run and no record is read or written. The phase driver asks this before every gate it runs in

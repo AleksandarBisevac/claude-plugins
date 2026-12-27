@@ -20856,6 +20856,12 @@
     ],
     "changelog.d/P230.23-5a4.fixed.md": [
       "P230.23-5a4"
+    ],
+    "changelog.d/P230.19-5a4.fixed.md": [
+      "P230.19-5a4"
+    ],
+    "changelog.d/P230.19-5a4.fix.md": [
+      "P230.19-5a4"
     ]
   },
   "bugs": [

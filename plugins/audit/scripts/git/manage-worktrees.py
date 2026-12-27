@@ -57,7 +57,8 @@ Usage:
   command and its outcome in the checkout's git directory (`SETUP_RECORD`), and
   `phase-setup` runs nothing while that record names the configured command as
   completed. The drive asks `phase-setup` before every gate it launches in the
-  phase checkout.
+  phase checkout, and in the tree it builds at a red's base commit; a `--tree`
+  other than the git root is first given the `.worktreeinclude` files.
 
   The verb is mandatory and `sweep` without `--apply` is the read-only half -- the
   same grammar `/audit:logs prune` already uses. `--apply` needs at least one of the
@@ -790,6 +791,25 @@ def ensure_tree_setup(tree, setup, setup_timeout=SETUP_TIMEOUT, run=None):
     return E_OK, answer
 
 
+def do_phase_setup(git_root, tree, setup):
+    """(exit, answer) -- `ensure_tree_setup` in `tree` (the checkout itself when
+    None). A tree other than the checkout - a base tree built at a commit - is
+    first given the `.worktreeinclude` files, as `add` gives a tree it makes,
+    so its setup runs over the same inputs; the copy is the answer's `include`."""
+    target = os.path.abspath(tree or git_root)
+    if _same_path(target, git_root):
+        return ensure_tree_setup(target, setup)
+    included = copy_worktree_include(git_root, target)
+    code, answer = ensure_tree_setup(target, setup)
+    return code, dict(answer, include=included)
+
+
+def _same_path(one, other):
+    """Whether `one` and `other` name one directory, links resolved."""
+    return os.path.normcase(os.path.realpath(one)) \
+        == os.path.normcase(os.path.realpath(other))
+
+
 def write_setup_record(path, ran):
     """"" once `ran`'s command and outcome are written to `path`, else why not."""
     body = {"createdBy": _wt.PROVENANCE_MARK, "command": ran["command"],
@@ -1121,8 +1141,7 @@ def main(argv, out=print):
         code, answer = do_add(git_root, manifest, args.phase, path=args.path,
                               setup=setup)
     elif args.verb == "phase-setup":
-        code, answer = ensure_tree_setup(os.path.abspath(args.tree or git_root),
-                                         setup)
+        code, answer = do_phase_setup(git_root, args.tree, setup)
     elif args.verb == "task-add":
         code, answer = do_task_add(git_root, manifest, args.task, args.base,
                                    project=project, path=args.path, setup=setup)

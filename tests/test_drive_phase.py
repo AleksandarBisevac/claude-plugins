@@ -39286,6 +39286,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("rs-block", "_resume_from_shard_cases"),
           ("ap-block", "_argv_floor_cases"),
           ("brp-block", "_bracket_path_cases"),
+          ("bts-block", "_base_tree_setup_cases"),
           ("ib-block", "_index_busy_cases"),
           ("ewr-block", "_ewr_cases"),
           ("frb-block", "_fix_base_red_cases"),
@@ -46872,6 +46873,191 @@ def _task_tree_cases(check, M):
           and "reviewer return filed" not in no_tree[1])
 
 
+
+
+def _bts_base_in(M, setup, verb_answer):
+    """`_base_in` over a real holder with git and both verbs stubbed: the
+    tree is made by the stubbed `worktree add`; `phase-setup` answers
+    `verb_answer` `(code, json)` and, when it answers 0, lays a marker in the
+    tree. `(got, calls)` - `calls` names each verb in order, the step's entry
+    carrying whether the marker stood when it ran."""
+    holder = tempfile.mkdtemp(prefix="bts-holder-")
+    calls = []
+
+    def git(where, argv, env=None, stdin=None):
+        os.makedirs(argv[-2])
+        return 0, "", ""
+
+    def verb(ctx, script, args, stdin=None, record=False):
+        tree = args[args.index("--tree") + 1]
+        calls.append(("setup", tree))
+        if verb_answer[0] == 0:
+            with open(os.path.join(tree, "set-up.marker"), "w",
+                      encoding="utf-8") as fh:
+                fh.write("x")
+        return verb_answer[0], json.dumps(verb_answer[1]), ""
+
+    def bounded(ctx, script, args, timeout, started=None):
+        tree = args[args.index("--tree") + 1]
+        calls.append(("step", os.path.exists(
+            os.path.join(tree, "set-up.marker"))))
+        return 0, json.dumps({"runId": 9, _evio.BASE_RED_KEY: {
+            "verdict": "base-only", "run": 9}}), "", None
+
+    M.carry_git, M.run_verb, M.run_verb_bounded = git, verb, bounded
+    M.member_project = lambda ctx, tree: tree
+    ctx = {"gitRoot": tempfile.gettempdir() + "/bts-not-a-parent",
+           "manifest": "plan.json", "project": "/nowhere",
+           "config": {"executor": {"worktreeSetup": setup}} if setup else {}}
+    try:
+        got = M._base_in(ctx, {"id": "P1"}, {"taskId": "P1.1", "runId": 3},
+                         "abcdef0123", holder)
+    except Exception as exc:
+        got = ("raised %s: %s" % (type(exc).__name__, exc),)
+    finally:
+        shutil.rmtree(holder, ignore_errors=True)
+    return got, calls
+
+
+def _bts_decide(M, reading, steps, setup="pnpm install", records=()):
+    """`gate_red_decision` over a stubbed red: `reading` is the base reading
+    (its `unknown`, joined, the reading's unknown answer), `steps` the red
+    row's step names, `setup` the declared `executor.worktreeSetup` (the
+    start's mark records it ran), `records` what `records_red` answers.
+    `(name, why, extra)` of the decision it asks, or the exception raised."""
+    row = {"steps": [{"name": n} for n in steps],
+           _evio.BASE_RED_KEY: {"head": "abcdef0123"}}
+    unknown = ("; ".join(reading.get("unknown") or [])
+               if reading.get("verdict") == "not-knowable" else None)
+    asked = []
+    M.base_reading_for = lambda ctx, ph, t, text, tree: (None, reading, unknown)
+    M.gate_row = lambda ctx, text: row
+    M.records_red = lambda ctx, r: list(records)
+    M.base_held = lambda c, t: {"setup": {"status": "ran"}}
+    M.base_behind = lambda r: False
+    M.base_red_why = lambda *a, **k: "; red at base abcdef01"
+    M.verdict_taken = lambda ctx, text, tree=None: {"run": 9}
+    M.open_mark = lambda ctx, t, still: None
+    M.base_still_open = lambda ctx, t, text, u: False
+    M.fix_named_findings = lambda *a: []
+    M.fixed_findings = lambda ph, t: []
+    M.recorded_session = lambda t: "sess-0123456789"
+    M.writer_state = lambda ctx, t: {"resumes": 0, "capNoted": True}
+    M.failing_lines = lambda r, text=None: ["FAIL x"]
+    M.decision = lambda ctx, name, t, why, extra=None: asked.append(
+        (name, why, extra or {})) or "asked"
+    ctx = {"config": {"executor": {"worktreeSetup": setup}} if setup else {}}
+    try:
+        M.gate_red_decision(ctx, {}, {"id": "P1"}, {"id": "P1.1"},
+                            "FAIL x\n")
+    except Exception as exc:
+        return ("raised %s: %s" % (type(exc).__name__, exc), "", {})
+    return asked[0] if asked else ("no decision", "", {})
+
+
+def _base_tree_setup_cases(check):
+    """(bts) A base run in a project declaring `executor.worktreeSetup` runs
+    the setup in the base tree before the steps; a setup that fails leaves the
+    base unmeasured with its error; a red on every step at task and base in
+    set-up trees is named the environment's."""
+    M, why = _unit_driver("drive_phase_bts")
+    if M is None:
+        check("bts0 the driver loads: %s" % (why,), False)
+        return
+    got, calls = _bts_base_in(M, "pnpm install && pnpm prisma generate", (
+        0, {"setup": {"status": "ran"}}))
+    check("bts1 a declared setup runs in the base tree before run-test-gate "
+          "--base-of, and its marker stands when the step runs: %r"
+          % ((got, calls),),
+          [c[0] for c in calls] == ["setup", "step"] and calls[1][1] is True
+          and isinstance(got[0], dict) and "base measured at" in got[1]
+          and (got[4] or {}).get("status") == "ran")
+    got, calls = _bts_base_in(M, "", (0, {}))
+    check("bts2 THE QUIET TWIN: no setup declared, no setup verb runs and the "
+          "step runs in the bare tree: %r" % ((got, calls),),
+          calls == [("step", False)] and isinstance(got[0], dict)
+          and got[4] is None)
+    got, calls = _bts_base_in(M, "pnpm install", (6, {
+        "error": "setup `pnpm install` exited 1: pnpm not found",
+        "setup": {"status": "failed"}}))
+    check("bts3 a setup that fails in the base tree leaves the base unmeasured "
+          "with the setup's error, no step run and no at-base reading: %r"
+          % ((got, calls),),
+          [c[0] for c in calls] == ["setup"] and got[0] is None
+          and "base not measured: its setup did not complete" in got[1]
+          and "pnpm not found" in got[1] and got[3] is True
+          and (got[4] or {}).get("status") == "failed")
+    mark = M.mark_after({"reading": None, "said": got[1], "kept": None,
+                         "measurable": True, "setup": got[4]})
+    check("bts4 ...and the mark records the setup's outcome and no at-base "
+          "list: %r" % (mark,),
+          (mark.get("setup") or {}).get("status") == "failed"
+          and mark.get("atBase") == [] and mark.get("unknowable") is True)
+    neither = "%s (red at base too, and neither run named its failing suites)"
+    reading = {"verdict": "not-knowable", "run": 9, "atBase": [],
+               "introduced": [], "unknown": [neither % "unit", neither % "e2e"]}
+    row = {"steps": [{"name": "unit"}, {"name": "e2e"}],
+           _evio.BASE_RED_KEY: {"head": "abcdef0123"}}
+    ctx = {"config": {"executor": {"worktreeSetup": "pnpm install"}}}
+    M.base_held = lambda c, t: {"setup": {"status": "ran"}}
+    try:
+        env = M.environment_red(ctx, {"id": "P1.1"}, reading, row)
+        own = M.environment_red(ctx, {"id": "P1.1"}, dict(
+            reading, verdict="introduced", introduced=["unit"],
+            unknown=[neither % "e2e"]), row)
+        bare = M.environment_red({"config": {}}, {"id": "P1.1"}, reading, row)
+    except Exception as exc:
+        env = own = bare = "raised %s: %s" % (type(exc).__name__, exc)
+    options = M._decide.DECISIONS["gate-red-base"][0]
+    check("bts5 a two-step gate red on both steps at task and base, neither "
+          "naming a case, both trees set up, is worded the environment's, and "
+          "the decision it is asked offers no resume: %r" % ((env, options),),
+          isinstance(env, str)
+          and "every red step is red at base abcdef01 in a tree the same "
+              "executor.worktreeSetup built" in env
+          and "code generation" in env and "resume" not in options)
+    check("bts6 THE QUIET TWIN: one step green at base and red in the task is "
+          "the work's, and a project declaring no setup names no environment: "
+          "%r" % ((own, bare),), own is None and bare is None)
+    env_sentence = ("every red step is red at base abcdef01 in a tree the "
+                    "same executor.worktreeSetup built")
+    both = dict(reading)
+    name, why, extra = _bts_decide(M, both, ["unit", "e2e"])
+    check("bts7 gate_red_decision asks gate-red-base of a two-step gate red "
+          "on both steps at task and base, neither naming a case, the start's "
+          "setup ran: the environment basis, no writer session and no failing "
+          "lines a resume would carry: %r" % ((name, why, extra),),
+          name == "gate-red-base" and env_sentence in why
+          and "session" not in extra and "failing" not in extra)
+    name, why, extra = _bts_decide(M, both, ["unit"])
+    check("bts8 THE QUIET TWIN: one red step red at base is not the "
+          "environment's - it is asked as the unknown base, as before: %r"
+          % ((name, why, extra),),
+          name == "gate-red-base-unknown" and "environment" not in why)
+    name, why, extra = _bts_decide(M, both, ["unit", "e2e"], setup="")
+    check("bts9 THE QUIET TWIN: a project declaring no setup names no "
+          "environment for the same red: %r" % ((name, why, extra),),
+          name == "gate-red-base-unknown" and "environment" not in why)
+    named_base = {"verdict": "base-only", "run": 9, "introduced": [],
+                  "atBase": ["unit::test_a", "e2e::test_b"], "unknown": []}
+    name, why, extra = _bts_decide(M, named_base, ["unit", "e2e"])
+    check("bts10 THE QUIET TWIN: a two-step base red whose cases both runs "
+          "named keeps the ordinary base-red wording: %r" % ((name, why, extra),),
+          name == "gate-red-base" and "environment" not in why)
+    recs = ["docs/audit/journal/x.jsonl"]
+    name, why, extra = _bts_decide(M, dict(both, verdict="base-only"),
+                                   ["unit", "e2e"], records=recs)
+    check("bts11 THE QUIET TWIN: a red the plan's records cause keeps the "
+          "records wording and its records extra: %r" % ((name, why, extra),),
+          name == "gate-red-base" and "environment" not in why
+          and extra.get(M.RECORDS_KEY) == recs)
+    name, why, extra = _bts_decide(M, {
+        "verdict": "introduced", "run": 9, "atBase": [],
+        "introduced": ["unit"], "unknown": []}, ["unit", "e2e"])
+    check("bts12 THE QUIET TWIN: a red the work introduced (green at base) "
+          "goes to the writer's session: %r" % ((name, why, extra),),
+          name == "gate-red-writer" and extra.get("session") == "sess-0123456789"
+          and "environment" not in why)
 
 
 if __name__ == "__main__":

@@ -697,7 +697,9 @@ is still true of a nested key.
   written — and an absent `worktreeSetup` or `worktreeRoot` is read only once a wave
   runs. A *declared* `worktreeSetup` is no longer wave-only: it also runs on the phase
   checkout, when `manage-worktrees.py add` makes it and before every gate the drive
-  launches there, at `waveWidth` 1 as well. `/audit:init` writes `"waveWidth": "auto"` into a config it *creates*, and never
+  launches there, at `waveWidth` 1 as well, and in the tree the drive builds at a red's
+  base commit before it measures the base there - a widening of where the declared key
+  acts, not a change of what it means. `/audit:init` writes `"waveWidth": "auto"` into a config it *creates*, and never
   into one that already exists, so waves are new behaviour only for a project set up
   from this release on.
 

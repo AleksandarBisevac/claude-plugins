@@ -444,7 +444,7 @@ import _status_facts  # noqa: E402  (ready_tasks: the one readiness rule)
 import _verdict_binding as _vb  # noqa: E402  (phase_binding: whether a held phase
 #                                              gate run is still the one sign-off binds)
 import _wave  # noqa: E402  (select: which ready tasks may run together)
-import _doctor_setup  # noqa: E402  (hooks_task_binding: whether the loaded hooks bind a task tree)
+import _doctor_setup  # noqa: E402  (hooks_task_binding, worktree_setup_command)
 import _runner_collects  # noqa: E402  (collects: whether a runner takes a test path)
 import _gate_derive  # noqa: E402  (entry_collector: what collects a gate entry's tests)
 import _affected_tests as _affected  # noqa: E402  (already_wide: whether the suites a change can break join a task's gate)
@@ -5564,9 +5564,14 @@ def rerun_along(ctx, task, text, tree=None):
 # lacks, once per start: the red steps of the recorded run, through
 # `run-test-gate.py --base-of`, in a detached tree at the run's HEAD (the throwaway
 # `stamp-verification` builds the same way, made outside the repository and taken
-# down again), and decides on the reading taken again over it. The tree is the
-# commit alone - no `executor.worktreeSetup`, no ignored dependency directory - so
-# a step needing those fails there differently, which reads as not reproduced.
+# down again), and decides on the reading taken again over it. When
+# `executor.worktreeSetup` is declared, the tree is provisioned as a task tree is
+# (`manage-worktrees.py phase-setup`, which runs the setup and copies the
+# `.worktreeinclude` files) before any step runs, so the base is measured in the
+# environment the task's red was. A setup that does not complete leaves the base
+# unmeasured - could not run, never a red at base. Every red step red at base
+# too in trees the same setup built is named the environment's, not the work's
+# (`environment_red`).
 #
 # THE BASE RUN IS A GATE STEP, CHOSEN AS EVERY GATE IS. `gate_in_background` reads
 # the recorded mean of its steps - the red ones of the recorded run - and past the
@@ -6683,9 +6688,8 @@ def measure_base(ctx, phase, row, tree=None, placed=None, started=None,
         # At the red's own head, never at HEAD: a record commit since moved
         # HEAD without moving the code, and the red's head is the commit its
         # run sat on - the base `--base-of` measures.
-        reading, said, cut, measurable = _base_in(ctx, phase, row, want,
-                                                  holder, started, bound,
-                                                  red_tree=tree)
+        reading, said, cut, measurable, setup = _base_in(
+            ctx, phase, row, want, holder, started, bound, red_tree=tree)
     finally:
         kept, left = remove_base_tree(ctx, holder)
     if kept is not None:
@@ -6693,7 +6697,7 @@ def measure_base(ctx, phase, row, tree=None, placed=None, started=None,
     elif left:
         said += "; its tree %s is left behind" % (holder,)
     return {"reading": reading, "said": said, "cut": cut,
-            "measurable": measurable, "moved": False,
+            "measurable": measurable, "moved": False, "setup": setup,
             "kept": holder if kept is not None else None}
 
 
@@ -6850,20 +6854,35 @@ def remove_base_tree(ctx, holder):
 def _base_in(ctx, phase, row, head, holder, started=None,
              bound=BASE_MEASURE_SECONDS, red_tree=None):
     """`measure_base`'s run itself, in the tree it builds under `holder`:
-    `(reading, said, cut, measurable)` - `measurable` False only when the run
-    answered that no red step of `row` can be run again at the base
+    `(reading, said, cut, measurable, setup)` - `measurable` False only when
+    the run answered that no red step of `row` can be run again at the base
     (`base_unrunnable`). `red_tree` is the member tree the red ran in, None
     for the project: the base carries the recorder's writes of the tree the
-    red read (`--recorder-from`)."""
+    red read (`--recorder-from`). `setup` is `base_tree_setup`'s outcome in
+    the tree, None when no setup is declared or no tree was built."""
     path = os.path.join(holder, "tree")
     if _worktrees.within_tree(ctx["gitRoot"], holder):
         return None, ("%s's base not measured: the temp directory %s is inside "
-                      "the repository" % (row.get("taskId"), holder)), None, True
+                      "the repository" % (row.get("taskId"), holder)), None, \
+            True, None
     code, _out, err = carry_git(ctx["gitRoot"], [
         "worktree", "add", "--detach", "--quiet", path, head])
     if code != 0:
         return None, ("%s's base not measured: git could not build a tree at %s "
-                      "(%s)" % (row.get("taskId"), head[:8], err)), None, True
+                      "(%s)" % (row.get("taskId"), head[:8], err)), None, True, \
+            None
+    setup = base_tree_setup(ctx, path)
+    if setup is not None and setup.get("status") not in BASE_SETUP_DONE:
+        return None, ("%s's base not measured: its setup did not complete (%s)"
+                      % (row.get("taskId"), _clip(setup.get("error") or "", 240))
+                      ), None, True, setup
+    return _base_run_in(ctx, phase, row, head, path, started, bound,
+                        red_tree) + (setup,)
+
+
+def _base_run_in(ctx, phase, row, head, path, started, bound, red_tree):
+    """`_base_in`'s run of `run-test-gate.py --base-of` in the built tree
+    `path`: `(reading, said, cut, measurable)`."""
     code, out, err, cut = run_verb_bounded(ctx, "run-test-gate.py", [
         ctx["manifest"], phase["id"], "--base-of", row["runId"], "--record",
         "--json", "--project-dir", ctx["project"],
@@ -6894,6 +6913,40 @@ def _base_in(ctx, phase, row, head, holder, started=None,
     return reading, "%s's base measured at %s in run %s: %s" % (
         row.get("taskId"), head[:8], answer.get("runId"),
         reading.get("verdict")), None, True
+
+
+# The base mark's record of `base_tree_setup`'s outcome in the base tree.
+BASE_SETUP_KEY = "setup"
+# The setup outcomes after which a base tree holds the declared environment.
+BASE_SETUP_DONE = ("ran", "kept")
+
+
+def base_tree_setup(ctx, path):
+    """`executor.worktreeSetup` run in the base tree `path` through
+    `manage-worktrees.py phase-setup` - the same verb that provisions the phase
+    checkout, so the setup and the `.worktreeinclude` copy are one reading of the
+    key - as `{status, error}`; None when no setup is declared. `status` is the
+    setup's own (`ran`, `kept`, `failed`, `timeout`), or `refused` when the verb
+    answered no setup record at all."""
+    command = _doctor_setup.worktree_setup_command(ctx.get("config"))
+    if not command:
+        return None
+    code, out, err = run_verb(ctx, "manage-worktrees.py", [
+        "phase-setup", ctx["manifest"], "--project", ctx["project"],
+        "--tree", path, "--json"])
+    try:
+        made = json.loads(out)
+    except ValueError:
+        made = {}
+    made = made if isinstance(made, dict) else {}
+    ran = made.get("setup") if isinstance(made.get("setup"), dict) else {}
+    status = ran.get("status") if code == 0 else (
+        ran.get("status") if ran.get("status") in ("failed", "timeout")
+        else "refused")
+    error = "" if status in BASE_SETUP_DONE else _clip(
+        (made.get("error") or err or out or "exit %d" % (code,)).strip(), 400)
+    return {"status": status or "refused", "error": error,
+            "command": command}
 
 
 def base_unrunnable(answer):
@@ -6944,7 +6997,8 @@ def mark_after(got):
                "verdict": (fresh or {}).get("verdict"),
                "run": (fresh or {}).get("run"),
                "atBase": list((fresh or {}).get("atBase") or []),
-               "introduced": list((fresh or {}).get("introduced") or [])}
+               "introduced": list((fresh or {}).get("introduced") or []),
+               BASE_SETUP_KEY: got.get("setup")}
     if got["kept"] is not None:
         changes["kept"] = got["kept"]
     return changes
@@ -8143,6 +8197,11 @@ def gate_red_decision(ctx, manifest, phase, task, text, tree=None):
         why = "%s; red at base on a case finding %s names, which %s was " \
               "filed to fix - its work, so its writer is sent" % (
                   head, ", ".join(named), task["id"])
+    env = None if named or records_red(ctx, gate_row(ctx, text)) \
+        else environment_red(ctx, task, reading, gate_row(ctx, text))
+    if env is not None:
+        return decision(ctx, "gate-red-base", task, "%s; %s%s" % (
+            head, env, "; " + note if note else ""), extra=verdict)
     name = red_decision_name(ctx, task, reading, unknown, named)
     if name == "gate-red-base":
         records = records_red(ctx, gate_row(ctx, text))
@@ -8181,6 +8240,48 @@ def gate_red_decision(ctx, manifest, phase, task, text, tree=None):
     return decision(ctx, "gate-red", task, "%s; still red after %d "
                     "resume rounds, named in the task's notes" % (
                         why, MAX_RESUME_ROUNDS), extra=verdict)
+
+
+# What `run-test-gate.py --base-of` writes beside a step red at the task and at
+# base where neither run named a failing suite.
+NEITHER_NAMED = "red at base too, and neither run named its failing"
+ENVIRONMENT_RED = ("every red step is red at base %s in a tree the same "
+                   "executor.worktreeSetup built - the environment, not the "
+                   "work, is the likely cause: the setup must make everything "
+                   "the gate needs (dependency install AND code generation)")
+
+
+def environment_red(ctx, task, reading, row):
+    """`ENVIRONMENT_RED` filled with the base commit when the red task gate
+    `row` is red at base on every red step in a base tree the declared
+    `executor.worktreeSetup` provisioned (the start's base mark records a setup
+    that ran or was kept): no step is the task's own, at least one step is red
+    at base too with neither run naming a case and every step the reading
+    cannot compare is, and the gate has more than one step. A base red whose
+    cases both runs named is the ordinary base red, and one red step red at
+    base is too. None otherwise, a project declaring no setup included: its
+    base tree is the commit alone, so nothing says the two environments
+    match. `gate_red_decision` asks only when the red is not the records'
+    (`records_red`), whose wording wins."""
+    if not _doctor_setup.worktree_setup_command(ctx.get("config")) \
+            or not isinstance(reading, dict):
+        return None
+    held = base_held(ctx, task) or {}
+    setup = held.get(BASE_SETUP_KEY) if isinstance(held, dict) else None
+    if not isinstance(setup, dict) or setup.get("status") not in BASE_SETUP_DONE:
+        return None
+    steps = (row or {}).get("steps") if isinstance(row, dict) else None
+    if not isinstance(steps, list) or len(steps) < 2:
+        return None
+    unknown = [str(u) for u in reading.get("unknown") or []]
+    if reading.get("verdict") not in ("base-only", "not-knowable") \
+            or reading.get("introduced") \
+            or not unknown \
+            or any(NEITHER_NAMED not in u for u in unknown):
+        return None
+    head = ((row.get(_evio.BASE_RED_KEY) or {}).get("head")
+            or held.get("head") or "")
+    return ENVIRONMENT_RED % (str(head)[:8],)
 
 
 def base_note(reading):

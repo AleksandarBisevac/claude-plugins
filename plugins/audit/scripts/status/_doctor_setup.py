@@ -1211,6 +1211,17 @@ def _ask_git(git_root, argv):
     return proc.returncode, proc.stdout.decode("utf-8", "replace")
 
 
+def worktree_setup_command(cfg):
+    """`executor.worktreeSetup` from the parsed config `cfg`, trimmed, or None
+    when the key is absent or not a non-empty string. The one reading of the
+    key outside `manage-worktrees.py`, which also refuses the bad value; the
+    doctor and the drive both ask here, so neither decides on a value the other
+    reads differently."""
+    block = (cfg or {}).get("executor") if isinstance(cfg, dict) else None
+    setup = block.get("worktreeSetup") if isinstance(block, dict) else None
+    return setup.strip() if isinstance(setup, str) and setup.strip() else None
+
+
 def check_worktree_env(rep, cfg, git_root, platform=None, ask=None):
     """What a task worktree starts with: its setup, and whether Windows can hold it.
 
@@ -1226,13 +1237,15 @@ def check_worktree_env(rep, cfg, git_root, platform=None, ask=None):
     """
     ask = ask or _ask_git
     platform = sys.platform if platform is None else platform
-    block = (cfg or {}).get("executor")
-    setup = block.get("worktreeSetup") if isinstance(block, dict) else None
-    if isinstance(setup, str) and setup.strip():
-        rep.ok("worktree env", "executor.worktreeSetup runs in each task tree: %s "
-               "(it must not rewrite tracked files: a rewrite is read as a change "
-               "the task never declared, an `undeclared-change` decision)"
-               % (setup.strip(),))
+    setup = worktree_setup_command(cfg)
+    if setup:
+        rep.ok("worktree env", "executor.worktreeSetup runs in each task tree "
+               "and each base tree: %s (it must make everything the gate needs - "
+               "the dependency install and any code generation, an ORM client "
+               "generator say - and must not rewrite tracked files: a rewrite is "
+               "read as a change the task never declared, an `undeclared-change` "
+               "decision)"
+               % (setup,))
     else:
         rep.ok("worktree env",
                "executor.worktreeSetup is not set, so a task tree is a bare "
