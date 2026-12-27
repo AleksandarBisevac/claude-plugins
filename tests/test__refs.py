@@ -3567,7 +3567,7 @@ def _list_item(text, number):
 
 _SKILL_LEVELS = (
     ("default", r"defaultSkills"),
-    ("area", r"areas\[tag\]\.skills|area's `skills`"),
+    ("area", r"areas\[tag\]\.skills|area's `skills`|areas' `skills`"),
     ("task", r"task\.skills"),
 )
 
@@ -3687,6 +3687,16 @@ def _document_statement_cases(check):
           == ["area", "task"]
           and _skill_order_in("`task.skills`, then `meta.defaultSkills`")
           != truth)
+    readme_wording = ("`meta.defaultSkills` first, then the phase's areas' `skills`, "
+                      "then the `skills` of every area whose `root` holds one of "
+                      "the task's declared files, then `task.skills`")
+    check("ds13 the wording `the phase's areas' `skills`` is read as the area "
+          "level, and a `skills` of every area whose `root` holds a declared file "
+          "is not read as one: %r" % (_skill_order_in(readme_wording),),
+          _skill_order_in(readme_wording) == truth
+          and _skill_order_in("then the `skills` of every area whose `root` "
+                              "holds a declared file, then `task.skills`")
+          == ["task"])
 
 
 # --- a placeholder the script answers itself -------------------------------------

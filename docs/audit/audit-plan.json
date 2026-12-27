@@ -16864,7 +16864,8 @@
       "P230.22-5a4",
       "P230.23-5a4",
       "P230.24-5a4",
-      "P230.25-5a4"
+      "P230.25-5a4",
+      "P230.29-5a4"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -20840,6 +20841,9 @@
     ],
     "changelog.d/P230.22-5a4.fixed.md": [
       "P230.22-5a4"
+    ],
+    "changelog.d/P230.29-5a4.fixed.md": [
+      "P230.29-5a4"
     ]
   },
   "bugs": [
@@ -24446,6 +24450,22 @@
       "reportedAt": "2026-12-27T04:06:56Z",
       "reportedBy": null,
       "description": "plugins/audit/scripts/status/_impact.py _declared_covers docstring: 'spelled here because this module sits below _task_outputs and may not import it'. _task_outputs now sits in the same LAYERS row as _impact (tools/lints/_deps.py), so the reason is a same-layer edge, not a downward one; the conclusion (may not import it) still holds. Reword the reason.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-173-5a4",
+      "title": "orchestrator.md Executor skills bullet omits the file-root level resolve_skills now reads",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-27T06:29:47Z",
+      "reportedBy": null,
+      "description": "plugins/audit/reference/orchestrator.md (the Executor skills bullet, ~line 166) lists defaultSkills, each tag's areas skills, task.skills and says it is how _areas.resolve_skills orders them, but resolve_skills now also adds the skills of every area whose root holds a declared file between the tagged areas and task.skills; README.md and execute-task.md were updated, this reference was not. tests/test__refs.py ds11 compares only the three levels, so it cannot see the omission.",
       "repro": null,
       "expected": null,
       "actual": null,
