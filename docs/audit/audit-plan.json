@@ -1450,7 +1450,7 @@
     {
       "id": "P230",
       "title": "Every item of the second field report fixed",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P230.json"
     },
     {
