@@ -28922,6 +28922,109 @@ def _task_tree_write_cases(check):
         _harness.remove_tree(world["root"])
 
 
+# The keys a dict literal carries when it is a task note this tool wrote; only
+# the stamping writer and the `note` verb's own entry may spell one.
+_NOTE_SHAPE_KEYS = ("text", "reader", "removes", "waives")
+_NOTE_WRITERS = ("_tool_note", "_locked_note")
+
+
+def _unstamped_note_sites(source):
+    """`[(function, line)]` of every dict literal or `dict(...)` call in `source`
+    that builds a note - an `at` key beside one of `_NOTE_SHAPE_KEYS` - outside
+    `_NOTE_WRITERS`, the two functions that stamp an origin."""
+    import ast
+    tree = ast.parse(source)
+    found = []
+
+    def keys(node):
+        if isinstance(node, ast.Dict):
+            return {k.value for k in node.keys
+                    if isinstance(k, ast.Constant) and isinstance(k.value, str)}
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id == "dict"):
+            return {k.arg for k in node.keywords if k.arg}
+        return set()
+
+    def walk(node, within):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            within = node.name
+        held = keys(node)
+        if "at" in held and held & set(_NOTE_SHAPE_KEYS) \
+                and within not in _NOTE_WRITERS:
+            found.append((within, node.lineno))
+        for child in ast.iter_child_nodes(node):
+            walk(child, within)
+
+    walk(tree, None)
+    return found
+
+
+def _tool_note_origin_cases(check):
+    """(tno) Every note `add` writes carries the tool's origin, and the source
+    holds no note-building site that bypasses the stamping writer."""
+    import io
+    root = _harness.fixture_root("audit-task-tno-")
+
+    def verb(proj, *argv):
+        lines, real = [], sys.stdin
+        sys.stdin = io.StringIO("")
+        try:
+            code = M.main(list(argv) + ["--project-dir", proj], out=lines.append)
+        finally:
+            sys.stdin = real
+        return code, "\n".join(str(x) for x in lines)
+
+    try:
+        proj = os.path.join(root, "p")
+        os.makedirs(os.path.join(proj, ".claude"))
+        _panel_write._atomic_write_json(
+            os.path.join(proj, ".claude", "audit.config.json"),
+            {"manifestPath": "docs/audit/audit-plan.json"})
+        mpath = os.path.join(proj, "docs", "audit", "audit-plan.json")
+        os.makedirs(os.path.dirname(mpath))
+        _panel_write._atomic_write_json(mpath, {
+            "meta": {"version": 2, "buildCommands": {"test": "true"}},
+            "phases": [{"id": "P1", "title": "P1", "status": "in_progress",
+                        "testGate": ["test"], "tasks": []}],
+            "fileIndex": {}})
+        code, _text = verb(proj, "add", "Add a new export button", "--phase",
+                           "P1", "--tests-add",
+                           "tests/export.test.ts: it downloads the CSV",
+                           "--description", "lets the user download a CSV")
+        task = _mio.load_manifest(mpath)["phases"][0]["tasks"][0]
+        origins = [n.get("origin") for n in task.get("notes") or []]
+        check("tno1 every note `add` wrote - and it wrote at least one, the "
+              "mode derivation - carries the tool origin: %r" % (origins,),
+              code == 0 and len(origins) >= 1
+              and origins == [_fr.NOTE_ORIGIN_TOOL] * len(origins))
+
+        legacy = {"at": "2026-01-01T00:00:00Z", "text": "typed before origins"}
+        check("tno2 THE TWIN: a note with no origin is read as unattributed, "
+              "and the tool's own is in neither section: %r"
+              % (_fr.prompt_notes(dict(task, notes=[legacy] + task["notes"])),),
+              _fr.prompt_notes(dict(task, notes=[legacy] + task["notes"]))
+              == ([], [("2026-01-01T00:00:00Z", "typed before origins")]))
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+    with open(M.__file__, "r", encoding="utf-8") as fh:
+        source = fh.read()
+    sites = _unstamped_note_sites(source)
+    check("tno3 audit-task.py builds no note outside `_tool_note` and "
+          "`_locked_note`: %r" % (sites,), sites == [])
+    bypass = source + (
+        "\n\ndef _sneaky(task, stamp):\n"
+        "    task.setdefault('notes', []).append({'at': stamp, 'text': 'x'})\n"
+        "    task['notes'].append(dict(at=stamp, reader='a.py'))\n")
+    caught = _unstamped_note_sites(bypass)
+    check("tno4 the lint reports a literal and a `dict(...)` call added in "
+          "another function, each once, and a dict naming no note key stays "
+          "quiet: %r" % (caught,),
+          [f for f, _n in caught] == ["_sneaky", "_sneaky"]
+          and _unstamped_note_sites("def f(s):\n    return {'at': s, "
+                                    "'reason': 'r'}\n") == [])
+
+
 STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("at2-block", "_reshape_cases"),
           ("at3-block", "_flag_cases"), ("at4-block", "_start_cases"),
           ("smv-block", "_start_moved_cases"),
@@ -28977,7 +29080,8 @@ STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("
           ("cbm-block", "_ci_bug_mark_cases"),
           ("rrs-block", "_red_run_surface_cases"),
           ("fh-block", "_files_half_row_cases"),
-          ("ttb-block", "_task_tree_write_cases"))
+          ("ttb-block", "_task_tree_write_cases"),
+          ("tno-block", "_tool_note_origin_cases"))
 
 
 if __name__ == "__main__":

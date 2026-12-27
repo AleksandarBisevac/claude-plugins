@@ -1579,10 +1579,12 @@ def start_mark(task, kind):
 
 # The field and value `audit-task.py note` stamps on a note an operator wrote
 # (`NOTE_ORIGIN_FIELD`, `NOTE_ORIGIN_OPERATOR` there); the drive's own notes
-# through the same verb carry another value, and every other writer of notes
-# writes none.
+# through the same verb carry another value, and the notes `audit-task.py`
+# records on its own account carry `NOTE_ORIGIN_TOOL`. A note with no origin
+# predates the field.
 NOTE_ORIGIN_FIELD = "origin"
 NOTE_ORIGIN_OPERATOR = "operator"
+NOTE_ORIGIN_TOOL = "tool"
 # A writer hand-out as `drive-phase.py` records it on the task (its
 # `STOP_NOTE` with the role `executor`, as an Agent or as a session), whatever
 # start it was made for; a hand-out note carries the drive's origin, so
@@ -1613,7 +1615,9 @@ def prompt_notes(task, since=None):
     owner's own session all journaled the same actor before the stamp
     existed, so neither the words nor the journal tells them apart. They are
     shown apart and without an operator note's authority, never dropped. A
-    note carrying any other origin (the drive's own) is in neither."""
+    note carrying any other origin - the drive's own, or the tool's
+    (`NOTE_ORIGIN_TOOL`: bookkeeping the description and the brief already
+    state) - is in neither."""
     operator, unattributed = [], []
     for note in (task or {}).get("notes") or []:
         if not isinstance(note, dict):

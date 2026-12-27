@@ -3839,8 +3839,7 @@ def _build_task(task_id, title, args, phase, assembled, failing_row=None,
         # its own -- so the note explaining the derivation is written here
         # too, rather than re-derived (and risking a second answer) by a
         # caller that only has the finished task to look at.
-        task.setdefault("notes", []).append(
-            {"at": _utc_stamp.utc_stamp(), "text": kind_note})
+        task.setdefault("notes", []).append(_tool_note(kind_note))
     return task, unnamed, gate_basis
 
 
@@ -4716,13 +4715,24 @@ def _introduces_intent(values):
     return {"dependencies": deps, "userStrings": strings, "removes": removes}, None
 
 
+def _tool_note(text, stamp=None, **fields):
+    """The one writer of a note this tool records on its own account - a
+    derivation it made, a scope it dropped, a reader it recorded, a waiver it
+    kept. Stamped `NOTE_ORIGIN_TOOL`, so no reader takes it for an operator's
+    note or for one whose author is unknown; `fields` are the keys `start`
+    reads the note back by. A waiver's `text` is the caller's reason, and the
+    record of it is this tool's."""
+    return dict(fields, at=stamp or _utc_stamp.utc_stamp(), text=text,
+                **{_fr.NOTE_ORIGIN_FIELD: _fr.NOTE_ORIGIN_TOOL})
+
+
 def _removal_notes(intent, stamp, held=()):
     """The dated notes recording each delete or rename `--introduces` names
     that `held` (the paths already recorded) does not; `start` reads them as
     `removes` and demands each file's importers."""
-    return [{"at": stamp, "removes": path, "how": how,
-             "text": "this task %ss %s, so each file importing it is a reader "
-                     "start demands" % (how, path)}
+    return [_tool_note("this task %ss %s, so each file importing it is a "
+                       "reader start demands" % (how, path), stamp,
+                       removes=path, how=how)
             for path, how in (intent or {}).get("removes") or []
             if path not in held]
 
@@ -4947,7 +4957,7 @@ def _locked_add(args, project, config, mpath, title, out):
                                             gate_basis, fixes, records)
         fix_notes = fix_notes + ([bare_runner] if bare_runner else [])
     for text in fix_notes + ([_companion_basis(companions)] if companions else []):
-        task.setdefault("notes", []).append({"at": _utc_stamp.utc_stamp(), "text": text})
+        task.setdefault("notes", []).append(_tool_note(text))
     removals = _removal_notes(intent, _utc_stamp.utc_stamp())
     if removals:
         task.setdefault("notes", []).extend(removals)
@@ -4960,7 +4970,7 @@ def _locked_add(args, project, config, mpath, title, out):
         bug["status"] = "in_progress"
         bug["taskId"] = task_id
     if bug_note:
-        task.setdefault("notes", []).append({"at": _utc_stamp.utc_stamp(), "text": bug_note})
+        task.setdefault("notes", []).append(_tool_note(bug_note))
     if fixes:
         # ONE WRITE, BOTH HALVES: the task's `fixes` and each finding's
         # `fixTask`, which is what lets the task close `not-asked` under
@@ -4983,8 +4993,7 @@ def _locked_add(args, project, config, mpath, title, out):
         task["skills"], skill_lines, skill_note = _proposed_skills(
             task, phase, assembled, inventory, targets if fixes else ())
         if skill_note:
-            task.setdefault("notes", []).append({"at": _utc_stamp.utc_stamp(),
-                                                 "text": skill_note})
+            task.setdefault("notes", []).append(_tool_note(skill_note))
         if not args.as_json:
             for line in ([scan_note] if scan_note else []) + skill_lines:
                 out(line)
@@ -7013,9 +7022,9 @@ def _reader_notes(answered, stamp, held=()):
         if row["entry"] in seen:
             continue
         seen.add(row["entry"])
-        notes.append({"at": stamp, "reader": row["entry"], "reads": row["reads"],
-                      "text": "declared to answer a reading: %s reads %s - %s"
-                              % (row["entry"], row["reads"], row["basis"])})
+        notes.append(_tool_note("declared to answer a reading: %s reads %s - %s"
+                                % (row["entry"], row["reads"], row["basis"]),
+                                stamp, reader=row["entry"], reads=row["reads"]))
     return notes
 
 
@@ -11681,7 +11690,7 @@ def _batch_build_tasks(doc, ids, keys, phase, first, assembled, project, mpath,
                                                 fixes, records)
             notes = notes + ([bare_runner] if bare_runner else [])
         for text in notes + ([basis] if basis else []):
-            task.setdefault("notes", []).append({"at": _utc_stamp.utc_stamp(), "text": text})
+            task.setdefault("notes", []).append(_tool_note(text))
         task.setdefault("notes", []).extend(
             _declared_reader_notes(project, config, mpath, task))
         if args.skills_absent and not getattr(cli_args, "no_skill_proposal", False):
@@ -11690,8 +11699,7 @@ def _batch_build_tasks(doc, ids, keys, phase, first, assembled, project, mpath,
             task["skills"], skill_lines, skill_note = _proposed_skills(
                 task, phase, assembled, inventory, targets if fixes else ())
             if skill_note:
-                task.setdefault("notes", []).append({"at": _utc_stamp.utc_stamp(),
-                                                     "text": skill_note})
+                task.setdefault("notes", []).append(_tool_note(skill_note))
             for line in (skill_lines if say else ()):
                 say(line)
         if fixes:
@@ -12697,8 +12705,7 @@ def _locked_scope(args, project, config, mpath, tid, out):
         if fresh:
             stamp = _utc_stamp.utc_stamp()
             node["notes"] = list(node.get("notes") or []) + [
-                {"at": stamp, "text": why, "waives": path}
-                for path, why in fresh]
+                _tool_note(why, stamp, waives=path) for path, why in fresh]
             changes.append({"id": tid, "field": "waivers",
                             "from": was_waived,
                             "to": was_waived + [path for path, _w in fresh]})
@@ -13641,7 +13648,7 @@ def _locked_phase_scope(args, project, config, mpath, out):
         fresh = [(path, why) for path, why in mine if path not in was_waived]
         if fresh:
             task["notes"] = list(task.get("notes") or []) + [
-                {"at": stamp, "text": why, "waives": path} for path, why in fresh]
+                _tool_note(why, stamp, waives=path) for path, why in fresh]
             changes.append({"id": tid, "field": "waivers", "from": was_waived,
                             "to": was_waived + [path for path, _w in fresh]})
         notes = _reader_notes(answered, stamp, _reader_paths(task))

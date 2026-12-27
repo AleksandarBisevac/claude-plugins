@@ -1704,7 +1704,7 @@
               },
               "origin": {
                 "type": "string",
-                "description": "Who wrote the note: `operator` for `/audit:task note`, `drive` for the drive's own record. A note with no origin is of unknown authorship and is never read as an operator's."
+                "description": "Who wrote the note: `operator` for `/audit:task note`, `drive` for the drive's own record, `tool` for a note `audit-task.py` records on its own account (a derivation, a recorded reader, a waiver). A note with no origin predates this field and is of unknown authorship and is never read as an operator's."
               },
               "from": {
                 "type": "string",
