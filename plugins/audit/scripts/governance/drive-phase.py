@@ -6890,12 +6890,20 @@ def _base_in(ctx, phase, row, head, holder, started=None,
         return None, ("%s's base not measured: git could not build a tree at %s "
                       "(%s)" % (row.get("taskId"), head[:8], err)), None, True, \
             None
-    setup = base_tree_setup(ctx, path)
+    clock = time.monotonic()
+    setup = base_tree_setup(ctx, path, bound, started)
+    if setup is not None and setup.get("cut") is not None:
+        return None, ("%s's base not measured inside next: its setup %s"
+                      % (row.get("taskId"), setup["cut"])), setup["cut"], \
+            True, setup
     if setup is not None and setup.get("status") not in BASE_SETUP_DONE:
         return None, ("%s's base not measured: its setup did not complete (%s)"
                       % (row.get("taskId"), _clip(setup.get("error") or "", 240))
                       ), None, True, setup
-    return _base_run_in(ctx, phase, row, head, path, started, bound,
+    # The setup spent part of the bound, so the step gets what is left of it.
+    left = bound if bound is None else max(1, int(round(
+        bound - (time.monotonic() - clock))))
+    return _base_run_in(ctx, phase, row, head, path, started, left,
                         red_tree) + (setup,)
 
 
@@ -6940,19 +6948,25 @@ BASE_SETUP_KEY = "setup"
 BASE_SETUP_DONE = ("ran", "kept")
 
 
-def base_tree_setup(ctx, path):
+def base_tree_setup(ctx, path, bound=None, started=None):
     """`executor.worktreeSetup` run in the base tree `path` through
     `manage-worktrees.py phase-setup` - the same verb that provisions the phase
     checkout, so the setup and the `.worktreeinclude` copy are one reading of the
-    key - as `{status, error}`; None when no setup is declared. `status` is the
-    setup's own (`ran`, `kept`, `failed`, `timeout`), or `refused` when the verb
-    answered no setup record at all."""
+    key - as `{status, error, command, cut}`; None when no setup is declared.
+    `status` is the setup's own (`ran`, `kept`, `failed`, `timeout`), or
+    `refused` when the verb answered no setup record at all, or `cut` when the
+    verb was held to `bound` seconds (None holds it to none) and stopped there:
+    `cut` is then why, else None. `started(pid)` is called once the verb's
+    process exists, as `run_verb_bounded` calls it."""
     command = _doctor_setup.worktree_setup_command(ctx.get("config"))
     if not command:
         return None
-    code, out, err = run_verb(ctx, "manage-worktrees.py", [
+    code, out, err, cut = run_verb_bounded(ctx, "manage-worktrees.py", [
         "phase-setup", ctx["manifest"], "--project", ctx["project"],
-        "--tree", path, "--json"])
+        "--tree", path, "--json"], bound, started)
+    if cut is not None:
+        return {"status": "cut", "error": cut, "command": command,
+                "cut": cut}
     try:
         made = json.loads(out)
     except ValueError:
@@ -6965,7 +6979,7 @@ def base_tree_setup(ctx, path):
     error = "" if status in BASE_SETUP_DONE else _clip(
         (made.get("error") or err or out or "exit %d" % (code,)).strip(), 400)
     return {"status": status or "refused", "error": error,
-            "command": command}
+            "command": command, "cut": None}
 
 
 def base_unrunnable(answer):

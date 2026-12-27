@@ -47167,12 +47167,16 @@ def _task_tree_cases(check, M):
 
 
 
-def _bts_base_in(M, setup, verb_answer):
+def _bts_base_in(M, setup, verb_answer, cut=None, seen=None, **run):
     """`_base_in` over a real holder with git and both verbs stubbed: the
     tree is made by the stubbed `worktree add`; `phase-setup` answers
     `verb_answer` `(code, json)` and, when it answers 0, lays a marker in the
-    tree. `(got, calls)` - `calls` names each verb in order, the step's entry
-    carrying whether the marker stood when it ran."""
+    tree - or, given `cut`, is stopped at its bound with that sentence. `run`
+    is `_base_in`'s `started` and `bound`. `seen` collects `(verb, timeout,
+    given a started callback)` per bounded verb. `(got, calls)` - `calls`
+    names each verb in order, the step's entry carrying whether the marker
+    stood when it ran. A setup run through the unbounded `run_verb` is a
+    `("unbounded", script)` entry."""
     holder = tempfile.mkdtemp(prefix="bts-holder-")
     calls = []
 
@@ -47181,16 +47185,25 @@ def _bts_base_in(M, setup, verb_answer):
         return 0, "", ""
 
     def verb(ctx, script, args, stdin=None, record=False):
-        tree = args[args.index("--tree") + 1]
-        calls.append(("setup", tree))
-        if verb_answer[0] == 0:
-            with open(os.path.join(tree, "set-up.marker"), "w",
-                      encoding="utf-8") as fh:
-                fh.write("x")
-        return verb_answer[0], json.dumps(verb_answer[1]), ""
+        calls.append(("unbounded", script))
+        return 0, "{}", ""
 
     def bounded(ctx, script, args, timeout, started=None):
         tree = args[args.index("--tree") + 1]
+        name = "setup" if script == "manage-worktrees.py" else "step"
+        if seen is not None:
+            seen.append((name, timeout, started is not None))
+        if started is not None:
+            started(7000 + len(calls))
+        if name == "setup":
+            calls.append(("setup", tree))
+            if cut is not None:
+                return 124, "", "", cut
+            if verb_answer[0] == 0:
+                with open(os.path.join(tree, "set-up.marker"), "w",
+                          encoding="utf-8") as fh:
+                    fh.write("x")
+            return verb_answer[0], json.dumps(verb_answer[1]), "", None
         calls.append(("step", os.path.exists(
             os.path.join(tree, "set-up.marker"))))
         return 0, json.dumps({"runId": 9, _evio.BASE_RED_KEY: {
@@ -47203,7 +47216,7 @@ def _bts_base_in(M, setup, verb_answer):
            "config": {"executor": {"worktreeSetup": setup}} if setup else {}}
     try:
         got = M._base_in(ctx, {"id": "P1"}, {"taskId": "P1.1", "runId": 3},
-                         "abcdef0123", holder)
+                         "abcdef0123", holder, **run)
     except Exception as exc:
         got = ("raised %s: %s" % (type(exc).__name__, exc),)
     finally:
@@ -47350,6 +47363,89 @@ def _base_tree_setup_cases(check):
           "goes to the writer's session: %r" % ((name, why, extra),),
           name == "gate-red-writer" and extra.get("session") == "sess-0123456789"
           and "environment" not in why)
+    _bts_bound_cases(check, M)
+
+
+def _bts_bound_cases(check, M):
+    """(bts13-bts16) The base tree's setup is held to the bound the inline run
+    is, and its process is named to `started`; a setup stopped at the bound
+    hands the base to the background instead of measuring it."""
+    cut = "timed out after 120 s and its process group was torn down"
+    seen, pids = [], []
+    got, calls = _bts_base_in(M, "pnpm install", (0, {}), cut=cut, seen=seen,
+                              started=pids.append, bound=120)
+    check("bts13 a setup stopped at the bound leaves the base unmeasured, "
+          "carries the stop as the run's cut, and runs no step: %r"
+          % ((got, calls),),
+          [c[0] for c in calls] == ["setup"] and got[0] is None
+          and got[2] == cut and "inside next" in got[1] and cut in got[1]
+          and got[3] is True and (got[4] or {}).get("status") == "cut")
+    check("bts14 the setup is run through the bounded runner with the bound "
+          "it was given and the started callback, so its pid is recorded: %r"
+          % ((seen, pids),),
+          seen == [("setup", 120, True)] and pids == [7000])
+    seen, pids = [], []
+    got, calls = _bts_base_in(M, "pnpm install", (0, {"setup": {
+        "status": "ran"}}), seen=seen, started=pids.append, bound=120)
+    names = [n for n, _t, _s in seen]
+    step_timeout = seen[1][1] if len(seen) == 2 else None
+    check("bts15 THE QUIET TWIN: a setup that finishes inside the bound lets "
+          "the step run, held to no more than the bound's remainder, and "
+          "both processes are named to started: %r" % ((got, seen, pids),),
+          names == ["setup", "step"] and isinstance(got[0], dict)
+          and got[2] is None and step_timeout is not None
+          and 1 <= step_timeout <= 120 and len(pids) == 2)
+    seen = []
+    got, calls = _bts_base_in(M, "pnpm install", (0, {"setup": {
+        "status": "ran"}}), seen=seen, bound=None)
+    check("bts16 a base run held to no bound (the background run) holds its "
+          "setup and its step to none either: %r" % ((got, seen),),
+          [(n, t) for n, t, _s in seen] == [("setup", None), ("step", None)]
+          and isinstance(got[0], dict))
+    _bts_hand_off_case(check, M, cut)
+
+
+def _bts_hand_off_case(check, M, cut):
+    """(bts17) `take_base` over a cut setup keeps the cut on the start's mark
+    undone, which is what makes the caller launch the background base."""
+    ran, kept = [], {}
+    M.code_moved = lambda ctx, since, now: None
+    M.tree_head = lambda ctx, tree: "abcdef0123"
+
+    def remove(ctx, holder):
+        shutil.rmtree(holder, ignore_errors=True)
+        return None, False
+    M.remove_base_tree = remove
+    holder_ctx = {"gitRoot": tempfile.gettempdir() + "/bts-not-a-parent",
+                  "manifest": "plan.json", "project": "/nowhere", "did": [],
+                  "config": {"executor": {"worktreeSetup": "pnpm install"}}}
+    git = M.carry_git
+    bounded = M.run_verb_bounded
+
+    def stop_setup(ctx, script, args, timeout, started=None):
+        ran.append(script)
+        return 124, "", "", cut
+    M.run_verb_bounded = stop_setup
+    M.carry_git = lambda where, argv, env=None, stdin=None: (
+        os.makedirs(argv[-2]) or (0, "", ""))
+
+    def keep(**changes):
+        kept.update(changes)
+    try:
+        got = M.take_base(
+            holder_ctx, {"id": "P1"}, {"id": "P1.1"},
+            {"taskId": "P1.1", "runId": 3,
+             _evio.BASE_RED_KEY: {"head": "abcdef0123"}}, None, keep, 120)
+    except Exception as exc:
+        got = {"raised": "%s: %s" % (type(exc).__name__, exc)}
+    finally:
+        M.carry_git, M.run_verb_bounded = git, bounded
+    check("bts17 a base whose setup was stopped at the bound is handed back "
+          "with its cut, no reading and no finished mark, so the run goes to "
+          "the background: %r" % ((got, kept, ran),),
+          ran == ["manage-worktrees.py"] and got.get("cut") == cut
+          and got.get("reading") is None and kept.get("cut") == cut
+          and kept.get("done") is False)
 
 
 if __name__ == "__main__":

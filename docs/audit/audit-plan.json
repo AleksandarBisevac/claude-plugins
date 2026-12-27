@@ -24580,6 +24580,22 @@
       "taskId": null,
       "fixedIn": null,
       "notes": null
+    },
+    {
+      "id": "BUG-175-5a4",
+      "title": "gate_in_background ignores the base setup's cost",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-27T18:28:08Z",
+      "reportedBy": null,
+      "description": "drive-phase.py gate_in_background decides foreground vs background from the red steps' recorded means alone; the cost of executor.worktreeSetup in the base tree never enters that decision, so a project with a slow setup is only sent to the background after an inline cut, not before.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {
