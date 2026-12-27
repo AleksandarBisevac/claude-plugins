@@ -1,7 +1,7 @@
 {
   "id": "P229",
   "title": "Catch a red where it is made",
-  "status": "pending",
+  "status": "in_progress",
   "description": "Speed design 2026-12-25 (quality-gates-internal reports/2026-12-25-plugin-cycle/speed-design.html, research/01-04, reviewed in wave7/review-specs.md). Measured: 42 of 42 phase-head sweeps ran all 201 suites (changelog fragments select the full set; the reach graph collapses through the test harness); 151 of 320 CI runs red in two weeks, 86 from suites the task gate did not run, 62 re-paying a known red, 20 on plan state; deferred sweeps 25-34% of phase wall clock. Targets: escapes 0, CI red under 15% with carried reds 0, sweep under 10% of phase wall.\n\nThe gate-gaps study of the 2026-12-26 mechanism audit adds P229.11-P229.15: near suites run early whichever arm named them, directory and line-range entries read as the paths they cover, a deferred list is recorded whole instead of read as a widening, one affected split for the brief and the gate, and every locally runnable CI slice reachable from verify.sh. Its findings are high and med, so this phase holds 4.1. The deferred-run speed-up of P229.9/P229.10 is measured after P229.13. Field report 3 (quality-gates-internal wave10/field3-study.md) adds P229.16: gate steps that share a machine resource never run at once.",
   "desiredOutcome": "A suite that would redden CI or the phase head runs in the task gate that caused it, the phase-head run selects only what a change can affect, CI is dispatched only for settled heads and never re-pays a known red, and every stage of the phase records its own duration so the effect is measured from the plan.",
   "testGate": [
@@ -16,8 +16,8 @@
     "vitest"
   ],
   "blockedBy": [],
-  "baseRef": null,
-  "branch": null,
+  "baseRef": "d88685133c2dae99f9cda882816c65096a47677d",
+  "branch": "audit/p229-catch-a-red-where-it-is-made",
   "mergedAt": null,
   "review": {
     "tool": null,
@@ -30,7 +30,7 @@
     {
       "id": "P229.1",
       "title": "The registry suites that reddened CI run in every task gate of this repository",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Config-only, this repository. 86 of 151 red CI runs (2026-12-11..25) came from registry and tree-wide suites a task gate did not run. Five are already in executor.taskGateAlways (test__deps, test__config, test__manifest_merge, test_gen_demo_manifest, tools/gate-parity.py). Add the rest that reddened CI: tests/test__refs.py, tests/test__manifest_io.py, tests/test__output_lints.py, tests/test_usage_ledger.py, tools/_suite.py, tests/test__worktrees.py - first time each on this machine (`python3 tools/sweep-selftests.py <path>`, wall seconds) and report the total added per task gate; drop one from the list only with its measured cost and the reason. taskGateAlways keeps a suite in the task gate only when the selection picked it - today the related listing picks nearly everything here, so this takes effect at once; S.6 makes it hold after the narrowing. DEPENDANTS: tests/test_run_test_gate.py tga cases read the key's semantics, not this repo's list; tools/gate-parity.py and tests/test__config.py read the config - run them.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
       "files": [
         ".claude/audit.config.json",
@@ -62,17 +62,28 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-27T21:30:53Z",
       "completedAt": null,
       "verifiedBy": [],
-      "notes": []
+      "notes": [],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-27T21:30:53Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-27T21:30:53Z",
+        "dirtyPaths": 2,
+        "record": "e8a8b9a153de79c76f72c74e4ba0c4a2"
+      }
     },
     {
       "id": "P229.2",
@@ -915,5 +926,29 @@
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
-  "openChoices": []
+  "openChoices": [],
+  "drive": {
+    "wave": {
+      "id": "P229-w1",
+      "base": "d88685133c2dae99f9cda882816c65096a47677d",
+      "tasks": [
+        "P229.1",
+        "P229.2",
+        "P229.3",
+        "P229.5",
+        "P229.6"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
+    },
+    "waves": 1
+  },
+  "reviewPerTask": "signals",
+  "claim": {
+    "sessionId": "9207ad91-de09-40c7-94cf-37b727513947",
+    "branch": "audit/p229-catch-a-red-where-it-is-made",
+    "at": "2026-12-27T21:30:53Z"
+  },
+  "startedAt": "2026-12-27T21:30:53Z"
 }
