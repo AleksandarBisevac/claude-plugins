@@ -26509,6 +26509,7 @@ def _review_beside_units(check):
         _review_beside_filed_first(check, ctx)
         _review_beside_after_proof(check, ctx)
         _review_beside_filed_over(check, ctx)
+        _review_beside_skill_claim(check, ctx)
         _review_beside_child(check, ctx)
         _review_beside_prompt(check, ctx)
     finally:
@@ -26884,7 +26885,7 @@ def _review_beside_after_proof(check, ctx):
           got["rbs6c"] == (M.E_STOPPED, [False], [("reviewer", True)], True))
 
 
-def _rbs_filing(M, ctx, task_u, phase, row):
+def _rbs_filing(M, ctx, task_u, phase, row, claim="c"):
     """`(out, bodies, gated)`: the real `file_writer_return` told not to gate
     (`gate` False, as the proof child `review_after_proof` calls it) while
     `task_u`'s gate launch `T8` is out, its run answering `row` - the
@@ -26901,7 +26902,7 @@ def _rbs_filing(M, ctx, task_u, phase, row):
     M.tree_since_proof = lambda ctx_, task_, tree=None: ([], [])
     M.held_green_moved = lambda *a, **k: None
     M.writer_answer = lambda ctx_, manifest, phase_, task_, tree=None: ({
-        "paths": ["src/f1.txt"], "claim": "c", "why": None,
+        "paths": ["src/f1.txt"], "claim": claim, "why": None,
         "covered": {"covered": True, "declined": []}, "left": []}, None)
     M.take_stamp = lambda ctx_, task_, tree=None: ("stamp", None)
     M.put_claim_digest = lambda ctx_, task_, body, tree=None: body.__setitem__(
@@ -26918,6 +26919,31 @@ def _rbs_filing(M, ctx, task_u, phase, row):
                   None, gate=False)
     M.spend_launch(ctx, task_u)
     return out, _filed_bodies(calls), gated
+
+
+def _review_beside_skill_claim(check, ctx):
+    """`rbs9`: the real writer filing of an answer claiming a skill the
+    runner's record shows never invoked takes the same course as the twin
+    naming none - the claim is filed with the return under `skillsInvoked`
+    and stops, fails or gates nothing."""
+    got = {}
+    for case, claim in (("rbs9", json.dumps({"1": {"delivered": True},
+                                             "skillsInvoked": ["writing-python"]})),
+                        ("rbs9b", json.dumps({"1": {"delivered": True}}))):
+        M = _rbs_driver("drive_phase_%s" % (case,))
+        task_u = _put_green(_step_task(), "R1", status="passed")
+        phase = _step_phase([task_u], key="phase")
+        out, bodies, gated = _rbs_filing(M, ctx, task_u, phase,
+                                         (("R1", "passed"), None), claim)
+        got[case] = (out, len(bodies), gated,
+                     bodies[0].get("skillsInvoked", "absent") if bodies else None)
+    check("rbs9 a filed writer answer claiming writing-python against a record "
+          "of none: one return filed carrying the claim, and the filing's "
+          "outcome, filings and gate steps are the twin's: %r" % (got,),
+          got["rbs9"][3] == ["writing-python"] and got["rbs9"][1] == 1
+          and got["rbs9"][:3] == got["rbs9b"][:3])
+    check("rbs9b THE TWIN: the answer naming no skills files no such field: %r"
+          % (got["rbs9b"],), got["rbs9b"][3] == "absent" and got["rbs9b"][1] == 1)
 
 
 def _review_beside_filed_over(check, ctx):
@@ -38764,7 +38790,96 @@ def _diff_header_cases(check):
         _harness.remove_tree(root)
 
 
+def _skill_claim_cases(check):
+    """A writer return claiming a skill the runner's record shows never
+    invoked reaches the reviewer's brief as a discrepancy, and decides
+    nothing: the runner's reading, not the claim, is what the drive judges."""
+    M = _loader.load_script("drive-phase.py", "drive_phase_skill_claim")
+    root = tempfile.mkdtemp(prefix="dp-skc-")
+    try:
+        ctx = {"stateDir": root}
+        task = {"id": "P1.1", "startedAt": "2026-01-01T00:00:00Z"}
+        task["sessions"] = [{"start": M.start_key(task), "role": "writer",
+                             "seq": 0, "sessionId": "s-1"}]
+        record = M.session_record(ctx, task, 0)
+        os.makedirs(os.path.dirname(record))
+        with open(record, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"line": "", "exit": 0,
+                                 "skills": [{"name": "writing-python"}],
+                                 "skillsInvoked": []}) + "\n")
+        read = getattr(M, "writer_skill_reading", lambda *_a: None)
+        reading = read(ctx, task)
+        check("skc1 the runner's record is read as declared writing-python, "
+              "invoked none: %r" % (reading,),
+              reading == {"declared": ["writing-python"], "invoked": [],
+                          "why": None})
+        lookup = _loader.load_script("audit-lookup.py", "drive_skill_claim_lookup")
+        claimed = "\n".join(lookup.skills_review_lines(
+            ["writing-python"], reading, ["writing-python"]))
+        check("skc2 the claim of writing-python against that record reaches "
+              "the reviewer's section as a discrepancy, worded as no failure: "
+              "%r" % (claimed,),
+              claimed.count("claimed but never invoked: writing-python;") == 1
+              and "not a failure by itself" in claimed)
+        quiet = "\n".join(lookup.skills_review_lines(
+            ["writing-python"], reading, []))
+        check("skc3 a return claiming nothing against the same record shows no "
+              "discrepancy: %r" % (quiet,), "Discrepancy" not in quiet)
+        # The writer's answer filed by the drive's own return builder: the
+        # claim it names under skillsInvoked reaches the filed return the
+        # reviewer's brief reads, and meets the runner's record there.
+        said = json.dumps({"1": {"delivered": True},
+                           M.INVOKED_FIELD: ["writing-python"]})
+        filed = M.writer_return(task, ["src/a.py"], {"status": "proved"},
+                                "stamp", said, None)
+        bare = M.writer_return(task, ["src/a.py"], {"status": "proved"},
+                               "stamp", json.dumps({"1": {"delivered": True}}),
+                               None)
+        odd = M.writer_return(task, ["src/a.py"], {"status": "proved"},
+                              "stamp", json.dumps({M.INVOKED_FIELD: "x"}), None)
+        shown = "\n".join(lookup.skills_review_lines(
+            ["writing-python"], reading,
+            lookup._filed_obj(json.dumps(filed)).get(M.INVOKED_FIELD)))
+        check("skc4 the drive files the writer's claimed skills with its "
+              "return, and the brief built from that filed return shows the "
+              "claim against the runner's record as a discrepancy: %r"
+              % ((filed.get(M.INVOKED_FIELD), shown),),
+              filed.get(M.INVOKED_FIELD) == ["writing-python"]
+              and shown.count("claimed but never invoked: writing-python;") == 1)
+        check("skc4b THE TWIN: an answer naming no skills, or naming a "
+              "non-list, files no such field, and the return is otherwise the "
+              "same bytes: %r" % ((sorted(bare), sorted(odd)),),
+              M.INVOKED_FIELD not in bare and M.INVOKED_FIELD not in odd
+              and dict(filed, **{M.WRITER_CLAIM_FIELD: None}) == dict(
+                  bare, **{M.INVOKED_FIELD: ["writing-python"],
+                           M.WRITER_CLAIM_FIELD: None}))
+        plan = os.path.join(root, "plan.json")
+        skilled = dict(task, skills=["writing-python"])
+        unskilled = dict(task)
+        with open(plan, "w", encoding="utf-8") as fh:
+            json.dump({"meta": {"version": 2}, "bugs": [], "phases": [
+                {"id": "P1", "tasks": [skilled, dict(unskilled, id="P1.2")]}]}, fh)
+        dctx = dict(ctx, manifest=plan, phase="P1", project=root)
+        args = getattr(M, "skills_reading_args", lambda *_a: None)
+        given = args(dctx, skilled, "reviewer")
+        check("skc5 a reviewer's brief call for a skilled task carries "
+              "--skills-reading with the recorded declared/invoked reading: %r"
+              % (given,),
+              given == ["--skills-reading", json.dumps(
+                  {"declared": ["writing-python"], "invoked": [], "why": None},
+                  sort_keys=True)])
+        check("skc6 THE TWIN: the writer's call, and a reviewer's call for a "
+              "task resolving no skill, carry none: %r"
+              % ((args(dctx, skilled, "writer"),
+                  args(dctx, dict(unskilled, id="P1.2"), "reviewer")),),
+              args(dctx, skilled, "writer") == []
+              and args(dctx, dict(unskilled, id="P1.2"), "reviewer") == [])
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
 STAGES = (("e2e-steps", "_e2e_steps_cases"),
+          ("skc-block", "_skill_claim_cases"),
           ("lwx-block", "_launch_brief_submit_cases"),
           ("ws-block", "_writer_session_cases"),
           ("bg-block", "_background_gate_cases"),

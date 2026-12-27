@@ -1523,7 +1523,8 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     for line in drive_lines:
         lines += ["", line]
     lines += ["", WRITER_COMMIT_LINE, "", writer_closing_line(task)]
-    return lines
+    return lines + (writer_skills_lines(_areas.resolve_skills(manifest, phase, task))
+                    if driven else [])
 
 
 def failing_suite_lines(suites, failing):
@@ -2441,8 +2442,84 @@ BESIDE_GATE_LINES = [
     "gate yourself."]
 
 
+SKILLS_TITLE = "Skills as rule sources"
+
+
+def writer_skills_lines(skills):
+    """The driven writer prompt's closing ask for the skills it applied, under
+    the field the drive reads (`_fr.INVOKED_FIELD`); [] for a task resolving no
+    skill, so an unskilled prompt keeps its bytes. The plain composition, the
+    measured baseline, never carries it."""
+    if not skills:
+        return []
+    return ["", "Skills resolved for this task: %s. Also give the object a %r "
+            "list naming the ones you applied." % (", ".join(skills),
+                                                   _fr.INVOKED_FIELD)]
+
+
+def _skill_names(names):
+    return [n.rsplit(":", 1)[-1] for n in names]
+
+
+def skills_review_lines(skills, reading, claimed):
+    """The reviewer brief's skills section: `skills`, the task's resolved list,
+    as rule sources; the session runner's `reading` of the writer's session
+    (`{"declared", "invoked", "why"}`, `invoked` None when the runner read no
+    stream, the whole reading None when none was handed to the brief); and the
+    writer's own `claimed` list cross-checked against it. A mismatch is shown
+    for judgement and decides nothing; with no runner reading the claim is
+    named as unchecked rather than taken as the record. [] when no skill
+    resolves."""
+    if not skills:
+        return []
+    lines = ["Rule sources: %s. A change breaking a rule one of these skills "
+             "states is a finding: name the skill and the rule in its text."
+             % (", ".join(skills),)]
+    invoked = reading.get("invoked") if isinstance(reading, dict) else None
+    if not isinstance(reading, dict):
+        lines.append("The session runner's record of the writer's Skill tool "
+                     "calls was not handed to this brief: which skills were "
+                     "loaded is not established.")
+    elif invoked is None:
+        lines.append("The session runner recorded no reading of the writer's "
+                     "Skill tool calls (declared: %s)%s." % (
+                         ", ".join(reading.get("declared") or []) or "none",
+                         ": %s" % (reading["why"],) if reading.get("why") else ""))
+    else:
+        declared = reading.get("declared") or []
+        called = set(_skill_names(invoked))
+        lines.append("The session runner's record of the writer's session: "
+                     "declared %s; invoked through the Skill tool %s; never "
+                     "invoked %s." % (
+                         ", ".join(declared) or "none", ", ".join(invoked) or "none",
+                         ", ".join(n for n in declared
+                                   if n.rsplit(":", 1)[-1] not in called) or "none"))
+    if not isinstance(claimed, list):
+        lines.append("The writer's return names no %s." % (_fr.INVOKED_FIELD,))
+        return lines
+    said = [str(n) for n in claimed]
+    if invoked is None:
+        lines.append("The writer's return claims %s: %s - unchecked, with no "
+                     "runner reading to check it against." % (
+                         _fr.INVOKED_FIELD, ", ".join(said) or "none"))
+        return lines
+    called, told = set(_skill_names(invoked)), set(_skill_names(said))
+    unbacked = [n for n in said if n.rsplit(":", 1)[-1] not in called]
+    untold = [n for n in invoked if n.rsplit(":", 1)[-1] not in told]
+    if not unbacked and not untold:
+        lines.append("The writer's return claims %s: %s, matching the runner's "
+                     "record." % (_fr.INVOKED_FIELD, ", ".join(said) or "none"))
+        return lines
+    lines.append("Discrepancy between the writer's %s and the runner's record "
+                 "(shown for your judgement, not a failure by itself): claimed "
+                 "but never invoked: %s; invoked but not claimed: %s." % (
+                     _fr.INVOKED_FIELD, ", ".join(unbacked) or "none",
+                     ", ".join(untold) or "none"))
+    return lines
+
+
 def compose_reviewer_brief(manifest, phase, task, ctx, filed, for_session,
-                           beside_gate=False):
+                           beside_gate=False, skills_reading=None):
     """The task-mode reviewer's whole brief, as lines. `filed` is the
     executor's `(rel, text)` for the current start, text present. `for_session`
     says who reads it, and the two readers differ in one section: a reviewer
@@ -2490,6 +2567,9 @@ def compose_reviewer_brief(manifest, phase, task, ctx, filed, for_session,
     lines += _section("tests.add", _tests_add_review_lines(
         task, filed_obj, per_task=True, row=row, commands=commands))
     lines += _section("Comments", [COMMENT_ASK] + list(COMMENT_RULE))
+    skill_lines = skills_review_lines(_areas.resolve_skills(manifest, phase, task),
+                                      skills_reading, filed_obj.get(_fr.INVOKED_FIELD))
+    lines += _section(SKILLS_TITLE, skill_lines) if skill_lines else []
     # A reviewer launched beside the gate is told the run is measuring the
     # tree it reads, and is shown no earlier run.
     lines += _section("The recorded gate run", list(BESIDE_GATE_LINES)
@@ -3099,7 +3179,7 @@ def brief_file(ctx, node_id, role, started_at=None, part=None):
 
 
 def write_brief(manifest, manifest_path, project_arg, node_id, role,
-                for_session=False, beside_gate=False):
+                for_session=False, beside_gate=False, skills_reading=None):
     """`(code, message)` - compute one brief and write it, or why not.
     `for_session` is true only for the brief a reviewer SESSION is handed
     (`compose_reviewer_brief` says what that changes); any other reader gets the
@@ -3156,7 +3236,7 @@ def write_brief(manifest, manifest_path, project_arg, node_id, role,
                 "The writer's session records it. No brief written."
                 % (node_id, filed[0]))
         lines = compose_reviewer_brief(manifest, phase, task, ctx, filed,
-                                       for_session, beside_gate)
+                                       for_session, beside_gate, skills_reading)
     else:
         left, problem = _config_rules.phase_gate_only_setting(ctx["config"])
         if problem:
@@ -3416,6 +3496,20 @@ def _render_human(question, node_id, found, payload):
            "pointer: %s" % (payload["pointer"],)]
 
 
+def _skills_reading_arg(text):
+    """`(reading, None)` for `--skills-reading`'s JSON object, `(None, None)`
+    when it is absent, `(None, why)` when it does not parse as one."""
+    if text is None:
+        return None, None
+    try:
+        reading = json.loads(text)
+    except ValueError as exc:
+        return None, "--skills-reading is not JSON: %s" % (exc,)
+    if not isinstance(reading, dict):
+        return None, "--skills-reading is not a JSON object"
+    return reading, None
+
+
 def _brief_role(word):
     """argparse's `type` for `--role`: a word in `BRIEF_ROLES`, or an error
     that exits 2. `executor` is named apart - it was a role until its brief
@@ -3482,6 +3576,12 @@ def build_parser():
         help="with --role reviewer --session: the reviewer runs beside the "
              "task gate, so the brief says the gate is measuring this tree and "
              "prints no earlier run in its place")
+    brief_p.add_argument(
+        "--skills-reading", dest="skills_reading", default=None, metavar="JSON",
+        help="with --role reviewer: the session runner's reading of the "
+             "writer's skills, {\"declared\", \"invoked\", \"why\"}, which "
+             "the brief's skills section shows and checks the writer's claim "
+             "against")
     brief_p.add_argument(
         "--read", dest="read", action="store_true",
         help="with --role: print the brief already written for the current "
@@ -3576,8 +3676,13 @@ def main(argv):
             sys.stderr.write("audit-lookup.py: %s\n" % (said,))
         return code
     elif args.question == "brief" and args.role:
+        reading, problem = _skills_reading_arg(args.skills_reading)
+        if problem:
+            sys.stderr.write("audit-lookup.py: %s\n" % (problem,))
+            return E_USAGE
         code, said = write_brief(manifest, args.manifest, args.project, args.id,
-                                 args.role, args.for_session, args.beside_gate)
+                                 args.role, args.for_session, args.beside_gate,
+                                 reading)
         # MEASURED, NEVER GATED: this brief is a per-run artifact, not the
         # agent's static prompt `tools/measure-context.py --gate`'s
         # `AGENT_CEILINGS` bounds - printed so a brief that grew (a phase

@@ -1268,7 +1268,24 @@ def _selftest():
         _harness.stage(check, "rw-block", _reviewer_record_cases)
         _harness.stage(check, "fp-block", _finding_path_cases)
         _harness.stage(check, "rs-block", _runner_stream_cases)
+        _harness.stage(check, "si-block", _skills_claimed_cases)
     return _harness.run(body)
+
+
+def _skills_claimed_cases(check):
+    """A writer return naming the skills it applied keeps them inside the
+    record's `return`, under the one field name the drive reads."""
+    task = {"id": "P1.1", "startedAt": _START}
+    body = _executor(skillsInvoked=["writing-python"])
+    record, problem = M.claim_record(None, task, body, _START)
+    check("si1 the applied skills are recorded with the return, under %r: %r"
+          % (M.INVOKED_FIELD, record),
+          problem is None and M.INVOKED_FIELD == "skillsInvoked"
+          and record["return"][M.INVOKED_FIELD] == ["writing-python"]
+          and M.INVOKED_FIELD not in record)
+    bare, _p = M.claim_record(None, task, _executor(), _START)
+    check("si2 a return naming none records no such field",
+          M.INVOKED_FIELD not in bare["return"])
 
 
 def _runner_stream_cases(check):

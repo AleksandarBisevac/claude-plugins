@@ -14,6 +14,7 @@ Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 """
 import contextlib
 import io
+import copy
 import json
 import os
 import shlex
@@ -2660,6 +2661,103 @@ def _unattributed_note_cases(check, man, phase, task):
           and line in M.compose_writer_prompt(man, phase, stamped))
 
 
+def _skill_reading_cases(check):
+    """A task resolving skills: the writer prompt asks for the applied ones
+    under `skillsInvoked`, and the reviewer's skills section lists them as rule
+    sources beside the runner's declared/invoked/never-invoked reading. A task
+    resolving none keeps both compositions' bytes."""
+    skilled = _wp_manifest()
+    plain = copy.deepcopy(skilled)
+    plain["phases"][0]["tasks"][0].pop("skills")
+    bare = "\n".join(_driven(plain)) + "\n"
+    text = "\n".join(_driven(skilled)) + "\n"
+    ask = getattr(M, "writer_skills_lines", lambda _s: [])(["writing-python"])
+    check("sk1 a task resolving writing-python: the writer prompt ends on the "
+          "ask naming it and the field skillsInvoked, and the prompt is the "
+          "unskilled one plus exactly that ask: %r" % (text[len(bare) - 1:],),
+          text.count("'skillsInvoked' list") == 1
+          and "Skills resolved for this task: writing-python." in text
+          and text == bare + "\n".join(ask) + "\n")
+    check("sk2 a task resolving no skill: the writer prompt names no "
+          "skillsInvoked, the bytes the unskilled composition always had; the "
+          "plain composition, the measured baseline, never carries the ask",
+          "skillsInvoked" not in bare and len(bare) > 1
+          and getattr(M, "writer_skills_lines", lambda _s: None)([]) == []
+          and "skillsInvoked" not in _wp_text(skilled))
+    lines = getattr(M, "skills_review_lines", lambda *_a: [])
+    reading = {"declared": ["writing-python", "no-silent-pass"],
+               "invoked": ["writing-python"], "why": None}
+    section = "\n".join(lines(["writing-python", "no-silent-pass"], reading,
+                              ["writing-python"]))
+    check("sk3 the reviewer's skills section lists the resolved skills as rule "
+          "sources, asks a breach be a finding naming the skill and the rule, "
+          "and carries the runner's reading: %r" % (section,),
+          "Rule sources: writing-python, no-silent-pass." in section
+          and "name the skill and the rule" in section
+          and "declared writing-python, no-silent-pass; invoked through the "
+          "Skill tool writing-python; never invoked no-silent-pass." in section
+          and "matching the runner's record" in section
+          and "Discrepancy" not in section)
+    check("sk4 a task resolving no skill gets no skills section in the "
+          "reviewer's brief, whatever the runner read",
+          lines([], reading, ["writing-python"]) == [])
+    blind = "\n".join(lines(["writing-python"], None, ["writing-python"]))
+    check("sk5 no runner reading handed: the section says loading is not "
+          "established and the writer's claim stays unchecked: %r" % (blind,),
+          "is not established" in blind and "unchecked" in blind
+          and "Discrepancy" not in blind)
+    _skill_brief_cases(check)
+
+
+def _skill_brief_cases(check):
+    """The reviewer brief `brief --role reviewer` writes carries the skills
+    section for a skilled task, built from `--skills-reading` and the claim in
+    the writer's filed return; an unskilled task's brief has no such heading,
+    and a `--skills-reading` that is not a JSON object writes no brief."""
+    root = _harness.fixture_root("audit-lookup-skb-")
+    reading = json.dumps({"declared": ["writing-python"], "invoked": [],
+                          "why": None})
+
+    def skilled(task):
+        task["skills"] = ["writing-python"]
+
+    def unskilled(task):
+        task.pop("skills", None)
+    try:
+        brief = _tn_brief(root, "skilled", "Make the split strict.",
+                          task_edit=skilled,
+                          claim={"skillsInvoked": ["writing-python"]},
+                          extra=["--skills-reading", reading])
+        bare = _tn_brief(root, "unskilled", "Make the split strict.",
+                         task_edit=unskilled,
+                         extra=["--skills-reading", reading])
+        broken = _tn_brief(root, "broken", "Make the split strict.",
+                           task_edit=skilled,
+                           extra=["--skills-reading", "{not json"])
+        listed = _tn_brief(root, "listed", "Make the split strict.",
+                           task_edit=skilled,
+                           extra=["--skills-reading", "[1]"])
+    finally:
+        _harness.remove_tree(root)
+    section = brief.split("## Skills as rule sources", 1)[-1].split("\n## ", 1)[0]
+    check("skb1 a skilled task's written reviewer brief holds the skills "
+          "heading once, writing-python as a rule source, the runner's "
+          "never-invoked reading and the filed claim as a discrepancy: %r"
+          % (section,),
+          brief.count("## Skills as rule sources") == 1
+          and "Rule sources: writing-python." in section
+          and "never invoked writing-python." in section
+          and "claimed but never invoked: writing-python;" in section)
+    check("skb2 THE TWIN: an unskilled task's brief, handed the same reading, "
+          "has no skills heading: %r" % (bare[:80],),
+          bare.startswith("# Brief for P1.1")
+          and "## Skills as rule sources" not in bare)
+    check("skb3 a --skills-reading that is not JSON, or not a JSON object, "
+          "writes no brief: %r" % ((broken[:60], listed[:60]),),
+          broken.startswith("no brief written (%r)" % (M.E_USAGE,))
+          and listed.startswith("no brief written (%r)" % (M.E_USAGE,)))
+
+
 def _writer_prompt_cases(check):
     """The writer's prompt is plain's own prompt composed from the task, with
     one closing line asking for an answer per acceptance clause."""
@@ -4508,6 +4606,7 @@ def _selftest():
         _harness.stage(check, "fc-block", _function_context_cases)
         _harness.stage(check, "gf-block", _generated_files_cases)
         _harness.stage(check, "gr-block", _recorded_gate_run_cases)
+        _harness.stage(check, "sk-block", _skill_reading_cases)
     return _harness.run(body)
 
 

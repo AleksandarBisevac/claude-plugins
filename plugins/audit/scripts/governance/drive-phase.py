@@ -3637,7 +3637,8 @@ def dispatch(ctx, phase, task, role, tree=None, beside_gate=False,
     # A reviewer here is always a session, which files nothing: its brief is
     # written without the return section an Agent reviewer's keeps.
     out, stop = _verb_or_stop(ctx, "audit-lookup.py", brief_args(
-        ctx, task, "writer" if writer else role, beside_gate))
+        ctx, task, "writer" if writer else role, beside_gate)
+        + skills_reading_args(ctx, task, "writer" if writer else role))
     if stop is not None:
         return stop
     found = re.search(r"written: (.+)$", out.strip())
@@ -3687,6 +3688,42 @@ def dispatch(ctx, phase, task, role, tree=None, beside_gate=False,
             ctx, task, writer, prompt, record, tree), tree)
         return writer_said(ctx, task["id"], writer, brief, argv)
     return reviewer_dispatch(ctx, phase, task, session, brief, tree, refusal)
+
+
+def writer_skill_reading(ctx, task):
+    """The session runner's reading of the skills `task`'s latest writer
+    session was started with and invoked, as `{"declared", "invoked", "why"}`
+    for the reviewer's brief: `invoked` joins every recorded round of that
+    session (a resumed round's own stream misses what an earlier round
+    loaded), None with `why` when a round carries no reading. None when no
+    writer outcome is recorded."""
+    seqs = [e["seq"] for e in task_sessions(task, "writer")
+            if _timing._is_count(e.get("seq"))]
+    runs = read_sessions(session_record(ctx, task, seqs[-1])) if seqs else []
+    if not runs:
+        return None
+    run = runs[-1]
+    rounds = session_rounds(ctx, task, "writer", run.get("session")) or [run]
+    readings = [r.get("invoked") for r in rounds]
+    invoked = None
+    if all(names is not None for names in readings):
+        invoked = []
+        for names in readings:
+            invoked += [n for n in names if n not in invoked]
+    _missing, why = uninvoked_skills(dict(run, carried=invoked))
+    return {"declared": run.get("declared") or [], "invoked": invoked,
+            "why": why}
+
+
+def skills_reading_args(ctx, task, role):
+    """`--skills-reading` for a reviewer's brief when the task resolves skills
+    and a writer outcome is recorded; [] otherwise, so an unskilled task's
+    brief call is unchanged."""
+    if role != "reviewer" or not session_skills(ctx, task):
+        return []
+    reading = writer_skill_reading(ctx, task)
+    return [] if reading is None else [
+        "--skills-reading", json.dumps(reading, sort_keys=True)]
 
 
 def brief_args(ctx, task, role, beside_gate=False):
@@ -4145,7 +4182,7 @@ def read_handout(path):
 # The list of skills a session invoked, under the name the session runner
 # records it by and a phase reviewer's return names it by: one word for
 # the reading on both routes.
-INVOKED_FIELD = "skillsInvoked"
+INVOKED_FIELD = _fr.INVOKED_FIELD
 # What a phase reviewer's return says the Skill tool answered when the review
 # skill its brief named would not load: the honest alternative to naming it in
 # `INVOKED_FIELD`, which `submit` files and raises to triage.
@@ -11157,7 +11194,9 @@ def writer_return(task, paths, block, stamp, claim, claim_why, reproofs=()):
     """The return the drive files for a writer session: the diff's paths, the
     red-first block, the stamp, every re-proof over changed test files, and the
     last session's final message as the writer's CLAIM - which the recorded
-    gate and the reviewer grade, never a verdict itself. `file-return` scrubs
+    gate and the reviewer grade, never a verdict itself. The skills its answer
+    object names under `INVOKED_FIELD` are set beside it (`writer_skills`).
+    `file-return` scrubs
     machine paths from it as from every committed return. A `claims:`
     paragraph of that message is also set as `claims`, which the task commit
     puts in its message."""
@@ -11186,7 +11225,22 @@ def writer_return(task, paths, block, stamp, claim, claim_why, reproofs=()):
     claims = _fr.claims_block(claim)
     if claims is not None:
         body["claims"] = claims
+    skills = writer_skills(claim)
+    if skills is not None:
+        body[INVOKED_FIELD] = skills
     return body
+
+
+def writer_skills(claim):
+    """The skills the writer's answer object names under `INVOKED_FIELD`, its
+    own word on which it applied - None when the answer names none, or names
+    something other than a list of strings. Filed beside the claim for the
+    reviewer's brief to check against the runner's record; never a verdict."""
+    answer = _cc.parse_answer(claim)[0]
+    named = answer.get(INVOKED_FIELD) if isinstance(answer, dict) else None
+    if not isinstance(named, list) or not all(isinstance(n, str) for n in named):
+        return None
+    return list(named)
 
 
 def writer_answer(ctx, manifest, phase, task, tree=None):

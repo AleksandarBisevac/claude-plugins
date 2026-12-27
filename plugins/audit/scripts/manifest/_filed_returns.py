@@ -1027,6 +1027,11 @@ def claims_from_return(evidence_dir, task, journal_rows, checkout):
 
 
 # --- the writer's claim: a record on the task, replaced every round --------------
+# The return field naming skills by what a session used: the runner's reading of
+# its stream for a session record, the writer's own word in a filed return. The
+# writer's word is kept inside the record's `return` and checked against the
+# runner's reading, never taken as it.
+INVOKED_FIELD = "skillsInvoked"
 # The task field the record lives under, which the schema declares `readOnly`:
 # only `audit-task.py file-return` writes it, through the plan's locked write.
 WRITER_CLAIM_FIELD = "writerClaim"
