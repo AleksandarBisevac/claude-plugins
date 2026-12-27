@@ -601,10 +601,10 @@ RELEASED = "lock released"
 # rule's step, and `_refs.followed_anchor_drift()` holds that every step it names
 # is here with a rule that is not empty. A rule printed on a success step costs
 # bytes inside `INSTRUCTION_BYTES` on every task, so each is one short line.
-# A wave's dispatches are one print, one line per member: sent together, each
-# member works in its own tree, and the next `next` reads every return.
-WAVE_RULE = ("dispatch every member together in one message (--explain <id> "
-             "prints each); then next")
+# A wave's dispatches are one print, one line per member: each member works in
+# its own tree, and the next `next` reads every return. A member's run is a
+# command started in the background, so the rule names no message to send it in.
+WAVE_RULE = "start every member's run (--explain <id> prints each); then next"
 UNBLOCK_RULE = ("A blocked task moves only on a human's yes, then next again; "
                 "each task's remedy is named above.")
 # The remedy line under a blocked stop, one entry per blocked task, rendered by
@@ -2763,6 +2763,25 @@ def wave_role(step):
     return word[:-len("-session")] if word.endswith("-session") else word
 
 
+# The roles whose members are sessions started from a brief; every other
+# member of a wave is a run the main loop starts from its `run:` line.
+WAVE_SESSION_ROLES = ("writer", "reviewer")
+
+
+def wave_member_next(subject, signal):
+    """What the main loop does to start one wave member, by its step: a
+    session (`WAVE_SESSION_ROLES`) is started from its brief, a member that is
+    only a `run:` command (`auto_member_runs`) from the `run:` line `--explain`
+    prints for it, and any other member is read through `--explain` alone - a
+    brief is named only for a member that has one."""
+    role = wave_role(signal.get("step"))
+    if role in WAVE_SESSION_ROLES:
+        return "brief --role %s %s" % (role, subject)
+    if auto_member_runs(signal):
+        return "run: line of %s (--explain %s)" % (subject, subject)
+    return "--explain %s" % (subject,)
+
+
 def wave_said(ctx, members):
     """One print of every member dispatch that is due, sent together: each
     member's own dispatch line and the wave's rules while they fit
@@ -2803,7 +2822,8 @@ def wave_said(ctx, members):
     return dict(instruction(
         "dispatch", (own if fits else head) + rules,
         signal_of("dispatch-wave", subject, basis,
-                  "one run per member, in one message: brief --role <role> <id>",
+                  "; ".join(wave_member_next(ids[n], m["signal"])
+                            for n, m in enumerate(members)),
                   prompts=[p for m in members for p in m["signal"]["prompts"]],
                   subjects=ids,
                   runs=[r for m in members for r in m["signal"].get("runs") or []],

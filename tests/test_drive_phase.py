@@ -5208,6 +5208,47 @@ def _wave_rule_cases(check):
     check("gw2 THE TWIN: a wave of Agent members alone carries neither rule: %r"
           % (plain,),
           M.WRITER_RULE not in plain and M.SESSION_BUDGET_RULE not in plain)
+    _wave_next_cases(check)
+
+
+def _wave_next_cases(check):
+    """(gw3, gw4) A wave's `next` text names, per member, how that member
+    starts: a session by its brief, a gate by the `run:` line `--explain`
+    prints for it - never a brief a gate does not have. Its twin is a wave of
+    sessions alone, which keeps the brief wording for every member."""
+    M, why = _load("drive_phase_wave_next")
+    if M is None:
+        check("gw3 the driver loads", False, why)
+        return
+    ctx = {"phase": PHASE, "only": None}
+    gates = [M.gate_said(ctx, tid, ["python3", "run-test-gate.py", "--task", tid])
+             for tid in ("P1.1", "P1.2")]
+    writer = M.writer_said(ctx, "P1.3", _session_setting(WRITER_MODEL), "p.md",
+                           ["python3", "run-agent-session.py", "--task", "P1.3"])
+    wave = M.wave_said(ctx, [writer] + gates)
+    sig = wave["signal"]
+    sig_ids = sig["subjects"]
+    text = (list(wave["lines"]) + list(sig["notes"])
+            + ["run: %s" % (r,) for r in sig["runs"]])
+    kept = M.explain_text(text, "P1.1", sig_ids)
+    check("gw3 a wave of a writer and two gate members prints a next text "
+          "naming the writer's brief and each gate member's run: line, and "
+          "no brief for a gate member; --explain of one gate member keeps "
+          "its own run: line and no other member's: %r" % ((sig["next"], kept),),
+          sig["next"] == "brief --role writer P1.3; "
+          "run: line of P1.1 (--explain P1.1); "
+          "run: line of P1.2 (--explain P1.2)"
+          and "brief --role gate" not in sig["next"]
+          and [ln for ln in kept.splitlines() if ln.startswith("run: ")]
+          == ["run: python3 run-test-gate.py --task P1.1"]
+          and "--task P1.2" not in kept)
+    sessions = [M.writer_said(ctx, tid, _session_setting(WRITER_MODEL), "p.md",
+                              ["python3", "run-agent-session.py"])
+                for tid in ("P1.3", "P1.4")]
+    twin = M.wave_said(ctx, sessions)["signal"]["next"]
+    check("gw4 THE TWIN: a wave of two writer sessions keeps the brief wording "
+          "for each member and names no run: line of a member: %r" % (twin,),
+          twin == "brief --role writer P1.3; brief --role writer P1.4")
 
 
 def _writer_files_cases(check):
