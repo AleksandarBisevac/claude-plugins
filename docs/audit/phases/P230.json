@@ -121,8 +121,10 @@
         "severity": "high",
         "file": "tests/test__output_lints.py",
         "issue": "every suite (a deferred widening) is red at 5a1945b; the task gate of P230.10 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of every suite (a deferred widening) names a path at a line; the run reported failing tests/test__output_lints.py, cases tests/test__output_lints.py: FAIL f1 every entry point under scripts/ installs the guard be...; tests/test__output_lints.py: FAIL ln1 a clean module in the lints directory is reported by ...",
-        "resolution": "make every suite (a deferred widening) pass at the phase head; the cause is in what P230.10 changed",
-        "fixTask": "P230.28-5a4"
+        "resolution": "fixed in P230.28-5a4 (a168c0de0075): make every suite (a deferred widening) pass at the phase head; the cause is in what P230.10 changed",
+        "fixTask": "P230.28-5a4",
+        "commit": "a168c0de0075",
+        "status": "fixed"
       },
       {
         "id": "P230-R13",
@@ -132,7 +134,7 @@
         "resolution": "Optional. Keep f3 as a named pin for this suite, or fold it into f1. The cost is one more case and nothing else."
       }
     ],
-    "outcome": "[findings: 13 - 6 high, 2 med, 5 low; 5 with a recorded fix commit]"
+    "outcome": "[findings: 13 - 6 high, 2 med, 5 low; 6 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -7564,7 +7566,7 @@
     {
       "id": "P230.12",
       "title": "The doctor says when tasks resolve to no skills and the inventory has matching ones",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Field report A4(5): /audit:doctor checks that named skills resolve but says nothing when a plan names none. ROOT: the plan-wide check `_manifest_typos._check_skills` returns early unless `_skills_in_use` (~178-200) - and a plan where every task holds [] is by definition 'not in use', so it reports nothing at all; the doctor's `check_plan_skills` (_doctor_policy.py ~407) reads only named skills. Keep the validator gated (its docstring's back-compat contract for per-task warnings on every validate is right). FIX in the doctor: one line block that says how many tasks resolve to no skills (computed, printed by the check - not written in prose), whether meta.defaultSkills and meta.areas are both absent, and how many of those tasks the proposer has proposals for (FR2.10's `_skill_proposals.propose`, layer 4, imported by `_doctor_policy` at layer 6, over the inventory `_doctor_policy` already runtime-loads through `_panel_discovery`), with the verbs that fix it (`default-skills`, `area`, `scope --skills`, `add --dry-run` to preview); a plan where every task resolves, or the inventory proposes nothing, prints the all-clear with its basis. Advisory (fail-open per SECURITY.md's table for advisory paths): a scan failure is said, never an all-clear. Docs: commands/doctor.md's list of checks AND its frontmatter `description`, which enumerates the checks. DEPENDANTS: tests/test__doctor_policy.py, tests/test_audit_doctor.py output pins, tools/measure-context.py ceiling for doctor output if it is measured. BASE: main after P228 has landed. This phase runs before P229 (on main, not started), which builds on it; assume no P229 code is in the base. Phase and task ids in this brief are for you: do not write them into code, comments or docs - state the constraint.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "plugins/audit/scripts/status/_doctor_policy.py",
@@ -7597,14 +7599,14 @@
       "dependsOn": [
         "P230.10"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-27T01:22:18Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -7620,7 +7622,18 @@
           "reads": "plugins/audit/scripts/status/_doctor_policy.py",
           "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/status/_doctor_policy.py - names its path and parses source in `_cases()`"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-27T01:22:18Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-27T01:22:18Z",
+        "dirtyPaths": 2,
+        "record": "cd2789ec4062d09791a3959ae9351dd2"
+      }
     },
     {
       "id": "P230.13",
@@ -12337,7 +12350,7 @@
     {
       "id": "P230.28-5a4",
       "title": "fix P230-R12: every suite (a deferred widening) is red at 5a1945b; the task g...",
-      "status": "in_progress",
+      "status": "done",
       "description": "every suite (a deferred widening) is red at 5a1945b; the task gate of P230.10 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of every suite (a deferred widening) names a path at a line; the run reported failing tests/test__output_lints.py, cases tests/test__output_lints.py: FAIL f1 every entry point under scripts/ installs the guard be...; tests/test__output_lints.py: FAIL ln1 a clean module in the lints directory is reported by ...\n\nAcceptance:\n(1) make every suite (a deferred widening) pass at the phase head; the cause is in what P230.10 changed",
       "files": [
         "tests/test__output_lints.py",
@@ -12365,14 +12378,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "a168c0de0075",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P230.28-5a4.fixed.md, tests/test__output_lints.py, tests/test__skill_proposals.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P230.28-5a4 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-27T00:58:05Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-27T01:10:49Z",
+      "verifiedBy": [
+        "tests/test__output_lints.py: the case P230-R12 asks for, locking the behaviour at HEAD"
+      ],
       "notes": [
         {
           "at": "2026-12-27T00:57:58Z",
@@ -12494,17 +12509,17 @@
             "ms": 34104,
             "round": 1,
             "startedAt": "2026-12-27T01:09:41Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit a168c0de0075",
+            "kind": "commit",
+            "ms": 3793,
+            "startedAt": "2026-12-27T01:10:40Z"
           }
         ],
         "firstStartedAt": "2026-12-27T00:58:05Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-27T00:58:05Z",
-        "dirtyPaths": 3,
-        "record": "c2f2501aa3c44f9d16879aa9a156beeb"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -12772,13 +12787,25 @@
             "returnDigest": "sha256:78e952b63ae27a050d6affa50817f8273d493f01e74d07d9567b28fb6105a351"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "a168c0de0075",
+        "at": "2026-12-27T01:10:49Z",
+        "return": "P230.28-5a4 `reviewerRecord` (start 2026-12-27T00:58:05Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-27T01:06:43Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "5a1945ba3d7e69d8bb257407beb7d28358f52720",
+        "status": "not-attempted"
       }
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
   "openChoices": [],
   "drive": {
-    "waves": 3,
+    "waves": 4,
     "stop": {
       "at": "2026-12-27T01:03:52Z",
       "decision": "scope-gap",
@@ -12809,95 +12836,26 @@
         "P230.26-5a4": "2026-12-26T21:17:06Z.030e25",
         "P230.6": "2026-12-26T20:29:18Z.b2942b",
         "P230.8": "2026-12-26T22:09:10Z.b4e5c3",
-        "P230.9": "2026-12-26T23:25:47Z.fcf833"
-      },
-      "red": {
-        "head": "5a1945ba3d7e69d8bb257407beb7d28358f52720",
-        "records": {
-          "P230.10": "2026-12-27T00:30:54Z.aacbcd"
-        },
-        "failing": {
-          "every suite (a deferred widening)": [
-            "P230.10"
-          ]
-        },
-        "tails": {
-          "every suite (a deferred widening)": "ue on python before 3.12\")]\nPASS op5 no entry point under scripts/ or hooks/ declares an optional positional it reads with plain parse_args: []\nPASS op6 the scan is not green over an empty walk: the AST reads a declaration in every file that spells a `?` one, and in drive-phase.py among them: spelled but not read []\n\nSELFTEST FAILED: 197/199 cases passed\n\nFAIL  tests/test__output_lints.py: exited 1\nskipped: 10 cases in 6 files, each counted as passed in the total below\n203/204 files ok, 22942 cases\ncoverage: 170 shipped and development modules, each with a suite in tests/ or a named exemption\n"
-        },
-        "failed": {
-          "every suite (a deferred widening)": [
-            "tests/test__output_lints.py"
-          ]
-        },
-        "cases": {
-          "every suite (a deferred widening)": [
-            "tests/test__output_lints.py: FAIL f1 every entry point under scripts/ installs the guard be...",
-            "tests/test__output_lints.py: FAIL ln1 a clean module in the lints directory is reported by ..."
-          ]
-        },
-        "at": "2026-12-27T00:57:43Z",
-        "held": [
-          ".claude/hooks/arm-release-bypass.py",
-          ".claude/hooks/guard-release.py",
-          ".claude/hooks/guard-uncommitted.py",
-          ".claude/hooks/require-claim-block.py",
-          "tests/test__ado_connect.py",
-          "tests/test__ado_conventions.py",
-          "tests/test__ado_drift.py",
-          "tests/test__ado_fetch.py",
-          "tests/test__ado_fields.py",
-          "tests/test__ado_parent.py",
-          "tests/test__ado_tracked.py",
-          "tests/test__areas.py",
-          "tests/test__branch.py",
-          "tests/test__claude_home.py",
-          "tests/test__clause_coverage.py",
-          "tests/test__cli_fmt.py",
-          "tests/test__commit_trail.py",
-          "tests/test__config.py",
-          "tests/test__config_rules_lints.py",
-          "tests/test__decide.py",
-          "tests/test__demo_cast.py",
-          "tests/test__doctor_ado.py",
-          "tests/test__doctor_completions.py",
-          "tests/test__doctor_hygiene.py",
-          "tests/test__doctor_policy.py",
-          "tests/test__doctor_report.py",
-          "tests/test__doctor_setup.py",
-          "tests/test__evidence_io.py",
-          "tests/test__evidence_view.py",
-          "tests/test__excerpt.py",
-          "tests/test__filed_returns.py",
-          "tests/test__fmt.py",
-          "tests/test__gate_derive.py",
-          "tests/test__gate_feed.py",
-          "tests/test__held_reading.py",
-          "tests/test__help.py",
-          "tests/test__help_lints.py",
-          "tests/test__manifest_merge.py",
-          "tests/test_gen_demo_manifest.py",
-          "tools/gate-parity.py"
-        ],
-        "introducers": {
-          "every suite (a deferred widening)": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of every suite (a deferred widening) names a path at a line",
-            "text": [],
-            "fallback": []
-          }
-        },
-        "findings": [
-          "P230-R12"
-        ]
+        "P230.9": "2026-12-26T23:25:47Z.fcf833",
+        "P230.10": "2026-12-27T00:30:54Z.aacbcd",
+        "P230.28-5a4": "2026-12-27T01:09:05Z.af35ea"
       }
     },
     "signOff": {
       "continued": [
         "P230.16-5a4 intent diverges: <tvoje reči>"
       ]
+    },
+    "wave": {
+      "id": "P230-w4",
+      "base": "a168c0de0075c75241f790449b0dcd0a69cb6601",
+      "tasks": [
+        "P230.12",
+        "P230.20-5a4"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
@@ -12908,19 +12866,43 @@
   },
   "startedAt": "2026-12-26T12:28:03Z",
   "ci": {
-    "runId": "52024841863",
-    "sha": "72cf4c37541bcf37654417f2e54cbba235a43f3c",
-    "at": "2026-12-27T00:33:02Z",
+    "runId": "52032086054",
+    "sha": "5a1945ba3d7e69d8bb257407beb7d28358f52720",
+    "at": "2026-12-27T01:10:52Z",
     "conclusion": "failure",
     "failing": [
+      {
+        "job": "selftests (linux, plain 1)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (linux, stress 1)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (linux, floor 1)",
+        "steps": [
+          "verify slice"
+        ]
+      },
       {
         "job": "selftests (windows, plain 4)",
         "steps": [
           "verify slice"
         ]
+      },
+      {
+        "job": "selftests (windows, cp1252 1)",
+        "steps": [
+          "verify slice"
+        ]
       }
     ],
-    "supersedes": "52021786799",
+    "supersedes": "52024841863",
     "history": [
       {
         "runId": "51950503026",
@@ -13161,16 +13143,78 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "52032086054",
+        "sha": "5a1945ba3d7e69d8bb257407beb7d28358f52720",
+        "conclusion": "failure",
+        "at": "2026-12-27T01:10:52Z",
+        "failing": [
+          {
+            "job": "selftests (linux, plain 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, stress 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, floor 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 4)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, cp1252 1)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "52024841863",
-      "sha": "72cf4c37541bcf37654417f2e54cbba235a43f3c",
+      "runId": "52032086054",
+      "sha": "5a1945ba3d7e69d8bb257407beb7d28358f52720",
       "conclusion": "failure",
-      "at": "2026-12-27T00:33:02Z",
+      "at": "2026-12-27T01:10:52Z",
       "failing": [
         {
+          "job": "selftests (linux, plain 1)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (linux, stress 1)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (linux, floor 1)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
           "job": "selftests (windows, plain 4)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (windows, cp1252 1)",
           "steps": [
             "verify slice"
           ]
