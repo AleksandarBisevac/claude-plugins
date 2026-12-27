@@ -1050,6 +1050,41 @@ EXPLAIN_SUFFIX = ".explain"
 EXPLAIN_WHOLE_AT = "; the whole text is kept at %s"
 # The key of a step's `said` that holds why `auto_next` could not keep its text.
 EXPLAIN_NOT_KEPT = "explainNotKept"
+# What every print of the drive says about the state it changed: the did-clause a
+# step that changed none ends on, and the one a hand-out written for a session or
+# a run puts on its own step. Both are carried whole by the signal line.
+CHANGED_NOTHING = "changed nothing"
+DISPATCH_WRITTEN = "dispatch file written"
+STOP_RECORDED = "stop recorded"
+# The ctx keys the writes that leave no did-clause of their own set: a hand-out
+# written (`open_dispatch`), a stop recorded or changed on the phase (`park`).
+HANDED_OUT_KEY = "handedOut"
+STOP_RECORDED_KEY = "stopRecorded"
+# The first line `--explain` prints.
+EXPLAIN_READ_ONLY = ("read-only: --explain changed nothing and started nothing; "
+                     "it prints what the last signal stood for")
+# What the `run:` lines of a step start and write, by step. A `wait` step's line
+# starts its process only when it was not started already.
+_WRITER_STARTS = ("a writer session",
+                  "the task's files in its tree and the session's record")
+_REVIEWER_STARTS = ("a reviewer session", "the session's record")
+STARTS_BY_STEP = {
+    "dispatch-writer": _WRITER_STARTS, "resume-writer": _WRITER_STARTS,
+    "sendback-writer": _WRITER_STARTS, "wait-writer": _WRITER_STARTS,
+    "dispatch-reviewer-session": _REVIEWER_STARTS,
+    "wait-reviewer-session": _REVIEWER_STARTS,
+    "dispatch-validation": _REVIEWER_STARTS, "wait-validation": _REVIEWER_STARTS,
+    "dispatch-gate": ("a gate run", "the run's record"),
+    "wait-gate": ("a gate run", "the run's record"),
+    "dispatch-deferred": ("the deferred suites' run", "its result record"),
+    "wait-deferred": ("the deferred suites' run", "its result record"),
+    "dispatch-base": ("a base measurement", "its progress and result records"),
+    "wait-base": ("a base measurement", "its progress and result records"),
+    "dispatch-wave": ("one process per member, each a session or a gate run",
+                      "each member's record, and a session's files in its own "
+                      "tree"),
+}
+STARTS_OTHER = ("a process of the drive's", "its record under the drive's state")
 
 # --- sign-off's constants -------------------------------------------------------
 # The triage print holds one line per open finding, so it is bounded per line
@@ -3281,6 +3316,13 @@ def unmet_answer_clause(clause):
         or text.startswith(ADVANCE_NOT_APPLIED.split("%s")[0])
 
 
+def kept_whole_clause(clause):
+    """Whether `signal_line` carries a did-clause whole, never cut to `+N`: an
+    answer not applied, the hand-out a dispatch wrote, and `changed nothing`."""
+    return unmet_answer_clause(clause) or _flat(clause) in (
+        DISPATCH_WRITTEN, STOP_RECORDED, CHANGED_NOTHING)
+
+
 def park(ctx, pending):
     """Print `pending`, the decision the drive just computed, and record it on
     the phase as the stop an answer is given to - or apply this `next`'s
@@ -3300,8 +3342,13 @@ def park(ctx, pending):
         return render_decision(ctx, pending)
     rendered = render_decision(ctx, pending)
     stop = stop_record(ctx, pending, rendered)
-    write_drive_record(ctx, lambda held: dict(held, stop=kept_stop(
-        held.get("stop"), stop)), "the %s stop" % (pending["decision"],))
+
+    def change(held):
+        made = dict(held, stop=kept_stop(held.get("stop"), stop))
+        # The same decision computed again keeps its stop as it was: no write.
+        ctx[STOP_RECORDED_KEY] = made["stop"] != held.get("stop")
+        return made
+    write_drive_record(ctx, change, "the %s stop" % (pending["decision"],))
     ctx[PRINTED_DECISION] = decision_identity(pending)
     return rendered
 
@@ -4123,6 +4170,7 @@ def open_dispatch(ctx, task, round_n, build, tree=None, key="writer",
     os.makedirs(os.path.dirname(record), exist_ok=True)
     _mio.atomic_write_text(handout_path(record),
                            json.dumps(entry, indent=2, sort_keys=True) + "\n")
+    ctx[HANDED_OUT_KEY] = True
     return record, argv
 
 
@@ -25418,13 +25466,17 @@ def signal_line(ctx, verb, subject, clauses, basis, nxt):
     read, rest = read_clauses([forms.get(c, c) for c in clauses])
     # An answer the step did not apply is carried like a read clause, never
     # cut to `+N`: the step printed is then not the answer the caller gave.
-    read += [c for c in rest if unmet_answer_clause(c)]
-    rest = [c for c in rest if not unmet_answer_clause(c)]
+    read += [c for c in rest if kept_whole_clause(c)]
+    rest = [c for c in rest if not kept_whole_clause(c)]
     did = "; ".join(read)
     fixed = _width(head) + (_width(did) + 1 if did else 0) + _width(" |  | next: ")
     nxt = _flat(nxt) or "wait"
     explain = explain_command(ctx, subject)
-    if fixed + _width(nxt) > SIGNAL_BYTES - 40 and _width(explain) < _width(nxt):
+    # `changed nothing` is the line's own fixed cost: it takes from the basis,
+    # not from the command a wait step names.
+    owed = _width(CHANGED_NOTHING) + 1 if did == CHANGED_NOTHING else 0
+    if fixed - owed + _width(nxt) > SIGNAL_BYTES - 40 \
+            and _width(explain) < _width(nxt):
         nxt = explain
     room = SIGNAL_BYTES - fixed - _width(nxt)
     basis = _flat(basis)
@@ -25471,6 +25523,52 @@ def next_exit(ctx, code, said, outcome_exit=False):
     return _decide.process_exit(answer["arm"])
 
 
+def written_clauses(ctx):
+    """The changes this step made that no did-clause of its own says: the
+    hand-out a dispatch wrote and the stop a decision recorded or changed."""
+    return ([DISPATCH_WRITTEN] if ctx.get(HANDED_OUT_KEY) else []) + (
+        [STOP_RECORDED] if ctx.get(STOP_RECORDED_KEY) else [])
+
+
+def changes_of(ctx):
+    """The did-clauses of this step that say something changed: every one but
+    the warnings, which report what did not happen as it should, and an answer
+    not applied, which says nothing was done with it. A step with none of its
+    own says the writes `written_clauses` names."""
+    warned = set(ctx.get("warnings") or [])
+    own = [c for c in ctx["did"] if _flat(c) and c not in warned
+           and not unmet_answer_clause(c)]
+    return own or written_clauses(ctx)
+
+
+def did_clauses(ctx):
+    """The did-line's clauses as the signal carries them: the step's own, then
+    the writes no clause of its own says when nothing else says the step
+    changed anything, or `changed nothing` when nothing did."""
+    changes = changes_of(ctx)
+    if not changes:
+        return list(ctx["did"]) + [CHANGED_NOTHING]
+    return list(ctx["did"]) + (changes if changes == written_clauses(ctx) else [])
+
+
+def changed_line(ctx):
+    """The line a plain `next` ends on: what the step changed - the clauses
+    `signal_line` carries whole, then the others while they fit - or `changed
+    nothing`."""
+    changes = changes_of(ctx)
+    if not changes:
+        return CHANGED_NOTHING
+    read, rest = read_clauses(changes)
+    read += [c for c in rest if kept_whole_clause(c)]
+    rest = [c for c in rest if not kept_whole_clause(c)]
+    head = "changed: " + "; ".join(read)
+    more = fit_rest(rest, INSTRUCTION_BYTES - _width(head) - 2) or (
+        "+%d" % (len(rest),) if rest else "")
+    if not more:
+        return head
+    return head + "; " + more if read else "changed: " + more
+
+
 def signal(ctx, code, said):
     """`{"line", "subjects", "explain", "step", "verb", "subject", "prompts",
     "runs"}` for one `next --signal`: the line, the ids `--explain` answers for
@@ -25502,7 +25600,7 @@ def signal(ctx, code, said):
     runs = list((fields or {}).get("runs") or [])
     notes = list((fields or {}).get("notes") or [])
     verb = _decide.verb_of(step)
-    said = {"line": signal_line(ctx, verb, subject, ctx["did"], basis, nxt),
+    said = {"line": signal_line(ctx, verb, subject, did_clauses(ctx), basis, nxt),
             "step": step, "verb": verb, "subject": subject,
             "prompts": prompts, "runs": runs,
             "subjects": [subject] + list((fields or {}).get("subjects") or []),
@@ -25530,7 +25628,7 @@ def names_subject(line, subject):
         re.escape(subject), START_STAMP_RE), line) is not None
 
 
-def explain_text(lines, member=None, others=(), kept_at=None):
+def explain_text(lines, member=None, others=(), kept_at=None, head=()):
     """`lines` inside `EXPLAIN_BYTES` where it can be: every `run:` line and the
     session budget sentence whole wherever they stand - a session the main loop
     cannot read the line of is a session it cannot start - and, given a wave
@@ -25553,7 +25651,20 @@ def explain_text(lines, member=None, others=(), kept_at=None):
 
     Given `kept_at` - the file that holds the whole text (`kept_explain_path`)
     - the line that says the bound cut something also names that file, so a
-    reader who needs what was cut reads it rather than guessing where it is."""
+    reader who needs what was cut reads it rather than guessing where it is.
+
+    Given `head` - lines that open the print and are never cut - the bound
+    holds for them and the text together, so what they take is taken from the
+    text."""
+    if head:
+        body = _explain_bounded(lines, member, others, kept_at, EXPLAIN_BYTES
+                                - sum(_width(h) + 1 for h in head))
+        return "\n".join(list(head) + [body])
+    return _explain_bounded(lines, member, others, kept_at, EXPLAIN_BYTES)
+
+
+def _explain_bounded(lines, member, others, kept_at, limit):
+    """`explain_text`'s text inside `limit` bytes."""
     foreign = set(i for i, ln in enumerate(lines) if member and i
                   and not names_subject(ln, member)
                   and any(names_subject(ln, o) for o in others if o != member))
@@ -25561,7 +25672,7 @@ def explain_text(lines, member=None, others=(), kept_at=None):
     left = ["... %d line(s) left out as another member's" % (len(foreign),)
             ] if foreign else []
     text = "\n".join(lines + left)
-    if _width(text) <= EXPLAIN_BYTES:
+    if _width(text) <= limit:
         return text
     whole = set(i for i, ln in enumerate(lines)
                 if ln.startswith("run: ") or ln == SESSION_BUDGET_RULE
@@ -25571,7 +25682,7 @@ def explain_text(lines, member=None, others=(), kept_at=None):
     shown = dict((i, _fit(lines[i], 300)) for i in answers)
     shown.update((i, lines[i]) for i in whole)
     where = EXPLAIN_WHOLE_AT % (kept_at,) if kept_at else ""
-    budget = (EXPLAIN_BYTES - 80 - _width(where)
+    budget = (limit - 80 - _width(where)
               - sum(_width(v) + 1 for v in shown.values())
               - sum(_width(v) + 1 for v in left))
     if 0 not in shown:
@@ -25612,11 +25723,19 @@ def write_explain(ctx, said):
     return None
 
 
-def kept_text_is_earlier(ctx, step):
-    """Whether a text is kept and was written for a step other than `step` - or
-    for no step it recorded, which no reader can tell from another's."""
+def kept_text_is_earlier(ctx, now):
+    """Whether a text is kept and is not the one `now` - a `signal`'s result -
+    stands for: written for another step, or for none it recorded, which no
+    reader can tell from another's; or holding `run:` lines that are not this
+    step's, which would start another session than the one it dispatches. A
+    text with none of its own - a stop's - is left to the step it names."""
     kept = read_explain(ctx)
-    return kept is not None and kept.get("step") != step
+    if kept is None:
+        return False
+    held = [ln for ln in str(kept.get("text") or "").splitlines()
+            if ln.startswith("run: ")]
+    return kept.get("step") != now["step"] or bool(
+        held and held != ["run: %s" % (r,) for r in now["runs"]])
 
 
 def read_explain(ctx):
@@ -25626,6 +25745,24 @@ def read_explain(ctx):
     except (OSError, ValueError):
         return None
     return body if isinstance(body, dict) else None
+
+
+def starts_line(step):
+    """The line `--explain` prints above a text holding `run:` lines: those
+    lines start work - what `step` starts and what it writes - which printing
+    them does not."""
+    what, writes = STARTS_BY_STEP.get(step, STARTS_OTHER)
+    return "starts: the run: line below STARTS %s%s and writes %s" % (
+        what, " if it was not started already"
+        if str(step).startswith("wait-") else "", writes)
+
+
+def explain_head(step, lines):
+    """The lines that open an `--explain` print: that it is read-only and, when
+    the text holds a `run:` line, what that line starts."""
+    return [EXPLAIN_READ_ONLY] + (
+        [starts_line(step)] if any(ln.startswith("run: ") for ln in lines)
+        else [])
 
 
 def explain(ctx, subject):
@@ -25642,9 +25779,11 @@ def explain(ctx, subject):
         # the other members' lines - the composite stands for the whole step.
         members = kept["subjects"][1:]
         others = [s for s in members if s != subject] if subject in members else []
-        return E_OK, explain_text(str(kept.get("text") or "").splitlines(),
+        lines = str(kept.get("text") or "").splitlines()
+        return E_OK, explain_text(lines,
                                   subject if len(kept["subjects"]) > 1 else None,
-                                  others, kept_explain_path(ctx))
+                                  others, kept_explain_path(ctx),
+                                  head=explain_head(kept.get("step"), lines))
     manifest = _mio.load_manifest(ctx["manifest"])
     phase = next((p for p in manifest.get("phases") or [] if isinstance(p, dict)
                   and p.get("id") == ctx["phase"]), {})
@@ -25657,7 +25796,7 @@ def explain(ctx, subject):
             "it offered %s then; next %s computes the decision again, and "
             "applies an answer only if that decision still comes out" % (
                 "|".join(stop.get("options") or []) or "no answer",
-                drive_target(ctx))])
+                drive_target(ctx))], head=[EXPLAIN_READ_ONLY])
     return E_USAGE, ("%s %s: nothing to explain for %s - no decision waits on "
                      "it and the last signal named %s" % (
                          PREFIX, ctx["phase"], subject,
@@ -26506,19 +26645,20 @@ def main(argv, out=print, stdin=None):
     exit_code = next_exit(ctx, code, said, args.outcome_exit)
     if not args.signal:
         text = render(ctx, code, said, bound=True)
-        if (isinstance(said, dict) and said.get("signal") is not None and (
-                said.get(DEFERS_TO_EXPLAIN) or text != render(ctx, code, said))
-                or kept_text_is_earlier(ctx, step_of(ctx, said))):
+        defers = isinstance(said, dict) and said.get("signal") is not None and (
+            said.get(DEFERS_TO_EXPLAIN) or text != render(ctx, code, said))
+        now = signal(ctx, code, said) if defers or kept_explain_path(ctx) else None
+        if defers or kept_text_is_earlier(ctx, now):
             # The print left part of itself to --explain - a did-line it cut,
             # a wave's members' own lines - so --explain answers for it as for
-            # a --signal one; so does a print at another step than the kept
+            # a --signal one; so does a print that is not the step the kept
             # text was written for, or --explain would print that earlier
-            # step's text as this one's. Any other plain print keeps no drive
-            # state.
-            problem = write_explain(ctx, signal(ctx, code, said))
+            # step's text, and its `run:` line, as this one's. Any other plain
+            # print keeps no drive state.
+            problem = write_explain(ctx, now)
             if problem:
                 sys.stderr.write("drive-phase.py: %s\n" % (problem,))
-        out(text)
+        out(text + "\n" + changed_line(ctx))
         settle_auto_owed(ctx)
         return exit_code
     said = signal(ctx, code, said)

@@ -811,6 +811,7 @@ def drive(M, root, mpath, on_dispatch=None, cap=40, returns=None,
     session_failures = []
     reply = []
     raw = []
+    ends = []
     stubs = None
     with _Env(root):
         for _ in range(cap):
@@ -818,7 +819,9 @@ def drive(M, root, mpath, on_dispatch=None, cap=40, returns=None,
             code = M.main(["next", target, mpath, "--project-dir", root] + reply,
                           out=said.append)
             reply = []
-            text = "\n".join(said)
+            full = "\n".join(said)
+            text = _above_change_line(full)
+            ends.append(full[len(text):].strip())
             raw.append((code, text))
             # A did-line fitted to the bound is read whole, as --explain
             # keeps it; `raw` is what was printed, for a case about its size.
@@ -875,7 +878,8 @@ def drive(M, root, mpath, on_dispatch=None, cap=40, returns=None,
         raise SessionFailed("a session this drive played failed: %r"
                             % ([(t, r, c, o[-400:]) for t, r, c, o
                                 in session_failures],))
-    return {"prints": prints, "raw": raw, "steps": steps, "nexts": len(prints),
+    return {"prints": prints, "raw": raw, "ends": ends, "steps": steps,
+            "nexts": len(prints),
             "dispatches": dispatches, "session_failures": session_failures}
 
 
@@ -1376,7 +1380,19 @@ def _explain_of(M, root, mpath, subject):
     """`(code, text)` of `next --explain <subject>`, each session's `run:`
     handle replaced by the command it launches (`_expand_handles`)."""
     code, text = _explain_raw(M, root, mpath, subject)
-    return code, _expand_handles(root, text)
+    return code, _expand_handles(root, _below_explain_head(text))
+
+
+def _below_explain_head(text):
+    """`text` without the lines `--explain` opens with - the read-only line and,
+    over a `run:` line, the one saying what it starts - which `ro1` reads, so a
+    case about the step's own text reads that text."""
+    lines = text.split("\n")
+    if lines and lines[0].startswith("read-only: --explain "):
+        lines = lines[1:]
+        if lines and lines[0].startswith("starts: "):
+            lines = lines[1:]
+    return "\n".join(lines)
 
 
 def _expand_handles(root, text):
@@ -1916,7 +1932,8 @@ def _explain_whole_text_case(check, M):
     code, printed = _caught(M.explain, ctx, "P1.1")
     check("ek2 TWIN: a kept text inside EXPLAIN_BYTES prints whole and names no "
           "file, since nothing was left out: %r" % ((code, printed),),
-          code == 0 and printed == short["explain"] and path not in printed)
+          code == 0 and _below_explain_head(printed) == short["explain"]
+          and printed.startswith("read-only: --explain ") and path not in printed)
 
 
 def _explain_earlier_step_case(check, M):
@@ -2201,7 +2218,9 @@ def _explain_member_case(check, M):
           "run: lines when it does not; the same wave explained for one "
           "member prints its own run: line only: %r"
           % ((two_all, [len(runs(wide_all)), len(runs(wide_one))]),),
-          two_all == (0, kept_text) and runs(two_all) == text[-2:]
+          (two_all[0], _below_explain_head(two_all[1])) == (0, kept_text)
+          and two_all[1].startswith("read-only: --explain ")
+          and runs(two_all) == text[-2:]
           and runs(two_one) == [text[-1]]
           and len(runs(wide_all)) == 40 and runs(wide_one) == [long_text[-39]]
           and not [x for x in (two_all, wide_all)
@@ -11811,8 +11830,17 @@ def _next(M, root, mpath, *extra):
         said = []
         code = M.main(["next", PHASE, mpath, "--project-dir", root] + list(extra),
                       out=said.append)
-    return _past_task_reviews(M, root, mpath, code,
-                              _whole_did(root, "\n".join(said)), keep=True)
+    return _past_task_reviews(M, root, mpath, code, _whole_did(
+        root, _above_change_line("\n".join(said))), keep=True)
+
+
+def _above_change_line(text):
+    """`text` without the line a plain `next` ends on - `changed nothing` or
+    `changed: ...`, which `ro2b` reads - so a case about the instruction above
+    it reads the print as it stood. A print ending on neither is left whole."""
+    head, _sep, last = text.rpartition("\n")
+    return head if _sep and (last == "changed nothing"
+                             or last.startswith("changed: ")) else text
 
 
 def _next_plain(M, root, mpath, *extra):
@@ -11822,7 +11850,7 @@ def _next_plain(M, root, mpath, *extra):
         said = []
         code = M.main(["next", PHASE, mpath, "--project-dir", root] + list(extra),
                       out=said.append)
-    return code, _whole_did(root, "\n".join(said))
+    return code, _whole_did(root, _above_change_line("\n".join(said)))
 
 
 def _stop_at_other(kind, text):
@@ -19494,6 +19522,199 @@ def _explain_cases(check):
         check("sn3b THE MISS: --explain for an id nothing waits on and no signal "
               "named says so, exit 2, rather than printing another step's text: %r"
               % (stray,), code == 2 and "P1.9" in "\n".join(stray))
+    finally:
+        _harness.remove_tree(root)
+
+
+def _bytes_under(root):
+    """`{relative path: bytes}` of every file under `root` but git's own: the
+    plan, the config and the drive's whole state, as a read must leave them."""
+    held = {}
+    for where, dirs, names in os.walk(root):
+        dirs[:] = [d for d in dirs if d != ".git"]
+        for name in names:
+            path = os.path.join(where, name)
+            with open(path, "rb") as fh:
+                held[os.path.relpath(path, root)] = fh.read()
+    return held
+
+
+def _read_only_cases(check):
+    """(ro1-ro3) --explain opens with the line saying it changed nothing and
+    labels the `run:` line as the step that starts work; the kept text it
+    prints is the current step's."""
+    M, why = _load("read_only_mod")
+    check("ro0 the driver loads: %r" % (why,), M is not None)
+    if M is None:
+        return
+    root, mpath = _repo("readonly", task_ids=TASKS[:2])
+    try:
+        code, line = _signal_raw(M, root, mpath)
+        before = _bytes_under(root)
+        ecode, text = _explain_raw(M, root, mpath, "P1.1")
+        after = _bytes_under(root)
+        lines = text.splitlines()
+        runs = [i for i, ln in enumerate(lines) if ln.startswith("run: ")]
+        labels = [i for i, ln in enumerate(lines) if ln.startswith("starts: ")]
+        check("ro1 --explain opens with the read-only line and labels the run: "
+              "line as the step that starts a writer session and what it "
+              "writes, inside 2048 bytes, and the plan and the drive's state "
+              "are byte-identical after it: %r" % (lines[:3],),
+              code == 0 and ecode == 0 and before == after and bool(before)
+              and lines[0] == "read-only: --explain changed nothing and "
+              "started nothing; it prints what the last signal stood for"
+              and len(text.encode("utf-8")) <= EXPLAIN_BYTES
+              and len(runs) == 1 and len(labels) == 1 and labels[0] < runs[0]
+              and lines[labels[0]] == "starts: the run: line below STARTS a "
+              "writer session and writes the task's files in its tree and "
+              "the session's record")
+        # THE TWIN: a kept text with no run: line starts nothing, so it
+        # carries the read-only line and no label.
+        kept_path = os.path.join(root, ".claude", "state", "drive", "P1.explain")
+        with open(kept_path, "r", encoding="utf-8") as fh:
+            kept = json.load(fh)
+        kept.update(step="decide-gate-red-writer", text="a decision\nwith no run")
+        with open(kept_path, "w", encoding="utf-8") as fh:
+            json.dump(kept, fh)
+        _c, plain = _explain_raw(M, root, mpath, "P1.1")
+        check("ro1b THE TWIN: a text with no run: line opens with the read-only "
+              "line and carries no starts: line: %r" % (plain,),
+              plain.splitlines()[0].startswith("read-only: --explain changed "
+                                               "nothing")
+              and "starts:" not in plain and "run:" not in plain)
+    finally:
+        _harness.remove_tree(root)
+    root, mpath = _repo("readonly-kept", task_ids=TASKS[:2])
+    try:
+        _signal_raw(M, root, mpath)
+        _signal_raw(M, root, mpath)
+        kept_path = os.path.join(root, ".claude", "state", "drive", "P1.explain")
+        with open(kept_path, "r", encoding="utf-8") as fh:
+            kept = json.load(fh)
+        kept["text"] += "\nrun: python3 an-earlier-session --stale"
+        with open(kept_path, "w", encoding="utf-8") as fh:
+            json.dump(kept, fh)
+        _c, stale = _explain_raw(M, root, mpath, "P1.1")
+        with _Env(root):
+            M.main(["next", PHASE, mpath, "--project-dir", root], out=[].append)
+        _c, now = _explain_raw(M, root, mpath, "P1.1")
+        check("ro3 a plain next at the step the kept text was written for, whose "
+              "text has since changed, keeps the current text: --explain no "
+              "longer prints the earlier run: line (read before: %r, after: "
+              "%r)" % ("an-earlier-session" in stale, "an-earlier-session" in now),
+              "an-earlier-session" in stale and "an-earlier-session" not in now
+              and "launch" in now)
+    finally:
+        _harness.remove_tree(root)
+
+
+def _hand_out_clause_case(check, M):
+    """(ro2c) a step with no clause of its own that wrote a dispatch's hand-out
+    says so; with a clause of its own, or none and no hand-out, it does not."""
+    handed = {"did": [], "handedOut": True}
+    check("ro2c a dispatch that changed nothing else says its hand-out was "
+          "written, in the signal's did field and the plain print's last "
+          "line: %r" % ((M.did_clauses(handed), M.changed_line(handed)),),
+          M.did_clauses(handed) == ["dispatch file written"]
+          and M.changed_line(handed) == "changed: dispatch file written")
+    own = {"did": ["started P1.1"], "handedOut": True}
+    none = {"did": [], "handedOut": False}
+    warned = {"did": ["a trouble"], "warnings": ["a trouble"]}
+    check("ro2d THE TWIN: a clause of the step's own is not repeated by the "
+          "hand-out; with nothing and no hand-out it is changed nothing, and "
+          "a warning is not a change: %r"
+          % ((M.did_clauses(own), M.did_clauses(none), M.did_clauses(warned),
+              M.changed_line(warned)),),
+          M.did_clauses(own) == ["started P1.1"]
+          and M.did_clauses(none) == ["changed nothing"]
+          and M.did_clauses(warned) == ["a trouble", "changed nothing"]
+          and M.changed_line(warned) == "changed nothing")
+
+
+def _stop_clause_case(check, M):
+    """(ro2e, ro4) a step that recorded a stop on the phase says so, though no
+    did-clause of its own does; the same decision printed again, which costs no
+    write, says changed nothing."""
+    stopped = {"did": [], "stopRecorded": True}
+    check("ro2e a decision that recorded its stop says stop recorded in the "
+          "signal's did field and the plain print's last line, and a step "
+          "with a clause of its own does not repeat it: %r"
+          % ((M.did_clauses(stopped), M.changed_line(stopped)),),
+          M.did_clauses(stopped) == ["stop recorded"]
+          and M.changed_line(stopped) == "changed: stop recorded"
+          and M.did_clauses(dict(stopped, did=["started P1.1"]))
+          == ["started P1.1"])
+    root, mpath = _repo("changed-stop", task_ids=TASKS[:1], gate=("false",))
+    try:
+        first = drive(M, root, mpath, cap=3)
+        # The stop the drive recorded is taken off the phase, so the next
+        # print of the same decision records it again with no clause of its
+        # own: a first print.
+        with open(mpath, "r", encoding="utf-8") as fh:
+            plan = json.load(fh)
+        plan["phases"][0]["drive"].pop("stop")
+        with open(mpath, "w", encoding="utf-8") as fh:
+            json.dump(plan, fh)
+        recorded = []
+        with _Env(root):
+            M.main(["next", PHASE, mpath, "--project-dir", root],
+                   out=recorded.append)
+        code, again = _signal_raw(M, root, mpath)
+        plain = []
+        with _Env(root):
+            M.main(["next", PHASE, mpath, "--project-dir", root],
+                   out=plain.append)
+        check("ro4 a decision printed for the first time ends on stop recorded "
+              "and, printed again over the same facts, on changed nothing in "
+              "both forms: %r" % ((first["steps"][-1], recorded[-1:],
+                                   again, plain[-1:]),),
+              first["steps"][-1][0] == "decide"
+              and "\n".join(recorded).splitlines()[-1]
+              == "changed: stop recorded" and code == 0
+              and again.split(" | ")[0].endswith(" changed nothing")
+              and "stop recorded" not in again
+              and "\n".join(plain).splitlines()[-1] == "changed nothing")
+    finally:
+        _harness.remove_tree(root)
+
+
+def _changed_line_cases(check):
+    """(ro2) a signal's did field names what the step changed or says `changed
+    nothing`, in the one line; a plain next ends on the same words."""
+    M, why = _load("changed_line_mod")
+    check("ro2a the driver loads: %r" % (why,), M is not None)
+    if M is None:
+        return
+    _hand_out_clause_case(check, M)
+    _stop_clause_case(check, M)
+    root, mpath = _repo("changed-signal", task_ids=TASKS[:2])
+    try:
+        _c, started = _signal_raw(M, root, mpath)
+        _c, waiting = _signal_raw(M, root, mpath)
+        head = lambda line: line.split(" | ")[0]                # noqa: E731
+        check("ro2 next --signal is one line inside 200 bytes whose did field "
+              "names the start and the hand-out the dispatch wrote, and, "
+              "with nothing changed, says changed nothing: %r"
+              % ((started, waiting),),
+              all("\n" not in x and len(x.encode("utf-8")) <= SIGNAL_BYTES
+                  for x in (started, waiting))
+              and head(started) == "audit P1 dispatch P1.1 started P1.1"
+              and head(waiting) == "audit P1 wait P1.1 changed nothing")
+    finally:
+        _harness.remove_tree(root)
+    root, mpath = _repo("changed-block", task_ids=TASKS[:2])
+    try:
+        ends = []
+        for _n in range(2):
+            said = []
+            with _Env(root):
+                M.main(["next", PHASE, mpath, "--project-dir", root],
+                       out=said.append)
+            ends.append("\n".join(said).splitlines()[-1])
+        check("ro2b the plain next that starts the task ends on a line naming "
+              "what it changed, and the one that changes nothing ends on "
+              "changed nothing: %r" % (ends,),
+              ends == ["changed: started P1.1", "changed nothing"])
     finally:
         _harness.remove_tree(root)
 
@@ -38957,6 +39178,8 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("tx-block", "_text_cases"),
           ("sn-block", "_signal_cases"),
           ("sn3-block", "_explain_cases"),
+          ("ro-block", "_read_only_cases"),
+          ("ro2-block", "_changed_line_cases"),
           ("sn5-block", "_signal_drive_cases"),
           ("au-block", "_auto_cases"),
           ("au20-block", "_auto_real_cases"),
