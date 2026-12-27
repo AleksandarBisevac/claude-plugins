@@ -39,8 +39,10 @@
         "severity": "med",
         "file": "plugins/audit/reference/execute-task.md:151 (anchor in tools/prove-gates.py:849-850)",
         "issue": "contradicts task clause '(1) make every suite (a deferred widening) pass at the phase head'. The edit changes the text '`jest` and `vitest`. The output decides' to '`jest`, `vitest` and `maestro`. The output decides'. `tools/prove-gates.py` row `runner_list_drift` uses the old text as its mutation anchor, and the diff does not touch that file. I ran `python3 tools/prove-gates.py --selftest` once. It prints `FAIL c2 every row's anchor is still in the tree, exactly once ... ('runner_list_drift', 'plugins/audit/reference/execute-task.md', 'anchor occurs 0 time(s)')` and ends at 75/76 cases passed. The anchor was present once at HEAD, so this diff causes the failure. Fixing one red suite has made another red. The task gate selects only tests/test__refs.py, so it could not see this.",
-        "resolution": "In tools/prove-gates.py, change the `runner_list_drift` row's anchor to '`jest`, `vitest` and `maestro`. The output decides'. Change its payload to a list that has lost a runner, for example '`jest` and `maestro`. The output decides'. Then confirm `python3 tools/prove-gates.py --selftest` is green. Also check that rl1 still goes red under the mutated payload. Declare tools/prove-gates.py in the task's files and gate.",
-        "fixTask": "P230.35-5a4"
+        "resolution": "fixed in P230.35-5a4 (f5ff7b87e344): In tools/prove-gates.py, change the `runner_list_drift` row's anchor to '`jest`, `vitest` and `maestro`. The output decides'. Change its payload to a list that has lost a runner, for example '`jest` and `maestro`. The output decides'. Then confirm `python3 tools/prove-gates.py --selftest` is green. Also check that rl1 still goes red under the mutated payload. Declare tools/prove-gates.py in the task's files and gate.",
+        "fixTask": "P230.35-5a4",
+        "commit": "f5ff7b87e344",
+        "status": "fixed"
       },
       {
         "id": "P230-R3",
@@ -341,7 +343,7 @@
         "resolution": "Either say in the case's Windows label that the end marker is a weak proxy for the hook having stopped. Or, if a stronger portable signal is wanted, make the hook write a heartbeat file in a loop (for example `i=0; while [ $i -lt 5 ]; do i=$((i+1)); echo $i >> hook.beat; sleep 1; done`). The case would then read the file twice after the verb returns and require the line count not to grow."
       }
     ],
-    "outcome": "[findings: 41 - 8 high, 5 med, 28 low; 8 with a recorded fix commit]"
+    "outcome": "[findings: 41 - 8 high, 5 med, 28 low; 9 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -23377,7 +23379,7 @@
     {
       "id": "P230.35-5a4",
       "title": "fix P230-R2: contradicts task clause '(1) make every suite (a deferred wideni...",
-      "status": "in_progress",
+      "status": "done",
       "description": "contradicts task clause '(1) make every suite (a deferred widening) pass at the phase head'. The edit changes the text '`jest` and `vitest`. The output decides' to '`jest`, `vitest` and `maestro`. The output decides'. `tools/prove-gates.py` row `runner_list_drift` uses the old text as its mutation anchor, and the diff does not touch that file. I ran `python3 tools/prove-gates.py --selftest` once. It prints `FAIL c2 every row's anchor is still in the tree, exactly once ... ('runner_list_drift', 'plugins/audit/reference/execute-task.md', 'anchor occurs 0 time(s)')` and ends at 75/76 cases passed. The anchor was present once at HEAD, so this diff causes the failure. Fixing one red suite has made another red. The task gate selects only tests/test__refs.py, so it could not see this.\n\nAcceptance:\n(1) In tools/prove-gates.py, change the `runner_list_drift` row's anchor to '`jest`, `vitest` and `maestro`. The output decides'. Change its payload to a list that has lost a runner, for example '`jest` and `maestro`. The output decides'. Then confirm `python3 tools/prove-gates.py --selftest` is green. Also check that rl1 still goes red under the mutated payload. Declare tools/prove-gates.py in the task's files and gate.",
       "files": [
         "plugins/audit/reference/execute-task.md",
@@ -23409,13 +23411,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "f5ff7b87e344",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches tools/prove-gates.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P230.35-5a4 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-27T16:32:39Z",
-      "completedAt": null,
+      "completedAt": "2026-12-27T17:02:50Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -23555,17 +23557,17 @@
             "ms": 23457,
             "round": 1,
             "startedAt": "2026-12-27T17:01:30Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit f5ff7b87e344",
+            "kind": "commit",
+            "ms": 3829,
+            "startedAt": "2026-12-27T17:02:41Z"
           }
         ],
         "firstStartedAt": "2026-12-27T16:32:39Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-27T16:32:39Z",
-        "dirtyPaths": 3,
-        "record": "40805cdbc56c903738a7b251c7625d73"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -23969,6 +23971,18 @@
             "returnDigest": "sha256:47b7d72f80c43b67e669e270e8040a83b301ac59c520b912ce2fe409fb58c658"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "f5ff7b87e344",
+        "at": "2026-12-27T17:02:50Z",
+        "return": "P230.35-5a4 `reviewerRecord` (start 2026-12-27T16:32:39Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-27T16:36:51Z",
+        "basis": "tests.expectRedFirst is false on this tdd task: it names no case to prove a red by, so no red-first proof is owed",
+        "head": "2ac608b05347b5df09305920e6682acfe3b53f85",
+        "status": "not-attempted"
       }
     },
     {
@@ -24087,6 +24101,16 @@
           "at": "2026-12-27T17:01:26Z",
           "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-27T16:33:32Z over round {\"at\":\"2026-12-27T17:01:07Z\",\"round\":1}",
           "origin": "drive"
+        },
+        {
+          "at": "2026-12-27T17:03:11Z",
+          "text": "reviewer session 61cc073d-58e0-418d-b7cb-56f58885e52a round 0: total_cost_usd=0.2872774 (from its own result; stream P230.36-5a4.reviewer.20261227T170130Z.69974.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-27T17:03:24Z",
+          "text": "drive mark: integrated for the start of 2026-12-27T16:33:32Z: {\"followers\":[],\"head\":\"f5ff7b87e3442b288720be1cb6e24f8ad1c814e5\",\"over\":\"2026-12-27T17:00:40Z.fe4327\",\"paths\":[\"changelog.d/P230.36-5a4.fixed.md\",\"plugins/audit/scripts/governance/drive-phase.py\",\"tests/test_drive_phase.py\"],\"regate\":false}",
+          "origin": "drive"
         }
       ],
       "fixes": [
@@ -24132,6 +24156,19 @@
             "kind": "wait",
             "ms": 0,
             "startedAt": "2026-12-27T16:45:28Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P230.36-5a4.20261227T163332Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-27T17:01:29Z"
+          },
+          {
+            "basis": "durationMs in session record P230.36-5a4.20261227T163332Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 40913,
+            "round": 1,
+            "startedAt": "2026-12-27T17:01:30Z"
           }
         ],
         "firstStartedAt": "2026-12-27T16:33:32Z"
@@ -24158,6 +24195,21 @@
           "head": "2ac608b05347b5df09305920e6682acfe3b53f85",
           "startedAt": "2026-12-27T16:34:14Z",
           "ms": 125419
+        },
+        {
+          "role": "reviewer",
+          "start": "20261227T163332Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "61cc073d-58e0-418d-b7cb-56f58885e52a",
+          "record": ".claude/state/sessions/drive/P230.36-5a4.20261227T163332Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "modelAlias": "sonnet",
+          "cost": 0.2872774,
+          "stream": ".claude/state/sessions/P230.36-5a4.reviewer.20261227T170130Z.69974.jsonl",
+          "head": "2ac608b05347b5df09305920e6682acfe3b53f85",
+          "startedAt": "2026-12-27T17:01:30Z",
+          "ms": 40913
         }
       ],
       "lastRun": {
@@ -24455,6 +24507,31 @@
           "testsAddGaps": [],
           "testsAddUnchecked": [],
           "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-27T16:33:32Z",
+        "at": "2026-12-27T17:03:14Z",
+        "return": {
+          "findings": [],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Clause: 'treat every line after a `- Note of ` item up to the next `- ` item or blank-line-ended section end as part of it' and 'Add a csb case with a two-paragraph note, and a quiet twin where the retry reason is kept'. Diff: _without_rendered_notes removes each note the task holds by its exact multi-line rendering, so an internal blank line no longer ends the section; _section_items drops a `- Note of ` item with its continuation lines up to the next `- ` line; strip_note_lines(text, task=None) keeps the retry reason and its continuation. cold_prompt passes task, so the cold send-back quotes each note once. csb6/csb7 (two-paragraph note, with the retry-reason twin), csb8 and csb9 are added. The executor's claim (fix in strip_note_lines/_without_rendered_notes/_section_items, cold_prompt passes the task, csb6-9 added, twins csb7 and csb9) describes the diff; its 'old function restored -> red' is unrecorded. A stale multi-paragraph note the task no longer holds still leaves later paragraphs behind, as the clause's blank-line section end implies.",
+            "missing": [],
+            "redFirst": "could-not-prove",
+            "redFirstBasis": "Filed redFirst.status could-not-prove: `python3 tools/sweep-selftests.py tests/test_drive_phase.py` in a throwaway tree at HEAD timed out after 466 s and its process group was torn down; branch `not-run`; case csb6 sits in _csb_cold_sendback_cases, which no STAGES row names, so it could not be placed in one block. The writer's own 'old function restored -> csb6-9 red' is a claim with no recorded command or exit code.",
+            "inheritedTests": "not-asked",
+            "inheritedTestsBasis": "tests.gate is `python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py tests/test__refs.py`, which runs three whole test files. I read the added csb cases and the existing csb1-csb5 and the test_audit_lookup un5c case that reaches cold_prompt, not the rest of those files, so I did not judge whether other selected tests would still pass with the behaviour deleted."
+          },
+          "verdict": "clean",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-27T16:33:32Z",
+            "round": 1,
+            "tag": "2026-12-27T16:33:32Z round 1 sha256:38a238341ce435a1acbed50d8b1fe538345fea89d5b49c83b8e0bec8d71f79bd",
+            "returnDigest": "sha256:de402f8a91c15964c7dfa200c160b1f267e9bba12ec2b99a8796bcecc19b39d8"
+          }
         }
       }
     },
@@ -25100,6 +25177,9 @@
         "docs/audit/phases/P229.json",
         "docs/audit/journal",
         "docs/audit/evidence/returns"
+      ],
+      "retired": [
+        "P230.35-5a4"
       ]
     }
   },

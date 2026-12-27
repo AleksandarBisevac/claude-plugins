@@ -39868,11 +39868,22 @@ def _csb_cold_sendback_cases(check):
              {"at": "2000-01-01T00:00:01Z", "origin": "drive",
               "text": M.stop_note_text(_step_task(), "executor", "session")},
              {"at": "2999-01-01T00:00:00Z", "text": late, "origin": "operator"}]
+    para_a, para_b = "first paragraph of the note", "second paragraph of the note"
+    wide = "%s\n\n%s" % (para_a, para_b)
+    wide_item = "- Note of 2000-01-01T00:00:00Z: %s" % (wide,)
+    wide_plain = "Task title\n\n%s%s\n\nthe description\n" % (section, wide_item)
+    wide_retried = "Task title\n\n%s%s\n%s\n\nthe description\n" % (
+        section, reason_line, wide_item)
+    wide_notes = [{"at": "2000-01-01T00:00:00Z", "text": wide, "origin": "operator"},
+                  {"at": "2999-01-01T00:00:00Z", "text": late, "origin": "operator"}]
     texts = {}
     try:
         for name, task, text in (("noted", _step_task(notes=notes), plain),
                                  ("quiet", _step_task(), plain),
-                                 ("retried", _step_task(), retried)):
+                                 ("retried", _step_task(), retried),
+                                 ("wide", _step_task(notes=wide_notes), wide_plain),
+                                 ("wideretried", _step_task(notes=wide_notes[:1]),
+                                  wide_retried)):
             with open(brief, "w", encoding="utf-8") as fh:
                 fh.write(text)
             M.findings_dispatch(_step_ctx(), task, "writer", brief, lines, head,
@@ -39910,6 +39921,36 @@ def _csb_cold_sendback_cases(check):
           "heading: %r" % (texts["quiet"],),
           "Retry reason" not in texts["quiet"]
           and "Operator notes on this attempt:" not in texts["quiet"])
+    wide_said = texts["wide"]
+    check("csb6 a cold send-back of a two-paragraph operator note quotes each "
+          "paragraph once, in the corrections, and leaves none of it in the "
+          "brief's body: %r" % (wide_said,),
+          wide_said.count(para_a) == 1 and wide_said.count(para_b) == 1
+          and wide_said.count("- Note of ") == 2
+          and "Operator notes on this attempt:" not in wide_said
+          and wide_said.count("the description") == 1
+          and wide_said.index(para_b) < wide_said.index("the description")
+          < wide_said.index(head))
+    kept_wide = texts["wideretried"]
+    check("csb7 THE TWIN: with the retry reason kept beside a two-paragraph "
+          "note, the reason stays once under the brief's heading and each "
+          "paragraph is quoted once: %r" % (kept_wide,),
+          kept_wide.count(reason_line) == 1 and kept_wide.count(para_a) == 1
+          and kept_wide.count(para_b) == 1
+          and kept_wide.count("Operator notes on this attempt:") == 1
+          and kept_wide.index(reason_line) < kept_wide.index("\nthe description\n"))
+    two_lines = "- Note of 2000-01-01T00:00:00Z: line one\nline two"
+    bare = "Task title\n\n%s%s\n\nthe description\n" % (section, two_lines)
+    stripped = M.strip_note_lines(bare)
+    check("csb8 a multi-line note no task holds leaves with all its lines: %r"
+          % (stripped,),
+          stripped == "Task title\n\nthe description\n")
+    spilled = "- Retry reason given with this start: %s\nand it went on" % (reason,)
+    kept_reason = M.strip_note_lines(
+        "Task title\n\n%s%s\n%s\n\nthe description\n" % (section, spilled, two_lines))
+    check("csb9 THE TWIN: a retry reason's own second line stays when the note "
+          "below it goes: %r" % (kept_reason,),
+          kept_reason == "Task title\n\n%s%s\n\nthe description\n" % (section, spilled))
     check("csb3 THE PIN: the brief heading the drive strips is the one "
           "audit-lookup writes",
           M.BRIEF_NOTE_HEADINGS[0] == "%s:" % (_loader.load_script(

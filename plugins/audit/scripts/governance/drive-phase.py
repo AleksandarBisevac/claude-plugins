@@ -21892,13 +21892,13 @@ def warm_session(ctx, task, fix, tree=None):
 def cold_prompt(brief_text, task, head, lines):
     """The prompt a fresh session takes findings with: the notes rendered
     again for a fresh session (`correction_lines`, every note on `task` as it
-    stands now), the brief written at the task's hand-out with its note lines
+    stands now), the brief written at the task's hand-out with its notes
     taken out (`strip_note_lines`), then the findings under `head`. The brief
-    on disk was written before any note added since, so replaying its note
-    lines would hand the session a stale set; its start's retry reason is
-    not a note and stays where the brief put it."""
+    on disk was written before any note added since, so replaying its notes
+    would hand the session a stale set; its start's retry reason is not a
+    note and stays where the brief put it."""
     corrections = correction_lines(None, task)
-    brief = strip_note_lines(brief_text).rstrip("\n")
+    brief = strip_note_lines(brief_text, task).rstrip("\n")
     if not corrections:
         return "%s\n\n%s\n\n%s\n" % (brief, head, "\n".join(lines))
     return "%s\n%s\n%s\n\n%s\n" % ("\n".join(corrections), brief, head,
@@ -21914,18 +21914,50 @@ BRIEF_NOTE_HEADINGS = ("Operator notes on this attempt:",
 BRIEF_NOTE_LINE = "- Note of "
 
 
-def strip_note_lines(text):
+def _rendered_notes(task):
+    """The items a brief quotes `task`'s notes as, each exactly as written,
+    every line of a multi-line note included."""
+    operator, unattributed = _fr.prompt_notes(task or {})
+    return ["- Note of %s: %s" % (at, text) for at, text in operator + unattributed]
+
+
+def _without_rendered_notes(text, task):
+    """`text` with the first line-aligned occurrence of each item `task`'s
+    notes render as taken out whole - the only reading that holds a blank line
+    inside a note, which a section's own end would otherwise cut short."""
+    for item in _rendered_notes(task):
+        text = text.replace("\n" + item + "\n", "\n", 1)
+    return text
+
+
+def _section_items(body):
+    """`body`, a section's lines after its heading and lead, without the
+    `BRIEF_NOTE_LINE` items: a line not opening with `- ` continues the item
+    above it, so a note's later lines leave with the note."""
+    kept, in_note = [], False
+    for line in body:
+        if line.startswith("- "):
+            in_note = line.startswith(BRIEF_NOTE_LINE)
+        if not in_note:
+            kept.append(line)
+    return kept
+
+
+def strip_note_lines(text, task=None):
     """`text` with every `BRIEF_NOTE_LINE` item of a section opening on a
-    `BRIEF_NOTE_HEADINGS` line removed. A section left with other items - the
-    start's retry reason - keeps its heading, lead and closing blank line; a
-    section left with none is removed whole."""
+    `BRIEF_NOTE_HEADINGS` line removed, a multi-line item with all its lines.
+    The notes `task` holds come out first by their exact rendering, so one
+    with a blank line inside leaves nothing behind; any other item runs to
+    the next `- ` line or the section's closing blank line. A section left
+    with other items - the start's retry reason - keeps its heading, lead and
+    closing blank line; a section left with none is removed whole."""
     out, section = [], None
-    for line in text.split("\n"):
+    for line in _without_rendered_notes(text, task).split("\n"):
         if section is not None:
             if line != "":
                 section.append(line)
                 continue
-            items = [ln for ln in section[2:] if not ln.startswith(BRIEF_NOTE_LINE)]
+            items = _section_items(section[2:])
             out += section[:2] + items + [""] if items else []
             section = None
             continue
@@ -21934,7 +21966,7 @@ def strip_note_lines(text):
             continue
         out.append(line)
     if section is not None:
-        items = [ln for ln in section[2:] if not ln.startswith(BRIEF_NOTE_LINE)]
+        items = _section_items(section[2:])
         out += section[:2] + items if items else []
     return "\n".join(out)
 
