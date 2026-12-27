@@ -25611,6 +25611,22 @@
       "taskId": null,
       "fixedIn": null,
       "notes": null
+    },
+    {
+      "id": "BUG-176-kll",
+      "title": "Four recorded CI reds are not reached by the current selector from their task's declared files",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-27T21:44:33Z",
+      "reportedBy": null,
+      "description": "tools/affected-regressions.json 'unattributed' holds four CI pairs (red suites tests/test__utc_stamp.py, tests/test_run_test_gate.py, tests/test_stamp_verification.py, tests/test_usage_ledger.py) whose changed paths - the declared files of the task closed before the run - the current tools/affected.py related listing does not reach. Either the red belongs to another commit on the CI head (misattribution) or the selector has a hole; decide per pair by replaying the actual CI head diff, and move each confirmed pair into 'pairs'.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {

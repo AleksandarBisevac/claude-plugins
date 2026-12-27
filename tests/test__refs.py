@@ -29,6 +29,7 @@ Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 
 import ast
 import hashlib
+import io
 import json
 import os
 import re
@@ -4483,6 +4484,91 @@ def _executor_name_cases(check):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def _miss_module():
+    """`tools/measure-affected-miss.py`, loaded by path: its name is not importable."""
+    import importlib.util
+    path = os.path.join(M.REPO_ROOT, "tools", "measure-affected-miss.py")
+    spec = importlib.util.spec_from_file_location("measure_affected_miss_refs", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _affected_regression_cases(check):
+    """(ar) The fixed regression set: every recorded (changed paths, red suite)
+    pair is named by the selector in this checkout, and a selector that drops one
+    pair's suite is refused for exactly that pair."""
+    mam = _miss_module()
+    set_path = os.path.join(M.REPO_ROOT, mam.REGRESSIONS_REL)
+    pairs, error = mam.load_regressions(set_path)
+    check("ar0 the committed regression set reads, and holds pairs: %r" % (error,),
+          error is None and len(pairs) > 0)
+    if error:
+        return
+    related = mam.current_related()
+    seen = {}
+
+    def real(paths):
+        key = tuple(paths)
+        if key not in seen:
+            seen[key] = related(paths)
+        return seen[key]
+
+    out = io.StringIO()
+    rc = mam.check_regressions(set_path, out, related=real)
+    check("ar1 the regression set is green against today's selector: every pair's "
+          "red suite is listed for its changed paths: %r" % (out.getvalue()[-600:],),
+          rc == 0 and mam.regression_misses(pairs, real) == []
+          and out.getvalue().count("MISS ") == 0)
+    victim = pairs[len(pairs) // 2]
+
+    def narrowed(paths):
+        listed = real(paths)
+        if list(paths) == list(victim["changed"]):
+            return [p for p in listed if p != victim["red"]]
+        return listed
+
+    out = io.StringIO()
+    rc = mam.check_regressions(set_path, out, related=narrowed)
+    missed = mam.regression_misses(pairs, narrowed)
+    expect = [p for p in pairs if p["changed"] == victim["changed"]
+              and p["red"] == victim["red"]]
+    check("ar2 THE RED TWIN: a selector stub that drops one recorded pair's suite is "
+          "refused, naming that pair and no other: %r" % (missed,),
+          rc == 1 and len(missed) == len(expect) >= 1
+          and all(m["red"] == victim["red"] and m["changed"] == victim["changed"]
+                  for m in missed)
+          and out.getvalue().count("MISS ") == len(expect))
+    absent = [(p.get("commit"), q) for p in pairs
+              for q in list(p["changed"]) + [p["red"]]
+              if not os.path.isfile(os.path.join(M.REPO_ROOT, q))]
+    check("ar3 every pair in the set names changed paths and a red suite that exist "
+          "in the tree: %r" % (absent[:5],), absent == [])
+    tmp = tempfile.mkdtemp()
+    try:
+        fake = os.path.join(tmp, "set.json")
+        with open(fake, "w", encoding="utf-8") as fh:
+            json.dump({"pairs": [{"commit": "0000000deadbeef", "changed": ["tools/affected.py"],
+                                  "red": "tests/test__affected_tests.py"}]}, fh)
+        got, err = mam.load_regressions(fake)
+        check("ar4 a pair whose commit resolves nowhere still reads: the commit is "
+              "provenance, the paths and the suite are the data: %r" % (err,),
+              err is None and len(got) == 1)
+        with open(fake, "w", encoding="utf-8") as fh:
+            json.dump({"pairs": [{"commit": "0000000deadbeef", "changed": ["tools/affected.py"]}]}, fh)
+        got, err = mam.load_regressions(fake)
+        check("ar5 ...and the twin: a pair naming no red suite is refused, by index, "
+              "rather than read as selected: %r" % (err,),
+              got is None and err is not None and "pair 0" in err)
+        with open(fake, "w", encoding="utf-8") as fh:
+            json.dump({"pairs": []}, fh)
+        got, err = mam.load_regressions(fake)
+        check("ar6 an emptied set is refused, never read as green: %r" % (err,),
+              got is None and "holds no pair" in (err or ""))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def _selftest():
     def body(check):
         _cases(check)
@@ -4492,6 +4578,7 @@ def _selftest():
         _harness.stage(check, "sl-block", _split_literal_cases)
         _harness.stage(check, "ea-block", _executor_agent_cases)
         _harness.stage(check, "nx-block", _executor_name_cases)
+        _harness.stage(check, "ar-block", _affected_regression_cases)
     return _harness.run(body)
 
 

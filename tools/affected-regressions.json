@@ -1,0 +1,1577 @@
+{
+ "about": "Each pair is a change and a suite that went red because of it while the task gate did not run that suite. `changed` and `red` are the data a case reads; `commit` is provenance only and need not resolve in this clone. `source` says where the red was seen: `deferred-red` a phase gate's deferred red, `ci-red` a CI run's first failing suite. Read by tools/measure-affected-miss.py --regressions. `unattributed` holds CI pairs left out of the set: their changed paths are the declared files of the task closed before the run, the selector the set was recorded against did not reach the red suite from them, and the run's head carried other commits, so the red is not shown to be the change's. No case reads them.",
+ "pairs": [
+  {
+   "changed": [
+    ".claude/settings.json",
+    "COMPATIBILITY.md",
+    "SECURITY.md",
+    "plugins/audit/hooks/hooks.json",
+    "tests/test_hooks.py",
+    "tools/gate-parity.py",
+    "tools/prove-gates.py"
+   ],
+   "commit": "0bd900ffbf0a",
+   "red": "tests/test__affected_tests.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "plugins/audit/scripts/governance/full-gate.py",
+    "tests/test_full_gate.py"
+   ],
+   "commit": "c83cc125b22e",
+   "red": "tests/test__affected_tests.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "changelog.d/P224.36-m69.fixed.md",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "tests/test__evidence_io.py",
+    "tests/test__refs.py",
+    "tests/test_drive_phase.py",
+    "tools/affected.py"
+   ],
+   "commit": "04719a0b65ed",
+   "red": "tests/test__clause_coverage.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P218.6.added.md",
+    "plugins/audit/README.md",
+    "plugins/audit/schema/audit-config.schema.json",
+    "plugins/audit/scripts/config/_config_rules.py",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "plugins/audit/scripts/panel/_panel_settings.py",
+    "tests/test__config_rules.py",
+    "tests/test__evidence_io.py",
+    "tests/test_drive_phase.py",
+    "tools/affected.py"
+   ],
+   "commit": "a40b683c2682",
+   "red": "tests/test__clause_coverage.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    ".claude/audit.config.json",
+    "COMPATIBILITY.md",
+    "changelog.d/P226.1.added.md",
+    "plugins/audit/hooks/_config.py",
+    "plugins/audit/reference/config.md",
+    "plugins/audit/schema/audit-config.schema.json",
+    "plugins/audit/scripts/governance/run-test-gate.py",
+    "plugins/audit/scripts/manifest/_branch.py",
+    "tests/test__config.py",
+    "tests/test__config_rules.py",
+    "tests/test__manifest_phases.py",
+    "tests/test__refs.py",
+    "tests/test_run_test_gate.py",
+    "tools/check-example-ledgers.py",
+    "tools/sweep-selftests.py"
+   ],
+   "commit": "a43936162bfa",
+   "red": "tests/test__clause_coverage.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P217.7.added.md",
+    "plugins/audit/README.md",
+    "plugins/audit/commands/task.md",
+    "plugins/audit/reference/verbs-in-full.md",
+    "plugins/audit/scripts/manifest/audit-task.py",
+    "tests/test_audit_task.py",
+    "tools/prove-gates.py"
+   ],
+   "commit": "0ca159411058",
+   "red": "tests/test__config.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "plugins/audit/README.md",
+    "plugins/audit/commands/task.md",
+    "plugins/audit/reference/verbs-in-full.md",
+    "plugins/audit/scripts/governance/_scoped_commit.py",
+    "plugins/audit/scripts/governance/commit-task-work.py",
+    "plugins/audit/scripts/manifest/audit-task.py",
+    "tests/test__refs.py",
+    "tests/test__scoped_commit.py",
+    "tests/test_audit_task.py",
+    "tests/test_commit_task_work.py",
+    "tools/prove-gates.py"
+   ],
+   "commit": "5ca4b1c3d3f1",
+   "red": "tests/test__config.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P220.2.added.md",
+    "plugins/audit/scripts/status/audit-lookup.py",
+    "tests/test_audit_lookup.py"
+   ],
+   "commit": "782695d76386",
+   "red": "tests/test__config.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "plugins/audit/scripts/governance/_decide.py",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "tests/test__decide.py",
+    "tests/test__evidence_io.py",
+    "tests/test_drive_phase.py",
+    "tools/affected.py"
+   ],
+   "commit": "c55f00a11f5d",
+   "red": "tests/test__config.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P221.18.fixed.md",
+    "plugins/audit/commands/task.md",
+    "plugins/audit/scripts/manifest/audit-task.py",
+    "tests/test__refs.py",
+    "tests/test_audit_task.py",
+    "tools/prove-gates.py"
+   ],
+   "commit": "dd6f5f4035be",
+   "red": "tests/test__config.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "plugins/audit/scripts/manifest/audit-task.py",
+    "tests/test_audit_task.py"
+   ],
+   "commit": "e35d27b4b223",
+   "red": "tests/test__config.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P218.4.added.md",
+    "plugins/audit/agents/audit-reviewer.md",
+    "plugins/audit/scripts/status/_impact.py",
+    "plugins/audit/scripts/status/audit-lookup.py",
+    "tests/test__impact.py",
+    "tests/test_audit_lookup.py",
+    "tools/prove-gates.py"
+   ],
+   "commit": "f4683a3c5840",
+   "red": "tests/test__config.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P217.4.changed.md",
+    "plugins/audit/scripts/governance/_evidence_io.py",
+    "tests/test__evidence_io.py"
+   ],
+   "commit": "02474c23547f",
+   "red": "tests/test__deps.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "tests/test_drive_phase.py"
+   ],
+   "commit": "136c5ee7a1e9",
+   "red": "tests/test__deps.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P218.8-jf5.fixed.md",
+    "plugins/audit/scripts/governance/_decide.py",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "tests/test__decide.py",
+    "tests/test__evidence_io.py",
+    "tests/test_drive_phase.py",
+    "tools/affected.py"
+   ],
+   "commit": "2002cccf718c",
+   "red": "tests/test__deps.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "plugins/audit/README.md",
+    "plugins/audit/commands/task.md",
+    "plugins/audit/reference/verbs-in-full.md",
+    "plugins/audit/scripts/governance/_scoped_commit.py",
+    "plugins/audit/scripts/governance/commit-task-work.py",
+    "plugins/audit/scripts/manifest/audit-task.py",
+    "tests/test__refs.py",
+    "tests/test__scoped_commit.py",
+    "tests/test_audit_task.py",
+    "tests/test_commit_task_work.py",
+    "tools/prove-gates.py"
+   ],
+   "commit": "5ca4b1c3d3f1",
+   "red": "tests/test__deps.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P217.15-2b2.fixed.md",
+    "plugins/audit/scripts/governance/_evidence_io.py",
+    "plugins/audit/scripts/governance/run-test-gate.py",
+    "tests/test__evidence_io.py",
+    "tests/test_run_test_gate.py"
+   ],
+   "commit": "6fe3972be1af",
+   "red": "tests/test__deps.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "plugins/audit/scripts/status/_status_facts.py",
+    "plugins/audit/scripts/status/audit-status.py",
+    "tests/test__status_facts.py",
+    "tests/test_audit_status.py"
+   ],
+   "commit": "72afcdf04662",
+   "red": "tests/test__deps.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "tests/test__evidence_io.py",
+    "tests/test__refs.py",
+    "tests/test_drive_phase.py",
+    "tools/affected.py"
+   ],
+   "commit": "7817b0c5578a",
+   "red": "tests/test__deps.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "tests/test_drive_phase.py"
+   ],
+   "commit": "b0a3678c2a87",
+   "red": "tests/test__deps.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "plugins/audit/commands/worktree.md",
+    "plugins/audit/scripts/git/manage-worktrees.py",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "tests/test__evidence_io.py",
+    "tests/test_drive_phase.py",
+    "tests/test_manage_worktrees.py",
+    "tools/affected.py"
+   ],
+   "commit": "ba281f56e5c3",
+   "red": "tests/test__deps.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "plugins/audit/scripts/governance/_suite_command.py",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "plugins/audit/scripts/governance/stamp-verification.py",
+    "tests/test__suite_command.py",
+    "tests/test_drive_phase.py",
+    "tests/test_stamp_verification.py"
+   ],
+   "commit": "ed504a15dbef",
+   "red": "tests/test__deps.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P218.4.added.md",
+    "plugins/audit/agents/audit-reviewer.md",
+    "plugins/audit/scripts/status/_impact.py",
+    "plugins/audit/scripts/status/audit-lookup.py",
+    "tests/test__impact.py",
+    "tests/test_audit_lookup.py",
+    "tools/prove-gates.py"
+   ],
+   "commit": "f4683a3c5840",
+   "red": "tests/test__deps.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P217.7.added.md",
+    "plugins/audit/README.md",
+    "plugins/audit/commands/task.md",
+    "plugins/audit/reference/verbs-in-full.md",
+    "plugins/audit/scripts/manifest/audit-task.py",
+    "tests/test_audit_task.py",
+    "tools/prove-gates.py"
+   ],
+   "commit": "0ca159411058",
+   "red": "tests/test__evidence_io.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    ".github/ISSUE_TEMPLATE/config.yml",
+    "PLUGIN-BUILD-GUIDE.md",
+    "SECURITY.md",
+    "changelog.d/P219.4.added.md",
+    "docs/research/guard-ownership-design.md",
+    "plugins/audit/hooks/_config.py",
+    "plugins/audit/scripts/config/validate-config.py",
+    "plugins/audit/scripts/panel/_panel_write.py",
+    "tests/test__panel_page.py",
+    "tests/test__panel_write.py",
+    "tests/test_guard_secrets_read.py",
+    "tests/test_hooks.py",
+    "tests/test_validate_config.py",
+    "tools/check-committed-pii.py",
+    "tools/check-git-pipeline.py",
+    "tools/gate-parity.py",
+    "tools/prove-gates.py",
+    "tools/sweep-selftests.py"
+   ],
+   "commit": "14b002876587",
+   "red": "tests/test__evidence_io.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "plugins/audit/commands/task.md",
+    "plugins/audit/scripts/manifest/audit-task.py",
+    "tests/test_audit_task.py"
+   ],
+   "commit": "3792a0eaf89d",
+   "red": "tests/test__evidence_io.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P220.8.added.md",
+    "plugins/audit/reference/execute-task.md",
+    "plugins/audit/scripts/governance/_clause_coverage.py",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "plugins/audit/scripts/status/audit-lookup.py",
+    "tests/test__clause_coverage.py",
+    "tests/test__evidence_io.py",
+    "tests/test_audit_lookup.py",
+    "tests/test_drive_phase.py",
+    "tools/affected.py",
+    "tools/prove-gates.py"
+   ],
+   "commit": "82d8896417e3",
+   "red": "tests/test__impact.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P220.1.added.md",
+    "plugins/audit/scripts/status/_reuse.py",
+    "plugins/audit/scripts/status/audit-lookup.py",
+    "tests/test__affected_tests.py",
+    "tests/test__deps.py",
+    "tests/test__doctor_trail.py",
+    "tests/test__refs.py",
+    "tests/test__reuse.py",
+    "tests/test_audit_lookup.py",
+    "tests/test_drive_phase.py",
+    "tools/affected.py",
+    "tools/lints/_deps.py",
+    "tools/prove-gates.py"
+   ],
+   "commit": "a1cc74ff6710",
+   "red": "tests/test__locks.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "plugins/audit/hooks/_config.py",
+    "plugins/audit/hooks/require-plan.py",
+    "tests/test__config.py",
+    "tests/test_require_plan.py",
+    "tools/lints/_deps.py"
+   ],
+   "commit": "9ec9402716c1",
+   "red": "tests/test__manifest_io.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P217.7.added.md",
+    "plugins/audit/README.md",
+    "plugins/audit/commands/task.md",
+    "plugins/audit/reference/verbs-in-full.md",
+    "plugins/audit/scripts/manifest/audit-task.py",
+    "tests/test_audit_task.py",
+    "tools/prove-gates.py"
+   ],
+   "commit": "0ca159411058",
+   "red": "tests/test__manifest_merge.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "plugins/audit/scripts/manifest/audit-task.py",
+    "tests/test__config.py",
+    "tests/test_audit_task.py"
+   ],
+   "commit": "769698f97a3f",
+   "red": "tests/test__manifest_merge.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "tests/test__evidence_io.py",
+    "tests/test_drive_phase.py",
+    "tools/affected.py"
+   ],
+   "commit": "01675015015d",
+   "red": "tests/test__output_lints.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "plugins/audit/commands/worktree.md",
+    "plugins/audit/scripts/git/manage-worktrees.py",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "tests/test__evidence_io.py",
+    "tests/test_drive_phase.py",
+    "tests/test_manage_worktrees.py",
+    "tools/affected.py"
+   ],
+   "commit": "ba281f56e5c3",
+   "red": "tests/test__output_lints.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "plugins/audit/scripts/governance/commit-task-work.py",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "plugins/audit/scripts/manifest/audit-task.py",
+    "tests/test__evidence_io.py",
+    "tests/test_audit_task.py",
+    "tests/test_commit_task_work.py",
+    "tests/test_drive_phase.py",
+    "tools/affected.py"
+   ],
+   "commit": "04be3d4e0ee8",
+   "red": "tests/test__refs.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P218.1.changed.md",
+    "plugins/audit/reference/manifest-conventions.md",
+    "plugins/audit/scripts/governance/_clause_coverage.py",
+    "plugins/audit/scripts/manifest/audit-task.py",
+    "tests/test__clause_coverage.py",
+    "tests/test_audit_task.py",
+    "tools/prove-gates.py"
+   ],
+   "commit": "1432b45d1f13",
+   "red": "tests/test__refs.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "plugins/audit/README.md",
+    "plugins/audit/hooks/_config.py",
+    "plugins/audit/schema/audit-config.schema.json",
+    "plugins/audit/scripts/config/_config_rules.py",
+    "plugins/audit/scripts/governance/run-agent-session.py",
+    "plugins/audit/scripts/panel/_panel_settings.py",
+    "plugins/audit/scripts/ui/panel/settings.js",
+    "plugins/audit/templates/audit.config.example.json",
+    "tests/test__config.py",
+    "tests/test__config_rules.py",
+    "tests/test__panel_settings.py",
+    "tests/test_run_agent_session.py"
+   ],
+   "commit": "221a5830f1c5",
+   "red": "tests/test__refs.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "COMPATIBILITY.md",
+    "changelog.d/P225.1.changed.md",
+    "plugins/audit/README.md",
+    "plugins/audit/reference/execute-task.md",
+    "plugins/audit/reference/verbs-in-full.md",
+    "plugins/audit/schema/audit-config.schema.json",
+    "plugins/audit/schema/audit-plan.schema.json",
+    "plugins/audit/scripts/config/_config_rules.py",
+    "plugins/audit/scripts/governance/_journal_io.py",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "plugins/audit/scripts/governance/run-agent-session.py",
+    "plugins/audit/scripts/manifest/_branch.py",
+    "plugins/audit/scripts/manifest/audit-task.py",
+    "plugins/audit/scripts/panel/_panel_settings.py",
+    "tests/test__config_rules.py",
+    "tests/test__manifest_phases.py",
+    "tests/test_audit_task.py",
+    "tests/test_drive_phase.py",
+    "tests/test_run_agent_session.py",
+    "tools/prove-gates.py"
+   ],
+   "commit": "2685de386514",
+   "red": "tests/test__refs.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "plugins/audit/scripts/_ui_theme.py",
+    "plugins/audit/scripts/ui/panel-css/composition.css",
+    "plugins/audit/scripts/ui/report-css/forced-colors.css",
+    "plugins/audit/scripts/ui/report-css/tables.css",
+    "tests/test__ui_theme.py",
+    "tests/test_render_report.py",
+    "tools/ui-tests/table-fit.test.mjs"
+   ],
+   "commit": "2fb0ee13cf72",
+   "red": "tests/test__refs.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "COMPATIBILITY.md",
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P219.2.added.md",
+    "plugins/audit/README.md",
+    "plugins/audit/hooks/_config.py",
+    "plugins/audit/schema/audit-config.schema.json",
+    "plugins/audit/scripts/config/_config_rules.py",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "plugins/audit/scripts/manifest/_branch.py",
+    "plugins/audit/scripts/manifest/_manifest_vocab.py",
+    "plugins/audit/scripts/panel/_panel_settings.py",
+    "tests/test__config_rules.py",
+    "tests/test__evidence_io.py",
+    "tests/test__manifest_phases.py",
+    "tests/test__panel_settings.py",
+    "tests/test_drive_phase.py",
+    "tools/affected.py",
+    "tools/prove-gates.py"
+   ],
+   "commit": "3833552328e5",
+   "red": "tests/test__refs.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "plugins/audit/reference/execute-task.md",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "tests/test_drive_phase.py"
+   ],
+   "commit": "5bba2ae85fb5",
+   "red": "tests/test__refs.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P220.14-y84.fixed.md",
+    "plugins/audit/reference/execute-task.md",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "tests/test__evidence_io.py",
+    "tests/test_drive_phase.py",
+    "tools/affected.py",
+    "tools/prove-gates.py"
+   ],
+   "commit": "6ed90dbcde74",
+   "red": "tests/test__refs.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "COMPATIBILITY.md",
+    "plugins/audit/README.md",
+    "plugins/audit/scripts/panel/_panel_settings.py",
+    "tests/test__panel_settings.py"
+   ],
+   "commit": "709d761e7dca",
+   "red": "tests/test__refs.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "plugins/audit/reference/phase-signoff.md",
+    "plugins/audit/scripts/governance/run-test-gate.py",
+    "tests/test_run_test_gate.py"
+   ],
+   "commit": "7475bbcbcc18",
+   "red": "tests/test__refs.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P218.6.added.md",
+    "plugins/audit/README.md",
+    "plugins/audit/schema/audit-config.schema.json",
+    "plugins/audit/scripts/config/_config_rules.py",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "plugins/audit/scripts/panel/_panel_settings.py",
+    "tests/test__config_rules.py",
+    "tests/test__evidence_io.py",
+    "tests/test_drive_phase.py",
+    "tools/affected.py"
+   ],
+   "commit": "a40b683c2682",
+   "red": "tests/test__refs.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "plugins/audit/hooks/guard-bash-writes.py",
+    "plugins/audit/scripts/manifest/_merge_install.py",
+    "plugins/audit/scripts/manifest/merge-manifest.py",
+    "tests/test_guard_bash_writes.py",
+    "tests/test_merge_manifest.py"
+   ],
+   "commit": "a5bb775f1df0",
+   "red": "tests/test__refs.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "COMPATIBILITY.md",
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P218.12-jf5.changed.md",
+    "plugins/audit/README.md",
+    "plugins/audit/hooks/_config.py",
+    "plugins/audit/scripts/manifest/_branch.py",
+    "plugins/audit/scripts/manifest/_manifest_vocab.py",
+    "plugins/audit/scripts/panel/_panel_settings.py",
+    "tests/test__config_rules.py",
+    "tests/test__manifest_phases.py",
+    "tests/test__panel_settings.py",
+    "tools/prove-gates.py"
+   ],
+   "commit": "bd324a909d52",
+   "red": "tests/test__refs.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P218.8-jf5.fixed.md",
+    "plugins/audit/scripts/governance/_decide.py",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "tests/test__decide.py",
+    "tests/test__evidence_io.py",
+    "tests/test_drive_phase.py",
+    "tools/affected.py"
+   ],
+   "commit": "2002cccf718c",
+   "red": "tests/test__worktrees.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P221.4.added.md",
+    "plugins/audit/commands/task.md",
+    "plugins/audit/scripts/manifest/audit-task.py",
+    "tests/test_audit_task.py",
+    "tools/prove-gates.py"
+   ],
+   "commit": "3432f3137308",
+   "red": "tests/test_audit_journal.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "plugins/audit/hooks/_config.py",
+    "plugins/audit/hooks/require-plan.py",
+    "tests/test__config.py",
+    "tests/test_require_plan.py",
+    "tools/lints/_deps.py"
+   ],
+   "commit": "9ec9402716c1",
+   "red": "tests/test_audit_journal.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "plugins/audit/scripts/manifest/audit-task.py",
+    "tests/test_audit_task.py"
+   ],
+   "commit": "72f4d7eb93fb",
+   "red": "tests/test_audit_lookup.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "plugins/audit/agents/audit-reviewer.md",
+    "plugins/audit/scripts/status/audit-lookup.py",
+    "tests/test__evidence_io.py",
+    "tests/test_audit_lookup.py",
+    "tools/affected.py",
+    "tools/lints/_deps.py"
+   ],
+   "commit": "03c9ec7ad29d",
+   "red": "tests/test_audit_task.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P218.3.changed.md",
+    "plugins/audit/agents/audit-reviewer.md",
+    "plugins/audit/schema/audit-config.schema.json",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "plugins/audit/scripts/manifest/_filed_returns.py",
+    "plugins/audit/scripts/status/audit-lookup.py",
+    "tests/test__evidence_io.py",
+    "tests/test__filed_returns.py",
+    "tests/test_audit_lookup.py",
+    "tests/test_drive_phase.py",
+    "tools/affected.py",
+    "tools/prove-gates.py",
+    "tools/sweep-selftests.py"
+   ],
+   "commit": "18307ae547e0",
+   "red": "tests/test_audit_task.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P220.5.added.md",
+    "plugins/audit/agents/audit-reviewer.md",
+    "plugins/audit/scripts/status/audit-lookup.py",
+    "tests/test__refs.py",
+    "tests/test_audit_lookup.py",
+    "tools/prove-gates.py"
+   ],
+   "commit": "b7aca8eb21ac",
+   "red": "tests/test_audit_task.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P218.4.added.md",
+    "plugins/audit/agents/audit-reviewer.md",
+    "plugins/audit/scripts/status/_impact.py",
+    "plugins/audit/scripts/status/audit-lookup.py",
+    "tests/test__impact.py",
+    "tests/test_audit_lookup.py",
+    "tools/prove-gates.py"
+   ],
+   "commit": "f4683a3c5840",
+   "red": "tests/test_audit_task.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "plugins/audit/commands/task.md",
+    "plugins/audit/scripts/manifest/audit-task.py",
+    "tests/test_audit_task.py"
+   ],
+   "commit": "3792a0eaf89d",
+   "red": "tests/test_commit_task_work.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "plugins/audit/scripts/panel/_panel_usage.py",
+    "tests/test__panel_usage.py"
+   ],
+   "commit": "36d2dc6e2b01",
+   "red": "tests/test_drive_phase.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "plugins/audit/reference/phase-signoff.md",
+    "plugins/audit/scripts/governance/run-test-gate.py",
+    "tests/test_run_test_gate.py"
+   ],
+   "commit": "7475bbcbcc18",
+   "red": "tests/test_drive_phase.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    ".claude/audit.config.json",
+    "COMPATIBILITY.md",
+    "changelog.d/P226.1.added.md",
+    "plugins/audit/hooks/_config.py",
+    "plugins/audit/reference/config.md",
+    "plugins/audit/schema/audit-config.schema.json",
+    "plugins/audit/scripts/governance/run-test-gate.py",
+    "plugins/audit/scripts/manifest/_branch.py",
+    "tests/test__config.py",
+    "tests/test__config_rules.py",
+    "tests/test__manifest_phases.py",
+    "tests/test__refs.py",
+    "tests/test_run_test_gate.py",
+    "tools/check-example-ledgers.py",
+    "tools/sweep-selftests.py"
+   ],
+   "commit": "a43936162bfa",
+   "red": "tests/test_drive_phase.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "plugins/audit/scripts/manifest/_manifest_merge.py",
+    "plugins/audit/scripts/manifest/audit-task.py",
+    "tests/test__manifest_merge.py",
+    "tests/test_audit_task.py"
+   ],
+   "commit": "bec8c90f2165",
+   "red": "tests/test_drive_phase.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P221.18.fixed.md",
+    "plugins/audit/commands/task.md",
+    "plugins/audit/scripts/manifest/audit-task.py",
+    "tests/test__refs.py",
+    "tests/test_audit_task.py",
+    "tools/prove-gates.py"
+   ],
+   "commit": "dd6f5f4035be",
+   "red": "tests/test_drive_phase.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "plugins/audit/reference/execute-task.md",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "tests/test_drive_phase.py"
+   ],
+   "commit": "5bba2ae85fb5",
+   "red": "tests/test_drive_without_model.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P219.3.added.md",
+    "plugins/audit/README.md",
+    "plugins/audit/commands/task.md",
+    "plugins/audit/reference/manifest-conventions.md",
+    "plugins/audit/reference/verbs-in-full.md",
+    "plugins/audit/scripts/manifest/audit-task.py",
+    "tests/test__refs.py",
+    "tests/test_audit_task.py",
+    "tools/lints/_deps.py",
+    "tools/prove-gates.py"
+   ],
+   "commit": "9fb84c633730",
+   "red": "tests/test_full_gate.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "plugins/audit/schema/audit-plan.schema.json",
+    "tests/test_validate_manifest.py"
+   ],
+   "commit": "c28452dcfe48",
+   "red": "tests/test_gen_demo_manifest.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "changelog.d/P225.5-aqu.fixed.md",
+    "plugins/audit/schema/audit-plan.schema.json",
+    "plugins/audit/scripts/governance/commit-task-work.py",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "tests/test__evidence_io.py",
+    "tests/test__refs.py",
+    "tests/test_commit_task_work.py",
+    "tests/test_drive_phase.py",
+    "tools/affected.py"
+   ],
+   "commit": "ae5fe8560f81",
+   "red": "tests/test_run_agent_session.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P222.4.fixed.md",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "tests/test__evidence_io.py",
+    "tests/test__refs.py",
+    "tests/test_drive_phase.py",
+    "tools/affected.py"
+   ],
+   "commit": "1383fbeb91f5",
+   "red": "tests/test_run_test_gate.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "plugins/audit/scripts/governance/run-agent-session.py",
+    "tests/test_run_agent_session.py"
+   ],
+   "commit": "d8501691fd12",
+   "red": "tests/test_run_test_gate.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    ".claude/hooks/guard-uncommitted.py",
+    ".github/ISSUE_TEMPLATE/config.yml",
+    "PLUGIN-BUILD-GUIDE.md",
+    "SECURITY.md",
+    "changelog.d/P219.6.documentation.md",
+    "docs/research/guard-ownership-design.md",
+    "plugins/audit/README.md",
+    "plugins/audit/hooks/_config.py",
+    "plugins/audit/reference/orchestrator.md",
+    "tests/test__panel_page.py",
+    "tests/test__refs.py",
+    "tests/test_guard_secrets_read.py",
+    "tests/test_hooks.py",
+    "tools/check-committed-pii.py",
+    "tools/check-git-pipeline.py",
+    "tools/gate-parity.py",
+    "tools/prove-gates.py"
+   ],
+   "commit": "6568957ea5d4",
+   "red": "tests/test_stamp_verification.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "plugins/audit/scripts/governance/run-test-gate.py",
+    "tests/test_run_test_gate.py"
+   ],
+   "commit": "d7bdc99a5c8c",
+   "red": "tests/test_stamp_verification.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "plugins/audit/scripts/governance/_invariants.py",
+    "plugins/audit/scripts/governance/_scoped_commit.py",
+    "plugins/audit/scripts/governance/commit-task-work.py",
+    "plugins/audit/scripts/manifest/audit-task.py",
+    "tests/test__invariants.py",
+    "tests/test__scoped_commit.py",
+    "tests/test_audit_task.py",
+    "tests/test_commit_task_work.py"
+   ],
+   "commit": "5652a0e2591a",
+   "red": "tools/_suite.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P218.19-jf5.fixed.md",
+    "plugins/audit/agents/audit-reviewer.md",
+    "plugins/audit/scripts/status/_impact.py",
+    "plugins/audit/scripts/status/audit-lookup.py",
+    "tests/test__impact.py",
+    "tests/test_audit_lookup.py",
+    "tools/prove-gates.py"
+   ],
+   "commit": "d6ed15d4fa21",
+   "red": "tools/check-example-ledgers.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "plugins/audit/scripts/_ui_theme.py",
+    "plugins/audit/scripts/ui/panel-css/composition.css",
+    "plugins/audit/scripts/ui/report-css/forced-colors.css",
+    "plugins/audit/scripts/ui/report-css/tables.css",
+    "tests/test__ui_theme.py",
+    "tests/test_render_report.py",
+    "tools/ui-tests/table-fit.test.mjs"
+   ],
+   "commit": "2fb0ee13cf72",
+   "red": "tools/check-rendered-artifacts.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "tests/test__affected_tests.py",
+    "tools/affected.py"
+   ],
+   "commit": "81fa97abe602",
+   "red": "tools/gate-parity.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "plugins/audit/agents/audit-reviewer.md",
+    "plugins/audit/scripts/status/audit-lookup.py",
+    "tests/test__evidence_io.py",
+    "tests/test_audit_lookup.py",
+    "tools/affected.py",
+    "tools/lints/_deps.py"
+   ],
+   "commit": "03c9ec7ad29d",
+   "red": "tools/measure-context.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P218.3.changed.md",
+    "plugins/audit/agents/audit-reviewer.md",
+    "plugins/audit/schema/audit-config.schema.json",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "plugins/audit/scripts/manifest/_filed_returns.py",
+    "plugins/audit/scripts/status/audit-lookup.py",
+    "tests/test__evidence_io.py",
+    "tests/test__filed_returns.py",
+    "tests/test_audit_lookup.py",
+    "tests/test_drive_phase.py",
+    "tools/affected.py",
+    "tools/prove-gates.py",
+    "tools/sweep-selftests.py"
+   ],
+   "commit": "18307ae547e0",
+   "red": "tools/measure-context.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P220.5.added.md",
+    "plugins/audit/agents/audit-reviewer.md",
+    "plugins/audit/scripts/status/audit-lookup.py",
+    "tests/test__refs.py",
+    "tests/test_audit_lookup.py",
+    "tools/prove-gates.py"
+   ],
+   "commit": "b7aca8eb21ac",
+   "red": "tools/measure-context.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P218.4.added.md",
+    "plugins/audit/agents/audit-reviewer.md",
+    "plugins/audit/scripts/status/_impact.py",
+    "plugins/audit/scripts/status/audit-lookup.py",
+    "tests/test__impact.py",
+    "tests/test_audit_lookup.py",
+    "tools/prove-gates.py"
+   ],
+   "commit": "f4683a3c5840",
+   "red": "tools/measure-context.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P224.7.fixed.md",
+    "docs/audit/journal/2026-12.9207ad91-de09-40c7-94cf.wt-d1b4d47a.jsonl",
+    "docs/audit/phases/P224.json",
+    "plugins/audit/scripts/governance/commit-task-work.py",
+    "tests/test_commit_task_work.py"
+   ],
+   "commit": "504b09828ff4",
+   "red": "tests/test__config.py",
+   "source": "deferred-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P222.8.fixed.md",
+    "docs/audit/journal/2026-12.2a3ca53c9564328e.wt-91a6abc2.jsonl",
+    "docs/audit/journal/2026-12.f38a4fb0-dd6b-4a1a-9e2d.wt-91a6abc2.jsonl",
+    "docs/audit/phases/P222.json",
+    "plugins/audit/reference/execute-task.md",
+    "plugins/audit/scripts/governance/_affected_tests.py",
+    "plugins/audit/scripts/governance/run-test-gate.py",
+    "tests/test__affected_tests.py",
+    "tests/test_run_test_gate.py"
+   ],
+   "commit": "74b7345e7729",
+   "red": "tests/test__config.py",
+   "source": "deferred-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P224.5.fixed.md",
+    "docs/audit/journal/2026-12.9207ad91-de09-40c7-94cf.wt-d1b4d47a.jsonl",
+    "docs/audit/phases/P224.json",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "tests/test_drive_phase.py"
+   ],
+   "commit": "00a57d047fca",
+   "red": "tests/test__deps.py",
+   "source": "deferred-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P222.6.fixed.md",
+    "docs/audit/journal/2026-12.2a3ca53c9564328e.wt-91a6abc2.jsonl",
+    "docs/audit/journal/2026-12.f38a4fb0-dd6b-4a1a-9e2d.wt-91a6abc2.jsonl",
+    "docs/audit/phases/P222.json",
+    "plugins/audit/reference/orchestrator.md",
+    "plugins/audit/reference/phase-signoff.md",
+    "plugins/audit/scripts/git/close-phase.py",
+    "tests/test_close_phase.py"
+   ],
+   "commit": "5dc798075ba1",
+   "red": "tests/test__deps.py",
+   "source": "deferred-red"
+  },
+  {
+   "changed": [
+    "docs/audit/audit-plan.json",
+    "docs/audit/journal/2026-12.9207ad91-de09-40c7-94cf.wt-d1b4d47a.jsonl",
+    "docs/audit/phases/P224.json"
+   ],
+   "commit": "709c3cc94fdf",
+   "red": "tests/test__deps.py",
+   "source": "deferred-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P222.8.fixed.md",
+    "docs/audit/journal/2026-12.2a3ca53c9564328e.wt-91a6abc2.jsonl",
+    "docs/audit/journal/2026-12.f38a4fb0-dd6b-4a1a-9e2d.wt-91a6abc2.jsonl",
+    "docs/audit/phases/P222.json",
+    "plugins/audit/reference/execute-task.md",
+    "plugins/audit/scripts/governance/_affected_tests.py",
+    "plugins/audit/scripts/governance/run-test-gate.py",
+    "tests/test__affected_tests.py",
+    "tests/test_run_test_gate.py"
+   ],
+   "commit": "74b7345e7729",
+   "red": "tests/test__deps.py",
+   "source": "deferred-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P224.6.added.md",
+    "docs/audit/audit-plan.json",
+    "docs/audit/journal/2026-12.9207ad91-de09-40c7-94cf.wt-d1b4d47a.jsonl",
+    "docs/audit/phases/P224.json",
+    "plugins/audit/commands/task.md",
+    "plugins/audit/schema/audit-plan.schema.json",
+    "plugins/audit/scripts/manifest/_manifest_vocab.py",
+    "plugins/audit/scripts/manifest/audit-task.py",
+    "tests/test__refs.py",
+    "tests/test_audit_task.py"
+   ],
+   "commit": "86771628c169",
+   "red": "tests/test__deps.py",
+   "source": "deferred-red"
+  },
+  {
+   "changed": [
+    "changelog.d/P224.14.added.md",
+    "docs/audit/journal/2026-12.9207ad91-de09-40c7-94cf.wt-d1b4d47a.jsonl",
+    "docs/audit/phases/P224.json",
+    "plugins/audit/agents/audit-reviewer.md",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "plugins/audit/scripts/status/audit-lookup.py",
+    "tests/test_audit_lookup.py",
+    "tests/test_drive_phase.py"
+   ],
+   "commit": "882aefd3333a",
+   "red": "tests/test__deps.py",
+   "source": "deferred-red"
+  },
+  {
+   "changed": [
+    "changelog.d/P224.35-m69.fixed.md",
+    "docs/audit/audit-plan.json",
+    "docs/audit/journal/2026-12.9207ad91-de09-40c7-94cf.wt-d1b4d47a.jsonl",
+    "docs/audit/phases/P224.json",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "plugins/audit/scripts/manifest/_filed_returns.py",
+    "plugins/audit/scripts/manifest/audit-task.py",
+    "plugins/audit/scripts/status/audit-lookup.py",
+    "tests/test_audit_lookup.py",
+    "tests/test_audit_task.py",
+    "tests/test_drive_phase.py"
+   ],
+   "commit": "ec4f90bd38fb",
+   "red": "tests/test__deps.py",
+   "source": "deferred-red"
+  },
+  {
+   "changed": [
+    "changelog.d/P224.38-m69.fixed.md",
+    "docs/audit/journal/2026-12.9207ad91-de09-40c7-94cf.wt-d1b4d47a.jsonl",
+    "docs/audit/phases/P224.json",
+    "plugins/audit/scripts/manifest/audit-task.py",
+    "tests/test_audit_task.py"
+   ],
+   "commit": "4151dd86b835",
+   "red": "tests/test__manifest_merge.py",
+   "source": "deferred-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P224.6.added.md",
+    "docs/audit/audit-plan.json",
+    "docs/audit/journal/2026-12.9207ad91-de09-40c7-94cf.wt-d1b4d47a.jsonl",
+    "docs/audit/phases/P224.json",
+    "plugins/audit/commands/task.md",
+    "plugins/audit/schema/audit-plan.schema.json",
+    "plugins/audit/scripts/manifest/_manifest_vocab.py",
+    "plugins/audit/scripts/manifest/audit-task.py",
+    "tests/test__refs.py",
+    "tests/test_audit_task.py"
+   ],
+   "commit": "86771628c169",
+   "red": "tests/test__manifest_merge.py",
+   "source": "deferred-red"
+  },
+  {
+   "changed": [
+    "changelog.d/P228.2.fixed.md",
+    "docs/audit/audit-plan.json",
+    "docs/audit/journal/2026-12.9207ad91-de09-40c7-94cf.wt-9fd1c4af.jsonl",
+    "docs/audit/phases/P228.json",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "tests/test_drive_phase.py"
+   ],
+   "commit": "e6fbd5da403c",
+   "red": "tests/test__panel_settings.py",
+   "source": "deferred-red"
+  },
+  {
+   "changed": [
+    "SECURITY.md",
+    "changelog.d/P225.2.added.md",
+    "docs/audit/audit-plan.json",
+    "docs/audit/journal/2026-12.9207ad91-de09-40c7-94cf.wt-4c901aa9.jsonl",
+    "docs/audit/phases/P225.json",
+    "plugins/audit/commands/version.md",
+    "plugins/audit/scripts/status/audit-version.py",
+    "plugins/audit/scripts/usage/_usage_core.py",
+    "pricing.json",
+    "tests/test__usage_core.py",
+    "tests/test_audit_version.py",
+    "tools/lints/_deps.py"
+   ],
+   "commit": "cc1b72e947f1",
+   "red": "tests/test__refs.py",
+   "source": "deferred-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P222.6.fixed.md",
+    "docs/audit/journal/2026-12.2a3ca53c9564328e.wt-91a6abc2.jsonl",
+    "docs/audit/journal/2026-12.f38a4fb0-dd6b-4a1a-9e2d.wt-91a6abc2.jsonl",
+    "docs/audit/phases/P222.json",
+    "plugins/audit/reference/orchestrator.md",
+    "plugins/audit/reference/phase-signoff.md",
+    "plugins/audit/scripts/git/close-phase.py",
+    "tests/test_close_phase.py"
+   ],
+   "commit": "5dc798075ba1",
+   "red": "tests/test_audit_task.py",
+   "source": "deferred-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P222.2.fixed.md",
+    "docs/audit/journal/2026-12.2a3ca53c9564328e.wt-91a6abc2.jsonl",
+    "docs/audit/journal/2026-12.f38a4fb0-dd6b-4a1a-9e2d.wt-91a6abc2.jsonl",
+    "docs/audit/phases/P222.json",
+    "plugins/audit/commands/phase.md",
+    "plugins/audit/reference/orchestrator.md",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "tests/test_drive_phase.py"
+   ],
+   "commit": "739824941311",
+   "red": "tests/test_audit_task.py",
+   "source": "deferred-red"
+  },
+  {
+   "changed": [
+    "changelog.d/P224.14.added.md",
+    "docs/audit/journal/2026-12.9207ad91-de09-40c7-94cf.wt-d1b4d47a.jsonl",
+    "docs/audit/phases/P224.json",
+    "plugins/audit/agents/audit-reviewer.md",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "plugins/audit/scripts/status/audit-lookup.py",
+    "tests/test_audit_lookup.py",
+    "tests/test_drive_phase.py"
+   ],
+   "commit": "882aefd3333a",
+   "red": "tests/test_audit_task.py",
+   "source": "deferred-red"
+  },
+  {
+   "changed": [
+    "SECURITY.md",
+    "changelog.d/P225.2.added.md",
+    "docs/audit/audit-plan.json",
+    "docs/audit/journal/2026-12.9207ad91-de09-40c7-94cf.wt-4c901aa9.jsonl",
+    "docs/audit/phases/P225.json",
+    "plugins/audit/commands/version.md",
+    "plugins/audit/scripts/status/audit-version.py",
+    "plugins/audit/scripts/usage/_usage_core.py",
+    "pricing.json",
+    "tests/test__usage_core.py",
+    "tests/test_audit_version.py",
+    "tools/lints/_deps.py"
+   ],
+   "commit": "cc1b72e947f1",
+   "red": "tests/test_drive_phase.py",
+   "source": "deferred-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P224.6.added.md",
+    "docs/audit/audit-plan.json",
+    "docs/audit/journal/2026-12.9207ad91-de09-40c7-94cf.wt-d1b4d47a.jsonl",
+    "docs/audit/phases/P224.json",
+    "plugins/audit/commands/task.md",
+    "plugins/audit/schema/audit-plan.schema.json",
+    "plugins/audit/scripts/manifest/_manifest_vocab.py",
+    "plugins/audit/scripts/manifest/audit-task.py",
+    "tests/test__refs.py",
+    "tests/test_audit_task.py"
+   ],
+   "commit": "86771628c169",
+   "red": "tests/test_gen_demo_manifest.py",
+   "source": "deferred-red"
+  },
+  {
+   "changed": [
+    "changelog.d/P225.6-aqu.fixed.md",
+    "docs/audit/audit-plan.json",
+    "docs/audit/journal/2026-12.9207ad91-de09-40c7-94cf.wt-4c901aa9.jsonl",
+    "docs/audit/phases/P225.json",
+    "plugins/audit/hooks/meter-usage.py",
+    "plugins/audit/scripts/report/_usage_overview.py",
+    "plugins/audit/scripts/usage/_usage_core.py",
+    "plugins/audit/scripts/usage/_usage_economics.py",
+    "plugins/audit/scripts/usage/audit-usage.py",
+    "plugins/audit/scripts/usage/usage_ledger.py",
+    "tests/test__usage_core.py",
+    "tests/test__usage_economics.py",
+    "tests/test_meter_usage.py",
+    "tests/test_usage_ledger.py"
+   ],
+   "commit": "e88ef76c0e29",
+   "red": "tests/test_run_agent_session.py",
+   "source": "deferred-red"
+  },
+  {
+   "changed": [
+    "SECURITY.md",
+    "changelog.d/P225.2.added.md",
+    "docs/audit/audit-plan.json",
+    "docs/audit/journal/2026-12.9207ad91-de09-40c7-94cf.wt-4c901aa9.jsonl",
+    "docs/audit/phases/P225.json",
+    "plugins/audit/commands/version.md",
+    "plugins/audit/scripts/status/audit-version.py",
+    "plugins/audit/scripts/usage/_usage_core.py",
+    "pricing.json",
+    "tests/test__usage_core.py",
+    "tests/test_audit_version.py",
+    "tools/lints/_deps.py"
+   ],
+   "commit": "cc1b72e947f1",
+   "red": "tests/test_usage_ledger.py",
+   "source": "deferred-red"
+  },
+  {
+   "changed": [
+    "changelog.d/P224.14.added.md",
+    "docs/audit/journal/2026-12.9207ad91-de09-40c7-94cf.wt-d1b4d47a.jsonl",
+    "docs/audit/phases/P224.json",
+    "plugins/audit/agents/audit-reviewer.md",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "plugins/audit/scripts/status/audit-lookup.py",
+    "tests/test_audit_lookup.py",
+    "tests/test_drive_phase.py"
+   ],
+   "commit": "882aefd3333a",
+   "red": "tools/_suite.py",
+   "source": "deferred-red"
+  },
+  {
+   "changed": [
+    "changelog.d/P226.2.fixed.md",
+    "docs/audit/journal/2026-12.9207ad91-de09-40c7-94cf.wt-df8ac757.jsonl",
+    "docs/audit/phases/P226.json",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "tests/test_drive_phase.py"
+   ],
+   "commit": "a638b0591ea5",
+   "red": "tools/_suite.py",
+   "source": "deferred-red"
+  },
+  {
+   "changed": [
+    "changelog.d/P225.7-aqu.fixed.md",
+    "docs/audit/journal/2026-12.9207ad91-de09-40c7-94cf.wt-4c901aa9.jsonl",
+    "docs/audit/phases/P225.json",
+    "plugins/audit/scripts/usage/_usage_core.py",
+    "tests/test__usage_core.py"
+   ],
+   "commit": "2785dadd5205",
+   "red": "tools/gate-parity.py",
+   "source": "deferred-red"
+  },
+  {
+   "changed": [
+    "changelog.d/P224.13.fixed.md",
+    "docs/audit/journal/2026-12.9207ad91-de09-40c7-94cf.wt-d1b4d47a.jsonl",
+    "docs/audit/phases/P224.json",
+    "plugins/audit/scripts/governance/stamp-verification.py",
+    "plugins/audit/scripts/status/audit-lookup.py",
+    "tests/test_audit_lookup.py",
+    "tests/test_stamp_verification.py"
+   ],
+   "commit": "e2ed367e3ead",
+   "red": "tools/gate-parity.py",
+   "source": "deferred-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P222.6.fixed.md",
+    "docs/audit/journal/2026-12.2a3ca53c9564328e.wt-91a6abc2.jsonl",
+    "docs/audit/journal/2026-12.f38a4fb0-dd6b-4a1a-9e2d.wt-91a6abc2.jsonl",
+    "docs/audit/phases/P222.json",
+    "plugins/audit/reference/orchestrator.md",
+    "plugins/audit/reference/phase-signoff.md",
+    "plugins/audit/scripts/git/close-phase.py",
+    "tests/test_close_phase.py"
+   ],
+   "commit": "5dc798075ba1",
+   "red": "tools/measure-context.py",
+   "source": "deferred-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P222.2.fixed.md",
+    "docs/audit/journal/2026-12.2a3ca53c9564328e.wt-91a6abc2.jsonl",
+    "docs/audit/journal/2026-12.f38a4fb0-dd6b-4a1a-9e2d.wt-91a6abc2.jsonl",
+    "docs/audit/phases/P222.json",
+    "plugins/audit/commands/phase.md",
+    "plugins/audit/reference/orchestrator.md",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "tests/test_drive_phase.py"
+   ],
+   "commit": "739824941311",
+   "red": "tools/measure-context.py",
+   "source": "deferred-red"
+  },
+  {
+   "changed": [
+    "changelog.d/P224.14.added.md",
+    "docs/audit/journal/2026-12.9207ad91-de09-40c7-94cf.wt-d1b4d47a.jsonl",
+    "docs/audit/phases/P224.json",
+    "plugins/audit/agents/audit-reviewer.md",
+    "plugins/audit/scripts/governance/drive-phase.py",
+    "plugins/audit/scripts/status/audit-lookup.py",
+    "tests/test_audit_lookup.py",
+    "tests/test_drive_phase.py"
+   ],
+   "commit": "882aefd3333a",
+   "red": "tools/measure-context.py",
+   "source": "deferred-red"
+  }
+ ],
+ "unattributed": [
+  {
+   "changed": [
+    "tools/gate-parity.py"
+   ],
+   "commit": "16652990e685",
+   "red": "tests/test__utc_stamp.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "tests/test_render_report.py"
+   ],
+   "commit": "6cd8992d0b1f",
+   "red": "tests/test_run_test_gate.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "tests/test__affected_tests.py",
+    "tests/test__output_lints.py",
+    "tests/test__suite_command.py"
+   ],
+   "commit": "2a88ca859678",
+   "red": "tests/test_stamp_verification.py",
+   "source": "ci-red"
+  },
+  {
+   "changed": [
+    "plugins/audit/commands/doctor.md",
+    "plugins/audit/scripts/status/_doctor_policy.py",
+    "plugins/audit/scripts/status/_doctor_setup.py",
+    "plugins/audit/scripts/status/_doctor_trail.py",
+    "tests/test__doctor_policy.py",
+    "tests/test__doctor_setup.py",
+    "tests/test__doctor_trail.py"
+   ],
+   "commit": "6cc7d23c446f",
+   "red": "tests/test_usage_ledger.py",
+   "source": "ci-red"
+  }
+ ]
+}

@@ -10,6 +10,7 @@ How often the affected-test selection leaves out a suite that was going to go re
     tools/measure-affected-miss.py --json               # machine-readable
     tools/measure-affected-miss.py --selector tools/affected.py   # one selector, every commit
     tools/measure-affected-miss.py --selector A --compare-selector B   # two, one replay
+    tools/measure-affected-miss.py --regressions        # the fixed regression set
     tools/measure-affected-miss.py --selftest           # this file's own cases
 
 WHY IT EXISTS. `tools/affected.py` decides which suites a change owes, and a narrowed
@@ -88,13 +89,29 @@ WHAT IT DOES NOT SAY.
     from them is a floor on the true rate for the faults they model and says nothing
     about the rest.
 
+THE FIXED REGRESSION SET. `--regressions [FILE]` (default `tools/affected-regressions.json`)
+replays no history and runs no sweep: each pair in the set is a change's paths and a
+suite that went red for that change while the task gate did not run it, recorded once
+from a phase gate's deferred reds and from CI runs' first failing suites. The current
+`tools/affected.py` is imported, its graph built ONCE, and its related listing asked
+per pair; a pair whose red suite the listing leaves out is named, and the exit is 1.
+A narrowing of the selector is checkable against it in seconds. A pair's `commit` is
+provenance: the pair carries its paths and its suite as data, so a shallow clone
+answers the same. WHAT THE SET CANNOT SEE: a red no history recorded - a suite that
+would go red for a change no gate ran and no CI run reached, a red recorded on a
+path that has since moved or a suite since removed (the set holds only pairs whose
+paths and suite exist), and any fault a recorded change did not happen to make. A
+green set says the selector still names every red it was shown, not that it names
+every red there is.
+
 IT NEVER EDITS THE CHECKOUT. Every mutation happens in a scratch worktree made under
 the temp directory and removed in `finally`; the checkout is only asked questions
 (`git log`, `git diff`, `git rev-parse`) and told to add and drop that worktree. A
 scratch directory that would sit inside the checkout is refused before it is made.
 
 Exit codes: 0 a measurement was taken - 1 no commit could be measured (with
---ci-only: gh could not be asked) - 2 usage.
+--ci-only: gh could not be asked; with --regressions: a pair's red suite was not
+selected, or the set could not be read) - 2 usage.
 """
 import argparse
 import calendar
@@ -1080,6 +1097,60 @@ def render(result):
 
 
 # --- the command line -----------------------------------------------------------------
+# --- the fixed regression set ---
+
+REGRESSIONS_REL = "tools/affected-regressions.json"
+
+
+def load_regressions(path):
+    """`(pairs, error)`: the set's pairs, or None and why it could not be read. A
+    set holding no pair is an error, so an emptied file never reads as green."""
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            pairs = json.load(fh).get("pairs")
+    except (OSError, ValueError, AttributeError) as exc:
+        return None, "cannot read %s: %s" % (path, exc)
+    if not isinstance(pairs, list) or not pairs:
+        return None, "%s holds no pair" % (path,)
+    bad = [i for i, p in enumerate(pairs)
+           if not (isinstance(p, dict) and p.get("changed") and p.get("red"))]
+    if bad:
+        return None, "%s: pair %d names no changed path or no red suite" % (path, bad[0])
+    return pairs, None
+
+
+def current_related():
+    """The related listing of the selector in this checkout, as `paths -> [path]`,
+    over one graph built here and shared by every call."""
+    if _here not in sys.path:
+        sys.path.insert(0, _here)
+    import affected
+    graph = affected.reach_graph()
+    return lambda paths: affected._related_suite_paths(list(paths), graph)
+
+
+def regression_misses(pairs, related):
+    """Each pair whose red suite `related(changed)` does not list, as
+    `{commit, red, changed}`, in the set's order."""
+    return [{"commit": p.get("commit"), "red": p["red"], "changed": p["changed"]}
+            for p in pairs if p["red"] not in set(related(p["changed"]))]
+
+
+def check_regressions(path, out, related=None):
+    """Print the verdict over the set at `path`; 0 every red named, 1 otherwise."""
+    pairs, error = load_regressions(path)
+    if error:
+        out.write("measure-affected-miss: regressions could-not-ask: %s\n" % (error,))
+        return 1
+    missed = regression_misses(pairs, related or current_related())
+    for m in missed:
+        out.write("MISS %s not selected for %s (commit %s)\n"
+                  % (m["red"], " ".join(m["changed"]), m["commit"]))
+    out.write("regressions: %d/%d pairs selected their red suite\n"
+              % (len(pairs) - len(missed), len(pairs)))
+    return 1 if missed else 0
+
+
 def main(argv, out=None):
     out = out if out is not None else sys.stdout
     parser = argparse.ArgumentParser(
@@ -1106,10 +1177,16 @@ def main(argv, out=None):
     parser.add_argument("--ci-since", default=None)
     parser.add_argument("--ci-limit", type=int, default=DEFAULTS["ci_limit"])
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--regressions", nargs="?", default=None,
+                        const=os.path.join(REPO, REGRESSIONS_REL),
+                        help="check the current selector against the fixed "
+                             "regression set, and nothing else")
     try:
         args = parser.parse_args(argv)
     except SystemExit as exc:
         return 2 if exc.code else 0
+    if args.regressions is not None:
+        return check_regressions(args.regressions, out)
     if args.commits < 1:
         sys.stderr.write("measure-affected-miss: --commits must be at least 1\n")
         return 2
