@@ -20865,6 +20865,12 @@
     ],
     "changelog.d/P230.24-5a4.fixed.md": [
       "P230.24-5a4"
+    ],
+    "changelog.d/P230.25-5a4.added.md": [
+      "P230.25-5a4"
+    ],
+    "changelog.d/<task-id>.added.md": [
+      "P230.25-5a4"
     ]
   },
   "bugs": [

@@ -3484,10 +3484,12 @@ def render_decision(ctx, pending):
             "phase": ctx["phase"], "options": "|".join(options),
             "reason": (" (%s needs --reason)" % ("/".join(needs),)) if needs else ""})
     subject = pending.get("task") or ctx["phase"]
-    return instruction("decide", lines, signal_of(
+    shown = [str(n) for n in pending.get(EXCERPT_KEY) or []]
+    said = instruction("decide", lines, signal_of(
         "decide-%s" % (name,), subject, "%s: %s" % (name, pending.get("why") or ""),
         answer_command(ctx, options, needs) if options
-        else explain_command(ctx, subject)))
+        else explain_command(ctx, subject), notes=shown))
+    return dict(said, **{DEFERS_TO_EXPLAIN: True}) if shown else said
 
 
 # Words that make a gate entry a test run, for the entries `entry_collector` cannot
@@ -16496,6 +16498,128 @@ def _path_digest(tree, rel):
     return _journal_io.file_hash(os.path.join(tree, *rel.split("/")))
 
 
+# --- what an undeclared change changed -----------------------------------------
+# The undeclared-change decision shows, for each path, a stat line and a bounded
+# excerpt of the member tree's change against its base. The tree is removed once
+# the task is integrated, so this is the only point a human can read the change.
+# The lines are carried under `EXCERPT_KEY` for `--explain` alone: the recorded
+# decision keeps `paths`, and the journal and the plan never see a line of it.
+EXCERPT_KEY = "excerpt"
+# Bounds on the diff lines shown: per path, over the whole decision, and in
+# paths; every cut says how much it left out.
+EXCERPT_PATH_LINES = 10
+EXCERPT_TOTAL_LINES = 24
+EXCERPT_PATHS = 8
+EXCERPT_LINE_BYTES = 100
+# git's own window for deciding a file is binary: a NUL in its first bytes.
+BINARY_WINDOW = 8000
+
+
+def _plural_lines(count):
+    return "%d line%s" % (count, "" if count == 1 else "s")
+
+
+def _new_file_read(tree, path, wanted):
+    """`(lines, first, binary)` of the file at `path` in `tree`: how many lines
+    it holds, its first `wanted` of them, and whether it reads as binary. The
+    file is read in chunks, so a large one is counted without being held."""
+    newlines, last, head = 0, b"", b""
+    with open(os.path.join(tree, *path.split("/")), "rb") as fh:
+        while True:
+            chunk = fh.read(65536)
+            if not chunk:
+                break
+            head = head or chunk
+            newlines += chunk.count(b"\n")
+            last = chunk[-1:]
+    lines = newlines + (1 if last and last != b"\n" else 0)
+    first = head.decode("utf-8", "replace").splitlines()[:wanted]
+    return lines, first, b"\0" in head[:BINARY_WINDOW]
+
+
+def _diff_flags(*extra):
+    """The arguments of one `git diff` read of a path, the user's git config
+    (external diff, text conversion, prefixes, quoting) pinned out."""
+    return ["--literal-pathspecs", "-c", "core.quotepath=off", "diff",
+            "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames",
+            "--src-prefix=a/", "--dst-prefix=b/"] + list(extra)
+
+
+def path_change(tree, base, path, room):
+    """`(head, body, more)` for `path` in `tree` against `base`: the stat line,
+    at most `room` lines of the change, and how many more it has. A path `base`
+    does not hold is a new file, read off the tree; one the tree no longer holds
+    is said to be deleted; a binary file is named and not shown; a git call that
+    fails is said to have, never read as no change."""
+    code, listed, err = carry_git(tree, ["--literal-pathspecs", "ls-tree", "-z",
+                                         base, "--", path])
+    if code != 0:
+        return "%s: change not shown (git ls-tree exited %d: %s)" % (
+            path, code, err), [], 0
+    if not listed:
+        try:
+            count, first, binary = _new_file_read(tree, path, room)
+        except OSError as exc:
+            return "%s: new file, not read (%s)" % (
+                path, exc.__class__.__name__), [], 0
+        if binary:
+            return "%s: new binary file, not shown" % (path,), [], 0
+        body = ["+" + line for line in first]
+        return "%s: new file, %s" % (path, _plural_lines(count)), body, max(
+            count - len(body), 0)
+    code, stat, err = carry_git(tree, _diff_flags("--numstat", base, "--", path))
+    if code != 0:
+        return "%s: change not shown (git diff exited %d: %s)" % (
+            path, code, err), [], 0
+    if not stat.strip():
+        return "%s: no change against the base" % (path,), [], 0
+    fields = stat.decode("utf-8", "replace").split("\t", 2)
+    if fields[0] == "-":
+        return "%s: binary file, not shown" % (path,), [], 0
+    code, patch, err = carry_git(tree, _diff_flags("-U1", base, "--", path))
+    if code != 0:
+        return "%s: change not shown (git diff exited %d: %s)" % (
+            path, code, err), [], 0
+    lines = patch.decode("utf-8", "replace").splitlines()
+    body = lines[next((i for i, ln in enumerate(lines) if ln.startswith("@@")),
+                      len(lines)):]
+    gone = not os.path.lexists(os.path.join(tree, *path.split("/")))
+    head = "%s: +%s -%s%s%s" % (
+        path, fields[0] or "?", fields[1] if len(fields) > 1 else "?",
+        ", deleted" if gone else "",
+        "" if body else " (mode or type only)")
+    return head, body[:room], max(len(body) - room, 0)
+
+
+def undeclared_excerpt(tree, base, paths):
+    """The lines `--explain` shows under an undeclared-change decision over
+    `paths` (as git spells them in `tree`): each path's stat line and the first
+    lines of its change against `base`, inside `EXCERPT_PATH_LINES` a path,
+    `EXCERPT_TOTAL_LINES` in all and `EXCERPT_PATHS` paths, each cut naming
+    what it left out. Empty for no path; a tree or base git was not given is
+    said, not skipped."""
+    if not paths:
+        return []
+    if not tree or not base:
+        return ["change not shown: the integration named no %s" % (
+            "tree" if not tree else "base",)]
+    out = ["what each path changed against the task's base:"]
+    left = EXCERPT_TOTAL_LINES
+    for n, path in enumerate(paths):
+        if n >= EXCERPT_PATHS:
+            out.append("... %d more path(s) not shown" % (len(paths) - n,))
+            break
+        head, body, more = path_change(
+            tree, base, path, min(EXCERPT_PATH_LINES, left))
+        left -= len(body)
+        out.append(_clip(head, EXCERPT_LINE_BYTES))
+        out.extend("  " + _clip(line, EXCERPT_LINE_BYTES) for line in body)
+        if more:
+            out.append("  ... %d more line(s) of %s not shown" % (
+                more, _clip(path, EXCERPT_LINE_BYTES)))
+    return out
+
+
 def _shot_follow(tree, paths, recipes):
     """The mark a browser follow leaves: each path's bytes in `tree` as the
     follow found them, so the next drive can tell whether the recipe ran. The
@@ -16790,8 +16914,13 @@ def integrate_member(ctx, phase, task):
                     return stop
                 return follow_said(ctx, task["id"], recipes, project_relative(
                     ctx, answer.get("tree") or ctx["gitRoot"]))
+            held_tree = answer.get("tree")
+            excerpt = undeclared_excerpt(
+                os.path.join(ctx["gitRoot"], held_tree) if held_tree else None,
+                answer.get("base"), paths)
             return decision(ctx, "undeclared-change", task,
-                            _clip(", ".join(paths), 120), extra={"paths": paths})
+                            _clip(", ".join(paths), 120),
+                            extra={"paths": paths, EXCERPT_KEY: excerpt})
         if code == INTEGRATE_REFUSED:
             refused = answer.get("refused") or {}
             kept = refusal_kept(refused)

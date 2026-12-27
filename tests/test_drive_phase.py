@@ -33391,7 +33391,11 @@ def _undeclared_units(check):
                                "its files: notes.txt"
           and pending == {"decision": "undeclared-change", "task": "P1.2",
                           "start": M.start_key(task_u), "why": "notes.txt",
-                          "paths": ["notes.txt"]}
+                          "paths": ["notes.txt"],
+                          # The fake verb's answer names no tree, so the change
+                          # cannot be read and the decision says so.
+                          M.EXCERPT_KEY: ["change not shown: the integration "
+                                          "named no tree"]}
           and _scripts(calls) == [("integrate-task.py", "audit-plan.json")]
           and rows == [])
     del calls[:]
@@ -39190,6 +39194,165 @@ def _skill_claim_cases(check):
         shutil.rmtree(root, ignore_errors=True)
 
 
+def _undeclared_run(M, prefix, edit):
+    """`(root, mpath, the print of the decision, what --explain prints for
+    P1.2)` for a wave where P1.2's own tree is edited by `edit(tree)` before
+    it files: the undeclared change is whatever `edit` touched outside src/,
+    which is all the members' own-diff gate reads. The repository holds a
+    committed `notes.txt` for an edit to change."""
+    root, mpath = _wave_repo(prefix, 2)
+    _write_lf(os.path.join(root, "notes.txt"), "v0\n")
+    _harness.git(root, "add", "notes.txt")
+    _harness.git(root, "commit", "-qm", "fixture: notes")
+    _code, first = _next_wave(M, root, mpath)
+    _file_wave_executors(root, mpath, _dispatched(first), thens={"P1.2": edit})
+    _code, second = _next_wave(M, root, mpath)
+    said = []
+    with _Env(root):
+        M.main(["next", PHASE, mpath, "--project-dir", root, "--explain",
+                "P1.2"], out=said.append)
+    return root, mpath, second, "\n".join(said)
+
+
+def _text_under(top):
+    """Every file's text under `top`, one string: where a record of the
+    decision could have kept what it was shown."""
+    found = []
+    for here, _dirs, names in os.walk(top):
+        for name in sorted(names):
+            try:
+                with open(os.path.join(here, name), encoding="utf-8") as fh:
+                    found.append(fh.read())
+            except (OSError, UnicodeDecodeError):
+                continue
+    return "\n".join(found)
+
+
+def _stop_of(mpath):
+    """The stop the drive holds on the fixture's phase, or {}."""
+    manifest = _mio.load_manifest(mpath)
+    phase = next((p for p in manifest.get("phases") or []
+                  if isinstance(p, dict) and p.get("id") == PHASE), {})
+    return (phase.get("drive") or {}).get("stop") or {}
+
+
+def _excerpt_scratch(files):
+    """`(tree, base)` - a repository whose first commit holds `files`
+    (`{rel: bytes}`), for a case that calls the excerpt readers directly."""
+    tree = os.path.realpath(_harness.fixture_root("drive-excerpt-"))
+    _harness.git(tree, "init", "-q")
+    with open(os.path.join(tree, ".git", "config"), "a", encoding="utf-8",
+              newline="\n") as fh:
+        fh.write(_FIXTURE_IDENTITY)
+    for rel, data in sorted(files.items()):
+        with open(os.path.join(tree, rel), "wb") as fh:
+            fh.write(data)
+    _harness.git(tree, "add", "-A")
+    _harness.git(tree, "commit", "-qm", "base")
+    return tree, _head_of(tree)
+
+
+def _undeclared_excerpt_cases(check):
+    """The undeclared-change decision shows what each undeclared path changed,
+    in what --explain prints and nowhere the drive writes."""
+    M, why = _load("drive_phase_undeclared_excerpt")
+    if M is None:
+        check("ue1 the driver loads", False, why)
+        return
+    def add_two(tree):
+        _write_lf(os.path.join(tree, "notes.txt"),
+                  "v0\nalpha-line\nbeta-line\n")
+    root, mpath, said, explained = _undeclared_run(M, "ueadd", add_two)
+    shown = explained.splitlines()
+    record = _text_under(os.path.join(root, "docs"))
+    stop = _stop_of(mpath)
+    check("ue1 an undeclared two-line addition is shown under the decision by "
+          "--explain - its stat line once, each added line once - while the "
+          "print itself carries none of it and the plan and the journal hold "
+          "neither line; the stop keeps the paths alone: %r %r %r"
+          % (explained[-700:], said[-300:], stop),
+          instruction(said) == ("decide", "undeclared-change", None)
+          and shown.count("notes.txt: +2 -0") == 1
+          and shown.count("  +alpha-line") == 1
+          and shown.count("  +beta-line") == 1
+          and "alpha-line" not in said and "beta-line" not in said
+          and "alpha-line" not in record and "beta-line" not in record
+          and stop.get("basis") == "notes.txt"
+          and set(stop) == set(["at", "decision", "subject", "basis", "options",
+                                M.PARKED_FIELD])
+          # THE QUIET TWIN: a change inside the bound announces no cut.
+          and not [ln for ln in shown if "more line(s)" in ln])
+
+    def add_many(tree):
+        _write_lf(os.path.join(tree, "notes.txt"),
+                  "".join("row-%03d\n" % n for n in range(500)))
+    _root, _m, _said, long_one = _undeclared_run(M, "uemany", add_many)
+    rows = [ln for ln in long_one.splitlines() if ln.startswith("  +row-")]
+    # 500 added lines, the removed `v0`, and the hunk header: 502 lines of diff.
+    cut = "  ... %d more line(s) of notes.txt not shown" % (
+        502 - M.EXCERPT_PATH_LINES,)
+    check("ue2 a 500-line change is cut at the per-path bound, once, with the "
+          "count of the diff lines it left out: %r" % (long_one[-600:],),
+          "notes.txt: +500 -1" in long_one.splitlines()
+          and long_one.splitlines().count(cut) == 1
+          and 0 < len(rows) < M.EXCERPT_PATH_LINES
+          and "row-499" not in long_one)
+
+    def new_files(tree):
+        _write_lf(os.path.join(tree, "fresh.txt"),
+                  "n1\nn2\nn3\n")
+        with open(os.path.join(tree, "blob.bin"), "wb") as fh:
+            fh.write(b"\0\1\2\3")
+    _root, _m, _said, fresh = _undeclared_run(M, "uenew", new_files)
+    shown = fresh.splitlines()
+    check("ue3 a new file says so with its line count and shows its first "
+          "lines, and a new binary file says that and shows none: %r"
+          % (fresh[-600:],),
+          shown.count("fresh.txt: new file, 3 lines") == 1
+          and shown.count("  +n1") == 1 and shown.count("  +n3") == 1
+          and shown.count("blob.bin: new binary file, not shown") == 1)
+
+    tree, base = _excerpt_scratch({
+        "b.txt": b"plain\n", "[b].txt": b"one\n", "bin.dat": b"\0\1",
+        "gone.txt": b"x\ny\n", "same.txt": b"same\n"})
+    _write_lf(os.path.join(tree, "b.txt"), "bleed-line\n")
+    _write_lf(os.path.join(tree, "[b].txt"), "one\nliteral-line\n")
+    with open(os.path.join(tree, "bin.dat"), "wb") as fh:
+        fh.write(b"\0\2\3")
+    os.remove(os.path.join(tree, "gone.txt"))
+    lines = M.undeclared_excerpt(
+        tree, base, ["[b].txt", "bin.dat", "gone.txt", "same.txt"])
+    check("ue4 a path is read literally (a bracket name does not pull in the "
+          "file its glob would match), a modified binary and a deleted file "
+          "say so, and a path with no change against the base says that: %r"
+          % (lines,),
+          lines.count("[b].txt: +1 -0") == 1
+          and lines.count("  +literal-line") == 1
+          and not [ln for ln in lines if "bleed-line" in ln]
+          and lines.count("bin.dat: binary file, not shown") == 1
+          and lines.count("gone.txt: +0 -2, deleted") == 1
+          and lines.count("same.txt: no change against the base") == 1)
+
+    many = dict(("p%d.txt" % n, b"a\n") for n in range(M.EXCERPT_PATHS + 2))
+    tree, base = _excerpt_scratch(many)
+    for name in many:
+        _write_lf(os.path.join(tree, name), "".join(
+            "line-%d\n" % n for n in range(M.EXCERPT_PATH_LINES)))
+    lines = M.undeclared_excerpt(tree, base, sorted(many))
+    body = [ln for ln in lines if ln.startswith("  ") and "..." not in ln]
+    check("ue5 the whole excerpt is bounded in diff lines and in paths, and "
+          "each bound announces what it left out: %r" % (lines[-4:],),
+          len(body) == M.EXCERPT_TOTAL_LINES
+          and lines.count("... 2 more path(s) not shown") == 1
+          and [ln for ln in lines if ln.startswith("  ... ")
+               and ln.endswith("p2.txt not shown")])
+    missing = M.undeclared_excerpt(tree, "0" * 40, ["p0.txt"])
+    check("ue6 a base git cannot read is said to be unread, never an empty "
+          "excerpt: %r" % (missing,),
+          len(missing) == 2 and "change not shown (git ls-tree exited"
+          in missing[1])
+
+
 STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("skc-block", "_skill_claim_cases"),
           ("lwx-block", "_launch_brief_submit_cases"),
@@ -39248,6 +39411,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("al-block", "_ascii_locale_cases"),
           ("kr-block", "_kept_restart_cases"),
           ("wt7-block", "_wave_review_discard_cases"),
+          ("ue-block", "_undeclared_excerpt_cases"),
           ("wd-block", "_wave_redo_cases"),
           ("sv4r-block", "_rerun_along_cases"),
           ("zv-block", "_stored_red_reviewed_cases"),
