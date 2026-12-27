@@ -144,6 +144,7 @@ claude-plugins/                           # this repo (personal, public)
           _proposals.py                   # the proposal lifecycle: refusals, closure, collision remap, lock+apply+validate, and the rows both surfaces list
           materialize-proposal.py         # the command door onto it: arguments, the list table, printing, exit codes
           _areas.py                       # meta.areas registry + reviewSkill/skills resolution
+          _skill_proposals.py             # which skills a task should name, proposed from an inventory the caller fetched; pure, and portability is _skill_places' verdict
           _branch.py                      # where a phase's branch forks from, and what it is called
           _priority.py                    # which READY task runs first: the one expression of execution order
           set-priority.py                 # the door onto it: pin a phase, or unpin it, under the index lock
@@ -2876,6 +2877,22 @@ bring every file of the one locale directory the layout shows (`messages/<tag>.j
 `_runner_collects.collects` answers `NOT_COLLECTED` brings the runner config; `COLLECTED` and
 `COULD_NOT_TELL` add nothing and say which. Its cases are in
 `tests/test__scope_companions.py`.
+
+### `plugins/audit/scripts/manifest/_skill_proposals.py`
+The one rule for which skills a task should name. `propose(manifest, phase, task, inventory)`
+reads nothing but its arguments: the inventory is the discovery scan
+(`_panel_discovery.discover`) its caller fetched, so `audit-task.py`'s add paths and
+`_proposals.py`'s materialize ask the same question and get the same answer. A skill is
+proposed when its name or description matches the language of a declared file's extension, a
+directory word of a declared path, the tag of an area whose root holds the file, or a word of
+the task's subject matching the skill's name. Plan and area defaults are never proposed, since
+they resolve anyway, and a task opted out with `skills: null` is proposed nothing.
+
+Each proposal carries `portable`, which is `_skill_places.loaded_verdict` over the scan
+record, never a second check. A writer stores only the portable ones and prints the rest with
+an offer to vendor them into the project's `.claude/skills/`: a skill only one home directory
+holds would tie a committed plan to that machine. Its cases are in
+`tests/test__skill_proposals.py`.
 
 ### `plugins/audit/scripts/manifest/_proposals.py`
 The proposal lifecycle itself: the refusals in `commands/propose.md`'s own order,

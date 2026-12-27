@@ -426,6 +426,8 @@ import _manifest_vocab as _vocab  # noqa: E402  (_strip_line_suffix: one reading
 #                                            joining a declared entry onto a filesystem
 #                                            path)
 import _areas                 # noqa: E402  (areas_of: the one area resolution every surface shares)
+import _skill_proposals       # noqa: E402  (propose: the one rule for which skills a task names)
+import _panel_discovery       # noqa: E402  (discover: the skill inventory the proposer reads)
 import _manifest_rules as _rules  # noqa: E402  (tests_add_path: the ONE answer to
 #                                            "does this `tests.add` entry name a file".
 #                                            A downward edge, and the parse
@@ -945,9 +947,67 @@ def _unnamed_add_note(unnamed):
             % (", ".join(repr(e) for e in unnamed),))
 
 
+def _skill_inventory(project):
+    """`(inventory, note)`: the discovery scan the proposer reads, or `{}` and the
+    reason when the scan failed - a failed scan proposes nothing and says so."""
+    try:
+        return _panel_discovery.discover(project), None
+    except Exception as exc:
+        return {}, ("  skills: the skill inventory could not be read (%s); "
+                    "nothing proposed" % (exc,))
+
+
+def _source_skills(phase, targets, task):
+    """The explicit skills of every task the findings `targets` were raised on,
+    deduped in order: what the fix task `task` inherits. A finding names its
+    task in `task` or `taskId` when its reviewer recorded one; otherwise its
+    source is each other task of the phase declaring a file the fix task
+    declares, since the fix task's files are the paths its findings name."""
+    if not targets:
+        return []
+    others = [t for t in (phase.get("tasks") or [])
+              if isinstance(t, dict) and t.get("id") != task.get("id")]
+    named = set(e.get("task") or e.get("taskId") for e in targets)
+    named.discard(None)
+    mine = set(_vocab._strip_line_suffix(f) for f in (task.get("files") or [])
+               if isinstance(f, str))
+    sources = [t for t in others if t.get("id") in named] if named else [
+        t for t in others
+        if mine & set(_vocab._strip_line_suffix(f) for f in (t.get("files") or [])
+                      if isinstance(f, str))]
+    out = []
+    for src in sources:
+        for name in (src.get("skills") or []):
+            if isinstance(name, str) and name not in out:
+                out.append(name)
+    return out
+
+
+def _proposed_skills(task, phase, manifest, inventory, targets=()):
+    """`(skills, lines, note)` for a task whose caller named no skills: the
+    source task's skills a fix task inherits, then the portable proposals for
+    its own files. `lines` carry each proposal's basis; a proposal that does not
+    travel is printed with the offer to vendor it, never written. `note` is the
+    scope note recording an inheritance, or None."""
+    inherited = _source_skills(phase, targets, task)
+    proposals = _skill_proposals.propose(manifest, phase,
+                                         dict(task, skills=inherited), inventory)
+    skills = inherited + [n for n in _skill_proposals.portable_names(proposals)
+                          if n not in inherited]
+    lines = _skill_proposals.report_lines(task.get("id"), proposals) \
+        if (proposals or not inherited) else []
+    note = None
+    if inherited:
+        note = ("skills %s inherited from the task the fixed findings were raised "
+                "on" % (", ".join(inherited),))
+        lines = ["%s %s" % (_skill_proposals.LEAD, note)] + lines
+    return skills, lines, note
+
+
 def _parse_skills(val):
     """Three states, spelled the way the schema spells them (v0.37 B1):
-    absent/empty -> [] (unconsidered; the area default stays in force);
+    absent/empty -> [] (`add` then writes the proposer's portable skills
+    unless `--no-skill-proposal`; the area default stays in force);
     the literal `null` -> None (the explicit opt-out, JSON null in the file,
     stopping the area fallback); anything else -> the comma-split list."""
     if not isinstance(val, str) or not val.strip():
@@ -4918,6 +4978,16 @@ def _locked_add(args, project, config, mpath, title, out):
     missing = [f for f in task["files"]
                if not os.path.exists(os.path.join(project,
                                                    _vocab._strip_line_suffix(f)))]
+    if args.skills is None and not getattr(args, "no_skill_proposal", False):
+        inventory, scan_note = _skill_inventory(project)
+        task["skills"], skill_lines, skill_note = _proposed_skills(
+            task, phase, assembled, inventory, targets if fixes else ())
+        if skill_note:
+            task.setdefault("notes", []).append({"at": _utc_stamp.utc_stamp(),
+                                                 "text": skill_note})
+        if not args.as_json:
+            for line in ([scan_note] if scan_note else []) + skill_lines:
+                out(line)
 
     phase.setdefault("tasks", []).append(task)
     fidx = assembled.setdefault("fileIndex", {})
@@ -10897,8 +10967,9 @@ BATCH_TASK_KEYS = ("key", "title", "description", "files", "outputs", "risk",
 BATCH_TESTS_KEYS = ("mode", "add", "gate")
 # Where the file takes the value of each `add` flag, for the refusal that sends
 # a caller from the flag to the file: the path of the key, or None for a flag
-# the batch has no key for. Not listed: `from_file` (the batch itself) and
-# `dry_run` (a mode of the call, the one flag allowed beside the file). A flag
+# the batch has no key for. Not listed: `from_file` (the batch itself),
+# `dry_run` and `no_skill_proposal` (modes of the call, the flags allowed beside
+# the file). A flag
 # `add` gains and this map lacks reads as "no key in the file", which is the
 # honest default and not a silent pass: the test that walks `VERB_FLAGS["add"]`
 # fails on it by name.
@@ -11251,7 +11322,7 @@ def _batch_stray_flags(args):
     default = dict((a.dest, a.default)
                    for a in getattr(parser, "_actions", ()))
     return [(flags.get(d, d), d) for d in VERB_FLAGS["add"]
-            if d not in ("from_file", "dry_run")
+            if d not in ("from_file", "dry_run", "no_skill_proposal")
             and getattr(args, d, None) != default.get(d)]
 
 
@@ -11335,6 +11406,7 @@ def _batch_task_args(task, keys):
     gate = tests.get("gate")
     skills = task.get("skills", [])
     return argparse.Namespace(
+        skills_absent="skills" not in task,
         risk=task.get("risk"), model=task.get("model"),
         tests_mode=tests.get("mode"), tests_add=list(tests.get("add") or []),
         files=list(task.get("files") or []),
@@ -11431,7 +11503,8 @@ def _locked_batch_add(args, project, config, mpath, doc, out, seed=None):
         return E_USAGE
 
     bases, refusal = _batch_build_tasks(doc, ids, keys, phase, first, assembled,
-                                        project, mpath, config)
+                                        project, mpath, config, cli_args=args,
+                                        say=None if args.as_json else out)
     if refusal:
         out(refusal)
         return E_USAGE
@@ -11558,7 +11631,7 @@ def _batch_dry_run_report(args, out, vm, assembled, phase, pid, ids, appends,
 
 
 def _batch_build_tasks(doc, ids, keys, phase, first, assembled, project, mpath,
-                       config):
+                       config, cli_args=None, say=None):
     """Build every task of the batch in place of its placeholder at
     `phase["tasks"][first:]`: `(bases, None)` - the companion basis each task's
     journal row carries - or `(None, refusal)` before anything is written.
@@ -11569,6 +11642,7 @@ def _batch_build_tasks(doc, ids, keys, phase, first, assembled, project, mpath,
     `fixTask` are set in this one write - so a batch of fix tasks lands whole or
     not at all, where one call per finding could stop part-way."""
     bases, bad = [], []
+    inventory = None
     for i, (spec_task, tid) in enumerate(zip(doc["tasks"], ids)):
         args = _batch_task_args(spec_task, keys)
         fixes = list(spec_task.get("fixes") or [])
@@ -11610,6 +11684,16 @@ def _batch_build_tasks(doc, ids, keys, phase, first, assembled, project, mpath,
             task.setdefault("notes", []).append({"at": _utc_stamp.utc_stamp(), "text": text})
         task.setdefault("notes", []).extend(
             _declared_reader_notes(project, config, mpath, task))
+        if args.skills_absent and not getattr(cli_args, "no_skill_proposal", False):
+            if inventory is None:
+                inventory = _skill_inventory(project)[0]
+            task["skills"], skill_lines, skill_note = _proposed_skills(
+                task, phase, assembled, inventory, targets if fixes else ())
+            if skill_note:
+                task.setdefault("notes", []).append({"at": _utc_stamp.utc_stamp(),
+                                                     "text": skill_note})
+            for line in (skill_lines if say else ()):
+                say(line)
         if fixes:
             task["fixes"] = fixes
             for entry in targets:
@@ -18620,7 +18704,7 @@ VERB_FLAGS = {
     "add": ("phase", "skills", "model", "files", "outputs", "risk",
             "blocked_by", "depends_on", "description", "tests_mode",
             "tests_add", "gate", "gate_clear", "dry_run", "failing_from",
-            "from_file", "fixes", "bug", "introduces"),
+            "from_file", "fixes", "bug", "introduces", "no_skill_proposal"),
     "add-phase": ("phase_id", "outcome", "description", "area", "review_skill",
                   "blocked_by", "gate", "gate_clear", "park", "parent_branch"),
     "cancel": ("reason",),
@@ -18840,6 +18924,10 @@ def build_parser():
     p.add_argument("--park", action="store_true", default=False,
                    help="add-phase: write the phase as a parked proposal instead, to "
                         "materialize on the development branch after this branch merges")
+    p.add_argument("--no-skill-proposal", dest="no_skill_proposal",
+                   action="store_true", default=False,
+                   help="add: write the skills given, or [], without proposing "
+                        "any from the skill inventory")
     p.add_argument("--skills", default=None,
                    help="add, scope: the task's skills, comma-separated (the "
                         "literal null opts the task out; scope takes a task "
@@ -19690,8 +19778,8 @@ def _batch_acceptance_key(tasks):
 
 
 def _decided_lines(body, ids):
-    """The lines a write decided and the short form keeps: its gate basis, how
-    the Acceptance list it wrote was read, the command that runs what it wrote,
+    """The lines a write decided and the short form keeps: its gate basis, the
+    skills it proposed or declined to write, how the Acceptance list it wrote was read, the command that runs what it wrote,
     every warning about the gate and files of the task it wrote
     (`TASK_WARNING_LEADS`), and every warning naming an id it wrote. Any other
     warning - the validator's, about another item or the plan as a whole,
@@ -19701,7 +19789,7 @@ def _decided_lines(body, ids):
     for line in body:
         text = line.strip()
         if text.startswith(("gate:", "acceptance:", "acceptance (",
-                            "ready now -- ")):
+                            "ready now -- ", _skill_proposals.LEAD)):
             kept.append(text)
         elif text.startswith(TASK_WARNING_LEADS):
             kept.append(text)

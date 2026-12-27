@@ -17056,7 +17056,125 @@ def _batch_cases(check):
           "of its own: %r" % (txt,),
           txt.startswith("[audit-task] phase P2 added with P2.1, P2.2")
           and "written: docs/audit/audit-plan.json" in txt.splitlines()[0]
-          and txt.splitlines()[1:] == ["gate: test (from meta.buildCommands)"])
+          and txt.splitlines()[1:] == [
+              "skills: no skill in the inventory matches P2.1, so none proposed",
+              "skills: no skill in the inventory matches P2.2, so none proposed",
+              "gate: test (from meta.buildCommands)"])
+
+    proj, mpath = project("skillprop")
+    sk_dir = os.path.join(proj, ".claude", "skills", "writing-python")
+    os.makedirs(sk_dir)
+    with open(os.path.join(sk_dir, "SKILL.md"), "w") as fh:
+        fh.write("---\nname: writing-python\ndescription: How Python is "
+                 "written\n---\nbody\n")
+    # A home of the fixture's own, holding one skill no clone carries: the
+    # discovery scan reads the home the environment names.
+    sk_home = os.path.join(root, "skillprop-home")
+    os.makedirs(os.path.join(sk_home, ".claude", "skills", "python-home"))
+    with open(os.path.join(sk_home, ".claude", "skills", "python-home",
+                           "SKILL.md"), "w") as fh:
+        fh.write("---\nname: python-home\ndescription: personal\n---\nb\n")
+
+    def add_here(argv):
+        env = dict((k, v) for k, v in os.environ.items()
+                   if not k.startswith("CLAUDE") and k != "AUDIT_LOCK_TOKENS")
+        env["HOME"] = env["USERPROFILE"] = sk_home
+        code, sout, _err = _harness.run_script(
+            _loader.script_path("audit-task.py"), argv, proj, env=env)
+        return code, _text_mode(sout)
+
+    def skills_of(title):
+        doc = _mio.load_manifest(mpath)
+        hit = [t.get("skills") for ph in doc["phases"] for t in ph["tasks"]
+               if t["title"] == title]
+        return hit[0] if hit else "absent"
+
+    runs = {}
+    for label, extra in (("plain", []), ("empty", ["--skills", ""]),
+                         ("optout", ["--no-skill-proposal"]),
+                         ("dry", ["--dry-run"])):
+        before = _plan_bytes(proj)
+        code, txt = add_here(["add", "skill %s" % label, "--phase", "P1",
+                              "--files", "src/a.py", "--tests-mode",
+                              "gate-only"] + extra)
+        runs[label] = (code, skills_of("skill %s" % label), txt,
+                       _plan_bytes(proj) == before)
+    plain = runs["plain"][2]
+    check("spk1 `add` without --skills over an inventory holding writing-python "
+          "writes skills [writing-python] and prints its basis: %r"
+          % ((runs["plain"][:2], plain[-700:]),),
+          runs["plain"][1] == ["writing-python"]
+          and plain.count("skills: writing-python proposed for P1.2 - src/a.py "
+                          "is python by its extension") == 1)
+    check("spk1b ...and the user-only python-home is not written, but printed "
+          "with the offer to vendor it into .claude/skills: %r" % (plain[-700:],),
+          "python-home" not in (runs["plain"][1] or [])
+          and plain.count("skills: python-home NOT written for P1.2") == 1
+          and plain.count("vendor it into this project's .claude/skills/") == 1)
+    check("spk2 twins: `add --skills ''` and `add --no-skill-proposal` write [] "
+          "and propose nothing: %r" % ([runs[k][:3] for k in ("empty", "optout")],),
+          runs["empty"][1] == [] and runs["optout"][1] == []
+          and "skills:" not in runs["empty"][2] + runs["optout"][2])
+    check("spk3 `add --dry-run` prints the proposals and writes nothing: %r"
+          % ((runs["dry"][0], runs["dry"][1], runs["dry"][3],
+              runs["dry"][2][-500:]),),
+          runs["dry"][0] == 0 and runs["dry"][1] == "absent" and runs["dry"][3]
+          and runs["dry"][2].count("skills: writing-python proposed for") == 1)
+
+    bdoc = {"request": "name the skills", "openChoices": [],
+            "phase": {"title": "Batch skills", "desiredOutcome": "x"},
+            "tasks": [{"title": "batch none", "files": ["src/b.py"],
+                       "tests": {"mode": "gate-only"}},
+                      {"title": "batch explicit", "files": ["src/c.py"],
+                       "skills": [], "tests": {"mode": "gate-only"}}]}
+    bpath = os.path.join(proj, "skill-batch.json")
+    with open(bpath, "w", encoding="utf-8") as fh:
+        json.dump(bdoc, fh)
+    code, btxt = add_here(["add", "--from-file", bpath])
+    check("spk4 `add --from-file` writes the proposals for a task with no skills "
+          "key and keeps an explicit `skills: []`: %r"
+          % ((code, skills_of("batch none"), skills_of("batch explicit"),
+              btxt[-400:]),),
+          code == 0 and skills_of("batch none") == ["writing-python"]
+          and skills_of("batch explicit") == [])
+
+    for rel in ("src/a.py", "src/z.py"):
+        os.makedirs(os.path.join(proj, "src"), exist_ok=True)
+        with open(os.path.join(proj, rel), "w") as fh:
+            fh.write("x = 1\n")
+    with open(mpath, encoding="utf-8") as fh:
+        plan = json.load(fh)
+    p1 = plan["phases"][0]
+    p1["tasks"][0]["files"] = ["src/a.py"]
+    p1["tasks"][0]["skills"] = ["house-style"]
+    plan["fileIndex"] = {}
+    for t in [t for ph in plan["phases"] for t in ph["tasks"]]:
+        for f in t.get("files") or []:
+            plan["fileIndex"].setdefault(f, []).append(t["id"])
+    p1["review"] = {"status": "done", "findings": [
+        {"id": "RV-1", "severity": "med", "file": "src/a.py",
+         "issue": "off by one", "resolution": "count from zero"},
+        {"id": "RV-2", "severity": "med", "file": "src/z.py",
+         "issue": "off by two", "resolution": "count from one"}]}
+    _panel_write._atomic_write_json(mpath, plan)
+    fixed = {}
+    for fid in ("RV-1", "RV-2"):
+        code, ftxt = add_here(["add", "fix %s" % fid, "--phase", "P1",
+                               "--fixes", fid, "--tests-mode", "gate-only"])
+        fixed[fid] = (code, skills_of("fix %s" % fid), ftxt)
+    check("spk5 `add --fixes` for a finding of a task with skills [house-style] "
+          "writes the fix task with that skill inherited and says so: %r"
+          % ((fixed["RV-1"][:2], fixed["RV-1"][2][-600:]),),
+          fixed["RV-1"][0] == 0
+          and fixed["RV-1"][1] == ["house-style", "writing-python"]
+          # writing-python is inherited too: the `skill plain` task above also
+          # declares src/a.py and carries it.
+          and fixed["RV-1"][2].count("skills: skills house-style, writing-python "
+                                   "inherited") == 1)
+    check("spk5b twin: a finding on a path no task declares inherits nothing: %r"
+          % ((fixed["RV-2"][:2], fixed["RV-2"][2][-400:]),),
+          fixed["RV-2"][0] == 0 and fixed["RV-2"][1] == ["writing-python"]
+          and "inherited" not in fixed["RV-2"][2])
 
     proj, mpath = project("sharded", sharded=True)
     code, txt = _cli_here(["add", "--from-file", batch(proj, _batch_doc())], proj)
@@ -17274,7 +17392,7 @@ def _batch_remedy_cases(check, project, batch, tree_bytes):
     parser = M.build_parser()
     option = dict((a.dest, a.option_strings[0]) for a in parser._actions
                   if a.option_strings)
-    flags = set(M.VERB_FLAGS["add"]) - {"from_file", "dry_run"}
+    flags = set(M.VERB_FLAGS["add"]) - {"from_file", "dry_run", "no_skill_proposal"}
     gaps = sorted(flags - set(remedies) - set(keyless))
     gaps += sorted((set(remedies) | set(keyless)) - flags - {"title"})
 

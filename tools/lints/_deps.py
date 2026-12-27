@@ -508,7 +508,12 @@ LAYERS = (
      # `manifestPath`. Its consumers are `_invariants`, which has to know
      # which staged paths a task commit is allowed to carry, and `run-test-gate`,
      # which writes the rows.
-     "_evidence_io"),
+     "_evidence_io",
+     # `_skill_proposals` answers "which skills should this task name": pure over
+     # the manifest, the task and an inventory its caller fetched, importing only
+     # `_areas` and `_skill_places` from the layer below. Here so every add path,
+     # the materializer and the doctor above ask the one rule.
+     "_skill_proposals"),
     # The usage metering stack is a three-link chain, `_usage_core` -> the four
     # analytics passes -> `usage_ledger`, so it needs three layers under its lowest
     # consumer. That consumer

@@ -320,7 +320,11 @@ per add is the class of error the script exists to delete.
      - **"null — none applies"** — the explicit opt-out, written as JSON `null`:
        it STOPS the area fallback so nothing loads. Distinct from leaving skills
        unconsidered (`[]`, the default), where the area default stays in force.
-     Then `--skills a,b`, `--skills null`, or omit the flag for unconsidered.
+     Then `--skills a,b` or `--skills null`. Omitting the flag writes the skills the
+     proposer finds for the task's files and subject that a clone would load, each
+     with its basis printed, and prints a skill only a home directory holds with an
+     offer to vendor it; `--no-skill-proposal` (or `--skills ''`) writes `[]`,
+     unconsidered.
    - `--blocked-by` / `--depends-on` — comma-separated ids (omit when none). These two,
      `--files` and `done --verified-by` also REPEAT, and every value is still split on
      commas: `--depends-on P2.1 --depends-on P2.2` and `--depends-on P2.1,P2.2` are the

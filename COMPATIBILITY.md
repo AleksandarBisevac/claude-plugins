@@ -592,6 +592,15 @@ is still true of a nested key.
   diagnosis and lose the refusal, or `"off"` to restore the previous behaviour
   exactly.
 
+  **`audit-task.py add` without `--skills` breaks it for a flag rather than a key, and
+  is recorded here as the same kind of exception.** An unchanged `add` call that names
+  no skills used to write `skills: []`; it now writes the skills the proposer finds for
+  the task's files and subject that a clone would load, and prints the rest with an
+  offer to vendor them. `add --from-file` does the same for a batch task with no
+  `skills` key, a fix task also inherits its source task's skills, and materializing a
+  parked phase gives a task carrying no skills the same proposals. Pass
+  `--no-skill-proposal` to keep the old result exactly; `--skills ''` also writes `[]`.
+
   **`review.perTask` breaks this promise a second time, and ships in a minor release
   by the maintainer's decision** — a recorded exception to the rule that a changed
   default is a major. It ships as `"phase"`, which means a repository that has never
