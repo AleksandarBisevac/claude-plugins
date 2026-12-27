@@ -13,7 +13,13 @@
       "tests/test__config.py",
       "tests/test__manifest_merge.py",
       "tests/test_gen_demo_manifest.py",
-      "tools/gate-parity.py"
+      "tools/gate-parity.py",
+      "tests/test__refs.py",
+      "tests/test__manifest_io.py",
+      "tests/test__output_lints.py",
+      "tests/test_usage_ledger.py",
+      "tools/_suite.py",
+      "tests/test__worktrees.py"
     ]
   },
   "fixChangelogFragment": "changelog.d/{id}.fixed.md",
