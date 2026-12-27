@@ -38977,6 +38977,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("wb-block", "_base_wait_cases"),
           ("bh-block", "_base_held_cases"),
           ("bo-block", "_own_red_path_cases"),
+          ("bf-block", "_own_red_check_cases"),
           ("bx-block", "_base_answer_cases"),
           ("bw-block", "_base_sentence_cases"),
           ("bdr-block", "_base_derived_cases"),
@@ -41382,6 +41383,59 @@ def _recorder_red_cases(check):
           and t_mark.get("introduced") == [own_suite]
           and t_mark.get("atBase") == [check_suite] and len(t_bases) == 2)
     _recorder_need_cases(check, M)
+    _ran_no_check_base_cases(check, M)
+    _ran_no_check_bound_cases(check, M)
+
+
+def _ran_no_check_base_cases(check, M):
+    """A red naming a failing flow, against a base run at its commit whose
+    step of that name exited 1 having counted and named no check, is owed a
+    base measurement: `base_need` never answers it with `KEPT_BASE_WHY`. The
+    twin - the same base step naming a failing case - is measured there."""
+    head = "5a4e2e00" + "0" * 32
+    red_step = {"name": "e2e", "exit": 1, "command": "maestro test flows",
+                "failing": ["flows/new_flow.yaml"],
+                "failingBasis": "1 failed flow(s) read from Maestro's console"}
+    silent = {"name": "e2e", "exit": 1, "command": "maestro test flows",
+              "ran": None, "durationMs": 503, "failing": [],
+              "failingBasis": "no failing case readable from step e2e: no "
+                              "runner this gate reads wrote failure lines in "
+                              "its output"}
+    named = dict(silent, failing=["flows/old_flow.yaml"],
+                 failingBasis="1 failed flow(s) read from Maestro's console")
+
+    def _base(step):
+        return {"runId": "r-base", "scope": _evio.BASE_SCOPE,
+                "ts": "2026-11-26T10:00:00Z", _BASE_OF_KEY: "r-red",
+                "testedState": {"head": head,
+                                "dirtyDigest": _evio.CLEAN_DIRTY_DIGEST},
+                "steps": [dict(step)]}
+
+    red = {"runId": "r-red", "taskId": "P1.1", "phaseId": "P1",
+           "ts": "2026-11-26T11:00:00Z", "testedState": {"head": head},
+           "steps": [dict(red_step)]}
+    names = ("own_red", "recorded_runs")
+    real = dict((n, getattr(M, n)) for n in names)
+    got = {}
+    M.own_red = lambda ctx, task, row, tree=None: None
+    try:
+        for key, step in (("silent", silent), ("named", named)):
+            M.recorded_runs = lambda ctx, step=step: {"rows": [_base(step)]}
+            got[key] = M.base_need({}, {"id": "P1.1"}, red)
+    finally:
+        for n in names:
+            setattr(M, n, real[n])
+    kept = M.KEPT_BASE_WHY.split("%s")[0]
+    check("rnc1 A BASE STEP THAT RAN NO CHECK OWES A BASE MEASUREMENT: a red "
+          "naming a failing flow, against a base step at its commit that "
+          "exited 1 with no count and no named check, is answered with no "
+          "reason to skip the base run - never 'measured at base already': "
+          "%r" % (got.get("silent"),),
+          got.get("silent") == (None, False, None))
+    check("rnc2 THE TWIN: the same base step naming a failing case measured "
+          "the red step, so no second base run is started: %r"
+          % (got.get("named"),),
+          str((got.get("named") or (None,))[0] or "").startswith(kept))
 
 
 def _recorder_need_cases(check, M):
@@ -41396,7 +41450,7 @@ def _recorder_need_cases(check, M):
             "ts": "2026-11-26T10:00:00Z", _BASE_OF_KEY: "r-earlier",
             "testedState": {"head": head,
                             "dirtyDigest": _evio.CLEAN_DIRTY_DIGEST},
-            "steps": [dict(step)]}
+            "steps": [dict(step, ran=4)]}
     moved_key = getattr(_evio, "BASE_UNCARRIED_KEY", "uncarried")
 
     def _row(**extra):
@@ -41451,7 +41505,7 @@ def _kept_suite_need_cases(check):
         row = {"runId": run_id, "scope": _evio.BASE_SCOPE, "ts": ts,
                "testedState": dict(clean),
                "steps": [{"name": _evio.base_suites_step_name(name, suites),
-                          "exit": 1,
+                          "exit": 1, "ran": 2,
                           "command": "%s %s" % (sweep, " ".join(suites))}]}
         if of is not None:
             row[_BASE_OF_KEY] = of
@@ -41495,7 +41549,7 @@ def _kept_suite_need_cases(check):
                 ("whole", [{"runId": "r-whole", "scope": _evio.BASE_SCOPE,
                             "ts": "2026-11-27T10:00:00Z",
                             "testedState": dict(clean),
-                            "steps": [{"name": "unit", "exit": 1,
+                            "steps": [{"name": "unit", "exit": 1, "ran": 2,
                                        "command": sweep}]}],
                  _red(["tests/test_t.py"], run="r-whole"))):
             M.recorded_runs = (lambda held: lambda ctx: {"rows": held})(rows)
@@ -41919,6 +41973,93 @@ _BO_KEPT = "".join("def test_kept_%d():\n    assert 'kept %d'\n" % (n, n)
                    for n in range(6))
 _BO_FRESH = "".join("def test_fresh_%d():\n    assert ['fresh', %d]\n" % (n, n)
                     for n in range(6))
+
+
+def _ran_no_check_bound_cases(check, M):
+    """A base measured again because its run measured nothing for a red step
+    counts toward `UNMEASURED_BOUND`, as a measurement that left no reading
+    does: two such marks, each counting the one before as `tried_before`
+    does, reach the bound, and the bound's sentence says the base ran no
+    check. THE TWIN: the same two marks over a base that measured the step
+    stay under it."""
+    nothing = {"run": "r-base", "verdict": "not-knowable", "atBase": [],
+               "introduced": [],
+               "unknown": ["e2e (%s (exit 1, nothing counted or named))"
+                           % (_evio.BASE_RAN_NO_CHECK,)]}
+    measured = dict(nothing, verdict="introduced", unknown=[],
+                    introduced=["flows/new_flow.yaml"])
+
+    def _second(reading):
+        got = {"reading": reading, "said": "measured the base", "kept": None,
+               "cut": None, "measurable": True}
+        first = M.mark_after(got)
+        return dict(M.mark_after(got), **{
+            M.UNMEASURED_BEFORE: M.unmeasured_before(first),
+            M.STOPPED_BEFORE: M.stopped_before(first)})
+    twice, twin = _second(nothing), _second(measured)
+    said = M.bound_said(twice) if M.unmeasurable_bound(twice) else None
+    check("rnc3 A BASE THAT RAN NO CHECK COUNTS TOWARD THE BOUND: measured "
+          "twice with nothing counted or named, the start reaches "
+          "UNMEASURED_BOUND and says the base ran no check; the twin over a "
+          "base that measured the step stays under it: %r"
+          % ((said, M.unmeasured_before(twin)),),
+          said is not None and _evio.BASE_RAN_NO_CHECK in said
+          and M.unmeasured_before(twin) == 0
+          and not M.unmeasurable_bound(twin))
+
+
+def _own_red_check_cases(check):
+    """A red step whose runner named failing checks rather than suites is the
+    task's own when every check's file is one `tests.add` created: a Maestro
+    flow named by its file's stem, and a house case by its script. THE TWINS:
+    a flow whose file is present at the base commit, and a step whose basis
+    says no failing case was readable, each measure the base."""
+    M, why = _load("drive_phase_own_red_checks")
+    if M is None:
+        check("bf1 the driver loads", False, why)
+        return
+    root = _harness.fixture_root("drive-own-red-checks-")
+    try:
+        os.makedirs(os.path.join(root, "flows"))
+        os.makedirs(os.path.join(root, "tests"))
+        _write_lf(os.path.join(root, "flows", "old_flow.yaml"), "appId: old\n")
+        _harness.git(root, "init", "-q")
+        for argv in (["add", "-A"], ["commit", "-qm", "the base"]):
+            _harness.git(root, *argv)
+        head = _harness.git(root, "rev-parse", "HEAD").strip()
+        _write_lf(os.path.join(root, "flows", "new_flow.yaml"),
+                  "appId: new\n- tapOn: Fresh\n")
+        _write_lf(os.path.join(root, "tests", "test_new.py"), _BO_FRESH)
+        ctx = {"project": root}
+        flows = "1 failed flow(s) read from Maestro's console summary"
+        cases = "the cases the house harness %s" % (_evio.NAMED_FAILING,)
+
+        def asked(added, lines, basis):
+            return M.own_red(ctx, {"tests": {"add": ["%s: a case" % (added,)]}},
+                             {"runId": "r1", "taskId": "P1.1",
+                              "testedState": {"head": head},
+                              "steps": [{"name": "e2e", "command": "maestro",
+                                         "exit": 1, "ran": None,
+                                         "failing": list(lines),
+                                         "failingBasis": basis}]})
+        flow = asked("flows/new_flow.yaml",
+                     ["new_flow: Assertion is false: Fresh is visible"], flows)
+        case = asked("tests/test_new.py",
+                     ["tests/test_new.py: FAIL n1 the fresh case"], cases)
+        old = asked("flows/old_flow.yaml",
+                    ["old_flow: Assertion is false: Old is visible"], flows)
+        unread = asked("flows/new_flow.yaml", ["new_flow"],
+                       "no failing case readable from step e2e")
+        check("bf1 A FAILING FLOW IN A FILE THE TASK ADDED IS THE TASK'S OWN: "
+              "no base run is owed for it, nor for a failing case in a suite "
+              "the task added: %r" % ((flow, case),),
+              flow is not None and "flows/new_flow.yaml" in flow
+              and case is not None and "tests/test_new.py" in case)
+        check("bf2 THE TWINS: a flow whose file is present at the base commit, "
+              "and a step whose basis names no failing case, each measure the "
+              "base: %r" % ((old, unread),), old is None and unread is None)
+    finally:
+        _harness.remove_tree(root)
 
 
 def _own_red_path_cases(check):

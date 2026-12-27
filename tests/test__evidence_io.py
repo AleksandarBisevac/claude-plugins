@@ -5269,6 +5269,35 @@ def _kept_base_cases(check):
               "%r" % ((silent, answered),),
               silent == [["sweep"], ["sweep"], ["sweep"]] and answered == [])
 
+        # A base step that exited non-zero having counted and named no check
+        # ran nothing: the red step stays unmeasured. Its twins - the same exit
+        # naming a failing case, naming a failing suite, a positive count, and
+        # exit 0 with no count - each measured it.
+        def _base_with(**change):
+            bare = dict(_kb_step([]), failingSuites=[], failingSuitesBasis="")
+            return [dict(base, steps=[dict(bare, **change)])]
+        ran_none = M.base_unmeasured(red_steps, _KB_HEAD, "P1.1", _base_with(
+            exit=1, ran=None, failing=[], failingBasis=(
+                "no failing case readable from step sweep: it printed nothing")))
+        named = M.base_unmeasured(red_steps, _KB_HEAD, "P1.1", _base_with(
+            exit=1, ran=None, failing=["%s: FAIL x1 the case" % (_KB_SUITE,)]))
+        suite_named = M.base_unmeasured(red_steps, _KB_HEAD, "P1.1", _base_with(
+            exit=1, ran=None, failing=[], failingBasis="",
+            failingSuites=[_KB_SUITE], failingSuitesBasis=(
+                "the 1 suite file(s) the sweep %s" % (M.NAMED_FAILING,))))
+        counted = M.base_unmeasured(red_steps, _KB_HEAD, "P1.1", _base_with(
+            exit=1, ran=3, failing=[], failingBasis=""))
+        green_none = M.base_unmeasured(red_steps, _KB_HEAD, "P1.1", _base_with(
+            exit=0, ran=None, failing=[], failingBasis=""))
+        check("kb8 A BASE STEP THAT RAN NO CHECK IS NOT A MEASUREMENT: exit 1 "
+              "with no count and no named check leaves the red step unmeasured; "
+              "exit 1 naming a failing case, exit 1 naming a failing suite, "
+              "exit 1 with a positive count, and exit 0 with no count each "
+              "measured it: %r"
+              % ((ran_none, named, suite_named, counted, green_none),),
+              ran_none == ["sweep"] and named == [] and suite_named == []
+              and counted == [] and green_none == [])
+
         # A base of ANOTHER commit is kept on no record, and nothing is written.
         M.write_record(root, mpath, "task", ids, M.run_record(
             _kb_red("R5", "2026-11-18T08:00:00Z")))

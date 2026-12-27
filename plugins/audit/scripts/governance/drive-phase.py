@@ -6180,9 +6180,10 @@ def join_base(ctx, task, row, held):
 # What the skip of a red whose failing suites the task created knows: the
 # files are the task's and the base commit lacks them. What they import or
 # load - and so where their cases come from - is not read.
-OWN_RED_WHY = ("no base run is started: every failing suite (%s) is a file "
-               "this task's tests.add created - absent at base %s; where its "
-               "cases come from is not read")
+OWN_RED_WHY = ("no base run is started: every failing suite or the file of "
+               "every failing check (%s) is a file this task's tests.add "
+               "created - absent at base %s; where its cases come from is not "
+               "read")
 KEPT_BASE_WHY = ("no base run is started: every red step was measured at base "
                  "%s already (%s), and a second run of them there measures "
                  "the same")
@@ -6193,27 +6194,70 @@ NOT_MEASURED_KEY = "notMeasured"
 
 def own_red(ctx, task, row, tree=None):
     """The sentence saying no base run is owed because every failing suite of
-    the red run `row` is a file `task`'s `tests.add` created - named by it, in
-    the directory the gate ran in (`member_project` of `tree`), and absent at
-    the run's head by the runner's own path (`absent_at`) - else None: a red
-    step whose runner named no suite or whose suite list was cut, a suite
-    `tests.add` does not name, a file present at that commit, or any answer
-    git gives but a clean not-found is a red that may predate the task."""
+    the red run `row`, or the file of every failing check it named, is a file
+    `task`'s `tests.add` created - named by it (`own_red_files`), in the
+    directory the gate ran in (`member_project` of `tree`), and absent at the
+    run's head by the runner's own path (`absent_at`) - else None: a red step
+    that named neither, a cut list, a suite or check `tests.add` does not
+    name, a file present at that commit, or any answer git gives but a clean
+    not-found is a red that may predate the task."""
     added = _fr.tests_add_files(task)
     head = ((row or {}).get("testedState") or {}).get("head")
     red = [st for st in (row or {}).get("steps") or []
            if _evio._counts_as_failed(st)]
-    if not (added and head and red) or any(
-            not _evio.named_failing_suites([st]) or _evio.suites_cut(st)
-            for st in red):
+    if not (added and head and red):
         return None
-    suites = sorted(set(_evio.named_failing_suites(red)))
-    if any(_evio.resolve_named(s, added)[0] is None for s in suites):
+    files = [own_red_files(st, added) for st in red]
+    if any(got is None for got in files):
         return None
+    paths = sorted(set(p for got in files for p in got))
     where = member_project(ctx, tree) or ctx["project"]
-    if not all(absent_at(where, head, s) for s in suites):
+    if not all(absent_at(where, head, p) for p in paths):
         return None
-    return OWN_RED_WHY % (", ".join(suites), head[:12])
+    return OWN_RED_WHY % (", ".join(paths), head[:12])
+
+
+def check_spelling(line):
+    """The file a failing line names its check by: a house case's script
+    (`<script>: FAIL <label>`), a node id's file (`<file>::<name>`), or the
+    line's head before a step (` > `), a message (`: `) or a reason (` - `)
+    - a Maestro flow's name, which is its file's stem."""
+    text = str(line).strip()
+    for sep in (": FAIL ", "::", " > ", ": ", " - "):
+        text = text.split(sep, 1)[0]
+    return text.strip()
+
+
+def added_file_of(spelling, added):
+    """The one `tests.add` file of `added` that `spelling` names - by path
+    (`_evidence_io.resolve_named`), or as the stem of exactly one file's name,
+    the way Maestro names a flow - else None."""
+    path, _why = _evio.resolve_named(spelling, added)
+    if path is not None:
+        return spelling
+    stems = [a for a in added
+             if os.path.splitext(os.path.basename(a))[0] == spelling]
+    return stems[0] if len(stems) == 1 else None
+
+
+def own_red_files(step, added):
+    """The paths the red `step` names its failures by, each a `tests.add` file
+    of `added`, or None: its runner's named failing suites when it named any
+    (None when that list was cut), else the file of every failing check it
+    named (`_evidence_io.step_names_check`, its list uncut) - None when one
+    names no single `tests.add` file, and when the step named neither."""
+    suites = _evio.named_failing_suites([step])
+    if suites:
+        if _evio.suites_cut(step) or any(
+                _evio.resolve_named(s, added)[0] is None for s in suites):
+            return None
+        return suites
+    if not _evio.step_names_check(step) \
+            or _evio.LIST_CUT in str(step.get("failingBasis") or ""):
+        return None
+    files = [added_file_of(check_spelling(line), added)
+             for line in step.get("failing") or []]
+    return None if any(f is None for f in files) else files
 
 
 def absent_at(where, head, path):
@@ -6804,6 +6848,40 @@ def base_behind(reading):
     return isinstance(reading, dict) and bool(reading.get("run"))
 
 
+def base_ran_nothing(reading):
+    """Whether the base reading `reading` stands on a base run that measured
+    nothing for some red step: its step of that name ran no check
+    (`_evidence_io.BASE_RAN_NO_CHECK`), so the step is still owed a base."""
+    return isinstance(reading, dict) and any(
+        _evio.BASE_RAN_NO_CHECK in str(word)
+        for word in reading.get("unknown") or [])
+
+
+def mark_after(got):
+    """The finished base mark's fields for `measure_base`'s answer `got`. A
+    measurement whose base run measured nothing for a red step
+    (`base_ran_nothing`) is `unknowable` as one that left no reading is, so it
+    counts toward `UNMEASURED_BOUND` and its sentence says the base ran no
+    check."""
+    fresh = got["reading"] if isinstance(got["reading"], dict) else None
+    nothing = base_ran_nothing(fresh)
+    changes = {"done": True, "tree": None, "pids": [],
+               "said": ("%s; %s, so the base measured nothing for it"
+                        % (got["said"], _evio.BASE_RAN_NO_CHECK)
+                        if nothing else got["said"]),
+               "measurable": got["measurable"],
+               "moved": got.get("moved") is True, "reading": fresh,
+               "unknowable": bool(got["measurable"])
+               and (not base_behind(fresh) or nothing),
+               "verdict": (fresh or {}).get("verdict"),
+               "run": (fresh or {}).get("run"),
+               "atBase": list((fresh or {}).get("atBase") or []),
+               "introduced": list((fresh or {}).get("introduced") or [])}
+    if got["kept"] is not None:
+        changes["kept"] = got["kept"]
+    return changes
+
+
 def base_running(held):
     """The pids the base mark `held` names whose run may still be going
     (`base_liveness`)."""
@@ -6841,18 +6919,7 @@ def take_base(ctx, phase, task, row, tree, keep, bound):
     if got["cut"] is not None:
         keep(tree=None, pids=[], said=got["said"], cut=got["cut"])
         return got
-    fresh = got["reading"] if isinstance(got["reading"], dict) else None
-    verdict = (fresh or {}).get("verdict")
-    changes = {"done": True, "tree": None, "pids": [], "said": got["said"],
-               "measurable": got["measurable"],
-               "moved": got.get("moved") is True, "reading": fresh,
-               "unknowable": bool(got["measurable"]) and not base_behind(fresh),
-               "verdict": verdict, "run": (fresh or {}).get("run"),
-               "atBase": list((fresh or {}).get("atBase") or []),
-               "introduced": list((fresh or {}).get("introduced") or [])}
-    if got["kept"] is not None:
-        changes["kept"] = got["kept"]
-    keep(**changes)
+    keep(**mark_after(got))
     return got
 
 

@@ -597,8 +597,22 @@ CASES_CUT = _ev.LIST_CUT
 def _base_step(base_steps, step):
     """`_evidence_io.base_step`: the base run's step answering for `step`,
     the one rule `base_unmeasured` reads a measured step by too - a base step
-    that reached no verdict answers for nothing."""
+    that reached no verdict, or ran no check, answers for nothing."""
     return _ev.base_step(base_steps, step)
+
+
+def _unmatched_base_why(same_named):
+    """Why the base steps `same_named` - the base run's steps of a red step's
+    name - answer for nothing: one exited having counted and named no check
+    (`_evidence_io.step_measured`), one reached no verdict, or there is none."""
+    ran_none = [st for st in same_named
+                if _ev.step_answered(st) and not _ev.step_measured(st)]
+    if ran_none:
+        return ("%s (exit %s, nothing counted or named)"
+                % (_ev.BASE_RAN_NO_CHECK, ran_none[0].get("exit")))
+    if same_named:
+        return "the base run's step of that name reached no verdict"
+    return "the base run has no such step"
 
 
 def _case_key(line):
@@ -801,11 +815,9 @@ def _charge_words(step, base_steps, per_suite=None):
     joined = declared is not None and bool(derived)
     if same is None and per_suite is None and not (
             (_ev.is_derived_step(step.get("name")) or joined) and named):
-        silent = any(isinstance(st, dict) and st.get("name") == step.get("name")
-                     for st in base_steps or [])
-        return [], [], ["%s (%s)" % (step["name"], "the base run's step of that "
-                                     "name reached no verdict" if silent else
-                                     "the base run has no such step")], []
+        return [], [], ["%s (%s)" % (step["name"], _unmatched_base_why(
+            [st for st in base_steps or [] if isinstance(st, dict)
+             and st.get("name") == step.get("name")]))], []
     if not named:
         if not _ev._counts_as_failed(same):
             return [], [step["name"]], [], []
@@ -827,7 +839,7 @@ def _charge_words(step, base_steps, per_suite=None):
             answering = [] if entry is None else [entry]
         else:
             answering = [st for st in base_steps or []
-                         if _ev.step_answered(st)
+                         if _ev.step_measured(st)
                          and _ev.step_runs_suite(st, suite)]
         word = (_suite_at_base(suite, step, answering) if answering
                 else "%s (no step of the base run ran it)" % (suite,))

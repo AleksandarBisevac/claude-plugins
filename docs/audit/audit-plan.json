@@ -20834,6 +20834,12 @@
     ],
     "changelog.d/P230.20-5a4.added.md": [
       "P230.20-5a4"
+    ],
+    "changelog.d/P230.22-5a4.fix.md": [
+      "P230.22-5a4"
+    ],
+    "changelog.d/P230.22-5a4.fixed.md": [
+      "P230.22-5a4"
     ]
   },
   "bugs": [
