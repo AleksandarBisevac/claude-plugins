@@ -39,7 +39,8 @@
         "severity": "med",
         "file": "plugins/audit/reference/execute-task.md:151 (anchor in tools/prove-gates.py:849-850)",
         "issue": "contradicts task clause '(1) make every suite (a deferred widening) pass at the phase head'. The edit changes the text '`jest` and `vitest`. The output decides' to '`jest`, `vitest` and `maestro`. The output decides'. `tools/prove-gates.py` row `runner_list_drift` uses the old text as its mutation anchor, and the diff does not touch that file. I ran `python3 tools/prove-gates.py --selftest` once. It prints `FAIL c2 every row's anchor is still in the tree, exactly once ... ('runner_list_drift', 'plugins/audit/reference/execute-task.md', 'anchor occurs 0 time(s)')` and ends at 75/76 cases passed. The anchor was present once at HEAD, so this diff causes the failure. Fixing one red suite has made another red. The task gate selects only tests/test__refs.py, so it could not see this.",
-        "resolution": "In tools/prove-gates.py, change the `runner_list_drift` row's anchor to '`jest`, `vitest` and `maestro`. The output decides'. Change its payload to a list that has lost a runner, for example '`jest` and `maestro`. The output decides'. Then confirm `python3 tools/prove-gates.py --selftest` is green. Also check that rl1 still goes red under the mutated payload. Declare tools/prove-gates.py in the task's files and gate."
+        "resolution": "In tools/prove-gates.py, change the `runner_list_drift` row's anchor to '`jest`, `vitest` and `maestro`. The output decides'. Change its payload to a list that has lost a runner, for example '`jest` and `maestro`. The output decides'. Then confirm `python3 tools/prove-gates.py --selftest` is green. Also check that rl1 still goes red under the mutated payload. Declare tools/prove-gates.py in the task's files and gate.",
+        "fixTask": "P230.35-5a4"
       },
       {
         "id": "P230-R3",
@@ -80,7 +81,8 @@
         "severity": "med",
         "file": "plugins/audit/scripts/governance/drive-phase.py:21490-21510",
         "issue": "strip_note_lines removes only single-line `- Note of ` items, and a section ends at the first blank line. `audit-task.py note` (cmd_note, ~10187) accepts a text with newlines and strips only its ends. A multi-line operator note in the brief therefore leaves its continuation lines under the stale heading and lead, and the section ends early at a blank line inside the note. The rest of the note then stays in the body. cold_prompt also re-renders the whole note in the corrections, so a cold send-back quotes it twice, once partly and once whole. The task wants notes quoted once, and csb1 only covers single-line notes.",
-        "resolution": "Remove a note whole: treat every line after a `- Note of ` item up to the next `- ` item or blank-line-ended section end as part of it. Alternatively render the brief for the cold path without its note sections instead of stripping the text back out. Add a csb case with a two-paragraph note, and a quiet twin where the retry reason is kept."
+        "resolution": "Remove a note whole: treat every line after a `- Note of ` item up to the next `- ` item or blank-line-ended section end as part of it. Alternatively render the brief for the cold path without its note sections instead of stripping the text back out. Add a csb case with a two-paragraph note, and a quiet twin where the retry reason is kept.",
+        "fixTask": "P230.36-5a4"
       },
       {
         "id": "P230-R8",
@@ -246,14 +248,16 @@
         "severity": "med",
         "file": "plugins/audit/scripts/governance/drive-phase.py:4173,25529 (write_launch at ~14901; launch_gate ~15707; phase gate launch ~22111)",
         "issue": "contradicts task clause: the did field 'always says what changed (the task started, the dispatch file written, the run claimed), or `changed nothing` when nothing did'. Only `open_dispatch` (writer and reviewer sessions) sets HANDED_OUT_KEY. A task gate or phase-gate dispatch writes its launch hand-out through `write_launch`. I read no `ctx[\"did\"]` append in `launch_gate` or `gate_said`, so by reading its signal line ends `changed nothing` and its plain print ends `changed nothing`. That is the wrong claim the task set out to remove, now on the gate-dispatch step. `ro2` and `ro2b` only exercise a writer dispatch, so no case would catch it.",
-        "resolution": "Set the hand-out flag in `write_launch`, the one writer of a launch hand-out, or add a did-clause in `launch_gate`. Add a case that drives a gate dispatch and asserts its did field is not `changed nothing`, plus the quiet twin: a wait on an already-launched gate says `changed nothing`."
+        "resolution": "Set the hand-out flag in `write_launch`, the one writer of a launch hand-out, or add a did-clause in `launch_gate`. Add a case that drives a gate dispatch and asserts its did field is not `changed nothing`, plus the quiet twin: a wait on an already-launched gate says `changed nothing`.",
+        "fixTask": "P230.37-5a4"
       },
       {
         "id": "P230-R30",
         "severity": "med",
         "file": "plugins/audit/scripts/governance/drive-phase.py:25532-25541 (changes_of), 25564 (changed_line)",
         "issue": "`changes_of` treats every did-clause except warnings and unapplied answers as a change. Many did-clauses are observations, not writes: e.g. `CI %s still running` (~12492), `CI %s unread: ...` (~12475), `waited out the plan index lock` (~3074). The plain print then ends `changed: CI abc1234 still running`, and the signal carries no `changed nothing`. A read-only step is reported as having changed state. That is the same defect class in the other direction, in the line whose job is to say what changed. No case covers an observation clause.",
-        "resolution": "Mark the clauses that are observations. Either filter them in `changes_of` through a named predicate, like `unmet_answer_clause`, or carry a separate list of written-state clauses. Add a case where only an observation clause is present and the line says `changed nothing`, with the quiet twin of a real write."
+        "resolution": "Mark the clauses that are observations. Either filter them in `changes_of` through a named predicate, like `unmet_answer_clause`, or carry a separate list of written-state clauses. Add a case where only an observation clause is present and the line says `changed nothing`, with the quiet twin of a real write.",
+        "fixTask": "P230.38-5a4"
       },
       {
         "id": "P230-R31",
@@ -312,7 +316,8 @@
         "severity": "med",
         "file": "plugins/audit/scripts/governance/drive-phase.py:6924-6950 (base_tree_setup), called from _base_in ~6876",
         "issue": "The base tree's setup runs through plain `run_verb`, so it escapes the bound and the pid record that every other part of the base run keeps. `measure_base` gets `bound` (BASE_MEASURE_SECONDS = FOREGROUND_BOUND_MS // 1000 = 120 s) and `started`, but `_base_in` only passes them to `run_verb_bounded` for the `--base-of` step. The setup runs first with neither. `run_verb` has no timeout, so `manage-worktrees.py`'s own SETUP_TIMEOUT of 900 s is the only limit. Inline in `next`, a pnpm install of 10-60 s (the writer's own estimate) is added to a full 120 s step bound. A setup over the bound blocks `next` past the Bash tool's foreground bound, with no cut and no hand-off to `launch_base`. The setup process's pid is never given to `started`, so a kill during the setup leaves it orphaned and the mark names only the drive's pid. `gate_in_background` decides foreground vs background from the red steps' recorded means alone. The cost of the setup never enters that decision, so a project whose setup is slow is never sent to the background path.",
-        "resolution": "Run the setup through `run_verb_bounded` with `bound` and `started`. When it is cut, return a cut result so `measure_base` and `base_reading_for` hand the base to the background launch. `ensure_tree_setup`'s completed record then makes the resumed run skip a finished setup. Add a case where the stubbed setup is cut and the base goes to the background, not to an unbounded wait."
+        "resolution": "Run the setup through `run_verb_bounded` with `bound` and `started`. When it is cut, return a cut result so `measure_base` and `base_reading_for` hand the base to the background launch. `ensure_tree_setup`'s completed record then makes the resumed run skip a finished setup. Add a case where the stubbed setup is cut and the base goes to the background, not to an unbounded wait.",
+        "fixTask": "P230.39-5a4"
       },
       {
         "id": "P230-R39",
@@ -22809,7 +22814,7 @@
     {
       "id": "P230.34-5a4",
       "title": "cb1 proves on each platform only what that platform can show about a stopped commit",
-      "status": "in_progress",
+      "status": "done",
       "description": "CI's windows leg still fails tests/test_close_phase.py cb1 (run 52123026712): the timing now holds (took 8.4s inside the 12s ceiling) but the hook-teardown half cannot hold on Windows. The fixture hook traps TERM in sh and writes hook.term; Windows has no SIGTERM, so the trap never runs, and the verb itself says 'killed (not confirmed)'. Also _alive() calls os.kill(pid, 0): on Windows os.kill with any signal other than CTRL_C/CTRL_BREAK calls TerminateProcess, so the 'is it alive' probe KILLS the process, and the pid an msys sh prints is not a Windows pid anyway. Fix the case: keep every POSIX condition as it is on POSIX; on Windows (os.name == 'nt') assert what is portable - the verb's own refusal (not the backstop) inside the ceiling, HEAD unchanged, no index.lock, and the hook having stopped short of its 60s (its own end-marker file the hook writes after the sleep must not exist) - and print, in the case's label, which half ran and why the TERM half is POSIX-only. Never call os.kill(pid, 0) on Windows; guard _alive or give it a Windows-safe form. Do not touch plugins/. Prove the POSIX case still goes red when the verb's bound is removed.",
       "files": [
         "tests/test_close_phase.py",
@@ -22834,13 +22839,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "2ac608b05347",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P230.34-5a4.fixed.md, tests/test_close_phase.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P230.34-5a4 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-27T15:12:59Z",
-      "completedAt": null,
+      "completedAt": "2026-12-27T15:29:25Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -22921,17 +22926,17 @@
             "ms": 24206,
             "round": 1,
             "startedAt": "2026-12-27T15:28:26Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 2ac608b05347",
+            "kind": "commit",
+            "ms": 3779,
+            "startedAt": "2026-12-27T15:29:16Z"
           }
         ],
         "firstStartedAt": "2026-12-27T15:12:59Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-27T15:12:59Z",
-        "dirtyPaths": 2,
-        "record": "385d24cb913ecd4e0dfa7057988953c7"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -23355,27 +23360,549 @@
             "returnDigest": "sha256:a45626f677fa9b00166dae29c955a8e24628f78696611dc3c89f2845b9075187"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "2ac608b05347",
+        "at": "2026-12-27T15:29:25Z",
+        "return": "P230.34-5a4 `reviewerRecord` (start 2026-12-27T15:12:59Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-27T15:16:43Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "d0ae646dc4284c708d48da053103a032739aa3d9",
+        "status": "not-attempted"
       }
+    },
+    {
+      "id": "P230.35-5a4",
+      "title": "fix P230-R2: contradicts task clause '(1) make every suite (a deferred wideni...",
+      "status": "in_progress",
+      "description": "contradicts task clause '(1) make every suite (a deferred widening) pass at the phase head'. The edit changes the text '`jest` and `vitest`. The output decides' to '`jest`, `vitest` and `maestro`. The output decides'. `tools/prove-gates.py` row `runner_list_drift` uses the old text as its mutation anchor, and the diff does not touch that file. I ran `python3 tools/prove-gates.py --selftest` once. It prints `FAIL c2 every row's anchor is still in the tree, exactly once ... ('runner_list_drift', 'plugins/audit/reference/execute-task.md', 'anchor occurs 0 time(s)')` and ends at 75/76 cases passed. The anchor was present once at HEAD, so this diff causes the failure. Fixing one red suite has made another red. The task gate selects only tests/test__refs.py, so it could not see this.\n\nAcceptance:\n(1) In tools/prove-gates.py, change the `runner_list_drift` row's anchor to '`jest`, `vitest` and `maestro`. The output decides'. Change its payload to a list that has lost a runner, for example '`jest` and `maestro`. The output decides'. Then confirm `python3 tools/prove-gates.py --selftest` is green. Also check that rl1 still goes red under the mutated payload. Declare tools/prove-gates.py in the task's files and gate.",
+      "files": [
+        "plugins/audit/reference/execute-task.md",
+        "tools/prove-gates.py",
+        "changelog.d/P230.35-5a4.fixed.md",
+        "tests/_harness.py",
+        "tools/affected.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/_harness.py"
+        ],
+        "gateBasis": "files"
+      },
+      "model": "sonnet",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim",
+        "choosing-what-to-optimize",
+        "running-resumable-sync-jobs",
+        "fixing-process-stalls"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-27T16:32:39Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-27T16:30:25Z",
+          "text": "scope: changelog.d/P230.35-5a4.fixed.md, the changelog fragment this project's `fixChangelogFragment` names for a fix task",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-27T16:30:25Z",
+          "text": "scope: plugins/audit/reference/execute-task.md, tools/prove-gates.py, every path the finding(s) P230-R2 name",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-27T16:30:25Z",
+          "text": "no suite: tools/prove-gates.py - no test file imports or loads it; name the one that tests it with `scope --files`, none was guessed",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-27T16:30:25Z",
+          "text": "no suite: plugins/audit/reference/execute-task.md - a document, so no test of it is inferred; the files that name it, the checks that read it, are plugins/audit/scripts/manifest/_areas.py, tests/test__config.py, tests/test__refs.py, tests/test_audit_task.py, tests/test_drive_phase.py and 6 more",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-27T16:30:25Z",
+          "text": "no tests.add clause for P230-R2: no test file is named, placed or mapped for it; name the case with `scope --tests-add \"<path>: <what it asserts>\"`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/prove-gates.py",
+          "reads": "plugins/audit/reference/execute-task.md",
+          "at": "2026-12-27T16:30:28Z",
+          "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/reference/execute-task.md - quotes its text beside its path: '`jest`, `vitest` and `maestro`. The output decides'",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-27T16:30:28Z",
+          "text": "skills writing-python, no-silent-pass, before-you-claim, choosing-what-to-optimize, running-resumable-sync-jobs inherited from the task the fixed findings were raised on",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/_harness.py",
+          "reads": "tools/prove-gates.py",
+          "at": "2026-12-27T16:32:05Z",
+          "text": "declared to answer a reading: tests/_harness.py reads tools/prove-gates.py - quotes its text beside its path: 'RED, WRONG CASE'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "tools/prove-gates.py",
+          "at": "2026-12-27T16:32:05Z",
+          "text": "declared to answer a reading: tools/affected.py reads tools/prove-gates.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        }
+      ],
+      "fixes": [
+        "P230-R2"
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-27T16:32:39Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-27T16:32:39Z",
+        "dirtyPaths": 3,
+        "record": "40805cdbc56c903738a7b251c7625d73"
+      }
+    },
+    {
+      "id": "P230.36-5a4",
+      "title": "fix P230-R7: strip_note_lines removes only single-line `- Note of ` items, an...",
+      "status": "pending",
+      "description": "strip_note_lines removes only single-line `- Note of ` items, and a section ends at the first blank line. `audit-task.py note` (cmd_note, ~10187) accepts a text with newlines and strips only its ends. A multi-line operator note in the brief therefore leaves its continuation lines under the stale heading and lead, and the section ends early at a blank line inside the note. The rest of the note then stays in the body. cold_prompt also re-renders the whole note in the corrections, so a cold send-back quotes it twice, once partly and once whole. The task wants notes quoted once, and csb1 only covers single-line notes.\n\nAcceptance:\n(1) Remove a note whole: treat every line after a `- Note of ` item up to the next `- ` item or blank-line-ended section end as part of it. Alternatively render the brief for the cold path without its note sections instead of stripping the text back out. Add a csb case with a two-paragraph note, and a quiet twin where the retry reason is kept.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "changelog.d/P230.36-5a4.fixed.md",
+        "tools/affected.py",
+        "tests/test__evidence_io.py",
+        "tests/test__refs.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: Remove a note whole: treat every line after a `- Note of ` item up to the next `- ` item or blank-line-ended section end as part of it"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py tests/test__refs.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-27T16:30:34Z",
+          "text": "scope: changelog.d/P230.36-5a4.fixed.md, the changelog fragment this project's `fixChangelogFragment` names for a fix task",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-27T16:30:34Z",
+          "text": "scope: plugins/audit/scripts/governance/drive-phase.py, every path the finding(s) P230-R7 name",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-27T16:30:34Z",
+          "text": "scope: tests/test_drive_phase.py, the suite that tests plugins/audit/scripts/governance/drive-phase.py (python: its import closure reaches plugins/audit/scripts/governance/drive-phase.py)",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-27T16:30:38Z",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-27T16:30:38Z",
+          "text": "skills writing-python, no-silent-pass, before-you-claim inherited from the task the fixed findings were raised on",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-27T16:32:05Z",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-27T16:32:05Z",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "at": "2026-12-27T16:32:05Z",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        }
+      ],
+      "fixes": [
+        "P230-R7"
+      ]
+    },
+    {
+      "id": "P230.37-5a4",
+      "title": "fix P230-R29: contradicts task clause: the did field 'always says what change...",
+      "status": "pending",
+      "description": "contradicts task clause: the did field 'always says what changed (the task started, the dispatch file written, the run claimed), or `changed nothing` when nothing did'. Only `open_dispatch` (writer and reviewer sessions) sets HANDED_OUT_KEY. A task gate or phase-gate dispatch writes its launch hand-out through `write_launch`. I read no `ctx[\"did\"]` append in `launch_gate` or `gate_said`, so by reading its signal line ends `changed nothing` and its plain print ends `changed nothing`. That is the wrong claim the task set out to remove, now on the gate-dispatch step. `ro2` and `ro2b` only exercise a writer dispatch, so no case would catch it.\n\nAcceptance:\n(1) Set the hand-out flag in `write_launch`, the one writer of a launch hand-out, or add a did-clause in `launch_gate`. Add a case that drives a gate dispatch and asserts its did field is not `changed nothing`, plus the quiet twin: a wait on an already-launched gate says `changed nothing`.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "changelog.d/P230.37-5a4.fixed.md",
+        "tools/affected.py",
+        "tests/test__evidence_io.py",
+        "tests/test__refs.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: Set the hand-out flag in `write_launch`, the one writer of a launch hand-out, or add a did-clause in `launch_gate`"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py tests/test__refs.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim",
+        "choosing-what-to-optimize"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-27T16:30:43Z",
+          "text": "scope: changelog.d/P230.37-5a4.fixed.md, the changelog fragment this project's `fixChangelogFragment` names for a fix task",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-27T16:30:43Z",
+          "text": "scope: plugins/audit/scripts/governance/drive-phase.py, every path the finding(s) P230-R29 name",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-27T16:30:43Z",
+          "text": "scope: tests/test_drive_phase.py, the suite that tests plugins/audit/scripts/governance/drive-phase.py (python: its import closure reaches plugins/audit/scripts/governance/drive-phase.py)",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-27T16:30:47Z",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-27T16:30:47Z",
+          "text": "skills writing-python, no-silent-pass, before-you-claim inherited from the task the fixed findings were raised on",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-27T16:32:05Z",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-27T16:32:05Z",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "at": "2026-12-27T16:32:05Z",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        }
+      ],
+      "fixes": [
+        "P230-R29"
+      ]
+    },
+    {
+      "id": "P230.38-5a4",
+      "title": "fix P230-R30: `changes_of` treats every did-clause except warnings and unappl...",
+      "status": "pending",
+      "description": "`changes_of` treats every did-clause except warnings and unapplied answers as a change. Many did-clauses are observations, not writes: e.g. `CI %s still running` (~12492), `CI %s unread: ...` (~12475), `waited out the plan index lock` (~3074). The plain print then ends `changed: CI abc1234 still running`, and the signal carries no `changed nothing`. A read-only step is reported as having changed state. That is the same defect class in the other direction, in the line whose job is to say what changed. No case covers an observation clause.\n\nAcceptance:\n(1) Mark the clauses that are observations. Either filter them in `changes_of` through a named predicate, like `unmet_answer_clause`, or carry a separate list of written-state clauses. Add a case where only an observation clause is present and the line says `changed nothing`, with the quiet twin of a real write.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "changelog.d/P230.38-5a4.fixed.md",
+        "tools/affected.py",
+        "tests/test__evidence_io.py",
+        "tests/test__refs.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: Mark the clauses that are observations"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py tests/test__refs.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim",
+        "choosing-what-to-optimize",
+        "running-resumable-sync-jobs"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-27T16:30:52Z",
+          "text": "scope: changelog.d/P230.38-5a4.fixed.md, the changelog fragment this project's `fixChangelogFragment` names for a fix task",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-27T16:30:52Z",
+          "text": "scope: plugins/audit/scripts/governance/drive-phase.py, every path the finding(s) P230-R30 name",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-27T16:30:52Z",
+          "text": "scope: tests/test_drive_phase.py, the suite that tests plugins/audit/scripts/governance/drive-phase.py (python: its import closure reaches plugins/audit/scripts/governance/drive-phase.py)",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-27T16:30:56Z",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-27T16:30:56Z",
+          "text": "skills writing-python, no-silent-pass, before-you-claim, choosing-what-to-optimize inherited from the task the fixed findings were raised on",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-27T16:32:05Z",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-27T16:32:05Z",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "at": "2026-12-27T16:32:05Z",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        }
+      ],
+      "fixes": [
+        "P230-R30"
+      ]
+    },
+    {
+      "id": "P230.39-5a4",
+      "title": "fix P230-R38: The base tree's setup runs through plain `run_verb`, so it esca...",
+      "status": "pending",
+      "description": "The base tree's setup runs through plain `run_verb`, so it escapes the bound and the pid record that every other part of the base run keeps. `measure_base` gets `bound` (BASE_MEASURE_SECONDS = FOREGROUND_BOUND_MS // 1000 = 120 s) and `started`, but `_base_in` only passes them to `run_verb_bounded` for the `--base-of` step. The setup runs first with neither. `run_verb` has no timeout, so `manage-worktrees.py`'s own SETUP_TIMEOUT of 900 s is the only limit. Inline in `next`, a pnpm install of 10-60 s (the writer's own estimate) is added to a full 120 s step bound. A setup over the bound blocks `next` past the Bash tool's foreground bound, with no cut and no hand-off to `launch_base`. The setup process's pid is never given to `started`, so a kill during the setup leaves it orphaned and the mark names only the drive's pid. `gate_in_background` decides foreground vs background from the red steps' recorded means alone. The cost of the setup never enters that decision, so a project whose setup is slow is never sent to the background path.\n\nAcceptance:\n(1) Run the setup through `run_verb_bounded` with `bound` and `started`. When it is cut, return a cut result so `measure_base` and `base_reading_for` hand the base to the background launch. `ensure_tree_setup`'s completed record then makes the resumed run skip a finished setup. Add a case where the stubbed setup is cut and the base goes to the background, not to an unbounded wait.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "changelog.d/P230.39-5a4.fixed.md",
+        "tools/affected.py",
+        "tests/test__evidence_io.py",
+        "tests/test__refs.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: Run the setup through `run_verb_bounded` with `bound` and `started`"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py tests/test__refs.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim",
+        "choosing-what-to-optimize",
+        "running-resumable-sync-jobs",
+        "fixing-process-stalls"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-27T16:31:01Z",
+          "text": "scope: changelog.d/P230.39-5a4.fixed.md, the changelog fragment this project's `fixChangelogFragment` names for a fix task",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-27T16:31:01Z",
+          "text": "scope: plugins/audit/scripts/governance/drive-phase.py, every path the finding(s) P230-R38 name",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-27T16:31:01Z",
+          "text": "scope: tests/test_drive_phase.py, the suite that tests plugins/audit/scripts/governance/drive-phase.py (python: its import closure reaches plugins/audit/scripts/governance/drive-phase.py)",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-27T16:31:06Z",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-27T16:31:06Z",
+          "text": "skills writing-python, no-silent-pass, before-you-claim, choosing-what-to-optimize, running-resumable-sync-jobs inherited from the task the fixed findings were raised on",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-27T16:32:05Z",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-27T16:32:05Z",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "at": "2026-12-27T16:32:05Z",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        }
+      ],
+      "fixes": [
+        "P230-R38"
+      ]
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
   "openChoices": [],
   "drive": {
-    "waves": 6,
+    "waves": 7,
     "stop": {
-      "at": "2026-12-27T14:51:18Z",
-      "decision": "scope-gap",
-      "subject": "P230.33-5a4",
-      "basis": "the writer asks to edit plugins/audit/schema/audit-plan.schema.json, outside the task's files: the `origin` description on a task note names only `operator` and `drive`; it needs the `tool` value added",
+      "at": "2026-12-27T16:30:03Z",
+      "decision": "triage",
+      "subject": "P230",
+      "basis": "no phase review is due; 5 finding(s) open",
       "options": [
-        "widen",
-        "block"
+        "sign-off",
+        "fix",
+        "carry",
+        "leave",
+        "accept",
+        "decline",
+        "re-review"
       ]
     },
     "answer": {
-      "word": "widen",
+      "word": "fix",
       "reason": "",
-      "at": "2026-12-27T14:51:37Z"
+      "at": "2026-12-27T16:30:13Z"
     },
     "deferredRun": {
       "checked": {
@@ -23415,7 +23942,48 @@
       "continued": [
         "P230.16-5a4 intent diverges: <tvoje reči>",
         "P230.14 intent diverges: Nastavi - nalazi se popravljaju u P230 pre sign-off-a"
-      ]
+      ],
+      "carried": {
+        "P230-R5": "BUG-174-5a4",
+        "P230-R6": "BUG-174-5a4",
+        "P230-R8": "BUG-174-5a4",
+        "P230-R9": "BUG-174-5a4",
+        "P230-R13": "BUG-174-5a4",
+        "P230-R14": "BUG-174-5a4",
+        "P230-R15": "BUG-174-5a4",
+        "P230-R16": "BUG-174-5a4",
+        "P230-R17": "BUG-174-5a4",
+        "P230-R18": "BUG-174-5a4",
+        "P230-R19": "BUG-174-5a4",
+        "P230-R20": "BUG-174-5a4",
+        "P230-R21": "BUG-174-5a4",
+        "P230-R22": "BUG-174-5a4",
+        "P230-R23": "BUG-174-5a4",
+        "P230-R24": "BUG-174-5a4",
+        "P230-R25": "BUG-174-5a4",
+        "P230-R27": "BUG-174-5a4",
+        "P230-R28": "BUG-174-5a4",
+        "P230-R31": "BUG-174-5a4",
+        "P230-R32": "BUG-174-5a4",
+        "P230-R34": "BUG-174-5a4",
+        "P230-R35": "BUG-174-5a4",
+        "P230-R36": "BUG-174-5a4",
+        "P230-R37": "BUG-174-5a4",
+        "P230-R39": "BUG-174-5a4",
+        "P230-R40": "BUG-174-5a4",
+        "P230-R41": "BUG-174-5a4"
+      }
+    },
+    "wave": {
+      "id": "P230-w7",
+      "base": "2ac608b05347b5df09305920e6682acfe3b53f85",
+      "tasks": [
+        "P230.35-5a4",
+        "P230.36-5a4"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
@@ -23426,19 +23994,11 @@
   },
   "startedAt": "2026-12-26T12:28:03Z",
   "ci": {
-    "runId": "52123026712",
-    "sha": "18c0f41edc73fdaaab1f189ee10cd669dcf7a982",
-    "at": "2026-12-27T14:51:00Z",
-    "conclusion": "failure",
-    "failing": [
-      {
-        "job": "selftests (windows, plain 5)",
-        "steps": [
-          "verify slice"
-        ]
-      }
-    ],
-    "supersedes": "52119821184",
+    "runId": "52130389839",
+    "sha": "2ac608b05347b5df09305920e6682acfe3b53f85",
+    "at": "2026-12-27T16:29:00Z",
+    "conclusion": "success",
+    "supersedes": "52125615228",
     "history": [
       {
         "runId": "51950503026",
@@ -24033,13 +24593,33 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "52125615228",
+        "sha": "29903bb2a2d944c8a1520f678714e9fb567642b0",
+        "conclusion": "failure",
+        "at": "2026-12-27T15:29:28Z",
+        "failing": [
+          {
+            "job": "selftests (windows, plain 5)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
+      },
+      {
+        "runId": "52130389839",
+        "sha": "2ac608b05347b5df09305920e6682acfe3b53f85",
+        "conclusion": "success",
+        "at": "2026-12-27T16:29:00Z"
       }
     ],
     "red": {
-      "runId": "52123026712",
-      "sha": "18c0f41edc73fdaaab1f189ee10cd669dcf7a982",
+      "runId": "52125615228",
+      "sha": "29903bb2a2d944c8a1520f678714e9fb567642b0",
       "conclusion": "failure",
-      "at": "2026-12-27T14:51:00Z",
+      "at": "2026-12-27T15:29:28Z",
       "failing": [
         {
           "job": "selftests (windows, plain 5)",
@@ -24048,7 +24628,10 @@
           ]
         }
       ],
-      "openedBy": "51957616581"
+      "openedBy": "51957616581",
+      "closedBy": "52130389839",
+      "closedSha": "2ac608b05347b5df09305920e6682acfe3b53f85",
+      "closedAt": "2026-12-27T16:29:00Z"
     }
   }
 }

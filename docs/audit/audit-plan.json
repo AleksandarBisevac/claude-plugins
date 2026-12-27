@@ -4910,7 +4910,8 @@
       "P225.1",
       "P230.11",
       "P230.16-5a4",
-      "P230.20-5a4"
+      "P230.20-5a4",
+      "P230.35-5a4"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -11379,7 +11380,8 @@
       "P230.23-5a4",
       "P230.27-5a4",
       "P230.30-5a4",
-      "P230.33-5a4"
+      "P230.33-5a4",
+      "P230.35-5a4"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -13153,7 +13155,12 @@
       "P230.22-5a4",
       "P230.23-5a4",
       "P230.24-5a4",
-      "P230.25-5a4"
+      "P230.25-5a4",
+      "P230.35-5a4",
+      "P230.36-5a4",
+      "P230.37-5a4",
+      "P230.38-5a4",
+      "P230.39-5a4"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -14240,7 +14247,11 @@
       "P230.22-5a4",
       "P230.23-5a4",
       "P230.24-5a4",
-      "P230.25-5a4"
+      "P230.25-5a4",
+      "P230.36-5a4",
+      "P230.37-5a4",
+      "P230.38-5a4",
+      "P230.39-5a4"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -15646,7 +15657,8 @@
       "P221.22-sgf",
       "P224.35-m69",
       "P224.43-m69",
-      "P230.17-5a4"
+      "P230.17-5a4",
+      "P230.35-5a4"
     ],
     "tests/fixtures/pricing-page-2026-10-10.md": [
       "P131.1"
@@ -16300,7 +16312,11 @@
       "P230.23-5a4",
       "P230.24-5a4",
       "P230.25-5a4",
-      "P230.32-5a4"
+      "P230.32-5a4",
+      "P230.36-5a4",
+      "P230.37-5a4",
+      "P230.38-5a4",
+      "P230.39-5a4"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -16879,7 +16895,11 @@
       "P230.25-5a4",
       "P230.29-5a4",
       "P230.30-5a4",
-      "P230.33-5a4"
+      "P230.33-5a4",
+      "P230.36-5a4",
+      "P230.37-5a4",
+      "P230.38-5a4",
+      "P230.39-5a4"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -18095,7 +18115,11 @@
       "P230.22-5a4",
       "P230.23-5a4",
       "P230.24-5a4",
-      "P230.25-5a4"
+      "P230.25-5a4",
+      "P230.36-5a4",
+      "P230.37-5a4",
+      "P230.38-5a4",
+      "P230.39-5a4"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -20896,6 +20920,21 @@
     ],
     "changelog.d/P230.34-5a4.fixed.md": [
       "P230.34-5a4"
+    ],
+    "changelog.d/P230.35-5a4.fixed.md": [
+      "P230.35-5a4"
+    ],
+    "changelog.d/P230.36-5a4.fixed.md": [
+      "P230.36-5a4"
+    ],
+    "changelog.d/P230.37-5a4.fixed.md": [
+      "P230.37-5a4"
+    ],
+    "changelog.d/P230.38-5a4.fixed.md": [
+      "P230.38-5a4"
+    ],
+    "changelog.d/P230.39-5a4.fixed.md": [
+      "P230.39-5a4"
     ]
   },
   "bugs": [
@@ -24518,6 +24557,22 @@
       "reportedAt": "2026-12-27T06:29:47Z",
       "reportedBy": null,
       "description": "plugins/audit/reference/orchestrator.md (the Executor skills bullet, ~line 166) lists defaultSkills, each tag's areas skills, task.skills and says it is how _areas.resolve_skills orders them, but resolve_skills now also adds the skills of every area whose root holds a declared file between the tagged areas and task.skills; README.md and execute-task.md were updated, this reference was not. tests/test__refs.py ds11 compares only the three levels, so it cannot see the omission.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-174-5a4",
+      "title": "Low findings of the second field report's phase, carried for the next low batch",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-27T16:29:35Z",
+      "reportedBy": null,
+      "description": "The low-severity review findings left open when the phase answering the second and third field reports signed off. Each is carried onto this bug by the sign-off triage and listed under it; fix them together in one low-batch task before the next release.",
       "repro": null,
       "expected": null,
       "actual": null,
