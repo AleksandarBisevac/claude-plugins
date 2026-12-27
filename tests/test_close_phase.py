@@ -2888,6 +2888,10 @@ def _commit_bound_fixture(name, commit_seconds, hook_body):
 
 
 def _alive(pid):
+    """Whether a POSIX process exists. `os.kill` on Windows terminates its
+    target for any signal but the two console ones, so no probe is made there."""
+    if os.name == "nt":
+        raise RuntimeError("_alive probes with os.kill, which kills on Windows")
     try:
         os.kill(pid, 0)
     except OSError:
@@ -2904,32 +2908,46 @@ def _commit_bound_cases(check):
     commit_seconds, backstop = M.commit_bounds({"executor": {"commitSeconds": 2}})
     hook_seconds = 60
     ceiling = commit_seconds + 2 * _proc_group.GRACE_SECONDS
+    windows = os.name == "nt"
+    half = ("the portable half only (Windows has no SIGTERM, so the hook's TERM "
+            "trap never runs and its pid is no Windows pid: teardown by TERM is "
+            "checked on POSIX alone)" if windows
+            else "the full half (TERM teardown included)")
     try:
         root, mpath = _commit_bound_fixture(
             "closephase-commit-bound-stop", commit_seconds,
             "echo $$ > \"$PWD/hook.pid\"\n"
             "trap 'echo term > \"$PWD/hook.term\"; exit 1' TERM\n"
-            "sleep %d & wait $!\n" % hook_seconds)
+            "sleep %d & wait $!\n"
+            "echo end > \"$PWD/hook.end\"\n" % hook_seconds)
+        git = _fixture_git(root)
+        head_before = git("rev-parse", "HEAD").stdout
         started = time.time()
         answer, why = M._commit_verb("commit-task-work.py", mpath, "P1", root,
                                      "landed on main")
         took = time.time() - started
         time.sleep(0.5)
-        pid = int(open(os.path.join(root, "hook.pid")).read().strip())
+        head_unchanged = git("rev-parse", "HEAD").stdout == head_before
+        portable = (answer is None and why is not None
+                    and "refused" in why and "backstop" not in why
+                    and ceiling < min(backstop, hook_seconds)
+                    and took < ceiling
+                    and head_unchanged
+                    and not os.path.exists(os.path.join(root, "hook.end"))
+                    and not os.path.exists(
+                        os.path.join(root, ".git", "index.lock")))
+        torn_down = windows or (
+            os.path.exists(os.path.join(root, "hook.term"))
+            and not _alive(int(open(os.path.join(root, "hook.pid")).read().strip())))
         check("cb1 RED-FIRST: executor.commitSeconds %g stops the landing's commit "
               "through the verb's own bound - its refusal, not the backstop - "
               "inside the bound plus two teardown graces (%gs), well short of "
-              "both the backstop (%gs) and the hook's own %ds, the TERM-trapping "
-              "hook torn down and no index.lock left: answer %r, why %r, "
-              "took %.1fs" % (commit_seconds, ceiling, backstop, hook_seconds,
-                              answer, why, took),
-              answer is None and why is not None
-              and "refused" in why and "backstop" not in why
-              and ceiling < min(backstop, hook_seconds)
-              and took < ceiling
-              and os.path.exists(os.path.join(root, "hook.term"))
-              and not _alive(pid)
-              and not os.path.exists(os.path.join(root, ".git", "index.lock")))
+              "both the backstop (%gs) and the hook's own %ds, HEAD unchanged, "
+              "the hook's end marker never written and no index.lock left; "
+              "this run proves %s: answer %r, why %r, took %.1fs" % (
+                  commit_seconds, ceiling, backstop, hook_seconds, half,
+                  answer, why, took),
+              portable and torn_down)
     finally:
         if root:
             _harness.remove_tree(root)
