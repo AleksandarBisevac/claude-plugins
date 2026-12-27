@@ -411,7 +411,13 @@
       "startedAt": "2026-12-27T21:36:50Z",
       "completedAt": null,
       "verifiedBy": [],
-      "notes": [],
+      "notes": [
+        {
+          "at": "2026-12-27T21:37:14Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-27T21:36:50Z over scope bfd5e2b07796",
+          "origin": "drive"
+        }
+      ],
       "timing": {
         "stages": [],
         "firstStartedAt": "2026-12-27T21:36:50Z"
@@ -427,7 +433,7 @@
     {
       "id": "P229.6",
       "title": "CI on a phase branch does not go red for tasks the phase in flight holds blocked",
-      "status": "pending",
+      "status": "in_progress",
       "description": "20 red CI runs failed only on plan state: verify.sh's status step (`audit-status.py --gate --ci-job`, verify.sh ~726-731, default conditions invalid, open-high-bugs, blocked-tasks in scripts/status/_status_facts.py ~136) went red on a task the in-flight phase itself held blocked while the drive was still deciding it. On a ci/<phase> branch (a phase being driven), a blocked task of THAT phase is the drive's business, not CI's: no flag scopes blocked-tasks to one phase (the count is plan-wide, _status_facts.py ~1927; --phase only scopes the printed view), so: on a ci/ branch (match the prefix case-insensitively - branches are lowercase, ci/p229) run the status gate without blocked-tasks, and check blocked tasks of every OTHER phase from `audit-status.py --json`; keep the full condition set on main and on the release tier. Do it in this repository's verify.sh/ci.yml (the plugin cannot know a user's workflow) and keep the main-branch and release-tier behaviour unchanged; gate-parity must stay green (it reads verify.sh --list and the workflow). Also: a hand close must run tools/check-example-ledgers.py before its commit (5 red runs came from a hand close naming an unresolvable commit) - add that to CONTRIBUTING.md's hand-close step if it exists there, or to the verify.sh fast tier. DEPENDANTS: tools/gate-parity.py and its --selftest (ci.yml vs verify.sh --list), tools/verify.sh --list consumers, .github/workflows/ci.yml, CONTRIBUTING.md (the rulebook; no numbers in prose without the command that prints them).\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
       "files": [
         "tools/verify.sh",
@@ -462,14 +468,14 @@
       "risk": "med",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-27T21:37:20Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -521,7 +527,18 @@
           "text": "declared to answer a reading: tools/measure-affected-miss.py reads tools/gate-parity.py - names its path and parses source in `_cases()`",
           "origin": "tool"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-27T21:37:20Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-27T21:37:20Z",
+        "dirtyPaths": 2,
+        "record": "4204ed8645ca9832fdbd3113f6d56ad9"
+      }
     },
     {
       "id": "P229.7",
@@ -1571,7 +1588,8 @@
       "held": [
         "P229.1",
         "P229.2",
-        "P229.3"
+        "P229.3",
+        "P229.5"
       ],
       "records": [
         "docs/audit/audit-plan.json",
