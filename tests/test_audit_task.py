@@ -17667,6 +17667,44 @@ def _batch_stdin_cases(check, project, batch, tree_bytes, section, heredoc):
           and twin is not None and twin.returncode == 1
           and "BREACH reviewer" in twin.stdout)
 
+    # The two sizes a prose note can push over: the /audit:phase run form and
+    # orchestrator.md, read off the gate's own lines for the shipped tree, each
+    # at most its ceiling and the gate reporting no breach. The twin pads
+    # orchestrator.md one byte past its ceiling in a scratch copy and must see it named.
+    sizes = {}
+    for ln in (gate.stdout if gate else "").splitlines():
+        head, _sep, tail = ln.strip().rpartition(" / ")
+        if _sep:
+            sizes[head.rsplit(None, 1)[0].strip()] = (
+                int(head.rsplit(None, 1)[1]), int(tail))
+    wanted = ("/audit:phase run form, before sign-off", "reference/orchestrator.md")
+    scratch = tempfile.mkdtemp(prefix="audit-task-fb15c-")
+    twin_doc = None
+    try:
+        for part in ("commands", "agents", "reference"):
+            shutil.copytree(os.path.join(_output.PLUGIN_ROOT, part),
+                            os.path.join(scratch, part))
+        doc_ceiling = mc.DOC_CEILINGS[0][1] if ceiling else 1
+        with open(os.path.join(scratch, "reference", "orchestrator.md"), "a",
+                  encoding="utf-8") as fh:
+            fh.write("R" * doc_ceiling)
+        twin_doc = subprocess.run(
+            [sys.executable, tool, "--gate", "--tree", scratch],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            universal_newlines=True, encoding="utf-8")
+    finally:
+        _harness.remove_tree(scratch)
+    check("fb15c the run form and orchestrator.md are each at most their ceiling "
+          "in the shipped tree with no BREACH line, and the gate over a copy "
+          "whose orchestrator.md is past its ceiling names it: %r"
+          % ((dict((k, sizes.get(k)) for k in wanted),
+              gate and gate.stdout.count("BREACH"),
+              twin_doc and (twin_doc.returncode, twin_doc.stdout[-160:])),),
+          all(k in sizes and sizes[k][0] <= sizes[k][1] for k in wanted)
+          and gate is not None and gate.stdout.count("BREACH") == 0
+          and twin_doc is not None and twin_doc.returncode == 1
+          and "BREACH reference/orchestrator.md" in twin_doc.stdout)
+
     hooks = _bash_hooks()
     proj_g, _mg = project("guards")
     refused = [(e, s, why) for e, s in hooks

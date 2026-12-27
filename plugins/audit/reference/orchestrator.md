@@ -735,9 +735,7 @@ decision you answer), `ask` (one the human answers first), `review` (the phase r
 `wait` (something outside the drive finishes first), `done` and `stop`. `drive-phase.py`'s
 `SIGNAL_VERBS` maps every step to one, and `test_drive_phase.py` fails a step that has none.
 `next <phase> --explain <subject>` prints the step whole: the decision with its options, the
-rule, a stop's own words, and it only reads: its first line says it changed nothing, and the
-`run:` line under it is what starts work. A `next` without `--signal` ends on one line naming what
-it changed, or `changed nothing`, and the signal's did field says the same. Relay the line and lay no other progress out by hand; nothing checks
+rule, a stop's own words, read-only. Relay the line and lay no other progress out by hand; nothing checks
 either, so the run's transcript is the only record of it. One line is yours,
 since no step prints it: a refusal of your own tool call by the classifier is
 `[NO-VERDICT] <taskId> — classifier gave no verdict (unavailable, no retry spent)`.
