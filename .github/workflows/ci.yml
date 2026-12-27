@@ -370,6 +370,10 @@ jobs:
           npm install -g @anthropic-ai/claude-code
       - name: verify slices
         shell: bash
+        # The status step grades the whole plan on a release-tier run even from a
+        # ci/ branch; verify.sh reads the tier from here.
+        env:
+          AUDIT_CI_TIER: ${{ inputs.tier }}
         run: sh tools/verify.sh --only lint,runner,e2e,manifests,js,plugin
 
   # The two browser gates are two jobs, so neither waits for the other. One pin:

@@ -552,6 +552,25 @@ JSON Schema over the starter, this repo's own plan and the example; the sharded 
 doctor over this repo and the example (and its `--json` form); the CI status gate and a
 report render; and the committed artifacts.
 
+THE STATUS GATE IS SCOPED ON A PHASE'S OWN `ci/` BRANCH. In a CI job (`CI=true`) whose branch
+is `ci/<phase>` - the prefix and the phase id are read case-insensitively, since branches are
+lowercase and phase ids are not - a blocked task of THAT phase is the drive's business while it
+decides the task, and CI going red on it failed runs on plan state alone. There the step asks
+`audit-status.py` for the default gate without `blocked-tasks`, and `blocked_outside_phase` in
+`tools/verify.sh` fails on a blocked task of every other phase, naming it, because no
+`audit-status.py` flag scopes that condition to one phase. `main`, a pull request from any other
+branch, a release-tier run (the `lint` job hands `verify.sh` the dispatch tier as `AUDIT_CI_TIER`)
+and a run outside CI keep the whole default gate. The condition list the
+step names is held to `_status_facts.DEFAULT_GATE` by a case in `tools/gate-parity.py`'s own
+suite, which also runs the shipped functions against both branches and against a copy with the
+condition dropped everywhere.
+
+A hand close - a task closed outside the drive, in a commit the plan then names - runs
+`python3 tools/check-example-ledgers.py` before that commit: a manifest naming a commit that does
+not resolve turns CI red on bookkeeping alone. The `lint` slice already runs it, `--fast`
+included, but a hand close runs no slice, and nothing makes it run this one - the person
+closing is the only thing that does.
+
 THE RENDERED ARTIFACTS HAVE TWO ARMS, AND THEY ANSWER DIFFERENT QUESTIONS. The fresh render
 is compared with the file ON DISK, which is right for the iteration loop; the second arm
 compares the disk with what HEAD tracks, because nothing asked that and it is where this

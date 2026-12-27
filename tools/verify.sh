@@ -718,17 +718,72 @@ doctor_json_clean() {
   printf '%s' "$_doctor_json" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["checks"]; assert d["counts"]["FINDING"] == 0, d["counts"]; print("OK: doctor json clean")'
 }
 
-# In a CI job (CI=true), and only there, this is the CI job's own status step, so the
-# gate is asked with --ci-job: it sets aside the bugs the CI cadence filed for an
-# earlier red run, which this run counting would turn it red on alone, and reading
-# it would file another. Every other gate - a task's, sign-off's, this file run
+# The phase a `ci/<phase>` branch is driving, as the plan spells it (`P229`), or nothing.
+# The prefix is read case-insensitively because branches are lowercase (`ci/p229`) while
+# phase ids are not, and only a CI run is asked: a pull request's own branch name is
+# `GITHUB_HEAD_REF`, every other run's is `GITHUB_REF_NAME`. A release-tier run
+# (`AUDIT_CI_TIER=release`, which ci.yml sets from the dispatch input) names no phase:
+# it grades the whole plan wherever it was dispatched from.
+ci_branch_phase() {
+  [ "${CI:-}" = "true" ] || return 0
+  [ "${AUDIT_CI_TIER:-}" != "release" ] || return 0
+  _ref=$(printf '%s' "${GITHUB_HEAD_REF:-${GITHUB_REF_NAME:-}}" | tr 'A-Z' 'a-z')
+  printf '%s\n' "$_ref" | sed -n 's|^ci/p\([0-9][0-9]*\)\([^0-9].*\)\{0,1\}$|P\1|p'
+}
+
+# Every blocked task whose phase is not "$2" (case-insensitively), named; exit 1 when
+# there is one. `$1` is the plan. No `audit-status.py` flag scopes `blocked-tasks` to a
+# phase, so the other phases are read off the manifest itself.
+blocked_outside_phase() {
+  python3 - "$1" "$2" <<'PYEOF'
+import os, sys
+sys.path.insert(0, os.path.join("plugins", "audit", "scripts"))
+import _output
+_output.install_path()
+import _manifest_io
+plan, mine = sys.argv[1], sys.argv[2].upper()
+manifest = _manifest_io.load_manifest(plan)
+rows = [(t.get("id"), p.get("id")) for p, t in _manifest_io.iter_tasks(manifest)
+        if t.get("status") == "blocked" and str(p.get("id")).upper() != mine]
+for task, phase in rows:
+    sys.stdout.write("blocked task %s in phase %s (not the phase this ci/ branch drives, %s)\n"
+                     % (task, phase, mine))
+sys.exit(1 if rows else 0)
+PYEOF
+}
+
+# The plan's own gate. In a CI job (CI=true), and only there, this is the CI job's own
+# status step, so the gate is asked with --ci-job: it sets aside the bugs the CI cadence
+# filed for an earlier red run, which this run counting would turn it red on alone, and
+# reading it would file another. Every other gate - a task's, sign-off's, this file run
 # locally - counts them, so a red CI run holds the phase.
-status_gate_and_render() {
-  if [ "${CI:-}" = "true" ]; then
-    python3 plugins/audit/scripts/status/audit-status.py docs/audit/audit-plan.json --gate --ci-job || return 1
-  else
-    python3 plugins/audit/scripts/status/audit-status.py docs/audit/audit-plan.json --gate || return 1
+#
+# On a `ci/<phase>` branch a blocked task of THAT phase is the drive's business while it
+# is still deciding the task, so `blocked-tasks` is left out of the conditions and the
+# blocked tasks of every other phase are graded by `blocked_outside_phase` instead. The
+# conditions listed are the default gate's minus that one, and a case in gate-parity.py
+# holds the list to `_status_facts.DEFAULT_GATE`. `main`, a release-tier run and a run
+# without `CI=true` keep the default gate whole. `$1` is the plan.
+status_gate() {
+  _plan=$1
+  _status=plugins/audit/scripts/status/audit-status.py
+  if [ "${CI:-}" != "true" ]; then
+    python3 "$_status" "$_plan" --gate || return 1
+    return 0
   fi
+  _phase=$(ci_branch_phase)
+  if [ -z "$_phase" ]; then
+    python3 "$_status" "$_plan" --gate --ci-job || return 1
+    return 0
+  fi
+  _gate_rc=0
+  python3 "$_status" "$_plan" --gate --ci-job --fail-on invalid,open-high-bugs || _gate_rc=1
+  blocked_outside_phase "$_plan" "$_phase" || _gate_rc=1
+  return "$_gate_rc"
+}
+
+status_gate_and_render() {
+  status_gate docs/audit/audit-plan.json || return 1
   python3 plugins/audit/scripts/report/render-report.py docs/audit/audit-plan.json \
     --out-dir "$WORKDIR/audit-report" || return 1
   test -s "$WORKDIR/audit-report/audit-report.html" || { echo "no html rendered"; return 1; }

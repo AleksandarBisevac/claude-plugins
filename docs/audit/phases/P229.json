@@ -44,9 +44,16 @@
         "file": "tests/test__clause_coverage.py:1819-1860",
         "issue": "The dependants note said the growth case changed in P226.3 (WIDE_SIGNIFICANT) should be kept green. The diff deletes cw24 and cw25 together with `WIDE_SIGNIFICANT`, `_growth_fault` and `_growth_floor`. Their removal follows from the task's own requirement that no sub-tick ratio remains, and the executor states this. The sub-significance noise-floor behaviour those cases pinned is now covered only indirectly, through the sample-span check in cw18.",
         "resolution": "No code change needed if the removal is deliberate. The phase reviewer should confirm that dropping the cases, not keeping them, is what the task intended."
+      },
+      {
+        "id": "P229-R4",
+        "severity": "med",
+        "file": "tools/verify.sh:721",
+        "issue": "an added comment cites the plan (P229); a comment in the code describes the code, never the task, phase, finding or bug that changed it",
+        "resolution": "state what the code does or why, without the id, or delete the comment"
       }
     ],
-    "outcome": "[findings: 3 - 0 high, 0 med, 3 low; 0 with a recorded fix commit]"
+    "outcome": "[findings: 4 - 0 high, 1 med, 3 low; 0 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -1906,7 +1913,7 @@
     {
       "id": "P229.5",
       "title": "Complexity cases count operations instead of timing them, so a processor-time ceiling no longer depends on the runner",
-      "status": "in_progress",
+      "status": "done",
       "description": "tests/test__clause_coverage.py cw8 (~1829) asserts a processor-time growth ceiling over reading_line. It has been patched three times (tick-measuring spin, a 10 ms significance floor, min of 3 rounds) and still went red 7 times (6 on the Windows runner, where process_time() moves in steps of about 15.6 ms; once on Linux). Stop patching constants - change the kind of measurement so the clock's resolution cannot decide it. A sys.setprofile call counter does NOT work here: reading_line is regex-driven and setprofile sees only Python calls, not backtracking inside a regex. Options, choose with evidence: (a) scale the inputs so every timed sample is at least ~100 ticks of the platform's process clock and compare the growth ratio against a same-process calibration of linear work of the same size, (b) count work the code does expose. Red-first: plant a quadratic behaviour the measurement must catch - a catastrophic-backtracking regex or a quadratic Python loop in a copy of the function under test - and confirm the case fails, then restore. Keep one generous hang bound for the whole case. DEPENDANTS: the module reading_line lives in (read it, do not change behaviour), the case's siblings in tests/test__clause_coverage.py (the WIDE_SIGNIFICANT growth case changed in P226.3 - keep it green), .github/sweep-costs.json needs no edit.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "tests/test__clause_coverage.py",
@@ -1934,14 +1941,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "3d41138842f0",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P229.5.fixed.md, tests/test__clause_coverage.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P229.5 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-27T21:36:50Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-27T22:37:26Z",
+      "verifiedBy": [
+        "tests/test__clause_coverage.py: cw8 fails against a planted quadratic (backtracking regex or quadratic loop) and passes on the real code; no sub-tick processor-time ratio remains"
+      ],
       "notes": [
         {
           "at": "2026-12-27T21:37:14Z",
@@ -2015,17 +2024,17 @@
             "ms": 41131,
             "round": 1,
             "startedAt": "2026-12-27T22:08:37Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 3d41138842f0",
+            "kind": "commit",
+            "ms": 3757,
+            "startedAt": "2026-12-27T22:37:17Z"
           }
         ],
         "firstStartedAt": "2026-12-27T21:36:50Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-27T21:36:50Z",
-        "dirtyPaths": 2,
-        "record": "0694c2bb22436d2ace4e26910ff9c577"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -2310,6 +2319,18 @@
             "returnDigest": "sha256:52b444c2a2f33e163f1933eace491927947d3705268e53906da6bf70b30c167e"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "3d41138842f0",
+        "at": "2026-12-27T22:37:26Z",
+        "return": "P229.5 `reviewerRecord` (start 2026-12-27T21:36:50Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-27T22:05:03Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "d88685133c2dae99f9cda882816c65096a47677d",
+        "status": "not-attempted"
       }
     },
     {
@@ -2418,6 +2439,21 @@
           "at": "2026-12-27T22:07:23Z",
           "text": "writer session 0ce1088b-eefe-4aad-b281-021595b6f49d round 0: total_cost_usd=1.3624644000000001 (from its own result; stream P229.6.writer.20261227T213800Z.36918.jsonl, runner exit 0)",
           "origin": "drive"
+        },
+        {
+          "at": "2026-12-27T22:37:46Z",
+          "text": "drive mark: measured for the start of 2026-12-27T21:37:20Z: \"2026-12-27T22:32:57Z.d65431:sha256-0ce34cc01eca69d1a5a18278d1792897\"",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-27T22:48:35Z",
+          "text": "drive mark: measured for the start of 2026-12-27T21:37:20Z: \"2026-12-27T22:48:31Z.71925e:sha256-90b93d53947043937ffd480f78b6e12f\"",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-27T22:51:26Z",
+          "text": "drive mark: integrated for the start of 2026-12-27T21:37:20Z: {\"followers\":[],\"head\":\"3d41138842f0a9bba57415c7d7d4bbd789addb1b\",\"over\":\"2026-12-27T22:48:31Z.71925e\",\"paths\":[\".github/workflows/ci.yml\",\"CONTRIBUTING.md\",\"changelog.d/P229.6.changed.md\",\"tools/gate-parity.py\",\"tools/verify.sh\"],\"regate\":false}",
+          "origin": "drive"
         }
       ],
       "timing": {
@@ -2448,6 +2484,20 @@
             "ms": 1442114,
             "basis": "durationMs in run 2026-12-27T22:32:57Z.d65431's record (run-test-gate --record)",
             "runId": "2026-12-27T22:32:57Z.d65431"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-27T22:37:47Z",
+            "ms": 15409,
+            "basis": "selectionMs in run 2026-12-27T22:48:31Z.71925e's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-27T22:48:31Z.71925e"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-27T22:38:03Z",
+            "ms": 627757,
+            "basis": "durationMs in run 2026-12-27T22:48:31Z.71925e's record (run-test-gate --record)",
+            "runId": "2026-12-27T22:48:31Z.71925e"
           }
         ],
         "firstStartedAt": "2026-12-27T21:37:20Z"
@@ -2476,9 +2526,9 @@
         }
       ],
       "lastRun": {
-        "runId": "2026-12-27T22:32:57Z.d65431",
+        "runId": "2026-12-27T22:48:31Z.71925e",
         "status": "passed",
-        "durationMs": 1442114,
+        "durationMs": 627757,
         "failed": [],
         "observations": {
           "ranTotal": null,
@@ -2497,28 +2547,27 @@
           "coverageBasis": "the runner named 216 path(s); the work under test declares 11 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 212 more; declared but not named by the run: .github/workflows/ci.yml, CONTRIBUTING.md, changelog.d/P229.6.changed.md, tools/verify.sh; breadth: the run named 183 suite path(s) and this task declares 11 file(s), and 181 of them are suites the task neither declares nor is named after (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py and 174 more) - this gate asks more than the task changed; that is reported, not refused"
         },
         "banners": [],
-        "recorderHeld": true,
+        "recorderHeld": false,
         "gateReach": {
           "gaps": []
         },
         "gateSource": "task",
         "gateDigest": "sha256:c6f0d6939ddb5c6bc9a04e3f99853e681dad7290face0f62864c58da4fd22767",
-        "reuseKey": "1:sha256:c6dc6212ef8ebc46b8110925d4d7160cd109d24044a13c03310c06643961a946",
+        "reuseKey": "1:sha256:34f998691043e8e610549aebe1424edfa29d1fce10dbb5b50000d8fc0c7f28ea",
         "attempt": 1,
         "via": "cli",
         "sessionId": "9207ad91-de09-40c7-94cf-37b727513947",
-        "startedAt": "2026-12-27T22:08:55Z",
-        "launch": "2026-12-27T22:08:36Z-6d571232",
-        "selectionMs": 18467,
-        "at": "2026-12-27T22:32:57Z",
+        "startedAt": "2026-12-27T22:38:03Z",
+        "selectionMs": 15409,
+        "at": "2026-12-27T22:48:31Z",
         "testedState": {
-          "head": "d88685133",
+          "head": "3d4113884",
           "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
-          "scopeDigest": "sha256:e9b0e4bdc680c72bd120cee403970a10495673d1b4b62bea08541ecc1f048a85",
+          "scopeDigest": "sha256:b59948c3de485051eeb460addb73362ad2029186ce56e39b56ec5db829377798",
           "scopeBasis": "11 declared file(s); 11 read, 0 missing",
           "scopeListDigest": "sha256:cc8298dea11a7f633971e558f4cc2e2d94461fd94dfd8358b2752e3a877042fb",
-          "dirtyDigest": "sha256:3a6dba63e8f73668e2684ebef9c8b7be43670b516d4ceedcabb8ef5e73bdcc56",
-          "dirtyBasis": "git described the tree before the run; 8 dirty path(s)",
+          "dirtyDigest": "sha256:8ae5be86b6c5d2f289a20a981a673e120b02a4fa07003d3f9a584067d33535fe",
+          "dirtyBasis": "git described the tree before the run; 5 dirty path(s)",
           "treeKey": "e154e902ea14"
         },
         "steps": [
@@ -2527,7 +2576,7 @@
             "exit": 0,
             "ran": null,
             "measured": "not-knowable",
-            "durationMs": 23470,
+            "durationMs": 19140,
             "suiteReader": "none",
             "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
           },
@@ -2536,15 +2585,15 @@
             "exit": 0,
             "ran": null,
             "measured": "not-knowable",
-            "durationMs": 1418576,
+            "durationMs": 608557,
             "suiteReader": "none",
             "sweepCases": {
-              "total": 23152,
+              "total": 23158,
               "files": [
                 {
                   "path": "tools/gate-parity.py",
                   "cases": 167,
-                  "seconds": 60.7
+                  "seconds": 59.5
                 },
                 {
                   "path": ".claude/hooks/arm-release-bypass.py",
@@ -2554,17 +2603,17 @@
                 {
                   "path": ".claude/hooks/guard-release.py",
                   "cases": 119,
-                  "seconds": 1.2
+                  "seconds": 1.8
                 },
                 {
                   "path": ".claude/hooks/guard-uncommitted.py",
                   "cases": 43,
-                  "seconds": 0.3
+                  "seconds": 0.5
                 },
                 {
                   "path": ".claude/hooks/require-claim-block.py",
                   "cases": 34,
-                  "seconds": 0.4
+                  "seconds": 0.5
                 },
                 {
                   "path": "tests/test__ado_connect.py",
@@ -2623,8 +2672,8 @@
                 },
                 {
                   "path": "tests/test__clause_coverage.py",
-                  "cases": 136,
-                  "seconds": 4.5
+                  "cases": 135,
+                  "seconds": 5.5
                 },
                 {
                   "path": "tests/test__cli_fmt.py",
@@ -2634,12 +2683,12 @@
                 {
                   "path": "tests/test__commit_trail.py",
                   "cases": 64,
-                  "seconds": 3.1
+                  "seconds": 3.0
                 },
                 {
                   "path": "tests/test__config.py",
                   "cases": 458,
-                  "seconds": 15.7
+                  "seconds": 15.8
                 },
                 {
                   "path": "tests/test__config_rules.py",
@@ -2664,7 +2713,7 @@
                 {
                   "path": "tests/test__deps.py",
                   "cases": 330,
-                  "seconds": 171.5
+                  "seconds": 167.9
                 },
                 {
                   "path": "tests/test__doctor_ado.py",
@@ -2674,7 +2723,7 @@
                 {
                   "path": "tests/test__doctor_completions.py",
                   "cases": 48,
-                  "seconds": 1.2
+                  "seconds": 1.9
                 },
                 {
                   "path": "tests/test__doctor_hygiene.py",
@@ -2684,7 +2733,7 @@
                 {
                   "path": "tests/test__doctor_policy.py",
                   "cases": 69,
-                  "seconds": 0.3
+                  "seconds": 0.4
                 },
                 {
                   "path": "tests/test__doctor_report.py",
@@ -2694,17 +2743,17 @@
                 {
                   "path": "tests/test__doctor_setup.py",
                   "cases": 125,
-                  "seconds": 2.0
+                  "seconds": 2.5
                 },
                 {
                   "path": "tests/test__doctor_trail.py",
                   "cases": 192,
-                  "seconds": 6.0
+                  "seconds": 5.3
                 },
                 {
                   "path": "tests/test__evidence_io.py",
                   "cases": 685,
-                  "seconds": 157.4
+                  "seconds": 157.7
                 },
                 {
                   "path": "tests/test__evidence_view.py",
@@ -2729,7 +2778,7 @@
                 {
                   "path": "tests/test__gate_derive.py",
                   "cases": 73,
-                  "seconds": 1.8
+                  "seconds": 2.6
                 },
                 {
                   "path": "tests/test__gate_feed.py",
@@ -2744,18 +2793,152 @@
               ],
               "filesDropped": 163
             },
-            "sweepBasis": "longest files by the seconds the sweep printed (203 timed); tests/test_drive_phase.py 2329.3s; tests/test_audit_task.py 282.8s; tests/test_commit_task_work.py 266.3s",
+            "sweepBasis": "longest files by the seconds the sweep printed (203 timed); tests/test_drive_phase.py 2319.2s; tests/test_audit_task.py 290.1s; tests/test_commit_task_work.py 267.2s",
             "commandSha256": "77c84defdce8beb2249a40d4dbf002e2d75b607e2f6949fedba5064888b52383",
             "commandBytes": 5610,
             "program": "python3"
           }
         ],
-        "machine": "2 other gate run(s) shared this window (2026-12-27T22:25:22Z.b6b75d, 2026-12-27T22:12:13Z.0675e3). A full suite takes the cores, the ports and the scratch directories, so a red here may be the crowd rather than the work"
+        "machine": "this run had the machine to itself",
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-27T22:32:57Z.d65431",
+            "launch": "2026-12-27T22:08:36Z-6d571232",
+            "status": "passed",
+            "at": "2026-12-27T22:32:57Z"
+          }
+        ]
       },
       "testEvidence": {
-        "runId": "2026-12-27T22:32:57Z.d65431",
+        "runId": "2026-12-27T22:48:31Z.71925e",
         "status": "passed",
-        "at": "2026-12-27T22:32:57Z"
+        "at": "2026-12-27T22:48:31Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-27T21:37:20Z",
+        "round": 1,
+        "at": "2026-12-27T22:51:13Z",
+        "scopeDigest": "sha256:b59948c3de485051eeb460addb73362ad2029186ce56e39b56ec5db829377798",
+        "scope": [
+          "tools/verify.sh",
+          ".github/workflows/ci.yml",
+          "CONTRIBUTING.md",
+          "tools/gate-parity.py",
+          "changelog.d/P229.6.changed.md",
+          "tools/affected.py",
+          "tools/prove-gates.py",
+          "tests/test__manifest_phases.py",
+          "tools/sweep-selftests.py",
+          "tests/test__gate_derive.py",
+          "tools/measure-affected-miss.py"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches .github/workflows/ci.yml, CONTRIBUTING.md, changelog.d/P229.6.changed.md, tools/gate-parity.py, tools/verify.sh; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P229.6 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tools/gate-parity.py: on a ci/<phase> branch the status step omits blocked-tasks and still fails on a blocked task of another phase; on main it keeps blocked-tasks; red when the condition is dropped everywhere"
+          ],
+          "redFirst": {
+            "at": "2026-12-27T22:51:06Z",
+            "basis": "`python3 tools/sweep-selftests.py tools/gate-parity.py` in a throwaway tree at HEAD exited 1 with 1 of 148 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code, the task's run with its inline suite tools/gate-parity.py laid over as HEAD's copy plus its 1 test hunk(s), 0 other hunk(s) held at HEAD, and pulled in for the names its test hunks reference: _STATUS_FUNCS = (\"ci_branch_phase\", \"blocked_outside_phase\", \"status_gate\") (line 3095); _STATUS_STUB = \"\"\"python3() { (line 3096); def _status_fixture(root, name, extra): (line 3114); def _run_status_gate(shell, funcs, root, plan, env_extra): (line 3131); def _status_gate_cases(check): (line 3157)), each passing with the working tree's implementation - sg0 (house FAIL): SELFTEST FAILED: 147/148 cases passed; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tools/gate-parity.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: no time held back, .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; task leg keyed on the declared tests' code without comments (sha256:1eb5bea3c7418fe3a31a9995ba3de18f679d6f633e1740ba07d7b30b6036608c; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; the fix leg was made here because the task gate could not stand for it: run 2026-12-27T22:48:31Z.71925e ran no step of the gate entry `python3 tools/sweep-selftests.py tools/gate-parity.py tests/test__manifest_phases.py tests/test__gate_derive.py`, which the proof's command `python3 tools/sweep-selftests.py tools/gate-parity.py` was made from, so it did not show every proof file passing",
+            "head": "3d41138842f0a9bba57415c7d7d4bbd789addb1b",
+            "implementationDigest": {
+              "files": [
+                {
+                  "path": ".github/workflows/ci.yml",
+                  "sha256": "sha256:40919d41a271dae5dfc1d23f1f6097c21e1fc7debf2441755fe2894529c1b352"
+                },
+                {
+                  "path": "CONTRIBUTING.md",
+                  "sha256": "sha256:c7ab8da04388be937ba1a44cb6d51552561ece20ff6b766fbbde67d600c697ed"
+                },
+                {
+                  "path": "changelog.d/P229.6.changed.md",
+                  "sha256": "sha256:7f85d6a8034dcd5bcd89bca8a958a675ebc348e21091509a1746005baf55e006"
+                },
+                {
+                  "path": "tools/affected.py",
+                  "sha256": "sha256:e85dd36912d03dba0578bd722e509068f326b219137740e63f4b5bd9529c3ce3"
+                },
+                {
+                  "path": "tools/measure-affected-miss.py",
+                  "sha256": "sha256:735f9d7e7b501674d8a043c46fe196a909d290b364f14f79aa5985dcb80a7101"
+                },
+                {
+                  "path": "tools/prove-gates.py",
+                  "sha256": "sha256:2c5bc96200d539164abc1675d59c83c9e594f4ae96bfe5132430ba9c14845f0f"
+                },
+                {
+                  "path": "tools/sweep-selftests.py",
+                  "sha256": "sha256:b89947713a7841a3af11c037573679ba6ddf124edaa76cce79a0a97ca5fdaa27"
+                },
+                {
+                  "path": "tools/verify.sh",
+                  "sha256": "sha256:35a3ccb9e4775005e0179d57d30d743042ac400ae2c68d0457cd1af7b845dc04"
+                }
+              ],
+              "sha256": "sha256:1b3af218be6c904338960413ab9dd2c3a63c214a745690d170a1d535591eaf34"
+            },
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__gate_derive.py",
+                  "sha256": "sha256:f10b1c100a74364eedd0c4a639aa35a97704f789783a4bf57bed4b59019f8f6b"
+                },
+                {
+                  "path": "tests/test__manifest_phases.py",
+                  "sha256": "sha256:712ba855c80cae8408d0dd70bba27d997a768eeec5042174b27ce9df81f37b3a"
+                },
+                {
+                  "path": "tools/gate-parity.py",
+                  "sha256": "sha256:052165fb6175366e633f6b90d62ef8428b1f9b33bcc9b8f591d2f62f7ae7eeda"
+                }
+              ],
+              "sha256": "sha256:c21f7ef2fe5aa767e8b8a2abba9ef79405c4bb72632cddd4c589bd20a7987420"
+            }
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:fcea59eafd03ae3c23896dbc83ba75f75264241366f9fc27c24b685fa5cd0c1d\",\"dirtyDigest\":\"sha256:8ae5be86b6c5d2f289a20a981a673e120b02a4fa07003d3f9a584067d33535fe\",\"dirtyPaths\":{\".github/workflows/ci.yml\":\"40919d41a271dae5\",\"CONTRIBUTING.md\":\"c7ab8da04388be93\",\"changelog.d/P229.6.changed.md\":\"7f85d6a8034dcd5b\",\"tools/gate-parity.py\":\"052165fb6175366e\",\"tools/verify.sh\":\"35a3ccb9e4775005\"},\"head\":\"3d4113884\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\".github/workflows/ci.yml\",\"CONTRIBUTING.md\",\"changelog.d/P229.6.changed.md\",\"tests/test__gate_derive.py\",\"tests/test__manifest_phases.py\",\"tools/affected.py\",\"tools/gate-parity.py\",\"tools/measure-affected-miss.py\",\"tools/prove-gates.py\",\"tools/sweep-selftests.py\",\"tools/verify.sh\"],\"scopeDigest\":\"sha256:b59948c3de485051eeb460addb73362ad2029186ce56e39b56ec5db829377798\",\"v\":2}",
+          "writerClaim": "On a `ci/<phase>` branch in CI, `tools/verify.sh` now runs the status gate without `blocked-tasks`. It fails separately, naming the task, on a blocked task of any other phase. `main`, other branches, runs outside CI and release-tier runs keep the whole default gate.\n\n`tools/gate-parity.py` (167 cases) passes, and so do `tests/test__deps.py`, `tests/test__output_lints.py` and `tests/test_validate_manifest.py` (773 cases in total). The ruff and vermin checks on the changed file and the two pre-gate lints pass. I did not run the drive's own sweep command.\n\n**How it works**\n- **Branch detection:** `ci_branch_phase` reads `GITHUB_HEAD_REF`, then `GITHUB_REF_NAME`. It matches `ci/p<digits>` case-insensitively, so `ci/p229` gives `P229`. Anything else, such as `ci/probe` or `fix/ci/p229`, keeps the full gate.\n- **Other-phase check:** `blocked_outside_phase` reads the manifest itself, because the `--json` summary has no per-phase blocked counts and no `audit-status.py` flag scopes `blocked-tasks` to one phase.\n- **Release tier:** `verify.sh` can't see the tier on its own, so the `lint` job in `ci.yml` now passes `AUDIT_CI_TIER: ${{ inputs.tier }}`. A release-tier run on a `ci/` branch grades the whole plan.\n- **Condition list:** `status_gate` hard-codes `invalid,open-high-bugs`. Case `sg8` holds that list to the default gate minus `blocked-tasks`, so a condition added to the default gate fails the suite.\n- **Test cases (`sg0`–`sg10`, `sg7r`):** the shipped functions run in a shell against a stand-in `audit-status.py` and fixture plans.\n  - `sg1`–`sg3` cover a `ci/` branch: a blocked task of its own phase passes, one of another phase fails and is named.\n  - `sg4` covers `main` keeping the gate whole.\n  - `sg5` covers near-miss branch names that must keep the full gate.\n  - `sg6`, `sg7` and `sg7r` cover case variants, a pull request's head ref, a run outside CI, and the release and per-run tiers.\n  - `sg9` and `sg10` mutate the function text and check that the `main` case and the other-phase case go red. I didn't separately restore the old `verify.sh` to watch `sg0` fail at HEAD, but `status_gate` doesn't exist there, so it must.\n- **Hand close:** `CONTRIBUTING.md` has no hand-close step, so I added a paragraph saying it runs `tools/check-example-ledgers.py` before its commit. `slice_lint` already runs that check, `--fast` included, but a hand close runs no slice and nothing makes it run this one. The paragraph says so.\n\n**Declared files left untouched:** `tools/affected.py`, `tools/prove-gates.py`, `tools/sweep-selftests.py`, `tools/measure-affected-miss.py`, `tests/test__manifest_phases.py` and `tests/test__gate_derive.py`. Nothing in them names the status step or the functions I added.\n\n**Dependants:**\n- `tools/verify.sh`: `--list` output is unchanged and the step label \"status --gate and a report render\" is the same. `status_gate_and_render` now delegates to `status_gate`, so gate-parity is green. `tests/test__manifest_phases.py` and `tests/test__output.py` don't read the status step. I didn't check `.gitattributes`, `_suite_command.py`, `derive-phase-gate.py`, `audit-status.py` or `tests/test__config_rules.py` individually.\n- `.github/workflows/ci.yml`: changed by one `env:` entry on the `lint` job's verify step. `tools/gate-parity.py` still parses the file with no drift. The `_gate_derive.py`, `_impact.py`, `_config_rules.py` and `tools/sweep-selftests.py` references weren't individually re-checked.\n- `CONTRIBUTING.md`: changed by two added paragraphs, with no numbers in prose. Both prose lints report 0 findings. I didn't check the other dependants' references to it.\n- `tools/gate-parity.py`: changed by the added cases, and its own suite passes. It still reads `verify.sh --list` and `ci.yml` as before.\n- `tools/affected.py`, `tools/prove-gates.py`, `tools/sweep-selftests.py`, `tools/measure-affected-miss.py`, `tests/test__manifest_phases.py`, `tests/test__gate_derive.py`: still correct, because I didn't touch them and their only link to this change is through the files above.\n- `changelog.d/P229.6.changed.md`: new, and `release.py changelog-check` accepts it.\n\nclaims:\n1 `verify.sh:727` (`ci_branch_phase`), `:737` (`blocked_outside_phase`), `:767` (`status_gate`) do what the comments say. `ci.yml:376` sets `AUDIT_CI_TIER`, and `CONTRIBUTING.md` was rewritten to say a release-tier run keeps the whole gate.\n2 `sg9` drops `blocked-tasks` on `main`'s arm and the `main` case goes red (`code=0`). `sg10` removes the other-phase check and the other-phase case goes red (`code=0`). `sg5` and `sg7r` are the allow cases. I didn't separately restore the old `verify.sh` to watch `sg0` fail at HEAD.\n3 Bare-shape sweep of `--gate` and `status_gate` across `tools/`, `tests/` and `plugins/audit/scripts/governance/`: `tests/test_full_gate.py` and the `_invariants.py` docs call `--gate` on their own. They don't go through `verify.sh`, so I left them.\n4 Rule in `CONTRIBUTING.md` \"a hand close runs the check\": it says itself that nothing enforces it. The condition-list rule is enforced by `sg8`.\n5 n/a — no timing or property recorded.\n6 Branch scoping reads `CI`, `AUDIT_CI_TIER` and the ref env vars, not command text. The allow cases are `sg5` and `sg7r`.\n7 No numbers written into prose. Both prose lints report 0 findings.\n\n{\"1\": {\"delivered\": true, \"file\": \"tools/gate-parity.py\", \"line\": 3157}, \"2\": {\"delivered\": true, \"file\": \"tools/verify.sh\", \"line\": 767}, \"3\": {\"delivered\": true, \"file\": \"tools/verify.sh\", \"line\": 767}, \"4\": {\"delivered\": true, \"file\": \"CONTRIBUTING.md\", \"line\": 568}, \"5\": {\"delivered\": true, \"file\": \"changelog.d/P229.6.changed.md\", \"line\": 1}, \"casesAdded\": [[\"sg0\", \"sg1\", \"sg2\", \"sg3\", \"sg4\", \"sg5\", \"sg6\", \"sg7\", \"sg7r\", \"sg8\", \"sg9\", \"sg10\"]], \"skillsInvoked\": [\"writing-python\", \"before-you-claim\", \"no-silent-pass\"]}",
+          "diffPaths": [
+            ".github/workflows/ci.yml",
+            "CONTRIBUTING.md",
+            "changelog.d/P229.6.changed.md",
+            "tools/gate-parity.py",
+            "tools/verify.sh"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n1 `verify.sh:727` (`ci_branch_phase`), `:737` (`blocked_outside_phase`), `:767` (`status_gate`) do what the comments say. `ci.yml:376` sets `AUDIT_CI_TIER`, and `CONTRIBUTING.md` was rewritten to say a release-tier run keeps the whole gate.\n2 `sg9` drops `blocked-tasks` on `main`'s arm and the `main` case goes red (`code=0`). `sg10` removes the other-phase check and the other-phase case goes red (`code=0`). `sg5` and `sg7r` are the allow cases. I didn't separately restore the old `verify.sh` to watch `sg0` fail at HEAD.\n3 Bare-shape sweep of `--gate` and `status_gate` across `tools/`, `tests/` and `plugins/audit/scripts/governance/`: `tests/test_full_gate.py` and the `_invariants.py` docs call `--gate` on their own. They don't go through `verify.sh`, so I left them.\n4 Rule in `CONTRIBUTING.md` \"a hand close runs the check\": it says itself that nothing enforces it. The condition-list rule is enforced by `sg8`.\n5 n/a — no timing or property recorded.\n6 Branch scoping reads `CI`, `AUDIT_CI_TIER` and the ref env vars, not command text. The allow cases are `sg5` and `sg7r`.\n7 No numbers written into prose. Both prose lints report 0 findings.",
+          "skillsInvoked": [
+            "writing-python",
+            "before-you-claim",
+            "no-silent-pass"
+          ],
+          "casesAdded": [
+            [
+              "sg0",
+              "sg1",
+              "sg2",
+              "sg3",
+              "sg4",
+              "sg5",
+              "sg6",
+              "sg7",
+              "sg7r",
+              "sg8",
+              "sg9",
+              "sg10"
+            ]
+          ],
+          "testsAddGaps": [],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
+        }
       }
     },
     {
@@ -4054,7 +4237,8 @@
         "docs/audit/evidence/returns"
       ],
       "retired": [
-        "P229.3"
+        "P229.3",
+        "P229.5"
       ]
     }
   },

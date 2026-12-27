@@ -3086,6 +3086,191 @@ def _verify_cleanup_cases(check):
           not re.search(r"^[^#\n]*\btrap\b[^\n]*\bRETURN\b", source, re.M))
 
 
+# --- the status step scopes blocked tasks to the phase a ci/ branch drives ------
+# Four functions of the shipped script, cut out and run in a shell, against a
+# stand-in for `audit-status.py` that grades a fixture plan the way the real gate
+# grades conditions it was handed: `blocked-tasks` fails on any blocked task in the
+# plan, whichever phase holds it. What the stand-in cannot do is read the plan's
+# phases, which is the half the shipped `blocked_outside_phase` does, run for real.
+_STATUS_FUNCS = ("ci_branch_phase", "blocked_outside_phase", "status_gate")
+_STATUS_STUB = """python3() {
+  case "$1" in
+    *audit-status.py)
+      printf 'status %s\\n' "$*" >> "$SG_LOG"
+      case "$*" in
+        *--fail-on*) _conds=$(printf '%s' "$*" | sed 's/.*--fail-on //; s/ .*//') ;;
+        *) _conds=$SG_DEFAULT ;;
+      esac
+      case ",$_conds," in
+        *,blocked-tasks,*) [ "$SG_BLOCKED_ANY" = 1 ] && return 1 ;;
+      esac
+      return 0 ;;
+    *) "$SG_PY" "$@" ;;
+  esac
+}
+"""
+
+
+def _status_fixture(root, name, extra):
+    """The path of a plan, written under `root/name`, whose phases P229 and P230
+    each hold a done task and one task per status word `extra` lists for them
+    (`{phase id: [status, ...]}`)."""
+    phases = []
+    for phase in ("P229", "P230"):
+        tasks = [{"id": phase + ".1", "status": "done"}]
+        for n, status in enumerate(extra.get(phase, ()), start=2):
+            tasks.append({"id": "%s.%d" % (phase, n), "status": status})
+        phases.append({"id": phase, "status": "in_progress", "tasks": tasks})
+    os.makedirs(os.path.join(root, name))
+    path = os.path.join(root, name, "plan.json")
+    with io.open(path, "w", encoding="utf-8", newline="\n") as fh:
+        json.dump({"phases": phases}, fh)
+    return path
+
+
+def _run_status_gate(shell, funcs, root, plan, env_extra):
+    """(exit code, output, the audit-status calls) of `status_gate` over `plan`."""
+    from _status_facts import DEFAULT_GATE
+    log = os.path.join(root, "calls.log")
+    if os.path.exists(log):
+        os.remove(log)
+    with io.open(plan, encoding="utf-8") as fh:
+        any_blocked = any(t.get("status") == "blocked" for p in json.load(fh)["phases"]
+                          for t in p["tasks"])
+    script = _STATUS_STUB + "".join(funcs) + "status_gate \"$SG_PLAN\"\n"
+    env = dict((k, v) for k, v in os.environ.items()
+               if k not in ("CI", "GITHUB_REF_NAME", "GITHUB_HEAD_REF"))
+    env.update({"SG_PY": shell_spelled(sys.executable),
+                "SG_LOG": shell_spelled(log), "SG_PLAN": shell_spelled(plan),
+                "SG_DEFAULT": ",".join(DEFAULT_GATE),
+                "SG_BLOCKED_ANY": "1" if any_blocked else "0"})
+    env.update(env_extra)
+    done = subprocess.run([shell, "-c", script], cwd=REPO, env=env,
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    calls = []
+    if os.path.exists(log):
+        with io.open(log, encoding="utf-8") as fh:
+            calls = fh.read().splitlines()
+    return done.returncode, done.stdout.decode("utf-8", "replace"), calls
+
+
+def _status_gate_cases(check):
+    from _suite import remove_tree
+    from _status_facts import DEFAULT_GATE
+    shell = _live_window_shell()
+    with io.open(os.path.join(REPO, VERIFY_REL), encoding="utf-8") as fh:
+        source = fh.read()
+    funcs = [shell_function_text(source, name) for name in _STATUS_FUNCS]
+    check("sg0 the three functions the status step is made of are found in the "
+          "shipped script, so the cases below run its text and not a copy: %r"
+          % ([f is not None for f in funcs],),
+          all(f is not None for f in funcs) and shell is not None)
+    if not all(f is not None for f in funcs) or shell is None:
+        return
+    ci_branch = {"CI": "true", "GITHUB_REF_NAME": "ci/p229"}
+    on_main = {"CI": "true", "GITHUB_REF_NAME": "main"}
+    root = tempfile.mkdtemp(prefix="status-gate-selftest-")
+    try:
+        own = _status_fixture(root, "own", {"P229": ["blocked"]})
+        other = _status_fixture(root, "other", {"P230": ["blocked"]})
+        clean = _status_fixture(root, "clean", {})
+
+        code, out, calls = _run_status_gate(shell, funcs, root, own, ci_branch)
+        flagged = [c.split("--fail-on ")[-1] for c in calls if "--fail-on " in c]
+        check("sg1 on ci/p229 the status step asks audit-status.py for the default "
+              "gate WITHOUT blocked-tasks, once, still as the CI job's own step, "
+              "and a blocked task of that phase leaves it green: code=%r calls=%r"
+              % (code, calls),
+              len(calls) == 1 and "--ci-job" in calls[0]
+              and flagged == [",".join(c for c in DEFAULT_GATE
+                                       if c != "blocked-tasks")]
+              and code == 0)
+
+        code, out, calls = _run_status_gate(shell, funcs, root, other, ci_branch)
+        check("sg2 on ci/p229 a blocked task of ANOTHER phase still fails the step "
+              "and is named: code=%r out=%r" % (code, out),
+              code == 1 and "blocked task P230.2 in phase P230" in out)
+
+        code, out, calls = _run_status_gate(shell, funcs, root, clean, ci_branch)
+        check("sg3 ...and a plan with no blocked task passes on ci/p229: code=%r "
+              "out=%r" % (code, out), code == 0 and out == "")
+
+        code, out, calls = _run_status_gate(shell, funcs, root, own, on_main)
+        check("sg4 on main the step keeps blocked-tasks - no --fail-on, so the "
+              "default gate, which holds it - and a blocked task fails it: "
+              "code=%r calls=%r" % (code, calls),
+              "blocked-tasks" in DEFAULT_GATE and code == 1 and len(calls) == 1
+              and "--fail-on" not in calls[0] and "--ci-job" in calls[0])
+
+        # The near inputs: each looks like a ci/ branch to a looser reading and
+        # must keep the whole default gate, so a blocked task of any phase fails.
+        for ref in ("ci/probe", "fix/ci/p229", "ci/p", "main-ci/p229", ""):
+            code, out, calls = _run_status_gate(
+                shell, funcs, root, own, {"CI": "true", "GITHUB_REF_NAME": ref})
+            check("sg5 branch %r is not a phase's ci/ branch, so the default gate "
+                  "stands and the blocked task fails it: code=%r calls=%r"
+                  % (ref, code, calls),
+                  code == 1 and len(calls) == 1 and "--fail-on" not in calls[0])
+
+        # The prefix and the phase are read case-insensitively, a probe suffix is
+        # allowed, and a pull request's own branch name is the one asked.
+        for extra in ({"GITHUB_REF_NAME": "CI/P229"},
+                      {"GITHUB_REF_NAME": "ci/p229-seed-probe2"},
+                      {"GITHUB_REF_NAME": "12/merge", "GITHUB_HEAD_REF": "ci/p229"}):
+            code, out, calls = _run_status_gate(
+                shell, funcs, root, own, dict(ci_branch, **extra))
+            check("sg6 %r is read as the ci/ branch of P229: code=%r calls=%r"
+                  % (extra, code, calls),
+                  code == 0 and len(calls) == 1 and "--fail-on" in calls[0])
+
+        code, out, calls = _run_status_gate(
+            shell, funcs, root, own, {"CI": "", "GITHUB_REF_NAME": "ci/p229"})
+        check("sg7 outside a CI job even a ci/ branch name gets the default gate, "
+              "unscoped and without --ci-job: code=%r calls=%r" % (code, calls),
+              code == 1 and len(calls) == 1 and "--fail-on" not in calls[0]
+              and "--ci-job" not in calls[0])
+
+        for tier, want_scoped in (("release", False), ("per-run", True), ("", True)):
+            code, out, calls = _run_status_gate(
+                shell, funcs, root, own, dict(ci_branch, AUDIT_CI_TIER=tier))
+            check("sg7r a run of tier %r on ci/p229 grades %s: code=%r calls=%r"
+                  % (tier, "the scoped gate" if want_scoped else "the whole plan",
+                     code, calls),
+                  len(calls) == 1 and ("--fail-on" in calls[0]) == want_scoped
+                  and code == (0 if want_scoped else 1))
+
+        # The conditions the step names are the default gate's minus the one it
+        # hands to blocked_outside_phase, read from the shipped text.
+        named = re.findall(r"--fail-on ([a-z,-]+)", funcs[2])
+        check("sg8 the conditions status_gate names are exactly _status_facts."
+              "DEFAULT_GATE without blocked-tasks, so a condition added to the "
+              "default gate cannot go missing from a ci/ branch: %r vs %r"
+              % (named, DEFAULT_GATE),
+              named == [",".join(c for c in DEFAULT_GATE if c != "blocked-tasks")])
+
+        # Mutations, so sg1-sg4 are known to be able to fail: the condition
+        # dropped on every path (main included), and the other-phase check removed.
+        everywhere = funcs[2].replace(
+            '--gate --ci-job || return 1',
+            '--gate --ci-job --fail-on invalid,open-high-bugs || return 1')
+        code, out, calls = _run_status_gate(
+            shell, [funcs[0], funcs[1], everywhere], root, own, on_main)
+        check("sg9 with blocked-tasks dropped from main's arm too, the main case "
+              "of sg4 is red (a blocked task no longer fails it): code=%r "
+              "mutated=%r" % (code, everywhere != funcs[2]),
+              everywhere != funcs[2] and code == 0)
+        unchecked = funcs[2].replace(
+            'blocked_outside_phase "$_plan" "$_phase" || _gate_rc=1', ':')
+        code, out, calls = _run_status_gate(
+            shell, [funcs[0], funcs[1], unchecked], root, other, ci_branch)
+        check("sg10 with the other-phase check removed, the case of sg2 is red "
+              "(a blocked task of another phase passes): code=%r mutated=%r"
+              % (code, unchecked != funcs[2]),
+              unchecked != funcs[2] and code == 0)
+    finally:
+        remove_tree(root)
+
+
 # --- the live-plan window reads the evidence the full plan reads ---------------
 # The report leg renders a WINDOW of this repo's own plan, and it is the one leg
 # whose page carries real evidence. Written outside any checkout under a path
@@ -5519,6 +5704,7 @@ def _cases(check):
           and len(_jt_absent) == 1 and "could not be read" in _jt_absent[0][1])
 
     _verify_cleanup_cases(check)
+    _status_gate_cases(check)
     _live_window_cases(check)
     _live_window_skip_parity_cases(check)
     _slice_cases(check)
