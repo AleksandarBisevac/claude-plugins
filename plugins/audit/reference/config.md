@@ -104,6 +104,19 @@ Absent or empty: nothing changes - every deferred suite stays deferred. A value
 that is not a list of non-empty strings stops the task's gate with a line naming
 the key, rather than reading as absent.
 
+## `executor.commitSeconds` — how long one commit may run
+
+The seconds one `git commit` the plugin makes may run, the project's `pre-commit` and
+`commit-msg` hooks included. When it is spent, git and the hook it started are torn
+down, the commit is refused and the staging is restored, so no hook keeps running
+holding `index.lock`. Absent: the built-in 600 (`_scoped_commit.COMMIT_SECONDS`).
+`commit-task-work.py --commit-timeout` wins over it. A landing's state commit runs
+under it, and `close-phase.py` holds that commit verb to a longer backstop derived
+from it, so the bound that tears the hook down is the one that fires.
+
+A value that is not a positive number is refused by the validator. There is no upper
+cap: a large value only lengthens a wait.
+
 ## `readerDocs` — documents a section heading is owed to
 
 A list of paths or glob patterns, relative to the checkout's top, naming the

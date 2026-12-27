@@ -29,7 +29,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/governance/drive-phase.py" next <taskId> 
 ```
 
 Do what its one line says, `audit <phase> <verb> <subject> ... | <basis> | next: <command>`,
-until `done`; the whole step is `next <taskId> --explain <subject>`.
+until `done`; the whole step is `next <taskId> --explain <subject>`. `--explain` only reads and says it changed nothing, while `next --signal` drives and its did field says what it changed, or `changed nothing`: what starts work is the `run:` line, which you run.
 
 - `dispatch` → the `run:` line under `--explain`, never an Agent: a writer's and a reviewer's
   are each a headless session. Run it in background Bash and call next after it exits. The session

@@ -75,6 +75,8 @@ import _manifest_io as _mio  # noqa: E402  (layout-aware read and write)
 import _journal_io  # noqa: E402  (the append a redacting save's row goes through)
 import _id_refs  # noqa: E402  (rename: a placeholder renamed everywhere the plan points at it)
 import _id_shape  # noqa: E402  (is_placeholder_phase: a side branch's reserved phase id)
+import _skill_proposals  # noqa: E402  (propose: the skills a task carrying none is given)
+import _panel_discovery  # noqa: E402  (discover: the inventory the proposer reads)
 import _manifest_vocab as _vocab  # noqa: E402  (PROPOSAL_STATUS: the words a
 #                                                proposal status may be, so a
 #                                                surface reporting the ones that
@@ -523,7 +525,28 @@ def plan_for(manifest, pids, policy=None):
 
 
 # --- applying it ----------------------------------------------------------------
-def apply_materialize(manifest, plan, now):
+def _with_proposed_skills(manifest, phase, inventory):
+    """`phase` with every task carrying no skills given the portable proposals
+    for its files; a task's own skills, `null` included, are kept as written."""
+    for t in (phase.get("tasks") or []):
+        if isinstance(t, dict) and "skills" in t and t["skills"] is None:
+            continue
+        if isinstance(t, dict) and not t.get("skills"):
+            proposals = _skill_proposals.propose(manifest, phase, t, inventory)
+            t["skills"] = _skill_proposals.portable_names(proposals)
+    return phase
+
+
+def _inventory_of(mpath):
+    """The skill inventory of the project holding `mpath`, or `{}` when the
+    scan fails: a failed scan proposes nothing rather than refusing the move."""
+    try:
+        return _panel_discovery.discover(_output.project_of_manifest(mpath))
+    except Exception:
+        return {}
+
+
+def apply_materialize(manifest, plan, now, inventory=None):
     """Write the planned phases into the manifest. Returns (manifest, report).
 
     A PLACEHOLDER'S RENAME REACHES THE WHOLE PLAN. `P5-abc` can only ever mean the
@@ -550,6 +573,8 @@ def apply_materialize(manifest, plan, now):
                 for t in (phase.get("tasks") or []):
                     if isinstance(t, dict) and isinstance(t.get(key), list):
                         t[key] = [r for r in t[key] if r not in drop]
+        if inventory:
+            phase = _with_proposed_skills(manifest, phase, inventory)
         manifest.setdefault("phases", []).append(phase)
         index = manifest.setdefault("fileIndex", {})
         for t in (phase.get("tasks") or []):
@@ -749,7 +774,8 @@ def _apply_verb(mpath, manifest, plan, verb, pids, reason, now):
     declined could only be reported on the path where nothing had gone wrong.
     """
     if verb == "materialize":
-        manifest, message = apply_materialize(manifest, plan, now)
+        manifest, message = apply_materialize(manifest, plan, now,
+                                              inventory=_inventory_of(mpath))
     elif verb == "drop":
         manifest, message = apply_drop(manifest, pids[0], reason, now)
     elif verb == "revive":

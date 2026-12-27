@@ -98,7 +98,12 @@ def _cases(check):
     # `executor.taskGateAlways` is a list of suite paths the form has no field for
     # yet; the validator accepts it, so it is named here and pinned unbound below
     # rather than left to fail the whole-set comparison.
-    _settings_nested_exempt = {"executor.sessionMcp", "executor.taskGateAlways"}
+    #
+    # `executor.commitSeconds` is a number the form could hold, but a control moves
+    # the panel page's digest and forces a screenshot re-capture; it is left to the
+    # file and pinned unbound below until a change re-captures them anyway.
+    _settings_nested_exempt = {"executor.sessionMcp", "executor.taskGateAlways",
+                               "executor.commitSeconds"}
     _expected -= _settings_nested_exempt
     _expected |= {"ci.cadence.%s" % (k,) for k in _vc.KNOWN_CI_CADENCE}
     check("the Settings exemption names a real config key - an exemption for a key "

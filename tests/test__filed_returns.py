@@ -961,6 +961,14 @@ def _case_binding_cases(check):
           len(named) == 3 and len(unchecked) == 1
           and M.return_problems("executor", _executor(
               **{M.UNCHECKED_FIELD: unchecked, M.GAPS_FIELD: []})) == [])
+    check("cb6 `unchecked_suite` gives the suite of the entry a sentence opens "
+          "with, and None for text that opens with no declared entry: %r"
+          % ((M.unchecked_suite(two, unchecked[0]),
+              M.unchecked_suite(two, "tests/other.py: x - not checked: no"),
+              M.unchecked_suite(two, two["tests"]["add"][1])),),
+          M.unchecked_suite(two, unchecked[0]) == "tests/test_commit_task_work.py"
+          and M.unchecked_suite(two, "tests/other.py: x - not checked: no") is None
+          and M.unchecked_suite(two, two["tests"]["add"][1]) is None)
     shape = [M.return_problems("executor", _executor(casesAdded=v))
              for v in (["gx1"], [["sv35", "sv36"], "gx1"], "gx1", [7], [[]], [""])]
     check("cb3 the shape takes a list of ids or id lists and refuses any other "
@@ -1246,6 +1254,7 @@ def _selftest():
         _harness.stage(check, "pk-block", _held_cases)
         _harness.stage(check, "orf-block", _owes_red_first_cases)
         _harness.stage(check, "rl-block", _reuse_listed_cases)
+        _harness.stage(check, "tn-block", _tool_note_cases)
         _harness.stage(check, "wc-block", _writer_claim_cases)
         _harness.stage(check, "hn-block", _human_cases)
         _harness.stage(check, "dm-block", _drive_mark_cases)
@@ -1260,7 +1269,24 @@ def _selftest():
         _harness.stage(check, "rw-block", _reviewer_record_cases)
         _harness.stage(check, "fp-block", _finding_path_cases)
         _harness.stage(check, "rs-block", _runner_stream_cases)
+        _harness.stage(check, "si-block", _skills_claimed_cases)
     return _harness.run(body)
+
+
+def _skills_claimed_cases(check):
+    """A writer return naming the skills it applied keeps them inside the
+    record's `return`, under the one field name the drive reads."""
+    task = {"id": "P1.1", "startedAt": _START}
+    body = _executor(skillsInvoked=["writing-python"])
+    record, problem = M.claim_record(None, task, body, _START)
+    check("si1 the applied skills are recorded with the return, under %r: %r"
+          % (M.INVOKED_FIELD, record),
+          problem is None and M.INVOKED_FIELD == "skillsInvoked"
+          and record["return"][M.INVOKED_FIELD] == ["writing-python"]
+          and M.INVOKED_FIELD not in record)
+    bare, _p = M.claim_record(None, task, _executor(), _START)
+    check("si2 a return naming none records no such field",
+          M.INVOKED_FIELD not in bare["return"])
 
 
 def _runner_stream_cases(check):
@@ -2730,6 +2756,79 @@ def _owes_red_first_cases(check):
           "written before the field), tdd+true yes, regression no even with the "
           "field true, gate-only no, no tests object no, no task no: %r" % (got,),
           got == [False, True, True, False, False, False, False])
+
+
+def _tool_note_cases(check):
+    """(tn) The notes `audit-task.py add` writes on its own account are the
+    tool's, so a writer's prompt quotes none of them as an operator's or as one
+    whose author is unknown; a note written before origins existed still reads
+    as unattributed, and one an operator wrote still reads as theirs."""
+    import io
+    import _loader                                 # noqa: E402  (load_script)
+    import _manifest_io as mio
+    at = _loader.load_script("audit-task.py", modname="audit_task_for_tn")
+    root = tempfile.mkdtemp(prefix="filed-returns-tn-")
+    try:
+        proj = os.path.join(root, "p")
+        os.makedirs(os.path.join(proj, ".claude"))
+        with open(os.path.join(proj, ".claude", "audit.config.json"), "w") as fh:
+            json.dump({"manifestPath": "docs/audit/audit-plan.json"}, fh)
+        mpath = os.path.join(proj, "docs", "audit", "audit-plan.json")
+        os.makedirs(os.path.dirname(mpath))
+        with open(mpath, "w") as fh:
+            json.dump({"meta": {"version": 2, "buildCommands": {"test": "true"}},
+                       "phases": [{"id": "P1", "title": "P1",
+                                   "status": "in_progress", "testGate": ["test"],
+                                   "tasks": []}],
+                       "fileIndex": {}}, fh)
+
+        def verb(*argv):
+            real, sys.stdin = sys.stdin, io.StringIO("")
+            try:
+                return at.main(list(argv) + ["--project-dir", proj],
+                               out=lambda line: None)
+            finally:
+                sys.stdin = real
+
+        def task():
+            return mio.load_manifest(mpath)["phases"][0]["tasks"][0]
+
+        code = verb("add", "Add a new export button", "--phase", "P1",
+                    "--tests-add", "tests/export.test.ts: it downloads the CSV",
+                    "--description", "lets the user download a CSV")
+        added = task()
+        notes = added.get("notes") or []
+        got = M.prompt_notes(added)
+        check("tn1 a task `add` made with no --tests-mode shows none of its "
+              "add-time notes in the writer's operator or unattributed "
+              "sections - and it did write one, the derivation of the mode: %r"
+              % ((code, notes, got),),
+              code == 0 and len(notes) >= 1
+              and any("tdd" in n.get("text", "") for n in notes)
+              and got == ([], []))
+        check("tn2 every add-time note carries the tool's origin: %r"
+              % ([n.get("origin") for n in notes],),
+              [n.get("origin") for n in notes]
+              == [M.NOTE_ORIGIN_TOOL] * len(notes))
+
+        # THE TWINS: a note that predates the field and a note an operator
+        # typed are still quoted, so a filter that dropped every note (or
+        # every note but the tool's) goes red here.
+        plan = mio.load_manifest(mpath)
+        plan["phases"][0]["tasks"][0]["notes"].append(
+            {"at": "2026-01-01T00:00:00Z", "text": "written by hand, no origin"})
+        with open(mpath, "w") as fh:
+            json.dump(plan, fh)
+        code = verb("note", added["id"], "--text", "the operator says so")
+        got = M.prompt_notes(task())
+        check("tn3 a legacy note with no origin is still unattributed and a "
+              "`note --text` is still the operator's, the tool's notes in "
+              "neither: %r" % ((code, got),),
+              code == 0
+              and [t for _at, t in got[1]] == ["written by hand, no origin"]
+              and [t for _at, t in got[0]] == ["the operator says so"])
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
 
 
 def _reuse_listed_cases(check):

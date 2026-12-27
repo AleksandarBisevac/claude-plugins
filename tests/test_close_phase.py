@@ -2857,6 +2857,127 @@ def _record_landing_fixture(name, rows, files=(), sharded=True):
     return root, mpath, git
 
 
+def _commit_bound_fixture(name, commit_seconds, hook_body):
+    """A sharded plan whose shard carries an uncommitted landing stamp, a
+    `pre-commit` hook running `hook_body`, and `executor.commitSeconds` set."""
+    root = _harness.fixture_root(name)
+    git = _fixture_git(root)
+    _init_fixture_repo(git)
+    phase = _signed_phase("P1", "audit/p1-demo")
+    mpath = os.path.join(root, "docs", "audit", "audit-plan.json")
+    shard = os.path.join(root, "docs", "audit", "phases", "P1.json")
+    os.makedirs(os.path.dirname(shard))
+    with open(mpath, "w") as fh:
+        json.dump({"meta": {"developmentBranch": "main"}, "phases": [
+            {"id": "P1", "title": "One", "shard": "phases/P1.json"}]}, fh)
+    with open(shard, "w") as fh:
+        json.dump(phase, fh)
+    os.makedirs(os.path.join(root, ".claude"))
+    with open(os.path.join(root, ".claude", "audit.config.json"), "w") as fh:
+        json.dump({"executor": {"commitSeconds": commit_seconds}}, fh)
+    git("add", "-A")
+    git("commit", "-q", "-m", "base")
+    phase["mergedAt"] = "2026-09-01T00:00:00Z"
+    with open(shard, "w") as fh:
+        json.dump(phase, fh)
+    hook = os.path.join(root, ".git", "hooks", "pre-commit")
+    with open(hook, "w") as fh:
+        fh.write("#!/bin/sh\n" + hook_body)
+    os.chmod(hook, 0o755)
+    return root, mpath
+
+
+def _alive(pid):
+    """Whether a POSIX process exists. `os.kill` on Windows terminates its
+    target for any signal but the two console ones, so no probe is made there."""
+    if os.name == "nt":
+        raise RuntimeError("_alive probes with os.kill, which kills on Windows")
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    return True
+
+
+def _commit_bound_cases(check):
+    """(cb1-cb3) A landing's state commit is bounded by `executor.commitSeconds`,
+    enforced on git and its hook by the verb, inside close-phase's backstop."""
+    import time
+    import _proc_group
+    root = None
+    commit_seconds, backstop = M.commit_bounds({"executor": {"commitSeconds": 2}})
+    hook_seconds = 60
+    ceiling = commit_seconds + 2 * _proc_group.GRACE_SECONDS
+    windows = os.name == "nt"
+    half = ("the portable half only (Windows has no SIGTERM, so the hook's TERM "
+            "trap never runs and its pid is no Windows pid: teardown by TERM is "
+            "checked on POSIX alone)" if windows
+            else "the full half (TERM teardown included)")
+    try:
+        root, mpath = _commit_bound_fixture(
+            "closephase-commit-bound-stop", commit_seconds,
+            "echo $$ > \"$PWD/hook.pid\"\n"
+            "trap 'echo term > \"$PWD/hook.term\"; exit 1' TERM\n"
+            "sleep %d & wait $!\n"
+            "echo end > \"$PWD/hook.end\"\n" % hook_seconds)
+        git = _fixture_git(root)
+        head_before = git("rev-parse", "HEAD").stdout
+        started = time.time()
+        answer, why = M._commit_verb("commit-task-work.py", mpath, "P1", root,
+                                     "landed on main")
+        took = time.time() - started
+        time.sleep(0.5)
+        head_unchanged = git("rev-parse", "HEAD").stdout == head_before
+        portable = (answer is None and why is not None
+                    and "refused" in why and "backstop" not in why
+                    and ceiling < min(backstop, hook_seconds)
+                    and took < ceiling
+                    and head_unchanged
+                    and not os.path.exists(os.path.join(root, "hook.end"))
+                    and not os.path.exists(
+                        os.path.join(root, ".git", "index.lock")))
+        torn_down = windows or (
+            os.path.exists(os.path.join(root, "hook.term"))
+            and not _alive(int(open(os.path.join(root, "hook.pid")).read().strip())))
+        check("cb1 RED-FIRST: executor.commitSeconds %g stops the landing's commit "
+              "through the verb's own bound - its refusal, not the backstop - "
+              "inside the bound plus two teardown graces (%gs), well short of "
+              "both the backstop (%gs) and the hook's own %ds, HEAD unchanged, "
+              "the hook's end marker never written and no index.lock left; "
+              "this run proves %s: answer %r, why %r, took %.1fs" % (
+                  commit_seconds, ceiling, backstop, hook_seconds, half,
+                  answer, why, took),
+              portable and torn_down)
+    finally:
+        if root:
+            _harness.remove_tree(root)
+    root = None
+    try:
+        root, mpath = _commit_bound_fixture(
+            "closephase-commit-bound-pass", 8, "sleep 3\n")
+        answer, why = M._commit_verb("commit-task-work.py", mpath, "P1", root,
+                                     "landed on main")
+        check("cb2 ALLOW: executor.commitSeconds 8 lets a hook sleeping 3s "
+              "finish and the landing's commit is made: answer %r, why %r" % (
+                  answer, why),
+              why is None and answer is not None and answer.get("committed"))
+    finally:
+        if root:
+            _harness.remove_tree(root)
+    bounds = getattr(M, "commit_bounds", None)
+    got = bounds({"executor": {"commitSeconds": 8}}) if bounds else None
+    check("cb3 close-phase's backstop on the verb is derived from "
+          "executor.commitSeconds - at least the bound plus two teardown "
+          "graces - and outlasts it: %r" % (got,),
+          got is not None and got[0] == 8
+          and got[1] >= 8 + 2 * _proc_group.GRACE_SECONDS)
+    unset = bounds({}) if bounds else None
+    check("cb4 an unset key falls to the built-in bound, and the backstop "
+          "follows it: %r" % (unset,),
+          unset is not None and unset[0] == M._scoped_commit.COMMIT_SECONDS
+          and unset[1] >= unset[0] + 2 * _proc_group.GRACE_SECONDS)
+
+
 def _record_landing_cases(check):
     """(cr33) A branch's runs are read from the branch's shards as they were
     from its ledger texts: run from the parent's tree, whose plan holds no
@@ -6446,6 +6567,47 @@ def _conflict_cases(check):
             _harness.remove_tree(base)
 
 
+def _landed_refused_stamp_cases(check):
+    """A state commit the verb made and then refused (a commit on a HEAD that
+    moved) is the landing commit, its refusal a warning beside it; a refusal
+    that committed nothing stays `landingCommitWhy`."""
+    sha = "0123456789abcdef0123456789abcdef01234567"
+
+    class _Proc(object):
+        def __init__(self, answer, code):
+            self.returncode, self._out = code, json.dumps(answer).encode("utf-8")
+
+        def communicate(self, timeout=None):
+            return self._out, b""
+
+    real = M.subprocess.Popen
+    try:
+        M.subprocess.Popen = lambda *a, **k: _Proc(
+            {"committed": True, "commit": sha, "refused": "HEAD moved during "
+             "the commit", "indexLeft": []}, 1)
+        landed = M._commit_stamp("plan.json", "P1", os.getcwd(), "main")
+        M.subprocess.Popen = lambda *a, **k: _Proc(
+            {"committed": False, "commit": None, "refused": "HEAD moved "
+             "during the commit"}, 1)
+        refused = M._commit_stamp("plan.json", "P1", os.getcwd(), "main")
+    finally:
+        M.subprocess.Popen = real
+    lines = []
+    M._render_left(landed, lines.append)
+    check("lcr1 a landing-mark commit made on a moved HEAD (committed, then "
+          "refused) is recorded as the landing commit, the refusal a warning "
+          "line beside it and not landingCommitWhy: %r" % ((landed, lines),),
+          landed.get("landingCommits") == [sha]
+          and landed.get("landingCommitWhy") == ""
+          and landed.get("landingCommitWarning") == "HEAD moved during the commit"
+          and lines == ["  warning: the landing commit was made and then "
+                        "refused: HEAD moved during the commit"])
+    check("lcr2 THE TWIN: a refusal that committed nothing is still the "
+          "landingCommitWhy, with no landing commit: %r" % (refused,),
+          refused.get("landingCommits") == []
+          and "HEAD moved during the commit" in refused.get("landingCommitWhy", ""))
+
+
 STAGES = (("tk-block", "_takeover_cases"), ("lk-block", "_lock_cases"),
           ("ns-block", "_no_survivor_cases"),
           ("ls-block", "_landed_survivor_cases"), ("cp-block", "_cases"),
@@ -6465,6 +6627,7 @@ STAGES = (("tk-block", "_takeover_cases"), ("lk-block", "_lock_cases"),
           ("rs-block", "_read_set_reach_cases"), ("ov-block", "_override_cases"),
           ("la-block", "_landing_cases"),
           ("lr-block", "_record_landing_cases"),
+          ("cb-block", "_commit_bound_cases"),
           ("mr-block", "_malformed_record_landing_cases"),
           ("cci-block", "_ci_signoff_cases"),
           ("pw-block", "_plan_walker_cases"),
@@ -6480,7 +6643,8 @@ STAGES = (("tk-block", "_takeover_cases"), ("lk-block", "_lock_cases"),
           ("nu-block", "_nested_uncommitted_cases"),
           ("ho-block", "_head_on_target_cases"),
           ("tr-block", "_two_landings_cases"),
-          ("cf-block", "_conflict_cases"))
+          ("cf-block", "_conflict_cases"),
+          ("lcr-block", "_landed_refused_stamp_cases"))
 
 
 if __name__ == "__main__":

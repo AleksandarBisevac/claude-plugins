@@ -210,6 +210,25 @@ def _cases(check):
     check("mz15 ...while a payload that waits on nothing never asks",
           not lone["needsDecision"] and lone["steps"][0]["phaseId"] == "P5")
 
+    # ---- skills a materialized task carries ----
+    inv = {"skills": [{"name": "writing-python", "description": "Python",
+                       "source": "project", "path": "/p/s", "travels": True,
+                       "travelsBasis": "committed"},
+                      {"name": "python-home", "description": "Python",
+                       "source": "user", "path": "/h/s", "travels": False,
+                       "travelsBasis": "home only"}]}
+    sk = _payload("P5", tasks=("a", "b"))
+    sk["phase"]["tasks"][1]["skills"] = ["writing-css"]
+    msk = _manifest([_prop("PROP-1", payload=sk)])
+    sk_out, _r = M.apply_materialize(msk, M.plan_for(msk, ["PROP-1"]), NOW,
+                                     inventory=inv)
+    sk_tasks = sk_out["phases"][-1]["tasks"]
+    check("mzsk1 a materialized task carrying no skills gets the portable "
+          "proposals, one carrying skills keeps them: %r"
+          % ([t.get("skills") for t in sk_tasks],),
+          [t.get("skills") for t in sk_tasks] == [["writing-python"],
+                                                  ["writing-css"]])
+
     # ---- the write ----
     m7 = _manifest([_prop("PROP-1", payload=_payload("P5", tasks=("a", "b")))])
     out, report = M.apply_materialize(m7, M.plan_for(m7, ["PROP-1"]), NOW)

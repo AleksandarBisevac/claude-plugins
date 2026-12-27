@@ -76,9 +76,14 @@ Usage:
                 [--tests-mode tdd|regression|gate-only] [--tests-add TEXT ...]
                 [--gate CMD ... [--replace] | --gate-add CMD ... | --gate-clear
                  | --gate-set entry ... | --gate-drop entry ...]
-                [--description TEXT|-]
-                [--risk low|med|high] [--blocked-by id,id] [--depends-on id,id]
+                [--description TEXT|-] [--rename TITLE|-]
+                [--risk low|med|high] [--skills a,b|null]
+                [--blocked-by id,id] [--depends-on id,id]
                 [--introduces KIND ...]
+                [--project-dir DIR] [--takeover] [--json]
+  audit-task.py amend <taskId> --reason "<why>|-" [manifest]
+                [--description TEXT|-] [--rename TITLE|-]
+                [--risk low|med|high] [--depends-on id,id] [--blocked-by id,id]
                 [--project-dir DIR] [--takeover] [--json]
   audit-task.py retarget <phaseId> [manifest]
                 [--gate CMD ... | --gate-clear | --gate-set entry ...
@@ -114,6 +119,10 @@ Usage:
                 [--project-dir DIR] [--takeover] [--json]
   audit-task.py default-skills (--skills a,b [--replace] | --remove)
                 [manifest] [--reason TEXT|-]
+                [--project-dir DIR] [--takeover] [--json]
+  audit-task.py area <tag> ([--root PATH] [--skills a,b]
+                [--review-skill NAME] [--owner NAME] [--replace]
+                | --remove) --reason TEXT|- [manifest]
                 [--project-dir DIR] [--takeover] [--json]
   audit-task.py trail-since --at <YYYY-MM-DDTHH:MM:SSZ> --reason TEXT|-
                 [manifest] [--project-dir DIR] [--takeover] [--json]
@@ -417,6 +426,8 @@ import _manifest_vocab as _vocab  # noqa: E402  (_strip_line_suffix: one reading
 #                                            joining a declared entry onto a filesystem
 #                                            path)
 import _areas                 # noqa: E402  (areas_of: the one area resolution every surface shares)
+import _skill_proposals       # noqa: E402  (propose: the one rule for which skills a task names)
+import _panel_discovery       # noqa: E402  (discover: the skill inventory the proposer reads)
 import _manifest_rules as _rules  # noqa: E402  (tests_add_path: the ONE answer to
 #                                            "does this `tests.add` entry name a file".
 #                                            A downward edge, and the parse
@@ -936,9 +947,67 @@ def _unnamed_add_note(unnamed):
             % (", ".join(repr(e) for e in unnamed),))
 
 
+def _skill_inventory(project):
+    """`(inventory, note)`: the discovery scan the proposer reads, or `{}` and the
+    reason when the scan failed - a failed scan proposes nothing and says so."""
+    try:
+        return _panel_discovery.discover(project), None
+    except Exception as exc:
+        return {}, ("  skills: the skill inventory could not be read (%s); "
+                    "nothing proposed" % (exc,))
+
+
+def _source_skills(phase, targets, task):
+    """The explicit skills of every task the findings `targets` were raised on,
+    deduped in order: what the fix task `task` inherits. A finding names its
+    task in `task` or `taskId` when its reviewer recorded one; otherwise its
+    source is each other task of the phase declaring a file the fix task
+    declares, since the fix task's files are the paths its findings name."""
+    if not targets:
+        return []
+    others = [t for t in (phase.get("tasks") or [])
+              if isinstance(t, dict) and t.get("id") != task.get("id")]
+    named = set(e.get("task") or e.get("taskId") for e in targets)
+    named.discard(None)
+    mine = set(_vocab._strip_line_suffix(f) for f in (task.get("files") or [])
+               if isinstance(f, str))
+    sources = [t for t in others if t.get("id") in named] if named else [
+        t for t in others
+        if mine & set(_vocab._strip_line_suffix(f) for f in (t.get("files") or [])
+                      if isinstance(f, str))]
+    out = []
+    for src in sources:
+        for name in (src.get("skills") or []):
+            if isinstance(name, str) and name not in out:
+                out.append(name)
+    return out
+
+
+def _proposed_skills(task, phase, manifest, inventory, targets=()):
+    """`(skills, lines, note)` for a task whose caller named no skills: the
+    source task's skills a fix task inherits, then the portable proposals for
+    its own files. `lines` carry each proposal's basis; a proposal that does not
+    travel is printed with the offer to vendor it, never written. `note` is the
+    scope note recording an inheritance, or None."""
+    inherited = _source_skills(phase, targets, task)
+    proposals = _skill_proposals.propose(manifest, phase,
+                                         dict(task, skills=inherited), inventory)
+    skills = inherited + [n for n in _skill_proposals.portable_names(proposals)
+                          if n not in inherited]
+    lines = _skill_proposals.report_lines(task.get("id"), proposals) \
+        if (proposals or not inherited) else []
+    note = None
+    if inherited:
+        note = ("skills %s inherited from the task the fixed findings were raised "
+                "on" % (", ".join(inherited),))
+        lines = ["%s %s" % (_skill_proposals.LEAD, note)] + lines
+    return skills, lines, note
+
+
 def _parse_skills(val):
     """Three states, spelled the way the schema spells them (v0.37 B1):
-    absent/empty -> [] (unconsidered; the area default stays in force);
+    absent/empty -> [] (`add` then writes the proposer's portable skills
+    unless `--no-skill-proposal`; the area default stays in force);
     the literal `null` -> None (the explicit opt-out, JSON null in the file,
     stopping the area fallback); anything else -> the comma-split list."""
     if not isinstance(val, str) or not val.strip():
@@ -2049,6 +2118,17 @@ _WIDENABLE = ("files", "tests.add", "waivers", "readers", "removes")
 # call the permission was written for.
 _FORWARD_ONLY = ("tests.gate", "tests.gateBasis")
 
+# ...AND `skills` IS A THIRD KIND, BECAUSE IT IS SESSION CONFIGURATION AND NOT A
+# SCOPE CLAIM. It is what the NEXT dispatch loads - like the model, and unlike
+# `files`, no recorded verdict reads it back - so a task that has started takes
+# it in either direction, and it is neither a widening (`WIDENED`) nor a gate.
+_SESSION_FIELDS = ("skills",)
+
+
+def _session_rows(changes):
+    """The rows in `changes` that move a field of the next session."""
+    return [row for row in changes if row["field"] in _SESSION_FIELDS]
+
 
 def _gate_rows(changes):
     """The rows in `changes` that move a forward-only field."""
@@ -2056,7 +2136,7 @@ def _gate_rows(changes):
 
 
 def _grown_rows(changes):
-    """The rows in `changes` that are NOT forward-only.
+    """The rows in `changes` that are neither forward-only nor a session field.
 
     THE COMPLEMENT, not a second list of names. Read as `_WIDENABLE` membership
     this would silently drop any field a future entry lets through, and the two
@@ -2065,7 +2145,8 @@ def _grown_rows(changes):
     reaching either caller has already passed `_narrowings`, so what is left here
     is by construction a widening.
     """
-    return [row for row in changes if row["field"] not in _FORWARD_ONLY]
+    return [row for row in changes
+            if row["field"] not in _FORWARD_ONLY + _SESSION_FIELDS]
 
 
 def _started(task):
@@ -2084,6 +2165,45 @@ def _started(task):
         return False
     return (task.get("status") != "pending"
             or (_mio.recorded_attempt(task) or 0) > 0)
+
+
+def _never_started(task):
+    """True for a task nothing has run: pending, no attempt, no `startedAt`.
+
+    Narrower than `not _started(task)`: `_started` reads status and attempts,
+    and a pending task that carries a start stamp has been promoted once."""
+    return (isinstance(task, dict) and task.get("status") == "pending"
+            and not (_mio.recorded_attempt(task) or 0)
+            and not task.get("startedAt"))
+
+
+def _retitle(node, title, changes):
+    """Set `node`'s title and record the change in `changes` when it differs."""
+    if node.get("title") != title:
+        changes.append({"id": node.get("id"), "field": "title",
+                        "from": node.get("title"), "to": title})
+    node["title"] = title
+
+
+def _rename_refusal(tid, task):
+    """Why `scope --rename` cannot retitle `task`, or None.
+
+    A task that has run keeps its title because the commits and rows made under
+    it quote it; the correction that replaces it is `amend`, whose successor is
+    a new task. Terminal work is replaced by neither."""
+    if _never_started(task):
+        return None
+    status = task.get("status")
+    if status in ("done", "cancelled"):
+        return ("[audit-task] %s is %s -- its title is quoted by the commit and "
+                "rows already made under it, so it is not retitled. Add the "
+                "follow-up work as a new task. Nothing written."
+                % (tid, status))
+    return ("[audit-task] %s has started (status %s, attempts %s) -- its title "
+            "is quoted by work already done, so scope will not rename it. "
+            "`/audit:task amend %s --rename \"<title>\" --reason \"<why>\"` "
+            "cancels it and carries the new title on a successor. Nothing "
+            "written." % (tid, status, _mio.recorded_attempt(task) or 0, tid))
 
 
 def _attempt_phrase(task):
@@ -2139,7 +2259,7 @@ def _narrowings(changes, project=None, git_root=None):
     out = []
     for row in changes:
         was, now = row.get("from") or [], row.get("to") or []
-        if row["field"] in _FORWARD_ONLY:
+        if row["field"] in _FORWARD_ONLY + _SESSION_FIELDS:
             continue
         if row["field"] in _WIDENABLE:
             # A `files` entry replaced by a directory that covers it is a
@@ -2281,6 +2401,12 @@ def resolve_basis(args):
     search upward from IT"). The order below IS the table's order, top-down,
     and the table carries the clause each row is chosen for, so this function
     holds no sentence of its own to disagree with the one an operator reads.
+
+    A TASK TREE IS NOT A ROW OF THAT TABLE. `_task_tree_door` asks this
+    function first and, for a verb it re-points at the phase tree, rewrites
+    `args.project_dir` before the door runs -- so the row a redirected write
+    reports is `--project-dir`, naming the phase tree, and the filed line
+    beside it says which task tree it came from.
     """
     if args.project_dir:
         return _panel_write.project_basis(os.path.abspath(args.project_dir),
@@ -2992,7 +3118,8 @@ def _journal_scope(project, config, mpath, task_id, phase_id, changes, task,
     # it is the row a reader is looking for.
     written = []
     for event, rows in (("WIDENED", _grown_rows(changes)),
-                        ("GATE CHANGED", _gate_rows(changes))):
+                        ("GATE CHANGED", _gate_rows(changes)),
+                        ("SKILLS CHANGED", _session_rows(changes))):
         if not rows:
             continue
         written.append(_journal_row(
@@ -3712,8 +3839,7 @@ def _build_task(task_id, title, args, phase, assembled, failing_row=None,
         # its own -- so the note explaining the derivation is written here
         # too, rather than re-derived (and risking a second answer) by a
         # caller that only has the finished task to look at.
-        task.setdefault("notes", []).append(
-            {"at": _utc_stamp.utc_stamp(), "text": kind_note})
+        task.setdefault("notes", []).append(_tool_note(kind_note))
     return task, unnamed, gate_basis
 
 
@@ -4589,13 +4715,24 @@ def _introduces_intent(values):
     return {"dependencies": deps, "userStrings": strings, "removes": removes}, None
 
 
+def _tool_note(text, stamp=None, **fields):
+    """The one writer of a note this tool records on its own account - a
+    derivation it made, a scope it dropped, a reader it recorded, a waiver it
+    kept. Stamped `NOTE_ORIGIN_TOOL`, so no reader takes it for an operator's
+    note or for one whose author is unknown; `fields` are the keys `start`
+    reads the note back by. A waiver's `text` is the caller's reason, and the
+    record of it is this tool's."""
+    return dict(fields, at=stamp or _utc_stamp.utc_stamp(), text=text,
+                **{_fr.NOTE_ORIGIN_FIELD: _fr.NOTE_ORIGIN_TOOL})
+
+
 def _removal_notes(intent, stamp, held=()):
     """The dated notes recording each delete or rename `--introduces` names
     that `held` (the paths already recorded) does not; `start` reads them as
     `removes` and demands each file's importers."""
-    return [{"at": stamp, "removes": path, "how": how,
-             "text": "this task %ss %s, so each file importing it is a reader "
-                     "start demands" % (how, path)}
+    return [_tool_note("this task %ss %s, so each file importing it is a "
+                       "reader start demands" % (how, path), stamp,
+                       removes=path, how=how)
             for path, how in (intent or {}).get("removes") or []
             if path not in held]
 
@@ -4820,7 +4957,7 @@ def _locked_add(args, project, config, mpath, title, out):
                                             gate_basis, fixes, records)
         fix_notes = fix_notes + ([bare_runner] if bare_runner else [])
     for text in fix_notes + ([_companion_basis(companions)] if companions else []):
-        task.setdefault("notes", []).append({"at": _utc_stamp.utc_stamp(), "text": text})
+        task.setdefault("notes", []).append(_tool_note(text))
     removals = _removal_notes(intent, _utc_stamp.utc_stamp())
     if removals:
         task.setdefault("notes", []).extend(removals)
@@ -4833,7 +4970,7 @@ def _locked_add(args, project, config, mpath, title, out):
         bug["status"] = "in_progress"
         bug["taskId"] = task_id
     if bug_note:
-        task.setdefault("notes", []).append({"at": _utc_stamp.utc_stamp(), "text": bug_note})
+        task.setdefault("notes", []).append(_tool_note(bug_note))
     if fixes:
         # ONE WRITE, BOTH HALVES: the task's `fixes` and each finding's
         # `fixTask`, which is what lets the task close `not-asked` under
@@ -4851,6 +4988,15 @@ def _locked_add(args, project, config, mpath, title, out):
     missing = [f for f in task["files"]
                if not os.path.exists(os.path.join(project,
                                                    _vocab._strip_line_suffix(f)))]
+    if args.skills is None and not getattr(args, "no_skill_proposal", False):
+        inventory, scan_note = _skill_inventory(project)
+        task["skills"], skill_lines, skill_note = _proposed_skills(
+            task, phase, assembled, inventory, targets if fixes else ())
+        if skill_note:
+            task.setdefault("notes", []).append(_tool_note(skill_note))
+        if not args.as_json:
+            for line in ([scan_note] if scan_note else []) + skill_lines:
+                out(line)
 
     phase.setdefault("tasks", []).append(task)
     fidx = assembled.setdefault("fileIndex", {})
@@ -5399,14 +5545,54 @@ def _amend_corrections(args):
         fields["dependsOn"] = _split_csv(args.depends_on)
     if args.blocked_by is not None:
         fields["blockedBy"] = _split_csv(args.blocked_by)
+    return _with_title(fields, args.rename)
+
+
+def _with_title(fields, rename):
+    """`fields` plus the title `rename` asks for, when it asks for one.
+
+    Its own writer: a title is an authored value of its own, and writing it here
+    keeps it out of the group of corrections `_amend_corrections` collects."""
+    if (rename or "").strip():
+        fields["title"] = rename.strip()
     return fields
+
+
+# The key a carried note names the task it was written on under.
+NOTE_FROM_FIELD = "from"
+
+
+def _carried_operator_notes(task):
+    """The notes an operator wrote on `task`, as the successor holds them.
+
+    Each keeps its `at`, its text and its `origin`, and names the task it was
+    written on under `from` - the first one it was written on, when it was
+    already carried once. Only a note stamped `NOTE_ORIGIN_OPERATOR` is
+    carried: the drive's own notes are a record of runs the successor did not
+    have, and a note with no origin is of unknown authorship, which is never
+    taken for an operator's."""
+    notes = task.get("notes")
+    return [dict(copy.deepcopy(note),
+                 **{NOTE_FROM_FIELD: note.get(NOTE_FROM_FIELD) or task.get("id")})
+            for note in (notes if isinstance(notes, list) else [])
+            if isinstance(note, dict)
+            and note.get(_fr.NOTE_ORIGIN_FIELD) == _fr.NOTE_ORIGIN_OPERATOR]
+
+
+def _carry_operator_notes(succ, task):
+    """Give `succ` the operator's notes of `task`, when there are any."""
+    carried = _carried_operator_notes(task)
+    if carried:
+        succ["notes"] = carried
 
 
 def _successor_of(task, new_id, fields, reason, now):
     """The task that replaces `task`: its declaration, a fresh run record, the
-    corrections, and `replaces` naming what it stands in for."""
+    corrections, `replaces` naming what it stands in for, and the operator's
+    notes."""
     succ = dict((k, v) for k, v in copy.deepcopy(task).items()
                 if k not in _AMEND_RUN_KEYS)
+    _carry_operator_notes(succ, task)
     succ.update(copy.deepcopy(fields))
     succ.update({"id": new_id, "status": "pending", "attempts": 0,
                  "commit": None, "startedAt": None, "completedAt": None,
@@ -5467,7 +5653,7 @@ def cmd_amend(args, out):
     fields = _amend_corrections(args)
     if not fields:
         out("[audit-task] amend needs at least one correction: --description, "
-            "--risk, --depends-on or --blocked-by -- with none, the "
+            "--risk, --depends-on, --blocked-by or --rename -- with none, the "
             "successor would be the same task under a new id")
         return E_USAGE
     return _under_lock(args, project, out,
@@ -6836,9 +7022,9 @@ def _reader_notes(answered, stamp, held=()):
         if row["entry"] in seen:
             continue
         seen.add(row["entry"])
-        notes.append({"at": stamp, "reader": row["entry"], "reads": row["reads"],
-                      "text": "declared to answer a reading: %s reads %s - %s"
-                              % (row["entry"], row["reads"], row["basis"])})
+        notes.append(_tool_note("declared to answer a reading: %s reads %s - %s"
+                                % (row["entry"], row["reads"], row["basis"]),
+                                stamp, reader=row["entry"], reads=row["reads"]))
     return notes
 
 
@@ -10001,16 +10187,34 @@ def cmd_set_model(args, out):
 def _set_model_refusal(node, tid):
     """Why `node`'s model cannot be changed, or None: only a task that has not
     started a session (pending, blocked, held) takes one."""
+    return _session_setting_refusal(
+        node, tid, "model", "the model it ran on",
+        "on %s" % (node.get("model"),), "--model")
+
+
+def _session_setting_refusal(node, tid, noun, kept, dispatched, add_flag):
+    """Why a setting of the task's SESSION (`noun`: its model, its skills)
+    cannot change on `node`, or None. Terminal work keeps what it ran with
+    (`kept`) and its follow-up is a new task carrying `add_flag`; a running
+    task's session already holds what it was `dispatched` with, so the way is
+    to stop it first. Pending, blocked and held tasks have yet to dispatch."""
     status = node.get("status")
     if status in _mio.TERMINAL:
-        return ("%s is %s -- terminal work keeps the model it ran on; the "
-                "follow-up is a new task (/audit:task add --model)"
-                % (tid, status))
+        return ("%s is %s -- terminal work keeps %s; the follow-up is a new "
+                "task (/audit:task add %s)" % (tid, status, kept, add_flag))
     if status == "in_progress":
-        return ("%s is in_progress -- its session was dispatched on %s; stop it "
-                "with `block %s --reason ...` first, and change the model once "
-                "it is not running" % (tid, node.get("model"), tid))
+        return ("%s is in_progress -- its session was dispatched %s; stop it "
+                "with `block %s --reason ...` first, and change the %s once "
+                "it is not running" % (tid, dispatched, tid, noun))
     return None
+
+
+def _skills_refusal(node, tid):
+    """Why `scope --skills` cannot change `node`'s skills, or None: the
+    eligibility `set-model` applies to the model."""
+    return _session_setting_refusal(
+        node, tid, "skills", "the skills it ran with",
+        "with skills %s" % (json.dumps(node.get("skills")),), "--skills")
 
 
 def _locked_set_model(args, project, config, mpath, tid, model, reason, out):
@@ -10126,8 +10330,8 @@ def cmd_note(args, out):
 
 # Who wrote a note the `note` verb appends: an operator, unless the drive says
 # it is its own record (`--from-drive`). The field is what the writer's brief
-# and a resumed writer's prompt select an operator's notes on
-# (`_filed_returns.unseen_operator_notes`), so no reader has to guess a note's
+# and every resumed or sent-back writer's prompt select an operator's notes on
+# (`_filed_returns.prompt_notes`), so no reader has to guess a note's
 # author from its words. The field's name and the operator's value are
 # `_filed_returns`', which reads them; only the drive's value is this verb's.
 NOTE_ORIGIN_DRIVE = "drive"
@@ -10772,8 +10976,9 @@ BATCH_TASK_KEYS = ("key", "title", "description", "files", "outputs", "risk",
 BATCH_TESTS_KEYS = ("mode", "add", "gate")
 # Where the file takes the value of each `add` flag, for the refusal that sends
 # a caller from the flag to the file: the path of the key, or None for a flag
-# the batch has no key for. Not listed: `from_file` (the batch itself) and
-# `dry_run` (a mode of the call, the one flag allowed beside the file). A flag
+# the batch has no key for. Not listed: `from_file` (the batch itself),
+# `dry_run` and `no_skill_proposal` (modes of the call, the flags allowed beside
+# the file). A flag
 # `add` gains and this map lacks reads as "no key in the file", which is the
 # honest default and not a silent pass: the test that walks `VERB_FLAGS["add"]`
 # fails on it by name.
@@ -11126,7 +11331,7 @@ def _batch_stray_flags(args):
     default = dict((a.dest, a.default)
                    for a in getattr(parser, "_actions", ()))
     return [(flags.get(d, d), d) for d in VERB_FLAGS["add"]
-            if d not in ("from_file", "dry_run")
+            if d not in ("from_file", "dry_run", "no_skill_proposal")
             and getattr(args, d, None) != default.get(d)]
 
 
@@ -11210,6 +11415,7 @@ def _batch_task_args(task, keys):
     gate = tests.get("gate")
     skills = task.get("skills", [])
     return argparse.Namespace(
+        skills_absent="skills" not in task,
         risk=task.get("risk"), model=task.get("model"),
         tests_mode=tests.get("mode"), tests_add=list(tests.get("add") or []),
         files=list(task.get("files") or []),
@@ -11306,7 +11512,8 @@ def _locked_batch_add(args, project, config, mpath, doc, out, seed=None):
         return E_USAGE
 
     bases, refusal = _batch_build_tasks(doc, ids, keys, phase, first, assembled,
-                                        project, mpath, config)
+                                        project, mpath, config, cli_args=args,
+                                        say=None if args.as_json else out)
     if refusal:
         out(refusal)
         return E_USAGE
@@ -11433,7 +11640,7 @@ def _batch_dry_run_report(args, out, vm, assembled, phase, pid, ids, appends,
 
 
 def _batch_build_tasks(doc, ids, keys, phase, first, assembled, project, mpath,
-                       config):
+                       config, cli_args=None, say=None):
     """Build every task of the batch in place of its placeholder at
     `phase["tasks"][first:]`: `(bases, None)` - the companion basis each task's
     journal row carries - or `(None, refusal)` before anything is written.
@@ -11444,6 +11651,7 @@ def _batch_build_tasks(doc, ids, keys, phase, first, assembled, project, mpath,
     `fixTask` are set in this one write - so a batch of fix tasks lands whole or
     not at all, where one call per finding could stop part-way."""
     bases, bad = [], []
+    inventory = None
     for i, (spec_task, tid) in enumerate(zip(doc["tasks"], ids)):
         args = _batch_task_args(spec_task, keys)
         fixes = list(spec_task.get("fixes") or [])
@@ -11482,9 +11690,18 @@ def _batch_build_tasks(doc, ids, keys, phase, first, assembled, project, mpath,
                                                 fixes, records)
             notes = notes + ([bare_runner] if bare_runner else [])
         for text in notes + ([basis] if basis else []):
-            task.setdefault("notes", []).append({"at": _utc_stamp.utc_stamp(), "text": text})
+            task.setdefault("notes", []).append(_tool_note(text))
         task.setdefault("notes", []).extend(
             _declared_reader_notes(project, config, mpath, task))
+        if args.skills_absent and not getattr(cli_args, "no_skill_proposal", False):
+            if inventory is None:
+                inventory = _skill_inventory(project)[0]
+            task["skills"], skill_lines, skill_note = _proposed_skills(
+                task, phase, assembled, inventory, targets if fixes else ())
+            if skill_note:
+                task.setdefault("notes", []).append(_tool_note(skill_note))
+            for line in (skill_lines if say else ()):
+                say(line)
         if fixes:
             task["fixes"] = fixes
             for entry in targets:
@@ -11943,6 +12160,51 @@ def _scope_gate_refusal(args, tid, node):
             % (tid, json.dumps(held), json.dumps(dropped), pronoun, pronoun))
 
 
+def _skills_flag(raw, node, tid, project, config):
+    """`(skills, notes, refusal)` for `scope --skills RAW` on task `node`: the
+    task's state first, then `_skills_value`. `skills` means nothing when `raw`
+    is None."""
+    if raw is None:
+        return [], [], None
+    refusal = _skills_refusal(node, tid)
+    if refusal:
+        return [], [], "[audit-task] %s. Nothing written." % (refusal,)
+    return _skills_value(raw, "task %s" % (tid,), project, config)
+
+
+def _skills_value(raw, subject, project, config):
+    """`(skills, notes, refusal)` for the value of `scope --skills`: `skills`
+    is `_parse_skills`' reading (a list, `[]` for unconsidered, None for the
+    opt-out). A name no skill can carry is refused, then the `portability`
+    tier's verdict on the names about to be written to `subject`; under `warn`
+    that verdict is `notes`."""
+    skills = _parse_skills(raw)
+    if skills:
+        skills, bad = _one_word_names(raw)
+        if bad is not None:
+            return [], [], ("[audit-task] scope --skills needs one-word skill "
+                            "names (or null) - %r has whitespace in it, and a "
+                            "name with it loads nothing. Nothing written."
+                            % (bad,))
+    verdict, notes = _portability_verdict(project, config, skills or [],
+                                          subject)
+    if verdict:
+        return [], [], "[audit-task] scope --skills: %s. Nothing written." % (
+            verdict,)
+    return skills, notes, None
+
+
+def _set_skills(node, tid, skills, changes):
+    """`node`'s skills set to `skills`, and the row recording it appended to
+    `changes` when it differs. A task without the key reads as `[]`, the way
+    the validator reads it."""
+    was = node.get("skills", [])
+    if was != skills:
+        changes.append({"id": tid, "field": "skills", "from": was,
+                        "to": skills})
+    node["skills"] = skills
+
+
 def _locked_scope(args, project, config, mpath, tid, out):
     """Give an unscoped task its `files` (and optionally its tests), under lock.
 
@@ -12066,6 +12328,11 @@ def _locked_scope(args, project, config, mpath, tid, out):
         out("[audit-task] scope takes a TASK id; %r is %s"
             % (tid, "not in this manifest" if kind is None else "a " + kind))
         return E_USAGE
+    skills_now, skill_notes, refusal = _skills_flag(args.skills, node, tid,
+                                                    project, config)
+    if refusal:
+        out(refusal)
+        return E_USAGE
     # `cancelled` AND `done` ARE BOTH REFUSED, for different reasons. A done
     # task's recorded commit was graded against the `files` it holds
     # (`_invariants.commit_scope` reads them LIVE), so a widening after the fact
@@ -12089,6 +12356,11 @@ def _locked_scope(args, project, config, mpath, tid, out):
     # is equally mid-flight. `_started` reads both signals; what it gates is the
     # SHAPE of the change and no longer the call.
     started = _started(node)
+    retitle = (args.rename or "").strip()
+    refusal = _rename_refusal(tid, node) if retitle else None
+    if refusal:
+        out(refusal)
+        return E_USAGE
 
     contradiction = _retarget_gate_contradiction(args)
     if contradiction:
@@ -12157,11 +12429,13 @@ def _locked_scope(args, project, config, mpath, tid, out):
             and not args.gate_add \
             and args.risk is None and args.blocked_by is None \
             and args.depends_on is None and not args.introduces \
-            and not waivers:
+            and not waivers and not retitle and args.skills is None:
         out("[audit-task] scope needs --files (and may take --tests-mode / "
             "--tests-add / --gate / --gate-add / --gate-clear / --gate-set / "
             "--gate-drop / --description / --risk / "
-            "--blocked-by / --depends-on / --introduces / --waive) -- a "
+            "--blocked-by / --depends-on / --introduces / --waive / --rename / "
+            "--skills) "
+            "-- a "
             "scope call that changes nothing is a lock taken for no reason")
         return E_USAGE
 
@@ -12401,12 +12675,16 @@ def _locked_scope(args, project, config, mpath, tid, out):
             changes.append({"id": tid, "field": "description",
                             "from": was_desc, "to": args.description})
         node["description"] = args.description
+    if retitle:
+        _retitle(node, retitle, changes)
     if args.risk is not None:
         was_risk = node.get("risk")
         if was_risk != args.risk:
             changes.append({"id": tid, "field": "risk",
                             "from": was_risk, "to": args.risk})
         node["risk"] = args.risk
+    if args.skills is not None:
+        _set_skills(node, tid, skills_now, changes)
     # ONE LOOP FOR THE TWO REF LISTS. They are the same field twice over -- a
     # comma list of ids, replaced outright, empty spelled by an empty value -- and
     # two blocks of it is how the pair would come to disagree about whether an
@@ -12427,8 +12705,7 @@ def _locked_scope(args, project, config, mpath, tid, out):
         if fresh:
             stamp = _utc_stamp.utc_stamp()
             node["notes"] = list(node.get("notes") or []) + [
-                {"at": stamp, "text": why, "waives": path}
-                for path, why in fresh]
+                _tool_note(why, stamp, waives=path) for path, why in fresh]
             changes.append({"id": tid, "field": "waivers",
                             "from": was_waived,
                             "to": was_waived + [path for path, _w in fresh]})
@@ -12577,6 +12854,7 @@ def _locked_scope(args, project, config, mpath, tid, out):
         for line in findings:
             out("FINDING: " + line)
         return E_INVALID
+    warnings = list(warnings) + skill_notes
 
     jres = _journal_scope(project, config, mpath, tid, phase_id, changes, node,
                           _companion_basis(companions))
@@ -13137,9 +13415,18 @@ def cmd_scope(args, out):
 # `_unanswered_readers` finds, closed over the chain a declaration reaches - and
 # nothing else. A path no selected task owes is refused with the plan untouched,
 # so a phase-wide call can never widen a task by a path it was not asked about.
+#
+# `--skills` IS THE ONE PER-TASK FIELD IT ALSO TAKES, and the reason is what
+# separates it from the rest: every other field is part of the brief an attempt
+# is judged against, so changing it is a judgement about one task, while a
+# task's skills are the configuration its next session loads - the same
+# setting for every task of a phase until somebody says otherwise, which is
+# the call this verb makes once. Each selected task that has no session
+# running and is not finished takes it; one that does is skipped and named.
 _PHASE_SCOPE_OTHER_FLAGS = ("tests_mode", "tests_add", "gate", "gate_add",
                             "gate_clear", "gate_set", "gate_drop", "description",
-                            "risk", "blocked_by", "depends_on", "introduces")
+                            "risk", "blocked_by", "depends_on", "introduces",
+                            "rename")
 
 
 def _phase_scope_command(phase_id, entries):
@@ -13150,48 +13437,76 @@ def _phase_scope_command(phase_id, entries):
 
 def _phase_scope_refusal(args):
     """Why `scope --phase` cannot take this call as given, or None: it answers
-    readers (`--files +...`, `--waive`) and nothing else, for the tasks `--tasks`
-    names."""
+    readers (`--files +...`, `--waive`) and sets skills (`--skills`), for the
+    tasks `--tasks` names, and takes no other field."""
     if (args.title or "").strip():
         return ("[audit-task] scope --phase takes no task id (%r) - the tasks are "
                 "named by --tasks all|id,id. Nothing written." % (args.title,))
     other = [flag for flag in _PHASE_SCOPE_OTHER_FLAGS
              if getattr(args, flag, None) not in (None, [], "", False)]
     if other:
-        return ("[audit-task] scope --phase answers readers only (--files +... "
-                "and --waive); %s is a per-task change - scope each task on its "
-                "own. Nothing written."
+        return ("[audit-task] scope --phase answers readers (--files +... and "
+                "--waive) and sets skills (--skills); %s is a per-task change - "
+                "scope each task on its own. Nothing written."
                 % (", ".join("--" + flag.replace("_", "-") for flag in other),))
-    if not (args.files or args.waive):
-        return ("[audit-task] scope --phase needs --files +<paths> and/or "
-                "--waive \"<path>: <why>\" - a call that changes nothing is a "
-                "lock taken for no reason. Nothing written.")
+    if not (args.files or args.waive or args.skills is not None):
+        return ("[audit-task] scope --phase needs --files +<paths>, "
+                "--waive \"<path>: <why>\" and/or --skills a,b|null - a call "
+                "that changes nothing is a lock taken for no reason. Nothing "
+                "written.")
     if not (args.tasks or "").strip():
         return ("[audit-task] scope --phase needs --tasks all|<id>,<id> - which "
                 "of the phase's tasks take the declaration. Nothing written.")
     return None
 
 
-def _phase_scope_targets(phase, raw):
-    """`(apply, skipped, refusal)`: the selected tasks that take a declaration,
-    and `[(id, status)]` for the selected ones that do not - running or terminal,
-    which `start` never asks the reader question of."""
+def _phase_selected(phase, raw):
+    """`(tasks, refusal)`: the phase's tasks `--tasks` RAW names, or the
+    refusal when it names one the phase does not hold."""
     tasks = [t for t in (phase.get("tasks") or []) if isinstance(t, dict)]
     wanted = _split_csv(raw)
     if wanted != ["all"]:
         known = [t.get("id") for t in tasks]
         unknown = [w for w in wanted if w not in known]
         if unknown or "all" in wanted:
-            return [], [], (
+            return [], (
                 "[audit-task] --tasks takes `all` or ids of %s's tasks, and %s. "
                 "Nothing written." % (phase.get("id"), "%s %s not in it" % (
                     ", ".join(unknown), "is" if len(unknown) == 1 else "are")
                     if unknown else "`all` cannot be listed beside ids"))
         tasks = [t for t in tasks if t.get("id") in wanted]
+    return tasks, None
+
+
+def _phase_scope_targets(phase, raw):
+    """`(apply, skipped, refusal)`: the selected tasks that take a declaration,
+    and `[(id, status)]` for the selected ones that do not - running or terminal,
+    which `start` never asks the reader question of."""
+    tasks, refusal = _phase_selected(phase, raw)
+    if refusal:
+        return [], [], refusal
     apply = [t for t in tasks if _start_asks_readers(t)]
     skipped = [(t.get("id"), t.get("status")) for t in tasks
                if not _start_asks_readers(t)]
     return apply, skipped, None
+
+
+def _phase_skills_targets(phase, raw, skills_raw):
+    """`(ids, skipped)` for `scope --phase --skills`: the ids of the selected
+    tasks that take the skills, and `[(id, status, why)]` for those that do
+    not, each with `_skills_refusal`'s reason. Both empty when no `--skills`
+    was passed."""
+    if skills_raw is None:
+        return [], []
+    ids, skipped = [], []
+    for task in _phase_selected(phase, raw)[0]:
+        tid = task.get("id")
+        why = _skills_refusal(task, tid)
+        if why is None:
+            ids.append(tid)
+        else:
+            skipped.append((tid, task.get("status"), why))
+    return ids, skipped
 
 
 def _owed_part(items, owed_entries):
@@ -13233,6 +13548,17 @@ def _locked_phase_scope(args, project, config, mpath, out):
     if refusal:
         out(refusal)
         return E_USAGE
+    if not (args.files or args.waive):
+        # Skills alone: no reader is asked of any task.
+        targets, skipped = [], []
+    skills_now, skill_notes, refusal = (
+        _skills_value(args.skills, "phase %s" % (phase_id,), project, config)
+        if args.skills is not None else ([], [], None))
+    if refusal:
+        out(refusal)
+        return E_USAGE
+    skill_ids, skills_skipped = _phase_skills_targets(
+        phase, args.tasks, args.skills)
     mode, files, refusal = _files_delta(args.files)
     if not refusal and args.files and mode != "add":
         refusal = ("[audit-task] scope --phase adds readers to the lists the "
@@ -13279,11 +13605,14 @@ def _locked_phase_scope(args, project, config, mpath, out):
     stamp = _utc_stamp.utc_stamp()
     fidx = assembled.setdefault("fileIndex", {})
     results, moved_rows = [], False
-    for task in targets:
+    reader_ids = [t.get("id") for t in targets]
+    for task in _phase_selected(phase, args.tasks)[0]:
         tid = task.get("id")
-        part = _owed_part(files, owed[tid])
+        if tid not in reader_ids and tid not in skill_ids:
+            continue
+        part = _owed_part(files, owed.get(tid, []))
         mine = [(path, why) for path, why in waivers
-                if _owed_part([path], owed[tid])]
+                if _owed_part([path], owed.get(tid, []))]
         was_files = list(task.get("files") or [])
         prior_tests = task.get("tests") if isinstance(task.get("tests"), dict) \
             else {}
@@ -13319,7 +13648,7 @@ def _locked_phase_scope(args, project, config, mpath, out):
         fresh = [(path, why) for path, why in mine if path not in was_waived]
         if fresh:
             task["notes"] = list(task.get("notes") or []) + [
-                {"at": stamp, "text": why, "waives": path} for path, why in fresh]
+                _tool_note(why, stamp, waives=path) for path, why in fresh]
             changes.append({"id": tid, "field": "waivers", "from": was_waived,
                             "to": was_waived + [path for path, _w in fresh]})
         notes = _reader_notes(answered, stamp, _reader_paths(task))
@@ -13328,6 +13657,8 @@ def _locked_phase_scope(args, project, config, mpath, out):
             task["notes"] = list(task.get("notes") or []) + notes
             changes.append({"id": tid, "field": "readers", "from": was_held,
                             "to": was_held + [n["reader"] for n in notes]})
+        if tid in skill_ids:
+            _set_skills(task, tid, skills_now, changes)
         results.append((task, changes))
     changed = [(t, c) for t, c in results if c]
     if not changed:
@@ -13354,7 +13685,7 @@ def _locked_phase_scope(args, project, config, mpath, out):
         return E_INVALID
     journaled = []
     for task, changes in changed:
-        if _started(task) and _grown_rows(changes):
+        if _started(task):
             res = _journal_scope(project, config, mpath, task.get("id"),
                                  phase_id, changes, task)
         else:
@@ -13372,9 +13703,11 @@ def _locked_phase_scope(args, project, config, mpath, out):
                             for t, c in changed],
                   "unchanged": unchanged,
                   "skipped": [{"id": i, "status": s} for i, s in skipped],
+                  "skillsSkipped": [{"id": i, "status": s, "why": why}
+                                    for i, s, why in skills_skipped],
                   "journaled": all(journaled),
                   "readersUnsearched": [dict(row, id=i) for i, row in unread],
-                  "warnings": list(warnings)}
+                  "warnings": list(warnings) + skill_notes}
         result.update(project_basis_key(args))
         out(json.dumps(result, indent=2, sort_keys=True))
         return 0
@@ -13386,16 +13719,18 @@ def _locked_phase_scope(args, project, config, mpath, out):
             out("    %s: %s -> %s" % (row["field"], json.dumps(row["from"]),
                                       json.dumps(row["to"])))
     if unchanged:
-        out("  owed nothing from this call: %s" % (", ".join(unchanged),))
+        out("  nothing to change from this call: %s" % (", ".join(unchanged),))
     if skipped:
         out("  skipped (running or finished - not asked the reader question): %s"
             % ", ".join("%s (%s)" % pair for pair in skipped))
+    for _tid, _status, why in skills_skipped:
+        out("  skills skipped: %s" % (why,))
     for tid, row in unread:
         out("  %s: %s - its readers could not be searched: %s"
             % (tid, row["path"], row["error"]))
     if not all(journaled):
         out("  note: not every row was journaled")
-    for line in warnings:
+    for line in list(warnings) + skill_notes:
         out("WARNING: " + line)
     return 0
 
@@ -16524,11 +16859,13 @@ def cmd_bug_add(args, out):
                            args, project, config, mpath, out))
 
 
-def _taskless_bug_line(bug_id):
+def _taskless_bug_line(bug_id, project):
     """What a verb that wrote a bug no task holds says about committing it
-    (`_invariants.owned_index` is what makes it true)."""
+    (`_invariants.owned_index` is what makes it true). `project` is the tree
+    whose plan was written -- the phase tree when the verb ran in a task tree,
+    whose own plan no commit carries forward."""
     return ("  no task holds %s: the next commit that carries the plan from "
-            "this checkout carries its row" % (bug_id,))
+            "%s carries its row" % (bug_id, project))
 
 
 def _locked_bug_add(args, project, config, mpath, out):
@@ -16640,7 +16977,7 @@ def _locked_bug_add(args, project, config, mpath, out):
         return 0
     out("[audit-task] %s" % (summary,))
     out("  next: /audit:bug fix %s when it is ready to be worked" % (bug_id,))
-    out(_taskless_bug_line(bug_id))
+    out(_taskless_bug_line(bug_id, project))
     _report_tail(out, jres, "bug.add", warnings, written_manifest, written,
                  index_note)
     return 0
@@ -16854,7 +17191,7 @@ def _locked_bug_close(args, project, config, mpath, out):
         return 0
     out("[audit-task] %s" % (summary,))
     if owner is None:
-        out(_taskless_bug_line(bug_id))
+        out(_taskless_bug_line(bug_id, project))
     _report_tail(out, jres, "bug.close", warnings, written_manifest, written,
                  index_note)
     return 0
@@ -17682,16 +18019,27 @@ def _default_skills_names(args, out):
             "opt-out, and a plan-wide list has nothing above it to stop -- "
             "use --remove to name no default; nothing written")
         return None
+    names, bad = _one_word_names(raw)
+    if bad is not None:
+        out("[audit-task] default-skills: %r is not one skill name -- a "
+            "name has no whitespace in it, and one with it would load "
+            "nothing; nothing written" % (bad,))
+        return None
+    return names
+
+
+def _one_word_names(raw):
+    """`(names, offender)` for a comma list of skill names: deduped in written
+    order, and the first entry that is not one word (else None). A name with
+    whitespace in it is read back by `resolve_skills` and loaded by name, so it
+    would load nothing."""
     names = []
     for name in _split_csv(raw):
         if len(name.split()) != 1:
-            out("[audit-task] default-skills: %r is not one skill name -- a "
-                "name has no whitespace in it, and one with it would load "
-                "nothing; nothing written" % (name,))
-            return None
+            return [], name
         if name not in names:
             names.append(name)
-    return names
+    return names, None
 
 
 def cmd_default_skills(args, out):
@@ -17784,6 +18132,243 @@ def _locked_default_skills(args, project, config, mpath, names, out):
         return 0
     out("[audit-task] %s" % (summary,))
     _report_tail(out, jres, "defaultskills.change", warnings, written_manifest,
+                 written, index_note)
+    return 0
+
+
+# --- area: one entry of the registry, set on a plan that exists -------------------
+# `meta.areas` is written by the panel's areas editor (`_panel_write.write_areas`)
+# and by this verb, and the two must not disagree about what a valid registry is:
+# the resulting registry goes through the same `_areas.validate_registry` call, and
+# the journal row carries the change in the shape `composition.write` carries for
+# the panel (`meta areas: <registry> -> <registry>`).
+#
+# ONE ENTRY IS NAMED AND THE REST OF THE REGISTRY IS LEFT AS IT IS. Setting a tag
+# the registry already holds needs `--replace`, which overwrites the flags it names
+# and keeps the entry's other fields (a description the verb has no flag for is not
+# dropped by a root change); `--replace` on a tag the registry does not hold is
+# refused, as `default-skills` refuses it. `--remove` takes the entry out and no
+# other flag beside it.
+#
+# A tag NO PHASE CARRIES IS LEGAL - phases are tagged with `add-phase --area` and
+# `retarget --area` - so it is said, never refused. A root that is no directory on
+# disk is said too, and a skill name a clone could not load is judged by the plan's
+# `portability` tier (`_panel_write.stranded_skills`).
+
+
+def _area_fields(args, out):
+    """`{registry key: value}` for the entry fields the flags name, or None after
+    saying why not. `null` on `--skills`, `--review-skill` and `--owner` is written
+    as JSON null, the value `validate_registry` permits for each."""
+    fields = {}
+    if args.root is not None:
+        if not args.root.strip():
+            out("[audit-task] area: --root is empty -- a root is a directory "
+                "of the repository, written relative to it; nothing written")
+            return None
+        fields["root"] = args.root.strip()
+    if args.skills is not None:
+        if args.skills.strip() == "null":
+            fields["skills"] = None
+        else:
+            names, bad = _one_word_names(args.skills)
+            if bad is not None or not names:
+                out("[audit-task] area: --skills needs one-word skill names "
+                    "(or null) -- %s; nothing written"
+                    % ("%r has whitespace in it" % (bad,) if bad is not None
+                       else "a list with no names loads nothing"))
+                return None
+            fields["skills"] = names
+    for flag, key, raw in (("review-skill", "reviewSkill", args.review_skill),
+                           ("owner", "owner", args.owner)):
+        if raw is None:
+            continue
+        if raw.strip() == "null":
+            fields[key] = None
+        elif not raw.strip() or (key == "reviewSkill" and len(raw.split()) != 1):
+            out("[audit-task] area: --%s needs %s (or null); nothing written"
+                % (flag, "one skill name" if key == "reviewSkill" else "a name"))
+            return None
+        else:
+            fields[key] = raw.strip()
+    return fields
+
+
+def cmd_area(args, out):
+    project = _resolve_project(args)
+    if not os.path.isdir(project):
+        out("[audit-task] not a directory: %s" % project)
+        return E_USAGE
+    tag = _areas._norm_tag(args.title)
+    if not tag:
+        out("[audit-task] area needs the tag as its first argument, e.g. "
+            "`area backend --root services/api --reason TEXT`")
+        return E_USAGE
+    reason = (args.reason or "").strip()
+    if not reason:
+        out("[audit-task] area needs --reason TEXT -- the journal row is what "
+            "says why the registry changed; nothing written")
+        return E_USAGE
+    machine = _journal_io.check_free_text(project, "the area tag", tag)
+    if machine:
+        out("[audit-task] " + machine)
+        return E_USAGE
+    given = [v for v in (args.root, args.skills, args.review_skill, args.owner)
+             if v is not None]
+    if args.remove:
+        if given or args.replace:
+            out("[audit-task] area --remove drops the entry and takes no "
+                "--root, --skills, --review-skill, --owner or --replace -- two "
+                "answers to one question; nothing written")
+            return E_USAGE
+        fields = None
+    else:
+        if not given:
+            out("[audit-task] area needs at least one of --root, --skills, "
+                "--review-skill, --owner (or --remove) -- an entry naming "
+                "nothing registers nothing; nothing written")
+            return E_USAGE
+        fields = _area_fields(args, out)
+        if fields is None:
+            return E_USAGE
+    return _under_lock(args, project, out,
+                       lambda config, mpath: _locked_area(
+                           args, project, config, mpath, tag, fields, reason,
+                           out))
+
+
+def _area_refusal(args, was, tag):
+    """Why the verb may not touch `tag` given the entry it holds (`was`), or None."""
+    if args.remove:
+        return (None if was is not None else
+                "area: meta.areas holds no %r -- nothing to remove; nothing "
+                "written" % (tag,))
+    if was is not None and not args.replace:
+        return ("area: meta.areas already holds %r (%s) -- pass --replace to "
+                "overwrite the fields you name; nothing written"
+                % (tag, json.dumps(was, sort_keys=True)))
+    if was is None and args.replace:
+        return ("area: --replace names an area the registry does not hold -- "
+                "drop --replace to register %r; nothing written" % (tag,))
+    return None
+
+
+def _portability_verdict(project, config, names, subject):
+    """`(refusal, notes)` for skill `names` a write is about to record on
+    `subject`: under `strict` a name a clone would not load is the refusal, and
+    under `warn` each is one note saying it is written anyway. `off` and an
+    empty list say nothing."""
+    notes = []
+    mode = _config_rules.portability_mode(config)
+    stranded = (_panel_write.stranded_skills(project, names)
+                if names and mode != "off" else [])
+    if stranded and mode == "strict":
+        return _panel_write.stranded_refusal(
+            stranded, "audit.config.json"), notes
+    for name, basis in stranded:
+        notes.append("%s: skill %r would not survive a clone of this "
+                     "repository (portability is %s, so it is written anyway): "
+                     "%s" % (subject, name, mode, basis))
+    return None, notes
+
+
+def _area_notes(manifest, project, tag, entry, fields, config):
+    """`(refusal, warnings)` for the entry about to be written: the portability
+    tier's verdict on the skill names the flags named, and what is worth saying
+    about the entry that is not a refusal."""
+    names = [n for n in (fields.get("skills") or []) if isinstance(n, str)]
+    if fields.get("reviewSkill"):
+        names.append(fields["reviewSkill"])
+    refusal, notes = _portability_verdict(project, config, names,
+                                          "area %s" % (tag,))
+    if refusal:
+        return refusal, notes
+    for _tag, root in _areas.missing_roots(
+            {"meta": {"areas": {tag: entry}}}, project):
+        notes.append("area %s: root %r is not a directory under %s -- written "
+                     "anyway; create it or correct the root"
+                     % (tag, root, project))
+    if tag not in _areas.used_tags(manifest):
+        notes.append("area %s: no phase carries this tag yet -- tag one with "
+                     "`audit-task.py add-phase ... --area %s` or `audit-task.py "
+                     "retarget <phaseId> --area %s`" % (tag, tag, tag))
+    return None, notes
+
+
+def _locked_area(args, project, config, mpath, tag, fields, reason, out):
+    """Set, replace or drop one `meta.areas` entry, under lock."""
+    plan = _read_plan(mpath, out)
+    if isinstance(plan, int):
+        return plan
+    raw_index, assembled, vm = plan
+    meta = dict(assembled.get("meta") or {})
+    held = meta.get("areas")
+    registry_was = dict(held) if isinstance(held, dict) else {}
+    key = next((k for k in registry_was if _areas._norm_tag(k) == tag), None)
+    was = registry_was.get(key) if key is not None else None
+    if key is not None and not isinstance(was, dict):
+        out("[audit-task] area: meta.areas.%s is not an object (%s) -- repair "
+            "it before this verb edits it; nothing written"
+            % (tag, type(was).__name__))
+        return E_USAGE
+    refusal = _area_refusal(args, was, tag)
+    if refusal:
+        out("[audit-task] " + refusal)
+        return E_USAGE
+    registry_now = dict(registry_was)
+    notes = []
+    if args.remove:
+        del registry_now[key]
+        verb = "removed"
+    else:
+        entry = dict(was or {})
+        entry.update(fields)
+        registry_now[tag if key is None else key] = entry
+        verb = "replaced" if was is not None else "set"
+        findings, warnings = _areas.validate_registry(registry_now)
+        if findings:
+            for line in findings:
+                out("[audit-task] area: " + str(line))
+            out("[audit-task] area: the registry would be invalid -- nothing "
+                "written")
+            return E_USAGE
+        mine = "meta.areas.%s" % (tag,)
+        notes = [w for w in warnings if w.startswith(mine)]
+        stranded, more = _area_notes(assembled, project, tag, entry, fields,
+                                     config)
+        if stranded:
+            out("[audit-task] area: " + stranded + "; nothing written")
+            return E_USAGE
+        notes += more
+    if registry_now:
+        meta["areas"] = registry_now
+    else:
+        meta.pop("areas", None)
+    assembled["meta"] = meta
+
+    wrote = _write_plan(project, mpath, raw_index, assembled, vm, [],
+                        "the area registry", out, index_fields=("meta",))
+    if isinstance(wrote, int):
+        return wrote
+    written, written_manifest, warnings = wrote
+    warnings = list(warnings) + notes
+    row = {"target": "meta", "field": "areas",
+           "from": registry_was or None, "to": registry_now or None}
+    summary = "meta.areas.%s %s: %s -- 1 change(s): %s" % (
+        tag, verb, reason, _panel_write._fmt_change(row))
+    jres = _journal_row(project, config, mpath, "composition.write", summary,
+                        {"changes": [{"id": row["target"], "field": row["field"],
+                                      "from": row["from"], "to": row["to"]}]})
+    index_note = _index_dirty_note(written, mpath, project, None)
+    if args.as_json:
+        result = {"ok": True, "change": verb, "area": tag, "from": was,
+                  "to": registry_now.get(key if key is not None else tag),
+                  "written": written}
+        out(_json_tail(result, args, jres, warnings, written_manifest,
+                       index_note))
+        return 0
+    out("[audit-task] meta.areas.%s %s: %s" % (tag, verb, reason))
+    _report_tail(out, jres, "composition.write", warnings, written_manifest,
                  written, index_note)
     return 0
 
@@ -18126,12 +18711,12 @@ VERB_FLAGS = {
     "add": ("phase", "skills", "model", "files", "outputs", "risk",
             "blocked_by", "depends_on", "description", "tests_mode",
             "tests_add", "gate", "gate_clear", "dry_run", "failing_from",
-            "from_file", "fixes", "bug", "introduces"),
+            "from_file", "fixes", "bug", "introduces", "no_skill_proposal"),
     "add-phase": ("phase_id", "outcome", "description", "area", "review_skill",
                   "blocked_by", "gate", "gate_clear", "park", "parent_branch"),
     "cancel": ("reason",),
     "amend": ("reason", "description", "risk", "depends_on",
-              "blocked_by"),
+              "blocked_by", "rename"),
     # `start` takes an id and writes the three fields `reference/orchestrator.md`
     # prescribes; its two flags are the exception to the readiness refusal, and
     # `cmd_start`'s door requires them together. `vf6` grades the row against
@@ -18151,7 +18736,7 @@ VERB_FLAGS = {
     "scope": ("files", "tests_mode", "tests_add", "gate", "gate_clear",
               "gate_set", "gate_drop", "gate_add", "replace", "description",
               "risk", "blocked_by", "depends_on", "introduces", "waive", "phase",
-              "tasks"),
+              "tasks", "rename", "skills"),
     "retarget": ("gate", "gate_clear", "gate_drop", "gate_set", "area",
                  "outcome", "description", "rename", "parent_branch"),
     # `seed` writes where nothing exists yet, so it has no target to describe,
@@ -18249,6 +18834,11 @@ VERB_FLAGS = {
     # with the `--skills` flag `add` already holds, so the two verbs spell a
     # skill list one way.
     "default-skills": ("skills", "replace", "remove", "reason"),
+    # `area` sets, replaces or drops one `meta.areas` entry, named by the tag
+    # positional; the skill list reuses `--skills`, `--owner` and `--review-skill`
+    # the other verbs hold.
+    "area": ("root", "skills", "review_skill", "owner", "replace", "remove",
+             "reason"),
 }
 
 
@@ -18329,7 +18919,8 @@ def build_parser():
                             "couple", "uncouple", "finding", "resolve-finding",
                             "correct", "bug-add", "bug-close", "reindex", "mute", "unmute",
                             "record-listing", "build-command",
-                            "default-skills", "file-return", "trail-since"])
+                            "default-skills", "area", "file-return",
+                            "trail-since"])
     p.add_argument("title", nargs="?", default="")
     p.add_argument("manifest", nargs="?", default=None)
     p.add_argument("--phase", default=None)
@@ -18340,10 +18931,17 @@ def build_parser():
     p.add_argument("--park", action="store_true", default=False,
                    help="add-phase: write the phase as a parked proposal instead, to "
                         "materialize on the development branch after this branch merges")
+    p.add_argument("--no-skill-proposal", dest="no_skill_proposal",
+                   action="store_true", default=False,
+                   help="add: write the skills given, or [], without proposing "
+                        "any from the skill inventory")
     p.add_argument("--skills", default=None,
-                   help="add: the task's skills, comma-separated (the literal "
-                        "null opts the task out); default-skills: the "
-                        "plan-wide default list, comma-separated")
+                   help="add, scope: the task's skills, comma-separated (the "
+                        "literal null opts the task out; scope takes a task "
+                        "that is not running or finished, or with --phase the "
+                        "selected ones); default-skills: the "
+                        "plan-wide default list, comma-separated; area: the "
+                        "area's default executor skills (null for none)")
     p.add_argument("--model", default=None)
     p.add_argument("--files", action="append", default=None,
                    help=_list_help("repo-relative paths", "--files src/a.ts,src/b.ts",
@@ -18376,9 +18974,10 @@ def build_parser():
     # `scope --phase` only: which of the phase's tasks take the declaration.
     p.add_argument("--tasks", default=None, metavar="all|ID,ID",
                    help="scope --phase: `all`, or the ids of the phase's tasks "
-                        "that take the --files +/--waive declaration; each "
-                        "pending one takes only the part of it in its own owed "
-                        "set, and running or finished ones are skipped")
+                        "that take the --files +/--waive declaration and the "
+                        "--skills; each pending one takes only the part of a "
+                        "declaration in its own owed set, and running or "
+                        "finished ones are skipped")
     p.add_argument("--risk", choices=["low", "med", "high"], default=None)
     p.add_argument("--blocked-by", dest="blocked_by", action="append", default=None,
                    help=_list_help("task, phase or decision ids",
@@ -18386,8 +18985,9 @@ def build_parser():
     p.add_argument("--depends-on", dest="depends_on", action="append", default=None,
                    help=_list_help("task ids", "--depends-on P2.1,P2.2"))
     p.add_argument("--description", default="", help=_PROSE_HELP)
-    # `retarget --rename "<new title>"`. Not `--title`: this verb's
-    # POSITIONAL slot is called `title` and carries the phase id, so the flag
+    # `retarget --rename "<new title>"` (a phase), and the same flag on `amend`
+    # and `scope` (a task). Not `--title`: these verbs'
+    # POSITIONAL slot is called `title` and carries the id, so the flag
     # would shadow it. A phase title is not decoration - `_branch.slugify` turns
     # it into the branch's `{slug}` - which is why it is corrected through a verb
     # that can refuse rather than by hand.
@@ -18492,7 +19092,12 @@ def build_parser():
     p.add_argument("--id", dest="phase_id", default=None)
     p.add_argument("--outcome", default=None, help=_PROSE_HELP)
     p.add_argument("--area", default=None)
-    p.add_argument("--review-skill", dest="review_skill", default=None)
+    p.add_argument("--review-skill", dest="review_skill", default=None,
+                   help="add-phase: the phase's sign-off skill; area: the "
+                        "area's default sign-off reviewer (null for none)")
+    p.add_argument("--root", default=None, metavar="PATH",
+                   help="area: the area's directory, relative to the "
+                        "repository (no leading slash, no '..' segment)")
     # `done` only. The SHA of the commit the task's work landed in, which is what
     # `task.commit` has always been and what `_commit_trail` asks git about. Not
     # `--sha`: the field is `commit` on every surface that renders it, and a flag
@@ -18708,7 +19313,8 @@ def build_parser():
     # already carry: who answers for lifting it, the last UTC day it holds,
     # and the bug tracking the failure it hides.
     p.add_argument("--owner", default=None, metavar="NAME",
-                   help="mute: who answers for lifting the mute")
+                   help="mute: who answers for lifting the mute; area: the "
+                        "advisory owner of the area (null for nobody)")
     p.add_argument("--until", default=None, metavar="YYYY-MM-DD",
                    help="mute: the last UTC calendar day the mute holds, "
                         "inclusive")
@@ -18740,12 +19346,14 @@ def build_parser():
                    help="build-command: overwrite a key that already exists "
                         "(refused without it, naming the current value); "
                         "default-skills: overwrite a list the plan already "
-                        "holds; scope: let a --gate list drop the entries it "
+                        "holds; area: overwrite the fields named on an area "
+                        "the registry holds; scope: let a --gate list drop the entries it "
                         "leaves out")
     p.add_argument("--remove", action="store_true", default=False,
                    help="build-command: drop the key (refused while a "
                         "phase's testGate or a task's tests.gate names it); "
-                        "default-skills: drop meta.defaultSkills")
+                        "default-skills: drop meta.defaultSkills; area: drop "
+                        "the area's entry")
     p.add_argument("--at", default=None, metavar="YYYY-MM-DDTHH:MM:SSZ",
                    help="trail-since: the UTC time the trail is meant to be "
                         "complete from; not in the future")
@@ -19177,8 +19785,8 @@ def _batch_acceptance_key(tasks):
 
 
 def _decided_lines(body, ids):
-    """The lines a write decided and the short form keeps: its gate basis, how
-    the Acceptance list it wrote was read, the command that runs what it wrote,
+    """The lines a write decided and the short form keeps: its gate basis, the
+    skills it proposed or declined to write, how the Acceptance list it wrote was read, the command that runs what it wrote,
     every warning about the gate and files of the task it wrote
     (`TASK_WARNING_LEADS`), and every warning naming an id it wrote. Any other
     warning - the validator's, about another item or the plan as a whole,
@@ -19188,7 +19796,7 @@ def _decided_lines(body, ids):
     for line in body:
         text = line.strip()
         if text.startswith(("gate:", "acceptance:", "acceptance (",
-                            "ready now -- ")):
+                            "ready now -- ", _skill_proposals.LEAD)):
             kept.append(text)
         elif text.startswith(TASK_WARNING_LEADS):
             kept.append(text)
@@ -19351,13 +19959,94 @@ def _dispatch(args, argv, out):
              "record-listing": cmd_record_listing,
              "build-command": cmd_build_command,
              "default-skills": cmd_default_skills,
+             "area": cmd_area,
              "file-return": cmd_file_return,
              "trail-since": cmd_trail_since}
+    filed, stop = _task_tree_door(args, plan_writing_verbs(doors), out)
+    if stop is not None:
+        return stop
     try:
-        return doors[args.command](args, out)
+        code = doors[args.command](args, out)
     except Exception as exc:                    # never leave a caller guessing
         out("[audit-task] internal error: %s" % exc)
         return E_INVALID
+    if filed and code == 0:
+        (_panel_write.stderr_line if args.as_json else out)(filed)
+    return code
+
+
+# --- task trees ----------------------------------------------------------------
+# The plan-writing verbs a task tree hands to its phase tree rather than refuses:
+# a record found while working there is kept where its id is allocated.
+TASK_TREE_REDIRECTED = ("bug-add", "note")
+
+
+def _names_reached(fn):
+    """Every global name `fn`'s code reads, nested functions and lambdas
+    included."""
+    stack, names = [fn.__code__], set()
+    while stack:
+        code = stack.pop()
+        names.update(code.co_names)
+        stack.extend(k for k in code.co_consts if isinstance(k, types.CodeType))
+    return names
+
+
+def plan_writing_verbs(doors):
+    """The verbs of `doors` (verb -> door) whose call graph reaches
+    `_under_lock` -- the one wrapper every plan write goes through, so a verb
+    added with a write is in this set without anyone listing it. Walked over
+    this module's own functions; a name that is not one of them ends the walk."""
+    def reaches(fn, seen):
+        names = _names_reached(fn)
+        if "_under_lock" in names:
+            return True
+        nxt = [g for g in (globals().get(n) for n in sorted(names))
+               if isinstance(g, types.FunctionType) and g not in seen]
+        seen.update(nxt)
+        return any(reaches(g, seen) for g in nxt)
+    return sorted(verb for verb, door in doors.items() if reaches(door, set()))
+
+
+def _task_tree_door(args, writing, out):
+    """`(filed, stop)`: a plan write whose root is a task tree goes to the
+    phase tree or is refused, before the door resolves anything.
+
+    A task tree's plan is replaced by the phase tree's at integration, so a
+    row written there is lost and an id allocated there is reused by the next
+    allocation in the phase plan. `TASK_TREE_REDIRECTED` verbs are re-pointed
+    at the phase tree -- `--project-dir` and a manifest inside the task tree
+    alike, both naming the copy that is discarded -- and `filed` is the line
+    saying so; every other verb in `writing` is refused naming the tree to run
+    it in. A verb outside `writing`, and a root that is not a task tree, pass
+    with `(None, None)`.
+    """
+    if args.command not in writing:
+        return None, None
+    root = resolve_basis(args)["root"]
+    home = _worktrees.task_tree_home(root)
+    if home is None:
+        return None, None
+    if home["refusal"]:
+        out("[audit-task] REFUSED: %s" % (home["refusal"],))
+        return None, E_USAGE
+    top = _worktrees.tree_root(root)["root"] or root
+    project = os.path.normpath(os.path.join(
+        home["phaseTree"],
+        os.path.relpath(os.path.realpath(root), os.path.realpath(top))))
+    if args.command not in TASK_TREE_REDIRECTED:
+        out("[audit-task] REFUSED: this is task %s's tree; its plan is replaced "
+            "by the phase tree's at integration, so a write here is lost - run "
+            "it in %s; nothing written" % (home["taskId"], project))
+        return None, E_USAGE
+    if args.manifest:
+        named = os.path.relpath(os.path.realpath(os.path.abspath(args.manifest)),
+                                os.path.realpath(root))
+        if named != os.pardir and not named.startswith(os.pardir + os.sep):
+            args.manifest = os.path.join(project, named)
+    args.project_dir = project
+    return ("  filed in the phase tree %s, not this task tree, whose plan is "
+            "discarded at integration" % (project,)), None
 
 
 if __name__ == "__main__":

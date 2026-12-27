@@ -1513,14 +1513,85 @@ def step_answered(step):
             and reported >= 0)
 
 
+# The basis words a step's `failing` lines carry when a runner named the
+# checks that failed, as against a tail of output or a basis saying no case was
+# readable: beside the case readers' `NAMED_FAILING`, a JUnit report's cases
+# and Maestro's failed flows.
+NAMED_CHECK_MARKS = ("the failing case(s)", "failed flow(s)")
+
+
+# The words a reading carries for a red step whose same-named base step exited
+# having executed no check (`step_measured`): the base run measured
+# nothing for it.
+BASE_RAN_NO_CHECK = "the base run's step of that name ran no check"
+
+
+def step_names_check(step):
+    """Whether the recorded step names a check that failed: a failing suite its
+    runner named (`named_failing_suites` - a sweep's FAIL <path> lines, a jest
+    suite's title), or `failing` lines under a basis a case reader writes
+    (`NAMED_FAILING`, `NAMED_CHECK_MARKS`) - never a basis saying no failing
+    case was readable, nor a progress tail."""
+    if not isinstance(step, dict):
+        return False
+    if named_failing_suites([step]):
+        return True
+    basis = str(step.get("failingBasis") or "")
+    return bool(step.get("failing")) and any(
+        mark in basis for mark in (NAMED_FAILING,) + NAMED_CHECK_MARKS)
+
+
+# A non-zero step that recorded no count, named no failing line and ran for
+# less than this many milliseconds executed nothing.
+NOTHING_EXECUTED_MS = 1000
+PYTEST_NO_TESTS_EXIT = 5
+
+
+def _is_count(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _exited_without_executing(step):
+    """Whether a non-zero step whose runner published no count nevertheless
+    executed nothing: pytest's no-tests-collected exit, or an exit that left no
+    failing line and did not run for as long as `NOTHING_EXECUTED_MS` (a step
+    with no recorded duration is read as that short)."""
+    if step.get("exit") == PYTEST_NO_TESTS_EXIT \
+            and "pytest" in str(step.get("command") or ""):
+        return True
+    took = step.get("durationMs")
+    return not step.get("failing") and not (
+        _is_count(took) and took >= NOTHING_EXECUTED_MS)
+
+
+def step_measured(step):
+    """Whether a recorded BASE step measured something a red may be compared
+    with: it answered (`step_answered`) and either exited 0, or exited above 0
+    having named a failing suite or case (`step_names_check`), counted a
+    positive `ran`, or - where its runner publishes no count (`ran` None) -
+    executed something (`_exited_without_executing`): that exit is the verdict.
+    A step that counted zero checks, or whose runner exited having executed
+    nothing, as pytest's exit 5 (no tests collected) is not its exit 1 (tests
+    failed), is neither red nor green at base and is owed a measurement."""
+    if not step_answered(step):
+        return False
+    if step.get("exit") == 0 or step_names_check(step):
+        return True
+    ran = step.get("ran")
+    if ran is None:
+        return not _exited_without_executing(step)
+    return _is_count(ran) and ran > 0
+
+
 def base_step(base_steps, step):
     """The base run's step answering for `step`: the same name and, where both
     carry the command verbatim, the same command - a renamed command is another
-    check, whatever its key - and one that answered (`step_answered`): a base
-    step with no verdict measured nothing, and is never read as green there."""
+    check, whatever its key - and one that measured (`step_measured`): a base
+    step with no verdict, or one that ran no check, measured nothing, and is
+    never read as green or red there."""
     for st in base_steps or []:
         if not isinstance(st, dict) or st.get("name") != step.get("name") \
-                or not step_answered(st):
+                or not step_measured(st):
             continue
         if st.get("command") and step.get("command") \
                 and str(st["command"]) != str(step["command"]):
@@ -1561,7 +1632,7 @@ def _same_call_over(command, bare, suites):
 def suite_base_step(base_steps, step, suite):
     """The base step of `base_steps` answering `suite` for the red DECLARED
     step `step`, or None: a per-suite base step of `step`'s name
-    (`base_suites_of`) listing `suite`, that answered (`step_answered`), and -
+    (`base_suites_of`) listing `suite`, that measured (`step_measured`), and -
     where both carry the command - whose command with its listed suites taken
     out is `step`'s word for word (`_same_call_over`): another runner, or the
     same one with an option, is another check. A whole-step base step is
@@ -1570,7 +1641,7 @@ def suite_base_step(base_steps, step, suite):
     for st in base_steps or []:
         parts = base_suites_of(st.get("name")) if isinstance(st, dict) else None
         if parts is None or parts[0] != name or suite not in parts[1] \
-                or not step_answered(st):
+                or not step_measured(st):
             continue
         if st.get("command") and step.get("command") and not _same_call_over(
                 st["command"], step["command"], parts[1]):
@@ -1617,8 +1688,10 @@ def base_unmeasured(steps, head, task_id, rows):
     (`base_row_for`), the way it reads them: a step it has under the same
     name (`base_step`) is measured; a derived or joined step's suite is
     measured where a step of that run is known to have run it
-    (`step_runs_suite`) - in either case only a base step that answered
-    (`step_answered`). Every red step when no such run is recorded, `[]`
+    (`step_runs_suite`) - in either case only a base step that measured
+    (`step_measured`): one that exited non-zero having executed
+    no check (`_exited_without_executing`, or a count of zero) ran nothing, and
+    its step stays unmeasured. Every red step when no such run is recorded, `[]`
     when every one is measured, None when nothing in `steps` is red.
 
     A DECLARED STEP MEASURED SUITE BY SUITE is answered per suite once any
@@ -1638,7 +1711,7 @@ def base_unmeasured(steps, head, task_id, rows):
         return None
     base = base_row_for(red, head, task_id, rows) if head else None
     base_steps = [st for st in (base or {}).get("steps") or []
-                  if step_answered(st)]
+                  if step_measured(st)]
     out = []
     for step in red:
         if base_step(base_steps, step) is not None:

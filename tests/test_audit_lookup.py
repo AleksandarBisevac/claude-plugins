@@ -14,6 +14,7 @@ Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 """
 import contextlib
 import io
+import copy
 import json
 import os
 import shlex
@@ -2465,8 +2466,10 @@ def _operator_note_cases(check):
     """A note the operator adds to a started task, and the retry reason its
     start was answered with, reach the writer's prompt verbatim, under their
     own heading ABOVE the description; a note of an earlier start and a
-    machine mark note never do. The fixture's texts are found nowhere else in
-    the prompt, so a prompt that never reads `notes` fails op1 and op2."""
+    machine mark note never do. A brief opens a fresh session, so an operator
+    note of an earlier start is quoted too. The fixture's texts are found
+    nowhere else in the prompt, so a prompt that never reads `notes` fails op1
+    and op2."""
     after = "Do not add a @since JSDoc tag; the description is wrong there."
     earlier = "Use the legacy rounding helper for every line."
     reason = "flaky infra the first time; rerun as-is"
@@ -2478,14 +2481,16 @@ def _operator_note_cases(check):
     earlier_start = dict(task, startedAt="2025-12-31T00:00:00Z")
     quiet = [
         {"at": "2025-12-31T00:05:00Z", "text": earlier, "origin": "operator"},
-        {"at": "2025-12-31T00:06:00Z", "text": _handout(earlier_start)},
+        {"at": "2025-12-31T00:06:00Z", "text": _handout(earlier_start),
+         "origin": "drive"},
         {"at": "2025-12-31T00:05:00Z", "text": _fr.mark_note_text(
-            None, earlier_start, _fr.RETRY_REASON_MARK, old_reason)},
+            None, earlier_start, _fr.RETRY_REASON_MARK, old_reason),
+         "origin": "drive"},
         {"at": "2026-01-01T00:01:00Z", "text": _fr.mark_note_text(
-            None, task, "integrated", {"run": "run-op-mark"})}]
+            None, task, "integrated", {"run": "run-op-mark"}), "origin": "drive"}]
     task["notes"] = quiet + [
         {"at": "2026-01-01T00:00:00Z", "text": _fr.mark_note_text(
-            None, task, _fr.RETRY_REASON_MARK, reason)},
+            None, task, _fr.RETRY_REASON_MARK, reason), "origin": "drive"},
         {"at": "2026-01-01T00:01:35Z", "text": after, "origin": "operator"}]
     lines = M.compose_writer_prompt(man, phase, task)
     head = "%s:" % (M.OPERATOR_NOTES_TITLE,)
@@ -2505,16 +2510,17 @@ def _operator_note_cases(check):
           lines.count(reason_line) == 1
           and 0 <= head_at < lines.index(reason_line) < desc_at)
     text = "\n".join(lines)
-    check("op3 THE QUIET TWIN: a note an earlier start's writer was shown, an earlier start's "
-          "retry reason and a machine mark note are absent from the prompt: %r"
+    check("op3 THE QUIET TWIN: an earlier start's retry reason and a machine "
+          "mark note are absent from the prompt, while the operator note an "
+          "earlier start's writer was shown is quoted once more: %r"
           % (lines[:desc_at + 1],),
-          earlier not in text and old_reason not in text
-          and "run-op-mark" not in text and _fr.MARK_NOTE_PREFIX not in text)
-    task["notes"] = quiet
+          old_reason not in text and "run-op-mark" not in text
+          and _fr.MARK_NOTE_PREFIX not in text and text.count(earlier) == 1)
+    task["notes"] = [n for n in quiet if n["text"] != earlier]
     only_quiet = M.compose_writer_prompt(man, phase, task)
-    check("op3b a task whose every note is of an earlier start or a machine "
-          "mark gets no operator-notes section: its prompt is the bytes of one "
-          "with no notes: %r" % (only_quiet[:6],),
+    check("op3b a task whose every note is the drive's (a hand-out, a machine "
+          "mark) gets no notes section: its prompt is the bytes of one with no "
+          "notes: %r" % (only_quiet[:6],),
           only_quiet == bare and head not in only_quiet)
     _unseen_note_cases(check)
 
@@ -2526,11 +2532,12 @@ def _handout(task, kind="session"):
 
 
 def _unseen_note_cases(check):
-    """The notes a writer is shown are those an operator wrote (the `origin`
-    `audit-task.py note` stamps) that no writer was handed yet - after the
-    newest writer hand-out of ANY start, not after `startedAt`, which a retry
-    re-stamps before its brief is written. Every case's fixture is one the
-    selection by `startedAt` and by text prefix answers otherwise."""
+    """A brief opens a FRESH session, which remembers nothing: it quotes every
+    note an operator wrote (the `origin` `audit-task.py note` stamps), of
+    every start, whatever an earlier writer was shown; a note with no origin
+    is quoted under its own heading, below, without the operator notes'
+    authority. Every case's fixture is one the selection after the newest
+    hand-out, and the dropping of origin-less notes, answers otherwise."""
     man = _wp_manifest(gate=("selftests",))
     phase = man["phases"][0]
     task = phase["tasks"][0]
@@ -2545,12 +2552,12 @@ def _unseen_note_cases(check):
     line = "- Note of 2025-12-31T09:00:00Z: %s" % (tag,)
     check("un1 a note written before a retry re-stamped startedAt, after the "
           "last writer hand-out, reaches the retry's brief once: %r"
-          % (M._fr.unseen_operator_notes(task),),
+          % (M._fr.prompt_notes(task),),
           text.count(line) == 1
-          and M._fr.unseen_operator_notes(task) == [("2025-12-31T09:00:00Z", tag)])
-    # The drive's own notes, made after the start: through the verb (origin
-    # `drive`), by its other writers (no origin, a structured `reader` or
-    # `waives` record) - none an operator's, whatever its words begin with.
+          and M._fr.prompt_notes(task) == ([("2025-12-31T09:00:00Z", tag)], []))
+    # The drive's own notes through the verb (origin `drive`) never reach the
+    # brief; notes with no origin - written by other tools, or by the verb
+    # before it stamped one - reach it under the author-not-recorded heading.
     drive_texts = ["writer session 1 cost 0.42 USD",
                    "files widened by src/a.py: the reading needs it",
                    "declared to answer a reading of src/b.py",
@@ -2562,32 +2569,49 @@ def _unseen_note_cases(check):
         {"at": "2026-01-01T00:00:12Z", "text": drive_texts[2], "reader": "x"},
         {"at": "2026-01-01T00:00:13Z", "text": drive_texts[3], "waives": ["y"]},
         {"at": "2026-01-01T00:00:14Z", "text": told, "origin": "operator"}]
-    text = "\n".join(M.compose_writer_prompt(man, phase, task))
-    check("un2 no note the drive or another tool wrote reaches the brief, "
-          "whatever its text: %r" % (M._fr.unseen_operator_notes(task),),
-          not [t for t in drive_texts if t in text]
-          and M._fr.unseen_operator_notes(task) == [("2026-01-01T00:00:14Z", told)])
+    lines = M.compose_writer_prompt(man, phase, task)
+    text = "\n".join(lines)
+    unrec = "%s:" % (M._fr.UNATTRIBUTED_NOTES_TITLE,)
+    at_unrec = lines.index(unrec) if unrec in lines else -1
+    check("un2 a note the drive stamped never reaches the brief; each with no "
+          "origin is quoted once under the author-not-recorded heading, below "
+          "the operator notes: %r" % (M._fr.prompt_notes(task),),
+          drive_texts[0] not in text
+          and all(text.count(t) == 1 and lines.index(
+              [ln for ln in lines if t in ln][0]) > at_unrec
+              for t in drive_texts[1:])
+          and 0 <= lines.index("- Note of 2026-01-01T00:00:14Z: %s" % (told,))
+          < at_unrec
+          and M._fr.prompt_notes(task)[0] == [("2026-01-01T00:00:14Z", told)])
     check("un2b THE TWIN: the same words, written by the note verb for an "
-          "operator, do reach it: %r" % (M._fr.unseen_operator_notes(dict(
+          "operator, are operator notes: %r" % (M._fr.prompt_notes(dict(
               task, notes=[dict(n, origin="operator") for n in task["notes"]])),),
-          [t for _at, t in M._fr.unseen_operator_notes(dict(
-              task, notes=[dict(n, origin="operator") for n in task["notes"]]))]
-          == drive_texts + [told])
-    # Shown already: a note before this start's own hand-out (both after
-    # `startedAt`) went out in that brief; one after it did not.
+          M._fr.prompt_notes(dict(task, notes=[
+              dict(n, origin="operator") for n in task["notes"]])) == (
+                  [(n["at"], n["text"]) for n in task["notes"]], []))
+    # Attempt 1's brief showed `seen`; attempt 2 is a new start, a fresh
+    # session, so its brief quotes `seen` again and `new` too.
     seen = "Round to cents, not to whole units."
     new = "Also keep the CSV header unchanged."
     task["notes"] = [
         {"at": "2026-01-01T00:00:20Z", "text": seen, "origin": "operator"},
-        {"at": "2026-01-01T00:00:30Z", "text": _handout(task, "agent"),
+        {"at": "2026-01-01T00:00:30Z", "text": _handout(first, "agent"),
          "origin": "drive"},
         {"at": "2026-01-01T00:00:40Z", "text": new, "origin": "operator"}]
-    text = "\n".join(M.compose_writer_prompt(man, phase, task))
-    check("un3 a note an earlier brief already showed is not repeated, and one "
-          "written after that hand-out is shown once: %r"
-          % (M._fr.unseen_operator_notes(task),),
-          seen not in text and text.count(new) == 1
-          and M._fr.unseen_operator_notes(task) == [("2026-01-01T00:00:40Z", new)])
+    second = dict(task, startedAt="2026-01-01T00:00:50Z")
+    text = "\n".join(M.compose_writer_prompt(man, phase, second))
+    check("un3 a note attempt 1's brief showed is in attempt 2's fresh brief "
+          "once, beside one written after that hand-out: %r"
+          % (M._fr.prompt_notes(second),),
+          text.count(seen) == 1 and text.count(new) == 1
+          and M._fr.prompt_notes(second)[0] == [
+              ("2026-01-01T00:00:20Z", seen), ("2026-01-01T00:00:40Z", new)])
+    check("un3b THE TWIN: a resumed session whose newest prompt was that "
+          "hand-out is given only the note after it: %r"
+          % (M._fr.prompt_notes(second, "2026-01-01T00:00:30Z"),),
+          M._fr.prompt_notes(second, "2026-01-01T00:00:30Z")[0]
+          == [("2026-01-01T00:00:40Z", new)])
+    _unattributed_note_cases(check, man, phase, task)
     check("un4 THE PIN: the hand-out shape restated here matches the note "
           "drive-phase writes for a writer, as an agent and as a session, and "
           "not the reviewer's",
@@ -2596,6 +2620,166 @@ def _unseen_note_cases(check):
           and not M._fr.WRITER_HANDOUT_RE.match(_loader.load_script(
               "drive-phase.py", "drive_phase_unseen").stop_note_text(
                   task, "reviewer", "agent")))
+
+
+def _unattributed_note_cases(check, man, phase, task):
+    """A note with no recorded origin is quoted on every prompt path - the
+    fresh brief, a resume, a cold send-back - under the author-not-recorded
+    heading, below the operator notes and without their lead's authority."""
+    drive = _loader.load_script("drive-phase.py", "drive_phase_unrec")
+    told = "Use the shared money formatter."
+    unknown = "Prefer the v2 endpoint for exports."
+    task = dict(task, notes=[
+        {"at": "2026-01-01T00:01:00Z", "text": told, "origin": "operator"},
+        {"at": "2026-01-01T00:02:00Z", "text": unknown}])
+    unrec = "%s:" % (M._fr.UNATTRIBUTED_NOTES_TITLE,)
+    line = "- Note of 2026-01-01T00:02:00Z: %s" % (unknown,)
+    brief = M.compose_writer_prompt(man, phase, task)
+    resume = drive.correction_lines(None, task, "2026-01-01T00:00:30Z")
+    cold = drive.cold_prompt("\n".join(brief), task, "Findings:",
+                             ["- f1"]).split("\n")
+    for cid, where, lines, lead in (
+            ("un5", "fresh brief", brief, M.OPERATOR_NOTES_LEAD),
+            ("un5b", "resume", resume, drive.CORRECTIONS_LEAD),
+            ("un5c", "cold send-back", cold, drive.CORRECTIONS_LEAD)):
+        at = lines.index(unrec) if unrec in lines else -1
+        check("%s an origin-less note is in the %s once, under the "
+              "author-not-recorded heading, below the operator notes and "
+              "their lead, with no authority of its own: %r"
+              % (cid, where, lines[:12]),
+              lines.count(line) == 1 and lines.count(unrec) == 1
+              and lines[at + 1:at + 2] == [M._fr.UNATTRIBUTED_NOTES_LEAD]
+              and 0 <= lines.index(lead) < lines.index(
+                  "- Note of 2026-01-01T00:01:00Z: %s" % (told,)) < at
+              < lines.index(line)
+              and "wins" not in M._fr.UNATTRIBUTED_NOTES_LEAD)
+    stamped = dict(task, notes=[dict(n, origin="operator") for n in task["notes"]])
+    check("un5d THE TWIN: the same note stamped by an operator is under the "
+          "operator heading, and no author-not-recorded heading is written",
+          unrec not in M.compose_writer_prompt(man, phase, stamped)
+          and unrec not in drive.correction_lines(None, stamped, None)
+          and line in M.compose_writer_prompt(man, phase, stamped))
+
+
+def _skill_reading_cases(check):
+    """A task resolving skills: the writer prompt asks for the applied ones
+    under `skillsInvoked`, and the reviewer's skills section lists them as rule
+    sources beside the runner's declared/invoked/never-invoked reading. A task
+    resolving none keeps both compositions' bytes."""
+    skilled = _wp_manifest()
+    plain = copy.deepcopy(skilled)
+    plain["phases"][0]["tasks"][0].pop("skills")
+    bare = "\n".join(_driven(plain)) + "\n"
+    text = "\n".join(_driven(skilled)) + "\n"
+    ask = getattr(M, "writer_skills_lines", lambda _s: [])(["writing-python"])
+    check("sk1 a task resolving writing-python: the writer prompt ends on the "
+          "ask naming it and the field skillsInvoked, and the prompt is the "
+          "unskilled one plus exactly that ask: %r" % (text[len(bare) - 1:],),
+          text.count("'skillsInvoked' list") == 1
+          and "Skills resolved for this task: writing-python." in text
+          and text == bare + "\n".join(ask) + "\n")
+    check("sk2 a task resolving no skill: the writer prompt names no "
+          "skillsInvoked, the bytes the unskilled composition always had; the "
+          "plain composition, the measured baseline, never carries the ask",
+          "skillsInvoked" not in bare and len(bare) > 1
+          and getattr(M, "writer_skills_lines", lambda _s: None)([]) == []
+          and "skillsInvoked" not in _wp_text(skilled))
+    lines = getattr(M, "skills_review_lines", lambda *_a: [])
+    reading = {"declared": ["writing-python", "no-silent-pass"],
+               "invoked": ["writing-python"], "why": None}
+    section = "\n".join(lines(["writing-python", "no-silent-pass"], reading,
+                              ["writing-python"]))
+    check("sk3 the reviewer's skills section lists the resolved skills as rule "
+          "sources, asks a breach be a finding naming the skill and the rule, "
+          "and carries the runner's reading: %r" % (section,),
+          "Rule sources: writing-python, no-silent-pass." in section
+          and "name the skill and the rule" in section
+          and "declared writing-python, no-silent-pass; invoked through the "
+          "Skill tool writing-python; never invoked no-silent-pass." in section
+          and "matching the runner's record" in section
+          and "Discrepancy" not in section)
+    check("sk4 a task resolving no skill gets no skills section in the "
+          "reviewer's brief, whatever the runner read",
+          lines([], reading, ["writing-python"]) == [])
+    blind = "\n".join(lines(["writing-python"], None, ["writing-python"]))
+    check("sk5 no runner reading handed: the section says loading is not "
+          "established and the writer's claim stays unchecked: %r" % (blind,),
+          "is not established" in blind and "unchecked" in blind
+          and "Discrepancy" not in blind)
+    _skill_brief_cases(check)
+
+
+def _skill_brief_cases(check):
+    """The reviewer brief `brief --role reviewer` writes carries the skills
+    section for a skilled task, built from `--skills-reading` and the claim in
+    the writer's filed return; an unskilled task's brief has no such heading
+    and instead names every level the resolver read, an opted-out task's says
+    it opted out, and a `--skills-reading` that is not a JSON object writes no
+    brief."""
+    root = _harness.fixture_root("audit-lookup-skb-")
+    reading = json.dumps({"declared": ["writing-python"], "invoked": [],
+                          "why": None})
+
+    def skilled(task):
+        task["skills"] = ["writing-python"]
+
+    def unskilled(task):
+        task.pop("skills", None)
+
+    def opted(task):
+        task["skills"] = None
+    try:
+        brief = _tn_brief(root, "skilled", "Make the split strict.",
+                          task_edit=skilled,
+                          claim={"skillsInvoked": ["writing-python"]},
+                          extra=["--skills-reading", reading])
+        bare = _tn_brief(root, "unskilled", "Make the split strict.",
+                         task_edit=unskilled,
+                         extra=["--skills-reading", reading])
+        broken = _tn_brief(root, "broken", "Make the split strict.",
+                           task_edit=skilled,
+                           extra=["--skills-reading", "{not json"])
+        listed = _tn_brief(root, "listed", "Make the split strict.",
+                           task_edit=skilled,
+                           extra=["--skills-reading", "[1]"])
+        out = _tn_brief(root, "opted", "Make the split strict.",
+                        task_edit=opted)
+    finally:
+        _harness.remove_tree(root)
+    section = brief.split("## Skills as rule sources", 1)[-1].split("\n## ", 1)[0]
+    check("skb1 a skilled task's written reviewer brief holds the skills "
+          "heading once, writing-python as a rule source, the runner's "
+          "never-invoked reading and the filed claim as a discrepancy: %r"
+          % (section,),
+          brief.count("## Skills as rule sources") == 1
+          and "Rule sources: writing-python." in section
+          and "never invoked writing-python." in section
+          and "claimed but never invoked: writing-python;" in section)
+    check("skb2 THE TWIN: an unskilled task's brief, handed the same reading, "
+          "has no rule-sources heading: %r" % (bare[:80],),
+          bare.startswith("# Brief for P1.1")
+          and "## Skills as rule sources" not in bare)
+    check("skb3 a --skills-reading that is not JSON, or not a JSON object, "
+          "writes no brief: %r" % ((broken[:60], listed[:60]),),
+          broken.startswith("no brief written (%r)" % (M.E_USAGE,))
+          and listed.startswith("no brief written (%r)" % (M.E_USAGE,)))
+    none_head = "## Skills resolved: none"
+    none = bare.split(none_head, 1)[-1].split("\n## ", 1)[0]
+    check("skb4 a brief whose task resolves no skills names the file-root area "
+          "level among the levels read, after the tagged areas and before the "
+          "task's own list: %r" % (none,),
+          bare.count(none_head) == 1
+          and "the skills of every area whose root holds a declared file" in none
+          and none.index("the skills of each area the phase is tagged with")
+          < none.index("whose root holds a declared file")
+          < none.index("task.skills"))
+    check("skb5 THE TWIN: a skilled task's brief has no none-resolved section, "
+          "and an opted-out task's says it opted out instead of listing levels: "
+          "%r" % (out.split(none_head, 1)[-1][:160],),
+          none_head not in brief
+          and out.count(none_head) == 1
+          and "opted out of every level" in out
+          and "whose root holds a declared file" not in out)
 
 
 def _writer_prompt_cases(check):
@@ -4445,6 +4629,8 @@ def _selftest():
         _harness.stage(check, "bgb-block", _beside_gate_cases)
         _harness.stage(check, "fc-block", _function_context_cases)
         _harness.stage(check, "gf-block", _generated_files_cases)
+        _harness.stage(check, "gr-block", _recorded_gate_run_cases)
+        _harness.stage(check, "sk-block", _skill_reading_cases)
     return _harness.run(body)
 
 
@@ -4486,7 +4672,8 @@ _TN_BEFORE = ("def _at_head():\n    return 1\n\n\n"
 def _tn_brief(root, name, description, new_files=(), before=_TN_BEFORE,
               edit=("def _one_declared():", "def _one_declared(strict=False):"),
               session=True, extra=(), evidence=None, argv_of=None,
-              tracked=(), owner=None, attrs=None):
+              tracked=(), owner=None, attrs=None, claim=None, task_edit=None,
+              rows=()):
     """The task-mode reviewer brief of a project whose one source file holds
     `before` (by default `_at_head` and `_one_declared`), with `edit` - an
     `(old, new)` replacement - made in the working tree, for a task saying
@@ -4499,7 +4686,10 @@ def _tn_brief(root, name, description, new_files=(), before=_TN_BEFORE,
     the three above. Each `(path, before, after)` of `tracked` is a further
     declared file, relative to the project, committed holding `before` and
     changed to `after` (bytes) in the working tree; `owner` is the text of a
-    follower owner script the project holds, and `attrs` its `.gitattributes`."""
+    follower owner script the project holds, and `attrs` its `.gitattributes`.
+    `claim` is merged into the writer's filed return, `task_edit` is called
+    with the plan's one task, and each of `rows` is a ledger row written to
+    the project's evidence ledger."""
     manifest = _bf_manifest()
     task = manifest["phases"][0]["tasks"][0]
     if evidence is not None:
@@ -4507,7 +4697,10 @@ def _tn_brief(root, name, description, new_files=(), before=_TN_BEFORE,
     task.update({"description": description,
                  "files": ["src/refund.py"] + ["src/" + n for n, _ in new_files]
                  + [rel for rel, _b, _a in tracked],
-                 "writerClaim": {"start": _BF_START, "return": {"claims": "c"}}})
+                 "writerClaim": {"start": _BF_START,
+                                 "return": dict({"claims": "c"}, **(claim or {}))}})
+    if task_edit is not None:
+        task_edit(task)
     proj = os.path.join(root, name)
     for rel in (".claude", "src", os.path.join("docs", "audit")):
         os.makedirs(os.path.join(proj, rel))
@@ -4524,6 +4717,12 @@ def _tn_brief(root, name, description, new_files=(), before=_TN_BEFORE,
         os.makedirs(os.path.dirname(os.path.join(proj, rel)), exist_ok=True)
         with open(os.path.join(proj, rel), "wb") as fh:
             fh.write(was)
+    if rows:
+        ledger = os.path.join(proj, "docs", "audit", "evidence",
+                              "2026-01.fixture.jsonl")
+        os.makedirs(os.path.dirname(ledger))
+        with open(ledger, "w", encoding="utf-8", newline="") as fh:
+            fh.write("\n".join(json.dumps(r) for r in rows) + "\n")
     _harness.git(None, "init", "-q", proj)
     _harness.git(None, "-C", proj, "add", "src/refund.py",
                  *[rel for rel, _b, _a in tracked])
@@ -4599,6 +4798,127 @@ def _beside_gate_cases(check):
           % (dispatched[:160],),
           dispatched.count("running beside this review") == 1
           and "run-old-7" not in dispatched)
+
+
+_GR_UNIT = "python3 tests/test_unit.py"
+_GR_TABLET = "python3 tests/test_tablet.py"
+_GR_UNCHECKED = ("tests/test_tablet.py: signs in - not checked: the submit's "
+                 "command did not run `tests/test_tablet.py`, so the ids bound "
+                 "to it were not compared with any printed label")
+
+
+def _gr_row(steps, run_id="run-gr", status="passed"):
+    return {"v": 1, "runId": run_id, "ts": "2026-01-01T00:00:00Z",
+            "scope": "task", "taskId": "P1.1", "status": status,
+            "failed": [], "steps": steps}
+
+
+def _gr_task(add, gate):
+    def edit(task):
+        task["tests"] = {"mode": "tdd", "expectRedFirst": True, "add": add,
+                         "gate": gate}
+    return edit
+
+
+def _gr_section(text, title):
+    """The lines under the brief's `## title` heading, up to the next one."""
+    body = text.split("## %s\n" % (title,), 1)[-1].split("\n## ", 1)[0]
+    return body.rstrip("\n").split("\n")
+
+
+def _recorded_gate_run_cases(check):
+    """(gr) The task reviewer's brief lists each step of the recorded gate run
+    from its ledger row, words an id the writer's submit did not run by the
+    gate step that did, and names the suites no gate step runs."""
+    root = _harness.fixture_root("audit-lookup-gr-")
+    evidence = {"runId": "run-gr", "status": "failed", "at": "2026-01-01T00:00:00Z"}
+    steps = [{"name": _GR_UNIT, "exit": 0, "ran": 4},
+             {"name": _GR_TABLET, "exit": 0, "ran": 9},
+             {"name": "python3 -m ruff", "exit": 1, "outcome": "failed",
+              "failing": ["f%d" % n for n in range(7)],
+              "failingBasis": "runner summary",
+              "muted": [{"test": "tests/test_old.py", "bugId": "BUG-9",
+                         "until": "2027-01-01"}]}]
+    gate = [_GR_UNIT, _GR_TABLET, "python3 -m ruff"]
+    edit = _gr_task(["tests/test_unit.py: sums"], gate)
+    try:
+        ran = _tn_brief(root, "ran", "Make the split strict.", evidence=evidence,
+                        task_edit=edit, rows=[_gr_row(steps, status="failed")])
+        beside = _tn_brief(root, "beside", "Make the split strict.",
+                           evidence=evidence, task_edit=edit,
+                           extra=["--beside-gate"],
+                           rows=[_gr_row(steps, status="failed")])
+        lost = _tn_brief(root, "lost", "Make the split strict.", evidence=evidence,
+                         task_edit=edit, rows=[_gr_row(steps, run_id="other")])
+        first = _tn_brief(root, "claimed", "Make the split strict.",
+                          evidence=evidence, claim={"testsAddUnchecked": [
+                              _GR_UNCHECKED]},
+                          task_edit=_gr_task(["tests/test_tablet.py: signs in"],
+                                             [_GR_UNIT, _GR_TABLET]),
+                          rows=[_gr_row(steps[:2])])
+        unrow = _tn_brief(root, "unrun", "Make the split strict.",
+                          evidence=evidence, claim={"testsAddUnchecked": [
+                              _GR_UNCHECKED]},
+                          task_edit=_gr_task(["tests/test_tablet.py: signs in"],
+                                             [_GR_UNIT]),
+                          rows=[_gr_row(steps[:1])])
+        listed = _tn_brief(
+            root, "listed", "Make the split strict.",
+            new_files=[("test_extra.py", b"x = 1\n")],
+            task_edit=_gr_task(["tests/test_unit.py: sums",
+                                "apps/api/test/x.e2e-spec.ts: lists"], [_GR_UNIT]))
+        named = _tn_brief(
+            root, "named", "Make the split strict.",
+            new_files=[("test_extra.py", b"x = 1\n")],
+            task_edit=_gr_task(["tests/test_unit.py: sums"],
+                               [_GR_UNIT, "python3 src/test_extra.py"]))
+    finally:
+        _harness.remove_tree(root)
+    run = _gr_section(ran, "The recorded gate run")
+    check("gr1 the brief lists each step of the recorded run with its exit and "
+          "the checks it ran, the failing names cut at the bound with their "
+          "basis, and the mute that excused a step: %r" % (run,),
+          "- %s exit 0, ran 4" % (_GR_UNIT,) in run
+          and "- %s exit 0, ran 9" % (_GR_TABLET,) in run
+          and "- python3 -m ruff exit 1 (failed)" in run
+          and "  failing (runner summary): f0; f1; f2; f3; f4; and 2 more" in run
+          and any(ln.startswith("  muted") and "tests/test_old.py (BUG-9, "
+                  "until 2027-01-01)" in ln for ln in run))
+    check("gr2 THE TWIN: a reviewer beside the gate is shown no step, and a "
+          "run whose ledger row is not there says the steps are not known "
+          "instead of listing none: beside=%r lost=%r"
+          % (_gr_section(beside, "The recorded gate run")[:2],
+             _gr_section(lost, "The recorded gate run")),
+          _GR_TABLET not in beside.split("## Gate commands", 1)[0]
+          and "- %s exit 0" % (_GR_UNIT,) not in beside
+          and _gr_section(lost, "The recorded gate run")[1].startswith(
+              "Per-step results are not known: no ledger row carries"))
+    tests_add = _gr_section(first, "tests.add")
+    word = ("tests/test_tablet.py: signs in - the writer's submit did not run "
+            "`tests/test_tablet.py`; gate step %s ran it (exit 0)" % (_GR_TABLET,))
+    check("gr3 an id the writer's submit did not run, whose suite a recorded "
+          "gate step ran, is worded as run by that step with its exit, and "
+          "not as an unrun suite: %r" % (tests_add,),
+          "- " + word in tests_add
+          and not [ln for ln in tests_add if "so the ids bound" in ln
+                   or "verify them yourself" in ln])
+    check("gr4 THE TWIN: with no recorded step running that suite the id keeps "
+          "the submit's own wording: %r" % (_gr_section(unrow, "tests.add"),),
+          "- " + _GR_UNCHECKED in _gr_section(unrow, "tests.add")
+          and "ran it (exit" not in unrow)
+    unrun = _gr_section(listed, "Suites no gate step runs")
+    check("gr5 a suite the task adds and a suite its diff changes, neither "
+          "named by a gate step, are listed with the writer prompt's reason "
+          "line, and the suite a step names is not: %r" % (unrun,),
+          any(ln.startswith("- apps/api/test/x.e2e-spec.ts: no command to run "
+                            "it is given") for ln in unrun)
+          and any(ln.startswith("- src/test_extra.py: no command to run it is "
+                                "given") for ln in unrun)
+          and not [ln for ln in unrun if "tests/test_unit.py" in ln])
+    check("gr6 THE TWIN: a task whose every suite a step names carries no "
+          "such heading at all, not a heading over `none`: %r"
+          % (named.count("Suites no gate step runs"),),
+          "Suites no gate step runs" not in named)
 
 
 def mpath_of(root, name):
@@ -5127,7 +5447,8 @@ def _unborn_head_entry_cases(check):
 
 def _conventions_order_cases(check):
     """The executor-skills bullet of manifest-conventions.md names the levels in
-    the order `_areas.resolve_skills` resolves them, and names all three."""
+    the order `_areas.resolve_skills` resolves them, the file-root level
+    between the tagged areas and the task."""
     import _areas
     manifest = {"meta": {"defaultSkills": ["from-plan"],
                          "areas": {"api": {"skills": ["from-area"]}}}}
@@ -5144,6 +5465,7 @@ def _conventions_order_cases(check):
         if start >= 0 else ""
     at_plan = bullet.find("meta.defaultSkills")
     at_area = bullet.find("meta.areas[tag].skills")
+    at_root = bullet.find("whose `root` holds")
     at_task = bullet.find("task.skills")
     check("co1 the conventions bullet for executor skills states the three "
           "levels in the order the resolver applies them, plan default then "
@@ -5152,10 +5474,16 @@ def _conventions_order_cases(check):
           resolved == ["from-plan", "from-area", "from-task"]
           and 0 <= at_plan < at_area < at_task
           and "area first" not in bullet)
-
-    # The brief's Skills section names every level the resolver read when
-    # none answered - the plan default included - and an opted-out task is
-    # told it opted out rather than that the plan declares nothing.
+    rooted = _areas.resolve_skills(
+        {"meta": {"areas": {"api": {"root": "services/api",
+                                    "skills": ["from-root"]}}}},
+        {"id": "P1"}, {"id": "P1.1", "files": ["services/api/x.py"],
+                       "skills": ["from-task"]})
+    check("co2 the same bullet names the file-root level after the tagged areas "
+          "and before the task, the order the resolver applies it: %r"
+          % ((at_area, at_root, at_task, rooted),),
+          rooted == ["from-root", "from-task"]
+          and 0 <= at_area < at_root < at_task)
 
 
 _RK_HEADING = "## Review skill"

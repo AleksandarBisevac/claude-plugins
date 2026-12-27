@@ -444,7 +444,7 @@ import _status_facts  # noqa: E402  (ready_tasks: the one readiness rule)
 import _verdict_binding as _vb  # noqa: E402  (phase_binding: whether a held phase
 #                                              gate run is still the one sign-off binds)
 import _wave  # noqa: E402  (select: which ready tasks may run together)
-import _doctor_setup  # noqa: E402  (hooks_task_binding: whether the loaded hooks bind a task tree)
+import _doctor_setup  # noqa: E402  (hooks_task_binding, worktree_setup_command)
 import _runner_collects  # noqa: E402  (collects: whether a runner takes a test path)
 import _gate_derive  # noqa: E402  (entry_collector: what collects a gate entry's tests)
 import _affected_tests as _affected  # noqa: E402  (already_wide: whether the suites a change can break join a task's gate)
@@ -601,10 +601,10 @@ RELEASED = "lock released"
 # rule's step, and `_refs.followed_anchor_drift()` holds that every step it names
 # is here with a rule that is not empty. A rule printed on a success step costs
 # bytes inside `INSTRUCTION_BYTES` on every task, so each is one short line.
-# A wave's dispatches are one print, one line per member: sent together, each
-# member works in its own tree, and the next `next` reads every return.
-WAVE_RULE = ("dispatch every member together in one message (--explain <id> "
-             "prints each); then next")
+# A wave's dispatches are one print, one line per member: each member works in
+# its own tree, and the next `next` reads every return. A member's run is a
+# command started in the background, so the rule names no message to send it in.
+WAVE_RULE = "start every member's run (--explain <id> prints each); then next"
 UNBLOCK_RULE = ("A blocked task moves only on a human's yes, then next again; "
                 "each task's remedy is named above.")
 # The remedy line under a blocked stop, one entry per blocked task, rendered by
@@ -1050,6 +1050,41 @@ EXPLAIN_SUFFIX = ".explain"
 EXPLAIN_WHOLE_AT = "; the whole text is kept at %s"
 # The key of a step's `said` that holds why `auto_next` could not keep its text.
 EXPLAIN_NOT_KEPT = "explainNotKept"
+# What every print of the drive says about the state it changed: the did-clause a
+# step that changed none ends on, and the one a hand-out written for a session or
+# a run puts on its own step. Both are carried whole by the signal line.
+CHANGED_NOTHING = "changed nothing"
+DISPATCH_WRITTEN = "dispatch file written"
+STOP_RECORDED = "stop recorded"
+# The ctx keys the writes that leave no did-clause of their own set: a hand-out
+# written (`open_dispatch`), a stop recorded or changed on the phase (`park`).
+HANDED_OUT_KEY = "handedOut"
+STOP_RECORDED_KEY = "stopRecorded"
+# The first line `--explain` prints.
+EXPLAIN_READ_ONLY = ("read-only: --explain changed nothing and started nothing; "
+                     "it prints what the last signal stood for")
+# What the `run:` lines of a step start and write, by step. A `wait` step's line
+# starts its process only when it was not started already.
+_WRITER_STARTS = ("a writer session",
+                  "the task's files in its tree and the session's record")
+_REVIEWER_STARTS = ("a reviewer session", "the session's record")
+STARTS_BY_STEP = {
+    "dispatch-writer": _WRITER_STARTS, "resume-writer": _WRITER_STARTS,
+    "sendback-writer": _WRITER_STARTS, "wait-writer": _WRITER_STARTS,
+    "dispatch-reviewer-session": _REVIEWER_STARTS,
+    "wait-reviewer-session": _REVIEWER_STARTS,
+    "dispatch-validation": _REVIEWER_STARTS, "wait-validation": _REVIEWER_STARTS,
+    "dispatch-gate": ("a gate run", "the run's record"),
+    "wait-gate": ("a gate run", "the run's record"),
+    "dispatch-deferred": ("the deferred suites' run", "its result record"),
+    "wait-deferred": ("the deferred suites' run", "its result record"),
+    "dispatch-base": ("a base measurement", "its progress and result records"),
+    "wait-base": ("a base measurement", "its progress and result records"),
+    "dispatch-wave": ("one process per member, each a session or a gate run",
+                      "each member's record, and a session's files in its own "
+                      "tree"),
+}
+STARTS_OTHER = ("a process of the drive's", "its record under the drive's state")
 
 # --- sign-off's constants -------------------------------------------------------
 # The triage print holds one line per open finding, so it is bounded per line
@@ -2375,7 +2410,7 @@ def did_or_warn(ctx, refused, text):
 
 
 def signal_of(step, subject, basis, nxt, prompts=(), subjects=(), runs=(),
-              members=(), notes=(), halts=()):
+              members=(), notes=(), halts=(), shows=()):
     """The fields of one signal line: the step (its verb is `SIGNAL_VERBS`'),
     what it is about, the basis, the one command to run next, the prompts a
     dispatch sends, the commands it runs instead (a writer session's), every
@@ -2383,13 +2418,18 @@ def signal_of(step, subject, basis, nxt, prompts=(), subjects=(), runs=(),
     step, runs and prompts, which is what `auto` reads a wave's members by.
     `notes` are lines `--explain` prints above the runs and the print does
     not carry, each once. `halts` are the runs whose failure stops the others
-    (`auto_run`); the field is there only when one is named."""
+    (`auto_run`); the field is there only when one is named. `shows` are the
+    runs the plain print carries as `run:` lines of its own (`render`), which
+    `--explain` prints from `runs` and so does not repeat; the field is there
+    only when one is named."""
     fields = {"step": step, "subject": subject, "basis": basis, "next": nxt,
               "prompts": list(prompts), "subjects": list(subjects),
               "runs": list(runs), "members": list(members),
               "notes": list(notes)}
     if halts:
         fields["halts"] = list(halts)
+    if shows:
+        fields["shows"] = list(shows)
     return fields
 
 
@@ -2728,6 +2768,25 @@ def wave_role(step):
     return word[:-len("-session")] if word.endswith("-session") else word
 
 
+# The roles whose members are sessions started from a brief; every other
+# member of a wave is a run the main loop starts from its `run:` line.
+WAVE_SESSION_ROLES = ("writer", "reviewer")
+
+
+def wave_member_next(subject, signal):
+    """What the main loop does to start one wave member, by its step: a
+    session (`WAVE_SESSION_ROLES`) is started from its brief, a member that is
+    only a `run:` command (`auto_member_runs`) from the `run:` line `--explain`
+    prints for it, and any other member is read through `--explain` alone - a
+    brief is named only for a member that has one."""
+    role = wave_role(signal.get("step"))
+    if role in WAVE_SESSION_ROLES:
+        return "brief --role %s %s" % (role, subject)
+    if auto_member_runs(signal):
+        return "run: line of %s (--explain %s)" % (subject, subject)
+    return "--explain %s" % (subject,)
+
+
 def wave_said(ctx, members):
     """One print of every member dispatch that is due, sent together: each
     member's own dispatch line and the wave's rules while they fit
@@ -2768,7 +2827,8 @@ def wave_said(ctx, members):
     return dict(instruction(
         "dispatch", (own if fits else head) + rules,
         signal_of("dispatch-wave", subject, basis,
-                  "one run per member, in one message: brief --role <role> <id>",
+                  "; ".join(wave_member_next(ids[n], m["signal"])
+                            for n, m in enumerate(members)),
                   prompts=[p for m in members for p in m["signal"]["prompts"]],
                   subjects=ids,
                   runs=[r for m in members for r in m["signal"].get("runs") or []],
@@ -3281,6 +3341,25 @@ def unmet_answer_clause(clause):
         or text.startswith(ADVANCE_NOT_APPLIED.split("%s")[0])
 
 
+OBSERVATION_CLAUSE = re.compile(
+    r"CI \S+ (still running|not listed yet|unread: )"
+    r"|ci\.cadence unread: |waited out the plan index lock")
+
+
+def observation_clause(clause):
+    """Whether a did-clause reports what the step looked at or waited for - a
+    CI run still going or unreadable, a cadence setting it could not read, a
+    lock it waited out - and so writes nothing `changes_of` may count."""
+    return OBSERVATION_CLAUSE.match(_flat(clause)) is not None
+
+
+def kept_whole_clause(clause):
+    """Whether `signal_line` carries a did-clause whole, never cut to `+N`: an
+    answer not applied, the hand-out a dispatch wrote, and `changed nothing`."""
+    return unmet_answer_clause(clause) or _flat(clause) in (
+        DISPATCH_WRITTEN, STOP_RECORDED, CHANGED_NOTHING)
+
+
 def park(ctx, pending):
     """Print `pending`, the decision the drive just computed, and record it on
     the phase as the stop an answer is given to - or apply this `next`'s
@@ -3300,8 +3379,13 @@ def park(ctx, pending):
         return render_decision(ctx, pending)
     rendered = render_decision(ctx, pending)
     stop = stop_record(ctx, pending, rendered)
-    write_drive_record(ctx, lambda held: dict(held, stop=kept_stop(
-        held.get("stop"), stop)), "the %s stop" % (pending["decision"],))
+
+    def change(held):
+        made = dict(held, stop=kept_stop(held.get("stop"), stop))
+        # The same decision computed again keeps its stop as it was: no write.
+        ctx[STOP_RECORDED_KEY] = made["stop"] != held.get("stop")
+        return made
+    write_drive_record(ctx, change, "the %s stop" % (pending["decision"],))
     ctx[PRINTED_DECISION] = decision_identity(pending)
     return rendered
 
@@ -3412,10 +3496,12 @@ def render_decision(ctx, pending):
             "phase": ctx["phase"], "options": "|".join(options),
             "reason": (" (%s needs --reason)" % ("/".join(needs),)) if needs else ""})
     subject = pending.get("task") or ctx["phase"]
-    return instruction("decide", lines, signal_of(
+    shown = [str(n) for n in pending.get(EXCERPT_KEY) or []]
+    said = instruction("decide", lines, signal_of(
         "decide-%s" % (name,), subject, "%s: %s" % (name, pending.get("why") or ""),
         answer_command(ctx, options, needs) if options
-        else explain_command(ctx, subject)))
+        else explain_command(ctx, subject), notes=shown))
+    return dict(said, **{DEFERS_TO_EXPLAIN: True}) if shown else said
 
 
 # Words that make a gate entry a test run, for the entries `entry_collector` cannot
@@ -3637,7 +3723,8 @@ def dispatch(ctx, phase, task, role, tree=None, beside_gate=False,
     # A reviewer here is always a session, which files nothing: its brief is
     # written without the return section an Agent reviewer's keeps.
     out, stop = _verb_or_stop(ctx, "audit-lookup.py", brief_args(
-        ctx, task, "writer" if writer else role, beside_gate))
+        ctx, task, "writer" if writer else role, beside_gate)
+        + skills_reading_args(ctx, task, "writer" if writer else role))
     if stop is not None:
         return stop
     found = re.search(r"written: (.+)$", out.strip())
@@ -3687,6 +3774,42 @@ def dispatch(ctx, phase, task, role, tree=None, beside_gate=False,
             ctx, task, writer, prompt, record, tree), tree)
         return writer_said(ctx, task["id"], writer, brief, argv)
     return reviewer_dispatch(ctx, phase, task, session, brief, tree, refusal)
+
+
+def writer_skill_reading(ctx, task):
+    """The session runner's reading of the skills `task`'s latest writer
+    session was started with and invoked, as `{"declared", "invoked", "why"}`
+    for the reviewer's brief: `invoked` joins every recorded round of that
+    session (a resumed round's own stream misses what an earlier round
+    loaded), None with `why` when a round carries no reading. None when no
+    writer outcome is recorded."""
+    seqs = [e["seq"] for e in task_sessions(task, "writer")
+            if _timing._is_count(e.get("seq"))]
+    runs = read_sessions(session_record(ctx, task, seqs[-1])) if seqs else []
+    if not runs:
+        return None
+    run = runs[-1]
+    rounds = session_rounds(ctx, task, "writer", run.get("session")) or [run]
+    readings = [r.get("invoked") for r in rounds]
+    invoked = None
+    if all(names is not None for names in readings):
+        invoked = []
+        for names in readings:
+            invoked += [n for n in names if n not in invoked]
+    _missing, why = uninvoked_skills(dict(run, carried=invoked))
+    return {"declared": run.get("declared") or [], "invoked": invoked,
+            "why": why}
+
+
+def skills_reading_args(ctx, task, role):
+    """`--skills-reading` for a reviewer's brief when the task resolves skills
+    and a writer outcome is recorded; [] otherwise, so an unskilled task's
+    brief call is unchanged."""
+    if role != "reviewer" or not session_skills(ctx, task):
+        return []
+    reading = writer_skill_reading(ctx, task)
+    return [] if reading is None else [
+        "--skills-reading", json.dumps(reading, sort_keys=True)]
 
 
 def brief_args(ctx, task, role, beside_gate=False):
@@ -4086,6 +4209,7 @@ def open_dispatch(ctx, task, round_n, build, tree=None, key="writer",
     os.makedirs(os.path.dirname(record), exist_ok=True)
     _mio.atomic_write_text(handout_path(record),
                            json.dumps(entry, indent=2, sort_keys=True) + "\n")
+    ctx[HANDED_OUT_KEY] = True
     return record, argv
 
 
@@ -4145,7 +4269,7 @@ def read_handout(path):
 # The list of skills a session invoked, under the name the session runner
 # records it by and a phase reviewer's return names it by: one word for
 # the reading on both routes.
-INVOKED_FIELD = "skillsInvoked"
+INVOKED_FIELD = _fr.INVOKED_FIELD
 # What a phase reviewer's return says the Skill tool answered when the review
 # skill its brief named would not load: the honest alternative to naming it in
 # `INVOKED_FIELD`, which `submit` files and raises to triage.
@@ -5220,21 +5344,48 @@ CORRECTIONS_LEAD = ("These come from the operator and take precedence over the "
                     "session; where they disagree, the correction wins.")
 
 
-def correction_lines(reason=None, task=None):
-    """The section a resumed writer's prompt carries ABOVE the failing lines:
-    the operator's `--reason` given with the answer, then every operator note
-    on `task` no writer was shown yet (`_filed_returns.unseen_operator_notes`,
-    the selection the writer's brief quotes),
-    each verbatim, under `CORRECTIONS_TITLE` and
-    `CORRECTIONS_LEAD` - or [] when there is neither, so an uncorrected
-    resume keeps its prompt's bytes."""
+def session_prompted_at(ctx, task, session):
+    """The `at` of the newest prompt `session` received for `task`'s current
+    start - its hand-out or any resume - or None when none is on record. Read
+    off the drive's writer state (`writer_state`'s `dispatches`, each stamped
+    by `open_dispatch`): a dispatch went to `session` when its command resumes
+    it (`--resume`) or when the outcome noted for its sequence names it."""
+    if not session:
+        return None
+    named = dict((e.get("seq"), e.get("sessionId"))
+                 for e in task_sessions(task, "writer") if e.get("sessionId"))
+    stamps = [d["at"] for d in writer_state(ctx, task)["dispatches"]
+              if isinstance(d.get("at"), str)
+              and session in (_argv_after(d.get("argv"), "--resume"),
+                              named.get(d.get("seq")))]
+    return max(stamps) if stamps else None
+
+
+def correction_lines(reason=None, task=None, since=None):
+    """The section a writer's prompt carries ABOVE the failing lines or
+    findings: the operator's `--reason` given with the answer, then the
+    operator notes on `task` the session has not been shown, each verbatim,
+    under `CORRECTIONS_TITLE` and `CORRECTIONS_LEAD`, then the notes whose
+    author is not recorded under their own heading
+    (`_filed_returns.unattributed_note_lines`) - or [] when there is none, so
+    an uncorrected resume keeps its prompt's bytes. `since` is the session's
+    newest prompt (`session_prompted_at`) for a resumed session; None for a
+    fresh one, which is given every note (`_filed_returns.prompt_notes`)."""
     items = ["- Reason given with this answer: %s" % (reason,)] \
         if isinstance(reason, str) and reason.strip() else []
-    items += ["- Note of %s: %s" % (at, text)
-              for at, text in _fr.unseen_operator_notes(task or {})]
+    operator, unattributed = _fr.prompt_notes(task or {}, since)
+    items += ["- Note of %s: %s" % (at, text) for at, text in operator]
+    below = _fr.unattributed_note_lines(unattributed)
     if not items:
-        return []
-    return ["%s:" % (CORRECTIONS_TITLE,), CORRECTIONS_LEAD] + items + [""]
+        return below
+    return ["%s:" % (CORRECTIONS_TITLE,), CORRECTIONS_LEAD] + items + [""] + below
+
+
+def resumed_corrections(ctx, task, session, reason=None):
+    """`correction_lines` for a prompt resuming `session`: the notes since its
+    newest prompt, or every note when no prompt to it is on record - a
+    session whose moment cannot be read is quoted all rather than none."""
+    return correction_lines(reason, task, session_prompted_at(ctx, task, session))
 
 
 def resume_prompt(lines, head=None, corrections=()):
@@ -5264,7 +5415,8 @@ def resume_writer(ctx, task, pending, tree=None):
             fh.write(resume_prompt(
                 pending.get("failing") or [], pending.get("prompt"),
                 pending[CORRECTIONS_KEY] if CORRECTIONS_KEY in pending
-                else correction_lines(pending.get(OPERATOR_REASON_KEY), task)))
+                else resumed_corrections(ctx, task, pending.get("session"),
+                                         pending.get(OPERATOR_REASON_KEY))))
     except OSError as exc:
         return _stopped(ctx, paths_last(
             "the resume prompt for %s could not be written" % (task["id"],),
@@ -5431,9 +5583,14 @@ def rerun_along(ctx, task, text, tree=None):
 # lacks, once per start: the red steps of the recorded run, through
 # `run-test-gate.py --base-of`, in a detached tree at the run's HEAD (the throwaway
 # `stamp-verification` builds the same way, made outside the repository and taken
-# down again), and decides on the reading taken again over it. The tree is the
-# commit alone - no `executor.worktreeSetup`, no ignored dependency directory - so
-# a step needing those fails there differently, which reads as not reproduced.
+# down again), and decides on the reading taken again over it. When
+# `executor.worktreeSetup` is declared, the tree is provisioned as a task tree is
+# (`manage-worktrees.py phase-setup`, which runs the setup and copies the
+# `.worktreeinclude` files) before any step runs, so the base is measured in the
+# environment the task's red was. A setup that does not complete leaves the base
+# unmeasured - could not run, never a red at base. Every red step red at base
+# too in trees the same setup built is named the environment's, not the work's
+# (`environment_red`).
 #
 # THE BASE RUN IS A GATE STEP, CHOSEN AS EVERY GATE IS. `gate_in_background` reads
 # the recorded mean of its steps - the red ones of the recorded run - and past the
@@ -6115,9 +6272,10 @@ def join_base(ctx, task, row, held):
 # What the skip of a red whose failing suites the task created knows: the
 # files are the task's and the base commit lacks them. What they import or
 # load - and so where their cases come from - is not read.
-OWN_RED_WHY = ("no base run is started: every failing suite (%s) is a file "
-               "this task's tests.add created - absent at base %s; where its "
-               "cases come from is not read")
+OWN_RED_WHY = ("no base run is started: every failing suite or the file of "
+               "every failing check (%s) is a file this task's tests.add "
+               "created - absent at base %s; where its cases come from is not "
+               "read")
 KEPT_BASE_WHY = ("no base run is started: every red step was measured at base "
                  "%s already (%s), and a second run of them there measures "
                  "the same")
@@ -6128,27 +6286,70 @@ NOT_MEASURED_KEY = "notMeasured"
 
 def own_red(ctx, task, row, tree=None):
     """The sentence saying no base run is owed because every failing suite of
-    the red run `row` is a file `task`'s `tests.add` created - named by it, in
-    the directory the gate ran in (`member_project` of `tree`), and absent at
-    the run's head by the runner's own path (`absent_at`) - else None: a red
-    step whose runner named no suite or whose suite list was cut, a suite
-    `tests.add` does not name, a file present at that commit, or any answer
-    git gives but a clean not-found is a red that may predate the task."""
+    the red run `row`, or the file of every failing check it named, is a file
+    `task`'s `tests.add` created - named by it (`own_red_files`), in the
+    directory the gate ran in (`member_project` of `tree`), and absent at the
+    run's head by the runner's own path (`absent_at`) - else None: a red step
+    that named neither, a cut list, a suite or check `tests.add` does not
+    name, a file present at that commit, or any answer git gives but a clean
+    not-found is a red that may predate the task."""
     added = _fr.tests_add_files(task)
     head = ((row or {}).get("testedState") or {}).get("head")
     red = [st for st in (row or {}).get("steps") or []
            if _evio._counts_as_failed(st)]
-    if not (added and head and red) or any(
-            not _evio.named_failing_suites([st]) or _evio.suites_cut(st)
-            for st in red):
+    if not (added and head and red):
         return None
-    suites = sorted(set(_evio.named_failing_suites(red)))
-    if any(_evio.resolve_named(s, added)[0] is None for s in suites):
+    files = [own_red_files(st, added) for st in red]
+    if any(got is None for got in files):
         return None
+    paths = sorted(set(p for got in files for p in got))
     where = member_project(ctx, tree) or ctx["project"]
-    if not all(absent_at(where, head, s) for s in suites):
+    if not all(absent_at(where, head, p) for p in paths):
         return None
-    return OWN_RED_WHY % (", ".join(suites), head[:12])
+    return OWN_RED_WHY % (", ".join(paths), head[:12])
+
+
+def check_spelling(line):
+    """The file a failing line names its check by: a house case's script
+    (`<script>: FAIL <label>`), a node id's file (`<file>::<name>`), or the
+    line's head before a step (` > `), a message (`: `) or a reason (` - `)
+    - a Maestro flow's name, which is its file's stem."""
+    text = str(line).strip()
+    for sep in (": FAIL ", "::", " > ", ": ", " - "):
+        text = text.split(sep, 1)[0]
+    return text.strip()
+
+
+def added_file_of(spelling, added):
+    """The one `tests.add` file of `added` that `spelling` names - by path
+    (`_evidence_io.resolve_named`), or as the stem of exactly one file's name,
+    the way Maestro names a flow - else None."""
+    path, _why = _evio.resolve_named(spelling, added)
+    if path is not None:
+        return spelling
+    stems = [a for a in added
+             if os.path.splitext(os.path.basename(a))[0] == spelling]
+    return stems[0] if len(stems) == 1 else None
+
+
+def own_red_files(step, added):
+    """The paths the red `step` names its failures by, each a `tests.add` file
+    of `added`, or None: its runner's named failing suites when it named any
+    (None when that list was cut), else the file of every failing check it
+    named (`_evidence_io.step_names_check`, its list uncut) - None when one
+    names no single `tests.add` file, and when the step named neither."""
+    suites = _evio.named_failing_suites([step])
+    if suites:
+        if _evio.suites_cut(step) or any(
+                _evio.resolve_named(s, added)[0] is None for s in suites):
+            return None
+        return suites
+    if not _evio.step_names_check(step) \
+            or _evio.LIST_CUT in str(step.get("failingBasis") or ""):
+        return None
+    files = [added_file_of(check_spelling(line), added)
+             for line in step.get("failing") or []]
+    return None if any(f is None for f in files) else files
 
 
 def absent_at(where, head, path):
@@ -6506,9 +6707,8 @@ def measure_base(ctx, phase, row, tree=None, placed=None, started=None,
         # At the red's own head, never at HEAD: a record commit since moved
         # HEAD without moving the code, and the red's head is the commit its
         # run sat on - the base `--base-of` measures.
-        reading, said, cut, measurable = _base_in(ctx, phase, row, want,
-                                                  holder, started, bound,
-                                                  red_tree=tree)
+        reading, said, cut, measurable, setup = _base_in(
+            ctx, phase, row, want, holder, started, bound, red_tree=tree)
     finally:
         kept, left = remove_base_tree(ctx, holder)
     if kept is not None:
@@ -6516,7 +6716,7 @@ def measure_base(ctx, phase, row, tree=None, placed=None, started=None,
     elif left:
         said += "; its tree %s is left behind" % (holder,)
     return {"reading": reading, "said": said, "cut": cut,
-            "measurable": measurable, "moved": False,
+            "measurable": measurable, "moved": False, "setup": setup,
             "kept": holder if kept is not None else None}
 
 
@@ -6673,20 +6873,43 @@ def remove_base_tree(ctx, holder):
 def _base_in(ctx, phase, row, head, holder, started=None,
              bound=BASE_MEASURE_SECONDS, red_tree=None):
     """`measure_base`'s run itself, in the tree it builds under `holder`:
-    `(reading, said, cut, measurable)` - `measurable` False only when the run
-    answered that no red step of `row` can be run again at the base
+    `(reading, said, cut, measurable, setup)` - `measurable` False only when
+    the run answered that no red step of `row` can be run again at the base
     (`base_unrunnable`). `red_tree` is the member tree the red ran in, None
     for the project: the base carries the recorder's writes of the tree the
-    red read (`--recorder-from`)."""
+    red read (`--recorder-from`). `setup` is `base_tree_setup`'s outcome in
+    the tree, None when no setup is declared or no tree was built."""
     path = os.path.join(holder, "tree")
     if _worktrees.within_tree(ctx["gitRoot"], holder):
         return None, ("%s's base not measured: the temp directory %s is inside "
-                      "the repository" % (row.get("taskId"), holder)), None, True
+                      "the repository" % (row.get("taskId"), holder)), None, \
+            True, None
     code, _out, err = carry_git(ctx["gitRoot"], [
         "worktree", "add", "--detach", "--quiet", path, head])
     if code != 0:
         return None, ("%s's base not measured: git could not build a tree at %s "
-                      "(%s)" % (row.get("taskId"), head[:8], err)), None, True
+                      "(%s)" % (row.get("taskId"), head[:8], err)), None, True, \
+            None
+    clock = time.monotonic()
+    setup = base_tree_setup(ctx, path, bound, started)
+    if setup is not None and setup.get("cut") is not None:
+        return None, ("%s's base not measured inside next: its setup %s"
+                      % (row.get("taskId"), setup["cut"])), setup["cut"], \
+            True, setup
+    if setup is not None and setup.get("status") not in BASE_SETUP_DONE:
+        return None, ("%s's base not measured: its setup did not complete (%s)"
+                      % (row.get("taskId"), _clip(setup.get("error") or "", 240))
+                      ), None, True, setup
+    # The setup spent part of the bound, so the step gets what is left of it.
+    left = bound if bound is None else max(1, int(round(
+        bound - (time.monotonic() - clock))))
+    return _base_run_in(ctx, phase, row, head, path, started, left,
+                        red_tree) + (setup,)
+
+
+def _base_run_in(ctx, phase, row, head, path, started, bound, red_tree):
+    """`_base_in`'s run of `run-test-gate.py --base-of` in the built tree
+    `path`: `(reading, said, cut, measurable)`."""
     code, out, err, cut = run_verb_bounded(ctx, "run-test-gate.py", [
         ctx["manifest"], phase["id"], "--base-of", row["runId"], "--record",
         "--json", "--project-dir", ctx["project"],
@@ -6719,6 +6942,46 @@ def _base_in(ctx, phase, row, head, holder, started=None,
         reading.get("verdict")), None, True
 
 
+# The base mark's record of `base_tree_setup`'s outcome in the base tree.
+BASE_SETUP_KEY = "setup"
+# The setup outcomes after which a base tree holds the declared environment.
+BASE_SETUP_DONE = ("ran", "kept")
+
+
+def base_tree_setup(ctx, path, bound=None, started=None):
+    """`executor.worktreeSetup` run in the base tree `path` through
+    `manage-worktrees.py phase-setup` - the same verb that provisions the phase
+    checkout, so the setup and the `.worktreeinclude` copy are one reading of the
+    key - as `{status, error, command, cut}`; None when no setup is declared.
+    `status` is the setup's own (`ran`, `kept`, `failed`, `timeout`), or
+    `refused` when the verb answered no setup record at all, or `cut` when the
+    verb was held to `bound` seconds (None holds it to none) and stopped there:
+    `cut` is then why, else None. `started(pid)` is called once the verb's
+    process exists, as `run_verb_bounded` calls it."""
+    command = _doctor_setup.worktree_setup_command(ctx.get("config"))
+    if not command:
+        return None
+    code, out, err, cut = run_verb_bounded(ctx, "manage-worktrees.py", [
+        "phase-setup", ctx["manifest"], "--project", ctx["project"],
+        "--tree", path, "--json"], bound, started)
+    if cut is not None:
+        return {"status": "cut", "error": cut, "command": command,
+                "cut": cut}
+    try:
+        made = json.loads(out)
+    except ValueError:
+        made = {}
+    made = made if isinstance(made, dict) else {}
+    ran = made.get("setup") if isinstance(made.get("setup"), dict) else {}
+    status = ran.get("status") if code == 0 else (
+        ran.get("status") if ran.get("status") in ("failed", "timeout")
+        else "refused")
+    error = "" if status in BASE_SETUP_DONE else _clip(
+        (made.get("error") or err or out or "exit %d" % (code,)).strip(), 400)
+    return {"status": status or "refused", "error": error,
+            "command": command, "cut": None}
+
+
 def base_unrunnable(answer):
     """The reasons, joined, when `run-test-gate.py --base-of`'s JSON `answer`
     ran nothing because no red step of the run can be run again at its base
@@ -6737,6 +7000,41 @@ def base_behind(reading):
     that answered, and was read against what it recorded. `no-base` and a
     ledger nobody could read name none."""
     return isinstance(reading, dict) and bool(reading.get("run"))
+
+
+def base_ran_nothing(reading):
+    """Whether the base reading `reading` stands on a base run that measured
+    nothing for some red step: its step of that name ran no check
+    (`_evidence_io.BASE_RAN_NO_CHECK`), so the step is still owed a base."""
+    return isinstance(reading, dict) and any(
+        _evio.BASE_RAN_NO_CHECK in str(word)
+        for word in reading.get("unknown") or [])
+
+
+def mark_after(got):
+    """The finished base mark's fields for `measure_base`'s answer `got`. A
+    measurement whose base run measured nothing for a red step
+    (`base_ran_nothing`) is `unknowable` as one that left no reading is, so it
+    counts toward `UNMEASURED_BOUND` and its sentence says the base ran no
+    check."""
+    fresh = got["reading"] if isinstance(got["reading"], dict) else None
+    nothing = base_ran_nothing(fresh)
+    changes = {"done": True, "tree": None, "pids": [],
+               "said": ("%s; %s, so the base measured nothing for it"
+                        % (got["said"], _evio.BASE_RAN_NO_CHECK)
+                        if nothing else got["said"]),
+               "measurable": got["measurable"],
+               "moved": got.get("moved") is True, "reading": fresh,
+               "unknowable": bool(got["measurable"])
+               and (not base_behind(fresh) or nothing),
+               "verdict": (fresh or {}).get("verdict"),
+               "run": (fresh or {}).get("run"),
+               "atBase": list((fresh or {}).get("atBase") or []),
+               "introduced": list((fresh or {}).get("introduced") or []),
+               BASE_SETUP_KEY: got.get("setup")}
+    if got["kept"] is not None:
+        changes["kept"] = got["kept"]
+    return changes
 
 
 def base_running(held):
@@ -6776,18 +7074,7 @@ def take_base(ctx, phase, task, row, tree, keep, bound):
     if got["cut"] is not None:
         keep(tree=None, pids=[], said=got["said"], cut=got["cut"])
         return got
-    fresh = got["reading"] if isinstance(got["reading"], dict) else None
-    verdict = (fresh or {}).get("verdict")
-    changes = {"done": True, "tree": None, "pids": [], "said": got["said"],
-               "measurable": got["measurable"],
-               "moved": got.get("moved") is True, "reading": fresh,
-               "unknowable": bool(got["measurable"]) and not base_behind(fresh),
-               "verdict": verdict, "run": (fresh or {}).get("run"),
-               "atBase": list((fresh or {}).get("atBase") or []),
-               "introduced": list((fresh or {}).get("introduced") or [])}
-    if got["kept"] is not None:
-        changes["kept"] = got["kept"]
-    keep(**changes)
+    keep(**mark_after(got))
     return got
 
 
@@ -7059,7 +7346,7 @@ def base_wait_said(ctx, task_id, since, argv, held=None):
     return background_wait(
         "wait-base", task_id, lines[:1] + ["  %s" % (why,)] + lines[1:],
         "no base reading for %s since %s%s" % (task_id, since, waited),
-        nxt, argv)
+        nxt, argv, show=launch_unstarted(state))
 
 
 def base_launch(held, since):
@@ -7943,6 +8230,11 @@ def gate_red_decision(ctx, manifest, phase, task, text, tree=None):
         why = "%s; red at base on a case finding %s names, which %s was " \
               "filed to fix - its work, so its writer is sent" % (
                   head, ", ".join(named), task["id"])
+    env = None if named or records_red(ctx, gate_row(ctx, text)) \
+        else environment_red(ctx, task, reading, gate_row(ctx, text))
+    if env is not None:
+        return decision(ctx, "gate-red-base", task, "%s; %s%s" % (
+            head, env, "; " + note if note else ""), extra=verdict)
     name = red_decision_name(ctx, task, reading, unknown, named)
     if name == "gate-red-base":
         records = records_red(ctx, gate_row(ctx, text))
@@ -7981,6 +8273,48 @@ def gate_red_decision(ctx, manifest, phase, task, text, tree=None):
     return decision(ctx, "gate-red", task, "%s; still red after %d "
                     "resume rounds, named in the task's notes" % (
                         why, MAX_RESUME_ROUNDS), extra=verdict)
+
+
+# What `run-test-gate.py --base-of` writes beside a step red at the task and at
+# base where neither run named a failing suite.
+NEITHER_NAMED = "red at base too, and neither run named its failing"
+ENVIRONMENT_RED = ("every red step is red at base %s in a tree the same "
+                   "executor.worktreeSetup built - the environment, not the "
+                   "work, is the likely cause: the setup must make everything "
+                   "the gate needs (dependency install AND code generation)")
+
+
+def environment_red(ctx, task, reading, row):
+    """`ENVIRONMENT_RED` filled with the base commit when the red task gate
+    `row` is red at base on every red step in a base tree the declared
+    `executor.worktreeSetup` provisioned (the start's base mark records a setup
+    that ran or was kept): no step is the task's own, at least one step is red
+    at base too with neither run naming a case and every step the reading
+    cannot compare is, and the gate has more than one step. A base red whose
+    cases both runs named is the ordinary base red, and one red step red at
+    base is too. None otherwise, a project declaring no setup included: its
+    base tree is the commit alone, so nothing says the two environments
+    match. `gate_red_decision` asks only when the red is not the records'
+    (`records_red`), whose wording wins."""
+    if not _doctor_setup.worktree_setup_command(ctx.get("config")) \
+            or not isinstance(reading, dict):
+        return None
+    held = base_held(ctx, task) or {}
+    setup = held.get(BASE_SETUP_KEY) if isinstance(held, dict) else None
+    if not isinstance(setup, dict) or setup.get("status") not in BASE_SETUP_DONE:
+        return None
+    steps = (row or {}).get("steps") if isinstance(row, dict) else None
+    if not isinstance(steps, list) or len(steps) < 2:
+        return None
+    unknown = [str(u) for u in reading.get("unknown") or []]
+    if reading.get("verdict") not in ("base-only", "not-knowable") \
+            or reading.get("introduced") \
+            or not unknown \
+            or any(NEITHER_NAMED not in u for u in unknown):
+        return None
+    head = ((row.get(_evio.BASE_RED_KEY) or {}).get("head")
+            or held.get("head") or "")
+    return ENVIRONMENT_RED % (str(head)[:8],)
 
 
 def base_note(reading):
@@ -9826,9 +10160,10 @@ def widen_requested(ctx, task, pending):
     nothing leaves it. The hand-out is noted again under the scope the task
     now holds, since the resumed session was told it, and the start's newest
     run is spent, as every resume's is. The prompt's corrections are read
-    BEFORE that hand-out is noted: `unseen_operator_notes` stops at the newest
-    writer hand-out, so read after it they would drop every operator note made
-    while the request waited - the correction the widen is meant to carry.
+    BEFORE that hand-out is noted: they are the notes since the session's
+    newest prompt (`resumed_corrections`), and the hand-out noted first would
+    stand as a newer moment, dropping every operator note made while the
+    request waited - the correction the widen is meant to carry.
 
     The requested files are read through `repointed_request` again, so a file
     that moved while the request waited is declared at its move target and
@@ -9844,8 +10179,8 @@ def widen_requested(ctx, task, pending):
     if stop is not None:
         return stop
     fresh = plan_task(ctx, task)
-    pending = dict(pending, **{CORRECTIONS_KEY: correction_lines(
-        pending.get(OPERATOR_REASON_KEY), fresh)})
+    pending = dict(pending, **{CORRECTIONS_KEY: resumed_corrections(
+        ctx, fresh, pending.get("session"), pending.get(OPERATOR_REASON_KEY))})
     refused = note_task(ctx, fresh, stop_note_text(fresh, "executor", "session"))
     if refused is not None:
         return _stopped(ctx, "the widened scope of %s could not be noted as the "
@@ -11128,7 +11463,9 @@ def writer_return(task, paths, block, stamp, claim, claim_why, reproofs=()):
     """The return the drive files for a writer session: the diff's paths, the
     red-first block, the stamp, every re-proof over changed test files, and the
     last session's final message as the writer's CLAIM - which the recorded
-    gate and the reviewer grade, never a verdict itself. `file-return` scrubs
+    gate and the reviewer grade, never a verdict itself. The skills its answer
+    object names under `INVOKED_FIELD` are set beside it (`writer_skills`).
+    `file-return` scrubs
     machine paths from it as from every committed return. A `claims:`
     paragraph of that message is also set as `claims`, which the task commit
     puts in its message."""
@@ -11157,7 +11494,22 @@ def writer_return(task, paths, block, stamp, claim, claim_why, reproofs=()):
     claims = _fr.claims_block(claim)
     if claims is not None:
         body["claims"] = claims
+    skills = writer_skills(claim)
+    if skills is not None:
+        body[INVOKED_FIELD] = skills
     return body
+
+
+def writer_skills(claim):
+    """The skills the writer's answer object names under `INVOKED_FIELD`, its
+    own word on which it applied - None when the answer names none, or names
+    something other than a list of strings. Filed beside the claim for the
+    reviewer's brief to check against the runner's record; never a verdict."""
+    answer = _cc.parse_answer(claim)[0]
+    named = answer.get(INVOKED_FIELD) if isinstance(answer, dict) else None
+    if not isinstance(named, list) or not all(isinstance(n, str) for n in named):
+        return None
+    return list(named)
 
 
 def writer_answer(ctx, manifest, phase, task, tree=None):
@@ -12555,10 +12907,13 @@ def ci_red_stop(ctx, phase, what):
 # so the drive holds no second reading of "undeclared". The executor path keeps
 # the refusal: an agent's brief names the task's files.
 SET_ASIDE_DIR = "set-aside"
-_COMMITTED = re.compile(r"\bcommitted ([0-9a-f]{7,40})\b")
 
 
 COMMIT_OVERRIDE = "commitOverride"
+# The SHA a `rerun` answered over a commit-refused carrying `landed` closes on:
+# the run that refused had already committed, so asking the commit again would
+# find nothing to commit.
+COMMIT_LANDED = "commitLanded"
 
 
 def commit_args(ctx, task, override=None):
@@ -12677,7 +13032,7 @@ def words_or_not_kept(ctx, task, kind, digest, remedy):
 COMMIT_REFUSAL = "commitRefusal"
 
 
-def commit_refused(ctx, task, code, text, verdict=False):
+def commit_refused(ctx, task, code, text, verdict=False, landed=None):
     """The decision a refused task commit stops at, `commit-refused`: the verb's
     own words, whole - the refusal and the remedy it names are what the human
     answers over - collapsed to one line, which the signal line bounds as it
@@ -12689,10 +13044,15 @@ def commit_refused(ctx, task, code, text, verdict=False):
     words are kept off the plan (`keep_words`); one that could not be kept is
     a did-line, never a stop, since no decision reads them.
     `verdict` is whether the refusal carried the gate verdict it refused over
-    (`carries_verdict`): `override` is offered only then (`_decide.withheld`)."""
+    (`carries_verdict`): `override` is offered only then (`_decide.withheld`).
+    `landed` is `{"sha", "why"}` for a run that committed and was not
+    confirmed as this attempt's commit: the decision carries the SHA as
+    `landed` and the reason as `landedWhy`, and `rerun` closes on it."""
     words = " ".join((text or "").split())
     held = {"code": code, WORDS_DIGEST: words_digest(words),
             "verdict": bool(verdict), "run": newest_run_id(plan_task(ctx, task))}
+    if landed:
+        held.update({"landed": landed["sha"], "landedWhy": landed["why"]})
     stop = note_mark(ctx, task, COMMIT_REFUSAL, held)
     if stop is not None:
         return stop
@@ -12712,10 +13072,12 @@ def refusal_decision(ctx, task, held, words=None):
             "answer rerun to ask the commit again and read them")
     return decision(ctx, "commit-refused", task,
                     "exit %d: %s" % (held["code"], words),
-                    extra={"code": held["code"], "verdict": held["verdict"],
+                    extra=dict({"code": held["code"], "verdict": held["verdict"],
                            STOP_BASIS: "exit %d: the task's commit was refused%s"
                            % (held["code"], " at its gate verdict"
-                              if held["verdict"] else "")})
+                              if held["verdict"] else "")},
+                               **{k: held[k] for k in ("landed", "landedWhy")
+                                  if held.get(k)}))
 
 
 def refused_commit(ctx, task):
@@ -12741,12 +13103,6 @@ def carries_verdict(answer):
     return isinstance(verdict, dict) and verdict.get("state") == "refused"
 
 
-def committed_sha(out):
-    """The commit a `commit-task-work.py` run printed it made, or None."""
-    found = _COMMITTED.search(out or "")
-    return found.group(1) if found else None
-
-
 def commit_verb(ctx, args):
     """`run_verb` of `commit-task-work.py` with `args`, its length added to
     `ctx[COMMIT_MS]` when the close is timing the commit - so the commit stage
@@ -12759,19 +13115,82 @@ def commit_verb(ctx, args):
             ctx[COMMIT_MS].append((time.monotonic() - clock) * 1000.0)
 
 
-def refusal_answer(ctx, task, override=None):
-    """The JSON answer (`_scoped_commit.answer`'s shape) of a `commit-task-work.py
-    --json` run, asked after a refusal to read WHICH arm refused; None when its
-    stdout holds no object. A refusal stages nothing, so the run asks the same
-    question of the same tree - and a refusal that came and went commits here,
-    which the answer then says."""
-    _code, out, _err = commit_verb(
+COMMIT_VERB_PREFIX = "[commit-task-work]"
+
+
+def commit_ask(ctx, task, override=None):
+    """`(code, answer, text)` of ONE `commit-task-work.py --json` run of `task`:
+    the exit code, the JSON answer (`_scoped_commit.answer`'s shape; None when
+    stdout holds no object) and the lines a reader is shown, rendered from that
+    same answer (`_scoped_commit.render`) with the verb's stderr after them.
+    The verb mutates, so its outcome is read off this run and never by running
+    it again: a second run asks a different tree."""
+    code, out, err = commit_verb(
         ctx, commit_args(ctx, task, override) + ["--json"])
     try:
         answer = json.loads(out)
     except ValueError:
-        return None
-    return answer if isinstance(answer, dict) else None
+        answer = None
+    if not isinstance(answer, dict):
+        answer = None
+    lines = []
+    if answer is None:
+        lines.append((out or "").rstrip("\n"))
+    else:
+        _scoped_commit.render(dict(_scoped_commit.answer([]), **answer),
+                              COMMIT_VERB_PREFIX, out=lines.append)
+    if (err or "").strip():
+        lines.append(err.rstrip("\n"))
+    return code, answer, "\n".join(line for line in lines if line)
+
+
+def landed_sha(answer):
+    """The SHA an answer says its run committed (`committed` true and a
+    `commit`), whatever else it says; else None."""
+    if isinstance(answer, dict) and answer.get("committed") and answer.get("commit"):
+        return str(answer["commit"])
+    return None
+
+
+def shown_sha(answer):
+    """The SHA a plain successful commit run is closed on, spelled as the verb's
+    text form prints it (`_scoped_commit.render`) - the spelling the plan
+    records for a task commit; None when the answer committed nothing."""
+    sha = landed_sha(answer)
+    return sha[:12] if sha else None
+
+
+def refusal_of(answer):
+    """The refusal sentence an answer carries, or "" (None reads as none)."""
+    return str((answer or {}).get("refused") or "") if isinstance(
+        answer, dict) else ""
+
+
+def refused_or_landed(ctx, task, code, answer, text):
+    """`(sha, None)` or `(None, decision)` for a commit run that did not answer
+    a plain success. A RUN THAT COMMITTED IS A LANDED COMMIT, whatever else it
+    says: an answer naming a commit (`landed_sha`) that `own_commit` confirms
+    as this attempt's is closed on, its refusal printed as a did-line. Before
+    any refusal is decided, `own_commit` is asked too: a commit of this attempt
+    that already holds the work is closed on. Otherwise the decision
+    `commit-refused`, carrying `landed` - the SHA and why it is not confirmed -
+    when the run committed, so `rerun` closes on that commit rather than
+    finding nothing to commit."""
+    sha = landed_sha(answer)
+    own = own_commit(ctx, task)
+    if own and (sha is None or own == sha):
+        ctx["did"].append("%s: commit %s landed%s" % (
+            task["id"], own[:12], "; the verb then refused: %s"
+            % (refusal_of(answer),) if refusal_of(answer) else ""))
+        return own, None
+    landed = None
+    if sha:
+        landed = {"sha": sha, "why": (
+            "the commit of this attempt is %s, not this one" % (own[:12],)
+            if own else "no commit of this attempt carrying its journal row "
+            "and holding its declared files is found")}
+    return None, commit_refused(ctx, task, code, text,
+                                verdict=carries_verdict(answer), landed=landed)
 
 
 HELD_ASIDE = "dirty before the attempt, or no start snapshot to tell"
@@ -13128,59 +13547,46 @@ def settle_undeclared(ctx, phase, task, paths, code, text):
 def writer_commit(ctx, phase, task, override=None):
     """`(sha, None)` for a commit made, `(None, None)` when there was nothing to
     commit, else `(None, decision)`: the writer path's `commit-task-work.py`,
-    asked with `override` (`commit_args`) when a human answered a refusal with
-    one. A refusal is read again through `--json` (`refusal_answer`); one whose
+    asked once with `--json` (`commit_ask`) and with `override` (`commit_args`)
+    when a human answered a refusal with one. An answer that committed is
+    weighed by `refused_or_landed` before anything is refused. A refusal whose
     whole reason is paths no in_progress task declares (`undeclared_split`)
     settles those clean at the start (`settle_undeclared`) - the decision for
     the ones the gate measured, a set-aside for the rest - and asks the commit
-    once more. A path dirty before the attempt, or with no snapshot to tell, is never
-    put back: the refusal is named after the clean ones are set aside and the
-    work gated again, so a later close stands on that gate. Any other refusal
-    stops at the decision `commit-refused` (`commit_refused`), the verb's own
-    words in it."""
-    code, out, err = commit_verb(ctx, commit_args(ctx, task, override))
-    if code == 0:
-        return committed_sha(out), None
-    answer = refusal_answer(ctx, task, override)
-    if isinstance(answer, dict) and answer.get("committed") and answer.get("commit") \
-            and not answer.get("refused"):
-        return str(answer["commit"]), None
+    once more, over the tree that leaves. A path dirty before the attempt, or
+    with no snapshot to tell, is never put back: the refusal is named after the
+    clean ones are set aside and the work gated again, so a later close stands
+    on that gate. Any other refusal stops at the decision `commit-refused`
+    (`commit_refused`), the verb's own words in it."""
+    code, answer, text = commit_ask(ctx, task, override)
+    if code == 0 and not refusal_of(answer):
+        return shown_sha(answer), None
     clean, held = undeclared_split(answer)
     said = ("\n%s %s not set aside: %s" % (
         PREFIX, ", ".join(aside_plan_paths(ctx, held)), HELD_ASIDE)) if held else ""
     if not clean:
-        return None, commit_refused(ctx, task, code,
-                                    (out + err).rstrip("\n") + said,
-                                    verdict=carries_verdict(answer))
-    stop = settle_undeclared(ctx, phase, task, clean, code,
-                             (out + err).rstrip("\n") + said)
+        return refused_or_landed(ctx, task, code, answer, text + said)
+    stop = settle_undeclared(ctx, phase, task, clean, code, text + said)
     if stop is not None:
         return None, stop
-    # Asked again, so a refusal now names what the tree still holds.
-    code, out, err = commit_verb(ctx, commit_args(ctx, task, override))
-    if code != 0:
-        return None, commit_refused(
-            ctx, task, code, (out + err).rstrip("\n") + said,
-            verdict=carries_verdict(refusal_answer(ctx, task, override)))
-    return committed_sha(out), None
+    # A new question over the tree the set-aside left, so a refusal now names
+    # what the tree still holds.
+    code, answer, text = commit_ask(ctx, task, override)
+    if code == 0 and not refusal_of(answer):
+        return shown_sha(answer), None
+    return refused_or_landed(ctx, task, code, answer, text + said)
 
 
 def executor_commit(ctx, task, override=None):
-    """`(sha, None)` for a commit made, else `(None, decision)`: the executor
-    path's `commit-task-work.py`, asked with `override` (`commit_args`). A
-    refusal is read again through `--json` (`refusal_answer`) to learn which
-    check refused: a commit that refusal's re-ask made is the commit, and any
-    other stops at the decision `commit-refused`, offering override only for
-    the verdict check's (`carries_verdict`)."""
-    code, out, err = commit_verb(ctx, commit_args(ctx, task, override))
-    if code == 0:
-        return committed_sha(out), None
-    answer = refusal_answer(ctx, task, override)
-    if isinstance(answer, dict) and answer.get("committed") and answer.get("commit") \
-            and not answer.get("refused"):
-        return str(answer["commit"]), None
-    return None, commit_refused(ctx, task, code, out + err,
-                                verdict=carries_verdict(answer))
+    """`(sha, None)` for a commit made, `(None, None)` when there was nothing to
+    commit, else `(None, decision)`: the executor path's `commit-task-work.py`,
+    asked once with `--json` (`commit_ask`) and with `override`
+    (`commit_args`); a refusal goes through `refused_or_landed`, which offers
+    override only for the verdict check's (`carries_verdict`)."""
+    code, answer, text = commit_ask(ctx, task, override)
+    if code == 0 and not refusal_of(answer):
+        return shown_sha(answer), None
+    return refused_or_landed(ctx, task, code, answer, text)
 
 
 def _attempt_start_moment(rows, task):
@@ -14123,7 +14529,16 @@ def close_task(ctx, phase, task, intent_basis=None):
     if refused is not None:
         return refused
     began, ctx[COMMIT_MS] = _utc_stamp(), []
-    if route == "writer-commit":
+    landed = _fr.start_mark(plan_task(ctx, task), COMMIT_LANDED)
+    if landed:
+        # A rerun answered over a refusal whose run committed closes on that
+        # commit: the verb, asked again, would find nothing to commit.
+        stop = note_mark(ctx, task, COMMIT_LANDED, False)
+        sha = None if stop is not None else str(landed)
+        if sha:
+            ctx["did"].append("%s: closed on %s, the commit the refused run "
+                              "made" % (task["id"], sha[:12]))
+    elif route == "writer-commit":
         sha, stop = writer_commit(ctx, phase, task, override)
     else:
         sha, stop = executor_commit(ctx, task, override)
@@ -14641,9 +15056,11 @@ def write_launch(ctx, task, body):
     """Write the launch `body` as `launch_path`'s hand-out - before its
     dispatch is printed, so it stands while the run does - without the run
     facts (`GATE_RUN_KEYS`): those are the sidecar's, and a body read earlier
-    and written back must not carry them."""
+    and written back must not carry them. It marks the step as one that handed
+    out a dispatch (`HANDED_OUT_KEY`), as `open_dispatch` does for a session."""
     write_json_atomic(launch_path(ctx, task),
                       {k: v for k, v in body.items() if k not in GATE_RUN_KEYS})
+    ctx[HANDED_OUT_KEY] = True
 
 
 def spend_launch(ctx, task=None):
@@ -14911,7 +15328,8 @@ def gate_wait_said(ctx, task_id, since, argv, unread=None, launched=None):
         basis += "; its record could not be read%s" % (
             "" if deadline is None else ", cut short at %s" % (
                 _utc_of(deadline),))
-    return background_wait("wait-gate", task_id, lines, basis, nxt, argv)
+    return background_wait("wait-gate", task_id, lines, basis, nxt, argv,
+                           show=launch_unstarted(state))
 
 
 def gate_launch(launched, since):
@@ -14975,16 +15393,26 @@ def background_dispatch(step, subject, argv, lines, basis, why=None,
         step, subject, basis, command, runs=[command, proof], halts=[proof]))
 
 
-def background_wait(step, subject, lines, basis, nxt, argv):
+def launch_unstarted(state):
+    """Whether a launch `state` leaves the command still to be started by
+    whoever reads the wait: no process was seen begin, so waiting on it may
+    wait on nothing. Only `started` and `cannot-tell` name a process that
+    existed."""
+    return state in (LAUNCH_UNSEEN, LAUNCH_NOT_STARTED)
+
+
+def background_wait(step, subject, lines, basis, nxt, argv, show=False):
     """The wait on a gate step left to the background, with its command
     printed again as the `run:` line - the one `auto` ran, or the one a
     killed or never-started run is started with. Not always the same bytes: a
     gate launched beside a proof is printed again without `SHARE_CORES_FLAG`
     (`gate_wait_said`), and `auto` still reads it as the command it ran
-    (`auto_command_key`)."""
+    (`auto_command_key`). `show` puts the line in the plain print as well
+    (`signal_of`'s `shows`), for a launch nothing saw begin."""
     command = " ".join(shlex.quote(word) for word in argv)
-    return instruction("wait", lines, signal_of(step, subject, basis, nxt,
-                                                runs=[command]))
+    return instruction("wait", lines, signal_of(
+        step, subject, basis, nxt, runs=[command],
+        shows=[command] if show else []))
 
 
 # THE RUN A LAUNCH STARTED IS FOUND BY ITS TOKEN. The drive hands each
@@ -16098,6 +16526,128 @@ def _path_digest(tree, rel):
     return _journal_io.file_hash(os.path.join(tree, *rel.split("/")))
 
 
+# --- what an undeclared change changed -----------------------------------------
+# The undeclared-change decision shows, for each path, a stat line and a bounded
+# excerpt of the member tree's change against its base. The tree is removed once
+# the task is integrated, so this is the only point a human can read the change.
+# The lines are carried under `EXCERPT_KEY` for `--explain` alone: the recorded
+# decision keeps `paths`, and the journal and the plan never see a line of it.
+EXCERPT_KEY = "excerpt"
+# Bounds on the diff lines shown: per path, over the whole decision, and in
+# paths; every cut says how much it left out.
+EXCERPT_PATH_LINES = 10
+EXCERPT_TOTAL_LINES = 24
+EXCERPT_PATHS = 8
+EXCERPT_LINE_BYTES = 100
+# git's own window for deciding a file is binary: a NUL in its first bytes.
+BINARY_WINDOW = 8000
+
+
+def _plural_lines(count):
+    return "%d line%s" % (count, "" if count == 1 else "s")
+
+
+def _new_file_read(tree, path, wanted):
+    """`(lines, first, binary)` of the file at `path` in `tree`: how many lines
+    it holds, its first `wanted` of them, and whether it reads as binary. The
+    file is read in chunks, so a large one is counted without being held."""
+    newlines, last, head = 0, b"", b""
+    with open(os.path.join(tree, *path.split("/")), "rb") as fh:
+        while True:
+            chunk = fh.read(65536)
+            if not chunk:
+                break
+            head = head or chunk
+            newlines += chunk.count(b"\n")
+            last = chunk[-1:]
+    lines = newlines + (1 if last and last != b"\n" else 0)
+    first = head.decode("utf-8", "replace").splitlines()[:wanted]
+    return lines, first, b"\0" in head[:BINARY_WINDOW]
+
+
+def _diff_flags(*extra):
+    """The arguments of one `git diff` read of a path, the user's git config
+    (external diff, text conversion, prefixes, quoting) pinned out."""
+    return ["--literal-pathspecs", "-c", "core.quotepath=off", "diff",
+            "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames",
+            "--src-prefix=a/", "--dst-prefix=b/"] + list(extra)
+
+
+def path_change(tree, base, path, room):
+    """`(head, body, more)` for `path` in `tree` against `base`: the stat line,
+    at most `room` lines of the change, and how many more it has. A path `base`
+    does not hold is a new file, read off the tree; one the tree no longer holds
+    is said to be deleted; a binary file is named and not shown; a git call that
+    fails is said to have, never read as no change."""
+    code, listed, err = carry_git(tree, ["--literal-pathspecs", "ls-tree", "-z",
+                                         base, "--", path])
+    if code != 0:
+        return "%s: change not shown (git ls-tree exited %d: %s)" % (
+            path, code, err), [], 0
+    if not listed:
+        try:
+            count, first, binary = _new_file_read(tree, path, room)
+        except OSError as exc:
+            return "%s: new file, not read (%s)" % (
+                path, exc.__class__.__name__), [], 0
+        if binary:
+            return "%s: new binary file, not shown" % (path,), [], 0
+        body = ["+" + line for line in first]
+        return "%s: new file, %s" % (path, _plural_lines(count)), body, max(
+            count - len(body), 0)
+    code, stat, err = carry_git(tree, _diff_flags("--numstat", base, "--", path))
+    if code != 0:
+        return "%s: change not shown (git diff exited %d: %s)" % (
+            path, code, err), [], 0
+    if not stat.strip():
+        return "%s: no change against the base" % (path,), [], 0
+    fields = stat.decode("utf-8", "replace").split("\t", 2)
+    if fields[0] == "-":
+        return "%s: binary file, not shown" % (path,), [], 0
+    code, patch, err = carry_git(tree, _diff_flags("-U1", base, "--", path))
+    if code != 0:
+        return "%s: change not shown (git diff exited %d: %s)" % (
+            path, code, err), [], 0
+    lines = patch.decode("utf-8", "replace").splitlines()
+    body = lines[next((i for i, ln in enumerate(lines) if ln.startswith("@@")),
+                      len(lines)):]
+    gone = not os.path.lexists(os.path.join(tree, *path.split("/")))
+    head = "%s: +%s -%s%s%s" % (
+        path, fields[0] or "?", fields[1] if len(fields) > 1 else "?",
+        ", deleted" if gone else "",
+        "" if body else " (mode or type only)")
+    return head, body[:room], max(len(body) - room, 0)
+
+
+def undeclared_excerpt(tree, base, paths):
+    """The lines `--explain` shows under an undeclared-change decision over
+    `paths` (as git spells them in `tree`): each path's stat line and the first
+    lines of its change against `base`, inside `EXCERPT_PATH_LINES` a path,
+    `EXCERPT_TOTAL_LINES` in all and `EXCERPT_PATHS` paths, each cut naming
+    what it left out. Empty for no path; a tree or base git was not given is
+    said, not skipped."""
+    if not paths:
+        return []
+    if not tree or not base:
+        return ["change not shown: the integration named no %s" % (
+            "tree" if not tree else "base",)]
+    out = ["what each path changed against the task's base:"]
+    left = EXCERPT_TOTAL_LINES
+    for n, path in enumerate(paths):
+        if n >= EXCERPT_PATHS:
+            out.append("... %d more path(s) not shown" % (len(paths) - n,))
+            break
+        head, body, more = path_change(
+            tree, base, path, min(EXCERPT_PATH_LINES, left))
+        left -= len(body)
+        out.append(_clip(head, EXCERPT_LINE_BYTES))
+        out.extend("  " + _clip(line, EXCERPT_LINE_BYTES) for line in body)
+        if more:
+            out.append("  ... %d more line(s) of %s not shown" % (
+                more, _clip(path, EXCERPT_LINE_BYTES)))
+    return out
+
+
 def _shot_follow(tree, paths, recipes):
     """The mark a browser follow leaves: each path's bytes in `tree` as the
     follow found them, so the next drive can tell whether the recipe ran. The
@@ -16392,8 +16942,13 @@ def integrate_member(ctx, phase, task):
                     return stop
                 return follow_said(ctx, task["id"], recipes, project_relative(
                     ctx, answer.get("tree") or ctx["gitRoot"]))
+            held_tree = answer.get("tree")
+            excerpt = undeclared_excerpt(
+                os.path.join(ctx["gitRoot"], held_tree) if held_tree else None,
+                answer.get("base"), paths)
             return decision(ctx, "undeclared-change", task,
-                            _clip(", ".join(paths), 120), extra={"paths": paths})
+                            _clip(", ".join(paths), 120),
+                            extra={"paths": paths, EXCERPT_KEY: excerpt})
         if code == INTEGRATE_REFUSED:
             refused = answer.get("refused") or {}
             kept = refusal_kept(refused)
@@ -19096,6 +19651,8 @@ def apply_answer(ctx, manifest, phase, pending, answer, reason,
         stop = note_mark(ctx, task, COMMIT_REFUSAL, False)
         if stop is None and answer == "override":
             stop = note_mark(ctx, task, COMMIT_OVERRIDE, reason.strip())
+        if stop is None and answer == "rerun" and pending.get("landed"):
+            stop = note_mark(ctx, task, COMMIT_LANDED, str(pending["landed"]))
         if stop is not None:
             return stop
         measure = answer == "rerun" and bool(pending.get("verdict"))
@@ -21360,6 +21917,88 @@ def warm_session(ctx, task, fix, tree=None):
     return (fix["session"] if idle < CACHE_LIFE_SECONDS else None), said
 
 
+def cold_prompt(brief_text, task, head, lines):
+    """The prompt a fresh session takes findings with: the notes rendered
+    again for a fresh session (`correction_lines`, every note on `task` as it
+    stands now), the brief written at the task's hand-out with its notes
+    taken out (`strip_note_lines`), then the findings under `head`. The brief
+    on disk was written before any note added since, so replaying its notes
+    would hand the session a stale set; its start's retry reason is not a
+    note and stays where the brief put it."""
+    corrections = correction_lines(None, task)
+    brief = strip_note_lines(brief_text, task).rstrip("\n")
+    if not corrections:
+        return "%s\n\n%s\n\n%s\n" % (brief, head, "\n".join(lines))
+    return "%s\n%s\n%s\n\n%s\n" % ("\n".join(corrections), brief, head,
+                                     "\n".join(lines))
+
+
+# The headings a brief's note sections open with (`audit-lookup.py`'s
+# `OPERATOR_NOTES_TITLE`, `_filed_returns.UNATTRIBUTED_NOTES_TITLE`); each is
+# followed by its lead line and runs to the first blank line. `audit-lookup.py`
+# is not imported here, so its title is restated and `test_drive_phase` pins it.
+BRIEF_NOTE_HEADINGS = ("Operator notes on this attempt:",
+                       _fr.UNATTRIBUTED_NOTES_TITLE + ":")
+BRIEF_NOTE_LINE = "- Note of "
+
+
+def _rendered_notes(task):
+    """The items a brief quotes `task`'s notes as, each exactly as written,
+    every line of a multi-line note included."""
+    operator, unattributed = _fr.prompt_notes(task or {})
+    return ["- Note of %s: %s" % (at, text) for at, text in operator + unattributed]
+
+
+def _without_rendered_notes(text, task):
+    """`text` with the first line-aligned occurrence of each item `task`'s
+    notes render as taken out whole - the only reading that holds a blank line
+    inside a note, which a section's own end would otherwise cut short."""
+    for item in _rendered_notes(task):
+        text = text.replace("\n" + item + "\n", "\n", 1)
+    return text
+
+
+def _section_items(body):
+    """`body`, a section's lines after its heading and lead, without the
+    `BRIEF_NOTE_LINE` items: a line not opening with `- ` continues the item
+    above it, so a note's later lines leave with the note."""
+    kept, in_note = [], False
+    for line in body:
+        if line.startswith("- "):
+            in_note = line.startswith(BRIEF_NOTE_LINE)
+        if not in_note:
+            kept.append(line)
+    return kept
+
+
+def strip_note_lines(text, task=None):
+    """`text` with every `BRIEF_NOTE_LINE` item of a section opening on a
+    `BRIEF_NOTE_HEADINGS` line removed, a multi-line item with all its lines.
+    The notes `task` holds come out first by their exact rendering, so one
+    with a blank line inside leaves nothing behind; any other item runs to
+    the next `- ` line or the section's closing blank line. A section left
+    with other items - the start's retry reason - keeps its heading, lead and
+    closing blank line; a section left with none is removed whole."""
+    out, section = [], None
+    for line in _without_rendered_notes(text, task).split("\n"):
+        if section is not None:
+            if line != "":
+                section.append(line)
+                continue
+            items = _section_items(section[2:])
+            out += section[:2] + items + [""] if items else []
+            section = None
+            continue
+        if line in BRIEF_NOTE_HEADINGS:
+            section = [line]
+            continue
+        out.append(line)
+    if section is not None:
+        items = _section_items(section[2:])
+        out += section[:2] + items if items else []
+    return "\n".join(out)
+
+
 def findings_dispatch(ctx, task, writer, brief, lines, head, last, tree=None,
                       fresh=None, mark=None, what="", step=None, kind=None):
     """THE ONE ROUTE FINDINGS TAKE TO A TASK'S WRITER - the phase review's
@@ -21389,9 +22028,8 @@ def findings_dispatch(ctx, task, writer, brief, lines, head, last, tree=None,
                                         [("why", exc), ("brief", brief)]))
     os.makedirs(os.path.dirname(prompt), exist_ok=True)
     with open(prompt, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(resume_prompt(lines, head, correction_lines(None, task))
-                 if session else
-                 "%s\n\n%s\n\n%s\n" % (text.rstrip("\n"), head, "\n".join(lines)))
+        fh.write(resume_prompt(lines, head, resumed_corrections(ctx, task, session))
+                 if session else cold_prompt(text, task, head, lines))
     said = "%s go to %s (%s)" % (what, "a resume of session %s" % (
         session,) if session else "a fresh writer session", why)
     _record, argv = open_dispatch(ctx, task, 0, lambda record: writer_argv(
@@ -24987,8 +25625,10 @@ def ado_echo_lines(ctx):
 def render(ctx, code, said, bound=False):
     """The text of one `next`: the did-line, then the instruction or the stop.
     `bound` fits the did-line of a session's or a gate's dispatch, and of the
-    triage, inside `INSTRUCTION_BYTES` (`fits_did`, `fitted_did`); the text
-    `--explain` keeps is rendered without it, so it holds the did-line whole."""
+    triage, inside `INSTRUCTION_BYTES` (`fits_did`, `fitted_did`), and adds the
+    `run:` lines a print names in `shows`; the text `--explain` keeps is
+    rendered without it, so it holds the did-line whole and takes its `run:`
+    lines from the signal's `runs`."""
     lines = []
     if echo_steps(ctx):
         for script, args, rc, text in ctx["log"]:
@@ -24998,6 +25638,13 @@ def render(ctx, code, said, bound=False):
     rest = []
     if isinstance(said, dict):
         rest.extend(said["lines"])
+        # The command is never cut - a cut one would run something else - so
+        # the room it takes comes out of the did-line (`fitted_did`), which
+        # names how many clauses that left out; with `bound` off the line is
+        # `--explain`'s, which prints it below the text.
+        if bound:
+            rest.extend("run: %s" % (r,) for r in
+                        (said.get("signal") or {}).get("shows") or [])
         rest.extend(ado_echo_lines(ctx))
     else:
         rest.append(said)
@@ -25016,11 +25663,13 @@ def fits_did(said):
     with a process of its own (`runs`) - a wave's own lines are `wave_said`'s
     to bound - and the triage, the prints a session's filing
     rides on - its record, its round, its cost - which the instruction under
-    it leaves almost no room for. Every other print keeps its did-line whole."""
+    it leaves almost no room for, and a wait whose print carries a `run:` line
+    of its own (`shows`). Every other print keeps its did-line whole."""
     fields = said.get("signal") if isinstance(said, dict) else None
     return bool(fields) and bool(
         (said.get("kind") == "dispatch" and fields.get("runs")
          and fields.get("step") != "dispatch-wave")
+        or fields.get("shows")
         or fields.get("step") == "decide-triage")
 
 
@@ -25154,13 +25803,17 @@ def signal_line(ctx, verb, subject, clauses, basis, nxt):
     read, rest = read_clauses([forms.get(c, c) for c in clauses])
     # An answer the step did not apply is carried like a read clause, never
     # cut to `+N`: the step printed is then not the answer the caller gave.
-    read += [c for c in rest if unmet_answer_clause(c)]
-    rest = [c for c in rest if not unmet_answer_clause(c)]
+    read += [c for c in rest if kept_whole_clause(c)]
+    rest = [c for c in rest if not kept_whole_clause(c)]
     did = "; ".join(read)
     fixed = _width(head) + (_width(did) + 1 if did else 0) + _width(" |  | next: ")
     nxt = _flat(nxt) or "wait"
     explain = explain_command(ctx, subject)
-    if fixed + _width(nxt) > SIGNAL_BYTES - 40 and _width(explain) < _width(nxt):
+    # `changed nothing` is the line's own fixed cost: it takes from the basis,
+    # not from the command a wait step names.
+    owed = _width(CHANGED_NOTHING) + 1 if did == CHANGED_NOTHING else 0
+    if fixed - owed + _width(nxt) > SIGNAL_BYTES - 40 \
+            and _width(explain) < _width(nxt):
         nxt = explain
     room = SIGNAL_BYTES - fixed - _width(nxt)
     basis = _flat(basis)
@@ -25207,6 +25860,53 @@ def next_exit(ctx, code, said, outcome_exit=False):
     return _decide.process_exit(answer["arm"])
 
 
+def written_clauses(ctx):
+    """The changes this step made that no did-clause of its own says: the
+    hand-out a dispatch wrote and the stop a decision recorded or changed."""
+    return ([DISPATCH_WRITTEN] if ctx.get(HANDED_OUT_KEY) else []) + (
+        [STOP_RECORDED] if ctx.get(STOP_RECORDED_KEY) else [])
+
+
+def changes_of(ctx):
+    """The did-clauses of this step that say something changed: every one but
+    the warnings, which report what did not happen as it should, an answer
+    not applied, which says nothing was done with it, and an observation
+    (`observation_clause`). A step with none of its own says the writes
+    `written_clauses` names."""
+    warned = set(ctx.get("warnings") or [])
+    own = [c for c in ctx["did"] if _flat(c) and c not in warned
+           and not unmet_answer_clause(c) and not observation_clause(c)]
+    return own or written_clauses(ctx)
+
+
+def did_clauses(ctx):
+    """The did-line's clauses as the signal carries them: the step's own, then
+    the writes no clause of its own says when nothing else says the step
+    changed anything, or `changed nothing` when nothing did."""
+    changes = changes_of(ctx)
+    if not changes:
+        return list(ctx["did"]) + [CHANGED_NOTHING]
+    return list(ctx["did"]) + (changes if changes == written_clauses(ctx) else [])
+
+
+def changed_line(ctx):
+    """The line a plain `next` ends on: what the step changed - the clauses
+    `signal_line` carries whole, then the others while they fit - or `changed
+    nothing`."""
+    changes = changes_of(ctx)
+    if not changes:
+        return CHANGED_NOTHING
+    read, rest = read_clauses(changes)
+    read += [c for c in rest if kept_whole_clause(c)]
+    rest = [c for c in rest if not kept_whole_clause(c)]
+    head = "changed: " + "; ".join(read)
+    more = fit_rest(rest, INSTRUCTION_BYTES - _width(head) - 2) or (
+        "+%d" % (len(rest),) if rest else "")
+    if not more:
+        return head
+    return head + "; " + more if read else "changed: " + more
+
+
 def signal(ctx, code, said):
     """`{"line", "subjects", "explain", "step", "verb", "subject", "prompts",
     "runs"}` for one `next --signal`: the line, the ids `--explain` answers for
@@ -25238,7 +25938,7 @@ def signal(ctx, code, said):
     runs = list((fields or {}).get("runs") or [])
     notes = list((fields or {}).get("notes") or [])
     verb = _decide.verb_of(step)
-    said = {"line": signal_line(ctx, verb, subject, ctx["did"], basis, nxt),
+    said = {"line": signal_line(ctx, verb, subject, did_clauses(ctx), basis, nxt),
             "step": step, "verb": verb, "subject": subject,
             "prompts": prompts, "runs": runs,
             "subjects": [subject] + list((fields or {}).get("subjects") or []),
@@ -25266,7 +25966,7 @@ def names_subject(line, subject):
         re.escape(subject), START_STAMP_RE), line) is not None
 
 
-def explain_text(lines, member=None, others=(), kept_at=None):
+def explain_text(lines, member=None, others=(), kept_at=None, head=()):
     """`lines` inside `EXPLAIN_BYTES` where it can be: every `run:` line and the
     session budget sentence whole wherever they stand - a session the main loop
     cannot read the line of is a session it cannot start - and, given a wave
@@ -25289,7 +25989,20 @@ def explain_text(lines, member=None, others=(), kept_at=None):
 
     Given `kept_at` - the file that holds the whole text (`kept_explain_path`)
     - the line that says the bound cut something also names that file, so a
-    reader who needs what was cut reads it rather than guessing where it is."""
+    reader who needs what was cut reads it rather than guessing where it is.
+
+    Given `head` - lines that open the print and are never cut - the bound
+    holds for them and the text together, so what they take is taken from the
+    text."""
+    if head:
+        body = _explain_bounded(lines, member, others, kept_at, EXPLAIN_BYTES
+                                - sum(_width(h) + 1 for h in head))
+        return "\n".join(list(head) + [body])
+    return _explain_bounded(lines, member, others, kept_at, EXPLAIN_BYTES)
+
+
+def _explain_bounded(lines, member, others, kept_at, limit):
+    """`explain_text`'s text inside `limit` bytes."""
     foreign = set(i for i, ln in enumerate(lines) if member and i
                   and not names_subject(ln, member)
                   and any(names_subject(ln, o) for o in others if o != member))
@@ -25297,7 +26010,7 @@ def explain_text(lines, member=None, others=(), kept_at=None):
     left = ["... %d line(s) left out as another member's" % (len(foreign),)
             ] if foreign else []
     text = "\n".join(lines + left)
-    if _width(text) <= EXPLAIN_BYTES:
+    if _width(text) <= limit:
         return text
     whole = set(i for i, ln in enumerate(lines)
                 if ln.startswith("run: ") or ln == SESSION_BUDGET_RULE
@@ -25307,7 +26020,7 @@ def explain_text(lines, member=None, others=(), kept_at=None):
     shown = dict((i, _fit(lines[i], 300)) for i in answers)
     shown.update((i, lines[i]) for i in whole)
     where = EXPLAIN_WHOLE_AT % (kept_at,) if kept_at else ""
-    budget = (EXPLAIN_BYTES - 80 - _width(where)
+    budget = (limit - 80 - _width(where)
               - sum(_width(v) + 1 for v in shown.values())
               - sum(_width(v) + 1 for v in left))
     if 0 not in shown:
@@ -25348,11 +26061,19 @@ def write_explain(ctx, said):
     return None
 
 
-def kept_text_is_earlier(ctx, step):
-    """Whether a text is kept and was written for a step other than `step` - or
-    for no step it recorded, which no reader can tell from another's."""
+def kept_text_is_earlier(ctx, now):
+    """Whether a text is kept and is not the one `now` - a `signal`'s result -
+    stands for: written for another step, or for none it recorded, which no
+    reader can tell from another's; or holding `run:` lines that are not this
+    step's, which would start another session than the one it dispatches. A
+    text with none of its own - a stop's - is left to the step it names."""
     kept = read_explain(ctx)
-    return kept is not None and kept.get("step") != step
+    if kept is None:
+        return False
+    held = [ln for ln in str(kept.get("text") or "").splitlines()
+            if ln.startswith("run: ")]
+    return kept.get("step") != now["step"] or bool(
+        held and held != ["run: %s" % (r,) for r in now["runs"]])
 
 
 def read_explain(ctx):
@@ -25362,6 +26083,24 @@ def read_explain(ctx):
     except (OSError, ValueError):
         return None
     return body if isinstance(body, dict) else None
+
+
+def starts_line(step):
+    """The line `--explain` prints above a text holding `run:` lines: those
+    lines start work - what `step` starts and what it writes - which printing
+    them does not."""
+    what, writes = STARTS_BY_STEP.get(step, STARTS_OTHER)
+    return "starts: the run: line below STARTS %s%s and writes %s" % (
+        what, " if it was not started already"
+        if str(step).startswith("wait-") else "", writes)
+
+
+def explain_head(step, lines):
+    """The lines that open an `--explain` print: that it is read-only and, when
+    the text holds a `run:` line, what that line starts."""
+    return [EXPLAIN_READ_ONLY] + (
+        [starts_line(step)] if any(ln.startswith("run: ") for ln in lines)
+        else [])
 
 
 def explain(ctx, subject):
@@ -25378,9 +26117,11 @@ def explain(ctx, subject):
         # the other members' lines - the composite stands for the whole step.
         members = kept["subjects"][1:]
         others = [s for s in members if s != subject] if subject in members else []
-        return E_OK, explain_text(str(kept.get("text") or "").splitlines(),
+        lines = str(kept.get("text") or "").splitlines()
+        return E_OK, explain_text(lines,
                                   subject if len(kept["subjects"]) > 1 else None,
-                                  others, kept_explain_path(ctx))
+                                  others, kept_explain_path(ctx),
+                                  head=explain_head(kept.get("step"), lines))
     manifest = _mio.load_manifest(ctx["manifest"])
     phase = next((p for p in manifest.get("phases") or [] if isinstance(p, dict)
                   and p.get("id") == ctx["phase"]), {})
@@ -25393,7 +26134,7 @@ def explain(ctx, subject):
             "it offered %s then; next %s computes the decision again, and "
             "applies an answer only if that decision still comes out" % (
                 "|".join(stop.get("options") or []) or "no answer",
-                drive_target(ctx))])
+                drive_target(ctx))], head=[EXPLAIN_READ_ONLY])
     return E_USAGE, ("%s %s: nothing to explain for %s - no decision waits on "
                      "it and the last signal named %s" % (
                          PREFIX, ctx["phase"], subject,
@@ -26242,19 +26983,20 @@ def main(argv, out=print, stdin=None):
     exit_code = next_exit(ctx, code, said, args.outcome_exit)
     if not args.signal:
         text = render(ctx, code, said, bound=True)
-        if (isinstance(said, dict) and said.get("signal") is not None and (
-                said.get(DEFERS_TO_EXPLAIN) or text != render(ctx, code, said))
-                or kept_text_is_earlier(ctx, step_of(ctx, said))):
+        defers = isinstance(said, dict) and said.get("signal") is not None and (
+            said.get(DEFERS_TO_EXPLAIN) or text != render(ctx, code, said))
+        now = signal(ctx, code, said) if defers or kept_explain_path(ctx) else None
+        if defers or kept_text_is_earlier(ctx, now):
             # The print left part of itself to --explain - a did-line it cut,
             # a wave's members' own lines - so --explain answers for it as for
-            # a --signal one; so does a print at another step than the kept
+            # a --signal one; so does a print that is not the step the kept
             # text was written for, or --explain would print that earlier
-            # step's text as this one's. Any other plain print keeps no drive
-            # state.
-            problem = write_explain(ctx, signal(ctx, code, said))
+            # step's text, and its `run:` line, as this one's. Any other plain
+            # print keeps no drive state.
+            problem = write_explain(ctx, now)
             if problem:
                 sys.stderr.write("drive-phase.py: %s\n" % (problem,))
-        out(text)
+        out(text + "\n" + changed_line(ctx))
         settle_auto_owed(ctx)
         return exit_code
     said = signal(ctx, code, said)

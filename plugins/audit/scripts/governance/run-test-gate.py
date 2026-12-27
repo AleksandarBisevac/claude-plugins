@@ -597,8 +597,22 @@ CASES_CUT = _ev.LIST_CUT
 def _base_step(base_steps, step):
     """`_evidence_io.base_step`: the base run's step answering for `step`,
     the one rule `base_unmeasured` reads a measured step by too - a base step
-    that reached no verdict answers for nothing."""
+    that reached no verdict, or ran no check, answers for nothing."""
     return _ev.base_step(base_steps, step)
+
+
+def _unmatched_base_why(same_named):
+    """Why the base steps `same_named` - the base run's steps of a red step's
+    name - answer for nothing: one exited having counted and named no check
+    (`_evidence_io.step_measured`), one reached no verdict, or there is none."""
+    ran_none = [st for st in same_named
+                if _ev.step_answered(st) and not _ev.step_measured(st)]
+    if ran_none:
+        return ("%s (exit %s, nothing counted or named)"
+                % (_ev.BASE_RAN_NO_CHECK, ran_none[0].get("exit")))
+    if same_named:
+        return "the base run's step of that name reached no verdict"
+    return "the base run has no such step"
 
 
 def _case_key(line):
@@ -801,11 +815,9 @@ def _charge_words(step, base_steps, per_suite=None):
     joined = declared is not None and bool(derived)
     if same is None and per_suite is None and not (
             (_ev.is_derived_step(step.get("name")) or joined) and named):
-        silent = any(isinstance(st, dict) and st.get("name") == step.get("name")
-                     for st in base_steps or [])
-        return [], [], ["%s (%s)" % (step["name"], "the base run's step of that "
-                                     "name reached no verdict" if silent else
-                                     "the base run has no such step")], []
+        return [], [], ["%s (%s)" % (step["name"], _unmatched_base_why(
+            [st for st in base_steps or [] if isinstance(st, dict)
+             and st.get("name") == step.get("name")]))], []
     if not named:
         if not _ev._counts_as_failed(same):
             return [], [step["name"]], [], []
@@ -827,7 +839,7 @@ def _charge_words(step, base_steps, per_suite=None):
             answering = [] if entry is None else [entry]
         else:
             answering = [st for st in base_steps or []
-                         if _ev.step_answered(st)
+                         if _ev.step_measured(st)
                          and _ev.step_runs_suite(st, suite)]
         word = (_suite_at_base(suite, step, answering) if answering
                 else "%s (no step of the base run ran it)" % (suite,))
@@ -1643,7 +1655,61 @@ def _argv_of(command):
 
 
 # How a basis names the runner whose lines it read.
-_RUNNER_WORDS = {_ro.HOUSE_RUNNER: "the house suite"}
+_RUNNER_WORDS = {_ro.HOUSE_RUNNER: "the house suite",
+                 _ro.JUNIT_RUNNER: "the JUnit report",
+                 _ro.MAESTRO_RUNNER: "Maestro's console summary"}
+
+
+def maestro_failures(text, report_at, limit):
+    """`(lines, basis)` - each failed flow Maestro's console summary names,
+    with the failed step, its message and its screenshot from the debug run
+    written since the step started (`_runner_output.maestro_failures`); or
+    `([], None)` when the output names no failed flow. `report_at` is
+    `report_failures`' `(cwd, started, home)`, None reading no directory.
+
+    A fresh JUnit report the same run wrote wins over these lines: the
+    caller hands the writer one source or the other, never both, so one
+    failed flow is never handed over twice, and these lines are what is left
+    when no readable report is."""
+    cwd, started, home = report_at or (None, None, None)
+    got = _ro.maestro_failures(text, started, home, cwd)
+    if got is None:
+        return [], None
+    lines = _ro.junit_case_lines(got["cases"])
+    kept = lines[:limit]
+    cut = ("; %d of %d kept, %s" % (len(kept), len(lines), CASES_CUT)
+           if len(lines) > len(kept) else "")
+    return kept, "%s%s" % (got["basis"], cut)
+
+
+def report_failures(command, report_at, limit):
+    """`(lines, basis)` - the failing cases of the JUnit report the step's own
+    argv names (`_runner_output.junit_report_path`), or `([], basis)` saying
+    why there are none; `([], None)` when the argv names no report and runs no
+    `maestro test` that could have written one.
+
+    `report_at` is `(cwd, started, home)`: the directory the step ran in, which
+    a relative report path is read against, the epoch second it started, and
+    the home directory an artifact path is spelled relative to. None when the
+    caller has no such facts, which reads no file. A `maestro test` run without
+    `--format junit` gets the sentence naming the flags that would make its
+    failures readable."""
+    argv = _argv_of(command)
+    hint = _ro.maestro_junit_hint(argv)
+    path, how = _ro.junit_report_path(argv)
+    if path is None or report_at is None:
+        return [], hint
+    cwd, started, home = report_at
+    full = path if os.path.isabs(path) else os.path.join(cwd, path)
+    got = _ro.read_junit_report(full, started, home, cwd, shown=path)
+    if not got["cases"]:
+        return [], "%s (%s)" % (got["basis"], how)
+    lines = _ro.junit_case_lines(got["cases"])
+    kept = lines[:limit]
+    cut = ("; %d of %d kept, %s" % (len(kept), len(lines), CASES_CUT)
+           if len(lines) > len(kept) else "")
+    return kept, ("the failing case(s) %s named, read from %s (%s)%s"
+                  % (_RUNNER_WORDS[_ro.JUNIT_RUNNER], got["basis"], how, cut))
 
 
 def failing_lines(text, limit, step=None, command=None):
@@ -5600,7 +5666,8 @@ def run_status(steps, failed, ran_total, cancelled_by, refused, unattributable):
     return "passed"
 
 
-def observed_step(name, command, code, text, facts, duration_ms, sweep_keep=()):
+def observed_step(name, command, code, text, facts, duration_ms, sweep_keep=(),
+                  report_at=None):
     """One step's row, from what the runner returned and from nothing else.
 
     A FUNCTION BECAUSE A STEP IS RUN MORE THAN ONCE. A step the OS ended is run a
@@ -5615,6 +5682,10 @@ def observed_step(name, command, code, text, facts, duration_ms, sweep_keep=()):
     the command the manifest published, which is the only spelling
     `_evidence_io` may store verbatim, and the change is stated beside it rather
     than substituted for it.
+
+    `report_at` is `report_failures`' `(cwd, started, home)`: on a red step
+    whose output named no failing case, the JUnit report its argv names is
+    read for them.
     """
     step = {"name": name, "command": command, "exit": code,
             "ran": ran_count(command, text),
@@ -5717,6 +5788,26 @@ def observed_step(name, command, code, text, facts, duration_ms, sweep_keep=()):
     if step["exit"] != 0:
         step["failing"], step["failingBasis"] = failing_lines(
             text, _ev.MAX_FAILING, name, command)
+        flows, flows_basis = maestro_failures(text, report_at,
+                                              _ev.MAX_FAILING)
+        if flows:
+            got, got_basis = report_failures(command, report_at,
+                                             _ev.MAX_FAILING)
+            if got:
+                step["failing"], step["failingBasis"] = got, got_basis
+            else:
+                step["failing"] = flows
+                step["failingBasis"] = (
+                    "%s; %s" % (flows_basis, got_basis) if got_basis
+                    else flows_basis)
+        if not step["failing"]:
+            got, got_basis = report_failures(command, report_at,
+                                             _ev.MAX_FAILING)
+            if got:
+                step["failing"], step["failingBasis"] = got, got_basis
+            elif got_basis:
+                step["failingBasis"] = "%s; %s" % (step["failingBasis"],
+                                                   got_basis)
         if not step["failing"] and step.get("outcome"):
             tail, tail_basis = progress_tail(text, _ev.MAX_FAILING, name)
             if tail:
@@ -5753,12 +5844,13 @@ def _gate_step(project, name, command, runner, timeout, reading):
     preamble = reading["preamble"]
     sweep_keep = reading["sweep_keep"]
     step_started = time.monotonic()
+    report_at = (project, time.time(), os.path.expanduser("~"))
     gated, task_note = gate_task_step(command, task, project)
     if task_note:
         say(task_note)
     code, text, facts = runner(project, gated, timeout)
     step = observed_step(name, command, code, text, facts,
-                         _elapsed_ms(step_started), sweep_keep)
+                         _elapsed_ms(step_started), sweep_keep, report_at)
     # ONE SECOND ATTEMPT, AND ONLY FOR A STEP THE OS ENDED. The key read
     # here is `signal`, never the exit code: a non-zero exit beside an
     # end-of-run report is a measurement, and a re-run of a measurement
@@ -5780,13 +5872,15 @@ def _gate_step(project, name, command, runner, timeout, reading):
     # signal ended it, and whether the bound moved between the two.
     if step.get("signal"):
         retry_started = time.monotonic()
+        report_at = (project, time.time(), report_at[2])
         lowered, change = lowered_parallelism(command)
         code, text, facts = runner(
             project, with_gate_task(lowered or command, task, project),
             timeout)
         first = step
         step = observed_step(name, command, code, text, facts,
-                             _elapsed_ms(retry_started), sweep_keep)
+                             _elapsed_ms(retry_started), sweep_keep,
+                             report_at)
         step["retriedAfterSignal"] = first["signal"]
         step["retryBasis"] = retry_note(first["signal"], change)
     # NAMED ONCE, HERE, so both `step_named` below and the

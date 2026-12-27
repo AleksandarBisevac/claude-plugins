@@ -177,13 +177,16 @@ meanings, rendered from the same tuple the gate evaluates:
   found nothing to check), `timed-out`, `cancelled` (both stopped rather than
   answered) or `could-not-run` (no verdict for a reason that is not the work's: the
   runner never started, never reached a check, or the OS ended it). `passed` and
-  `empty-gate` do not trip it
+  `empty-gate` do not trip it. A task or phase whose own status is `cancelled` is
+  left out — its pointer is history and stays on the record — and the gate's
+  output names each one, e.g. `P9.1 (cancelled; its failed pointer is history)`; the
+  word `cancelled` on a pointer is read on any subject still alive
 - `no-test-evidence` — a `done` task **or phase** carrying no `testEvidence` at
   all **that could have carried one**. A task or phase whose gate is EMPTY carries
   one too once `run-test-gate.py --record` has run it: an `empty-gate` pointer. Both scopes, exactly like `failing-tests`: a
   phase's sign-off gate records a run of its own, and no task's pointer stands in
   for it. Work that finished before the *evidence boundary* is excused rather than
-  failed — see below
+  failed — see below. A cancelled task or phase is never a gap, pointer or not
 - `stranded-skills` — a skill the plan **names** that a clone of this repository
   would not load: one in somebody's home directory, or from a plugin the
   **committed** `.claude/settings.json` does not declare in both of its keys.

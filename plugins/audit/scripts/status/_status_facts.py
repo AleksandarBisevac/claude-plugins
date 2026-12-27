@@ -1146,6 +1146,23 @@ def unreadable_evidence(row):
     return isinstance(row, dict) and row.get("source") == SOURCE_UNREADABLE
 
 
+def evidence_subject_answerable(row):
+    """Whether an evidence row's subject still answers for its tests: False
+    only for a subject whose WORKFLOW status is `cancelled`.
+
+    A cancelled task or phase will never be signed off, so the run its pointer
+    records is history: it trips no evidence condition, and the pointer itself
+    stays on the record. The question reads `subjectStatus`, never the row's
+    own `status` - `cancelled` is also a pointer word (a run the operator
+    stopped), and on a subject still in flight that run cannot sign work off.
+
+    Pending, in_progress and blocked subjects are NOT left out, though asked
+    for: an unfinished task's red verdict is real news about work still to be
+    landed, and dropping it would turn a build green over it.
+    """
+    return row.get("subjectStatus") != "cancelled"
+
+
 def test_evidence_summary(manifest, boundary=None, trail=None,
                           unreadable=None):
     """What the plan's `testEvidence` pointers SAY -- the block `rollup` carries.
@@ -1201,15 +1218,20 @@ def test_evidence_summary(manifest, boundary=None, trail=None,
     `verify-invariants.py` and `_doctor_completions`, and answered nowhere near here.
     """
     rows = evidence_rows(manifest, trail, unreadable)
-    recorded = [r for r in rows if r["status"] is not None]
+    left_out = [r for r in rows
+                if r["status"] is not None and not evidence_subject_answerable(r)]
+    # `recorded` and `byStatus` count every pointer the plan holds; the subject
+    # lists below read only subjects that still answer for their tests.
+    every_recorded = [r for r in rows if r["status"] is not None]
+    recorded = [r for r in every_recorded if evidence_subject_answerable(r)]
     missing = [r for r in rows
                if r["status"] is None and r["subjectStatus"] == "done"]
     gaps = dict((name, []) for name in GAP_CLASSES)
     for row in missing:
         gaps[_gap_of(row, boundary)].append(row)
     out = {
-        "recorded": len(recorded),
-        "byStatus": _by_status_values([r["status"] for r in recorded]),
+        "recorded": len(every_recorded),
+        "byStatus": _by_status_values([r["status"] for r in every_recorded]),
         "failing": [r for r in recorded
                     if r["status"] in NO_SIGN_OFF_EVIDENCE
                     or unreadable_evidence(r)],
@@ -1227,6 +1249,9 @@ def test_evidence_summary(manifest, boundary=None, trail=None,
                          if r["status"] not in KNOWN_EVIDENCE
                          and not unreadable_evidence(r)],
         "missingOnDone": missing,
+        # Each cancelled subject that still carries a pointer: out of every
+        # list above, named here so a surface can say what it left out.
+        "leftOutCancelled": left_out,
     }
     out.update(gaps)
     return out

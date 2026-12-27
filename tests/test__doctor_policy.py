@@ -478,6 +478,76 @@ def _cases(check):
               "exists to stop: %r" % (_detail(rep, "skills"),),
               _detail(rep, "skills").count("'ghost'") == 1)
 
+        # --- tasks that resolve to no skills, over an inventory that has some -----
+        # A plan whose every task holds [] names nothing, so the named-skills rows
+        # above have nothing to say; this row is the plan that names none.
+        def _bare_plan(**meta):
+            mf = _manifest()
+            mf["meta"].update(meta)
+            mf["phases"][0]["tasks"][0]["skills"] = []
+            return mf
+        py_inv = {"skills": [{"name": "writing-python"}]}
+        rep = _skills(_bare_plan(), py_inv)
+        check("dp58 a plan whose tasks all hold [] with no defaultSkills and no "
+              "areas, over an inventory with a skill that matches, reports the "
+              "unresolved task, that both are absent, how many tasks the "
+              "inventory has a match for, and the verbs that fix it, as a WARNING: "
+              "%r" % ((_detail(rep, "task skills"), _fix(rep, "task skills")),),
+              "1 open task(s) resolve to no skills" in _detail(rep, "task skills")
+              and "meta.defaultSkills and meta.areas are both absent"
+              in _detail(rep, "task skills")
+              and "matching skill for 1 of them" in _detail(rep, "task skills")
+              and _levels(rep, "task skills") == ["WARNING"]
+              and all(v in _fix(rep, "task skills") for v in (
+                  "default-skills", "audit-task.py area", "scope <task> --skills",
+                  "add --dry-run")))
+        rep = _skills(_bare_plan(), {"skills": [{"name": "cooking-recipes"}]})
+        check("dp59 ...and the same plan over an inventory with nothing that "
+              "matches prints the all-clear WITH its basis, an OK row. THE OTHER "
+              "DIRECTION: only a row that fires on the match and not on the bare "
+              "task passes this and dp58: %r" % (_detail(rep, "task skills"),),
+              _levels(rep, "task skills") == ["OK"]
+              and "none of the 1 skill(s) in the inventory matches"
+              in _detail(rep, "task skills"))
+        rep = base.Report()
+        M.check_plan_skills(
+            rep, tmp, {}, cfgmod, _bare_plan(),
+            _discover=lambda _p, home=None: (_ for _ in ()).throw(OSError("boom")))
+        check("dp60 a failed inventory scan is reported as NOT CHECKED, a warning, "
+              "never an all-clear: %r" % (_detail(rep, "task skills"),),
+              _levels(rep, "task skills") == ["WARNING"]
+              and "NOT CHECKED" in _detail(rep, "task skills")
+              and "boom" in _detail(rep, "task skills")
+              and "nothing to propose" not in _detail(rep, "task skills"))
+        rep = _skills(_bare_plan(), {"skills": []})
+        check("dp61 ...and so is an inventory that came back empty: %r"
+              % (_detail(rep, "task skills"),),
+              _levels(rep, "task skills") == ["WARNING"]
+              and "NOT CHECKED" in _detail(rep, "task skills"))
+        rep = _skills(_bare_plan(defaultSkills=["writing-python"]), py_inv)
+        check("dp62 a plan whose tasks all resolve (here through the plan "
+              "default) is an OK row naming that no open task is empty: %r"
+              % (_detail(rep, "task skills"),),
+              _levels(rep, "task skills") == ["OK"]
+              and "no open task resolves to an empty skill set"
+              in _detail(rep, "task skills"))
+        mfo = _bare_plan()
+        mfo["phases"][0]["tasks"][0]["skills"] = None
+        mfo["phases"][0]["tasks"].append(
+            {"id": "P1.2", "title": "t", "status": "done", "files": ["b.py"],
+             "skills": []})
+        rep = _skills(mfo, py_inv)
+        check("dp63 a task that wrote `skills: null` and a finished task are "
+              "not counted: %r" % (_detail(rep, "task skills"),),
+              _levels(rep, "task skills") == ["OK"]
+              and "no open task resolves to an empty skill set"
+              in _detail(rep, "task skills"))
+        rep = _skills(_bare_plan(areas={"web": {"root": "web"}}), py_inv)
+        check("dp64 an area registered elsewhere is said to be set, not absent: "
+              "%r" % (_detail(rep, "task skills"),),
+              "meta.defaultSkills is absent, meta.areas is set"
+              in _detail(rep, "task skills"))
+
         # --- where a named skill lives: ONE resolver, shared with the launcher ----
         # `run-agent-session.py` discloses the skills a task names to the session
         # it starts - each one's name, description and checklist in the system

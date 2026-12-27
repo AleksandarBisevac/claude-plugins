@@ -187,3 +187,34 @@ def loaded_verdict(entry, hit):
                 "graded": "tier"}
     return {"travels": tier[0], "basis": tier[1] % (hit.get("path"),),
             "graded": "tier"}
+
+
+# --- names a clone could not load ------------------------------------------------
+def inventory_by_name(found):
+    """`{name: scan entry}` for a discovery result's `skills`: the record
+    `loaded_verdict` takes as `entry`. A record with no name is not one a name can
+    look up, and the last record of a name stands."""
+    have = {}
+    for entry in ((found or {}).get("skills") or []):
+        if isinstance(entry, dict) and entry.get("name"):
+            have[entry["name"]] = entry
+    return have
+
+
+def stranded_names(names, inventory, tree, user_home, plugin_root):
+    """`[(name, basis), ...]` for the names whose loaded copy would not survive a
+    clone, in the order given.
+
+    A name qualifies only on a verdict of `travels` False. A name neither the
+    inventory nor the resolver has seen has no verdict, and one whose verdict is
+    UNKNOWN is not folded into False: refusing takes a basis, and there is none.
+    `inventory` is `inventory_by_name`'s mapping. The home, the tree and the plugin
+    root arrive as arguments, as everywhere in this module."""
+    running = plugin_name(plugin_root)
+    stranded = []
+    for name in names:
+        hit = resolve_skill(name, tree, user_home, plugin_root, running)
+        verdict = loaded_verdict(inventory.get(name), hit)
+        if verdict is not None and verdict["travels"] is False:
+            stranded.append((name, verdict["basis"]))
+    return stranded

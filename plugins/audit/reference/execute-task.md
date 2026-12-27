@@ -63,7 +63,8 @@ verb writes and refuses, and what the run commands leave behind, is
      `audit-lookup.py`'s cases in `tests/test_audit_lookup.py` (in the source repository).
    - **The skills the plan names are resolved, then named to the session.** `_areas.resolve_skills`
      resolves a task's list as `meta.defaultSkills` first, then each tag's
-     `meta.areas[tag].skills`, then `task.skills`, deduped, area first — house conventions
+     `meta.areas[tag].skills`, then every area whose root holds a declared file, then
+     `task.skills`, deduped, area first — house conventions
      before task specifics, because a session that reads the specifics first has already made the
      decisions the conventions were meant to inform. The drive passes the resolved names to the
      session runner (`session_skills`, then one `--skill` per name in `writer_argv`), and the
@@ -148,7 +149,7 @@ verb writes and refuses, and what the run commands leave behind, is
      source checkout unwatched; the user's `~/.npmrc` and an untracked project one never
      reach the fresh home. Any other untracked dependency still comes back
      `could-not-prove`. The runners whose tally the helper reads are `house`, `pytest`,
-     `unittest`, `jest` and `vitest`. The output decides rather than the command, so a
+     `unittest`, `jest`, `vitest` and `maestro`. The output decides rather than the command, so a
      wrapper counts when the runner it wraps prints its own tally, and a run printing
      none of theirs is `could-not-prove` whatever was linked in. `runner_list_drift()`
      in `tools/lints/_refs.py` (in the source repository) reads that list off `TALLY_READERS` and fails
@@ -363,7 +364,12 @@ verb writes and refuses, and what the run commands leave behind, is
         decides. The
         brief of a reviewer beside the gate is written for that (`audit-lookup.py brief
         --beside-gate`): in place of the recorded gate run it says the gate is measuring this
-        tree and is deliberately not an input, and prints no earlier run. The child judges the
+        tree and is deliberately not an input, and prints no earlier run. Any other task reviewer's
+        brief lists the recorded run's steps from its ledger row (exit or outcome, checks run, failing
+        names with their basis, mutes), and - only when there is one - a `## Suites no gate step
+        runs` section: each suite the task adds or its diff changes that no gate step names, with the
+        writer prompt's reason line. An id the writer's submit did not run is worded by the gate step
+        that did, when a recorded step ran its suite. The child judges the
         review as its filing records it, a `low` naming a contradicted clause raised to `med`
         (`floor_contradicted_clause`). A review
         that sends the task back stops the gate's run, which ends with no verdict: the next

@@ -486,6 +486,11 @@
           ],
           "description": "'never' - the executor runs nothing itself and trusts the orchestrator's recorded run entirely. 'own-tests' (the default) - only the test(s) task.tests.add names, as the executor's own quick check. 'full' - every command in task.tests.gate, the same behaviour as if this key did not exist. A value outside the enum is refused rather than read as the default - see hooks/_config.py's executor_gate_policy, which returns null for it rather than 'own-tests'."
         },
+        "commitSeconds": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "How long one `git commit` the plugin makes may run, the project's pre-commit and commit-msg hooks included, before git and the hook are torn down and the commit is refused. Absent: the built-in bound, `_scoped_commit.COMMIT_SECONDS` (600). commit-task-work.py's `--commit-timeout` flag wins over it; a landing's state commit is bounded by it, and close-phase.py holds the commit verb to a longer backstop derived from it. A value that is not a positive number is refused. No upper cap."
+        },
         "maxHours": {
           "type": "number",
           "exclusiveMinimum": 0,

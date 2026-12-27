@@ -35,6 +35,7 @@ import _loader                                     # noqa: E402
 
 M = _loader.load_script("integrate-task.py")
 MW = _loader.load_script("manage-worktrees.py")
+AT = _loader.load_script("audit-task.py")
 
 GIT = ("git",) + _harness.NO_AUTO_MAINTENANCE + (
     "-c", "user.email=t@t.t", "-c", "user.name=t",
@@ -566,6 +567,42 @@ def _topology_cases(check):
           got_below == ["src/b.py"])
 
 
+def _task_tree_bug_cases(check):
+    """A bug filed from a task tree is in the phase plan before integration, so
+    the record refresh integration performs has nothing of it to drop."""
+    world = _world("integrate-bug-", {"T1": ["a.txt"]}, {"a.txt": TEN})
+    tree = world["trees"]["T1"]
+    try:
+        tree_plan = os.path.join(tree, "audit-plan.json")
+        lines = []
+        code = AT.main(["bug-add", "Found while working", "--severity", "low",
+                        "--description", "d", "--project-dir", tree, tree_plan],
+                       lines.append)
+        filed = [b.get("id") for b in json.loads(
+            _read(world["proj"], "audit-plan.json")).get("bugs") or []]
+        # The phase tree's own commit carries the row, as it carries any record
+        # written there.
+        _run(world["proj"], "add", "-A")
+        _run(world["proj"], "commit", "-qm", "records")
+        _write(tree, "a.txt", _edit_line(TEN, 3, "changed 3"))
+        result = _integrate(world, "T1")
+        after = json.loads(_read(world["proj"], "audit-plan.json"))
+        kept = [b.get("id") for b in after.get("bugs") or []]
+        check("itb1 after a task tree's bug-add, integrating that task leaves the "
+              "bug in the phase plan and carries the task's own change: %r"
+              % ((code, filed, kept, result, lines[-1:]),),
+              code == 0 and len(filed) == 1 and kept == filed
+              and _read(world["proj"], "a.txt") == _edit_line(TEN, 3,
+                                                                "changed 3"))
+        check("itb2 integration carries the task's declared change alone - the "
+              "plan is still a record path it never carries, and the task tree's "
+              "plan never held the bug: %r" % ((result[0], result[1].get("paths")),),
+              result[0] == 0 and result[1].get("paths") == ["a.txt"]
+              and "Found while working" not in _read(tree, "audit-plan.json"))
+    finally:
+        _harness.remove_tree(world["root"])
+
+
 def _cases(check):
     _harness.stage(check, "itp", _topology_cases)
     _harness.stage(check, "itk", _record_set_cases)
@@ -581,6 +618,7 @@ def _cases(check):
     _harness.stage(check, "itf", _follower_cases)
     _harness.stage(check, "itx", _noop_owner_cases)
     _harness.stage(check, "itm", _cli_cases)
+    _harness.stage(check, "itb", _task_tree_bug_cases)
 
 
 def _selftest():

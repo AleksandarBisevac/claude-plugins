@@ -184,6 +184,17 @@ LAYERS = (
      # its list in the briefs and the writer's prompt, `manifest/audit-task.py`
      # reads `owed`, and `_reuse` builds its git and name reading on it.
      "_impact",
+     # `_task_outputs` is what a task's `outputs` pattern may be and what an
+     # honoured one reaches, and it holds the one rule for a declared path
+     # (`covers`, `strip_line_suffix`). `hooks/_config.py` resolves it by path
+     # on the per-tool-call plan-gate path, so the smaller the module it loads
+     # there the better; it began inside `_manifest_vocab` and was moved out
+     # because that module carries a premise, held by a case, that nothing on
+     # the hook path reaches it. It reaches nothing but `_output` and
+     # `fnmatch`, and it sits at the floor because `_areas` and
+     # `_manifest_vocab`, one layer up, both read that path rule from it, and a
+     # same-layer edge is not a downward edge.
+     "_task_outputs",
      # `_decide` is the drive's decision table and the pure function that
      # answers it: every decision with its answers, each step's verb, and the
      # exit code of each outcome of `next`. It reaches `_output` and nothing
@@ -284,15 +295,6 @@ LAYERS = (
      # with the stdlib alone. It reaches nothing but `_output`, and both the bug
      # checks and the whole-plan check one layer up ask it, so it sits here.
      "_json_schema",
-     # `_task_outputs` is what a task's `outputs` pattern may be and what an
-     # honoured one reaches. It is here for `_locks`' reason word for word:
-     # `hooks/_config.py` resolves it by path on the per-tool-call plan-gate
-     # path, so the smaller the module it loads there the better. It began
-     # inside `_manifest_vocab` and was moved out for the same argument from
-     # the other side - that module carries a premise, held by a case, that
-     # nothing on the hook path reaches it, and a path rule is not vocabulary.
-     # It reaches nothing but `_output` and `fnmatch`.
-     "_task_outputs",
      # `_task_timing` builds, grades and sums a task's `timing` record. The
      # validator one layer up grades every record through it, and the verbs
      # and status surfaces above that write and print one, so a stage is
@@ -508,7 +510,12 @@ LAYERS = (
      # `manifestPath`. Its consumers are `_invariants`, which has to know
      # which staged paths a task commit is allowed to carry, and `run-test-gate`,
      # which writes the rows.
-     "_evidence_io"),
+     "_evidence_io",
+     # `_skill_proposals` answers "which skills should this task name": pure over
+     # the manifest, the task and an inventory its caller fetched, importing only
+     # `_areas` and `_skill_places` from the layer below. Here so every add path,
+     # the materializer and the doctor above ask the one rule.
+     "_skill_proposals"),
     # The usage metering stack is a three-link chain, `_usage_core` -> the four
     # analytics passes -> `usage_ledger`, so it needs three layers under its lowest
     # consumer. That consumer
@@ -2870,6 +2877,7 @@ PLAN_WRITERS = (
     (_PW_AT, "cmd_add", _PW_VERB_VIA, "tests/test__evidence_io.py pa10",
      _PW_VERB),
     (_PW_AT, "cmd_amend", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),
+    (_PW_AT, "cmd_area", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),
     (_PW_AT, "cmd_block", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),
     (_PW_AT, "cmd_bug_add", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),
     (_PW_AT, "cmd_bug_close", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),

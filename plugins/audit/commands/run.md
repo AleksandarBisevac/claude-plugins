@@ -25,7 +25,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/governance/drive-phase.py" next <taskId> 
 ```
 
 Its one line is `audit <phase> <verb> <subject> ... | <basis> | next: <command>`; the whole
-step is `next <taskId> --explain <subject>`. The `drive-without-model.py` hook may already
+step is `next <taskId> --explain <subject>`. `--explain` only reads and says it changed nothing, while `next --signal` drives and its did field says what it changed, or `changed nothing`: what starts work is the `run:` line, which you run. The `drive-without-model.py` hook may already
 have driven this task before this prompt reached you, stopping at a step that needs you: `next`
 continues from where it stands.
 

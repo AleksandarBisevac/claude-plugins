@@ -944,6 +944,51 @@ def _cases(check):
           "failing-tests" in M.CONDITIONS and "no-test-evidence" in M.CONDITIONS
           and "failing-tests" not in M.DEFAULT_GATE
           and "no-test-evidence" not in M.DEFAULT_GATE)
+    # A cancelled subject's pointer is history: out of every subject list the
+    # gate reads, and named in `leftOutCancelled`. The twins keep the rule on
+    # the WORKFLOW status - an in_progress task with a failed pointer, or with
+    # a pointer whose own word is `cancelled`, still trips the condition.
+    _lc_plan = _ev_plan([("PE.1", "done", "passed"),
+                         ("PE.2", "cancelled", "failed")], phase_ev="passed")
+    _lc_s = M.rollup(_lc_plan, [], [])
+    _lc_lists = [k for k in M.EVIDENCE_SUBJECT_KEYS if k != "leftOutCancelled"
+                 and any(r["id"] == "PE.2" for r in _lc_s["testEvidence"][k])]
+    check("lc1 a CANCELLED task whose pointer says failed is in no subject list "
+          "the gate reads, is named once in leftOutCancelled, and "
+          "--fail-on failing-tests passes",
+          _lc_lists == []
+          and [(r["id"], r["status"])
+               for r in _lc_s["testEvidence"]["leftOutCancelled"]]
+          == [("PE.2", "failed")]
+          and M.evaluate_gate(_lc_s, ("failing-tests",)) == []
+          and M.evaluate_gate(_lc_s, ("no-test-evidence",)) == [],
+          repr((_lc_lists, _lc_s["testEvidence"])))
+    _am_plan = _ev_plan([("PE.1", "cancelled", "failed"),
+                         ("PE.2", "pending", None)], phase_ev="passed")
+    _am_plan["phases"][0]["status"] = "in_progress"
+    _am_before = json.loads(json.dumps(
+        _am_plan["phases"][0]["tasks"][0]["testEvidence"]))
+    _am_s = M.rollup(_am_plan, [], [])
+    check("lc2 an AMENDED task - predecessor cancelled with a failed pointer, "
+          "successor pending - leaves failing-tests green, and the "
+          "predecessor's pointer stays on the record unchanged",
+          M.evaluate_gate(_am_s, ("failing-tests",)) == []
+          and _am_s["testEvidence"]["failing"] == []
+          and _am_plan["phases"][0]["tasks"][0]["testEvidence"] == _am_before
+          and _am_before["status"] == "failed"
+          and [r["id"] for r in _am_s["testEvidence"]["leftOutCancelled"]]
+          == ["PE.1"],
+          repr(_am_s["testEvidence"]))
+    for _lc_word in ("failed", "cancelled"):
+        _lc_ip = M.rollup(_ev_plan([("PE.1", "in_progress", _lc_word)]), [], [])
+        check("lc3 an IN_PROGRESS task whose pointer says `%s` still trips "
+              "failing-tests and is not left out - the rule reads the "
+              "workflow status, never the pointer's word" % (_lc_word,),
+              M.evaluate_gate(_lc_ip, ("failing-tests",)) == ["failing-tests"]
+              and [r["id"] for r in _lc_ip["testEvidence"]["failing"]]
+              == ["PE.1"]
+              and _lc_ip["testEvidence"]["leftOutCancelled"] == [],
+              repr(_lc_ip["testEvidence"]))
     _te_empty = M.rollup({"meta": {"version": 2}, "phases": []}, [], [])
     check("te14 the block is ALWAYS in the rollup and always whole, even over a "
           "plan with no phases - an empty `failing` list and a block nobody "
@@ -951,9 +996,9 @@ def _cases(check):
           "in the list SPELLED OUT, so adding or dropping one is a deliberate "
           "edit here rather than a shape that changes under a consumer",
           sorted(_te_empty["testEvidence"])
-          == ["beforeBoundary", "byStatus", "failing", "missingOnDone",
-              "noVerdict", "recorded", "sinceBoundary", "undated",
-              "unrecognised"]
+          == ["beforeBoundary", "byStatus", "failing", "leftOutCancelled",
+              "missingOnDone", "noVerdict", "recorded", "sinceBoundary",
+              "undated", "unrecognised"]
           and _te_empty["testEvidence"]["recorded"] == 0,
           repr(_te_empty.get("testEvidence")))
 
@@ -1063,8 +1108,8 @@ def _cases(check):
           "later is accepted without an edit here, and `recorded` cannot be "
           "written into it by hand",
           sorted(M.EVIDENCE_SUBJECT_KEYS)
-          == ["beforeBoundary", "failing", "missingOnDone", "noVerdict",
-              "sinceBoundary", "undated", "unrecognised"]
+          == ["beforeBoundary", "failing", "leftOutCancelled", "missingOnDone",
+              "noVerdict", "sinceBoundary", "undated", "unrecognised"]
           and all(M.evidence_subjects(_te_new, k) is _te_new["testEvidence"][k]
                   for k in M.EVIDENCE_SUBJECT_KEYS)
           and [(r["id"], r["status"])

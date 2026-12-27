@@ -422,6 +422,8 @@ _LINE_END_EXTRA = (
     "FAILED tests/test_x.py::test_a - assert 1 == 2\n=== 1 failed in 0.01s ===\n",
     "FAIL: test_a (mod.Cls)\n----\nAssertionError\n\nRan 1 test in 0.001s\n\n"
     "FAILED (failures=1)\n",
+    "[Passed] a (5s)\n[Failed] b (1m 2s) (Assertion is false: \"x\" is "
+    "visible)\n\n1/2 Flow Failed\n",
 )
 # The readers the line-end case must find, written out: a derivation that read
 # nothing would otherwise compare nothing and pass.
@@ -551,7 +553,174 @@ def _house_tally_cases(check):
           and one["failed"] == 3 and one["collected"] == 5)
 
 
+# A Maestro-shaped JUnit report: one flow failed with a screenshot path under
+# the home directory, one flow passed. Hand-written from the JUnit schema.
+_JUNIT_RED = """<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="Tablet e2e" tests="2" failures="1">
+    <testcase id="login" name="login" classname="login" file="flows/login.yaml" line="12">
+      <failure message="Element not found: Text matching regex: Sign in&#10;at step 3">screenshot %(home)s/.maestro/tests/2026-12-26_101010/screenshot-login.png
+log /var/outside/maestro.log</failure>
+    </testcase>
+    <testcase id="cart" name="cart" classname="cart"/>
+  </testsuite>
+</testsuites>
+"""
+_JUNIT_EMPTY = """<?xml version="1.0"?>
+<testsuites><testsuite name="Tablet e2e" tests="0"></testsuite></testsuites>
+"""
+_JUNIT_GREEN = """<?xml version="1.0"?>
+<testsuites><testsuite name="Tablet e2e" tests="1"><testcase name="cart"/></testsuite></testsuites>
+"""
+
+
+def _junit_report_cases(check):
+    home = "/home/tester"
+    cases_of = getattr(M, "junit_cases", None)
+    root_of = getattr(M, "junit_root", None)
+    red = (root_of(_JUNIT_RED % {"home": home})[0]
+           if root_of is not None else None)
+    got = cases_of(red, home, "/work/app") if cases_of is not None else []
+    label = got[0]["label"] if len(got) == 1 else None
+    lines = (M.junit_case_lines(got) if hasattr(M, "junit_case_lines")
+             else [])
+    check("ju1 a JUnit report with one failing testcase yields that case with "
+          "its suite, name and the failure message's first line, its file and "
+          "line attributes: %r" % (got,),
+          len(got) == 1 and label == (
+              "Tablet e2e > login: Element not found: Text matching regex: "
+              "Sign in (flows/login.yaml:12)")
+          and got[0]["assertion"] is True)
+    check("ju2 a JUnit report with no testcase is not read as a passing tally, "
+          "and one passing testcase is (the twin): %r / %r"
+          % (M.read_run_tally(_JUNIT_EMPTY), M.read_run_tally(_JUNIT_GREEN)),
+          M.read_run_tally(_JUNIT_EMPTY) is None
+          and M.read_run_tally(_JUNIT_GREEN) == {
+              "runner": "junit", "collected": 1, "failed": 0,
+              "assertions": 0})
+    import _journal_io
+    kept = [_journal_io.redacted_text("/work/app", ln) for ln in lines]
+    want = "home-relative .maestro/tests/2026-12-26_101010/screenshot-login.png"
+    check("ju3 a screenshot path under the home directory rides on the case "
+          "home-relative and survives the recorded row's redaction; a path "
+          "outside home and project is not carried: %r" % (kept,),
+          [ln.count(want) for ln in kept] == [0, 1]
+          and kept[1] == "login: artifact " + want
+          and not any("maestro.log" in ln for ln in kept))
+    plain = M.run_failing_cases(_JUNIT_RED % {"home": home}, "junit")
+    check("ju4 a JUnit report a run printed whole is read by "
+          "run_failing_cases and read_run_tally: %r" % (plain,),
+          [c["id"] for c in plain] == ["login"]
+          and (M.read_run_tally(_JUNIT_RED % {"home": home}) or {}).get(
+              "failed") == 1)
+
+
+def _maestro_fixture(name):
+    import os
+    import _output
+    with open(os.path.join(_output.TESTS_DIR, "fixtures", "maestro", name),
+              encoding="utf-8") as handle:
+        return handle.read()
+
+
+def _maestro_console_cases(check):
+    red = _maestro_fixture("console-failed.txt")
+    got = M.failing_cases(red)
+    check("ma1 console-failed.txt yields one failing case naming note-edited "
+          "and its assertion message, and a tally of 1 failed of 3: %r / %r"
+          % (got, M.read_tally(red)),
+          [(c["id"], c["why"]) for c in got] == [
+              ("note-edited",
+               'Assertion is false: "Enter your email|Type your email" is '
+               'visible')]
+          and M.read_tally(red) == {"runner": "maestro", "collected": 3,
+                                    "failed": 1, "assertions": 1})
+    wrapped = ("[e2e-tablet] running Maestro (night)\n> Task :app:e2e (1s)\n"
+               + red + "BUILD FAILED in 2m\n")
+    check("ma2 wrapper lines around the block are not read as flows: %r"
+          % (M.failing_cases(wrapped),),
+          [c["id"] for c in M.failing_cases(wrapped)] == ["note-edited"]
+          and M.read_tally(wrapped)["collected"] == 3)
+    parens = M.failing_cases(_maestro_fixture("console-failed-parens.txt"))
+    check("ma3 console-failed-parens.txt keeps the whole message including "
+          "its inner parentheses: %r" % (parens,),
+          [(c["id"], c["why"]) for c in parens] == [
+              ("handover",
+               'Assertion is false: "(Awaiting handover|Handover pending) '
+               '· 1" is visible')])
+    green = _maestro_fixture("console-passed.txt")
+    check("ma4 console-passed.txt is read as 3 passed and no failure: %r / %r"
+          % (M.read_tally(green), M.failing_cases(green)),
+          M.read_tally(green) == {"runner": "maestro", "collected": 3,
+                                  "failed": 0, "assertions": 0}
+          and M.summary_count(green) == 3 and M.failing_cases(green) == []
+          and M.maestro_failures(green, None, None) is None)
+
+
+def _maestro_run(home, stamp, mtime, body):
+    import os
+    flow = os.path.join(home, ".maestro", "tests", stamp, "note-edited")
+    os.makedirs(flow)
+    with open(os.path.join(flow, "commands.json"), "w",
+              encoding="utf-8") as handle:
+        handle.write(body)
+    if mtime is not None:
+        run = os.path.dirname(flow)
+        os.utime(run, (mtime, mtime))
+
+
+def _maestro_debug_cases(check):
+    import shutil
+    import tempfile
+    import time
+    console = _maestro_fixture("console-failed.txt")
+    body = _maestro_fixture("commands-failed.json")
+    old_body = body.replace("Jane Example", "Old Run")
+    started = int(time.time()) - 600
+    fresh = time.strftime("%Y-%m-%d_%H%M%S", time.localtime(started + 30))
+    stale = time.strftime("%Y-%m-%d_%H%M%S", time.localtime(started - 3600))
+    late = time.strftime("%Y-%m-%d_%H%M%S", time.localtime(started + 300))
+    home = tempfile.mkdtemp()
+    try:
+        _maestro_run(home, stale, None, old_body)
+        got = M.maestro_failures(console, started, home, "/no/project")
+        check("ma5 a run directory whose name predates the step is never "
+              "read, though its mtime is fresh: %r" % (got,),
+              got["cases"][0]["artifacts"] == []
+              and "Old Run" not in got["cases"][0]["label"]
+              and "no debug run written since the step started" in
+              got["basis"])
+        _maestro_run(home, late, started - 60, old_body)
+        got = M.maestro_failures(console, started, home, "/no/project")
+        check("ma6 ...nor one whose name is fresh and whose mtime predates "
+              "the step: %r" % (got,),
+              got["cases"][0]["artifacts"] == []
+              and "Old Run" not in got["cases"][0]["label"])
+        _maestro_run(home, fresh, None, body)
+        got = M.maestro_failures(console, started, home, "/no/project")
+        step, _why = M.maestro_failed_step(
+            "%s/.maestro/tests/%s/note-edited" % (home, fresh))
+        want = ("home-relative .maestro/tests/%s/note-edited/screenshots/"
+                "step-031-assertCondition-Jane_Example.png" % (fresh,))
+        check("ma7 commands-failed.json in a run directory newer than the "
+              "step start yields the failed step's message, sequence number "
+              "and screenshot path; the WARNED step before it is not the "
+              "failure: %r / %r" % (got, step),
+              step["message"] == 'Assertion is false: "Jane Example" is '
+                                 'visible'
+              and step["sequence"] == 30
+              and got["cases"][0]["artifacts"] == [want]
+              and M.junit_case_lines(got["cases"]) == [
+                  'note-edited > assertConditionCommand (sequenceNumber 30): '
+                  'Assertion is false: "Jane Example" is visible',
+                  "note-edited: artifact " + want])
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+
+
 def _cases(check):
+    _maestro_console_cases(check)
+    _maestro_debug_cases(check)
     _house_tally_cases(check)
     _line_end_cases(check)
     _private_line_end_cases(check)
@@ -565,6 +734,7 @@ def _cases(check):
     _playwright_line_cases(check)
     _sweep_cases(check)
     _layer_cases(check)
+    _junit_report_cases(check)
 
 
 def _selftest():

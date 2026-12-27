@@ -320,7 +320,11 @@ per add is the class of error the script exists to delete.
      - **"null — none applies"** — the explicit opt-out, written as JSON `null`:
        it STOPS the area fallback so nothing loads. Distinct from leaving skills
        unconsidered (`[]`, the default), where the area default stays in force.
-     Then `--skills a,b`, `--skills null`, or omit the flag for unconsidered.
+     Then `--skills a,b` or `--skills null`. Omitting the flag writes the skills the
+     proposer finds for the task's files and subject that a clone would load, each
+     with its basis printed, and prints a skill only a home directory holds with an
+     offer to vendor it; `--no-skill-proposal` (or `--skills ''`) writes `[]`,
+     unconsidered.
    - `--blocked-by` / `--depends-on` — comma-separated ids (omit when none). These two,
      `--files` and `done --verified-by` also REPEAT, and every value is still split on
      commas: `--depends-on P2.1 --depends-on P2.2` and `--depends-on P2.1,P2.2` are the
@@ -1393,7 +1397,7 @@ a task that has **not started**; a started task is refused with the spellings it
 `--gate-add`, `--gate ... --replace` or `--gate-clear` — `--description TEXT`
 (or `--description -` to read the brief from stdin — see *A brief the shell has
 eaten is refused* above, and prefer it whenever the text holds backticks),
-`--risk low|med|high`, `--blocked-by ids`, `--depends-on ids`. Runs `scripts/manifest/audit-task.py scope` — the same
+`--risk low|med|high`, `--blocked-by ids`, `--depends-on ids`, `--rename TITLE` (a task that was never started only). Runs `scripts/manifest/audit-task.py scope` — the same
 lock, the same revalidate-or-roll-back, the same journal row shape as `add`. At least
 one of them is required; a call that would change nothing is refused.
 
@@ -1553,6 +1557,43 @@ stays legal and stays quiet. It is reported as a note naming the paths, the root
 searched, and both readings of the silence — a file this task will create, or a scope
 resolved against a root these paths are not relative to.
 
+**`--rename TITLE` retitles a task nothing has run** — status `pending`, no attempt, no
+`startedAt`. A title becomes the commit subject, so one a commit linter refuses is corrected
+here rather than by cancelling the task. A started task is refused naming
+`amend <taskId> --rename TITLE --reason "<why>"`; a done or cancelled one is not retitled at
+all. The value passes the same free-text door as `add`'s title (a machine path or a shell-eaten
+span is refused) and an all-blank one is refused. `scope --phase` takes no `--rename`. A task
+linked to Azure DevOps keeps its `ado` link, and the work item's title changes only through the
+sync's own rule on its next run — this verb does not call the sync.
+
+### Subcommand: `amend <taskId> --reason "<why>"`
+
+Replaces a task that has started with a corrected successor under a new id, in one lock and one
+`task.amend` row: the predecessor is cancelled, its unfinished dependants move onto the
+successor, and each task names the other. The corrections are `--description`, `--risk`,
+`--depends-on`, `--blocked-by` and `--rename TITLE`; the row's `changes` lists each as a
+`from`/`to` pair on the successor, a title change included. The successor carries the declaration
+and none of the run record.
+
+**The operator's notes come with it.** Every note stamped `origin: operator` (what `note`
+writes) is on the successor with its `at`, its text and its `origin`, plus `from: <the task it
+was first written on>`, so the new writer's brief quotes the corrections. The drive's own notes
+(`origin: drive`) and notes with no `origin` — waivers, answered readers, anything written before
+the field existed — are not carried, since neither is known to be an operator's word. The
+successor carries no `ado` link.
+
+**`--skills a,b|null` sets a task's skills**, in the three states `add --skills` spells: a list, the
+literal `null` (JSON null, the opt-out that stops the area fallback) and an empty value (`[]`,
+unconsidered). Skills are session configuration like the model - not part of the brief an
+attempt was judged against - so eligibility is `set-model`'s: `pending` (attempts spent or not),
+`blocked` and `held` take it; `in_progress` is refused naming `block <taskId> --reason ...` first,
+and `done` or `cancelled` naming a new task (`add --skills`). The refusal is the whole call's, so
+a `--files` beside it is not written either, and none of them names `amend`, which takes no
+`--skills`. The row is one `task.scope` row with a `skills` change; on a task that has started it
+is dated `SKILLS CHANGED`, a third event beside `WIDENED` and `GATE CHANGED`. The names are graded
+by the `portability` tier as `area --skills` grades them: `strict` refuses a name a clone would
+not load, with the basis the panel gives, and `warn` writes it with a warning.
+
 ### Subcommand: `scope --phase <phaseId> --files +a,b --tasks all|ids`
 
 `scope --phase <phaseId> --files +a,b --tasks all|id,id` (and `--waive "<path>: <why>"`, once per
@@ -1563,8 +1604,12 @@ are answered together and none is widened by another's. A path outside every sel
 set (a directory above a reader counts as outside) is refused and nothing is written, the plan
 byte-identical. Each task takes one `task.scope` journal row and one dated note per waiver it
 owes. A selected task that is running or finished is skipped and named, and a pending one owed
-nothing from the call is named as unchanged. `--files` must be the `+` spelling; any other `scope`
-flag is refused, being a per-task change. The refusal of `start` prints this command, with the
+nothing from the call is named as unchanged. `--files` must be the `+` spelling. `--skills a,b|null` is the one per-task field this
+form also takes, alone or beside the readers: each selected task that is `pending`, `blocked` or
+`held` takes it in the same write, and each selected one that is running or finished is skipped
+and named with the reason `scope <taskId> --skills` gives (`skillsSkipped` under `--json`); with
+no `--files` or `--waive` no reader is asked of any task. Any other `scope` flag is refused,
+being a per-task change. The refusal of `start` prints this command, with the
 phase's id and every reader it found, as its one-line remedy.
 
 ### Subcommand: `move <taskId> --to <phaseId>`
@@ -1660,6 +1705,14 @@ rolled back on a finding and journaled. Neither touches a shard.
   `observedAt`, and a bug with no `--ado-parent` gets no `adoParent` key at all. A card whose
   id any record of the plan already links is refused by name, as is a link that will not
   parse or carries no integer `id`.
+- **Run in a task tree** — a worktree whose plugin marker names a task, by `--project-dir`, a
+  manifest under it, `$CLAUDE_PROJECT_DIR` or the working directory — `bug-add` and `note`
+  write the **phase tree's** plan instead, under its lock, into its journal, with the id that
+  plan allocates, and print `filed in the phase tree <path>, not this task tree, whose plan is
+  discarded at integration`. Integration carries no record path and refreshes the task tree's
+  records from the phase tree, so a row written into the task tree's copy would be lost and its
+  id reused. Every other verb that writes the plan is refused there by name, naming the phase
+  tree to run it in, and writes nothing; a marker naming a phase tree that is gone refuses both.
 - **`bug-close <bugId> --status wontfix|not_a_bug|fixed --reason TEXT [--commit <sha>]`**
   writes the word, the reason as `notes` (appended on a line of its own to notes already
   there) and, for `fixed`, `fixedIn` from `--commit` (`bug.close`). It refuses a bug whose fix
@@ -1677,9 +1730,9 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/manifest/audit-task.py" default-skills --
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/manifest/audit-task.py" default-skills --remove [<manifestPath>] [--json]
 ```
 
-What a task loads is the plan default, then its area's skills, then its own, each skill once at
-its first mention (`_areas.resolve_skills`); `task.skills: null` still opts a task out of all
-three. The list is set whole, trimmed and deduped in written order, one word per name (a plugin
+What a task loads is the plan default, then its phase's areas' skills, then the skills of every
+area whose root holds one of its declared files, then its own, each skill once at its first
+mention (`_areas.resolve_skills`); `task.skills: null` still opts a task out of every level. The list is set whole, trimmed and deduped in written order, one word per name (a plugin
 skill is `plugin:skill`). A plan that already holds a list refuses a second `--skills` without
 `--replace`, naming the list it holds; `--replace` on a plan holding none is refused as well,
 and `--remove` drops the key, so the plan resolves as it did before the key existed. `--skills
@@ -1688,6 +1741,34 @@ as are an empty `--skills`, a name with whitespace in it and `--remove` beside `
 `--replace`, each exit 2 with the plan's bytes untouched. The write is index-only, revalidated
 and journaled as `defaultskills.change` with the old and the new list as comma-joined `from`
 and `to`.
+
+### Subcommand: `area <tag> [--root PATH] [--skills a,b|null] [--review-skill NAME|null] [--owner NAME|null] [--replace]` / `area <tag> --remove`
+
+The headless twin of the panel's areas editor, for a plan whose `meta.areas` nobody should
+hand-edit:
+
+```
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/manifest/audit-task.py" area backend --root services/api --skills writing-python --reason TEXT [--replace] [<manifestPath>] [--json]
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/manifest/audit-task.py" area backend --remove --reason TEXT [<manifestPath>] [--json]
+```
+
+The tag is trimmed as `_areas._norm_tag` trims it. A tag the registry already holds is refused
+without `--replace`, naming the entry it holds; `--replace` overwrites the fields it names and
+keeps the entry's others (a `description` has no flag and survives a root change), and is refused
+on a tag the registry does not hold. `--remove` drops the entry and takes no field flag or
+`--replace` beside it; `--reason` is required for both. `null` on `--skills`, `--review-skill`
+and `--owner` writes JSON null. A skill name is one word.
+
+The resulting registry goes through `_areas.validate_registry`, the call the panel's `PUT
+/api/areas` makes, so a finding refuses the call with the plan's bytes untouched — an absolute
+root and a root with a `..` segment are findings for both writers. A root that is not a
+directory under the project, and a tag no phase carries (tag a phase with `add-phase --area` or
+`retarget <phaseId> --area`), are written with a warning. The explicit `--skills` and
+`--review-skill` names are judged by `portability`, with the verdict the panel uses
+(`_panel_write.stranded_skills`): under `strict` a name only a home directory holds is refused
+with that basis, under `warn` it is written with a warning, under `off` nothing is said. The
+write is index-only, revalidated, and journaled as `composition.write` with the panel's
+`meta areas` change row.
 
 ### Subcommand: `priority <phaseId> <tier|--clear>` — the legacy spelling
 

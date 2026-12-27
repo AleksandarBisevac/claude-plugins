@@ -1441,6 +1441,11 @@ def _binding_cases(check):
               % (_detail(rep, "worktree env"),),
               "npm ci" in _detail(rep, "worktree env")
               and "undeclared-change" in _detail(rep, "worktree env"))
+        check("tbd10b ...and that the setup must run the code generation the "
+              "gate needs as well as the install, and that it runs in base "
+              "trees too: %r" % (_detail(rep, "worktree env"),),
+              "code generation" in _detail(rep, "worktree env")
+              and "base tree" in _detail(rep, "worktree env"))
     finally:
         _harness.remove_tree(tmp)
 

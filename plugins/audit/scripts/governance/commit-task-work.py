@@ -1271,7 +1271,8 @@ def coauthor_note(manifest, task, models, ledger, basis=LEDGER_BASIS):
 
 # --- the commit ---------------------------------------------------------------
 def message_parts(task_id, subject, manifest, models=()):
-    """`(header, coauthor)` of a task commit: the conventional subject, and the
+    """`(header, coauthor)` of a task commit: the conventional header as a
+    `(lead, subject)` pair, which the commit builders fit, and the
     co-author paragraph naming `models` - the ids `writer_models` read for
     the task's current start - when the plan asks for one, else None
     (`_scoped_commit.task_coauthor`).
@@ -1295,8 +1296,8 @@ def message_parts(task_id, subject, manifest, models=()):
     ctype = block.get("type")
     ctype = ctype if isinstance(ctype, str) and ctype.strip() \
         else DEFAULT_COMMIT_TYPE
-    header = "%s(%s): %s - %s" % (ctype.strip(), task_id, SUBJECT_LEAD,
-                                  subject or DEFAULT_SUBJECT)
+    header = ("%s(%s): %s - " % (ctype.strip(), task_id, SUBJECT_LEAD),
+              subject or DEFAULT_SUBJECT)
     return header, _scoped_commit.task_coauthor(manifest, models)
 
 
@@ -1444,8 +1445,8 @@ def build_parser():
                         dest="commit_timeout", metavar="SECONDS",
                         help="how long `git commit` - and the pre-commit hook "
                              "it runs - may take before its whole process "
-                             "group is killed (default: the built-in limit, "
-                             "which a slow hook may need raised)")
+                             "group is killed (default: the config's "
+                             "executor.commitSeconds, else the built-in limit)")
     parser.add_argument("--json", action="store_true", dest="as_json")
     return _claude_home.attach_usage_hint(parser)
 
@@ -1824,13 +1825,12 @@ STATE_NOTHING_UNCOMMITTED = ("nothing uncommitted: the phase's manifest file, "
 
 
 def state_header(phase_id, subject):
-    """The header line of a state commit: a conventional subject, bounded by
-    commitlint's default `header-max-length` (`_scoped_commit.fitted_header`),
-    since a repository that refuses it does so after the files are staged."""
-    return _scoped_commit.fitted_header(
-        "%s(%s): %s %s - " % (COMMIT_TYPE, COMMIT_SCOPE, STATE_SUBJECT_LEAD,
-                              phase_id),
-        subject or STATE_DEFAULT_SUBJECT)
+    """The `(lead, subject)` header of a state commit; the commit builders fit
+    it to commitlint's default `header-max-length`
+    (`_scoped_commit.header_line`)."""
+    return ("%s(%s): %s %s - " % (COMMIT_TYPE, COMMIT_SCOPE, STATE_SUBJECT_LEAD,
+                                  phase_id),
+            subject or STATE_DEFAULT_SUBJECT)
 
 
 def state_targets(phase, manifest_path, project, git_root, config=None):
@@ -2418,6 +2418,11 @@ def main(argv, out=print):
     project = os.path.abspath(args.project) if args.project \
         else _output.project_of_manifest(args.manifest)
     git_root = _invariants.git_root_for(manifest, project)
+    if args.commit_timeout is None:
+        # The flag wins; without it the project's `executor.commitSeconds`
+        # bounds the commit, and None leaves `_scoped_commit.COMMIT_SECONDS`.
+        args.commit_timeout = _config_rules.commit_seconds_setting(
+            _journal_io.load_config(project))
     if args.state:
         return main_state(args, manifest, project, git_root, out)
 

@@ -163,6 +163,54 @@ def _cases(check):
           and M.resolve_skills({"meta": {"areas": {"a": {"skills": "conv"}}}},
                                {"area": "a"}, None) == [])
 
+    # --- (fr) areas reached by where a task's files sit --------------------------
+    # The plan's areas are registered with roots and the phase carries no tag, so
+    # before the file-root level every case here resolved only the task's own list.
+    fr_man = {"meta": {"defaultSkills": ["house"],
+                       "areas": {"web": {"root": "services/web", "skills": ["web-conv"]},
+                                 "api": {"root": "services/api/",
+                                         "skills": ["api-conv", "house"]},
+                                 "docs": {"skills": ["docs-conv"]}}}}
+
+    def fr(files, skills=None):
+        task = {"files": files}
+        if skills is not False:
+            task["skills"] = skills if skills is not None else ["own"]
+        return M.resolve_skills(fr_man, {"id": "P1"}, task)
+
+    check("fr1 a task of an untagged phase declaring services/api/x.py resolves "
+          "the skills of the area rooted at services/api, between the plan default "
+          "and its own: %r" % (fr(["services/api/x.py"]),),
+          fr(["services/api/x.py"]) == ["house", "api-conv", "own"])
+    check("fr2 THE TWIN: a root services/api does not hold services/api-v2/x.py: %r"
+          % (fr(["services/api-v2/x.py"]),),
+          fr(["services/api-v2/x.py"]) == ["house", "own"])
+    check("fr3 a `:line` suffix is dropped before matching: %r"
+          % (fr(["services/api/x.py:12"]),),
+          fr(["services/api/x.py:12"]) == ["house", "api-conv", "own"])
+    check("fr4 a glob is held by its fixed prefix: services/api/**/*.py matches, "
+          "services/*.py does not: %r"
+          % ((fr(["services/api/**/*.py"]), fr(["services/*.py"])),),
+          fr(["services/api/**/*.py"]) == ["house", "api-conv", "own"]
+          and fr(["services/*.py"]) == ["house", "own"])
+    check("fr5 skills null on the task still resolves to [] over a held root",
+          fr(["services/api/x.py"], skills=False) == ["house", "api-conv"]
+          and M.resolve_skills(fr_man, {}, {"files": ["services/api/x.py"],
+                                            "skills": None}) == [])
+    check("fr6 several held roots load in REGISTRY order, not files order, and a "
+          "tagged area comes before a file-root one: %r"
+          % (M.resolve_skills(fr_man, {"area": "api"},
+                              {"files": ["services/api/a.py", "services/web/b.py"]}),),
+          fr(["services/api/a.py", "services/web/b.py"])
+          == ["house", "web-conv", "api-conv", "own"]
+          and M.resolve_skills(fr_man, {"area": "api"},
+                               {"files": ["services/web/b.py"]})
+          == ["house", "api-conv", "web-conv"])
+    check("fr7 an area with no root, and a `files` value that is not a list, "
+          "contribute nothing at this level",
+          M.file_root_areas(fr_man, {"files": ["docs/x.md"]}) == []
+          and M.file_root_areas(fr_man, {"files": "services/api/x.py"}) == [])
+
     # --- (ds) the plan-wide default skill list -----------------------------------
     # `meta.defaultSkills` is the level ABOVE the areas: a plan whose phases carry
     # no area resolved nothing before it. The fixture's values are chosen so the
@@ -393,15 +441,24 @@ def _cases(check):
     f, w = M.validate_registry({"api": {}})
     check("g7 no root at all is a WARNING - the registry is informational",
           not f and len(w) == 1 and "no 'root'" in w[0], repr((f, w)))
-    _, w = M.validate_registry({"api": {"root": "/Users/me/proj/services/api"}})
-    check("g8 an absolute root warns: it cannot resolve in a second clone",
-          len(w) == 1 and "absolute" in w[0], repr(w))
-    _, w = M.validate_registry({"api": {"root": "C:/proj/api"}})
+    f, w = M.validate_registry({"api": {"root": "/Users/me/proj/services/api"}})
+    check("g8 an absolute root is a FINDING: it cannot resolve in a second clone",
+          len(f) == 1 and "absolute" in f[0] and w == [], repr((f, w)))
+    f, w = M.validate_registry({"api": {"root": "C:/proj/api"}})
     check("g9 ...including the Windows spelling, which has no leading slash",
-          len(w) == 1 and "absolute" in w[0], repr(w))
-    _, w = M.validate_registry({"api": {"root": "../sibling"}})
-    check("g10 a root outside the project directory warns",
-          len(w) == 1 and "outside" in w[0], repr(w))
+          len(f) == 1 and "absolute" in f[0] and w == [], repr((f, w)))
+    f, w = M.validate_registry({"api": {"root": "../sibling"}})
+    check("g10 a root leaving the project directory is a finding",
+          len(f) == 1 and "'..'" in f[0] and w == [], repr((f, w)))
+    f, w = M.validate_registry({"api": {"root": "services/../../x"}})
+    check("g10b ...and so is a '..' segment anywhere in it",
+          len(f) == 1 and "'..'" in f[0], repr((f, w)))
+    # The allow side of g8-g10b: a name that merely contains dots, and a root
+    # with a colon past the drive position, are ordinary relative paths.
+    f, w = M.validate_registry({"api": {"root": "services/..api/v1.2/a:b"},
+                                "web": {"root": "./apps/web"}})
+    check("g10c a relative root with dots inside a segment is accepted",
+          f == [] and w == [], repr((f, w)))
     _, w = M.validate_registry({"api": {"root": "a", "reviewskill": "x"}})
     check("g11 a miscased key warns rather than being a reviewer that never runs",
           len(w) == 1 and "unknown key" in w[0], repr(w))

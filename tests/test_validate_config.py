@@ -388,12 +388,33 @@ def _schema_known_cases(check):
                  "writerModel": "opus", "writerBudgetUsd": 2.5,
                  "writerEffort": "high", "phaseGateOnly": True,
                  "driveWithoutModel": True, "sessionMcp": [],
-                 "taskGateAlways": ["tests/test_x.py"]}.get(key)
+                 "taskGateAlways": ["tests/test_x.py"],
+                 "commitSeconds": 600}.get(key)
         _findings, warnings = _config_rules.validate_config(
             {"executor": {key: value}})
         unknown = [w for w in warnings if "unknown executor key" in w]
         check("sk4 executor.%s validates without an unknown-key warning: %r"
               % (key, unknown), unknown == [])
+    check("cs1 executor.commitSeconds is a schema key and a known executor key",
+          "commitSeconds" in executor_keys
+          and "commitSeconds" in _config_rules.KNOWN_EXECUTOR)
+    for bad in (0, -1, "600", True, None):
+        findings, _w = _config_rules.validate_config(
+            {"executor": {"commitSeconds": bad}})
+        hits = [f for f in findings if "executor.commitSeconds" in f]
+        check("cs2 executor.commitSeconds %r is a finding: %r" % (bad, hits),
+              len(hits) == 1)
+    for good in (2, 0.5, 86400):
+        findings, warnings = _config_rules.validate_config(
+            {"executor": {"commitSeconds": good}})
+        check("cs3 executor.commitSeconds %r is accepted with no finding and no "
+              "warning: %r" % (good, findings + warnings),
+              findings == [] and warnings == []
+              and _config_rules.commit_seconds_setting(
+                  {"executor": {"commitSeconds": good}}) == good)
+    check("cs4 an absent executor.commitSeconds reads as None - the built-in "
+          "bound, never a second literal",
+          _config_rules.commit_seconds_setting({}) is None)
     # the twin: the warning still fires for a key the schema does not list
     _findings, warnings = _config_rules.validate_config(
         {"executor": {"taskGateAlwayz": []}})

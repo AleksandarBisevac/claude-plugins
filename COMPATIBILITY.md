@@ -380,6 +380,16 @@ current. Neither is legacy, and a mutating command does not nudge you off either
   `task.skills: null` still opts a task out of the plan default as well as the area's.
   Ceasing to read the key, or reading it after the area's skills instead of before them, is a
   major.
+- **An area's `root` now adds its `skills` to every task declaring a file under it, and that
+  is additive resolution, not a reinterpretation.** After the phase's tagged areas and before
+  `task.skills`, a task now also loads the `skills` of every registered area whose `root` holds
+  one of its declared files, in registry order and deduped at the first mention. A plan whose
+  untagged phases declare files under a registered root therefore loads MORE skills after an
+  upgrade; no skill it loaded before is dropped, and the skills it loaded before keep their
+  relative order. A task opts out with `task.skills: null`, which still stops every level and
+  resolves to none; there is no opt-out for this level alone. An area without `root`
+  contributes nothing at this level. Ceasing to read `root` here, or letting a file-root area
+  outrank a tagged one, is a major.
 - **An expired mute is a warning, never a finding.** Every mutating verb refuses a plan that
   already carries a finding, and the default status gate fails on one, so a finding triggered by
   a date would freeze every verb — including `unmute`, the verb that lifts it — and fail every
@@ -498,6 +508,17 @@ current. Neither is legacy, and a mutating command does not nudge you off either
   `no-test-evidence` trip on such a subject; neither is in `DEFAULT_GATE`, and the
   validator and `/audit:doctor` still report the record as a warning, so the default
   gate's verdict over a plan holding one is what it was.
+- **That a cancelled subject's evidence pointer still trips a test-evidence
+  condition.** A task or phase whose own status is `cancelled` will never be signed
+  off, so its `testEvidence` pointer is history: it trips neither `failing-tests` nor
+  `no-test-evidence`, and `--json`'s `testEvidence` lists it under `leftOutCancelled`
+  instead of `failing`, `noVerdict`, `unrecognised` or a gap class. This turns a gate
+  that refused such a plan into one that passes it, so it is stated here rather than
+  left to the gate's output: the gate's text names each subject it left out and why,
+  and the pointer itself stays on the record. The subject's workflow status decides
+  it, never the pointer's own word, so a `cancelled` run recorded on a task still in
+  progress trips `failing-tests` as before, and a pending, in-progress or blocked
+  subject's red is never left out.
 - **The CONTENTS of a cache block the plugin writes for itself.**
   `meta.ado.hierarchy`, `meta.ado.parentCandidates` and `meta.ado.connection` are
   cached *evidence*, re-derived by the `/audit:sync` subcommand that owns each one —
@@ -580,6 +601,15 @@ is still true of a nested key.
   as green there and the cost is paid by whoever clones. Set `"warn"` to keep the
   diagnosis and lose the refusal, or `"off"` to restore the previous behaviour
   exactly.
+
+  **`audit-task.py add` without `--skills` breaks it for a flag rather than a key, and
+  is recorded here as the same kind of exception.** An unchanged `add` call that names
+  no skills used to write `skills: []`; it now writes the skills the proposer finds for
+  the task's files and subject that a clone would load, and prints the rest with an
+  offer to vendor them. `add --from-file` does the same for a batch task with no
+  `skills` key, a fix task also inherits its source task's skills, and materializing a
+  parked phase gives a task carrying no skills the same proposals. Pass
+  `--no-skill-proposal` to keep the old result exactly; `--skills ''` also writes `[]`.
 
   **`review.perTask` breaks this promise a second time, and ships in a minor release
   by the maintainer's decision** — a recorded exception to the rule that a changed
@@ -667,7 +697,9 @@ is still true of a nested key.
   written — and an absent `worktreeSetup` or `worktreeRoot` is read only once a wave
   runs. A *declared* `worktreeSetup` is no longer wave-only: it also runs on the phase
   checkout, when `manage-worktrees.py add` makes it and before every gate the drive
-  launches there, at `waveWidth` 1 as well. `/audit:init` writes `"waveWidth": "auto"` into a config it *creates*, and never
+  launches there, at `waveWidth` 1 as well, and in the tree the drive builds at a red's
+  base commit before it measures the base there - a widening of where the declared key
+  acts, not a change of what it means. `/audit:init` writes `"waveWidth": "auto"` into a config it *creates*, and never
   into one that already exists, so waves are new behaviour only for a project set up
   from this release on.
 
@@ -688,6 +720,12 @@ is still true of a nested key.
   this paragraph against the code; `tests/test_run_test_gate.py` (`pgo`) and
   `tests/test__verdict_binding.py` (`vb38`, `vb39`) are what hold the behaviour it
   describes.
+
+  **`executor.commitSeconds` is an added key and keeps it.** Absent, one `git commit`
+  the plugin makes is bounded by the built-in 600 seconds, as before. Set, it is a
+  positive number of seconds that bounds that commit, hooks included;
+  `commit-task-work.py --commit-timeout` still wins over it. A value that is not a
+  positive number is refused by the validator.
 
   **`executor.taskGateAlways` is an added key and keeps it.** Absent or empty, a task's
   gate defers exactly what it deferred before. Set, it is a list of suite paths: a suite

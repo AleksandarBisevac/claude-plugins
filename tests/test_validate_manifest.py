@@ -321,6 +321,7 @@ def _cases(record):
         _cases_never_raises(record, path2)
         _cases_directory_entries(record)
         _cases_default_skills(record, path2)
+        _cases_note_origin(record)
         _cases_written_twice(record)
     finally:
         if os.path.exists(path2):
@@ -1609,6 +1610,30 @@ def _cases_default_skills(record, path):
     record("dsk3 a list holding a non-string entry is refused (exit 1) too - the "
            "per-entry half of the rule, which dsk2 cannot reach: %r" % (out_num,),
            code_num == 1 and "meta.defaultSkills" in out_num)
+
+
+def _cases_note_origin(record):
+    """A task note's `origin` and `from` are described by the schema: strings
+    validate silently, and a `from` that is not a string is named at its path."""
+    import _manifest_rules                                        # noqa: E402
+    schema, unreadable = _manifest_rules.load_validation_schema()
+
+    def _lines_for(note):
+        plan = _valid_manifest()
+        plan["phases"][0]["tasks"][0]["notes"] = [note]
+        found, warned = M.validate(plan, schema=schema)
+        return _schema_lines(found + warned)
+
+    carried = {"at": "2026-12-01T10:00:00Z", "text": "use the retry path",
+               "origin": "operator", "from": "P0.1"}
+    record("nf1 ALLOW: a carried operator note - `origin` and `from` both "
+           "strings - draws no schema line: %r" % (_lines_for(carried),),
+           unreadable == [] and _lines_for(carried) == [])
+    bad = _lines_for(dict(carried, **{"from": 7}))
+    record("nf2 a `from` that is a number is named at the note's path, once, so "
+           "nf1 is quiet because the key is described and not because the note "
+           "is unchecked: %r" % (bad,),
+           len(bad) == 1 and "notes[0].from" in bad[0], bad)
 
 
 def _selftest():

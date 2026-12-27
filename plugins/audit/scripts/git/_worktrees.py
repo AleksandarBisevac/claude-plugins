@@ -238,6 +238,40 @@ def read_provenance(tree_path, run=None, expect_branch=None, expect_task=None):
     return {"ours": True, "record": rec, "basis": path}
 
 
+def task_tree_home(root, run=None):
+    """None when `root` is not a task tree, else {"taskId", "phaseTree",
+    "refusal"} -- the tree a plan write made at `root` belongs in.
+
+    A task tree's plan is replaced by the phase tree's at integration, so the
+    phase tree is where a record made there is kept. A task tree is a worktree
+    whose plugin marker names a `taskId`; the marker's `phaseTree` is the tree
+    it was cut from. `refusal` is "" when that tree is a directory and the
+    sentence naming it when it is not -- a write redirected to a tree that is
+    gone has nowhere to land, and the task tree's copy is the one that is lost.
+    A marker that cannot be read, or that is not the plugin's, is not a task
+    tree: every caller then writes where it stands, as it does in a phase tree.
+    """
+    prov = read_provenance(root, run=run)
+    rec = prov.get("record") or {}
+    if prov.get("ours") is not True or not rec.get("taskId"):
+        return None
+    task_id = str(rec["taskId"])
+    phase_tree = rec.get("phaseTree")
+    if not phase_tree:
+        return {"taskId": task_id, "phaseTree": None,
+                "refusal": "%s is task %s's tree but its marker %s names no "
+                           "phaseTree, so the plan this write belongs in cannot "
+                           "be found" % (native_spelling(root), task_id,
+                                         prov.get("basis"))}
+    if not os.path.isdir(phase_tree):
+        return {"taskId": task_id, "phaseTree": phase_tree,
+                "refusal": "%s is task %s's tree and its marker names the phase "
+                           "tree %s, which is not a directory any more - nothing "
+                           "written" % (native_spelling(root), task_id,
+                                        native_spelling(phase_tree))}
+    return {"taskId": task_id, "phaseTree": phase_tree, "refusal": ""}
+
+
 def phase_settled(phase, terminal, status_of=None):
     """{"settled", "why"} -- has the plugin FINISHED with this phase?
 

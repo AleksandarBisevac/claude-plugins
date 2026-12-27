@@ -35,6 +35,10 @@ waits for it); an unknowable base is `gate-red-base-unknown` (execute-task.md).
   can't run (infra) → don't burn an attempt, human action item; interrupted → `/audit:resume`.
   **A `rerun` answer measures:** the next gate run of that start gets `--no-reuse`, once — a
   reused red verdict would hand the same decision back.
+  **A commit run that committed is a landed commit**, refusal or not (a HEAD that moved): the
+  attempt's own commit closes the task and the refusal prints as a did-line; any other makes
+  `commit-refused` carry `landed` (the SHA) and `landedWhy`, withhold `override`, and `rerun`
+  closes on that SHA.
 - **One task per session:** the drive hands a writer session one task and never a second;
   `executor.maxHours` (default 3) bounds continuing one agent across tasks and no run reads it —
   `reference/execute-task.md`'s continuation rule.
@@ -66,11 +70,10 @@ either layout, but WRITES must target the right file:
   minted on both sides — for a human.
   **That promise belongs to `run`, not to this verb, for every verb `scripts/manifest/audit-task.py`
   exposes** (`add`, `scope`, `retarget`, `cancel`, `start`, `done`) — each takes a task or phase id from
-  wherever the caller happens to be standing, so a call against phase X's id while standing on phase
-  Y's branch lands in X's shard from the wrong branch, which is the merge conflict this promise says
-  the layout avoids. The script prints a **warning, never a refusal** — naming both branches — the
+  wherever the caller stands, so a call against phase X's id on phase Y's branch lands in X's shard
+  from the wrong branch, the merge conflict this promise says the layout avoids. The script prints a **warning, never a refusal** — naming both branches — the
   moment a write of its own lands this way; it stays silent when the target phase records no branch at
-  all, which is most of them, and when git cannot be asked at all, since neither leaves anything to
+  all, and when git cannot be asked at all, since neither leaves anything to
   compare the write against.
 - **Single-file layout** (no phase carries a `shard`; `meta.version: 2` or absent): it's all
   one file, as before.
@@ -80,10 +83,9 @@ either layout, but WRITES must target the right file:
   separate worktrees, or when the index is large enough that per-phase context cost matters — one
   session with few phases is better off single-file. If asked, say that; do not volunteer it on
   every write. The command is **`/audit:layout <sharded|single-file>`** and it moves in **either**
-  direction, so there is no direction to apologise for — the doer underneath is
-  `migrate-manifest.py --to=sharded|single-file`, named here as well so this paragraph survives a
-  command rename. The reverse has a cost the forward one does not, and `layout.md` is where it is
-  stated rather than here. (`/audit:migrate` is the legacy spelling of `/audit:layout sharded`,
+  direction — the doer underneath is `migrate-manifest.py --to=sharded|single-file`, named here
+  too so this paragraph survives a command rename. The reverse has a cost the forward one does
+  not; `layout.md` states it. (`/audit:migrate` is the legacy spelling of `/audit:layout sharded`,
   kept for existing transcripts and slated for removal.)
 
 Below, "**Edit the phase's manifest file**" means the shard in the sharded layout, the one file otherwise.
@@ -119,10 +121,9 @@ mutating commands (`next`, `run`, `phase`, `review`, `resume`) run all of 1–6 
    silently. Read it, never recompute it:
    `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/status/audit-status.py" <manifestPath> --json --section usage`
    carries `budgets.phases[]` with `spent`, `budget`, `pct` and `over` already resolved.
-   **`--section` is why this is not the whole rollup.** This step needs one array and used to
-   read the entire payload to reach it, which on a long-lived plan is tens of kilobytes of
-   context spent per phase start. The projection is the same payload's key, not a
-   recomputation of it, so nothing here can disagree with what `--json` says.
+   **`--section` keeps this from reading the whole rollup** - tens of kilobytes of context per
+   phase start on a long-lived plan. The projection is the same payload's key, not a
+   recomputation, so nothing here can disagree with what `--json` says.
    - **`pct` under 80** — say nothing. A phase inside its budget is not news.
    - **`pct` 80–99** — one line, once per phase per session:
      `[BUDGET] <id> at <pct>% (<spent> of <budget>) — <n> task(s) still to run.` Then continue.
@@ -734,7 +735,7 @@ decision you answer), `ask` (one the human answers first), `review` (the phase r
 `wait` (something outside the drive finishes first), `done` and `stop`. `drive-phase.py`'s
 `SIGNAL_VERBS` maps every step to one, and `test_drive_phase.py` fails a step that has none.
 `next <phase> --explain <subject>` prints the step whole: the decision with its options, the
-rule, a stop's own words. Relay the line and lay no other progress out by hand; nothing checks
+rule, a stop's own words, read-only. Relay the line and lay no other progress out by hand; nothing checks
 either, so the run's transcript is the only record of it. One line is yours,
 since no step prints it: a refusal of your own tool call by the classifier is
 `[NO-VERDICT] <taskId> — classifier gave no verdict (unavailable, no retry spent)`.

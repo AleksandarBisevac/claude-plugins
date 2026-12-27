@@ -1450,7 +1450,7 @@
     {
       "id": "P230",
       "title": "Every item of the second field report fixed",
-      "status": "pending",
+      "status": "in_progress",
       "shard": "phases/P230.json"
     },
     {
@@ -1511,7 +1511,11 @@
       "P215.28",
       "P219.6",
       "P222.11-zia",
-      "P222.13-zia"
+      "P222.13-zia",
+      "P230.4",
+      "P230.14",
+      "P230.21-5a4",
+      "P230.23-5a4"
     ],
     ".claude/hooks/require-claim-block.py": [
       "P37.2",
@@ -2066,7 +2070,8 @@
       "P233.2",
       "P233.4",
       "P234.5",
-      "P235.4"
+      "P235.4",
+      "P230.19-5a4"
     ],
     "CONTRIBUTING.md": [
       "P2.2",
@@ -3106,7 +3111,8 @@
       "P168.4",
       "P169.38-6l3",
       "P195.6-fj9",
-      "P195.9-fj9"
+      "P195.9-fj9",
+      "P230.10"
     ],
     "SECURITY.md": [
       "P2.2",
@@ -3741,6 +3747,9 @@
       "P228.8",
       "P229.7",
       "P230.11",
+      "P230.5",
+      "P230.19-5a4",
+      "P230.8",
       "P231.1",
       "P233.11",
       "P233.12",
@@ -3878,6 +3887,7 @@
       "P224.21-m69",
       "P224.22-m69",
       "P230.13",
+      "P230.20-5a4",
       "P231.16",
       "P234.13"
     ],
@@ -4091,6 +4101,8 @@
       "P222.11-zia",
       "P230.10",
       "P230.14",
+      "P230.23-5a4",
+      "P230.30-5a4",
       "P231.21",
       "P231.22"
     ],
@@ -4356,7 +4368,8 @@
       "P155.48-gfj",
       "P156.3",
       "P161.5-toy",
-      "P212.5"
+      "P212.5",
+      "P230.19-5a4"
     ],
     "plugins/audit/hooks/_config.py": [
       "P1.1",
@@ -5007,7 +5020,10 @@
       "P234.13",
       "P234.17",
       "P235.10",
-      "P231.22"
+      "P231.22",
+      "P230.16-5a4",
+      "P230.20-5a4",
+      "P230.35-5a4"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -5178,6 +5194,10 @@
       "P222.13-zia",
       "P230.4",
       "P230.14",
+      "P230.18-5a4",
+      "P230.21-5a4",
+      "P230.23-5a4",
+      "P230.30-5a4",
       "P231.1",
       "P231.13",
       "P231.21",
@@ -5430,6 +5450,7 @@
       "P228.12",
       "P229.2",
       "P230.5",
+      "P230.33-5a4",
       "P231.6",
       "P232.21",
       "P232.24",
@@ -5852,6 +5873,7 @@
       "P194.3-4hm",
       "P195.4-fj9",
       "P195.14-fj9",
+      "P230.21-5a4",
       "P234.9"
     ],
     "plugins/audit/scripts/git/close-phase.py": [
@@ -5969,7 +5991,8 @@
       "P212.5",
       "P212.11-wn7",
       "P212.15-wn7",
-      "P215.7"
+      "P215.7",
+      "P230.19-5a4"
     ],
     "plugins/audit/scripts/governance/_evidence_io.py": [
       "P29.4",
@@ -6122,7 +6145,9 @@
       "P217.16-2b2",
       "P229.13",
       "P234.1",
-      "P234.20"
+      "P234.20",
+      "P230.22-5a4",
+      "P230.32-5a4"
     ],
     "plugins/audit/scripts/governance/_invariants.py": [
       "P22.5",
@@ -6768,7 +6793,8 @@
       "P229.16",
       "P234.1",
       "P234.19",
-      "P234.20"
+      "P234.20",
+      "P230.22-5a4"
     ],
     "plugins/audit/scripts/governance/stamp-verification.py": [
       "P43.4",
@@ -6966,6 +6992,11 @@
       "P225.1",
       "P226.1",
       "P228.8",
+      "P230.1",
+      "P230.3",
+      "P230.10",
+      "P230.11",
+      "P230.19-5a4",
       "P231.21"
     ],
     "plugins/audit/scripts/manifest/_commit_trail.py": [
@@ -7080,6 +7111,7 @@
       "P224.16-m69",
       "P224.44-m69",
       "P229.2",
+      "P230.5",
       "P231.6"
     ],
     "plugins/audit/scripts/manifest/_manifest_phases.py": [
@@ -7602,6 +7634,9 @@
       "P230.8",
       "P230.9",
       "P230.10",
+      "P230.21-5a4",
+      "P230.6",
+      "P230.33-5a4",
       "P231.3",
       "P231.6",
       "P231.9",
@@ -8278,6 +8313,7 @@
       "P209.11-9dw",
       "P210.6-meb",
       "P225.3",
+      "P230.19-5a4",
       "P234.8"
     ],
     "plugins/audit/scripts/status/_doctor_trail.py": [
@@ -8598,7 +8634,9 @@
       "P234.8",
       "P234.13",
       "P234.16",
-      "P235.7"
+      "P235.7",
+      "P230.20-5a4",
+      "P230.21-5a4"
     ],
     "plugins/audit/scripts/status/audit-status.py": [
       "P3.2",
@@ -11092,7 +11130,10 @@
       "P215.34",
       "P217.3",
       "P222.16-zia",
-      "P226.1"
+      "P226.1",
+      "P230.7",
+      "P230.15",
+      "P230.22-5a4"
     ],
     "tools/check-example-ledgers.py: a committed row whose status is not a schema enum member is a finding, and so is a passed verdict carrying a mutated tree": [
       "P32.10"
@@ -11550,6 +11591,26 @@
       "P228.28-o5v",
       "P229.3",
       "P229.4",
+      "P230.1",
+      "P230.4",
+      "P230.5",
+      "P230.8",
+      "P230.9",
+      "P230.10",
+      "P230.11",
+      "P230.13",
+      "P230.14",
+      "P230.17-5a4",
+      "P230.18-5a4",
+      "P230.19-5a4",
+      "P230.20-5a4",
+      "P230.21-5a4",
+      "P230.23-5a4",
+      "P230.27-5a4",
+      "P230.30-5a4",
+      "P230.33-5a4",
+      "P230.35-5a4",
+      "P230.41-5a4",
       "P231.19"
     ],
     "tools/redfirst.sh": [
@@ -11665,7 +11726,13 @@
       "P228.10",
       "P228.8",
       "P228.17-o5v",
-      "P228.21-o5v"
+      "P228.21-o5v",
+      "P230.3",
+      "P230.6",
+      "P230.8",
+      "P230.13",
+      "P230.20-5a4",
+      "P230.33-5a4"
     ],
     "tools/ui-tests/evidence-badge.test.mjs": [
       "P32.7",
@@ -11937,7 +12004,10 @@
       "P215.26",
       "P215.41-8u5",
       "P222.6",
-      "P222.13-zia"
+      "P222.13-zia",
+      "P230.2",
+      "P230.3",
+      "P230.4"
     ],
     ".claude/hooks/arm-release-bypass.py": [
       "P80.11",
@@ -13305,7 +13375,25 @@
       "P228.34-o5v",
       "P228.37-o5v",
       "P229.9",
-      "P229.10"
+      "P229.10",
+      "P230.4",
+      "P230.6",
+      "P230.10",
+      "P230.12",
+      "P230.13",
+      "P230.14",
+      "P230.17-5a4",
+      "P230.19-5a4",
+      "P230.22-5a4",
+      "P230.23-5a4",
+      "P230.24-5a4",
+      "P230.25-5a4",
+      "P230.35-5a4",
+      "P230.36-5a4",
+      "P230.37-5a4",
+      "P230.38-5a4",
+      "P230.39-5a4",
+      "P230.40-5a4"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -13384,7 +13472,9 @@
       "P148.3",
       "P148.14-xpz",
       "P224.20-m69",
-      "P226.4-d37"
+      "P226.4-d37",
+      "P230.27-5a4",
+      "P230.41-5a4"
     ],
     "docs/research/guard-refusals-by-owner.md": [
       "P110.1",
@@ -13889,7 +13979,9 @@
       "P222.11-zia",
       "P222.12-zia",
       "P224.20-m69",
-      "P224.22-m69"
+      "P224.22-m69",
+      "P230.18-5a4",
+      "P230.30-5a4"
     ],
     "tools/stream-cost.py": [
       "P117.1",
@@ -14387,6 +14479,15 @@
       "P230.6",
       "P230.13",
       "P230.14",
+      "P230.19-5a4",
+      "P230.22-5a4",
+      "P230.23-5a4",
+      "P230.24-5a4",
+      "P230.25-5a4",
+      "P230.36-5a4",
+      "P230.37-5a4",
+      "P230.38-5a4",
+      "P230.39-5a4",
       "P231.1",
       "P231.4",
       "P231.5",
@@ -14668,6 +14769,8 @@
       "P228.21-o5v",
       "P230.6",
       "P230.13",
+      "P230.20-5a4",
+      "P230.33-5a4",
       "P232.23",
       "P232.25",
       "P233.5",
@@ -14806,6 +14909,7 @@
       "P230.9",
       "P230.10",
       "P230.11",
+      "P230.21-5a4",
       "P231.6",
       "P232.21",
       "P233.3",
@@ -14843,6 +14947,7 @@
       "P131.1",
       "P131.2",
       "P156.12-3st",
+      "P230.11",
       "P235.2"
     ],
     "plugins/audit/tests/test__task_outputs.py": [
@@ -15671,6 +15776,8 @@
       "P228.12",
       "P228.18-o5v",
       "P230.10",
+      "P230.8",
+      "P230.11",
       "P231.2",
       "P231.10",
       "P231.19",
@@ -15881,7 +15988,9 @@
       "P221.3",
       "P221.22-sgf",
       "P224.35-m69",
-      "P224.43-m69"
+      "P224.43-m69",
+      "P230.17-5a4",
+      "P230.35-5a4"
     ],
     "tests/fixtures/pricing-page-2026-10-10.md": [
       "P131.1"
@@ -15990,7 +16099,10 @@
       "P228.28-o5v",
       "P229.11",
       "P229.13",
-      "P229.14"
+      "P229.14",
+      "P230.10",
+      "P230.27-5a4",
+      "P230.41-5a4"
     ],
     "tests/test__areas.py": [
       "P131.1",
@@ -16147,7 +16259,11 @@
       "P229.8",
       "P230.3",
       "P229.14",
-      "P229.16"
+      "P229.16",
+      "P230.1",
+      "P230.10",
+      "P230.11",
+      "P230.19-5a4"
     ],
     "tests/test__demo_cast.py": [
       "P131.1",
@@ -16250,7 +16366,8 @@
       "P224.21-m69",
       "P224.30-m69",
       "P224.43-m69",
-      "P228.12"
+      "P228.12",
+      "P230.10"
     ],
     "tests/test__doctor_ado.py": [
       "P131.1",
@@ -16302,6 +16419,7 @@
       "P215.41-8u5",
       "P219.1",
       "P225.3",
+      "P230.19-5a4",
       "P234.8"
     ],
     "tests/test__doctor_trail.py": [
@@ -16354,6 +16472,7 @@
       "P225.7-aqu",
       "P228.12",
       "P228.28-o5v",
+      "P230.10",
       "P231.22"
     ],
     "tests/test__evidence_io.py": [
@@ -16530,7 +16649,21 @@
       "P228.37-o5v",
       "P229.13",
       "P234.1",
-      "P234.20"
+      "P234.20",
+      "P230.4",
+      "P230.6",
+      "P230.13",
+      "P230.14",
+      "P230.22-5a4",
+      "P230.19-5a4",
+      "P230.23-5a4",
+      "P230.24-5a4",
+      "P230.25-5a4",
+      "P230.32-5a4",
+      "P230.36-5a4",
+      "P230.37-5a4",
+      "P230.38-5a4",
+      "P230.39-5a4"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -16581,6 +16714,8 @@
       "P228.21-o5v",
       "P230.6",
       "P230.13",
+      "P230.20-5a4",
+      "P230.33-5a4",
       "P232.23",
       "P232.25",
       "P233.5",
@@ -16784,6 +16919,11 @@
       "P226.1",
       "P228.2",
       "P228.8",
+      "P230.1",
+      "P230.3",
+      "P230.10",
+      "P230.11",
+      "P230.19-5a4",
       "P231.6",
       "P232.24"
     ],
@@ -16826,7 +16966,8 @@
       "P195.13-fj9",
       "P199.9",
       "P215.29",
-      "P224.17-m69"
+      "P224.17-m69",
+      "P230.11"
     ],
     "tests/test__merge_install.py": [
       "P131.1",
@@ -16842,7 +16983,8 @@
       "P148.4",
       "P161.9-toy",
       "P195.5-fj9",
-      "P209.2-9dw"
+      "P209.2-9dw",
+      "P230.26-5a4"
     ],
     "tests/test__panel_composition.py": [
       "P131.1",
@@ -17102,7 +17244,32 @@
       "P228.32-o5v",
       "P228.34-o5v",
       "P228.37-o5v",
-      "P229.3"
+      "P229.3",
+      "P230.3",
+      "P230.4",
+      "P230.5",
+      "P230.6",
+      "P230.8",
+      "P230.9",
+      "P230.10",
+      "P230.13",
+      "P230.14",
+      "P230.16-5a4",
+      "P230.18-5a4",
+      "P230.19-5a4",
+      "P230.21-5a4",
+      "P230.22-5a4",
+      "P230.23-5a4",
+      "P230.24-5a4",
+      "P230.25-5a4",
+      "P230.29-5a4",
+      "P230.30-5a4",
+      "P230.33-5a4",
+      "P230.36-5a4",
+      "P230.37-5a4",
+      "P230.38-5a4",
+      "P230.39-5a4",
+      "P230.40-5a4"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -17404,6 +17571,7 @@
       "P195.14-fj9",
       "P199.17",
       "P202.4-4cu",
+      "P230.21-5a4",
       "P234.9"
     ],
     "tests/test_ado_connect.py": [
@@ -17550,7 +17718,8 @@
       "P234.8",
       "P234.13",
       "P234.16",
-      "P235.7"
+      "P235.7",
+      "P230.20-5a4"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -17746,6 +17915,11 @@
       "P230.8",
       "P230.9",
       "P230.10",
+      "P230.18-5a4",
+      "P230.21-5a4",
+      "P230.27-5a4",
+      "P230.30-5a4",
+      "P230.33-5a4",
       "P231.3",
       "P231.6",
       "P231.9",
@@ -17813,6 +17987,8 @@
       "P230.2",
       "P230.3",
       "P230.4",
+      "P230.31-5a4",
+      "P230.34-5a4",
       "P234.9"
     ],
     "tests/test_commit_audit_state.py": [
@@ -18425,7 +18601,18 @@
       "P235.6",
       "P235.8",
       "P235.10",
-      "P231.22"
+      "P231.22",
+      "P230.19-5a4",
+      "P230.22-5a4",
+      "P230.23-5a4",
+      "P230.24-5a4",
+      "P230.25-5a4",
+      "P230.36-5a4",
+      "P230.37-5a4",
+      "P230.38-5a4",
+      "P230.39-5a4",
+      "P230.40-5a4",
+      "P230.41-5a4"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -18568,6 +18755,7 @@
       "P170.4-yl6",
       "P212.4",
       "P215.35",
+      "P230.21-5a4",
       "P235.2"
     ],
     "tests/test_journal_writes.py": [
@@ -18589,7 +18777,8 @@
       "P212.5",
       "P212.11-wn7",
       "P212.15-wn7",
-      "P215.7"
+      "P215.7",
+      "P230.19-5a4"
     ],
     "tests/test_materialize_proposal.py": [
       "P131.1"
@@ -18832,7 +19021,9 @@
       "P229.16",
       "P234.1",
       "P234.19",
-      "P234.20"
+      "P234.20",
+      "P230.22-5a4",
+      "P230.32-5a4"
     ],
     "tests/test_set_priority.py": [
       "P131.1"
@@ -19195,6 +19386,7 @@
       "P217.5",
       "P221.3",
       "P221.22-sgf",
+      "P230.28-5a4",
       "P231.19",
       "P234.10"
     ],
@@ -21174,7 +21366,8 @@
       "P230.10"
     ],
     "tests/test__skill_proposals.py": [
-      "P230.10"
+      "P230.10",
+      "P230.28-5a4"
     ],
     "changelog.d/P230.1.changed.md": [
       "P230.1"
@@ -21604,6 +21797,87 @@
     ],
     "changelog.d/P231.22.fixed.md": [
       "P231.22"
+    ],
+    "changelog.d/P230.16-5a4.fixed.md": [
+      "P230.16-5a4"
+    ],
+    "changelog.d/P230.17-5a4.fixed.md": [
+      "P230.17-5a4"
+    ],
+    "changelog.d/P230.18-5a4.fixed.md": [
+      "P230.18-5a4"
+    ],
+    "changelog.d/P230.26-5a4.fixed.md": [
+      "P230.26-5a4"
+    ],
+    "changelog.d/P230.27-5a4.fixed.md": [
+      "P230.27-5a4"
+    ],
+    "changelog.d/P230.28-5a4.fixed.md": [
+      "P230.28-5a4"
+    ],
+    "changelog.d/P230.20-5a4.added.md": [
+      "P230.20-5a4"
+    ],
+    "changelog.d/P230.22-5a4.fix.md": [
+      "P230.22-5a4"
+    ],
+    "changelog.d/P230.22-5a4.fixed.md": [
+      "P230.22-5a4"
+    ],
+    "changelog.d/P230.29-5a4.fixed.md": [
+      "P230.29-5a4"
+    ],
+    "changelog.d/P230.30-5a4.fixed.md": [
+      "P230.30-5a4"
+    ],
+    "changelog.d/P230.23-5a4.fixed.md": [
+      "P230.23-5a4"
+    ],
+    "changelog.d/P230.19-5a4.fixed.md": [
+      "P230.19-5a4"
+    ],
+    "changelog.d/P230.19-5a4.fix.md": [
+      "P230.19-5a4"
+    ],
+    "changelog.d/P230.24-5a4.fixed.md": [
+      "P230.24-5a4"
+    ],
+    "changelog.d/P230.25-5a4.added.md": [
+      "P230.25-5a4"
+    ],
+    "changelog.d/<task-id>.added.md": [
+      "P230.25-5a4"
+    ],
+    "changelog.d/P230.31-5a4.fixed.md": [
+      "P230.31-5a4"
+    ],
+    "changelog.d/P230.32-5a4.fixed.md": [
+      "P230.32-5a4"
+    ],
+    "changelog.d/P230.33-5a4.fixed.md": [
+      "P230.33-5a4"
+    ],
+    "changelog.d/P230.34-5a4.fixed.md": [
+      "P230.34-5a4"
+    ],
+    "changelog.d/P230.35-5a4.fixed.md": [
+      "P230.35-5a4"
+    ],
+    "changelog.d/P230.36-5a4.fixed.md": [
+      "P230.36-5a4"
+    ],
+    "changelog.d/P230.37-5a4.fixed.md": [
+      "P230.37-5a4"
+    ],
+    "changelog.d/P230.38-5a4.fixed.md": [
+      "P230.38-5a4"
+    ],
+    "changelog.d/P230.39-5a4.fixed.md": [
+      "P230.39-5a4"
+    ],
+    "changelog.d/P230.41-5a4.fixed.md": [
+      "P230.41-5a4"
     ]
   },
   "bugs": [
@@ -25185,6 +25459,86 @@
       "taskId": "P228.33-o5v",
       "fixedIn": "b15d896cf",
       "notes": "Fixed by P228.35-o5v (commit b15d896cf), the regression-mode re-add of cancelled P228.33-o5v that held the bug link; landed in merge d0e771f0e."
+    },
+    {
+      "id": "BUG-171-5a4",
+      "title": "tests/test_audit_doctor.py sx1, sx1b, sx1c red at HEAD run directly",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-27T01:27:22Z",
+      "reportedBy": null,
+      "description": "Run as python3 tests/test_audit_doctor.py --selftest in the task worktree, three cases about the standing-approval row fail the same way with and without the task's change: the doctor prints 'not armed - a high-risk task asks before its commit' where the case arms an approval first. Possibly environment-dependent (run outside the sweep's scratch HOME); not confirmed under the sweep.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-172-5a4",
+      "title": "_impact._declared_covers docstring says _impact sits below _task_outputs; they now share the floor layer",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-27T04:06:56Z",
+      "reportedBy": null,
+      "description": "plugins/audit/scripts/status/_impact.py _declared_covers docstring: 'spelled here because this module sits below _task_outputs and may not import it'. _task_outputs now sits in the same LAYERS row as _impact (tools/lints/_deps.py), so the reason is a same-layer edge, not a downward one; the conclusion (may not import it) still holds. Reword the reason.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-173-5a4",
+      "title": "orchestrator.md Executor skills bullet omits the file-root level resolve_skills now reads",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-27T06:29:47Z",
+      "reportedBy": null,
+      "description": "plugins/audit/reference/orchestrator.md (the Executor skills bullet, ~line 166) lists defaultSkills, each tag's areas skills, task.skills and says it is how _areas.resolve_skills orders them, but resolve_skills now also adds the skills of every area whose root holds a declared file between the tagged areas and task.skills; README.md and execute-task.md were updated, this reference was not. tests/test__refs.py ds11 compares only the three levels, so it cannot see the omission.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-174-5a4",
+      "title": "Low findings of the second field report's phase, carried for the next low batch",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-27T16:29:35Z",
+      "reportedBy": null,
+      "description": "The low-severity review findings left open when the phase answering the second and third field reports signed off. Each is carried onto this bug by the sign-off triage and listed under it; fix them together in one low-batch task before the next release.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-175-5a4",
+      "title": "gate_in_background ignores the base setup's cost",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-27T18:28:08Z",
+      "reportedBy": null,
+      "description": "drive-phase.py gate_in_background decides foreground vs background from the red steps' recorded means alone; the cost of executor.worktreeSetup in the base tree never enters that decision, so a project with a slow setup is only sent to the background after an inline cut, not before.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {

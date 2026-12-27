@@ -220,6 +220,8 @@ def _cases(check):
     _row_cases(check, tmp)
     _staging_cases(check, tmp, outside)
     _close_evidence_cases(check, tmp)
+    _header_fit_cases(check, tmp)
+    _commit_argv_scan_cases(check)
     _earlier_attempt_cases(check, tmp)
     _undeclared_changes_cases(check, tmp, outside)
     _harness.stage(check, "sc-ss", lambda c: _start_record_cases(c, tmp))
@@ -700,6 +702,103 @@ def _close_leftovers(repo, config_rel):
     left, during, _basis, named = AT._uncommitted_leftovers(
         repo, {}, mpath, {}, repo, plan, task)
     return left + during, [path for path, _why in named]
+
+
+# --- every header git is handed is fitted --------------------------------------
+def _built_header(tmp, name, header, delete):
+    """`(committed, header git recorded)` of one scoped commit in a fresh repo:
+    through `commit_from_index` when `delete` (a deletion only the index holds),
+    else through `stage_and_commit`'s pathspec commit."""
+    repo = _repo(tmp, name)
+    if delete:
+        os.remove(os.path.join(repo, "keep", "a.txt"))
+    else:
+        _write(os.path.join(repo, "keep", "a.txt"), "changed\n")
+    rel = "keep/a.txt"
+    kinds = M.classify(repo, [(rel, True)])
+    done = M.stage_and_commit(repo, [rel], kinds,
+                              [header, "a body line"], lambda found: "foreign")
+    return done["committed"], _git(repo, "log", "-1", "--format=%B").split(
+        "\n\n")[0]
+
+
+def _header_fit_cases(check, tmp):
+    lead = "feat(P1.1): audit - "
+    long_subject = "a long subject\nover two lines " + "z" * 120 + "."
+    for label, delete in (("pathspec", False), ("index", True)):
+        made, header = _built_header(tmp, "fit-%s" % (label,),
+                                     (lead, long_subject), delete)
+        check("sc-hf1-%s fit - the header the %s commit hands git is at most "
+              "HEADER_MAX_CHARS, one line, its `type(scope): ` lead intact and "
+              "the cut marked: %r" % (label, label, header),
+              made and len(header) <= M.HEADER_MAX_CHARS
+              and header.startswith(lead) and "\n" not in header
+              and header.endswith(M.SUBJECT_TRUNCATED)
+              and header[len(lead):].startswith("a long subject over two"))
+        made, header = _built_header(tmp, "quiet-%s" % (label,),
+                                     (lead, "short work"), delete)
+        check("sc-hf2-%s ...and a header with room passes through the %s "
+              "commit unchanged: %r" % (label, label, header),
+              made and header == lead + "short work")
+    made, header = _built_header(tmp, "stop", (lead, "the work. "), False)
+    check("sc-hf3 the subject's trailing full stop and whitespace are dropped "
+          "before git sees it: %r" % (header,),
+          made and header == lead + "the work")
+    check("sc-hf4 header_line leaves an inner full stop and a bare string "
+          "with no lead whole: %r"
+          % ([M.header_line((lead, "v1.2 of it")), M.header_line("plain")],),
+          M.header_line((lead, "v1.2 of it")) == lead + "v1.2 of it"
+          and M.header_line("plain") == "plain")
+
+
+# The only functions under scripts/ allowed to build a `git commit` argv, and
+# the call each must pass its paragraphs through.
+COMMIT_BUILDERS = {"stage_and_commit", "commit_from_index"}
+FITTING_CALL = "git_paragraphs(paragraphs)"
+
+
+def commit_argv_sites(root):
+    """`[(rel, function)]` of every list literal opening with `"commit"` in a
+    `.py` under `root`, with the function enclosing it."""
+    import ast
+    sites = []
+    for base, _dirs, files in os.walk(root):
+        for fname in sorted(files):
+            if not fname.endswith(".py"):
+                continue
+            path = os.path.join(base, fname)
+            with io.open(path, encoding="utf-8") as fh:
+                tree = ast.parse(fh.read())
+            for fn in ast.walk(tree):
+                if not isinstance(fn, ast.FunctionDef):
+                    continue
+                for node in ast.walk(fn):
+                    if (isinstance(node, ast.List) and node.elts
+                            and isinstance(node.elts[0], ast.Constant)
+                            and node.elts[0].value == "commit"):
+                        sites.append((os.path.relpath(path, root), fn.name))
+    return sorted(set(sites))
+
+
+def _commit_argv_scan_cases(check):
+    import ast
+    import _output
+    sites = commit_argv_sites(_output.SCRIPTS_DIR)
+    outside = [s for s in sites if os.path.basename(s[0]) != "_scoped_commit.py"
+               or s[1] not in COMMIT_BUILDERS]
+    check("sc-hf5 every `git commit` argv under scripts/ is built by "
+          "_scoped_commit's two builders, so no caller reaches git around the "
+          "fit: %r" % (sites,),
+          not outside and set(s[1] for s in sites) == COMMIT_BUILDERS,
+          repr(outside))
+    with io.open(M.__file__, encoding="utf-8") as fh:
+        source = fh.read()
+    tree = ast.parse(source)
+    unfitted = [fn.name for fn in ast.walk(tree)
+                if isinstance(fn, ast.FunctionDef) and fn.name in COMMIT_BUILDERS
+                and FITTING_CALL not in ast.get_source_segment(source, fn)]
+    check("sc-hf6 ...and each builder hands git its paragraphs through "
+          "`%s`: %r" % (FITTING_CALL, unfitted), unfitted == [])
 
 
 # --- every reader asks it ------------------------------------------------------

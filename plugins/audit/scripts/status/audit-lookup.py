@@ -141,7 +141,7 @@ import _evidence_io as _evio  # noqa: E402  (project/config resolution)
 import _excerpt  # noqa: E402  (a red step's output is quoted both ends, never head-cut)
 import _loader  # noqa: E402  (the one way scripts/ loads hooks/_config as a library)
 import _clause_coverage as _cc  # noqa: E402  (task_clauses: the one numbering of a task's clauses)
-import _areas  # noqa: E402  (resolve_skills: the plan default, then the area's, then the task's; resolve_review_skill: the phase reviewer's)
+import _areas  # noqa: E402  (resolve_skills: the plan default, then the areas', then the task's; resolve_review_skill: the phase reviewer's)
 import _filed_returns as _fr  # noqa: E402  (where `submit` filed a return, and
 #                                            which tasks a phase review owes)
 import _config_rules  # noqa: E402  (review_per_task_mode: the config's reading now)
@@ -507,21 +507,26 @@ OPERATOR_NOTES_LEAD = ("These notes correct the description below; where a "
 def operator_note_lines(phase, task):
     """The section the writer's prompt carries ABOVE the description - the
     retry reason of the current start (`retry_reason`) and every operator note
-    no writer was shown yet (`_filed_returns.unseen_operator_notes`), each
-    verbatim, under `OPERATOR_NOTES_TITLE` and `OPERATOR_NOTES_LEAD` - or []
-    when there is neither, so a task nobody corrected keeps its prompt's bytes. A retry
-    reason whose note does not read is said to be unknown, with the reason it
-    does not read, rather than dropped."""
+    on the task (`_filed_returns.prompt_notes` for a fresh session: a brief
+    always opens one), each verbatim, under `OPERATOR_NOTES_TITLE` and
+    `OPERATOR_NOTES_LEAD`, then every note whose author is not recorded under
+    its own heading without that authority
+    (`_filed_returns.unattributed_note_lines`) - or [] when there is none of
+    them, so a task nobody corrected keeps its prompt's bytes. A retry reason
+    whose note does not read is said to be unknown, with the reason it does
+    not read, rather than dropped."""
     try:
         reason = retry_reason(None, phase, task)
         items = ["- Retry reason given with this start: %s" % (reason,)] \
             if reason else []
     except _fr.MarkUnreadable as exc:
         items = ["- The retry reason of this start is not known: %s" % (exc,)]
-    items += ["- Note of %s: %s" % (at, text) for at, text in _fr.unseen_operator_notes(task)]
+    operator, unattributed = _fr.prompt_notes(task)
+    items += ["- Note of %s: %s" % (at, text) for at, text in operator]
+    below = _fr.unattributed_note_lines(unattributed)
     if not items:
-        return []
-    return ["%s:" % (OPERATOR_NOTES_TITLE,), OPERATOR_NOTES_LEAD] + items + [""]
+        return below
+    return ["%s:" % (OPERATOR_NOTES_TITLE,), OPERATOR_NOTES_LEAD] + items + [""] + below
 
 
 def gate_lines(manifest, entries):
@@ -1312,6 +1317,25 @@ COMMENT_RULE = (
     "Comments you write describe the code itself, precisely and briefly.",
     "- no task, phase, finding or bug id, and no history of the change;",
     "- no process narration, and no restating of the task.")
+DEFECT_TITLE = "A defect you find that this task does not fix"
+
+
+def defect_lines(plugin=None):
+    """How a driven writer files a defect it finds and is not fixing: the
+    `bug-add` command of the plugin at `plugin` (this copy when None, the root
+    every brief command is spelled from), and where the row lands. `bug-add` run in a task tree
+    writes the phase tree's plan, whose id allocation is the one that holds, so
+    the command names no `--project-dir` and is right in either tree."""
+    return ["File it as a bug rather than fixing it here or only mentioning it:",
+            "- %s bug-add \"<title>\" --severity low|med|high --description "
+            "\"<what is wrong, and where>\""
+            % (_script({"plugin": plugin or _output.PLUGIN_ROOT},
+                       "manifest/audit-task.py"),),
+            "Run in this tree, it files into the phase tree's plan and prints "
+            "the id that plan allocated; this tree's own plan is discarded at "
+            "integration, so never edit it to record a bug."]
+
+
 COMMENT_ASK = ("Does every comment this task added keep to the rule its writer "
                "was given, below? Name its file:line - a breach is a med "
                "finding.")
@@ -1352,6 +1376,9 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     The driven prompt then always carries `SCOPE_REQUEST_LINES` under
     `SCOPE_REQUEST_TITLE`, reuse section or not: how to ask for a file
     outside the declared files rather than edit it.
+
+    `defect_lines` follows the comment rule under `DEFECT_TITLE`, in the
+    driven prompt only.
 
     `test_shape_lines` follows the Tests to add list, in the driven prompt only
     and for the same reason; so does `CEILING_LINE`, right after the declared
@@ -1462,6 +1489,7 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     shape = test_shape_lines(task) if driven else []
     lines += [""] + shape if shape else []
     lines += [""] + list(COMMENT_RULE) if driven else []
+    lines += ["", "%s:" % (DEFECT_TITLE,)] + defect_lines() if driven else []
     pre_command, pre_problem = pre_gate_reading(manifest)
     if pre_command is not None:
         lines += ["", PRE_GATE_WRITER_HEAD, "- %s" % (pre_command,)]
@@ -1495,7 +1523,8 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     for line in drive_lines:
         lines += ["", line]
     lines += ["", WRITER_COMMIT_LINE, "", writer_closing_line(task)]
-    return lines
+    return lines + (writer_skills_lines(_areas.resolve_skills(manifest, phase, task))
+                    if driven else [])
 
 
 def failing_suite_lines(suites, failing):
@@ -2118,7 +2147,51 @@ def _filed_unchecked(filed):
     return [str(g) for g in held] if isinstance(held, list) else []
 
 
-def _tests_add_review_lines(task, filed, per_task=False):
+def _step_ran_suite(row, suite, commands):
+    """The first step of the recorded run `row` known to have run `suite`, or
+    None - also for a row that is None, which says nothing ran it. A step ran
+    it when the row says so (`step_runs_suite`) or when the gate entry the step
+    is (`commands`, `{step name: command}`) names the suite's path: the step
+    then ran that command, whatever exit it recorded."""
+    return next((st for st in (row or {}).get("steps") or []
+                 if _evio.step_runs_suite(st, suite)
+                 or _fr.names_path(commands.get(st.get("name")) or "", suite)),
+                None)
+
+
+def _unchecked_lines(task, unchecked, row, commands):
+    """The review lines for the ids the submit never compared with a printed
+    label. An id whose suite a step of the recorded gate run `row` ran is told
+    apart from one nothing ran: the step's own exit is that suite's result, and
+    the writer's submit not running it leaves nothing for the reviewer to run.
+    The wording of an id no step ran is the submit's own."""
+    ran, rest = [], []
+    for sentence in unchecked:
+        suite = _fr.unchecked_suite(task, sentence)
+        step = _step_ran_suite(row, suite, commands) if suite else None
+        if step is None:
+            rest.append(sentence)
+        else:
+            ran.append("%s - the writer's submit did not run `%s`; gate step "
+                       "%s ran it (exit %s)" % (
+                           sentence.split(" - not checked", 1)[0], suite,
+                           step.get("name"), step.get("exit")))
+    lines = []
+    if rest:
+        lines += ["Ids the drive never compared with a printed label (the "
+                  "submit's command did not run their suite - neither passed "
+                  "nor failed, so verify them yourself):"] + (
+            ["- %s" % (u,) for u in rest])
+    if ran:
+        lines += ["Ids the drive never compared with a printed label, whose "
+                  "suite a recorded gate step ran (that step's exit is the "
+                  "suite's result; the ids were not matched to its labels):"] + (
+            ["- %s" % (u,) for u in ran])
+    return lines
+
+
+def _tests_add_review_lines(task, filed, per_task=False, row=None,
+                            commands=None):
     """`tests.add`, the gaps the drive already named before any reviewer runs
     (`filed` is the executor's return as an object), and the two questions (4)
     asks of every declared test:
@@ -2133,7 +2206,12 @@ def _tests_add_review_lines(task, filed, per_task=False):
     each test have the shape the writer was told, asked in the writer's own
     words (`test_shape_lines`) so the two never read different rules. The
     phase sign-off brief calls this without it, since its questions are
-    `PER_TASK_QUESTIONS` and nothing else."""
+    `PER_TASK_QUESTIONS` and nothing else.
+
+    `row` is the ledger row of the task's recorded gate run, when the caller
+    read it, and `commands` the `{step name: command}` of the task's gate: an
+    unchecked id is then worded by whether one of the row's steps ran the
+    suite."""
     tests = task.get("tests") or {}
     add = [str(a) for a in tests.get("add") or []]
     gaps = _filed_gaps(task, filed)
@@ -2142,12 +2220,7 @@ def _tests_add_review_lines(task, filed, per_task=False):
         lines += ["Declared with no filed counterpart (named by the drive, "
                  "before you run - not yours to re-derive):"] + (
             ["- %s" % (g,) for g in gaps])
-    unchecked = _filed_unchecked(filed)
-    if unchecked:
-        lines += ["Ids the drive never compared with a printed label (the "
-                  "submit's command did not run their suite - neither passed "
-                  "nor failed, so verify them yourself):"] + (
-            ["- %s" % (u,) for u in unchecked])
+    lines += _unchecked_lines(task, _filed_unchecked(filed), row, commands or {})
     if add:
         lines += ["Per declared test, ask: (1) can it fail on the unfixed "
                  "code - read the executor's `redFirst` word and basis, or "
@@ -2250,6 +2323,109 @@ def _task_names_lines(task, diff_lines, new):
         % (DEPENDANTS_TITLE,)]
 
 
+# How many failing names of one step the reviewer's brief lists; the row keeps
+# at most `_evio.MAX_FAILING` of them, and a longer list says how many it cut.
+GATE_RUN_FAILING_SHOWN = 5
+UNRUN_SUITES_TITLE = "Suites no gate step runs"
+UNRUN_SUITES_LEAD = "Named by no gate step, so nothing ran them before you:"
+
+
+def _step_detail_lines(step):
+    """The lines of one recorded step in the reviewer's brief: its result, the
+    count of checks it ran when the row knows it, the mutes that excused it,
+    and the names it recorded as failing with the basis that says where they
+    came from."""
+    text = "- %s" % (_step_result(step),)
+    if isinstance(step.get("ran"), int):
+        text += ", ran %d" % (step["ran"],)
+    lines = [text]
+    mutes = [m for m in step.get("muted") or [] if isinstance(m, dict)]
+    if step.get("muted"):
+        lines.append("  muted (a known failure the run excused): %s" % (
+            "; ".join("%s (%s, until %s)" % (m.get("test"), m.get("bugId"),
+                                             m.get("until")) for m in mutes)
+            or "the row names no test"))
+    failing = [str(f) for f in step.get("failing") or []]
+    if failing:
+        lines.append("  failing (%s): %s%s" % (
+            step.get("failingBasis") or "the row records no basis",
+            "; ".join(failing[:GATE_RUN_FAILING_SHOWN]),
+            "; and %d more" % (len(failing) - GATE_RUN_FAILING_SHOWN,)
+            if len(failing) > GATE_RUN_FAILING_SHOWN else ""))
+    return lines
+
+
+def _recorded_run(ctx, recorded):
+    """`(lines, row)`: the reviewer's 'The recorded gate run' section for a
+    task whose `testEvidence` is `recorded`, and the ledger row of that run
+    (None when there is none to read). The first line is the run's identity as
+    the task records it; the lines after it are the row's own steps, or the
+    reason there are none to show - a step list that is absent is never
+    worded as a run that had no step."""
+    if not recorded:
+        return (["No run is recorded for this task (no task.testEvidence) - "
+                 "read that as absent, not as passed."], None)
+    head = ("runId %s, status %s, at %s (task.testEvidence)"
+            % (recorded.get("runId"), recorded.get("status"), recorded.get("at")))
+    try:
+        rows = recorded_runs(ctx)["rows"]
+    except Exception as exc:                                   # noqa: BLE001
+        return ([head, "Per-step results are not known: the evidence ledger "
+                 "could not be read (%s)." % (str(exc) or exc.__class__.__name__,)],
+                None)
+    row = _evio.row_by_run(rows, recorded.get("runId"))
+    if row is None:
+        return ([head, "Per-step results are not known: no ledger row carries "
+                 "that runId."], None)
+    steps = [s for s in row.get("steps") or [] if isinstance(s, dict)]
+    if not steps:
+        return [head, "The row of that run records no step."], row
+    lines = [head, "Per step, as the row of that run records it:"]
+    for step in steps:
+        lines += _step_detail_lines(step)
+    return lines, row
+
+
+def _changed_suite_paths(ctx, diff_lines, new, tree=None):
+    """The suites the change touches, spelled from the project: the files of
+    the diff `diff_lines` holds that still exist (the diff reads only the
+    task's declared files, and its paths are the checkout's, read in `tree`
+    for a wave member) and the untracked declared files `new`, those
+    `_manifest_phases.is_suite_path` reads as suites."""
+    top = _top(ctx)
+    offset = posixpath.relpath(ctx["project"].replace(os.sep, "/"),
+                               top.replace(os.sep, "/"))
+    seen = []
+    if "```diff" in diff_lines:
+        for git_path in _diff_reading(
+                diff_lines[diff_lines.index("```diff") + 1])[0]:
+            git_path = re.sub(r"^[ab]/", "", git_path)
+            rel = posixpath.relpath(git_path, offset)
+            if (not rel.startswith("../")
+                    and os.path.exists(os.path.join(tree or top, git_path))):
+                seen.append(rel)
+    seen += [plan_path for plan_path, _disk in new]
+    return [p for p in _unique(seen) if _phases.is_suite_path(p)]
+
+
+def unrun_suite_lines(manifest, phase, task, ctx, diff_lines, new, tree=None):
+    """The reviewer's section of suites no gate step runs: the writer prompt's
+    own reading (`suite_plan`'s `none` entries, with the reason line each
+    carries) asked over the task's `tests.add` and over the suites the diff
+    changes - one reading, so the two readers cannot disagree about a suite.
+    Empty when there is none, so the brief carries no heading for it."""
+    added = [a for a in ((task.get("tests") or {}).get("add") or [])
+             if isinstance(a, str)]
+    held = set(_fr.tests_add_files(task))
+    extra = [f for f in _changed_suite_paths(ctx, diff_lines, new, tree)
+             if f not in held]
+    asked = dict(task, tests=dict(task.get("tests") or {}, add=added + extra))
+    plan = _suites.suite_plan(manifest, phase, asked, (), (), ctx["project"])
+    reasons = _unique("- %s" % (e["reason"],) for e in plan["entries"]
+                      if e["who"] == _suites.WHO_NONE)
+    return [UNRUN_SUITES_LEAD] + reasons if reasons else []
+
+
 # What the brief of a reviewer launched beside the task gate (`drive-phase.py`'s
 # `brief_args` passes `--beside-gate`) says in place of the recorded run: the
 # run it would name was taken over a tree this round replaced, or there is
@@ -2266,8 +2442,97 @@ BESIDE_GATE_LINES = [
     "gate yourself."]
 
 
+SKILLS_TITLE = "Skills as rule sources"
+SKILLS_NONE_TITLE = "Skills resolved: none"
+
+
+def skills_none_lines(task):
+    """The reviewer brief's section for a task resolving no skill: an opted-out
+    task is told it opted out, any other is told every level the resolver read,
+    so an empty list is shown as read and empty rather than as nothing to say."""
+    if _areas.skills_opted_out(task):
+        return ["`task.skills` is null: this task opted out of every level, so "
+                "no skill is a rule source for it."]
+    return ["No skill resolved for this task. Levels read, in order: %s; none "
+            "named a skill, so no skill is a rule source for it."
+            % ("; ".join(_areas.SKILL_LEVELS),)]
+
+
+def writer_skills_lines(skills):
+    """The driven writer prompt's closing ask for the skills it applied, under
+    the field the drive reads (`_fr.INVOKED_FIELD`); [] for a task resolving no
+    skill, so an unskilled prompt keeps its bytes. The plain composition, the
+    measured baseline, never carries it."""
+    if not skills:
+        return []
+    return ["", "Skills resolved for this task: %s. Also give the object a %r "
+            "list naming the ones you applied." % (", ".join(skills),
+                                                   _fr.INVOKED_FIELD)]
+
+
+def _skill_names(names):
+    return [n.rsplit(":", 1)[-1] for n in names]
+
+
+def skills_review_lines(skills, reading, claimed):
+    """The reviewer brief's skills section: `skills`, the task's resolved list,
+    as rule sources; the session runner's `reading` of the writer's session
+    (`{"declared", "invoked", "why"}`, `invoked` None when the runner read no
+    stream, the whole reading None when none was handed to the brief); and the
+    writer's own `claimed` list cross-checked against it. A mismatch is shown
+    for judgement and decides nothing; with no runner reading the claim is
+    named as unchecked rather than taken as the record. [] when no skill
+    resolves."""
+    if not skills:
+        return []
+    lines = ["Rule sources: %s. A change breaking a rule one of these skills "
+             "states is a finding: name the skill and the rule in its text."
+             % (", ".join(skills),)]
+    invoked = reading.get("invoked") if isinstance(reading, dict) else None
+    if not isinstance(reading, dict):
+        lines.append("The session runner's record of the writer's Skill tool "
+                     "calls was not handed to this brief: which skills were "
+                     "loaded is not established.")
+    elif invoked is None:
+        lines.append("The session runner recorded no reading of the writer's "
+                     "Skill tool calls (declared: %s)%s." % (
+                         ", ".join(reading.get("declared") or []) or "none",
+                         ": %s" % (reading["why"],) if reading.get("why") else ""))
+    else:
+        declared = reading.get("declared") or []
+        called = set(_skill_names(invoked))
+        lines.append("The session runner's record of the writer's session: "
+                     "declared %s; invoked through the Skill tool %s; never "
+                     "invoked %s." % (
+                         ", ".join(declared) or "none", ", ".join(invoked) or "none",
+                         ", ".join(n for n in declared
+                                   if n.rsplit(":", 1)[-1] not in called) or "none"))
+    if not isinstance(claimed, list):
+        lines.append("The writer's return names no %s." % (_fr.INVOKED_FIELD,))
+        return lines
+    said = [str(n) for n in claimed]
+    if invoked is None:
+        lines.append("The writer's return claims %s: %s - unchecked, with no "
+                     "runner reading to check it against." % (
+                         _fr.INVOKED_FIELD, ", ".join(said) or "none"))
+        return lines
+    called, told = set(_skill_names(invoked)), set(_skill_names(said))
+    unbacked = [n for n in said if n.rsplit(":", 1)[-1] not in called]
+    untold = [n for n in invoked if n.rsplit(":", 1)[-1] not in told]
+    if not unbacked and not untold:
+        lines.append("The writer's return claims %s: %s, matching the runner's "
+                     "record." % (_fr.INVOKED_FIELD, ", ".join(said) or "none"))
+        return lines
+    lines.append("Discrepancy between the writer's %s and the runner's record "
+                 "(shown for your judgement, not a failure by itself): claimed "
+                 "but never invoked: %s; invoked but not claimed: %s." % (
+                     _fr.INVOKED_FIELD, ", ".join(unbacked) or "none",
+                     ", ".join(untold) or "none"))
+    return lines
+
+
 def compose_reviewer_brief(manifest, phase, task, ctx, filed, for_session,
-                           beside_gate=False):
+                           beside_gate=False, skills_reading=None):
     """The task-mode reviewer's whole brief, as lines. `filed` is the
     executor's `(rel, text)` for the current start, text present. `for_session`
     says who reads it, and the two readers differ in one section: a reviewer
@@ -2307,19 +2572,26 @@ def compose_reviewer_brief(manifest, phase, task, ctx, filed, for_session,
                             function_context=True, exclude=left_out)
     lines += _section(TASK_NAMES_TITLE, _task_names_lines(task, plain, new))
     lines += _section("The intent question", CLAUSE_QUOTING_LINES)
-    lines += _section("tests.add", _tests_add_review_lines(task, filed_obj,
-                                                           per_task=True))
+    # A reviewer launched beside the gate (`beside_gate`) is shown no earlier
+    # run, so its ledger row is not read at all.
+    run_lines, row = ([], None) if beside_gate else _recorded_run(ctx, evidence)
+    commands = dict((st["name"], st["raw"]) for st in
+                    _suites.gate_steps(manifest, phase, task))
+    lines += _section("tests.add", _tests_add_review_lines(
+        task, filed_obj, per_task=True, row=row, commands=commands))
     lines += _section("Comments", [COMMENT_ASK] + list(COMMENT_RULE))
-    # A reviewer launched beside the gate (`beside_gate`) is told the run is
-    # measuring the tree it reads, and is shown no earlier run.
+    skill_lines = skills_review_lines(_areas.resolve_skills(manifest, phase, task),
+                                      skills_reading, filed_obj.get(_fr.INVOKED_FIELD))
+    lines += (_section(SKILLS_TITLE, skill_lines) if skill_lines
+              else _section(SKILLS_NONE_TITLE, skills_none_lines(task)))
+    # A reviewer launched beside the gate is told the run is measuring the
+    # tree it reads, and is shown no earlier run.
     lines += _section("The recorded gate run", list(BESIDE_GATE_LINES)
-                      if beside_gate else [
-        "runId %s, status %s, at %s (task.testEvidence)"
-        % (evidence.get("runId"), evidence.get("status"), evidence.get("at"))
-        if evidence else "No run is recorded for this task (no "
-        "task.testEvidence) - read that as absent, not as passed."])
+                      if beside_gate else run_lines)
     lines += _section("Gate commands, %s" % (whose,),
                       gate_lines(manifest, entries))
+    unrun = unrun_suite_lines(manifest, phase, task, ctx, plain, new, tree)
+    lines += _section(UNRUN_SUITES_TITLE, unrun) if unrun else []
     lines += refuse_lines(manifest)
     if tree is not None:
         lines += _section("Tree", [
@@ -2537,6 +2809,13 @@ def _recorded_run_line(evidence, rows, rows_why):
     return "%s; %s" % (line, "; ".join(banners)) if banners else line
 
 
+def _step_result(step):
+    """One recorded step's name, exit and - where the row names one - outcome."""
+    return "%s exit %s%s" % (step.get("name") or "?", step.get("exit"),
+                             " (%s)" % (step["outcome"],)
+                             if step.get("outcome") else "")
+
+
 def _gate_results_line(evidence, rows, rows_why):
     """The `gate results:` line of one task in the phase brief: each step of
     its recorded run with the exit it recorded - and the outcome where the row
@@ -2555,9 +2834,7 @@ def _gate_results_line(evidence, rows, rows_why):
     if not steps:
         return "gate results: run %s records no step" % (run_id,)
     return "gate results, per step, of run %s: %s" % (run_id, "; ".join(
-        "%s exit %s%s%s" % (s.get("name") or "?", s.get("exit"),
-                            " (%s)" % (s["outcome"],) if s.get("outcome") else "",
-                            " muted" if s.get("muted") else "")
+        "%s%s" % (_step_result(s), " muted" if s.get("muted") else "")
         for s in steps))
 
 
@@ -2916,7 +3193,7 @@ def brief_file(ctx, node_id, role, started_at=None, part=None):
 
 
 def write_brief(manifest, manifest_path, project_arg, node_id, role,
-                for_session=False, beside_gate=False):
+                for_session=False, beside_gate=False, skills_reading=None):
     """`(code, message)` - compute one brief and write it, or why not.
     `for_session` is true only for the brief a reviewer SESSION is handed
     (`compose_reviewer_brief` says what that changes); any other reader gets the
@@ -2973,7 +3250,7 @@ def write_brief(manifest, manifest_path, project_arg, node_id, role,
                 "The writer's session records it. No brief written."
                 % (node_id, filed[0]))
         lines = compose_reviewer_brief(manifest, phase, task, ctx, filed,
-                                       for_session, beside_gate)
+                                       for_session, beside_gate, skills_reading)
     else:
         left, problem = _config_rules.phase_gate_only_setting(ctx["config"])
         if problem:
@@ -3233,6 +3510,20 @@ def _render_human(question, node_id, found, payload):
            "pointer: %s" % (payload["pointer"],)]
 
 
+def _skills_reading_arg(text):
+    """`(reading, None)` for `--skills-reading`'s JSON object, `(None, None)`
+    when it is absent, `(None, why)` when it does not parse as one."""
+    if text is None:
+        return None, None
+    try:
+        reading = json.loads(text)
+    except ValueError as exc:
+        return None, "--skills-reading is not JSON: %s" % (exc,)
+    if not isinstance(reading, dict):
+        return None, "--skills-reading is not a JSON object"
+    return reading, None
+
+
 def _brief_role(word):
     """argparse's `type` for `--role`: a word in `BRIEF_ROLES`, or an error
     that exits 2. `executor` is named apart - it was a role until its brief
@@ -3299,6 +3590,12 @@ def build_parser():
         help="with --role reviewer --session: the reviewer runs beside the "
              "task gate, so the brief says the gate is measuring this tree and "
              "prints no earlier run in its place")
+    brief_p.add_argument(
+        "--skills-reading", dest="skills_reading", default=None, metavar="JSON",
+        help="with --role reviewer: the session runner's reading of the "
+             "writer's skills, {\"declared\", \"invoked\", \"why\"}, which "
+             "the brief's skills section shows and checks the writer's claim "
+             "against")
     brief_p.add_argument(
         "--read", dest="read", action="store_true",
         help="with --role: print the brief already written for the current "
@@ -3393,8 +3690,13 @@ def main(argv):
             sys.stderr.write("audit-lookup.py: %s\n" % (said,))
         return code
     elif args.question == "brief" and args.role:
+        reading, problem = _skills_reading_arg(args.skills_reading)
+        if problem:
+            sys.stderr.write("audit-lookup.py: %s\n" % (problem,))
+            return E_USAGE
         code, said = write_brief(manifest, args.manifest, args.project, args.id,
-                                 args.role, args.for_session, args.beside_gate)
+                                 args.role, args.for_session, args.beside_gate,
+                                 reading)
         # MEASURED, NEVER GATED: this brief is a per-run artifact, not the
         # agent's static prompt `tools/measure-context.py --gate`'s
         # `AGENT_CEILINGS` bounds - printed so a brief that grew (a phase

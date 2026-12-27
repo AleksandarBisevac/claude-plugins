@@ -2567,6 +2567,17 @@ def _cases(check):
           _rl["problems"] == [] and _rl["runners"] == _rl_table
           and len(_rl_table) > 1)
 
+    # The sentence the shipped document carries names the maestro runner and still
+    # names the runner beside it that was always there, so the list is read as a
+    # whole and not for the one word.
+    _rl_shipped_text, _rl_shipped_problem = M._plugin_doc(M.REPO_ROOT,
+                                                          M.RUNNER_LIST_READER)
+    _rl_shipped = M._named_runners(_rl_shipped_text or "")[0] or []
+    check("rl6 the shipped document's runner list names `maestro` and still names "
+          "`vitest`: %r" % (_rl_shipped,),
+          _rl_shipped_problem is None
+          and "maestro" in _rl_shipped and "vitest" in _rl_shipped)
+
     _rl_src = M.PLUGIN_REL + "/" + "/".join(M.RUNNER_LIST_SOURCE)
     _rl_table_src = ('TALLY_READERS = (("house", _a), ("pytest", _b),\n'
                      '                 ("vitest", _c))\n')
@@ -2906,8 +2917,8 @@ def _cases(check):
           "procedure - enumerated, so a rename on either side is a finding "
           "rather than a silent skip: %r"
           % ((_tk_shared, sorted(_tk_flags)),),
-          _tk_shared == ["add", "add-phase", "block", "build-command", "cancel",
-                         "couple", "done", "hold", "move", "mute", "note",
+          _tk_shared == ["add", "add-phase", "amend", "area", "block", "build-command",
+                         "cancel", "couple", "default-skills", "done", "hold", "move", "mute", "note",
                          "reindex", "release", "reopen", "scope", "set-model",
                          "start", "trail-since", "unblock", "uncouple",
                          "unmute"]
@@ -3089,8 +3100,8 @@ def _cases(check):
           "copy of the script would each leave pf1 green over nothing at all: %r"
           % ((_pf_verbs, _pf_checked),),
           _pf_checked != [] and "--gate-clear" in _pf_checked
-          and _pf_verbs == ["add", "add-phase", "amend", "block", "build-command",
-                            "cancel", "couple", "done", "hold", "move", "mute",
+          and _pf_verbs == ["add", "add-phase", "amend", "area", "block", "build-command",
+                            "cancel", "couple", "default-skills", "done", "hold", "move", "mute",
                             "note", "release", "reopen", "scope", "set-model",
                             "start", "trail-since", "unblock", "uncouple",
                             "unmute"]
@@ -3556,7 +3567,7 @@ def _list_item(text, number):
 
 _SKILL_LEVELS = (
     ("default", r"defaultSkills"),
-    ("area", r"areas\[tag\]\.skills|area's `skills`"),
+    ("area", r"areas\[tag\]\.skills|area's `skills`|areas' `skills`"),
     ("task", r"task\.skills"),
 )
 
@@ -3676,6 +3687,16 @@ def _document_statement_cases(check):
           == ["area", "task"]
           and _skill_order_in("`task.skills`, then `meta.defaultSkills`")
           != truth)
+    readme_wording = ("`meta.defaultSkills` first, then the phase's areas' `skills`, "
+                      "then the `skills` of every area whose `root` holds one of "
+                      "the task's declared files, then `task.skills`")
+    check("ds13 the wording `the phase's areas' `skills`` is read as the area "
+          "level, and a `skills` of every area whose `root` holds a declared file "
+          "is not read as one: %r" % (_skill_order_in(readme_wording),),
+          _skill_order_in(readme_wording) == truth
+          and _skill_order_in("then the `skills` of every area whose `root` "
+                              "holds a declared file, then `task.skills`")
+          == ["task"])
 
 
 # --- a placeholder the script answers itself -------------------------------------

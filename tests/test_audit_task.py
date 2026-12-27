@@ -4614,7 +4614,10 @@ def _flag_cases(check):
                    "trail-since": ["trail-since"],
                    # `default-skills` names its list with `--skills`, which its
                    # own door reads, so the bare call is the row.
-                   "default-skills": ["default-skills"]}
+                   "default-skills": ["default-skills"],
+                   # `area` names its tag as the positional, and the
+                   # misplaced-flag check fires before its body asks for a field.
+                   "area": ["area", "t"]}
         _vf_leaks = []
         for _vfv in sorted(M.VERB_FLAGS):
             _vfknown = set(M.VERB_FLAGS[_vfv]) | set(M.UNIVERSAL_FLAGS)
@@ -4809,6 +4812,11 @@ def _flag_cases(check):
         _vf_ok["default-skills/--skills"] = run(
             ["default-skills", "--skills", "writing-python", "--reason", "r",
              "--json", "--project-dir", _vf_ds_proj])[0]
+        _vf_ar_proj, _vf_ar_mp = mk("vf-area", base_manifest())
+        _vf_ok["area/--root"] = run(
+            ["area", "t", "--root", "src", "--skills", "writing-python",
+             "--review-skill", "rev", "--owner", "jane", "--reason", "r",
+             "--json", "--project-dir", _vf_ar_proj])[0]
         # `amend` with every correction flag it reads, on a pending task whose
         # dependency it rewrites to a done task.
         _vf_am_proj, _vf_am_mp = mk("vf-amend", base_manifest())
@@ -8719,6 +8727,8 @@ def _close_cases(check):
                              "--reason", "moved for tw"]),
             ("default-skills", ["default-skills", "--skills",
                                 "writing-python"]),
+            ("area", ["area", "tw-area", "--root", "src", "--reason",
+                      "registered for tw"]),
         )
         # `signoff` gets its own pair too: by its row every other row has left P2
         # with open work, which it rightly refuses.
@@ -17046,7 +17056,125 @@ def _batch_cases(check):
           "of its own: %r" % (txt,),
           txt.startswith("[audit-task] phase P2 added with P2.1, P2.2")
           and "written: docs/audit/audit-plan.json" in txt.splitlines()[0]
-          and txt.splitlines()[1:] == ["gate: test (from meta.buildCommands)"])
+          and txt.splitlines()[1:] == [
+              "skills: no skill in the inventory matches P2.1, so none proposed",
+              "skills: no skill in the inventory matches P2.2, so none proposed",
+              "gate: test (from meta.buildCommands)"])
+
+    proj, mpath = project("skillprop")
+    sk_dir = os.path.join(proj, ".claude", "skills", "writing-python")
+    os.makedirs(sk_dir)
+    with open(os.path.join(sk_dir, "SKILL.md"), "w") as fh:
+        fh.write("---\nname: writing-python\ndescription: How Python is "
+                 "written\n---\nbody\n")
+    # A home of the fixture's own, holding one skill no clone carries: the
+    # discovery scan reads the home the environment names.
+    sk_home = os.path.join(root, "skillprop-home")
+    os.makedirs(os.path.join(sk_home, ".claude", "skills", "python-home"))
+    with open(os.path.join(sk_home, ".claude", "skills", "python-home",
+                           "SKILL.md"), "w") as fh:
+        fh.write("---\nname: python-home\ndescription: personal\n---\nb\n")
+
+    def add_here(argv):
+        env = dict((k, v) for k, v in os.environ.items()
+                   if not k.startswith("CLAUDE") and k != "AUDIT_LOCK_TOKENS")
+        env["HOME"] = env["USERPROFILE"] = sk_home
+        code, sout, _err = _harness.run_script(
+            _loader.script_path("audit-task.py"), argv, proj, env=env)
+        return code, _text_mode(sout)
+
+    def skills_of(title):
+        doc = _mio.load_manifest(mpath)
+        hit = [t.get("skills") for ph in doc["phases"] for t in ph["tasks"]
+               if t["title"] == title]
+        return hit[0] if hit else "absent"
+
+    runs = {}
+    for label, extra in (("plain", []), ("empty", ["--skills", ""]),
+                         ("optout", ["--no-skill-proposal"]),
+                         ("dry", ["--dry-run"])):
+        before = _plan_bytes(proj)
+        code, txt = add_here(["add", "skill %s" % label, "--phase", "P1",
+                              "--files", "src/a.py", "--tests-mode",
+                              "gate-only"] + extra)
+        runs[label] = (code, skills_of("skill %s" % label), txt,
+                       _plan_bytes(proj) == before)
+    plain = runs["plain"][2]
+    check("spk1 `add` without --skills over an inventory holding writing-python "
+          "writes skills [writing-python] and prints its basis: %r"
+          % ((runs["plain"][:2], plain[-700:]),),
+          runs["plain"][1] == ["writing-python"]
+          and plain.count("skills: writing-python proposed for P1.2 - src/a.py "
+                          "is python by its extension") == 1)
+    check("spk1b ...and the user-only python-home is not written, but printed "
+          "with the offer to vendor it into .claude/skills: %r" % (plain[-700:],),
+          "python-home" not in (runs["plain"][1] or [])
+          and plain.count("skills: python-home NOT written for P1.2") == 1
+          and plain.count("vendor it into this project's .claude/skills/") == 1)
+    check("spk2 twins: `add --skills ''` and `add --no-skill-proposal` write [] "
+          "and propose nothing: %r" % ([runs[k][:3] for k in ("empty", "optout")],),
+          runs["empty"][1] == [] and runs["optout"][1] == []
+          and "skills:" not in runs["empty"][2] + runs["optout"][2])
+    check("spk3 `add --dry-run` prints the proposals and writes nothing: %r"
+          % ((runs["dry"][0], runs["dry"][1], runs["dry"][3],
+              runs["dry"][2][-500:]),),
+          runs["dry"][0] == 0 and runs["dry"][1] == "absent" and runs["dry"][3]
+          and runs["dry"][2].count("skills: writing-python proposed for") == 1)
+
+    bdoc = {"request": "name the skills", "openChoices": [],
+            "phase": {"title": "Batch skills", "desiredOutcome": "x"},
+            "tasks": [{"title": "batch none", "files": ["src/b.py"],
+                       "tests": {"mode": "gate-only"}},
+                      {"title": "batch explicit", "files": ["src/c.py"],
+                       "skills": [], "tests": {"mode": "gate-only"}}]}
+    bpath = os.path.join(proj, "skill-batch.json")
+    with open(bpath, "w", encoding="utf-8") as fh:
+        json.dump(bdoc, fh)
+    code, btxt = add_here(["add", "--from-file", bpath])
+    check("spk4 `add --from-file` writes the proposals for a task with no skills "
+          "key and keeps an explicit `skills: []`: %r"
+          % ((code, skills_of("batch none"), skills_of("batch explicit"),
+              btxt[-400:]),),
+          code == 0 and skills_of("batch none") == ["writing-python"]
+          and skills_of("batch explicit") == [])
+
+    for rel in ("src/a.py", "src/z.py"):
+        os.makedirs(os.path.join(proj, "src"), exist_ok=True)
+        with open(os.path.join(proj, rel), "w") as fh:
+            fh.write("x = 1\n")
+    with open(mpath, encoding="utf-8") as fh:
+        plan = json.load(fh)
+    p1 = plan["phases"][0]
+    p1["tasks"][0]["files"] = ["src/a.py"]
+    p1["tasks"][0]["skills"] = ["house-style"]
+    plan["fileIndex"] = {}
+    for t in [t for ph in plan["phases"] for t in ph["tasks"]]:
+        for f in t.get("files") or []:
+            plan["fileIndex"].setdefault(f, []).append(t["id"])
+    p1["review"] = {"status": "done", "findings": [
+        {"id": "RV-1", "severity": "med", "file": "src/a.py",
+         "issue": "off by one", "resolution": "count from zero"},
+        {"id": "RV-2", "severity": "med", "file": "src/z.py",
+         "issue": "off by two", "resolution": "count from one"}]}
+    _panel_write._atomic_write_json(mpath, plan)
+    fixed = {}
+    for fid in ("RV-1", "RV-2"):
+        code, ftxt = add_here(["add", "fix %s" % fid, "--phase", "P1",
+                               "--fixes", fid, "--tests-mode", "gate-only"])
+        fixed[fid] = (code, skills_of("fix %s" % fid), ftxt)
+    check("spk5 `add --fixes` for a finding of a task with skills [house-style] "
+          "writes the fix task with that skill inherited and says so: %r"
+          % ((fixed["RV-1"][:2], fixed["RV-1"][2][-600:]),),
+          fixed["RV-1"][0] == 0
+          and fixed["RV-1"][1] == ["house-style", "writing-python"]
+          # writing-python is inherited too: the `skill plain` task above also
+          # declares src/a.py and carries it.
+          and fixed["RV-1"][2].count("skills: skills house-style, writing-python "
+                                   "inherited") == 1)
+    check("spk5b twin: a finding on a path no task declares inherits nothing: %r"
+          % ((fixed["RV-2"][:2], fixed["RV-2"][2][-400:]),),
+          fixed["RV-2"][0] == 0 and fixed["RV-2"][1] == ["writing-python"]
+          and "inherited" not in fixed["RV-2"][2])
 
     proj, mpath = project("sharded", sharded=True)
     code, txt = _cli_here(["add", "--from-file", batch(proj, _batch_doc())], proj)
@@ -17264,7 +17392,7 @@ def _batch_remedy_cases(check, project, batch, tree_bytes):
     parser = M.build_parser()
     option = dict((a.dest, a.option_strings[0]) for a in parser._actions
                   if a.option_strings)
-    flags = set(M.VERB_FLAGS["add"]) - {"from_file", "dry_run"}
+    flags = set(M.VERB_FLAGS["add"]) - {"from_file", "dry_run", "no_skill_proposal"}
     gaps = sorted(flags - set(remedies) - set(keyless))
     gaps += sorted((set(remedies) | set(keyless)) - flags - {"title"})
 
@@ -17538,6 +17666,44 @@ def _batch_stdin_cases(check, project, batch, tree_bytes, section, heredoc):
           start is not None and ceiling is not None and start <= ceiling
           and twin is not None and twin.returncode == 1
           and "BREACH reviewer" in twin.stdout)
+
+    # The two sizes a prose note can push over: the /audit:phase run form and
+    # orchestrator.md, read off the gate's own lines for the shipped tree, each
+    # at most its ceiling and the gate reporting no breach. The twin pads
+    # orchestrator.md one byte past its ceiling in a scratch copy and must see it named.
+    sizes = {}
+    for ln in (gate.stdout if gate else "").splitlines():
+        head, _sep, tail = ln.strip().rpartition(" / ")
+        if _sep:
+            sizes[head.rsplit(None, 1)[0].strip()] = (
+                int(head.rsplit(None, 1)[1]), int(tail))
+    wanted = ("/audit:phase run form, before sign-off", "reference/orchestrator.md")
+    scratch = tempfile.mkdtemp(prefix="audit-task-fb15c-")
+    twin_doc = None
+    try:
+        for part in ("commands", "agents", "reference"):
+            shutil.copytree(os.path.join(_output.PLUGIN_ROOT, part),
+                            os.path.join(scratch, part))
+        doc_ceiling = mc.DOC_CEILINGS[0][1] if ceiling else 1
+        with open(os.path.join(scratch, "reference", "orchestrator.md"), "a",
+                  encoding="utf-8") as fh:
+            fh.write("R" * doc_ceiling)
+        twin_doc = subprocess.run(
+            [sys.executable, tool, "--gate", "--tree", scratch],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            universal_newlines=True, encoding="utf-8")
+    finally:
+        _harness.remove_tree(scratch)
+    check("fb15c the run form and orchestrator.md are each at most their ceiling "
+          "in the shipped tree with no BREACH line, and the gate over a copy "
+          "whose orchestrator.md is past its ceiling names it: %r"
+          % ((dict((k, sizes.get(k)) for k in wanted),
+              gate and gate.stdout.count("BREACH"),
+              twin_doc and (twin_doc.returncode, twin_doc.stdout[-160:])),),
+          all(k in sizes and sizes[k][0] <= sizes[k][1] for k in wanted)
+          and gate is not None and gate.stdout.count("BREACH") == 0
+          and twin_doc is not None and twin_doc.returncode == 1
+          and "BREACH reference/orchestrator.md" in twin_doc.stdout)
 
     hooks = _bash_hooks()
     proj_g, _mg = project("guards")
@@ -17907,6 +18073,113 @@ def _amend_cases(check):
               "(%s), not the bare P1.3 the development branch mints: %r"
               % (sfx, sorted(lby)),
               bool(sfx) and succ_id in lby and "P1.3" not in lby)
+
+        # ---- a retitle, and the operator's notes a successor keeps ----
+        stamp = "2026-02-%02dT10:00:00Z"
+        notes = [{"at": stamp % 1, "text": "operator: use the retry path",
+                  "origin": "operator"},
+                 {"at": stamp % 2, "text": "drive: handed out the writer",
+                  "origin": "drive"},
+                 {"at": stamp % 3, "text": "no origin: waived the reader",
+                  "waives": "src/x.ts"},
+                 {"at": stamp % 4, "text": "operator: second correction",
+                  "origin": "operator"}]
+        proj, mpath = project("retitle", [
+            tk("P1.1", "blocked", 2, blockedReason="stuck", notes=notes,
+               title="old title"),
+            tk("P1.2", "pending", 0, title="pending title"),
+            tk("P1.3", "pending", 1, title="retried title"),
+            tk("P1.4", "done", 1, commit="b" * 40, title="done title"),
+            tk("P1.5", "pending", 0, title="stamped title",
+               startedAt="2026-01-01T00:00:00Z")])
+        code, txt = verb(proj, "amend", "P1.1", "--reason", "title refused",
+                         "--rename", "fix: the corrected title")
+        by = tasks(mpath)
+        succ = next((t for t in by.values()
+                     if (t.get("replaces") or {}).get("id") == "P1.1"), {})
+        check("am16 amend --rename writes a successor holding that title and "
+              "leaves the predecessor's: %r"
+              % ((code, succ.get("title"), by["P1.1"].get("title"), txt[-160:]),),
+              code == 0 and succ.get("title") == "fix: the corrected title"
+              and by["P1.1"].get("title") == "old title")
+        row = (amend_rows(proj) or [{}])[-1]
+        titled = [c for c in (row.get("details") or {}).get("changes") or []
+                  if c.get("field") == "title"]
+        check("am17 the task.amend row's changes name the title move on the "
+              "successor: %r" % (titled,),
+              len(titled) == 1 and titled[0].get("id") == succ.get("id")
+              and titled[0].get("from") == "old title"
+              and titled[0].get("to") == "fix: the corrected title")
+        held = succ.get("notes") or []
+        check("am18 the successor holds exactly the two operator notes, each "
+              "with its at and text and the predecessor's id as `from`: %r"
+              % (held,),
+              [(n.get("at"), n.get("text"), n.get("from")) for n in held]
+              == [(stamp % 1, "operator: use the retry path", "P1.1"),
+                  (stamp % 4, "operator: second correction", "P1.1")]
+              and all(n.get("origin") == "operator" for n in held))
+        check("am19 QUIET TWIN: neither the drive's note nor the note with no "
+              "origin is on the successor, and the predecessor keeps all four: "
+              "%r" % ([n.get("text") for n in held],),
+              not any("drive:" in (n.get("text") or "")
+                      or "no origin:" in (n.get("text") or "") for n in held)
+              and len(by["P1.1"].get("notes") or []) == len(notes))
+        again_code, _again = verb(proj, "amend", succ["id"], "--reason", "again",
+                                  "--description", "second correction")
+        second = next((t for t in tasks(mpath).values()
+                       if (t.get("replaces") or {}).get("id") == succ["id"]), {})
+        check("am20 a note carried twice still names the task it was first "
+              "written on: %r"
+              % ([(n.get("text"), n.get("from")) for n in
+                  second.get("notes") or []],),
+              again_code == 0 and [n.get("from") for n in
+                                   second.get("notes") or []]
+              == ["P1.1", "P1.1"])
+        blank_code, blank_txt = verb(proj, "amend", "P1.2", "--reason", "x",
+                                     "--rename", "   ")
+        check("am21 amend --rename of only blanks is refused and writes no "
+              "successor: %r" % (blank_txt[-200:],),
+              blank_code != 0
+              and not any((t.get("replaces") or {}).get("id") == "P1.2"
+                          for t in tasks(mpath).values()))
+
+        code, txt = verb(proj, "scope", "P1.2", "--rename", "fix: a better title")
+        after = tasks(mpath)
+        srows = [r for r in _journal_io.read_all(proj)
+                 if r.get("action") == "task.scope"
+                 and (r.get("details") or {}).get("taskId") == "P1.2"]
+        check("am22 scope --rename retitles a never-started task and journals "
+              "the title move: %r"
+              % ((code, after["P1.2"].get("title"), txt[-160:]),),
+              code == 0 and after["P1.2"].get("title") == "fix: a better title"
+              and len(srows) == 1
+              and [c.get("field") for c in
+                   (srows[0].get("details") or {}).get("changes") or []]
+              == ["title"])
+        refused = {}
+        for tid in ("P1.3", "P1.5", "P1.4", "P1.1"):
+            before = open(mpath, "rb").read()
+            r_code, r_txt = verb(proj, "scope", tid, "--rename", "fix: nope")
+            refused[tid] = (r_code != 0, open(mpath, "rb").read() == before,
+                            "`/audit:task amend %s --rename" % (tid,) in r_txt,
+                            tasks(mpath)[tid].get("title"))
+        check("am23 QUIET TWIN of am22: a task put back to pending with an "
+              "attempt, one carrying a start stamp, a done one and a cancelled "
+              "one are each refused with nothing written, and the two that "
+              "`amend` takes are sent to it: %r" % (refused,),
+              refused["P1.3"] == (True, True, True, "retried title")
+              and refused["P1.5"] == (True, True, True, "stamped title")
+              and refused["P1.4"] == (True, True, False, "done title")
+              and refused["P1.1"] == (True, True, False, "old title"))
+        b_code, b_txt = verb(proj, "scope", "P1.2", "--rename", "   ")
+        check("am24 scope --rename of only blanks is refused and the title "
+              "stays: %r" % (b_txt[-200:],),
+              b_code != 0
+              and tasks(mpath)["P1.2"].get("title") == "fix: a better title")
+        s_code, s_txt = verb(proj, "scope", "--phase", "P1", "--files", "+a.ts",
+                             "--tasks", "all", "--rename", "x")
+        check("am25 scope --phase takes no --rename: %r" % (s_txt[-200:],),
+              s_code != 0 and "--rename" in s_txt)
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
@@ -23412,6 +23685,193 @@ def _build_command_cases(check):
         _harness.remove_tree(tmp)
 
 
+def _area_cases(check):
+    """`area`: the headless twin of the panel's areas editor. One entry of
+    `meta.areas` is set, replaced or dropped through the lock, the manifest writer
+    and the registry validator the panel shares, with one journal row per write.
+    Every refusal is compared against the plan's BYTES and the row count: a verb
+    that wrote and then complained would pass an exit code alone."""
+    import _areas
+    tmp = tempfile.mkdtemp(prefix="audit-task-selftest-")
+    (run, _run_on_stdin, base_manifest, mk, _mk_empty, _task_in, _pin, _unpin,
+     _PD_SHA, _pd_fixture, _pd_repo, _git) = _at_kit(tmp)
+    # Every variable the skill lookup reads is pinned: a machine holding one of
+    # these names in its own home must not change an answer.
+    saved_env = dict((k, os.environ.get(k)) for k in ("CLAUDE_CONFIG_DIR", "HOME",
+                                                       "USERPROFILE"))
+    home = os.path.join(tmp, "ar-home")
+    os.makedirs(os.path.join(home, "skills", "user-only"))
+    with open(os.path.join(home, "skills", "user-only", "SKILL.md"), "w",
+              encoding="utf-8") as fh:
+        fh.write("---\nname: user-only\ndescription: Personal.\n---\n")
+    os.environ.update({"CLAUDE_CONFIG_DIR": home, "HOME": tmp,
+                       "USERPROFILE": tmp})
+    try:
+        def raw(path):
+            with open(path, "rb") as fh:
+                return fh.read()
+
+        def registry(mpath):
+            return (_mio.load_manifest(mpath).get("meta") or {}).get("areas")
+
+        def rows(project):
+            jmod = _panel_write._journalmod()
+            return [r for r in (jmod.read_all(project) if jmod else [])
+                    if r.get("action") == "composition.write"]
+
+        proj, mpath = mk("ar-write", base_manifest())
+        os.makedirs(os.path.join(proj, "services", "api"))
+        before = registry(mpath)
+        set_code, set_txt = run(["area", "backend", "--root", "services/api",
+                                 "--skills", "writing-python", "--reason", "r",
+                                 "--project-dir", proj])
+        after_set = registry(mpath)
+        set_rows = rows(proj)
+        written = raw(mpath)
+        dup_code, dup_txt = run(["area", "backend", "--root", "services/other",
+                                 "--reason", "r", "--project-dir", proj])
+        refused_clean = (raw(mpath) == written and len(rows(proj)) == 1
+                         and registry(mpath) == after_set)
+        panel_row = {"target": "meta", "field": "areas", "from": None,
+                     "to": after_set}
+        check("arw1 area backend --root services/api --skills writing-python "
+              "--reason r writes meta.areas.backend and ONE journal row whose "
+              "change is the panel's meta areas row (whole registry, from "
+              "null), and the same tag again without --replace is refused "
+              "naming --replace and writing nothing: %r"
+              % ((set_code, after_set, dup_code, dup_txt[-160:]),),
+              before is None and set_code == 0
+              and after_set == {"backend": {"root": "services/api",
+                                            "skills": ["writing-python"]}}
+              and len(set_rows) == 1
+              and [(c["id"], c["field"], c["from"], json.loads(c["to"]))
+                   for c in set_rows[0]["details"]["changes"]]
+              == [("meta", "areas", None, after_set)]
+              and _panel_write._fmt_change(panel_row) in set_rows[0]["summary"]
+              and dup_code == 2 and "--replace" in dup_txt and refused_clean
+              and _areas.validate_registry(after_set) == ([], []))
+
+        # --replace keeps the fields it does not name; the other direction of
+        # the refusal above, and the guard against a replace that rebuilds the
+        # entry from the flags alone.
+        _panel_write.write_areas(proj, {"areas": {"backend": {
+            "root": "services/api", "description": "the api"}}})
+        rep_code, _rep_txt = run(["area", "backend", "--replace", "--owner",
+                                  "jane", "--reason", "owned",
+                                  "--project-dir", proj])
+        rep_entry = (registry(mpath) or {}).get("backend")
+        none_code, _none_txt = run(["area", "ghost", "--replace", "--owner",
+                                    "x", "--reason", "r", "--project-dir", proj])
+        check("arw2 --replace overwrites the fields named and keeps the entry's "
+              "description; --replace on a tag the registry does not hold is "
+              "refused: %r" % ((rep_code, rep_entry, none_code),),
+              rep_code == 0 and rep_entry == {
+                  "root": "services/api", "description": "the api",
+                  "owner": "jane"}
+              and none_code == 2 and "ghost" not in (registry(mpath) or {}))
+
+        rm_before = raw(mpath)
+        both = run(["area", "backend", "--remove", "--root", "x", "--reason",
+                    "r", "--project-dir", proj])
+        no_reason = run(["area", "backend", "--remove", "--project-dir", proj])
+        no_field = run(["area", "fresh", "--reason", "r", "--project-dir", proj])
+        refused_rm = raw(mpath) == rm_before
+        rm_code, _rm_txt = run(["area", "backend", "--remove", "--reason",
+                                "retired", "--project-dir", proj])
+        again = run(["area", "backend", "--remove", "--reason", "r",
+                     "--project-dir", proj])
+        check("arw3 --remove refuses another flag beside it, a missing --reason "
+              "and a tag the registry does not hold, drops the entry otherwise "
+              "(and the key once the registry is empty), writing nothing on "
+              "every refusal: %r" % ((both[0], no_reason[0], no_field[0],
+                                      rm_code, again[0]),),
+              both[0] == 2 and no_reason[0] == 2 and no_field[0] == 2
+              and refused_rm and rm_code == 0 and registry(mpath) is None
+              and again[0] == 2)
+
+        # A root that is no directory is WRITTEN, with a warning naming it; the
+        # twin is a root that exists, which says nothing about a root.
+        wproj, wmpath = mk("ar-warn", base_manifest())
+        os.makedirs(os.path.join(wproj, "present"))
+        miss_code, miss_txt = run(["area", "ghost", "--root", "no/such/dir",
+                                   "--reason", "r", "--project-dir", wproj])
+        here_code, here_txt = run(["area", "real", "--root", "present",
+                                   "--reason", "r", "--project-dir", wproj])
+        check("arw4 a root that does not exist on disk is written with a warning "
+              "naming it, a root that exists draws none, and a tag no phase "
+              "carries is said with the verb that tags one: %r"
+              % ((miss_code, miss_txt, here_code, here_txt),),
+              miss_code == 0 and "no/such/dir" in miss_txt
+              and "WARNING" in miss_txt and "retarget" in miss_txt
+              and here_code == 0 and "WARNING" in here_txt
+              and "present" not in here_txt.replace("area real", "")
+              and sorted(registry(wmpath)) == ["ghost", "real"])
+
+        # An entry validate_registry refuses is refused here, nothing written.
+        bproj, bmpath = mk("ar-bad", base_manifest())
+        bad_bytes = raw(bmpath)
+        absolute = run(["area", "x", "--root", "/etc", "--reason", "r",
+                        "--project-dir", bproj])
+        outside = run(["area", "x", "--root", "../elsewhere", "--reason", "r",
+                       "--project-dir", bproj])
+        spaced = run(["area", "x", "--skills", "two words", "--reason", "r",
+                      "--project-dir", bproj])
+        check("arw5 an absolute root, a root with a '..' segment and a "
+              "multi-word skill name are refused with nothing written: %r"
+              % ((absolute[0], outside[0], spaced[0]),),
+              absolute[0] == 2 and outside[0] == 2 and spaced[0] == 2
+              and raw(bmpath) == bad_bytes and not rows(bproj))
+
+        # THE PORTABILITY TIER. A personal-only skill is the one no clone has.
+        def tier(name, mode, skill):
+            tproj, tmpath = mk(name, base_manifest())
+            os.makedirs(os.path.join(tproj, ".claude", "skills", "vendored"))
+            with open(os.path.join(tproj, ".claude", "skills", "vendored",
+                                   "SKILL.md"), "w", encoding="utf-8") as fh:
+                fh.write("---\nname: vendored\ndescription: Vendored.\n---\n")
+            cfg = os.path.join(tproj, ".claude", "audit.config.json")
+            body = json.loads(raw(cfg).decode("utf-8"))
+            if mode is not None:
+                body["portability"] = mode
+            _panel_write._atomic_write_json(cfg, body)
+            before_bytes = raw(tmpath)
+            code, txt = run(["area", "x", "--skills", skill, "--reason", "r",
+                             "--project-dir", tproj])
+            return code, txt, registry(tmpath), raw(tmpath) == before_bytes
+
+        s_code, s_txt, s_reg, s_same = tier("ar-strict", "strict", "user-only")
+        w_code, w_txt, w_reg, _ = tier("ar-warn-tier", "warn", "user-only")
+        o_code, o_txt, o_reg, _ = tier("ar-off", "off", "user-only")
+        v_code, v_txt, v_reg, _ = tier("ar-vendored", "strict", "vendored")
+        u_code, u_txt, u_reg, _ = tier("ar-unknown", "strict", "nobody-has-this")
+        panel_said = _panel_write.stranded_refusal(
+            _panel_write.stranded_skills(proj, ["user-only"]),
+            "audit.config.json")
+        check("arw6 under portability strict a skill only a home directory holds "
+              "is REFUSED with the basis the panel gives, nothing written; "
+              "under warn it is written with a warning; under off nothing is "
+              "said; a project-vendored skill and a name nothing holds pass "
+              "strict: %r" % ((s_code, s_txt[-200:], w_code, w_txt[-120:],
+                               o_code, v_code, u_code),),
+              s_code == 2 and s_same and s_reg is None
+              and "portability is strict" in s_txt
+              and "a session loads the personal copy at" in s_txt
+              and panel_said in s_txt
+              and w_code == 0 and w_reg == {"x": {"skills": ["user-only"]}}
+              and "would not survive a clone" in w_txt
+              and o_code == 0 and o_reg == {"x": {"skills": ["user-only"]}}
+              and "survive a clone" not in o_txt
+              and v_code == 0 and v_reg == {"x": {"skills": ["vendored"]}}
+              and u_code == 0 and u_reg == {"x": {"skills": ["nobody-has-this"]}})
+    finally:
+        for key, value in saved_env.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+        _harness.remove_tree(tmp)
+
+
 def _default_skills_cases(check):
     """`default-skills`: the verb that sets, replaces or drops `meta.defaultSkills`
     on a plan that exists, through the lock, the manifest writer and the
@@ -25970,6 +26430,193 @@ def _phase_scope_cases(check):
         _harness.remove_tree(tmp)
 
 
+def _skills_scope_cases(check):
+    """`scope --skills` sets the skills of a task no session is running or has
+    finished, one task or a phase's selected tasks.
+
+    The fixture holds one task in each state the eligibility reads: P2.3 is
+    pending WITH attempts spent, P2.4 is running, P2.5 is blocked, P2.6 is
+    held and P2.1 is done. Every value written differs from the `[]` the
+    fixture starts with, and each refusal is compared against the plan's bytes.
+    """
+    tmp = tempfile.mkdtemp(prefix="audit-task-selftest-")
+    (run, _run_on_stdin, base_manifest, mk, _mk_empty, task_in, _pin, _unpin,
+     _PD_SHA, _pd_fixture, _pd_repo, _git) = _at_kit(tmp)
+    saved_env = dict((k, os.environ.get(k)) for k in ("CLAUDE_CONFIG_DIR", "HOME",
+                                                       "USERPROFILE"))
+    home = os.path.join(tmp, "sk-home")
+    os.makedirs(os.path.join(home, "skills", "user-only"))
+    with open(os.path.join(home, "skills", "user-only", "SKILL.md"), "w",
+              encoding="utf-8") as fh:
+        fh.write("---\nname: user-only\ndescription: Personal.\n---\n")
+    os.environ.update({"CLAUDE_CONFIG_DIR": home, "HOME": tmp,
+                       "USERPROFILE": tmp})
+
+    def raw(path):
+        with open(path, "rb") as fh:
+            return fh.read()
+
+    def skills_of(mpath, tid):
+        return (task_in(mpath, tid) or {}).get("skills", "absent")
+
+    def scope_rows(proj):
+        return [r for r in _journal_io.read_all(proj)
+                if r.get("action") == "task.scope"]
+
+    def fixture(name, mode=None):
+        man = base_manifest()
+        tasks = man["phases"][1]["tasks"]
+        tasks[1].update(skills=[], attempts=2, maxAttempts=3)
+        for tid, status in (("P2.4", "in_progress"), ("P2.5", "blocked"),
+                            ("P2.6", "held")):
+            node = {"id": tid, "title": tid, "status": status, "skills": [],
+                    "files": ["src/%s.ts" % tid]}
+            if status != "in_progress":
+                node["blockedReason"] = "waiting"
+            else:
+                node.update(attempts=1, maxAttempts=3)
+            tasks.append(node)
+            man["fileIndex"]["src/%s.ts" % tid] = [tid]
+        proj, mpath = mk(name, man)
+        if mode is not None:
+            cfg = os.path.join(proj, ".claude", "audit.config.json")
+            body = json.loads(raw(cfg).decode("utf-8"))
+            body["portability"] = mode
+            _panel_write._atomic_write_json(cfg, body)
+        return proj, mpath
+
+    try:
+        proj, mpath = fixture("sk-one")
+        code, txt = run(["scope", "P2.3", "--skills", "writing-python",
+                         "--project-dir", proj])
+        rows = scope_rows(proj)
+        check("sk1 `scope --skills` on a pending task WITH attempts writes the "
+              "list and one task.scope row naming the skills field: %r"
+              % ((code, skills_of(mpath, "P2.3"), txt[-200:]),),
+              code == 0 and skills_of(mpath, "P2.3") == ["writing-python"]
+              and len(rows) == 1
+              and [c["field"] for c in rows[0]["details"]["changes"]]
+              == ["skills"])
+        code, txt = run(["scope", "P2.3", "--skills", "null",
+                         "--project-dir", proj])
+        check("sk2 `--skills null` writes JSON null, the opt-out that stops the "
+              "area fallback: %r" % ((code, skills_of(mpath, "P2.3"), txt[-200:]),),
+              code == 0 and skills_of(mpath, "P2.3") is None)
+        code, txt = run(["scope", "P2.3", "--skills", "", "--project-dir", proj])
+        check("sk3 an empty value writes [], the unconsidered state: %r"
+              % ((code, skills_of(mpath, "P2.3"), txt[-200:]),),
+              code == 0 and skills_of(mpath, "P2.3") == [])
+        before = raw(mpath)
+        code, txt = run(["scope", "P2.3", "--skills", "", "--project-dir", proj])
+        check("sk4 asking for the skills the task already holds is the no-op, "
+              "nothing written: %r" % ((code, txt[-120:]),),
+              code == 0 and raw(mpath) == before)
+        code, txt = run(["scope", "P2.5", "--skills", "a,b", "--project-dir",
+                         proj])
+        code2, txt2 = run(["scope", "P2.6", "--skills", "a", "--project-dir",
+                           proj])
+        check("sk5 a blocked and a held task take skills: %r"
+              % ((code, code2, skills_of(mpath, "P2.5"),
+                  skills_of(mpath, "P2.6")),),
+              (code, code2) == (0, 0) and skills_of(mpath, "P2.5") == ["a", "b"]
+              and skills_of(mpath, "P2.6") == ["a"])
+
+        before = raw(mpath)
+        rows_before = len(scope_rows(proj))
+        code, txt = run(["scope", "P2.4", "--skills", "a", "--project-dir", proj])
+        code2, txt2 = run(["scope", "P2.1", "--skills", "a", "--project-dir",
+                           proj])
+        check("sk6 a running task is refused naming the stop route `set-model` "
+              "names, a done task is refused naming a new task, neither names "
+              "`amend`, and nothing is written: %r"
+              % ((code, txt[-260:], code2, txt2[-260:]),),
+              code == 2 and "block P2.4 --reason" in txt
+              and "change the skills once it is not running" in txt
+              and code2 == 2 and "/audit:task add --skills" in txt2
+              and "amend" not in txt + txt2
+              and raw(mpath) == before and len(scope_rows(proj)) == rows_before)
+        code, txt = run(["scope", "P2.4", "--skills", "a", "--files", "+x.ts",
+                         "--project-dir", proj])
+        check("sk7 --skills on a running task refuses the whole call, a "
+              "`--files +` beside it included: %r" % ((code, txt[-160:]),),
+              code == 2 and "change the skills once it is not running" in txt
+              and raw(mpath) == before)
+        code, txt = run(["scope", "P2.3", "--skills", "two words",
+                         "--project-dir", proj])
+        check("sk8 a name with whitespace is refused, nothing written: %r"
+              % ((code, txt[-160:]),),
+              code == 2 and "has whitespace in it" in txt
+              and raw(mpath) == before)
+
+        proj, mpath = fixture("sk-phase")
+        code, txt = run(["scope", "--phase", "P2", "--tasks", "all", "--skills",
+                         "writing-python", "--project-dir", proj])
+        check("sk9 `scope --phase --tasks all --skills` writes every eligible "
+              "task: %r" % ((code, [skills_of(mpath, t) for t in
+                                    ("P2.3", "P2.5", "P2.6")], txt[-300:]),),
+              code == 0
+              and all(skills_of(mpath, t) == ["writing-python"]
+                      for t in ("P2.3", "P2.5", "P2.6")))
+        check("sk10 ...and names each one it skipped, the running one and the "
+              "done one, with why, leaving their skills as they were: %r"
+              % (txt[-500:],),
+              "P2.4 is in_progress" in txt and "P2.1 is done" in txt
+              and skills_of(mpath, "P2.4") == []
+              and skills_of(mpath, "P2.1") == "absent")
+        check("sk11 one task.scope row per written task: %r"
+              % ([(r.get("details") or {}).get("taskId")
+                  for r in scope_rows(proj)],),
+              sorted((r.get("details") or {}).get("taskId")
+                     for r in scope_rows(proj)) == ["P2.3", "P2.5", "P2.6"])
+        before = raw(mpath)
+        code, txt = run(["scope", "--phase", "P2", "--tasks", "P2.3,P2.4",
+                         "--skills", "null", "--project-dir", proj])
+        check("sk12 `--tasks` ids select: the named eligible task is written, "
+              "the named running one is skipped, an unnamed one is left: %r"
+              % ((code, skills_of(mpath, "P2.3"), skills_of(mpath, "P2.4"),
+                  skills_of(mpath, "P2.5")),),
+              code == 0 and skills_of(mpath, "P2.3") is None
+              and skills_of(mpath, "P2.4") == []
+              and skills_of(mpath, "P2.5") == ["writing-python"])
+        before = raw(mpath)
+        code, txt = run(["scope", "--phase", "P2", "--tasks", "all",
+                         "--skills", "a", "--risk", "high", "--project-dir",
+                         proj])
+        check("sk13 SECOND DIRECTION: `scope --phase` still refuses every other "
+              "per-task field beside --skills, naming it: %r"
+              % ((code, txt[-200:]),),
+              code != 0 and "--risk" in txt and raw(mpath) == before)
+
+        proj, mpath = fixture("sk-strict", "strict")
+        before = raw(mpath)
+        code, txt = run(["scope", "P2.3", "--skills", "user-only",
+                         "--project-dir", proj])
+        code2, txt2 = run(["scope", "--phase", "P2", "--tasks", "all",
+                           "--skills", "user-only", "--project-dir", proj])
+        panel_said = _panel_write.stranded_refusal(
+            _panel_write.stranded_skills(proj, ["user-only"]),
+            "audit.config.json")
+        check("sk14 under portability strict a skill only a home directory "
+              "holds is refused with the shared basis, one task and a phase "
+              "alike, nothing written: %r" % ((code, txt[-200:], code2),),
+              code == 2 and code2 == 2 and panel_said in txt
+              and panel_said in txt2 and raw(mpath) == before)
+        proj, mpath = fixture("sk-warn", "warn")
+        code, txt = run(["scope", "P2.3", "--skills", "user-only",
+                         "--project-dir", proj])
+        check("sk15 SECOND DIRECTION: under warn the same name is written, with "
+              "the warning: %r" % ((code, txt[-200:]),),
+              code == 0 and skills_of(mpath, "P2.3") == ["user-only"]
+              and "would not survive a clone" in txt)
+    finally:
+        for key, value in saved_env.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+        _harness.remove_tree(tmp)
+
+
 def _gate_keep_cases(check):
     """`scope --gate` never loses a gate entry the caller did not name.
 
@@ -28140,6 +28787,244 @@ def _acceptance_reading_cases(check):
         _harness.remove_tree(root)
 
 
+def _task_tree_write_cases(check):
+    """A plan write whose root is a task tree: `bug-add` and `note` land in the
+    phase tree's plan, with the id allocated there; every other plan-writing
+    verb is refused naming the phase tree, and the same verbs in the phase tree
+    write as before."""
+    import test_integrate_task as IT
+    world = IT._world("tt-write-", {"T1": ["a.txt"], "T2": ["b.txt"]},
+                      {"a.txt": "a\n", "b.txt": "b\n"})
+    phase_mp = world["manifest_path"]
+
+    def plan(path):
+        with open(path, "rb") as fh:
+            return fh.read()
+
+    def bugs(path):
+        return [b.get("id") for b in json.loads(plan(path)).get("bugs") or []]
+
+    def run(argv):
+        lines = []
+        return M.main(argv, lines.append), "\n".join(str(x) for x in lines)
+
+    def tree_plan(tid):
+        return os.path.join(world["trees"][tid], "audit-plan.json")
+
+    try:
+        before = {tid: plan(tree_plan(tid)) for tid in world["trees"]}
+        want = M._id_shape.next_bug_id(_mio.load_manifest(phase_mp),
+                                       M._mint_suffix(phase_mp,
+                                                      _mio.load_manifest(phase_mp)))
+        code1, out1 = run(["bug-add", "Found in T1", "--severity", "low",
+                           "--description", "d", "--project-dir",
+                           world["trees"]["T1"], tree_plan("T1")])
+        check("ttb1 bug-add run with a marked task tree as its root writes the "
+              "bug into the phase tree's plan with the id the phase plan "
+              "allocates, the task tree's plan bytes unchanged, and says where "
+              "it filed it: %r" % ((code1, bugs(phase_mp), out1[-400:]),),
+              code1 == 0 and bugs(phase_mp) == [want]
+              and plan(tree_plan("T1")) == before["T1"]
+              and bugs(tree_plan("T1")) == []
+              and ("filed in the phase tree %s" % world["proj"]) in out1)
+        code2, out2 = run(["bug-add", "Found in T2", "--severity", "low",
+                           "--description", "d", "--project-dir",
+                           world["trees"]["T2"], tree_plan("T2")])
+        got = bugs(phase_mp)
+        check("ttb2 two bug-adds, one from each of two task trees of one phase, "
+              "get two distinct ids in the phase plan, neither tree's plan "
+              "written: %r" % ((code2, got, out2[-300:]),),
+              code2 == 0 and len(got) == 2 and len(set(got)) == 2
+              and got[0] == want
+              and plan(tree_plan("T2")) == before["T2"])
+        # A plan-writing verb that is not redirected is refused by name.
+        phase_before = plan(phase_mp)
+        code3, out3 = run(["block", "T1", "--reason", "waiting",
+                           "--project-dir", world["trees"]["T1"],
+                           tree_plan("T1")])
+        check("ttb3 `block` run with a task tree as its root is refused naming "
+              "the task and the phase tree, and neither plan is written: %r"
+              % ((code3, out3),),
+              code3 == M.E_USAGE and "this is task T1's tree" in out3
+              and ("run it in %s" % world["proj"]) in out3
+              and plan(tree_plan("T1")) == before["T1"]
+              and plan(phase_mp) == phase_before)
+        code4, out4 = run(["note", "T2", "--text", "seen in the tree",
+                           "--project-dir", world["trees"]["T2"],
+                           tree_plan("T2")])
+        notes = [t.get("notes") for t in json.loads(plan(phase_mp))["phases"][0]
+                 ["tasks"] if t["id"] == "T2"]
+        check("ttb4 `note` run with a task tree as its root is written to the "
+              "phase tree's plan, the task tree's plan unchanged: %r"
+              % ((code4, notes, out4[-300:]),),
+              code4 == 0 and "seen in the tree" in json.dumps(notes)
+              and plan(tree_plan("T2")) == before["T2"]
+              and "filed in the phase tree" in out4)
+        # The twin: the same verbs in the phase tree write as before.
+        code5, out5 = run(["block", "T1", "--reason", "waiting",
+                           "--project-dir", world["proj"], phase_mp])
+        status = [t.get("status") for t in json.loads(plan(phase_mp))["phases"][0]
+                  ["tasks"] if t["id"] == "T1"]
+        check("ttb5 the same `block` in the phase tree is written there, with no "
+              "refusal and no filed line: %r" % ((code5, status, out5[-300:]),),
+              code5 == 0 and status == ["blocked"]
+              and "REFUSED" not in out5 and "filed in the phase tree" not in out5)
+        code6, out6 = run(["bug-add", "Found here", "--severity", "low",
+                           "--description", "d", "--project-dir",
+                           world["proj"], phase_mp])
+        check("ttb6 bug-add in the phase tree allocates the next id there and "
+              "prints no filed line: %r" % ((code6, bugs(phase_mp)),),
+              code6 == 0 and len(bugs(phase_mp)) == 3
+              and len(set(bugs(phase_mp))) == 3
+              and "filed in the phase tree" not in out6)
+        # A marker naming a phase tree that is gone is a refusal naming it.
+        gone = os.path.join(world["root"], "gone")
+        rec = M._worktrees.read_provenance(world["trees"]["T1"])["record"]
+        M._worktrees.write_record(world["trees"]["T1"],
+                                  dict(rec, phaseTree=gone))
+        code7, out7 = run(["bug-add", "Lost", "--severity", "low",
+                           "--description", "d", "--project-dir",
+                           world["trees"]["T1"], tree_plan("T1")])
+        check("ttb7 a task tree whose marker names a phase tree that is gone "
+              "refuses the write naming that tree, and writes neither plan: %r"
+              % ((code7, out7),),
+              code7 == M.E_USAGE and gone in out7
+              and plan(tree_plan("T1")) == before["T1"]
+              and len(bugs(phase_mp)) == 3)
+        writing = M.plan_writing_verbs({"bug-add": M.cmd_bug_add,
+                                        "note": M.cmd_note})
+        check("ttb8 the plan-writing set is read off the doors' call graphs, so "
+              "a door that reaches the lock wrapper is in it and a function "
+              "that does not is not: %r" % (writing,),
+              writing == ["bug-add", "note"]
+              and M.plan_writing_verbs({"x": M.plan_writing_verbs}) == [])
+        # The driven writer brief names this verb as the way to file a defect.
+        LK = _loader.load_script("audit-lookup.py")
+        plugin = os.path.dirname(os.path.dirname(os.path.dirname(M.__file__)))
+        defect = LK.defect_lines()
+        man = json.loads(plan(phase_mp))
+        ph = man["phases"][0]
+        driven = LK.compose_writer_prompt(man, ph, ph["tasks"][0], driven=True)
+        plain = LK.compose_writer_prompt(man, ph, ph["tasks"][0])
+        command = [ln for ln in defect if " bug-add " in ln]
+        check("ttb9 the driven writer brief carries the defect section once - "
+              "the bug-add command of this plugin's audit-task.py, and that it "
+              "files into the phase tree's plan - while the plain baseline "
+              "carries none: %r" % (defect,),
+              len(command) == 1
+              and os.path.join(plugin, "scripts", "manifest", "audit-task.py")
+              in command[0]
+              and "phase tree's plan" in " ".join(defect)
+              and driven.count("%s:" % (LK.DEFECT_TITLE,)) == 1
+              and driven.count(command[0]) == 1
+              and command[0] not in plain)
+    finally:
+        _harness.remove_tree(world["root"])
+
+
+# The keys a dict literal carries when it is a task note this tool wrote; only
+# the stamping writer and the `note` verb's own entry may spell one.
+_NOTE_SHAPE_KEYS = ("text", "reader", "removes", "waives")
+_NOTE_WRITERS = ("_tool_note", "_locked_note")
+
+
+def _unstamped_note_sites(source):
+    """`[(function, line)]` of every dict literal or `dict(...)` call in `source`
+    that builds a note - an `at` key beside one of `_NOTE_SHAPE_KEYS` - outside
+    `_NOTE_WRITERS`, the two functions that stamp an origin."""
+    import ast
+    tree = ast.parse(source)
+    found = []
+
+    def keys(node):
+        if isinstance(node, ast.Dict):
+            return {k.value for k in node.keys
+                    if isinstance(k, ast.Constant) and isinstance(k.value, str)}
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id == "dict"):
+            return {k.arg for k in node.keywords if k.arg}
+        return set()
+
+    def walk(node, within):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            within = node.name
+        held = keys(node)
+        if "at" in held and held & set(_NOTE_SHAPE_KEYS) \
+                and within not in _NOTE_WRITERS:
+            found.append((within, node.lineno))
+        for child in ast.iter_child_nodes(node):
+            walk(child, within)
+
+    walk(tree, None)
+    return found
+
+
+def _tool_note_origin_cases(check):
+    """(tno) Every note `add` writes carries the tool's origin, and the source
+    holds no note-building site that bypasses the stamping writer."""
+    import io
+    root = _harness.fixture_root("audit-task-tno-")
+
+    def verb(proj, *argv):
+        lines, real = [], sys.stdin
+        sys.stdin = io.StringIO("")
+        try:
+            code = M.main(list(argv) + ["--project-dir", proj], out=lines.append)
+        finally:
+            sys.stdin = real
+        return code, "\n".join(str(x) for x in lines)
+
+    try:
+        proj = os.path.join(root, "p")
+        os.makedirs(os.path.join(proj, ".claude"))
+        _panel_write._atomic_write_json(
+            os.path.join(proj, ".claude", "audit.config.json"),
+            {"manifestPath": "docs/audit/audit-plan.json"})
+        mpath = os.path.join(proj, "docs", "audit", "audit-plan.json")
+        os.makedirs(os.path.dirname(mpath))
+        _panel_write._atomic_write_json(mpath, {
+            "meta": {"version": 2, "buildCommands": {"test": "true"}},
+            "phases": [{"id": "P1", "title": "P1", "status": "in_progress",
+                        "testGate": ["test"], "tasks": []}],
+            "fileIndex": {}})
+        code, _text = verb(proj, "add", "Add a new export button", "--phase",
+                           "P1", "--tests-add",
+                           "tests/export.test.ts: it downloads the CSV",
+                           "--description", "lets the user download a CSV")
+        task = _mio.load_manifest(mpath)["phases"][0]["tasks"][0]
+        origins = [n.get("origin") for n in task.get("notes") or []]
+        check("tno1 every note `add` wrote - and it wrote at least one, the "
+              "mode derivation - carries the tool origin: %r" % (origins,),
+              code == 0 and len(origins) >= 1
+              and origins == [_fr.NOTE_ORIGIN_TOOL] * len(origins))
+
+        legacy = {"at": "2026-01-01T00:00:00Z", "text": "typed before origins"}
+        check("tno2 THE TWIN: a note with no origin is read as unattributed, "
+              "and the tool's own is in neither section: %r"
+              % (_fr.prompt_notes(dict(task, notes=[legacy] + task["notes"])),),
+              _fr.prompt_notes(dict(task, notes=[legacy] + task["notes"]))
+              == ([], [("2026-01-01T00:00:00Z", "typed before origins")]))
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+    with open(M.__file__, "r", encoding="utf-8") as fh:
+        source = fh.read()
+    sites = _unstamped_note_sites(source)
+    check("tno3 audit-task.py builds no note outside `_tool_note` and "
+          "`_locked_note`: %r" % (sites,), sites == [])
+    bypass = source + (
+        "\n\ndef _sneaky(task, stamp):\n"
+        "    task.setdefault('notes', []).append({'at': stamp, 'text': 'x'})\n"
+        "    task['notes'].append(dict(at=stamp, reader='a.py'))\n")
+    caught = _unstamped_note_sites(bypass)
+    check("tno4 the lint reports a literal and a `dict(...)` call added in "
+          "another function, each once, and a dict naming no note key stays "
+          "quiet: %r" % (caught,),
+          [f for f, _n in caught] == ["_sneaky", "_sneaky"]
+          and _unstamped_note_sites("def f(s):\n    return {'at': s, "
+                                    "'reason': 'r'}\n") == [])
+
+
 STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("at2-block", "_reshape_cases"),
           ("at3-block", "_flag_cases"), ("at4-block", "_start_cases"),
           ("smv-block", "_start_moved_cases"),
@@ -28168,6 +29053,7 @@ STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("
           ("bcm-block", "_build_command_cases"),
           ("bcp-block", "_bcm_plan_holder_cases"),
           ("dsv-block", "_default_skills_cases"),
+          ("area-block", "_area_cases"),
           ("xf-block", "_crossfile_cases"),
           ("rf-block", "_retired_flag_cases"),
           ("gx-block", "_gate_entry_cases"),
@@ -28180,6 +29066,7 @@ STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("
           ("ra-block", "_reader_spelling_cases"),
           ("sib-block", "_sibling_reader_cases"),
           ("phs-block", "_phase_scope_cases"),
+          ("sks-block", "_skills_scope_cases"),
           ("gk-block", "_gate_keep_cases"),
           ("lr-block", "_list_flag_cases"),
           ("grt-block", "_gate_reach_cases"),
@@ -28192,7 +29079,9 @@ STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("
           ("cis-block", "_ci_schema_cases"),
           ("cbm-block", "_ci_bug_mark_cases"),
           ("rrs-block", "_red_run_surface_cases"),
-          ("fh-block", "_files_half_row_cases"))
+          ("fh-block", "_files_half_row_cases"),
+          ("ttb-block", "_task_tree_write_cases"),
+          ("tno-block", "_tool_note_origin_cases"))
 
 
 if __name__ == "__main__":

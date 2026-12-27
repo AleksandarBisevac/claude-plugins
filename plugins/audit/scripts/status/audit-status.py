@@ -535,6 +535,22 @@ def _failing_tests_detail(summary):
     return detail
 
 
+def _left_out_cancelled_line(summary):
+    """The line a test-evidence gate prints for the cancelled subjects whose
+    pointers it did not read, or None when there are none.
+
+    Printed on a pass as on a failure: a build that turns green over a failed
+    pointer says which pointer it read as history, and why.
+    """
+    rows = evidence_subjects(summary, "leftOutCancelled")
+    if not rows:
+        return None
+    return "test evidence left out: %s" % (_output.some_of(
+        ["%s %s (cancelled; its %s pointer is history)"
+         % (r.get("scope"), _subject_id(r), r.get("status")) for r in rows],
+        sep="; "),)
+
+
 def _unreadable_entries_of(summary, rows):
     """The read's entries (`summary['unreadableRecords']`) for the evidence
     `rows` whose word is the read's, in the read's order."""
@@ -2933,6 +2949,10 @@ def main(argv):
         if "trail-gap" in conditions:
             for line in (gv.get("auditTrail") or {}).get("notes") or []:
                 say("trail-gap: %s" % (line,))
+        if {"failing-tests", "no-test-evidence"} & set(conditions):
+            left_out = _left_out_cancelled_line(gv)
+            if left_out:
+                say(left_out)
         failed = summary["gate"]["failed"]
         if failed:
             for c in failed:
