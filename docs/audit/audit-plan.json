@@ -6795,7 +6795,8 @@
       "P234.1",
       "P234.19",
       "P234.20",
-      "P230.22-5a4"
+      "P230.22-5a4",
+      "P229.22-kll"
     ],
     "plugins/audit/scripts/governance/stamp-verification.py": [
       "P43.4",
@@ -11147,7 +11148,8 @@
       "P229.8",
       "P229.12",
       "P229.14",
-      "P229.16"
+      "P229.16",
+      "P229.22-kll"
     ],
     "tools/check-example-ledgers.py: a committed row whose status is not a schema enum member is a finding, and so is a passed verdict carrying a mutated tree": [
       "P32.10"
@@ -11365,7 +11367,8 @@
       "P224.19-m69",
       "P225.9-aqu",
       "P229.6",
-      "P229.15"
+      "P229.15",
+      "P229.21-kll"
     ],
     "tools/harvest-worktree.py": [
       "P43.3"
@@ -11632,7 +11635,8 @@
       "P229.8",
       "P229.11",
       "P229.13",
-      "P229.15"
+      "P229.15",
+      "P229.21-kll"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -11832,7 +11836,8 @@
       "P195.16-fj9",
       "P195.18-fj9",
       "P229.6",
-      "P229.15"
+      "P229.15",
+      "P229.21-kll"
     ],
     "plugins/audit/scripts/governance/_gate_derive.py": [
       "P79.2",
@@ -19100,7 +19105,8 @@
       "P234.20",
       "P230.22-5a4",
       "P230.32-5a4",
-      "P229.19-kll"
+      "P229.19-kll",
+      "P229.22-kll"
     ],
     "tests/test_set_priority.py": [
       "P131.1"
@@ -21969,6 +21975,12 @@
     ],
     "changelog.d/P229.18-kll.fixed.md": [
       "P229.18-kll"
+    ],
+    "changelog.d/P229.21-kll.fixed.md": [
+      "P229.21-kll"
+    ],
+    "changelog.d/P229.22-kll.fixed.md": [
+      "P229.22-kll"
     ]
   },
   "bugs": [
@@ -25735,6 +25747,22 @@
       "reportedAt": "2026-12-28T11:32:32Z",
       "reportedBy": null,
       "description": "From the phase code review: (1) tests/_harness.py --selftest loads and runs tools/sweep-selftests.py, but affected._is_runner('tests/_harness.py') is False, so a sweep change never lists the harness's own selftest (pre-existing), and reach_chains' docstring ('reaches the runner and its own cases') overstates it for the harness; (2) the gate and red-first threads of one run share one resource wait file under the same --launch token: the first to acquire clears it while the second may still wait, so resource_wait_sentence reads no wait; files under audit-locks/resource-waits/ are emptied, never deleted; (3) a resource wait inside the bounded inline --base-of run (_base_run_in, run_verb_bounded) counts against that bound, so it is likely cut and falls back to the background launch; (4) decision_open_stages pairs two stops of the same decision and subject with one answer, so that open time is counted twice.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-183-kll",
+      "title": "tests/test_full_gate.py fgl10 failed once on CI's 3.8 floor leg and passes locally on 3.8",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-28T12:58:24Z",
+      "reportedBy": null,
+      "description": "CI run 52296608523 (selftests linux, floor 1) failed fgl10 with coupling ['tests/test_old.py'] and no bugs, where the case expects the miss of this run's own row (tests/test_cart.py) to be learned and an earlier run's not. The file was not changed by the phase that ran; three local runs under python3.8 and two under the default interpreter pass 91/91. The case reads 'the newest full row stamped since this run began': a row whose second-resolution stamp equals the run's start second, or a ledger shared between cases, could make the earlier row the newest. Reproduce under load (sweep --jobs N on the floor interpreter), find which row was read, and make the bound strict on something finer than a second-resolution stamp or the run's own id.",
       "repro": null,
       "expected": null,
       "actual": null,
