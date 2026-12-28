@@ -8645,7 +8645,8 @@
       "P234.16",
       "P235.7",
       "P230.20-5a4",
-      "P230.21-5a4"
+      "P230.21-5a4",
+      "P229.18-kll"
     ],
     "plugins/audit/scripts/status/audit-status.py": [
       "P3.2",
@@ -17789,7 +17790,8 @@
       "P234.13",
       "P234.16",
       "P235.7",
-      "P230.20-5a4"
+      "P230.20-5a4",
+      "P229.18-kll"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -18683,7 +18685,8 @@
       "P230.39-5a4",
       "P230.40-5a4",
       "P230.41-5a4",
-      "P229.11"
+      "P229.11",
+      "P229.19-kll"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -19094,7 +19097,8 @@
       "P234.19",
       "P234.20",
       "P230.22-5a4",
-      "P230.32-5a4"
+      "P230.32-5a4",
+      "P229.19-kll"
     ],
     "tests/test_set_priority.py": [
       "P131.1"
@@ -19423,7 +19427,8 @@
       "P221.25-sgf",
       "P226.3",
       "P228.12",
-      "P229.5"
+      "P229.5",
+      "P229.20-kll"
     ],
     "tests/test__config_rules_lints.py": [
       "P131.2",
@@ -21959,6 +21964,9 @@
     ],
     "changelog.d/P229.17-kll.fixed.md": [
       "P229.17-kll"
+    ],
+    "changelog.d/P229.18-kll.fixed.md": [
+      "P229.18-kll"
     ]
   },
   "bugs": [
@@ -25693,6 +25701,38 @@
       "reportedAt": "2026-12-28T07:33:04Z",
       "reportedBy": null,
       "description": "Run with python3.8 (3.8.20) as FLOOR_PYTHON on macOS: tools/sweep-selftests.py under it reports 201/205 files ok - tests/test_drive_phase.py, tests/test_drive_without_model.py, tests/test_py_launch.py and tests/test_run_test_gate.py exit 1. test_py_launch fails pl1, pl2, pl20-22 with the launcher answering 'No Python interpreter found (tried python3, python, py)'; test_run_test_gate rcw3/rcw4 record a step exiting 127; test_drive_without_model dm1/dm85 fail. Under the CI floor cell python3 is on PATH, so these suites look to assume a PATH entry named python3 that the sweep's child environment does not provide when the interpreter is named python3.8. Not diagnosed further. Effect: tools/verify.sh --per-run-here is red on the owner's Mac for a reason that is not the code under test.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-181-kll",
+      "title": "tests/test__utc_stamp.py us3 can fail at a second boundary: the helper reads the coarse gmtime() clock while the case bounds it with time.time()",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-28T11:23:44Z",
+      "reportedBy": null,
+      "description": "CI run 52264703120 (linux, plain 2) failed us3 with got '2026-12-28T09:29:09Z'. utc_stamp() with no epoch calls argument-less time.gmtime(), which on Linux reads time(NULL) - a coarse clock that can lag clock_gettime(CLOCK_REALTIME), which time.time() reads, by a few milliseconds. When the case runs across a second boundary, before = int(time.time()) is already N+1 while gmtime() still returns N, so the stamp falls below the lower bound. Fix the case, not the helper (the argument-less gmtime is the seam tests pin a child's clock through): take both bounds from the same clock the helper reads (calendar.timegm(time.gmtime())), or allow the lower bound one second of slack and say why.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-182-kll",
+      "title": "Low findings of the gate-coverage phase review, for the low batch",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-28T11:32:32Z",
+      "reportedBy": null,
+      "description": "From the phase code review: (1) tests/_harness.py --selftest loads and runs tools/sweep-selftests.py, but affected._is_runner('tests/_harness.py') is False, so a sweep change never lists the harness's own selftest (pre-existing), and reach_chains' docstring ('reaches the runner and its own cases') overstates it for the harness; (2) the gate and red-first threads of one run share one resource wait file under the same --launch token: the first to acquire clears it while the second may still wait, so resource_wait_sentence reads no wait; files under audit-locks/resource-waits/ are emptied, never deleted; (3) a resource wait inside the bounded inline --base-of run (_base_run_in, run_verb_bounded) counts against that bound, so it is likely cut and falls back to the background launch; (4) decision_open_stages pairs two stops of the same decision and subject with one answer, so that open time is counted twice.",
       "repro": null,
       "expected": null,
       "actual": null,

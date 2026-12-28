@@ -1219,7 +1219,10 @@ def affected_commands(ctx, manifest, phase, task):
 
     A deferring task that declares no `.py` besides suites has no near suite
     (`_affected_tests.near_suites` names one only for a changed module), so
-    nothing is gathered for it: `([], None, True)`."""
+    with neither key set nothing is gathered for it: `([], None, True)`. With
+    either key set the selection still runs, as the gate's does for any diff,
+    so the suites `executor.taskGateRequired` names are listed for a task that
+    declares only documents."""
     files = _unique(_vocab._strip_line_suffix(f).strip()
                     for f in task.get("files") or [] if isinstance(f, str))
     if not files:
@@ -1232,14 +1235,15 @@ def affected_commands(ctx, manifest, phase, task):
     deferred = _affected.defers_arms(task, commands) \
         and _affected.defers_everything(
             _evio.phase_gate_steps(manifest, phase), phase, meta)
-    if deferred and not any(f.endswith(".py") and not _phases.is_suite_path(f)
-                            for f in files):
-        return [], None, True
     always, problem = _config_rules.task_gate_always_setting(ctx.get("config"))
     required, required_problem = \
         _config_rules.task_gate_required_setting(ctx.get("config"))
     if problem or required_problem:
         return [], problem or required_problem, deferred
+    if deferred and not (always or required) \
+            and not any(f.endswith(".py") and not _phases.is_suite_path(f)
+                        for f in files):
+        return [], None, True
     try:
         facts = _affected.gather_facts(ctx["project"], meta, files)
         info = _affected.select(files, meta, facts,

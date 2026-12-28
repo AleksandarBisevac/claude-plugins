@@ -2317,10 +2317,10 @@ def _af_brief(man, stubs, config=None):
     return code, lines, calls
 
 
-def _gate_kept_suites(man, stubs, always):
-    """The suite paths `run-test-gate.affected_steps` keeps in P1.1's own run
+def _gate_affected(man, stubs, changed, always=(), required=()):
+    """`(steps, info)` of `run-test-gate.affected_steps` for P1.1's own run
     over `man`, each `_affected_tests` function `stubs` names replaced and the
-    runner's changed-path and gathering readers answering one changed module,
+    runner's changed-path and gathering readers answering the paths `changed`,
     so the split (`task_gate_split`) and `keep_named` are the runner's own."""
     rtg = _loader.load_script("run-test-gate.py", modname="rtg_for_split")
     mods = [m for m in {id(M._affected): M._affected,
@@ -2330,19 +2330,27 @@ def _gate_kept_suites(man, stubs, always):
     for m in mods:
         for name, fn in stubs.items():
             setattr(m, name, fn)
-    rtg.task_changed_paths = lambda *a, **k: (["pkg/near_mod.py"], None)
+    rtg.task_changed_paths = lambda *a, **k: (list(changed), None)
     rtg._affected_facts = lambda *a, **k: {}
     root = _harness.fixture_root("audit-lookup-split-")
     try:
         commands = _evio.resolved_commands(man, ["onesuite"])
-        _steps, _pub, info = rtg.affected_steps(
-            root, root, man, "P1", "P1.1", commands, always=tuple(always))
+        steps, _pub, info = rtg.affected_steps(
+            root, root, man, "P1", "P1.1", commands, always=tuple(always),
+            required=tuple(required))
     finally:
         for m, name, fn in real:
             setattr(m, name, fn)
         rtg.task_changed_paths, rtg._affected_facts = saved
         shutil.rmtree(root, ignore_errors=True)
-    return sorted(s["path"] for s in info.get("suites") or [])
+    return steps, info
+
+
+def _gate_kept_suites(man, stubs, always):
+    """The suite paths `run-test-gate.affected_steps` keeps in P1.1's own run
+    when one changed module is the whole diff."""
+    return sorted(s["path"] for s in _gate_affected(
+        man, stubs, ["pkg/near_mod.py"], always)[1].get("suites") or [])
 
 
 def _af_answers(steps, widen=None):
@@ -2525,6 +2533,44 @@ def _affected_brief_cases(check):
               len(brief_seen) == 1 and brief_seen[0] == gate_seen
               and (far_path in gate_seen) == bool(always)
               and near_path in gate_seen)
+
+    # A DEFERRING TASK DECLARING ONLY DOCUMENTS: the diff names no module, so
+    # the selection picks nothing, and `executor.taskGateRequired` alone is
+    # what the gate runs. The brief and the gate spell the same command list;
+    # with the key unset both are empty (the twin that goes red if the brief
+    # lists a required suite unconditionally).
+    prose = _wp_manifest(gate=("onesuite",))
+    prose["phases"][0]["testGate"] = ["onesuite", "lint"]
+    prose_files = ["CONTRIBUTING.md", "changelog.d/P1.1.fixed.md"]
+    prose["phases"][0]["tasks"][0]["files"] = list(prose_files)
+    prose.setdefault("meta", {})["phaseGate"] = {"derived": {
+        "spelling": "python3 tools/sweep-selftests.py {paths}"}}
+    nothing = dict(_af_answers([]), **defers)
+    required_path = "tests/test__deps.py"
+    for label, required in (("set", [required_path]), ("unset", [])):
+        _c, lines, _k = _af_brief(
+            prose, nothing,
+            config={"executor": {"taskGateRequired": required}} if required
+            else None)
+        brief_cmds = [ln[2:].split(" (")[0] for ln in _items_of(lines)
+                      if ln.startswith("- ") and "sweep-selftests" in ln
+                      and M.AFFECTED_NOTE in ln]
+        steps, _info = _gate_affected(prose, nothing, prose_files,
+                                      required=required)
+        gate_cmds = [command for _name, command in steps]
+        check("tgr-brief1-%s a deferring task declaring only a document and "
+              "a fragment is %s the suites executor.taskGateRequired names, "
+              "and the brief's list equals the gate's: brief=%r gate=%r"
+              % (label, "told" if required else "told nothing extra about",
+                 brief_cmds, gate_cmds),
+              brief_cmds == gate_cmds and len(gate_cmds) == len(required)
+              and all(required_path in c for c in gate_cmds))
+        if required:
+            check("tgr-brief2 the deferral sentence still says the rest is "
+                  "left to the phase gate: lines=%r" % (
+                      [ln for ln in lines if "phase gate" in ln],),
+                  lines.count(M.AFFECTED_DEFERRED_NONE)
+                  + lines.count(M.AFFECTED_DEFERRED) == 1)
 
     def broken(*a, **k):
         raise OSError("the listing could not start")
