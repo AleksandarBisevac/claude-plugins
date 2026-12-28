@@ -20606,7 +20606,9 @@ def _gate_resource_cases(check):
     """`executor.gateResources`: two gate runs in two worktrees of one
     repository whose `e2e` entry holds `emulator` run their e2e steps one
     after the other, one recording `waited`; with no resources the same steps
-    overlap, and a lint step holding nothing overlaps in both."""
+    overlap, and a lint step holding nothing overlaps in both. No outcome
+    reads a fixed sleep: the steps meet at a rendezvous or wait for the
+    waiter's own report, so a run that starts late changes nothing."""
     import threading
     root = _mini_repo("rtg-resources-")
     _harness.git(root, "commit", "-q", "--allow-empty", "-m", "base",
@@ -20616,28 +20618,74 @@ def _gate_resource_cases(check):
     _harness.git(root, "worktree", "add", "-q", "--detach", other,
                  prefix=_PLAIN_GIT)
     stamps = tempfile.mkdtemp(prefix="rtg-res-stamps-")
-    script = os.path.join(stamps, "window.py")
-    with open(script, "w", encoding="utf-8") as fh:
-        fh.write("import sys, time\nstart = time.time()\ntime.sleep(0.8)\n"
-                 "open(sys.argv[1], 'a').write('%f %f\\n' % (start, "
-                 "time.time()))\n")
+    # One file per step, so the e2e step's command alone begins with the
+    # plan's e2e entry.
+    scripts = {step: os.path.join(stamps, "window-%s.py" % (step,))
+               for step in ("lint", "e2e")}
+    # `meet`: record the window once both runs' steps have started, so the
+    # two windows share that instant. `signal`: hold until the waiter's
+    # report appears, then a little longer, so the waiter has visibly waited
+    # whenever the lock is exclusive. Either gives up after a bound and
+    # records what it has, so a broken lock is red. `pause`: record the
+    # window after sleeping `sync` seconds.
+    source = ("import os, sys, time\n"
+              "mode, out, sync = sys.argv[1:4]\n"
+              "start = time.time()\n"
+              "limit = start + 12\n"
+              "if mode == 'pause':\n"
+              "    time.sleep(float(sync))\n"
+              "elif mode == 'meet':\n"
+              "    os.makedirs(sync, exist_ok=True)\n"
+              "    open(os.path.join(sync, os.path.basename(out)), "
+              "'w').close()\n"
+              "    while len(os.listdir(sync)) < 2 and time.time() < "
+              "limit:\n"
+              "        time.sleep(0.05)\n"
+              "else:\n"
+              "    while not os.path.exists(sync) and time.time() < "
+              "limit:\n"
+              "        time.sleep(0.05)\n"
+              "    time.sleep(0.5)\n"
+              "open(out, 'a').write('%f %f\\n' % (start, time.time()))\n")
+    for script in scripts.values():
+        with open(script, "w", encoding="utf-8") as fh:
+            fh.write(source)
 
-    def two_runs(label, resources, derived_from=None):
+    def two_runs(label, resources, derived_from=None, exclusive=False,
+                 late=0.0):
+        """Both runs' windows and results. `exclusive`: the e2e step is
+        expected to hold a lock, so it waits for the waiter's report instead
+        of meeting the other run; `late` is the seconds the second run's lint
+        step takes, so its e2e step starts that much after the first's."""
         windows = {}
         results = {}
+        signal = os.path.join(stamps, "%s-signal" % (label,))
+
+        def said(line):
+            if " waits for " in line:
+                open(signal, "w").close()
 
         def one(where, who):
             mark = os.path.join(stamps, "%s-%s" % (label, who))
-            commands = [(step, _step(sys.executable, script,
-                                     "%s-%s" % (mark, step)))
-                        for step in ("lint", "e2e")]
+
+            def command(step):
+                if late and step == "lint":
+                    return _step(sys.executable, scripts[step], "pause",
+                                 "%s-%s" % (mark, step),
+                                 "%s" % (late if who == "b" else 0))
+                mode = "signal" if exclusive and step == "e2e" else "meet"
+                sync = signal if mode == "signal" else os.path.join(
+                    stamps, "%s-%s-sync" % (label, step))
+                return _step(sys.executable, scripts[step], mode,
+                             "%s-%s" % (mark, step), sync)
+            commands = [(step, command(step)) for step in ("lint", "e2e")]
             plan = None
             if derived_from is not None:
                 # The e2e step is derived: its own gate lists lint alone, and
                 # the entry it descends from is only in the plan.
                 commands[1] = ("affected/e2e-changed: a.spec", commands[1][1])
                 plan = M.plan_declared(derived_from, "P1")
-            results[who] = M.run_gate(where, commands, say=lambda _l: None,
+            results[who] = M.run_gate(where, commands, say=said,
                                       resources=resources, plan_entries=plan)
         threads = [threading.Thread(target=one, args=(w, k))
                    for w, k in ((root, "a"), (other, "b"))]
@@ -20671,23 +20719,30 @@ def _gate_resource_cases(check):
         return [s.get("waited") for r in results.values()
                 for s in r["steps"] if s.get("waited")]
     try:
-        held_w, held_r = two_runs("held", {"e2e": ("emulator",)})
+        held_w, held_r = two_runs("held", {"e2e": ("emulator",)},
+                                  exclusive=True)
         free_w, free_r = two_runs("free", None)
 
         def plan_of(e2e):
             return {"meta": {"buildCommands": {
-                "lint": _step(sys.executable, script, "lint-unused"),
+                "lint": _step(sys.executable, scripts["lint"],
+                              "lint-unused"),
                 "e2e": e2e}},
                 "phases": [{"id": "P1", "testGate": ["e2e"], "tasks": [
                     {"id": "P1.1", "tests": {"gate": ["lint"]}}]}]}
-        held_plan = plan_of(_step(sys.executable, script))
+        held_plan = plan_of(_step(sys.executable, scripts["e2e"]))
         derived_w, derived_r = two_runs("derived", {"e2e": ("emulator",)},
-                                        held_plan)
+                                        held_plan, exclusive=True)
         # The twin: the plan's e2e entry is another command, so the derived
         # step descends from no entry that holds anything.
         stray_w, stray_r = two_runs("stray", {"e2e": ("emulator",)},
                                     plan_of(_step(sys.executable,
-                                                  script + ".other")))
+                                                  scripts["e2e"] + ".other")))
+        # A second run whose e2e step starts well after the first's has begun
+        # still meets the lock, and with no lock still meets the other run.
+        late_w, late_r = two_runs("late", {"e2e": ("emulator",)},
+                                  exclusive=True, late=1.5)
+        late_free_w, late_free_r = two_runs("latefree", None, late=1.5)
     finally:
         _harness.git(root, "worktree", "remove", "--force", other,
                      prefix=_PLAIN_GIT)
@@ -20737,6 +20792,18 @@ def _gate_resource_cases(check):
           "overlaps and records nothing waited: %r" % ((stray_w,),),
           overlap(stray_w, "e2e") and waited(stray_r) == []
           and not_clean(stray_r) == [])
+    got = waited(late_r)
+    check("grl7 a run whose e2e step starts long after the other's began "
+          "still waits for emulator, and never overlaps it: %r"
+          % ((late_w, got),),
+          not overlap(late_w, "e2e") and len(got) == 1
+          and got[0]["resource"] == "emulator" and got[0]["seconds"] > 0.3
+          and not_clean(late_r) == [])
+    check("grl8 THE TWIN of grl7: with gateResources absent the same late run "
+          "overlaps the other's e2e step and nothing records waited: %r"
+          % ((late_free_w,),),
+          overlap(late_free_w, "e2e") and waited(late_free_r) == []
+          and not_clean(late_free_r) == [])
     plan = plan_of("npx playwright test")
     plan["meta"]["nodePreamble"] = "nvm use 20 &&"
     names = M.plan_declared(plan, "P1")
