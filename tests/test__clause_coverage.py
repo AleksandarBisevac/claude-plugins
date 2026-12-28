@@ -1729,8 +1729,11 @@ WIDE_BYTES = 2000
 WIDE_DEADLINE = 120.0
 # The subjects: the reading itself, and copies of it carrying a planted quadratic
 # step - a Python loop and a backtracking regex - that the judgement must report.
-# Two lengths read a quadratic step only once it outweighs the reading at the
-# longest, so each plant is sized to cost several times the reading there.
+# Two lengths read a quadratic step only once it outweighs the reading, and how a
+# C-speed quadratic scan compares with the reading differs by platform, so each
+# plant repeats its scan until one call at the shortest length costs
+# WIDE_PLANT_WEIGHT times the reading's own call there, measured in the child.
+WIDE_PLANT_WEIGHT = 4
 WIDE_REAL = "the reading"
 WIDE_PLANTS = ("the reading with a quadratic loop",
                "the reading with a backtracking regex")
@@ -1749,15 +1752,21 @@ def linear(text):
     LINEAR.findall(text)
 
 
-def quadratic_loop(text):
-    M.reading_line(text)
+def scan(text):
     for end in range(0, len(text), 2):
         text.count("(", 0, end)
 
 
-def backtracking(text):
-    M.reading_line(text)
+def backtrack(text):
     BACKTRACK.search(text)
+
+
+def planted_with(scanner, passes):
+    def planted(text):
+        M.reading_line(text)
+        for _pass in range(passes):
+            scanner(text)
+    return planted
 
 
 def sample(fn, text):
@@ -1777,14 +1786,25 @@ KINDS = (
     ("mentions on one line", lambda n: "Acceptance:\n(1) a " + "acceptance : " * n),
     ("markers on one line", lambda n: "Do it. Acceptance: " * n),
 )
-SUBJECTS = [(%r, M.reading_line, KINDS)] + [
-    (name, fn, KINDS[:1]) for name, fn in zip(%r, (quadratic_loop, backtracking))]
+
+
+def weighed(scanner, text):
+    reading = sample(M.reading_line, text)[0]
+    one_pass = sample(scanner, text)[0]
+    return planted_with(scanner, max(1, int(-(-%r * reading // one_pass))))
+
+
+SUBJECTS = [(%r, lambda texts: M.reading_line, KINDS)] + [
+    (name, lambda texts, scanner=scanner: weighed(scanner, texts[0]), KINDS[:1])
+    for name, scanner in zip(
+        %r, (scan, backtrack))]
 units = json.loads(sys.argv[2])
 scale = {}
 out = []
-for subject, fn, kinds in SUBJECTS:
+for subject, build, kinds in SUBJECTS:
     for label, make in kinds:
         texts = [make(n) for n in units]
+        fn = build(texts)
         if label not in scale:
             scale[label] = [sample(linear, text) for text in texts]
         took = [sample(fn, text) for text in texts]
@@ -1792,14 +1812,14 @@ for subject, fn, kinds in SUBJECTS:
                "chars": [len(text) for text in texts],
                "reading": [t[0] for t in took], "linear": [s[0] for s in scale[label]],
                "spans": [t[1] for t in took] + [s[1] for s in scale[label]]}
-        if fn is M.reading_line:
+        if subject == %r:
             tracemalloc.start()
             fn(texts[-1])
             run["peak"] = tracemalloc.get_traced_memory()[1]
             tracemalloc.stop()
         out.append(run)
 print(json.dumps(out))
-''' % (WIDE_REAL, WIDE_PLANTS)
+''' % (WIDE_PLANT_WEIGHT, WIDE_REAL, WIDE_PLANTS, WIDE_REAL)
 
 
 def _work_fault(run):

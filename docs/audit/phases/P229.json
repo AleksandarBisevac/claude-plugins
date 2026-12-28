@@ -145,9 +145,16 @@
         "file": "plugins/audit/scripts/governance/run-test-gate.py:5843-5858 (step_resources); run_gate's `declared` is its own `commands` (reading dict, ~6252)",
         "issue": "contradicts task clause 'A derived step (the affected suites) inherits the resources of the declared entry it was derived from'. `step_resources` matches a derived step (named `affected/<arm>: <suites>`) only by a command-word prefix against `declared`, and `declared` is the `commands` list of that one run (the task's own gate entries). `entries_for` spells derived commands from the phase's shape (`_spelling`), not from the entries of this run. When the task's own gate does not list the `e2e` entry, or the entry's command is not a word-prefix of the spelling (`npm run e2e` against `npx playwright test {paths}`), the derived e2e step holds nothing. It then overlaps the emulator holder, which is the failure the key exists to stop. `grl3` passes a hand-built `declared` list and never goes through `run_gate` or the real derivation, so it cannot see this.",
         "resolution": "Resolve the derived step against the plan's declared gate entries (the phase's entries and `meta.buildCommands`, which `declared_gate` and `_declared_entry` already read), not only the commands of this run. Alternatively, carry the originating entry name on the derived step when `entries_for` or `steps_for` builds it. Add a case that runs a task gate whose own entries exclude `e2e` and checks that the derived e2e step records `waited` behind a holder."
+      },
+      {
+        "id": "P229-R18",
+        "severity": "low",
+        "file": "tests/test__clause_coverage.py:1732-1736",
+        "issue": "The task says 'Find why the quadratic copy reads linear on windows'. The writer says it could not tell which cause applies and that its explanation is a 'best guess'. The 12x-slower-reading simulation reproduces the CI symptom, but it does not show the Windows cause. The fix normalises each plant against the reading's own cost measured in the child, so it does not depend on which cause is right. Only the next CI windows leg can show that cw8b convicts there.",
+        "resolution": "Treat CI's windows leg on the next dispatch as the proof. If cw8b still fails there, record the child's measured cost ratios (reading vs one scan pass) for that run before changing anything else."
       }
     ],
-    "outcome": "[findings: 17 - 1 high, 2 med, 14 low; 1 with a recorded fix commit]"
+    "outcome": "[findings: 18 - 1 high, 2 med, 15 low; 1 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -13323,7 +13330,7 @@
     {
       "id": "P229.19-kll",
       "title": "The resource-lock cases run on spaced and windows paths, and the drive case keeps no unused binding",
-      "status": "in_progress",
+      "status": "done",
       "description": "CI run 52284660668 at the resource-lock task's commit: (1) tests/test_run_test_gate.py block grl-block raised FileNotFoundError '.../rtg-res-stamps-*/held-a-lint' on the linux stress leg (TMPDIR spaced 's p') and both windows legs. _gate_resource_cases (~20546) builds each step command as '%s %s %s-lint' % (sys.executable, script, mark) - unquoted paths - so a path with a space splits and a windows path's backslashes are eaten by the shell run_gate uses; the step never writes its stamp and the case dies reading it instead of saying the step failed. Quote every path in those commands the way the suite's other run_gate fixtures do (find the helper they use; shlex.quote is wrong on windows cmd - use the repo's own quoting helper or forward slashes as the neighbours do), and make the case report a step that exited non-zero (results[who]['steps']) rather than raising on the missing stamp. (2) ruff: tests/test_drive_phase.py:39753 assigns 'release' and never uses it (F841) - remove the binding or use it. Prove the grl cases under python3 tools/sweep-selftests.py --spaced tests/test_run_test_gate.py. No changelog fragment for test-only fixes.",
       "files": [
         "tests/test_run_test_gate.py",
@@ -13347,13 +13354,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "04ca73840c49",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches tests/test_drive_phase.py, tests/test_run_test_gate.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P229.19-kll written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-28T12:02:34Z",
-      "completedAt": null,
+      "completedAt": "2026-12-28T12:37:51Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -13453,17 +13460,17 @@
             "ms": 18866,
             "round": 1,
             "startedAt": "2026-12-28T12:36:38Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 04ca73840c49",
+            "kind": "commit",
+            "ms": 3874,
+            "startedAt": "2026-12-28T12:37:42Z"
           }
         ],
         "firstStartedAt": "2026-12-28T12:02:34Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-28T12:02:34Z",
-        "dirtyPaths": 3,
-        "record": "465ff616d8ec15e7e4012899c036e9ba"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -13820,6 +13827,18 @@
             "returnDigest": "sha256:e3cb7fad9a1c08910055637d6f30bbe24ddf5508f13d85e9d379d744215aed4e"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "04ca73840c49",
+        "at": "2026-12-28T12:37:51Z",
+        "return": "P229.19-kll `reviewerRecord` (start 2026-12-28T12:02:34Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-28T12:19:42Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "8f6a3c364eb1d06ac3724535a02c92fbc8d0640f",
+        "status": "not-attempted"
       }
     },
     {
@@ -13881,6 +13900,16 @@
           "at": "2026-12-28T12:36:35Z",
           "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-28T12:03:29Z over round {\"at\":\"2026-12-28T12:36:20Z\",\"round\":1}",
           "origin": "drive"
+        },
+        {
+          "at": "2026-12-28T12:38:27Z",
+          "text": "reviewer session 655b5c55-f62c-45c4-9487-76b958113fa9 round 0: total_cost_usd=0.2184882 (from its own result; stream P229.20-kll.reviewer.20261228T123638Z.69339.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass, choosing-what-to-optimize",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-28T12:38:41Z",
+          "text": "drive mark: integrated for the start of 2026-12-28T12:03:29Z: {\"followers\":[],\"head\":\"04ca73840c496447e39e8e3e322c334096ac083b\",\"over\":\"2026-12-28T12:35:54Z.3256b8\",\"paths\":[\"tests/test__clause_coverage.py\"],\"regate\":false}",
+          "origin": "drive"
         }
       ],
       "timing": {
@@ -13917,6 +13946,19 @@
             "kind": "wait",
             "ms": 0,
             "startedAt": "2026-12-28T12:20:02Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P229.20-kll.20261228T120329Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-28T12:36:37Z"
+          },
+          {
+            "basis": "durationMs in session record P229.20-kll.20261228T120329Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 28409,
+            "round": 1,
+            "startedAt": "2026-12-28T12:36:38Z"
           }
         ],
         "firstStartedAt": "2026-12-28T12:03:29Z"
@@ -13943,6 +13985,21 @@
           "head": "8f6a3c364eb1d06ac3724535a02c92fbc8d0640f",
           "startedAt": "2026-12-28T12:04:08Z",
           "ms": 921044
+        },
+        {
+          "role": "reviewer",
+          "start": "20261228T120329Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "655b5c55-f62c-45c4-9487-76b958113fa9",
+          "record": ".claude/state/sessions/drive/P229.20-kll.20261228T120329Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "modelAlias": "sonnet",
+          "cost": 0.2184882,
+          "stream": ".claude/state/sessions/P229.20-kll.reviewer.20261228T123638Z.69339.jsonl",
+          "head": "8f6a3c364eb1d06ac3724535a02c92fbc8d0640f",
+          "startedAt": "2026-12-28T12:36:38Z",
+          "ms": 28409
         }
       ],
       "lastRun": {
@@ -14231,6 +14288,39 @@
           "testsAddGaps": [],
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: the writer's answer named no `casesAdded` list, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-28T12:03:29Z",
+        "at": "2026-12-28T12:38:30Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "tests/test__clause_coverage.py:1732-1736",
+              "issue": "The task says 'Find why the quadratic copy reads linear on windows'. The writer says it could not tell which cause applies and that its explanation is a 'best guess'. The 12x-slower-reading simulation reproduces the CI symptom, but it does not show the Windows cause. The fix normalises each plant against the reading's own cost measured in the child, so it does not depend on which cause is right. Only the next CI windows leg can show that cw8b convicts there.",
+              "resolution": "Treat CI's windows leg on the next dispatch as the proof. If cw8b still fails there, record the child's measured cost ratios (reading vs one scan pass) for that run before changing anything else."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "The task asks that the complexity cases 'detect a planted quadratic step on every platform CI runs' and that the bound is not loosened for the real reading. The diff leaves WIDE_POWER, the 2.82x bound and the real-reading judgement unchanged. It changes only the planted copies: each now repeats its scan (`planted_with(scanner, passes)`, with `passes` from `weighed`) until one call at the shortest length costs WIDE_PLANT_WEIGHT (4) times the reading's own call. This is measured in the child. A plant therefore stays several times the reading's cost whatever the platform's reading-to-scan ratio is, which removes the old plant's dependence on that ratio. The SUBJECTS tuple builds the plants lazily from `texts[0]`, and the peak-memory branch now keys on the subject name instead of `fn is M.reading_line`, which is equivalent. The writer's claim describes the diff accurately: only the test file changed, the cause is in the test and not under plugins/, and the Windows shape is simulated here, not observed. The claim is candid that the Windows cause is a best guess. cw8 on the real reading is the quiet twin of cw8b. All four listed dependants are unaffected. `_clause_coverage.py` is untouched. The suite gains a few short calibration samples, which does not change the sweep-costs balance noticeably. `WIDE_PLANT_WEIGHT` has no caller outside the changed lines. `_WIDE_TIMER` is still read once at line 1849 and its argv is unchanged. The added comments follow the comment rule: they carry no ids or history.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "tests.mode regression: only a tdd task owes a red-first proof. tests.add is empty and the filed redFirst status is not-attempted.",
+            "inheritedTests": "not-asked",
+            "inheritedTestsBasis": "The task adds no behaviour a test could be asked to pin. It rewrites a measurement inside the test file its own gate selects (`python3 tools/sweep-selftests.py tests/test__clause_coverage.py`). I read only the cw8 and cw8b cases and the child script, not the file's other cases."
+          },
+          "verdict": "findings",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-28T12:03:29Z",
+            "round": 1,
+            "tag": "2026-12-28T12:03:29Z round 1 sha256:edef6b97cc45c910d93b0567f9dc9c0b1431b416d32d08b5885b71ad470b2c0d",
+            "returnDigest": "sha256:a3d0e3747e9427898cc3b40f3129f890836c4b8bb3d30379a995e2f4b63e66ca"
+          }
         }
       }
     }
@@ -14525,6 +14615,9 @@
         "docs/audit/phases/P235.json",
         "docs/audit/journal",
         "docs/audit/evidence/returns"
+      ],
+      "retired": [
+        "P229.19-kll"
       ]
     }
   },
@@ -14536,9 +14629,9 @@
   },
   "startedAt": "2026-12-27T21:30:53Z",
   "ci": {
-    "runId": "52284660668",
-    "sha": "ecd75d6f606923bb9e77f6857d75e18865b7d05f",
-    "at": "2026-12-28T11:51:10Z",
+    "runId": "52290694739",
+    "sha": "8f6a3c364eb1d06ac3724535a02c92fbc8d0640f",
+    "at": "2026-12-28T12:37:54Z",
     "conclusion": "failure",
     "failing": [
       {
@@ -14549,12 +14642,6 @@
       },
       {
         "job": "selftests (linux, stress 2)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, plain 1)",
         "steps": [
           "verify slice"
         ]
@@ -14572,7 +14659,7 @@
         ]
       }
     ],
-    "supersedes": "52264703120",
+    "supersedes": "52284660668",
     "history": [
       {
         "runId": "52182220005",
@@ -14729,13 +14816,45 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "52290694739",
+        "sha": "8f6a3c364eb1d06ac3724535a02c92fbc8d0640f",
+        "conclusion": "failure",
+        "at": "2026-12-28T12:37:54Z",
+        "failing": [
+          {
+            "job": "lint + manifests + e2e (linux)",
+            "steps": [
+              "verify slices"
+            ]
+          },
+          {
+            "job": "selftests (linux, stress 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, cp1252 2)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "52284660668",
-      "sha": "ecd75d6f606923bb9e77f6857d75e18865b7d05f",
+      "runId": "52290694739",
+      "sha": "8f6a3c364eb1d06ac3724535a02c92fbc8d0640f",
       "conclusion": "failure",
-      "at": "2026-12-28T11:51:10Z",
+      "at": "2026-12-28T12:37:54Z",
       "failing": [
         {
           "job": "lint + manifests + e2e (linux)",
@@ -14745,12 +14864,6 @@
         },
         {
           "job": "selftests (linux, stress 2)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (windows, plain 1)",
           "steps": [
             "verify slice"
           ]
@@ -15022,6 +15135,14 @@
       "endedAt": "2026-12-28T12:01:43Z",
       "seconds": 624,
       "basis": "drive.deferredRun.launch.at -> the result's write",
+      "head": "8f6a3c364eb1d06ac3724535a02c92fbc8d0640f"
+    },
+    {
+      "kind": "ciWait",
+      "startedAt": "2026-12-28T12:02:00Z",
+      "endedAt": "2026-12-28T12:37:59Z",
+      "seconds": 2159,
+      "basis": "the CI mark's dispatch at -> run 52290694739 read completed",
       "head": "8f6a3c364eb1d06ac3724535a02c92fbc8d0640f"
     }
   ]
