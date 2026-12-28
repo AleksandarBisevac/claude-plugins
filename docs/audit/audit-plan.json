@@ -21670,12 +21670,6 @@
     "changelog.d/P231.9.fixed.md": [
       "P231.9"
     ],
-    "plugins/audit/scripts/governance/_carry.py (new)": [
-      "P231.10"
-    ],
-    "tests/test__carry.py (new)": [
-      "P231.10"
-    ],
     "changelog.d/P231.10.changed.md": [
       "P231.10"
     ],
@@ -21705,12 +21699,6 @@
     ],
     "changelog.d/P231.18.fixed.md": [
       "P231.18"
-    ],
-    "plugins/audit/scripts/governance/_git_paths.py (new)": [
-      "P231.19"
-    ],
-    "tests/test__git_paths.py (new)": [
-      "P231.19"
     ],
     "changelog.d/P231.19.fixed.md": [
       "P231.19"
@@ -22083,6 +22071,15 @@
     ],
     "changelog.d/P229.22-kll.fixed.md": [
       "P229.22-kll"
+    ],
+    "plugins/audit/scripts/governance/_still_owed.py": [
+      "P231.2"
+    ],
+    "plugins/audit/scripts/governance/_carry.py": [
+      "P231.10"
+    ],
+    "plugins/audit/scripts/governance/_git_paths.py": [
+      "P231.19"
     ]
   },
   "bugs": [

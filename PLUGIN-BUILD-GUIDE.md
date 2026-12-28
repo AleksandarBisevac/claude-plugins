@@ -195,6 +195,7 @@ claude-plugins/                           # this repo (personal, public)
           record-risk-confirmation.py     # the high-risk gate answered BEFORE the run, bounded to named task ids and written to the trail
           drive-phase.py                  # the step driver: `next <phase>` runs every due step that needs no judgement through the existing verbs, as subprocesses, and prints one instruction - dispatch, decide or done; a refused verb stops it with the verb's own words. Sign-off is the phase review's dispatch, one triage decision, then gate, invariants, sign-off verb, commit, landing and lock release as one step. `submit` files a session's last message: the stamp, the red-first helper and the filing in one call
           _decide.py                      # what the drive decides, as one table and one pure function: every decision with its answers and the ones that need --reason, each step's verb, the code of each outcome of `next` and the process exit it leaves - decide(facts) opens no file and starts no process
+          _still_owed.py                  # whether a claim recorded earlier is still owed before a paid dispatch acts on it: still_owed(kind, facts) answers owed, not owed or inconclusive with the fact that decided; owed_or_check reads inconclusive as owed for every kind but finding - opens no file, calls no git
           full-gate.py                    # the one command of the third place: a pre-push hook's whole obligation - run-test-gate.py --full --record as a subprocess, then a coupling and a bug per named selection miss of a red run (the red still blocks), or the sentence and exit 0 when no runnable meta.fullGate entry is declared; --learn-from <runId> runs nothing and learns from a recorded run - the plan's full-run record or an older frozen row - through the same function
           _runner_output.py               # every reading of what a test runner printed: its summary line (how many checks ran) and the lines naming a failing check
           _runner_collects.py             # does the test runner collect this path: collected, not collected, or could not tell - from the runner's own file listing, else a literal include in its config text
@@ -8600,6 +8601,24 @@ binds it - the drive dispatches the reviewer for the round the task holds before
 closes with no review bound. `_decide.WITHHELD_WHY` carries the
 words a withheld answer is refused with. Its cases are `tests/test__decide.py` (the table) and `tests/test_drive_phase.py` (the
 `cf-block` stage: the stop, the answers, and the commit counter).
+
+### `plugins/audit/scripts/governance/_still_owed.py`
+Whether a claim recorded earlier is still owed, asked before a paid dispatch acts on it.
+
+A hand-back, a fix task, a CI dispatch, a task gate, a deferred result's fold and a session
+hand-out each act on something recorded at an earlier head. `still_owed(kind, facts)` answers
+`(verdict, basis)` for one of the kinds in `KINDS` - `finding`, `fix-task`, `gate`, `ci`,
+`deferred-result`, `handout` - the verdict `OWED`, `NOT_OWED` or `INCONCLUSIVE`, the basis one
+sentence naming the fact that decided; an unknown kind raises `ValueError`. The arms of a kind are
+tried in order, and the module docstring documents the facts each kind reads. **It calls no git
+and reads no file**: the caller gathers the facts. A fact that is absent, or None, is unknown -
+never false - so it can never be what answers `NOT_OWED`. `owed_or_check(kind, facts)` is the one
+place that turns `INCONCLUSIVE` into `OWED`, for every kind but `finding`, which keeps
+`INCONCLUSIVE` because its caller has a read-only validation pass to send it to; so the predicate
+removes a dispatch only on positive evidence. A CI conclusion the runner reached on its own
+(`RUNNER_CONCLUSIONS`) grades no code and leaves the dispatch owed, and a task fixing a bug is
+owed whatever its findings answer. No caller reads it yet. Its cases are
+`tests/test__still_owed.py`.
 
 ### `plugins/audit/scripts/governance/_clause_coverage.py`
 Whether a writer answered every clause its task owes.

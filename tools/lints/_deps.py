@@ -202,7 +202,12 @@ LAYERS = (
      # among them - so it sits at the floor, which is the layer its readers
      # import it from: `drive-phase` (the decisions and `next`'s exit code),
      # `audit-status` (`open_stop`) and `_filed_returns` (`DRIVE_KEY`).
-     "_decide"),
+     "_decide",
+     # `_still_owed` answers whether a claim recorded earlier is still owed
+     # before a paid dispatch acts on it. It reaches `_output` and nothing
+     # else - the caller gathers every fact - so it sits at the floor, below
+     # every dispatcher that asks it.
+     "_still_owed"),
     # `_deps` (this module) and `_refs` are NOT here: they live under `tools/lints/`,
     # outside the plugin, and import only `_output`. A layer table orders what a user
     # installs, so development code has no row in it - `tests_import_violations()`
