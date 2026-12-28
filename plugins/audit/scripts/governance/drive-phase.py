@@ -332,9 +332,12 @@ of a med-or-worse finding is taken only when the stream read a file that
 finding cites (`unread_demotions`); otherwise the drive stops. A verdict is
 read only while HEAD is the commit it was given at. The triage leaves a note
 out, and sign-off records it `--accept-open` with the note as its reason. A
-confirmed blocking finding re-opens every task whose own diff - in the
-coordinates the phase brief showed it, a deleted line or file included
-(`finding_owners`) - holds a cited line; that task's next writer dispatch
+confirmed blocking finding re-opens one task, its holder (`finding_holder`):
+of the tasks whose own diff - in the coordinates the phase brief showed it, a
+deleted line or file included (`finding_owners`) - holds a cited line, the one
+with the most cited lines whose declared files cover every cited path, else the
+one with the most, skipping any whose last hand-back of the finding closed at
+no commit of its own; the holder's next writer dispatch
 resumes its last session when the session's saved stream was last written under
 `CACHE_LIFE_SECONDS` ago in the same tree, else starts a fresh session on the
 task's brief and the findings. The finding is fixed (`resolve-finding`) only
@@ -1131,8 +1134,8 @@ READ_TOOLS = ("Read", "NotebookRead", "Grep")
 FINDING_VERDICTS = ("confirmed", "withdrawn")
 BLOCKING_KINDS = ("correctness", "requirement")
 FINDING_KINDS = BLOCKING_KINDS + ("other",)
-# A confirmed finding's way back: each task whose own diff holds the cited
-# lines is re-opened, and the hand-back is noted on the start it re-opens
+# A confirmed finding's way back: the one task that holds it
+# (`finding_holder`) is re-opened, and the hand-back is noted on the start it re-opens
 # (`REVIEW_FIX`): the findings, the head, the commit it carried, and its last
 # writer session - the session id, the dispatch and start that ran it, and the
 # key of the tree it ran in (`_evidence_io.tree_key`, never the path, which the
@@ -21938,19 +21941,123 @@ def fix_stream(ctx, task, fix):
     return session_stream(ctx, dict(task, startedAt=fix.get("startedAt")), entry)
 
 
+def spent_hand_backs(phase, carried):
+    """`{(task id, finding id)}` - each finding a task's last hand-back was
+    for, where that hand-back is one the journal shows taken (its re-open
+    cleared the commit it names, `carried` off `reopen_record`) and the task
+    closed again at no commit of its own. Read per finding: a task spent on
+    one finding can still take another."""
+    out = set()
+    for task in _tasks(phase):
+        held = review_fix(task)
+        if (held is None or task.get("status") != "done"
+                or task.get("commit") not in (None, held.get("from"))
+                or carried.get(str(held.get("from"))) != task["id"]):
+            continue
+        out.update((task["id"], fid) for fid in held.get("findings") or [])
+    return out
+
+
+def finding_holder(finding, owners, spent, declared):
+    """The one task that takes a confirmed `finding` back, or None when every
+    owner is spent. `owners` is `finding_owners`' order (most cited lines,
+    then id); an owner whose last hand-back of this finding closed at no
+    commit of its own (`(task id, finding id)` in `spent`) is dropped, and of
+    the rest the first whose declared entries (`declared`, `{task id:
+    [entry]}`, an absent task declaring nothing) cover every path the finding
+    cites (`_task_outputs.covers`) is preferred over the first."""
+    live = [tid for tid in owners if (tid, finding["id"]) not in spent]
+    paths = cited_paths(finding.get("file"))
+    covering = [tid for tid in live if all(
+        any(_task_outputs.covers(d, p) for d in declared.get(tid) or [])
+        for p in paths)]
+    return (covering or live or [None])[0]
+
+
+def owner_declared(ctx, tids):
+    """`({task id: [entry]}, None)` - what each of `tids` declares, both
+    halves, spelled from the checkout's top (`_config.declared_git_rels`) -
+    or `(None, why)` when the plan or git could not say."""
+    try:
+        manifest = _mio.load_manifest(ctx["manifest"])
+        hc = _loader.load_hooks_config(modname="audit__config")
+        top = hc.checkout_top(ctx["gitRoot"]) or ctx["gitRoot"]
+        return dict((tid, hc.declared_git_rels(manifest, ctx["project"], top,
+                                               also=[tid], only=tid))
+                    for tid in tids), None
+    except Exception as exc:                                   # noqa: BLE001
+        return None, "the declared files of %s could not be read (%s)" % (
+            ", ".join(tids), exc)
+
+
+def holder_of(ctx, finding, owners, spent):
+    """`(holder, None)` under `finding_holder`, or `(None, why)` when the
+    declared files could not be read. They are read only where they choose:
+    while more than one owner is not spent."""
+    live = [tid for tid in owners if (tid, finding["id"]) not in spent]
+    declared, why = owner_declared(ctx, live) if len(live) > 1 else ({}, None)
+    if declared is None:
+        return None, why
+    return finding_holder(finding, owners, spent, declared), None
+
+
+def held_here(ctx, phase, task, fid):
+    """`(True, None)` when `task` (an id) is the holder of finding `fid` under
+    `finding_holder`, `(False, None)` when another task or none is, or
+    `(None, why)` when the journal, the plan or git could not say. A
+    hand-back mark that names a finding several tasks hold is read through
+    the same rule, so only the holder's dispatch carries it."""
+    carried, _handed, why = reopen_record(ctx, phase)
+    if why is not None:
+        return None, why
+    finding = dict((f.get("id"), f) for f in (phase.get("review") or {}).get(
+        "findings") or [] if isinstance(f, dict)).get(fid)
+    if finding is None:
+        return None, "the phase review holds no finding %s" % (fid,)
+    owners, why = finding_owners(ctx, task_commits(phase, carried), finding)
+    if owners is None:
+        return None, why
+    holder, why = holder_of(ctx, finding, owners,
+                            spent_hand_backs(phase, carried))
+    return (None, why) if why is not None else (holder == task, None)
+
+
 def hand_back(ctx, phase, head, blocking):
-    """Each confirmed finding back to every task whose own diff holds its
-    cited lines (`blocking` is `[(finding, owners)]`): the task re-opened, so
-    the drive starts it and its writer takes the findings, noted on the start
-    the re-open closes (`REVIEW_FIX`): its findings, the commit it carried and
-    its last writer session, read before the re-open. The re-open row the verb
-    journals is what makes the note a hand-back (`reopen_record`,
+    """Each confirmed finding back to the one task that holds it
+    (`finding_holder` over `blocking`'s `[(finding, owners)]`): the task
+    re-opened, so the drive starts it and its writer takes the findings,
+    noted on the start the re-open closes (`REVIEW_FIX`): its findings, the
+    commit it carried and its last writer session, read before the re-open.
+    The other owners are neither noted nor re-opened. The re-open row the
+    verb journals is what makes the note a hand-back (`reopen_record`,
     `standing_review_fix`), so a re-open the verb refused leaves a note no
-    step carries. No fix task is added. None, or the stop."""
-    by_task = {}
+    step carries. No fix task is added. None, or the stop - the stop for a
+    finding whose every owner is spent coming before any re-open."""
+    carried, _handed, why = reopen_record(ctx, phase)
+    if why is not None:
+        return _stopped(ctx, "environment", "%s, so which task was handed a "
+                        "finding back before is not known" % (why,))
+    spent = spent_hand_backs(phase, carried)
+    by_task, unheld = {}, []
     for finding, owners in blocking:
-        for tid in owners:
-            by_task.setdefault(tid, []).append(finding["id"])
+        holder, why = holder_of(ctx, finding, owners, spent)
+        if why is not None:
+            return _stopped(ctx, "environment", "%s, so which task holds %s is "
+                            "not known" % (why, finding["id"]))
+        if holder is None:
+            unheld.append((finding["id"], owners))
+        else:
+            by_task.setdefault(holder, []).append(finding["id"])
+    if unheld:
+        # Every owner's last hand-back of it closed at no commit of its own:
+        # re-opening one again would run the same writer over the same
+        # findings without end.
+        return _stopped(ctx, "owed-decision", "every task holding the lines of "
+                        "%s was re-opened for it and closed again at no new "
+                        "commit, so it is still open and none is re-opened "
+                        "again; fix it by hand or settle it at sign-off" % (
+                            "; ".join("%s (%s)" % (fid, ", ".join(owners))
+                                      for fid, owners in unheld),))
     tasks = dict((t["id"], t) for t in _tasks(phase))
     for tid in sorted(by_task, key=_id_key):
         task = tasks.get(tid) or {}
@@ -21960,24 +22067,6 @@ def hand_back(ctx, phase, head, blocking):
                             "re-open for its writer" % (
                                 finding_list(by_task[tid]), tid, tid,
                                 task.get("status")))
-        held = review_fix(task)
-        carried, _handed, why = reopen_record(ctx, phase)
-        if why is not None:
-            return _stopped(ctx, "environment", "%s, so whether %s was handed back before is "
-                            "not known" % (why, tid))
-        # A hand-back the journal shows taken - its re-open cleared the
-        # commit it names (`reopen_record`) - whose task closed again at no
-        # commit of its own.
-        if held is not None and task.get("commit") in (None, held.get("from")) \
-                and carried.get(str(held.get("from"))) == tid:
-            # Its last hand-back closed at no commit of its own: re-opening it
-            # again would run the same writer over the same findings without end.
-            return _stopped(ctx, "owed-decision", "%s was re-opened for %s and closed again at no "
-                            "new commit, so the finding(s) %s are still open and "
-                            "%s is not re-opened again; fix them by hand or settle "
-                            "each at sign-off" % (
-                                tid, finding_list(held.get("findings") or []),
-                                finding_list(by_task[tid]), tid))
         session = last_writer_session(ctx, task) or {}
         # Noted before the re-open, on the start it closes: a hand-back the
         # verb then refuses is not one the journal shows (`standing_review_fix`).

@@ -9114,8 +9114,8 @@ def _pv_unit_cases(check):
     """The rule a finding is sorted by, case by case: it is placed by each
     task's own diff in the coordinates the brief showed, in every common cite
     spelling; a finding the drive cannot place is validated, never noted; a
-    re-open is recorded only once the verb took it, and re-opens every task a
-    finding spans; and a validation answer naming a finding twice is refused."""
+    re-open is recorded only once the verb took it, and re-opens the one task
+    that holds the finding; and a validation answer naming a finding twice is refused."""
     # `_pv_task_review` is the one door past P1.1's own reviewer: a fixture
     # whose reviewer is owed must not pass a step that is not its dispatch.
     stepped = _pv_task_review(None, None, None, None, None, 0, "wait P1: x", 0)
@@ -9219,17 +9219,87 @@ def _pv_unit_cases(check):
     for t in tasks:
         t.pop("notes", None)
     held = {}
+    by_id = dict((t["id"], t) for t in tasks)
+    # What each owner declares, as `_config.declared_git_rels` would spell it:
+    # the fixture's plan is not on disk, so the reading is stood in for.
+    declares = {"P1.1": ["x.py"], "P1.2": ["x.py"]}
+    real_declared = getattr(M, "owner_declared", None)
+    M.owner_declared = lambda _c, tids: (
+        dict((t, declares.get(t, [])) for t in tids), None)
     stop = M.hand_back(plan_ctx, phase, head,
                        [(findings[4], ["P1.1", "P1.2"])])
     fixes = dict((t["id"], M.review_fix(t)) for t in tasks)
-    check("pv12 a confirmed finding spanning two tasks' diffs re-opens each of "
-          "them, each hand-back noted on its own task with the finding and the "
-          "commit it cleared (the twin of pv10): %r" % ((stop, calls, fixes),),
-          stop is None and calls == ["P1.1", "P1.2"] and noted == ["P1.1", "P1.2"]
-          and all((fixes[t["id"]] or {}).get("findings") == ["P1-R5"]
-                  and (fixes[t["id"]] or {}).get("from") == t["commit"]
-                  for t in tasks if t["id"] in ("P1.1", "P1.2"))
-          and held == {})
+    check("pv12 a confirmed finding two tasks' diffs hold re-opens exactly one "
+          "of them, the owner with the most cited lines whose declared files "
+          "cover the cited paths, noted with the finding and the commit it "
+          "cleared; the other is neither noted nor re-opened: %r"
+          % ((stop, calls, noted, fixes),),
+          stop is None and calls == ["P1.1"] and noted == ["P1.1"]
+          and (fixes["P1.1"] or {}).get("findings") == ["P1-R5"]
+          and (fixes["P1.1"] or {}).get("from") == by_id["P1.1"]["commit"]
+          and fixes["P1.2"] is None and held == {})
+
+    def reset():
+        del calls[:]
+        del noted[:]
+        for t in tasks:
+            t.pop("notes", None)
+    reset()
+    declares.update({"P1.1": ["x.py"], "P1.2": ["x.py", "y.py"]})
+    two_paths = dict(findings[4], file="x.py:5, y.py:3")
+    stop = M.hand_back(plan_ctx, phase, head, [(two_paths, ["P1.1", "P1.2"])])
+    check("pv12b an owner declaring every cited path holds the finding over one "
+          "with more cited lines declaring only some, and only it is "
+          "re-opened (the twin of pv12's declared-files arm): %r"
+          % ((stop, calls, noted),),
+          stop is None and calls == ["P1.2"] and noted == ["P1.2"])
+    real_record = M.reopen_record
+    first = by_id["P1.1"]["commit"]
+    M.reopen_record = lambda _c, _p: ({first: "P1.1"}, {}, None)
+    try:
+        reset()
+        declares["P1.2"] = ["x.py"]
+        _put_note(by_id["P1.1"], M.REVIEW_FIX,
+                  {"findings": ["P1-R5"], "head": "c" * 40, "from": first})
+        stop = M.hand_back(plan_ctx, phase, head,
+                           [(findings[4], ["P1.1", "P1.2"])])
+        check("pv12c of two owners, the top-ranked one spent - its last "
+              "hand-back of the finding closed at no new commit - the other is "
+              "re-opened and no stop is returned: %r" % ((stop, calls, noted),),
+              stop is None and calls == ["P1.2"] and noted == ["P1.2"])
+        reset()
+        _put_note(by_id["P1.1"], M.REVIEW_FIX,
+                  {"findings": ["P1-R2"], "head": "c" * 40, "from": first})
+        stop = M.hand_back(plan_ctx, phase, head,
+                           [(findings[4], ["P1.1", "P1.2"])])
+        check("pv12d an owner spent on another finding (its mark lists P1-R2 and "
+              "closed at no new commit) still holds P1-R5, which it owns: it "
+              "alone is re-opened and no stop is returned: %r"
+              % ((stop, calls, noted),),
+              stop is None and calls == ["P1.1"] and noted == ["P1.1"])
+        reset()
+        second = by_id["P1.2"]["commit"]
+        M.reopen_record = lambda _c, _p: (
+            {first: "P1.1", second: "P1.2"}, {"P1-R5": ["P1.1", "P1.2"]}, None)
+        reopened = [dict(by_id[tid], status="in_progress", commit=None)
+                    for tid in ("P1.1", "P1.2")]
+        for t, sha in zip(reopened, (first, second)):
+            _put_note(t, M.REVIEW_FIX,
+                      {"findings": ["P1-R5"], "head": "c" * 40, "from": sha})
+        old_mark = dict(phase, tasks=reopened + [
+            t for t in tasks if t["id"] not in ("P1.1", "P1.2")])
+        reader = getattr(M, "held_here", None)
+        real_owners = M.finding_owners
+        M.finding_owners = lambda _c, _s, _f, cache=None: (["P1.1", "P1.2"], None)
+        answers = dict((tid, reader(plan_ctx, old_mark, tid, "P1-R5")
+                        if reader else "no reader") for tid in ("P1.1", "P1.2"))
+        M.finding_owners = real_owners
+        check("pv12e held_here answers true for the holder alone over hand-back "
+              "marks that both name one finding two tasks hold: %r" % (answers,),
+              answers == {"P1.1": (True, None), "P1.2": (False, None)})
+    finally:
+        M.reopen_record = real_record
+        M.owner_declared = real_declared
     twice = M.read_verdicts({"findings": [
         {"id": "P1-R1", "verdict": "withdrawn", "kind": "other", "basis": "b"},
         {"id": "P1-R1", "verdict": "confirmed", "kind": "correctness",
