@@ -15194,6 +15194,47 @@ def _silent_base_step_cases(check):
           and "no step of the base run ran it" not in repr(with_verdict))
 
 
+def _shared_tree_declared_cases(check):
+    """On the shared tree a task keeps every changed path a declared `files`
+    entry covers - a directory, or a file spelled with a `:line-range` - and
+    nothing a sibling or a shared-prefix neighbour changed."""
+    root = _mini_repo("run-test-gate-declared-")
+    try:
+        rels = ("dir/x.py", "dir/sub/y.py", "dir-old/x.py", "a.py", "b.py")
+        for rel in rels:
+            os.makedirs(os.path.dirname(os.path.join(root, rel)) or root,
+                        exist_ok=True)
+            with open(os.path.join(root, rel), "w") as fh:
+                fh.write("v0\n")
+        for arg in (["add", "--", "."],
+                    ["-c", "user.email=fixture@example.com",
+                     "-c", "user.name=Fixture", "-c", "commit.gpgsign=false",
+                     "commit", "-qm", "fixture"]):
+            _harness.git(root, *arg, prefix=_PLAIN_GIT)
+        for rel in rels:
+            with open(os.path.join(root, rel), "w") as fh:
+                fh.write("v1\n")
+        with open(os.path.join(root, "dir", "new.py"), "w") as fh:
+            fh.write("untracked\n")
+        kept, why = M.task_changed_paths(root, ["dir/", "a.py:1-3"], False)
+        check("std1 on a shared tree a declared directory and a `:line-range` "
+              "file keep every changed path they cover, tracked or untracked: "
+              "%r" % ((kept, why),),
+              why is None and sorted(kept) == ["a.py", "dir/new.py",
+                                               "dir/sub/y.py", "dir/x.py"])
+        bare, _w = M.task_changed_paths(root, ["dir", "a.py"], False)
+        check("std2 ...a shared-prefix neighbour (`dir-old/x.py`) and an "
+              "undeclared file (`b.py`) stay out, with the directory spelled "
+              "with or without its slash: %r" % (sorted(bare),),
+              sorted(bare) == sorted(kept)
+              and "dir-old/x.py" not in bare and "b.py" not in bare)
+        none, _w = M.task_changed_paths(root, [None, "  "], False)
+        check("std3 ...and blank or non-string entries cover nothing: %r"
+              % (none,), none == [])
+    finally:
+        _harness.remove_tree(root)
+
+
 def _shared_records_cases(check):
     """The records a member tree's run leaves out of its changed paths are the
     ones `_invariants.record_rels` names - git-root-relative - and not a list of
@@ -20509,6 +20550,7 @@ STAGES = (("swc-block", "_sweep_cases_cases"),
           ("jnb-block", "_joined_base_cases"),
           ("sv-block", "_silent_base_step_cases"),
           ("rp-block", "_member_records_cases"),
+          ("std-block", "_shared_tree_declared_cases"),
           ("rs-block", "_shared_records_cases"),
           ("grp-block", "_group_cases"),
           ("crd-block", "_crowd_cases"),

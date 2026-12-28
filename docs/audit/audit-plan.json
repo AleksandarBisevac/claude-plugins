@@ -25633,6 +25633,22 @@
       "taskId": null,
       "fixedIn": null,
       "notes": null
+    },
+    {
+      "id": "BUG-177-kll",
+      "title": "run-test-gate coverage reads a declared directory entry as not named by a run that named files under it",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-28T00:54:37Z",
+      "reportedBy": null,
+      "description": "plugins/audit/scripts/governance/run-test-gate.py coverage/_names_declared compares each declared entry (line-range stripped) to the runner's named paths only by equality or path suffix (_evidence_io.listed_by). A declared directory entry such as 'docs' with a run naming 'docs/x.md' gives overlap [] and 'declared but not named by the run: docs', although the one covering rule (_task_outputs.covers) says the entry holds that file. Repro: coverage(['docs'], ['docs/x.md']). Line-range entries are already read correctly.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {

@@ -3315,7 +3315,8 @@ def task_changed_paths(tree, declared, own_tree, records=()):
     """`(paths, why)` - what the task changed against the head its tree is at:
     `git diff -M HEAD` (a rename both paths, a deletion its old one) plus the
     untracked files, relative to `tree`. In the SHARED project tree a sibling's
-    edits are there too, so only the task's declared `files` are kept; its own
+    edits are there too, so only the paths a declared `files` entry covers
+    (`_declared_rel`: the entry itself or anything under it) are kept; its own
     worktree holds nothing else of anybody's - but it does hold the phase
     tree's records, which the drive brings in before the gate, so a path that
     `_invariants.is_record_path` puts at or under one of `records` is left out
@@ -3333,8 +3334,8 @@ def task_changed_paths(tree, declared, own_tree, records=()):
     paths = _affected.changed_paths(diff)
     paths += [p for p in others.split("\0") if p and p not in paths]
     if not own_tree:
-        keep = set(_declared_files(declared))
-        return [p for p in paths if p in keep], None
+        owned = _declared_files(declared)
+        return [p for p in paths if _declared_rel(p, owned)], None
     return _without_records(tree, paths, records)
 
 
