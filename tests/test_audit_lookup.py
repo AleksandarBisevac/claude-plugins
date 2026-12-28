@@ -2272,9 +2272,9 @@ _AF_BILLING = "python3 tools/sweep-selftests.py tests/test_billing.py"
 _AF_OWN = "python3 tools/sweep-selftests.py tests/test_refund.py"
 
 
-def _af_brief(man, stubs):
+def _af_brief(man, stubs, config=None):
     """`(code, lines, calls)` of `brief P1.1 --role writer` over `man` in a
-    project of its own, each `_affected_tests` function `stubs` names replaced
+    project of its own, its config `config`'s keys beside `manifestPath`, each `_affected_tests` function `stubs` names replaced
     for the call and restored after: `lines` the written brief, `calls` the
     names of the stubbed functions the brief called."""
     root = _harness.fixture_root("audit-lookup-af-")
@@ -2282,7 +2282,8 @@ def _af_brief(man, stubs):
     os.makedirs(os.path.join(proj, ".claude"))
     with open(os.path.join(proj, ".claude", "audit.config.json"), "w",
               encoding="utf-8") as fh:
-        json.dump({"manifestPath": "docs/audit/audit-plan.json"}, fh)
+        json.dump(dict(config or {},
+                       manifestPath="docs/audit/audit-plan.json"), fh)
     mpath = os.path.join(proj, "docs", "audit", "audit-plan.json")
     os.makedirs(os.path.dirname(mpath))
     with open(mpath, "w", encoding="utf-8") as fh:
@@ -2314,6 +2315,34 @@ def _af_brief(man, stubs):
         lines = []
     shutil.rmtree(root, ignore_errors=True)
     return code, lines, calls
+
+
+def _gate_kept_suites(man, stubs, always):
+    """The suite paths `run-test-gate.affected_steps` keeps in P1.1's own run
+    over `man`, each `_affected_tests` function `stubs` names replaced and the
+    runner's changed-path and gathering readers answering one changed module,
+    so the split (`task_gate_split`) and `keep_named` are the runner's own."""
+    rtg = _loader.load_script("run-test-gate.py", modname="rtg_for_split")
+    mods = [m for m in {id(M._affected): M._affected,
+                        id(rtg._affected): rtg._affected}.values()]
+    real = [(m, name, getattr(m, name)) for m in mods for name in stubs]
+    saved = (rtg.task_changed_paths, rtg._affected_facts)
+    for m in mods:
+        for name, fn in stubs.items():
+            setattr(m, name, fn)
+    rtg.task_changed_paths = lambda *a, **k: (["pkg/near_mod.py"], None)
+    rtg._affected_facts = lambda *a, **k: {}
+    root = _harness.fixture_root("audit-lookup-split-")
+    try:
+        commands = _evio.resolved_commands(man, ["onesuite"])
+        _steps, _pub, info = rtg.affected_steps(
+            root, root, man, "P1", "P1.1", commands, always=tuple(always))
+    finally:
+        for m, name, fn in real:
+            setattr(m, name, fn)
+        rtg.task_changed_paths, rtg._affected_facts = saved
+        shutil.rmtree(root, ignore_errors=True)
+    return sorted(s["path"] for s in info.get("suites") or [])
 
 
 def _af_answers(steps, widen=None):
@@ -2436,6 +2465,66 @@ def _affected_brief_cases(check):
           % (code, calls),
           code == M.E_OK and calls.count("gather_facts") == 1
           and M.AFFECTED_DEFERRED_NONE not in lines)
+
+    # A SUITE THE PROJECT NEVER DEFERS, in the brief. The same deferring
+    # selection with `executor.taskGateAlways` naming the far suite: the gate
+    # runs it (`task_gate_split`), so the brief lists its command and does not
+    # say it is left to the phase gate.
+    always_cfg = {"executor": {"taskGateAlways": [far_path]}}
+    deferring = dict(gathering, **defers)
+    code, lines, calls = _af_brief(man, deferring, config=always_cfg)
+    items = _items_of(lines)
+    left_far = [ln for ln in lines if far_path in ln and "phase gate" in ln]
+    check("tga-brief1 a deferring task's brief lists the command of a suite "
+          "executor.taskGateAlways names, once, beside the near one, and no "
+          "line says that suite is left to the phase gate: code=%r items=%r "
+          "left=%r" % (code, items, left_far),
+          code == M.E_OK and items.count(far_line) == 1
+          and items.count(near_line) == 1 and left_far == [])
+    code, lines, calls = _af_brief(man, deferring,
+                                   config={"executor": {"taskGateAlways": "x"}})
+    unread = [ln for ln in lines
+              if ln.startswith(M.AFFECTED_UNREAD.split("(")[0])]
+    check("tga-brief1b a taskGateAlways that is not a list is said in the "
+          "brief, never read as unset - no suite listed: code=%r unread=%r"
+          % (code, unread),
+          code == M.E_OK and len(unread) == 1
+          and "executor.taskGateAlways is" in unread[0]
+          and far_line not in _items_of(lines)
+          and near_line not in _items_of(lines))
+    # THE ALLOW TWIN: no key, and a key naming no selected suite, write the
+    # same bytes - the split adds nothing unless the key names a suite.
+    _c, plain, _k = _af_brief(man, deferring)
+    _c, unnamed, _k = _af_brief(
+        man, deferring,
+        config={"executor": {"taskGateAlways": ["tests/test_none.py"]}})
+    check("tga-brief2 with taskGateAlways absent, or naming no selected suite, "
+          "the brief is byte-identical and lists only the near suite, with "
+          "the deferral sentence: same=%r items=%r"
+          % (plain == unnamed, _items_of(plain)),
+          plain == unnamed and _items_of(plain).count(near_line) == 1
+          and far_line not in _items_of(plain)
+          and plain.count(M.AFFECTED_DEFERRED) == 1)
+    # ONE SPLIT, TWO CALLERS: the suites the brief hands `steps_for` equal the
+    # ones `run-test-gate.affected_steps` keeps, over the same selection and
+    # the same key; the selection, the gathering and the changed paths are
+    # stubbed on both sides, the split and its keys are not.
+    for label, always in (("always", (far_path,)), ("absent", ())):
+        brief_seen = []
+
+        def spelled_seen(info, *a, **k):
+            brief_seen.append(sorted(s["path"] for s in info.get("suites") or []))
+            return spelled(info, *a, **k)
+        _af_brief(man, dict(deferring, steps_for=spelled_seen),
+                  config={"executor": {"taskGateAlways": list(always)}})
+        gate_seen = _gate_kept_suites(man, dict(deferring, steps_for=spelled),
+                                      always)
+        check("tga-brief3-%s the brief's kept suites equal affected_steps' "
+              "kept suites for one fixture: brief=%r gate=%r"
+              % (label, brief_seen, gate_seen),
+              len(brief_seen) == 1 and brief_seen[0] == gate_seen
+              and (far_path in gate_seen) == bool(always)
+              and near_path in gate_seen)
 
     def broken(*a, **k):
         raise OSError("the listing could not start")

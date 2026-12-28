@@ -3474,97 +3474,9 @@ def kept_selection(project, manifest_path, tree, manifest, changed, names, own,
         lambda: _affected.select(changed, meta, facts_for(), exclude=own))
 
 
-def _executor_paths(config, key):
-    """`(paths, problem)`: the suite paths `executor.<key>` names, each
-    trimmed, as a tuple. Absent is `((), None)`; a value that is not a list of
-    non-empty strings is `((), problem)`, so a malformed key is said rather
-    than read as the empty default."""
-    block = (config or {}).get("executor")
-    if not isinstance(block, dict) or key not in block:
-        return (), None
-    paths = block[key]
-    if not (isinstance(paths, list)
-            and all(isinstance(p, str) and p.strip() for p in paths)):
-        return (), ("executor.%s is %r, not a list of non-empty suite paths"
-                    % (key, paths))
-    return tuple(p.strip() for p in paths), None
-
-
-def task_gate_always_setting(config):
-    """`(paths, problem)` for `executor.taskGateAlways` (`_executor_paths`)."""
-    return _executor_paths(config, "taskGateAlways")
-
-
-def task_gate_required_setting(config):
-    """`(paths, problem)` for `executor.taskGateRequired`
-    (`_executor_paths`)."""
-    return _executor_paths(config, "taskGateRequired")
-
-
-def keep_always(info, far, always):
-    """`(info, far)` with every suite of `far` that `always` names
-    (`executor.taskGateAlways`) moved into `info`'s suites, so it runs in this
-    task's gate though `keep_near` left it to the phase gate. The moved paths
-    are carried under `taskGateAlways` - the run's record says which suites
-    the key kept - and a line says so. Nothing named: both come back as
-    handed in."""
-    named = set(always)
-    hit = [s for s in far if isinstance(s, dict) and s.get("path") in named]
-    if not hit:
-        return info, far
-    paths = sorted(s.get("path") for s in hit)
-    line = ("affected: %d suite(s) named by executor.taskGateAlways run in "
-            "this task's gate although the selection would defer them to the "
-            "phase gate - %s" % (len(paths), ", ".join(paths)))
-    suites = [s for s in info.get("suites") or [] if isinstance(s, dict)]
-    return (dict(info, suites=suites + hit, taskGateAlways=paths,
-                 lines=list(info.get("lines") or []) + [line]),
-            [s for s in far if s not in hit])
-
-
-def keep_named(steps, info, always, required, phase, meta, tree, names):
-    """`(steps, info)` with a step added for every suite this task's gate must
-    run that `steps` does not: each `required` path (`executor.taskGateRequired`)
-    whether or not the selection picked it, and each `always` path
-    (`executor.taskGateAlways`) when the selection widened and the widening
-    was deferred (`deferredWiden`) - a widening is the selection picking every
-    suite, so the deferral would otherwise leave the task's gate running only
-    its own entries. The added suites go through the same spelling
-    (`_affected_tests.entries_for`, under the `walk` arm) and the same check
-    against the task's own entries (`_affected_tests.left_to_run`) as any
-    selected suite; their paths are carried under `taskGateRequired`, and a
-    line names them. A suite already running is not added twice. No
-    spelling: a line says the named suites cannot run here, and `steps`
-    stand. Nothing to add: both come back as handed in."""
-    named = list(required)
-    if info.get("deferredWiden") is not None:
-        named += list(always)
-    running = set(s.get("path") for s in info.get("suites") or []
-                  if isinstance(s, dict))
-    want = [p for p in sorted(set(named)) if p not in running]
-    if not want:
-        return steps, info
-    lines = list(info.get("lines") or [])
-    suites = [{"path": p, "arm": "walk",
-               "basis": "named by executor.taskGateRequired" if p in required
-               else "named by executor.taskGateAlways, on a deferred widening"}
-              for p in want]
-    more, why = _affected.entries_for(suites, phase, meta, tree)
-    if why:
-        return steps, dict(info, lines=lines + [
-            "affected: %d suite(s) this task's gate must run (%s) have no "
-            "command here - %s" % (len(want), ", ".join(want), why)])
-    build = meta.get("buildCommands") if isinstance(meta, dict) else None
-    more, left, said = _affected.left_to_run(
-        more, suites, names, build if isinstance(build, dict) else {})
-    lines.append("affected: %d suite(s) named by executor.taskGateRequired or, "
-                 "on a deferred widening, executor.taskGateAlways run in this "
-                 "task's gate whether or not the selection picked them - %s"
-                 % (len(want), ", ".join(want)))
-    return list(steps) + more, dict(
-        info, suites=[s for s in info.get("suites") or []
-                      if isinstance(s, dict)] + left,
-        taskGateRequired=want, lines=lines + said)
+# The project's never-deferred suites, read where the brief reads them too.
+task_gate_always_setting = _config_rules.task_gate_always_setting
+task_gate_required_setting = _config_rules.task_gate_required_setting
 
 
 def affected_steps(tree, own_tree, manifest, phase_id, task_id, commands,
@@ -3589,10 +3501,11 @@ def affected_steps(tree, own_tree, manifest, phase_id, task_id, commands,
     identity (`kept_selection`): a second ask over the same identity reads it
     and gathers nothing, and then `seen` stays as it was handed in. `always`
     is `executor.taskGateAlways`' paths: a selected suite it names runs here
-    even when the deferral would leave it to the phase gate (`keep_always`),
+    even when the deferral would leave it to the phase gate
+    (`_affected_tests.task_gate_split`),
     and every suite it names on a deferred widening; `required` is
     `executor.taskGateRequired`'s paths, each run here whatever the selection
-    picked (`keep_named`). A widening that is not deferred runs the phase's
+    picked (`_affected_tests.keep_named`). A widening that is not deferred runs the phase's
     gate in place of the selection."""
     meta = manifest.get("meta") if isinstance(manifest.get("meta"), dict) else {}
     build = meta.get("buildCommands")
@@ -3629,15 +3542,14 @@ def affected_steps(tree, own_tree, manifest, phase_id, task_id, commands,
             and _affected.defers_everything(phase_steps, phase, meta):
         # The suites one import from the change run here AND stay owed to
         # the phase gate beside `far` (`defer_to_signoff`).
-        info, far = _affected.keep_near(info)
-        info, far = keep_always(info, far, always)
+        info, far = _affected.task_gate_split(info, always)
     steps, info = _affected.steps_for(info, phase, meta, tree, names)
     if defers:
         steps, info = _affected.defer_to_signoff(
             steps, info, phase_steps, phase, meta, far=far)
     if info["widen"] is None:
-        steps, info = keep_named(steps, info, always, required, phase, meta,
-                                 tree, names)
+        steps, info = _affected.keep_named(steps, info, always, required,
+                                           phase, meta, tree, names)
         return steps, [], info
     wide, _left = split_not_commands(
         _resolved([e for e in phase_entries if e not in names], build,

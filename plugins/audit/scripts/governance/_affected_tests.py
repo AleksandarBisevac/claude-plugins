@@ -1527,6 +1527,75 @@ def keep_near(info):
             [s for s in suites if s.get("path") not in keep])
 
 
+def task_gate_split(info, always=()):
+    """`(kept_info, far)` - the one cut of a deferring task gate's selection,
+    read by the gate that runs it and by the brief that tells the writer what
+    that gate runs: `keep_near`'s near suites, then every suite of `far` that
+    `always` names (`executor.taskGateAlways`) moved back into the kept
+    suites, carried under `taskGateAlways` with a line saying so. The rule is
+    the same for both callers; what differs is the input `info` was selected
+    over - the gate's diff, the brief's declared files, since no diff exists
+    before the writer runs. Nothing named: `keep_near`'s answer as it is."""
+    info, far = keep_near(info)
+    named = set(always)
+    hit = [s for s in far if isinstance(s, dict) and s.get("path") in named]
+    if not hit:
+        return info, far
+    paths = sorted(s.get("path") for s in hit)
+    line = ("affected: %d suite(s) named by executor.taskGateAlways run in "
+            "this task's gate although the selection would defer them to the "
+            "phase gate - %s" % (len(paths), ", ".join(paths)))
+    suites = [s for s in info.get("suites") or [] if isinstance(s, dict)]
+    return (dict(info, suites=suites + hit, taskGateAlways=paths,
+                 lines=list(info.get("lines") or []) + [line]),
+            [s for s in far if s not in hit])
+
+
+def keep_named(steps, info, always, required, phase, meta, tree, names):
+    """`(steps, info)` with a step added for every suite this task's gate must
+    run that `steps` does not: each `required` path (`executor.taskGateRequired`)
+    whether or not the selection picked it, and each `always` path
+    (`executor.taskGateAlways`) when the selection widened and the widening
+    was deferred (`deferredWiden`) - a widening is the selection picking every
+    suite, so the deferral would otherwise leave the task's gate running only
+    its own entries. The added suites go through the same spelling
+    (`_affected_tests.entries_for`, under the `walk` arm) and the same check
+    against the task's own entries (`_affected_tests.left_to_run`) as any
+    selected suite; their paths are carried under `taskGateRequired`, and a
+    line names them. A suite already running is not added twice. No
+    spelling: a line says the named suites cannot run here, and `steps`
+    stand. Nothing to add: both come back as handed in."""
+    named = list(required)
+    if info.get("deferredWiden") is not None:
+        named += list(always)
+    running = set(s.get("path") for s in info.get("suites") or []
+                  if isinstance(s, dict))
+    want = [p for p in sorted(set(named)) if p not in running]
+    if not want:
+        return steps, info
+    lines = list(info.get("lines") or [])
+    suites = [{"path": p, "arm": "walk",
+               "basis": "named by executor.taskGateRequired" if p in required
+               else "named by executor.taskGateAlways, on a deferred widening"}
+              for p in want]
+    more, why = entries_for(suites, phase, meta, tree)
+    if why:
+        return steps, dict(info, lines=lines + [
+            "affected: %d suite(s) this task's gate must run (%s) have no "
+            "command here - %s" % (len(want), ", ".join(want), why)])
+    build = meta.get("buildCommands") if isinstance(meta, dict) else None
+    more, left, said = left_to_run(
+        more, suites, names, build if isinstance(build, dict) else {})
+    lines.append("affected: %d suite(s) named by executor.taskGateRequired or, "
+                 "on a deferred widening, executor.taskGateAlways run in this "
+                 "task's gate whether or not the selection picked them - %s"
+                 % (len(want), ", ".join(want)))
+    return list(steps) + more, dict(
+        info, suites=[s for s in info.get("suites") or []
+                      if isinstance(s, dict)] + left,
+        taskGateRequired=want, lines=lines + said)
+
+
 def defer_to_signoff(steps, info, phase_steps, phase, meta, far=None):
     """`(steps, info)` for a task that `defers_arms`: every suite and the
     widening `steps_for`'s answer still carries left to the phase gate and

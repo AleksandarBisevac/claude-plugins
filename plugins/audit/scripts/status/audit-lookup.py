@@ -1203,9 +1203,16 @@ def affected_commands(ctx, manifest, phase, task):
     gate still runs the suites one import from the change and leaves every
     other suite, and any widening, to the phase gate. The selection is
     gathered as for any task and cut by the runner's own split
-    (`_affected_tests.keep_near`), so the writer is told the near suites that
-    run will execute, and `deferred` is True so the prompt says the rest is
-    the phase gate's (`AFFECTED_DEFERRED`). A gate that runs a suite it adds
+    (`_affected_tests.task_gate_split`: the near suites and those
+    `executor.taskGateAlways` names), then joined by the suites
+    `executor.taskGateRequired` names (`_affected_tests.keep_named`), so the
+    writer is told the suites that run will execute, and `deferred` is True
+    so the prompt says the rest is the phase gate's (`AFFECTED_DEFERRED`).
+    The split is the gate's; its input here is the declared files, where the
+    gate's is the diff. A malformed key of either name is `([], problem,
+    deferred)`: said in the prompt (`AFFECTED_UNREAD`), never read as unset.
+    A deferred widening lists only what those two keys name, as the gate
+    runs only those. A gate that runs a suite it adds
     while the phase gate cannot take the rest defers nothing
     (`defer_to_signoff` hands its steps back as they were), so every selected
     suite is listed, as every one joins that run.
@@ -1228,18 +1235,29 @@ def affected_commands(ctx, manifest, phase, task):
     if deferred and not any(f.endswith(".py") and not _phases.is_suite_path(f)
                             for f in files):
         return [], None, True
+    always, problem = _config_rules.task_gate_always_setting(ctx.get("config"))
+    required, required_problem = \
+        _config_rules.task_gate_required_setting(ctx.get("config"))
+    if problem or required_problem:
+        return [], problem or required_problem, deferred
     try:
         facts = _affected.gather_facts(ctx["project"], meta, files)
         info = _affected.select(files, meta, facts,
                                 exclude=_affected.gate_runs(names))
         if deferred and info.get("widen") is None:
-            # The runner's own split: the near suites run, the rest defers.
-            info = _affected.keep_near(info)[0]
+            info = _affected.task_gate_split(info, always)[0]
         steps, info = _affected.steps_for(info, phase, meta, ctx["project"], names)
+        if info.get("widen") is not None and not deferred:
+            return [], None, deferred
+        if info.get("widen") is not None:
+            # A deferred widening runs no selected suite here, only the
+            # suites the two keys name (as `defer_to_signoff` leaves it).
+            steps, info = [], dict(info, suites=[], widen=None,
+                                   deferredWiden=info["widen"])
+        steps, info = _affected.keep_named(steps, info, always, required,
+                                           phase, meta, ctx["project"], names)
     except Exception as exc:                                   # noqa: BLE001
         return [], "%s: %s" % (exc.__class__.__name__, exc), deferred
-    if info.get("widen") is not None:
-        return [], None, deferred
     return _unique(command for _name, command in steps), None, deferred
 
 

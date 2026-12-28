@@ -50,6 +50,7 @@ import _config_rules as M                          # noqa: E402
 # --- cases --------------------------------------------------------------------
 def _cases(check):
     _review_budget_cases(check)
+    _task_gate_paths_cases(check)
     f, w = M.validate_config({})
     check("empty config is valid", not f and not w)
 
@@ -932,6 +933,27 @@ def _review_budget_cases(check):
     check("rb7 a dispatch whose setting carries no budgetBasis prints no "
           "budget-source note: %r" % (plain["signal"]["notes"],),
           not any("is read from" in n for n in plain["signal"]["notes"]))
+
+
+def _task_gate_paths_cases(check):
+    """(tgp) The two never-deferred suite keys: absent is the empty default,
+    a list is read trimmed, and a value that is not a list of non-empty paths
+    is a problem beside the empty tuple, never the empty default alone."""
+    for name, read in (("taskGateAlways", M.task_gate_always_setting),
+                       ("taskGateRequired", M.task_gate_required_setting)):
+        absent = read({"executor": {}})
+        given = read({"executor": {name: [" tests/test_a.py "]}})
+        bad = read({"executor": {name: "tests/test_a.py"}})
+        empty_entry = read({"executor": {name: ["tests/test_a.py", " "]}})
+        check("tgp1-%s absent reads as ((), None), a list reads trimmed: "
+              "absent=%r given=%r" % (name, absent, given),
+              absent == ((), None) and given == (("tests/test_a.py",), None))
+        check("tgp2-%s a string, or a list holding a blank entry, is a "
+              "problem naming the key, never read as absent: bad=%r blank=%r"
+              % (name, bad, empty_entry),
+              bad[0] == () and empty_entry[0] == ()
+              and ("executor.%s is" % (name,)) in (bad[1] or "")
+              and ("executor.%s is" % (name,)) in (empty_entry[1] or ""))
 
 
 def _selftest():

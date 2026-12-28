@@ -556,6 +556,34 @@ def phase_gate_only_setting(config):
     return tuple(n.strip() for n in names), None
 
 
+def executor_paths(config, key):
+    """`(paths, problem)`: the suite paths `executor.<key>` names, each
+    trimmed, as a tuple. Absent is `((), None)`; a value that is not a list of
+    non-empty strings is `((), problem)`, so a malformed key is said rather
+    than read as the empty default."""
+    block = (config or {}).get("executor")
+    if not isinstance(block, dict) or key not in block:
+        return (), None
+    paths = block[key]
+    if not (isinstance(paths, list)
+            and all(isinstance(p, str) and p.strip() for p in paths)):
+        return (), ("executor.%s is %r, not a list of non-empty suite paths"
+                    % (key, paths))
+    return tuple(p.strip() for p in paths), None
+
+
+def task_gate_always_setting(config):
+    """`(paths, problem)` for `executor.taskGateAlways` (`executor_paths`):
+    the suites a task's gate runs though the selection would defer them."""
+    return executor_paths(config, "taskGateAlways")
+
+
+def task_gate_required_setting(config):
+    """`(paths, problem)` for `executor.taskGateRequired` (`executor_paths`):
+    the suites a task's gate runs whether or not the selection picked them."""
+    return executor_paths(config, "taskGateRequired")
+
+
 def _command_words(text):
     """The words of a command or an entry, quotes off and each reduced to its
     basename, so `"./scripts/verify.sh"` and `verify.sh` are the same word."""

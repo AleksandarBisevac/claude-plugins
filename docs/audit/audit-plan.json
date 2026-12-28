@@ -25649,6 +25649,22 @@
       "taskId": null,
       "fixedIn": null,
       "notes": null
+    },
+    {
+      "id": "BUG-178-kll",
+      "title": "affected.py reaches tests/test_audit_journal.py from no edge for a change its regression pairs say reddens it",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-28T05:44:13Z",
+      "reportedBy": null,
+      "description": "tools/affected-regressions.json holds ci-red pairs (commits 3432f3137308, 9ec9402716c1) whose red suite is tests/test_audit_journal.py after a change to plugins/audit/scripts/manifest/audit-task.py and neighbours. The reach graph in tools/affected.py has no import or run edge from those files to that suite; the pairs read as selected only while every module reached every suite through the test harness. measure-affected-miss.py --regressions now reports the pair as MISS (102/103). The suite's real read of the changed files is unknown: find it and add the edge or a rule.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {
