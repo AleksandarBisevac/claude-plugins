@@ -8841,6 +8841,11 @@
           "at": "2026-12-28T14:48:30Z",
           "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/agents/audit-reviewer.md - quotes its text beside its path: '\"redFirst\": \"proved|not-proved|could-not-prove|not-attemp...'",
           "origin": "tool"
+        },
+        {
+          "at": "2026-12-28T23:10:39Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-28T23:09:58Z over scope 344765ce10e9",
+          "origin": "drive"
         }
       ],
       "timing": {
@@ -17283,7 +17288,7 @@
     {
       "id": "P231.102-t0r",
       "title": "fix P231-R86: tools/capture-demo-gif.py is red at 255d239; the task gate of P...",
-      "status": "pending",
+      "status": "in_progress",
       "description": "tools/capture-demo-gif.py is red at 255d239; the task gate of P231.3 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tools/capture-demo-gif.py names a path at a line; tests/test_run_test_gate.py is in scope because the failing line 'FAIL tests/test_run_test_gate.py: exited 1' names it; the run reported failing tests/test_run_test_gate.py, cases tests/test_run_test_gate.py: FAIL grl4 a derived e2e step, whose own gate lists no e2e entr...\n\nAcceptance:\n(1) make tools/capture-demo-gif.py pass at the phase head; the cause is in what P231.3 changed",
       "files": [
         "tools/capture-demo-gif.py",
@@ -17310,14 +17315,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-28T23:10:44Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -17349,7 +17354,18 @@
       ],
       "fixes": [
         "P231-R86"
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-28T23:10:44Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-28T23:10:44Z",
+        "dirtyPaths": 7,
+        "record": "ce68e5eff608197bc069aa38ed7dfdd4"
+      }
     },
     {
       "id": "P231.103-t0r",
@@ -18608,7 +18624,8 @@
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
       "held": [
-        "P231.7"
+        "P231.7",
+        "P231.16"
       ],
       "records": [
         "docs/audit/audit-plan.json",
