@@ -799,6 +799,14 @@ def reach_graph():
             "broken": sorted(broken)}
 
 
+# The files that run suites rather than being read by them: the sweep, the suites'
+# harness and the tools' one. Every suite imports the harness and the harness runs
+# the sweep, which imports the whole-tree lints, so following a run edge into one
+# of these made every `.py` a lint names select every suite.
+TEST_RUNNERS = frozenset(("tools/sweep-selftests.py", "tests/_harness.py",
+                          "tools/_suite.py"))
+
+
 def _is_runner(rel):
     """A file whose own cases the sweep runs: a suite, a tool carrying them, or one
     of the repository's own hooks - `SWEEP_DIRS` in the runner holds all three."""
@@ -814,18 +822,28 @@ def reach_chains(graph, rel):
 
     A suite is where a red STOPS: a file naming a suite's path does not run its cases.
     The one way past one is an import - a suite borrowing another suite's fixture
-    goes red with it - so from a suite only the importers are followed."""
+    goes red with it - so from a suite only the importers are followed.
+
+    A TEST RUNNER STOPS A RUN EDGE (`TEST_RUNNERS`): a runner names a file to run
+    its cases, not to read it as code, so what it runs reaches the runner and its
+    own cases but not the suites importing the runner. Reached by an import, a
+    runner is followed like any module."""
     chains = {rel: [("changed", rel)]}
     queue = [rel]
+    queued = set(queue)
     for cur in queue:                       # grows while it is read: breadth first
         stem = _stem(cur)
         steps = [("imported by", nxt) for nxt in sorted(graph["imported_by"].get(stem, ()))]
         if not _is_suite(cur):
             steps.extend(("run by", nxt) for nxt in sorted(graph["run_by"].get(stem, ())))
         for label, nxt in steps:
-            if nxt not in chains:
-                chains[nxt] = chains[cur] + [(label, nxt)]
+            stops = label == "run by" and nxt in TEST_RUNNERS
+            if nxt in queued or (stops and nxt in chains):
+                continue
+            chains[nxt] = chains[cur] + [(label, nxt)]
+            if not stops:
                 queue.append(nxt)
+                queued.add(nxt)
     del chains[rel]
     return chains
 
@@ -913,6 +931,10 @@ def in_lint_subject(posix):
 SCRIPT_WALKERS = (
     ("tests/test__config.py", "_files_half_cases",
      "its files-half walk reads every script's source"),
+    ("tests/test__manifest_merge.py", "_co_writes",
+     "its co-write scan reads every script's source"),
+    ("tests/test__locks.py", "_private_reaches",
+     "its private-name scan reads every script's and hook's source"),
 )
 SCRIPTS_PREFIX = _rel(_output.SCRIPTS_DIR) + "/"
 
@@ -2099,8 +2121,10 @@ def _cases(check):
         set(_selftest_path(g) for g in pushed[1]) - set((None,)))
     # The directory-wide lints' runners join a task's listing for any `.py` they
     # walk, so they are no blanket scanner here (the dogfood case in
-    # `tests/test__affected_tests.py` holds that they are listed).
-    lint_runners = set(directory_lint_runners())
+    # `tests/test__affected_tests.py` holds that they are listed), and so do the
+    # suites walking every script's source.
+    lint_runners = set(directory_lint_runners()) | set(
+        rel for rel, _walk in script_walk_suites(narrow))
     blanket_all = set(graph["scanners"]) - reached_by(graph, narrow) - lint_runners
     check("a16 `--list-related` with a scripts/ module prints the suites and the "
           "tool and hook selftests the narrowed run selects for it, less the "
@@ -2524,6 +2548,62 @@ def _cases(check):
           and all(os.path.isfile(os.path.join(REPO, p)) for p in list_lines)
           and len(why_lines) == len(list_lines)
           and [w.split(" ", 1)[0] for w in why_lines] == list_lines)
+
+    # A TEST RUNNER STOPS A RUN EDGE. A plugin module a lint names reached the
+    # sweep, the harness that runs the sweep, and so every suite importing the
+    # harness; the listing of one module was the whole tree.
+    every = _all_suite_paths()
+    every_suite = [p for p in every if _is_suite(p)]
+    decide = "plugins/audit/scripts/governance/_decide.py"
+    decide_listed = _related_suite_paths([decide], graph)
+    check("a22 a plugin module lists its own suite and its importers' suites and "
+          "not the whole tree: %d listed of %d, own %r, importer's %r"
+          % (len(decide_listed), len(every), "tests/test__decide.py" in decide_listed,
+             "tests/test__trail_audit.py" in decide_listed),
+          "tests/test__decide.py" in decide_listed
+          and "tests/test__trail_audit.py" in decide_listed
+          and len(decide_listed) * 4 < len(every) * 3)
+
+    PY = "." + "py"           # assembled: `_refs` reads a written basename as a file
+    toy = {"imported_by": {"m": set([('lib/a' + PY)]), "a": set([('tests/test_a' + PY)]),
+                           "lint": set(["tools/sweep-selftests.py"]),
+                           "_harness": set([('tests/test_x' + PY)])},
+           "run_by": {"m": set([('tools/lint' + PY)]),
+                      "sweep-selftests": set(["tests/_harness.py"])}}
+    toy_chains = reach_chains(toy, ('lib/m' + PY))
+    toy_direct = dict(toy, imported_by=dict(toy["imported_by"],
+                                            m=set([('lib/a' + PY), "tests/_harness.py"])))
+    direct_chains = reach_chains(toy_direct, ('lib/m' + PY))
+    check("a22b a suite importing the changed module through code under test is "
+          "reached, a suite importing only the harness that runs the sweep is not, "
+          "and the same suite is reached once the harness imports the module: "
+          "through a run %r, through an import %r"
+          % (sorted(toy_chains), sorted(direct_chains)),
+          ('tests/test_a' + PY) in toy_chains and ('tests/test_x' + PY) not in toy_chains
+          and "tools/sweep-selftests.py" in toy_chains
+          and "tests/_harness.py" in toy_chains
+          and ('tests/test_x' + PY) in direct_chains
+          and direct_chains[('tests/test_x' + PY)][-2] == ("imported by",
+                                                       "tests/_harness.py"))
+
+    through = {}
+    for changed in (decide, "plugins/audit/scripts/_fmt.py",
+                    "plugins/audit/scripts/governance/_locks.py"):
+        chains = related_chains([changed], graph)
+        through[changed] = sorted(
+            target for target, chain in chains.items() if _is_suite(target)
+            and any(label == "run by" and hop in TEST_RUNNERS
+                    for label, hop in chain[1:]))
+    check("a22c no suite listed for a plugin module is reached by a run edge into "
+          "a test runner: %r" % (dict((k, v[:3]) for k, v in through.items()),),
+          len(through) == 3 and not any(through.values()))
+
+    harness_listed = set(_related_suite_paths(["tests/_harness.py"], graph))
+    check("a22d a change to the harness every suite imports still lists every "
+          "suite: %d of %d, missing %r"
+          % (len(harness_listed & set(every_suite)), len(every_suite),
+             sorted(set(every_suite) - harness_listed)[:5]),
+          len(every_suite) > 50 and set(every_suite) <= harness_listed)
 
 
 def _selftest():

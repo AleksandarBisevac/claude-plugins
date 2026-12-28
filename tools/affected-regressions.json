@@ -1,5 +1,5 @@
 {
- "about": "Each pair is a change and a suite that went red because of it while the task gate did not run that suite. `changed` and `red` are the data a case reads; `commit` is provenance only and need not resolve in this clone. `source` says where the red was seen: `deferred-red` a phase gate's deferred red, `ci-red` a CI run's first failing suite. Read by tools/measure-affected-miss.py --regressions. `unattributed` holds CI pairs left out of the set: their changed paths are the declared files of the task closed before the run, the selector the set was recorded against did not reach the red suite from them, and the run's head carried other commits, so the red is not shown to be the change's. No case reads them.",
+ "about": "Each pair is a change and a suite that went red because of it while the task gate did not run that suite. `changed` and `red` are the data a case reads; `commit` is provenance only and need not resolve in this clone. `source` says where the red was seen: `deferred-red` a phase gate's deferred red, `ci-red` a CI run's first failing suite. Read by tools/measure-affected-miss.py --regressions. `unattributed` holds CI pairs left out of the set: their changed paths are the declared files of the task closed before the run, the selector the set was recorded against did not reach the red suite from them, and the run's head carried other commits, so the red is not shown to be the change's. No case reads them. An entry carrying `evidence` is a red reproduced and shown to read none of its changed paths; the evidence says how.",
  "pairs": [
   {
    "changed": [
@@ -702,19 +702,6 @@
    ],
    "commit": "2002cccf718c",
    "red": "tests/test__worktrees.py",
-   "source": "ci-red"
-  },
-  {
-   "changed": [
-    "PLUGIN-BUILD-GUIDE.md",
-    "changelog.d/P221.4.added.md",
-    "plugins/audit/commands/task.md",
-    "plugins/audit/scripts/manifest/audit-task.py",
-    "tests/test_audit_task.py",
-    "tools/prove-gates.py"
-   ],
-   "commit": "3432f3137308",
-   "red": "tests/test_audit_journal.py",
    "source": "ci-red"
   },
   {
@@ -1572,6 +1559,20 @@
    "commit": "6cc7d23c446f",
    "red": "tests/test_usage_ledger.py",
    "source": "ci-red"
+  },
+  {
+   "changed": [
+    "PLUGIN-BUILD-GUIDE.md",
+    "changelog.d/P221.4.added.md",
+    "plugins/audit/commands/task.md",
+    "plugins/audit/scripts/manifest/audit-task.py",
+    "tests/test_audit_task.py",
+    "tools/prove-gates.py"
+   ],
+   "commit": "3432f3137308",
+   "red": "tests/test_audit_journal.py",
+   "source": "ci-red",
+   "evidence": "The red cases are mr1 and mr3 on the windows cell only (CI run 50710171749): a row a second process appends while `audit-journal.py merge` grades its result, polled in a sleep window. The case runs audit-journal.py alone, through _loader.script_path, and no changed path is imported or read by it. The suite passes at this commit and at its parent on posix, and the same two cases failed on the windows cell at 9ec9402716c1, whose changed paths share none with these: a timing red in the suite's own race case, not this change's."
   }
  ]
 }

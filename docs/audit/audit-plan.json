@@ -21402,7 +21402,8 @@
       "P228.40-o5v"
     ],
     "tools/affected-regressions.json": [
-      "P229.3"
+      "P229.3",
+      "P229.10"
     ],
     "tools/suite-reads.py": [
       "P229.4"
@@ -25653,11 +25654,27 @@
     {
       "id": "BUG-178-kll",
       "title": "affected.py reaches tests/test_audit_journal.py from no edge for a change its regression pairs say reddens it",
-      "status": "open",
+      "status": "not_a_bug",
       "severity": "low",
       "reportedAt": "2026-12-28T05:44:13Z",
       "reportedBy": null,
       "description": "tools/affected-regressions.json holds ci-red pairs (commits 3432f3137308, 9ec9402716c1) whose red suite is tests/test_audit_journal.py after a change to plugins/audit/scripts/manifest/audit-task.py and neighbours. The reach graph in tools/affected.py has no import or run edge from those files to that suite; the pairs read as selected only while every module reached every suite through the test harness. measure-affected-miss.py --regressions now reports the pair as MISS (102/103). The suite's real read of the changed files is unknown: find it and add the edge or a rule.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "No read exists. The pair's CI red (run 50710171749, windows cell) is mr1/mr3 of tests/test_audit_journal.py, a race between audit-journal.py merge and a second appending process; the case runs audit-journal.py alone via _loader.script_path and reads none of the pair's changed paths. The suite passes at 3432f3137308 and its parent; the same cases failed on the windows cell at 9ec9402716c1 with disjoint changed paths. The pair moved to unattributed in tools/affected-regressions.json with this evidence; the race is BUG-179-kll."
+    },
+    {
+      "id": "BUG-179-kll",
+      "title": "test_audit_journal mr1/mr3 merge-vs-append race goes red on the windows CI cell independent of the change",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-28T06:10:05Z",
+      "reportedBy": null,
+      "description": "tests/test_audit_journal.py cases mr1 and mr3 (a row a second process appends while audit-journal.py merge grades its result, polled with time.sleep) failed on the windows selftests cell in CI runs 50710171749 (3432f3137308) and 48916020629 (9ec9402716c1), whose changed paths share nothing, and pass locally at both commits. The case's timing window, or the merge lock on Windows, lets the raced row land beside the merge instead of after it.",
       "repro": null,
       "expected": null,
       "actual": null,
