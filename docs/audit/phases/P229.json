@@ -1,7 +1,7 @@
 {
   "id": "P229",
   "title": "Catch a red where it is made",
-  "status": "in_progress",
+  "status": "done",
   "description": "Speed design 2026-12-25 (quality-gates-internal reports/2026-12-25-plugin-cycle/speed-design.html, research/01-04, reviewed in wave7/review-specs.md). Measured: 42 of 42 phase-head sweeps ran all 201 suites (changelog fragments select the full set; the reach graph collapses through the test harness); 151 of 320 CI runs red in two weeks, 86 from suites the task gate did not run, 62 re-paying a known red, 20 on plan state; deferred sweeps 25-34% of phase wall clock. Targets: escapes 0, CI red under 15% with carried reds 0, sweep under 10% of phase wall.\n\nThe gate-gaps study of the 2026-12-26 mechanism audit adds P229.11-P229.15: near suites run early whichever arm named them, directory and line-range entries read as the paths they cover, a deferred list is recorded whole instead of read as a widening, one affected split for the brief and the gate, and every locally runnable CI slice reachable from verify.sh. Its findings are high and med, so this phase holds 4.1. The deferred-run speed-up of P229.9/P229.10 is measured after P229.13. Field report 3 (quality-gates-internal wave10/field3-study.md) adds P229.16: gate steps that share a machine resource never run at once.",
   "desiredOutcome": "A suite that would redden CI or the phase head runs in the task gate that caused it, the phase-head run selects only what a change can affect, CI is dispatched only for settled heads and never re-pays a known red, and every stage of the phase records its own duration so the effect is measured from the plan.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "d88685133c2dae99f9cda882816c65096a47677d",
   "branch": "audit/p229-catch-a-red-where-it-is-made",
-  "mergedAt": null,
+  "mergedAt": "2026-12-28T14:45:20Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -17213,5 +17213,6 @@
     "runId": "2026-12-28T14:03:34Z.08fb87",
     "status": "passed",
     "at": "2026-12-28T14:03:34Z"
-  }
+  },
+  "mergedHead": "9c096f4a1261082a7447d945d7559a3cf74dc9ee"
 }
