@@ -8320,58 +8320,33 @@ def _start_head(project, config, task):
     return _scoped_commit.start_head_of(rows, task)
 
 
-def _no_change_moves(project, git_root, phase, task, plan=None, start_head=None):
-    """`([sentence, ...], [note, ...])` - each way `task`'s declared files
-    changed since it started, and each declared entry git cannot be asked
-    about. A move is a commit in the span touching one, or an uncommitted
-    change to one. Both empty when git cannot be asked at all - a project
-    outside git closes no-change with `examinedAt` null, which the close says.
+def _no_change_refusal_basis(project, git_root, plan, phase, task, start_head):
+    """`(moved, lines)` a no-change close is refused on, worded from
+    `_scoped_commit.declared_change`: `moved` the sentences naming each way a
+    declared file changed (`[]` when none did), or None - the reading cannot
+    tell - with `lines` saying why. A project outside git has no span to read
+    and is asked nothing: `([], [])`, and the close records `examinedAt` null.
 
-    EACH ENTRY IS READ RELATIVE TO THE GIT ROOT, the way the task commit
-    stages it: `files` are project-relative, and a repository in a
-    subdirectory of the project would otherwise be handed paths that match
-    nothing. An entry outside the git root is named in the notes, never
-    dropped in silence.
-
-    THE SPAN IS `_scoped_commit.attempt_span`'s, the one reader of it: from
-    the HEAD the start recorded (`start_head`), so a commit already in the
-    branch when the task started is never this task's, whatever date it
-    carries; without one, from the phase's `baseRef` cut by the start's
-    committer date - which counts a commit made before the start and dated
-    after it. A commit another task of the plan records as its own is left out
-    either way.
-
-    CANNOT TELL IS `(None, notes)`, never `([], notes)`: a start head off HEAD's
-    history (a rebase or a reset since the start) or a log git would not answer
-    leaves the span unread, and the note says which. An empty list there is
-    the close's own "nothing moved", so the caller refuses on None instead."""
-    notes, names, files = [], [], []
-    hc = _loader.load_hooks_config(modname="audit__config")
-    for entry in sorted(set(_vocab._strip_line_suffix(f).strip()
-                            for f in (task.get("files") or [])
-                            if isinstance(f, str) and f.strip())):
-        rel = hc.plan_to_git(entry, git_root, project)
-        if rel is None:
-            notes.append("  %s lies outside the git root %s, so whether it "
-                         "changed is NOT ASKED" % (entry, git_root))
-        else:
-            names.append(entry)
-            files.append(rel)
-    if not files:
-        return [], notes
+    A commit another task of the plan landed on a declared file is not this
+    task's change, so it refuses nothing alone; beside a refusal it is named,
+    since it is the basis a reader checks the refusal against."""
     code, _top = _git_answer(git_root, "rev-parse", "--show-toplevel")
     if code != 0:
-        return [], notes
-    touched, why = _scoped_commit.attempt_span(
-        git_root, project, plan, task, names, start_head, phase=phase)
-    if touched is None:
-        return None, notes + ["  whether a commit of the attempt changed %s "
-                              "CANNOT BE TOLD: %s" % (", ".join(names), why)]
-    moved = ["%s changed in commit %s" % (path, commit[:7])
-             for path, commit in touched]
+        return [], []
+    reading = _scoped_commit.declared_change(project, git_root, plan, phase,
+                                             task, start_head=start_head)
+    notes = ["  %s" % (note,) for note in reading["notes"]]
+    landed = ["%s landed in commit %s, which %s records as its own"
+              % (path, sha[:7], tid)
+              for path, sha, tid in reading["landedByOthers"]]
+    if reading["state"] == "cannot-tell":
+        return None, notes + ["  %s" % (reading["why"],)] + [
+            "  %s" % (line,) for line in landed]
+    moved = ["%s changed in commit %s" % (path, sha[:7])
+             for path, sha in reading["committed"]]
     moved += ["%s has an uncommitted change" % (path,)
-              for path in _hr.porcelain_paths(git_root, files) or []]
-    return moved, notes
+              for path in reading["uncommitted"]]
+    return (moved + landed if moved else []), notes
 
 
 def _bookkeeping_rels(project, config, mpath, raw_index, git_root):
@@ -9083,9 +9058,9 @@ def _locked_done(args, project, config, mpath, tid, out):
                 "...), then record the verdict on the bug: /audit:bug close %s "
                 "not_a_bug|wontfix" % (tid, ", ".join(bugs), tid, bugs[0]))
             return E_USAGE
-        moved, unasked = _no_change_moves(
-            project, git_root, phase, node, plan=assembled,
-            start_head=_start_head(project, config, node))
+        moved, unasked = _no_change_refusal_basis(
+            project, git_root, assembled, phase, node,
+            _start_head(project, config, node))
         if moved is None:
             out("[audit-task] REFUSED: %s closes --no-change, and whether its "
                 "declared files changed since its start cannot be told:\n%s\n"

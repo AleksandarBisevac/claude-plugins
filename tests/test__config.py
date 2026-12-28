@@ -5102,7 +5102,7 @@ _FILES_ALONE_EXEMPT = (
      "hold dirt another attempted task also enumerates - whose unfinished "
      "work a file holds, asked before any run makes the path a pattern "
      "would cover, never whether a change is declared"),
-    ("audit-task.py", "_no_change_moves", False,
+    ("_scoped_commit.py", "declared_change", False,
      "a no-change close's evidence: whether any enumerated `files` entry "
      "moved since the start; a pattern names no path until a run makes one, "
      "and a no-change close made none"),

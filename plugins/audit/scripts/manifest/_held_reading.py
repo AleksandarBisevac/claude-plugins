@@ -651,7 +651,8 @@ def porcelain_paths(git_root, pathspec=()):
 
 def declared_rels(project, git_root, task):
     """The task's `files`, line suffix dropped, relative to the git root; the
-    entries outside it are not returned (`_no_change_moves` names those)."""
+    entries outside it are not returned (`_scoped_commit.declared_change`
+    names those in its notes)."""
     hc = _loader.load_hooks_config(modname="audit__config")
     rels = [hc.plan_to_git(entry, git_root, project)
             for entry in sorted(set(_vocab._strip_line_suffix(f).strip()

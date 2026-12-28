@@ -5630,7 +5630,12 @@ another task of the plan records as its own is never in it, and every name goes
 through `_config.plan_to_git`. `declared_work()` is, the same way, the one reading of which
 declared entries are a task's work. `sc-as1` drives all three callers over one start head off
 HEAD's history, and `ncm7` drives the `--no-change` close through the command after an amend has rewritten the
-recorded start head out of HEAD's history.
+recorded start head out of HEAD's history. **Whether the declared work moved has one reading as well**: `declared_change()` answers it as
+a structured state - `changed`, `unchanged`, `cannot-tell` or `no-declared-work` - beside the
+uncommitted paths, the span's commits, the span commits another task records as its own (which
+`span_reading()`, the reading under `attempt_span()`, returns apart and never as this task's), the
+declared files git ignores, and, when unchanged, the last commit before the start. Cannot tell is
+never unchanged; its docstring tables each shape of declared work against the state it gets.
 
 **No command can import another** — nothing may import a hyphenated entry point — so this
 module is where other entry points reach these pieces, and a second spelling of a refusal rule is
@@ -9837,10 +9842,10 @@ stored `done` over an open task is a finding every later verb refuses on.
 
 `done --no-change --reason TEXT` is the one close without a SHA, for a task whose answer was that
 nothing needed to change, and it is refused when the task's declared files changed since its start
-(`_no_change_moves`: a commit since the HEAD the task's `task.start` row records (`_start_head`),
+(`_scoped_commit.declared_change`, read by `_no_change_refusal_basis`: a commit since the HEAD the task's `task.start` row records (`_start_head`),
 touching one, or an uncommitted change to one; without that row, a commit since `startedAt` bounded
 below by `baseRef` that no other task records as its own. Each entry is mapped to the git root as
-`commit-task-work.stage_targets` maps it, and one outside the root is named as not asked): `commit` stays null and `outcome.noChange` records the reason and the HEAD
+`commit-task-work.stage_targets` maps it, and one outside the root is named as not asked; a declared file git ignores refuses too, since git cannot see it change, and a commit another task records as its own is named beside a refusal but refuses nothing alone): `commit` stays null and `outcome.noChange` records the reason and the HEAD
 it was examined at (`_examined_head`; null, and said, when git cannot name one), which is the block
 `_commit_trail.no_change_close` answers from for the doctor's no-SHA warning as well. `--intent
 not-asked --intent-basis TEXT` records an intent question deliberately not put; `_done_flags_refusal`

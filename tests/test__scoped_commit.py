@@ -1451,6 +1451,137 @@ def _earlier_attempt_cases(check, tmp):
           foreign == ([], ""))
     _attempt_span_caller_cases(check, repo, start, work, stray)
     _declared_work_cases(check, tmp)
+    _declared_change_cases(check, tmp)
+    _span_twin_cases(check, tmp)
+
+
+def _dc(repo, task, start, others=(), records=()):
+    """`declared_change` over `repo` for `task` beside `others`, or "missing"."""
+    reader = getattr(M, "declared_change", None)
+    if reader is None:
+        return {"state": "missing"}
+    phase = {"id": "P1", "tasks": [task] + list(others)}
+    return reader(repo, repo, {"phases": [phase]}, phase, task,
+                  start_head=start, records=records)
+
+
+def _declared_change_cases(check, tmp):
+    """Each declared-work shape gets its own state from the one reading."""
+    repo = _repo(tmp, "dchange")
+    _write(os.path.join(repo, "keep", "b.txt"), "b\n")
+    _write(os.path.join(repo, "keep", "c.txt"), "c\n")
+    _write(os.path.join(repo, ".gitignore"), "gen.out\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "more")
+    last = _git(repo, "rev-parse", "HEAD").strip()
+    start = last
+    owner = {"id": "P0.1", "commit": last, "files": ["keep/b.txt"]}
+
+    def task(*files):
+        return {"id": "P1.1", "attempts": 1, "files": list(files)}
+
+    got = _dc(repo, task("keep/b.txt"), start, [owner])
+    check("sc-dc1 an untouched declared file is `unchanged`, `before` naming the "
+          "last commit touching it at the start head and the task recording it: "
+          "%r" % (got,),
+          got["state"] == "unchanged" and got.get("before") == {
+              "keep/b.txt": {"commit": last, "taskId": "P0.1", "absent": False}})
+    os.remove(os.path.join(repo, "keep", "b.txt"))
+    got = _dc(repo, task("keep/b.txt"), start)
+    check("sc-dc2 an uncommitted deletion of a declared file is `changed`, the "
+          "path in `uncommitted`: %r" % (got,),
+          got["state"] == "changed" and got["uncommitted"] == ["keep/b.txt"]
+          and got["before"] is None)
+    _git(repo, "commit", "-q", "-am", "delete b")
+    deleted = _git(repo, "rev-parse", "HEAD").strip()
+    got = _dc(repo, task("keep/b.txt"), start)
+    check("sc-dc3 a deletion committed in the span is `changed`, the commit in "
+          "`committed`: %r" % (got,),
+          got["state"] == "changed"
+          and got["committed"] == [("keep/b.txt", deleted)])
+    _git(repo, "mv", "keep/c.txt", "keep/d.txt")
+    _git(repo, "commit", "-q", "-m", "rename c")
+    renamed = _git(repo, "rev-parse", "HEAD").strip()
+    old, new = (_dc(repo, task("keep/c.txt"), deleted),
+                _dc(repo, task("keep/d.txt"), deleted))
+    check("sc-dc4 a committed rename is `changed` whether the old or the new "
+          "name is declared: old %r new %r" % (old, new),
+          old["state"] == "changed" and new["state"] == "changed"
+          and old["committed"] == [("keep/c.txt", renamed)]
+          and new["committed"] == [("keep/d.txt", renamed)])
+    got = _dc(repo, task("keep/never.txt"), renamed)
+    check("sc-dc5 a declared path absent at the start head and now is "
+          "`unchanged`, `before` saying it was absent: %r" % (got,),
+          got["state"] == "unchanged" and got["before"] == {
+              "keep/never.txt": {"commit": None, "taskId": None,
+                                 "absent": True}})
+    _write(os.path.join(repo, "keep", "a.txt"), "theirs\n")
+    _git(repo, "commit", "-q", "-am", "another task's work")
+    theirs = _git(repo, "rev-parse", "HEAD").strip()
+    lander = {"id": "P1.2", "commit": theirs, "files": ["keep/a.txt"]}
+    got = _dc(repo, task("keep/a.txt"), renamed, [lander])
+    alone = _dc(repo, task("keep/a.txt"), renamed)
+    check("sc-dc6 a span commit another task of the plan records is "
+          "`unchanged` with `landedByOthers` naming that task - and, its twin, "
+          "the same commit nobody records is this task's `changed`: %r / %r"
+          % (got, alone),
+          got["state"] == "unchanged"
+          and got["landedByOthers"] == [("keep/a.txt", theirs, "P1.2")]
+          and got["committed"] == []
+          and alone["state"] == "changed" and alone["landedByOthers"] == [])
+    _write(os.path.join(repo, "gen.out"), "generated\n")
+    got = _dc(repo, task("gen.out"), theirs)
+    absent_ignored = _dc(repo, task("gen.missing"), theirs)
+    check("sc-dc7 a declared file git ignores, with nothing else moved, is "
+          "`cannot-tell` naming it - never `unchanged`; a declared path that is "
+          "not on disk is not called ignored: %r / %r" % (got, absent_ignored),
+          got["state"] == "cannot-tell" and got["ignored"] == ["gen.out"]
+          and "gen.out" in got["why"] and got["before"] is None
+          and absent_ignored["state"] == "unchanged"
+          and absent_ignored["ignored"] == [])
+    got = _dc(repo, task("docs/audit/phases/P1.json"), theirs,
+              records=["docs/audit"])
+    none = _dc(repo, task(), theirs)
+    check("sc-dc8 a task declaring only records, or nothing, is "
+          "`no-declared-work` - never an empty `unchanged`: %r / %r"
+          % (got, none),
+          got["state"] == "no-declared-work" and none["state"]
+          == "no-declared-work" and got["why"] and got["before"] is None)
+    tree = _git(repo, "rev-parse", "HEAD^{tree}").strip()
+    stray = _git(repo, "commit-tree", tree, "-p", start, "-m",
+                 "left behind").strip()
+    got = _dc(repo, task("keep/a.txt"), stray, [lander])
+    check("sc-dc9 a start head off HEAD's history is `cannot-tell` naming it, "
+          "even where the span from an ancestor head reads unchanged: %r"
+          % (got,),
+          got["state"] == "cannot-tell" and stray[:12] in got["why"]
+          and got["before"] is None)
+
+
+def _span_twin_cases(check, tmp):
+    """`attempt_span` keeps its answer while `span_reading` beside it also
+    returns the commits it leaves out as another task's."""
+    repo = _repo(tmp, "spantwin")
+    start = _git(repo, "rev-parse", "HEAD").strip()
+    _write(os.path.join(repo, "keep", "a.txt"), "one\n")
+    _git(repo, "commit", "-q", "-am", "mine")
+    mine = _git(repo, "rev-parse", "HEAD").strip()
+    _write(os.path.join(repo, "keep", "a.txt"), "two\n")
+    _git(repo, "commit", "-q", "-am", "theirs")
+    theirs = _git(repo, "rev-parse", "HEAD").strip()
+    task = {"id": "P1.1", "attempts": 1, "files": ["keep/a.txt"]}
+    other = {"id": "P1.2", "commit": theirs}
+    plan = {"phases": [{"id": "P1", "tasks": [task, other]}]}
+    span = M.attempt_span(repo, repo, plan, task, ["keep/a.txt"], start)
+    full = _span(getattr(M, "span_reading", None), repo, repo, plan, task,
+                 ["keep/a.txt"], start)
+    check("sc-st1 `attempt_span` answers its callers exactly the first two "
+          "halves of the reading that also names the excluded commits: %r / %r"
+          % (span, full),
+          span == ([("keep/a.txt", mine)], "")
+          and full == ([("keep/a.txt", mine)], "",
+                       [("keep/a.txt", theirs, "P1.2")])
+          and repr(span) == repr(full[:2]))
 
 
 def _declared_work_cases(check, tmp):
@@ -1489,7 +1620,7 @@ def _attempt_span_caller_cases(check, repo, start, work, stray):
 
     The commit's (`commit-task-work.earlier_attempt`), the `done --commit`
     close's (`audit-task._close_evidence_refusal`) and the `done --no-change`
-    close's (`audit-task._no_change_moves`): each must answer cannot-tell -
+    close's (`declared_change`): each must answer cannot-tell -
     never an empty span - and carry the reason naming the start head, since
     each reads the one span."""
     _write(os.path.join(repo, "other.txt"), "no declared file\n")
@@ -1513,8 +1644,7 @@ def _attempt_span_caller_cases(check, repo, start, work, stray):
     earlier = getattr(CTW, "earlier_attempt", None)
     committed = _span(earlier, plan, task, repo, repo, rows, ["keep/a.txt"])
     closed, closed_honest = close(stray), close(start)
-    moved, notes = AT._no_change_moves(repo, repo, phase, task, plan=plan,
-                                       start_head=stray)
+    reading = M.declared_change(repo, repo, plan, phase, task, start_head=stray)
     # Each caller is asked for the CANNOT-TELL answer, not an empty one: the
     # commit caller hands back None (its caller refuses on it), the done
     # --commit close refuses naming the start head, and the no-change reader
@@ -1525,12 +1655,12 @@ def _attempt_span_caller_cases(check, repo, start, work, stray):
           "reader claim no commit and say why, for both the commit and the done "
           "--commit callers (and the no-change close beside them), as "
           "cannot-tell naming the start head: commit %r, done --commit %r, "
-          "no-change %r %r" % (committed, closed[:300], moved, notes),
+          "no-change %r" % (committed, closed[:300], reading),
           committed[0] is None and "not an ancestor" in str(committed[1])
           and stray[:12] in str(committed[1])
           and "not an ancestor" in closed and stray[:12] in closed
-          and moved is None
-          and any("not an ancestor" in n and stray[:12] in n for n in notes))
+          and reading["state"] == "cannot-tell"
+          and "not an ancestor" in reading["why"] and stray[:12] in reading["why"])
     # SECOND-DIRECTION CASE, for a reader made to refuse every start head: an
     # ancestor start head whose span holds the work still closes, and still
     # hands the commit caller that work's commit.

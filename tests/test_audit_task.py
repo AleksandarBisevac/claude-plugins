@@ -18254,14 +18254,18 @@ def _no_change_moved_cases(check):
         check("ncm1 a commit since the task's start touching its file refuses "
               "`--no-change`, naming the file, and writes nothing: %r"
               % ((code, text[:200]),),
-              code == M.E_USAGE and "src/a.ts" in text and read(mpath) == before)
+              code == M.E_USAGE and "src/a.ts changed in commit" in text
+              and "its declared files did change" in text
+              and read(mpath) == before)
         proj, mpath = project("dirty")
         write(proj, "src/a.ts", "uncommitted\n")
         before = read(mpath)
         code, text = close(proj)
         check("ncm2 an uncommitted change to the task's file refuses it too, "
               "writing nothing: %r" % ((code, text[:200]),),
-              code == M.E_USAGE and "src/a.ts" in text and read(mpath) == before)
+              code == M.E_USAGE and "src/a.ts has an uncommitted change" in text
+              and read(mpath) == before)
+        _no_change_ignored_cases(check, project, git, write, close, read)
         proj, mpath = project("unmoved")
         write(proj, "src/b.ts", "another task's\n")
         git(proj, "commit", "-q", "-am", "other", date="2026-02-01T00:00:00Z")
@@ -18274,6 +18278,33 @@ def _no_change_moved_cases(check):
         _no_change_layout_cases(check, project, git, write, close, read)
     finally:
         _harness.remove_tree(root)
+
+
+def _no_change_ignored_cases(check, project, git, write, close, read):
+    """A declared file git ignores is invisible to `git status`, so nothing
+    git says shows it unchanged: the close refuses as cannot-tell. An ignored
+    file the task does not declare refuses nothing."""
+    def untrack(name, ignored):
+        proj, mpath = project(name)
+        git(proj, "rm", "-q", "--cached", ignored)
+        write(proj, ".gitignore", ignored + "\n")
+        git(proj, "add", ".gitignore")
+        git(proj, "commit", "-q", "-m", "ignore", date="2025-07-01T00:00:00Z")
+        return proj, mpath
+
+    proj, mpath = untrack("ignored", "src/a.ts")
+    before = read(mpath)
+    code, text = close(proj)
+    check("ncm-ig1 a task whose only declared file git ignores is refused "
+          "`--no-change` as cannot-tell, naming the file, writing nothing: %r"
+          % ((code, text[:400]),),
+          code == M.E_USAGE and "cannot be told" in text
+          and "src/a.ts is ignored by git" in text and read(mpath) == before)
+    proj, mpath = untrack("ignored-other", "src/b.ts")
+    code, text = close(proj)
+    check("ncm-ig2 ALLOW: an ignored file the task does not declare refuses "
+          "nothing - the close goes through: %r" % ((code, text[:200]),),
+          code == 0)
 
 
 def _leftover_cases(check):
@@ -24223,7 +24254,7 @@ _GX_TWICE = "python3 backend/tests/test_x.py backend/tests/test_x.py"
 _GX_PLAN = "docs/audit/audit-plan.json"
 
 
-NESTED_MOVES_CLAUSE = ("nested project - _no_change_moves and _held_dirt still "
+NESTED_MOVES_CLAUSE = ("nested project - declared_change and _held_dirt still "
                        "find a declared file's change through plan_to_git")
 
 
@@ -24255,7 +24286,8 @@ def _nested_no_change_cases(check):
     task = {"id": "P1.1", "files": ["src/a.py"], "status": "in_progress",
             "attempts": 1}
     phase = {"id": "P1", "tasks": [task]}
-    moved, notes = M._no_change_moves(proj, root, phase, task, start_head=start)
+    moved, notes = M._no_change_refusal_basis(proj, root, None, phase, task,
+                                              start)
     check("nn1 %s (a commit since the start touching the declared file is "
           "found: %r)" % (NESTED_MOVES_CLAUSE, (moved, notes)),
           notes == [] and len(moved) == 1 and work in moved[0]
@@ -24265,7 +24297,8 @@ def _nested_no_change_cases(check):
     other = {"id": "P1.2", "files": ["src/a.py"], "status": "blocked",
              "attempts": 1}
     plan = {"phases": [{"id": "P1", "tasks": [task, other]}]}
-    moved2, _n2 = M._no_change_moves(proj, root, phase, task, start_head=start)
+    moved2, _n2 = M._no_change_refusal_basis(proj, root, None, phase, task,
+                                             start)
     held = M._held_dirt(proj, root, plan, task)
     check("nn2 %s (an uncommitted change to the declared file is found, and "
           "another attempted task declaring it holds it: %r)"

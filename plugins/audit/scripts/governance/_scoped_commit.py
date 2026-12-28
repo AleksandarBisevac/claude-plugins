@@ -1937,7 +1937,19 @@ def _is_commit(git_root, ref):
 
 def attempt_span(git_root, project, plan, task, names, start_head, end="HEAD",
                  phase=None):
-    """`(touched, why)` - each `(path, sha)` a commit of `task`'s attempt up to
+    """`(touched, why)` - `span_reading`'s first two halves; see there."""
+    touched, why, _landed = span_reading(git_root, project, plan, task, names,
+                                         start_head, end=end, phase=phase)
+    return touched, why
+
+
+def span_reading(git_root, project, plan, task, names, start_head, end="HEAD",
+                 phase=None):
+    """`(touched, why, landed)` - `landed` is each `(path, sha, taskId)` the
+    span holds that another task of `plan` records as its own, newest first,
+    None beside an unread span.
+
+    `(touched, why)` - each `(path, sha)` a commit of `task`'s attempt up to
     `end` changed, newest first, for the paths under `names` (the plan's own
     spelling of declared entries; each goes through `_config.plan_to_git` for
     git's pathspec, and each path git prints back through `git_to_plan`).
@@ -1973,7 +1985,7 @@ def attempt_span(git_root, project, plan, task, names, start_head, end="HEAD",
     rels = [r for r in (hc.plan_to_git(n, git_root, project) for n in names)
             if r is not None]
     if not rels:
-        return [], ""
+        return [], "", []
     since = []
     if start_head and _is_commit(git_root, start_head):
         code, _out, err = run_git(git_root, ["merge-base", "--is-ancestor",
@@ -1982,35 +1994,181 @@ def attempt_span(git_root, project, plan, task, names, start_head, end="HEAD",
             return None, ("the start head %s recorded for this attempt is not an "
                         "ancestor of %s (the branch was rebased or reset "
                         "since), so no span from it names the attempt's commits"
-                        % (start_head[:12], end if end == "HEAD" else end[:12]))
+                        % (start_head[:12], end if end == "HEAD" else end[:12])), None
         if code != 0:
-            return None, _git_failure("merge-base --is-ancestor", code, err)
+            return None, _git_failure("merge-base --is-ancestor", code, err), None
         span = "%s..%s" % (start_head, end)
     elif phase is None:
-        return [], ""
+        return [], "", []
     else:
         base = phase.get("baseRef")
         span = ("%s..%s" % (base, end) if base and _is_commit(git_root, base)
                 else end)
         since = (["--since=%s" % (task["startedAt"],)]
                  if task.get("startedAt") else [])
-    whole = plan if plan is not None else {"phases": [phase] if phase else []}
-    others = set(str(t.get("commit")) for t in _mio.tasks_by_id(whole).values()
-                 if isinstance(t, dict) and t.get("commit")
-                 and t.get("id") != task.get("id"))
+    others = recorded_commits(plan, phase, task)
     # A declared directory lists the files under it, so a commit line is told
     # apart by its own marker rather than by not being a declared path.
     code, out, err = run_git(git_root, ["log", "--format=@%H", "--name-only"]
                              + since + [span, "--"] + rels)
     if code != 0:
-        return None, _git_failure("log %s" % (span,), code, err)
-    touched, commit = [], None
+        return None, _git_failure("log %s" % (span,), code, err), None
+    touched, landed, commit = [], [], None
     for line in [ln.strip() for ln in out.splitlines() if ln.strip()]:
         if line.startswith("@"):
             commit = line[1:]
-        elif commit and commit not in others:
+        elif commit and commit in others:
+            landed.append((hc.git_to_plan(line, git_root, project), commit,
+                           others[commit]))
+        elif commit:
             touched.append((hc.git_to_plan(line, git_root, project), commit))
-    return touched, ""
+    return touched, "", landed
+
+
+def recorded_commits(plan, phase, task):
+    """`{commit: taskId}` - every commit a task of `plan` (or of `phase` alone,
+    with no plan) other than `task` records as its own, in its own spelling."""
+    whole = plan if plan is not None else {"phases": [phase] if phase else []}
+    return dict((str(t.get("commit")), t.get("id"))
+                for t in _mio.tasks_by_id(whole).values()
+                if isinstance(t, dict) and t.get("commit")
+                and t.get("id") != task.get("id"))
+
+
+def _recorder(recorded, sha):
+    """The task id `recorded` names for `sha`, a short spelling included."""
+    return next((tid for commit, tid in sorted(recorded.items())
+                 if len(commit) >= 7 and sha.startswith(commit)), None)
+
+
+def _ignored_rels(git_root, rels):
+    """`(ignored, why)` - the `rels` present on disk that git ignores, or None
+    and the failure when `git check-ignore` would not answer."""
+    present = [rel for rel in rels
+               if os.path.lexists(os.path.join(git_root, rel))]
+    if not present:
+        return [], ""
+    code, out, err = run_git(git_root, ["check-ignore", "-z", "--stdin"],
+                             stdin="".join(p + "\0" for p in present)
+                             .encode("utf-8", "surrogateescape"))
+    if code not in (0, 1):
+        return None, _git_failure("check-ignore", code, err)
+    found = set(p for p in out.split("\0") if p)
+    return [rel for rel in present if rel.rstrip("/") in found
+            or rel in found], ""
+
+
+def _before_start(git_root, project, ref, names, recorded):
+    """`{name: {"commit", "taskId", "absent"}}` - for each declared entry (the
+    plan's spelling, asked through `_config.plan_to_git`), the
+    last commit touching it at `ref` and the task of the plan recording it,
+    and whether the path is absent at `ref`. `commit` None when git names
+    none; a git failure leaves the entry None."""
+    hc = _loader.load_hooks_config(modname="audit__config")
+    before = {}
+    for name in names:
+        rel = hc.plan_to_git(name, git_root, project)
+        code, out, _err = run_git(git_root, ["log", "-1", "--format=%H", ref,
+                                             "--", rel])
+        if code != 0:
+            before[name] = None
+            continue
+        # `cat-file -e` answers presence without listing a path; `ref` was
+        # just read by `log`, so a non-zero exit here is the path's absence.
+        held = run_git(git_root, ["cat-file", "-e", "%s:%s"
+                                  % (ref, rel.rstrip("/"))])[0]
+        sha = out.strip() or None
+        before[name] = {"commit": sha,
+                        "taskId": _recorder(recorded, sha) if sha else None,
+                        "absent": held != 0}
+    return before
+
+
+def declared_change(project, git_root, plan, phase, task, start_head=None,
+                    records=()):
+    """Whether `task`'s declared work changed since its start, read in the tree
+    `git_root` names - the tree the caller stands in. A dict:
+
+      state           `changed` | `unchanged` | `cannot-tell` | `no-declared-work`
+      uncommitted     declared paths `git status` lists (plan spelling): a
+                      deletion, and both names of a rename, included
+      committed       `[(path, sha)]` the attempt's span changed, newest first
+      landedByOthers  `[(path, sha, taskId)]` span commits another task of the
+                      plan records as its own - never this task's change
+      ignored         declared paths present on disk that git ignores
+      before          only when `unchanged`: `{plan path: {"commit", "taskId",
+                      "absent"}}` at the start head (HEAD with none recorded),
+                      None for a path git would not describe
+      notes           declared entries not asked about, each said
+      why             what made the state `cannot-tell` or `no-declared-work`
+
+    CANNOT TELL IS NEVER UNCHANGED. A span git would not read, a start head off
+    HEAD's history, a status git would not give, and a declared file git
+    ignores are each `cannot-tell`: a caller closing over "nothing moved"
+    refuses on it rather than reading it as an empty answer.
+
+    Declared work is `declared_work`'s - `records` excluded, a line suffix
+    dropped, a directory entry used as a pathspec. Each shape gets:
+
+      edit of a declared file, committed or not          changed
+      deletion, committed in the span or uncommitted     changed
+      rename, the old name or the new one declared       changed
+      generated follower declared and rewritten          changed
+      declared path absent at the start and still now    unchanged (absent)
+      file another task of the plan landed in the span   unchanged, landedByOthers
+      ignored file, nothing else moved                   cannot-tell
+      no declared work (records only, or none at all)    no-declared-work
+
+    An ignored file is asked AHEAD of the unchanged answer for the reason the
+    task commit refuses one ahead of its do-nothing answers: git cannot see
+    it change, so "unchanged" over it would be a claim never checked."""
+    hc = _loader.load_hooks_config(modname="audit__config")
+    work = declared_work(task, project, git_root, records)
+    entries = sorted(set(_vocab._strip_line_suffix(f).strip()
+                         for f in task.get("files") or []
+                         if isinstance(f, str) and f.strip()))
+    notes = ["%s lies outside the git root %s, so whether it changed is NOT "
+             "ASKED" % (name, git_root) for name in entries
+             if hc.plan_to_git(name, git_root, project) is None]
+    reading = {"state": "", "uncommitted": [], "committed": [],
+               "landedByOthers": [], "ignored": [], "before": None,
+               "notes": notes, "why": ""}
+    if not work:
+        return dict(reading, state="no-declared-work",
+                    why="the task declares no work file - every entry is a "
+                        "record, outside the git root, or absent")
+    names = [name for name, _rel in work]
+    rels = [rel for _name, rel in work]
+    to_plan = dict((rel, name) for name, rel in work)
+    touched, why, landed = span_reading(git_root, project, plan, task, names,
+                                        start_head, phase=phase)
+    if touched is None:
+        return dict(reading, state="cannot-tell",
+                    why="whether a commit of the attempt changed %s CANNOT BE "
+                        "TOLD: %s" % (", ".join(names), why))
+    status, swhy = status_paths(git_root, rels)
+    if status is None:
+        return dict(reading, state="cannot-tell", why=swhy)
+    ignored, iwhy = _ignored_rels(git_root, rels)
+    if ignored is None:
+        return dict(reading, state="cannot-tell", why=iwhy)
+    reading = dict(reading, committed=touched, landedByOthers=landed,
+                   uncommitted=[hc.git_to_plan(p, git_root, project)
+                                for p in status],
+                   ignored=[to_plan[rel] for rel in ignored])
+    if touched or status:
+        return dict(reading, state="changed")
+    if ignored:
+        return dict(reading, state="cannot-tell",
+                    why="%s %s ignored by git, so whether it changed CANNOT BE "
+                        "TOLD" % (", ".join(reading["ignored"]),
+                                  "is" if len(ignored) == 1 else "are"))
+    ref = (start_head if start_head and _is_commit(git_root, start_head)
+           else "HEAD")
+    return dict(reading, state="unchanged",
+                before=_before_start(git_root, project, ref, names,
+                                     recorded_commits(plan, phase, task)))
+
 
 
 def close_evidence_causes(task, project, executor, changed, any_red_first):
