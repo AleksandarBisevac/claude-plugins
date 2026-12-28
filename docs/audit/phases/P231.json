@@ -5529,7 +5529,7 @@
     {
       "id": "P231.6",
       "title": "A hand-back's holder is written on the finding (`heldBy`) by reopen --hands, and one reader refuses a second holder everywhere",
-      "status": "pending",
+      "status": "in_progress",
       "description": "TODAY: a hand-back's ownership lives only in a task mark and a journal reason; `live_fix_task` (drive-phase.py ~20100) and `audit-task.py _fixes_targets` (~4635-4668, refusal ~4657) read only `fixTask`, so `add --fixes` (or the triage's fix answer) adds a second task for a finding a re-opened task already holds. Writing the hand-back into `fixTask` is WRONG: `done` runs `record_fix_on_findings` (~14413) on every finding naming the task and would mark it fixed with no validation re-read. FIX: (1) schema plugins/audit/schema/audit-plan.schema.json `$defs/finding` gains optional `heldBy` (a task id: the task a confirmed finding was handed back to; additive, additionalProperties is already true). (2) plugins/audit/scripts/manifest/_manifest_phases.py gains `live_holder(phase, finding)` - the pending or in_progress task `fixTask` names, else the one `heldBy` names, else None - beside `open_findings`, the one reader for verb and drive. (3) `audit-task.py reopen <id> --reason R --hands FID[,FID]` writes `heldBy` on each named finding of the task's phase in the SAME write as the re-open, journaled in the row's `changes`; it refuses (nothing written) a finding that is not open, not of that phase, or whose `live_holder` is another task. (4) `_fixes_targets` keeps refusing any finding that names a `fixTask` exactly as today (~4657, whatever that task's status - a finding whose fix task closed `--no-change` stays refused with today's words; narrowing that arm to `live_holder` would newly accept it, which is not this task's change), and also refuses one a live `heldBy` holder holds ('handed back to X'). (5) `_release_findings` (~5131) clears `heldBy` naming a cancelled task and points it at amend's successor (`to`), exactly as it does `fixTask`. Writing `fixTask` and `heldBy` in one write trips the co-write scanner unless `_manifest_merge.MERGE_UNITS` (finding rows ~218-222) holds a unit naming both: add `heldBy` to the finding unit `_release_findings` and `reopen --hands` write, with its case in tests/test__manifest_merge.py. (6) `_id_refs.SCALAR_REFS` gains `heldBy` so `move` rewrites it; `_manifest_crossrefs` warns on a dangling `heldBy` as it does for `fixTask`. DEPENDANTS you answer for: P232.24 adds `sameAs` on a finding: identity at filing, which is a different fact from `heldBy`, the hand-back holder. A `sameAs` finding is handed back through its target's holder and never gets its own. every `add --fixes` caller (the drive's triage `fix` answer and deferred-red `fix`); `cancel`, `amend`, `move`, `reopen` and their journal rows; `validate-manifest` (the warning); reference/verbs-in-full.md (reopen, add --fixes, the finding fields); tests/test_audit_task.py cases that pin the --fixes refusal wording; COMPATIBILITY.md needs no change (adding a key is free) - confirm. The drive starts writing and reading the field in the next task of this class; this task only adds the field, the verb flag and the reader. BASE: main after P228 has landed; the field-report and stale-fix tasks named in blockedBy land first, so re-read every line number at your base - they are numbers at the P228 head. Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint. No register ids anywhere.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "plugins/audit/schema/audit-plan.schema.json",
@@ -5549,7 +5549,8 @@
         "tools/prove-gates.py",
         "plugins/audit/commands/task.md",
         "tools/demo/gen-demo-manifest.py",
-        "plugins/audit/README.md"
+        "plugins/audit/README.md",
+        "tests/test_gen_demo_manifest.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -5576,14 +5577,14 @@
       "dependsOn": [
         "P230.14"
       ],
-      "attempts": 1,
+      "attempts": 2,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": "2026-12-28T14:52:51Z",
+      "startedAt": "2026-12-28T22:26:00Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -5699,6 +5700,13 @@
           "at": "2026-12-28T17:49:05Z",
           "text": "drive mark: spent for the start of 2026-12-28T14:52:51Z: \"2026-12-28T17:41:24Z.aea966\"",
           "origin": "drive"
+        },
+        {
+          "reader": "tests/test_gen_demo_manifest.py",
+          "reads": "tools/demo/gen-demo-manifest.py",
+          "at": "2026-12-28T22:25:50Z",
+          "text": "declared to answer a reading: tests/test_gen_demo_manifest.py reads tools/demo/gen-demo-manifest.py - its own suite",
+          "origin": "tool"
         }
       ],
       "timing": {
@@ -7329,7 +7337,7 @@
     {
       "id": "P231.12",
       "title": "The task commit exports the declared-work reading as a field of its answer and names the no-change close first when nothing declared changed",
-      "status": "in_progress",
+      "status": "done",
       "description": "TODAY plugins/audit/scripts/governance/commit-task-work.py refuses a records-only tree (~1592-1620: `changed` false -> `earlier_attempt` -> `_scoped_commit.close_evidence_refusal` ~1937) at exit 1 with the reason only in prose; a reader of `--json` cannot tell this refusal from any other without parsing the sentence, and the sentence offers restart and cancel before `done --no-change`, though an empty declared diff over a filed return is exactly the no-change case. FIX: (1) the verb asks P231.3's `declared_change` once (in the tree it commits from) and derives `changed` (any `uncommitted` path under the declared work) and `earlier` (the `committed` shas) from it; DELETE `earlier_attempt` (no second span reader). (2) Every answer the verb returns past the point where it is read carries `declared`: the reading's `state` plus its lists (`_scoped_commit.answer` gains an optional `declared` argument; absent on the do-nothing answers reached before it). (3) The refusal keeps exit 1 and stages nothing - a commit of records alone is still never the task's work - but when `state` is `unchanged` its sentence names the no-change close FIRST (`/audit:task done <id> --no-change --reason`), with the basis (`before` / `landedByOthers`: 'unchanged since <sha>', 'already landed by <task> in <sha>'), then restart/cancel; `cannot-tell` names why; the existing `earlier` arm (`done --commit <sha>`) is unchanged. The exit code does NOT move: reference/execute-task.md documents exit 0 as committed-or-nothing-to-commit for every caller, and the drive (P231.13) asks the reading before it ever runs the verb. Update execute-task.md ~925-929 (the 'work nobody did' paragraph) to state the field and the remedy order. DEPENDANTS you answer for: ctw-ce1 (~3801, stays exit 1; now also pins `declared.state`), the other close-evidence cases in tests/test_commit_task_work.py, `_scoped_commit.render` (the text form is unchanged except the sentence), drive-phase.py `carries_verdict` / `undeclared_split` (read other fields; must ignore `declared`), the P230.4 `landed` field (independent, keep both), close-phase.py's `_commit_verb` (reads `refused`/`committed` only). COMPATIBILITY.md: additive `--json` key only, no promise touched. BASE: main after P228 has landed; the field-report tasks (P230) and the queued tasks named in blockedBy land first, so re-read every line number below at your base - they are P228-head numbers. Phase, task and study keys in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint. No register ids anywhere. INTEGRATION: P231.11 lands first and gives the commit verb's answer a refusal kind from one closed table. The records-only answer is a row of that table (a kind naming 'the declared work did not change'), and the `declared` field this task adds sits beside `kind`; one table, no second vocabulary. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P231.3 = One reading of whether a task's declared work changed since its start, structured, shared by every close and the drive; P231.13 = An empty declared diff is decided before the commit: a clean review closes no-change on its basis, anything else is the no-change decision, never commit-refused; P230.4 = queued P230 task P230.4: A commit that landed is closed on, never offered as a plain commit-refused, in the drive and at landing; P231.11 = The task commit verb's answer names its refusal by kind from one closed table.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
       "files": [
         "plugins/audit/scripts/governance/commit-task-work.py",
@@ -7366,14 +7374,19 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "b20d97aaeaf3",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P231.12.changed.md, plugins/audit/reference/execute-task.md, plugins/audit/scripts/governance/_scoped_commit.py, plugins/audit/scripts/governance/commit-task-work.py, tests/test__config.py, tests/test__scoped_commit.py, tests/test_commit_task_work.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P231.12 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-28T21:09:18Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-28T22:11:47Z",
+      "verifiedBy": [
+        "tests/test_commit_task_work.py: a records-only tree over a filed return is refused at exit 1 with `declared.state == \"unchanged\"` in `--json`, nothing staged, and the refusal names `done <id> --no-change` before restart and cancel; red at the phase head (no `declared` field)",
+        "tests/test_commit_task_work.py: a span commit another plan task records as its own leaves the refusal naming that task and commit as the basis; red at the phase head",
+        "tests/test_commit_task_work.py: an uncommitted declared change still commits at exit 0 and its answer carries `declared.state == \"changed\"` (the twin that keeps the commit path)",
+        "tests/test__scoped_commit.py: `answer()` without `declared` is byte-identical to today's shape (the do-nothing answers keep their shape)"
+      ],
       "notes": [
         {
           "at": "2026-12-26T19:20:27Z",
@@ -7486,17 +7499,41 @@
             "ms": 397867,
             "basis": "durationMs in run 2026-12-28T22:06:59Z.c69925's record (run-test-gate --record)",
             "runId": "2026-12-28T22:06:59Z.c69925"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 110.99 s, task 101.37 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 124197,
+            "startedAt": "2026-12-28T21:57:38Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-28T22:06:59Z.c69925",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-28T21:59:48Z"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 102.67 s, task 105.92 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 119496,
+            "startedAt": "2026-12-28T22:07:30Z"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline not run (reused, key 3431b3add7a16cbc, recorded at 2026-12-28T22:09:23Z), task not run (reused, key 6422741d9280be18, recorded at 2026-12-28T22:09:28Z), fix 67.70 s (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 79095,
+            "startedAt": "2026-12-28T22:09:53Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit b20d97aaeaf3",
+            "kind": "commit",
+            "ms": 4076,
+            "startedAt": "2026-12-28T22:11:37Z"
           }
         ],
         "firstStartedAt": "2026-12-28T21:09:18Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-28T21:09:18Z",
-        "dirtyPaths": 7,
-        "record": "8f358de91b6e881581a30a6fd59d79d4"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -8060,6 +8097,61 @@
           "testsAddGaps": [],
           "testsAddUnchecked": [],
           "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
+        }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "b20d97aaeaf3",
+        "at": "2026-12-28T22:11:47Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-28T22:11:11Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_commit_task_work.py tests/test__scoped_commit.py` in a throwaway tree at HEAD exited 1 with 4 of 405 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code), each passing with the working tree's implementation - ctw-ce1 (house FAIL), ctw-dg1 (house FAIL), ctw-dg2 (house FAIL), ctw-dg3 (house FAIL): SELFTEST FAILED: 361/365 cases passed; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__scoped_commit.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: no time held back, .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; task leg keyed on the declared tests' code without comments (sha256:45aba47b1fa12ea58225c13f82ac8cab1c06d740096d03ccb9b59e78ec3a6a33; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; the fix leg was made here because the task gate could not stand for it: run 2026-12-28T22:06:59Z.c69925 (whose verdict held run 2026-12-28T22:07:19Z.b60e9b repeated) ran the proof's command joined or bare, and the proof's command `python3 tools/sweep-selftests.py tests/test_commit_task_work.py tests/test__scoped_commit.py` does not name tests/test__config.py, which the proof was made over",
+        "head": "fa24c727f62a2f127fd3bb1b81991f72a2ffce8d",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "changelog.d/P231.12.changed.md",
+              "sha256": "sha256:f84ada1d3a5c6666255c3adca80cdd57dce3e77683a7de48acd37a77b2f6683f"
+            },
+            {
+              "path": "plugins/audit/reference/execute-task.md",
+              "sha256": "sha256:83f65a84cdf80e331d6541eef84adf4ce7c327845374729ad194acbde2351315"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/_scoped_commit.py",
+              "sha256": "sha256:92e72fbc254f1892a73f3e1525ccb175cb5213f19d38ec90849a7146e5b7560a"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/commit-task-work.py",
+              "sha256": "sha256:63e9bce8abc207d376405296ce6c2e708f685952aad08de3ced6bc6426b24dbb"
+            },
+            {
+              "path": "tools/prove-gates.py",
+              "sha256": "sha256:b209f779b4cdfd98a21e141e27cb6cb96e01459fedcdbf4725f84c6bae9745ee"
+            }
+          ],
+          "sha256": "sha256:33f6e50e6079af88b1fad41867813be296dc2ef91d6aab1553f66ae2b70a3a66"
+        },
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__config.py",
+              "sha256": "sha256:9d48247edcdbcbb0970ddc983b966dcbe45cdedf027dacb76119f69f7bc340bf"
+            },
+            {
+              "path": "tests/test__scoped_commit.py",
+              "sha256": "sha256:db06b3046434df7a66e99b6f965a5081a0faf44a18aabced785ae7025ac8aab0"
+            },
+            {
+              "path": "tests/test_commit_task_work.py",
+              "sha256": "sha256:be87f2fd60fa85d8e243d283712a72d90b708d09cb925308c5e84662209c676e"
+            }
+          ],
+          "sha256": "sha256:b278f44c811d6f616328d202963cbae8d1fa43d5fce3b74a0ac2500acc6b5be1"
         }
       }
     },
@@ -17634,7 +17726,7 @@
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md - the mechanism audit of 2026-12-26, its wave9 studies integrated in wave9/INTEGRATION.md",
   "openChoices": [],
   "drive": {
-    "waves": 2,
+    "waves": 3,
     "stop": {
       "at": "2026-12-28T21:54:58Z",
       "decision": "scope-gap",
@@ -17658,271 +17750,22 @@
         "P231.24-t0r": "2026-12-28T18:53:09Z.5fb033",
         "P231.26-t0r": "2026-12-28T20:14:32Z.1f1735",
         "P231.3": "2026-12-28T19:28:58Z.94b4ef",
-        "P231.4": "2026-12-28T20:58:29Z.d0a370"
+        "P231.4": "2026-12-28T20:58:29Z.d0a370",
+        "P231.100-t0r": "2026-12-28T21:52:36Z.3f67f2",
+        "P231.12": "2026-12-28T22:07:19Z.b60e9b",
+        "P231.5": "2026-12-28T21:47:47Z.a440c6"
       }
     },
     "wave": {
-      "id": "P231-w2",
-      "base": "6611675f33b512a9587e7e5ae07745cf0783ccca",
+      "id": "P231-w3",
+      "base": "b20d97aaeaf3535a13bfaf0dcb38d263c7c477c1",
       "tasks": [
-        "P231.5",
-        "P231.12",
-        "P231.100-t0r"
+        "P231.6",
+        "P231.101-t0r"
       ],
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
-      "held": [
-        "P231.5",
-        "P231.12",
-        "P231.100-t0r"
-      ],
-      "records": [
-        "docs/audit/audit-plan.json",
-        "docs/audit/phases/P231.json",
-        "docs/audit/phases/P1.json",
-        "docs/audit/phases/P2.json",
-        "docs/audit/phases/P3.json",
-        "docs/audit/phases/P4.json",
-        "docs/audit/phases/P5.json",
-        "docs/audit/phases/P6.json",
-        "docs/audit/phases/P7.json",
-        "docs/audit/phases/P8.json",
-        "docs/audit/phases/P9.json",
-        "docs/audit/phases/P10.json",
-        "docs/audit/phases/P11.json",
-        "docs/audit/phases/P12.json",
-        "docs/audit/phases/P13.json",
-        "docs/audit/phases/P14.json",
-        "docs/audit/phases/BF1.json",
-        "docs/audit/phases/BF2.json",
-        "docs/audit/phases/P15.json",
-        "docs/audit/phases/P16.json",
-        "docs/audit/phases/P17.json",
-        "docs/audit/phases/P18.json",
-        "docs/audit/phases/P19.json",
-        "docs/audit/phases/P20.json",
-        "docs/audit/phases/P21.json",
-        "docs/audit/phases/P22.json",
-        "docs/audit/phases/P23.json",
-        "docs/audit/phases/P24.json",
-        "docs/audit/phases/P25.json",
-        "docs/audit/phases/P26.json",
-        "docs/audit/phases/P27.json",
-        "docs/audit/phases/P28.json",
-        "docs/audit/phases/P29.json",
-        "docs/audit/phases/P31.json",
-        "docs/audit/phases/P32.json",
-        "docs/audit/phases/P33.json",
-        "docs/audit/phases/P34.json",
-        "docs/audit/phases/P35.json",
-        "docs/audit/phases/P36.json",
-        "docs/audit/phases/P37.json",
-        "docs/audit/phases/P38.json",
-        "docs/audit/phases/P39.json",
-        "docs/audit/phases/P40.json",
-        "docs/audit/phases/P41.json",
-        "docs/audit/phases/P42.json",
-        "docs/audit/phases/P43.json",
-        "docs/audit/phases/P44.json",
-        "docs/audit/phases/P45.json",
-        "docs/audit/phases/P46.json",
-        "docs/audit/phases/P47.json",
-        "docs/audit/phases/P48.json",
-        "docs/audit/phases/P49.json",
-        "docs/audit/phases/P50.json",
-        "docs/audit/phases/P51.json",
-        "docs/audit/phases/P52.json",
-        "docs/audit/phases/P53.json",
-        "docs/audit/phases/P54.json",
-        "docs/audit/phases/P55.json",
-        "docs/audit/phases/P56.json",
-        "docs/audit/phases/P57.json",
-        "docs/audit/phases/P58.json",
-        "docs/audit/phases/P59.json",
-        "docs/audit/phases/P60.json",
-        "docs/audit/phases/P61.json",
-        "docs/audit/phases/P62.json",
-        "docs/audit/phases/P63.json",
-        "docs/audit/phases/P64.json",
-        "docs/audit/phases/P65.json",
-        "docs/audit/phases/P66.json",
-        "docs/audit/phases/P67.json",
-        "docs/audit/phases/P68.json",
-        "docs/audit/phases/P69.json",
-        "docs/audit/phases/P70.json",
-        "docs/audit/phases/P71.json",
-        "docs/audit/phases/P72.json",
-        "docs/audit/phases/P73.json",
-        "docs/audit/phases/P74.json",
-        "docs/audit/phases/P75.json",
-        "docs/audit/phases/P76.json",
-        "docs/audit/phases/P77.json",
-        "docs/audit/phases/P78.json",
-        "docs/audit/phases/P79.json",
-        "docs/audit/phases/P80.json",
-        "docs/audit/phases/P81.json",
-        "docs/audit/phases/P82.json",
-        "docs/audit/phases/P83.json",
-        "docs/audit/phases/P85.json",
-        "docs/audit/phases/P86.json",
-        "docs/audit/phases/P84.json",
-        "docs/audit/phases/P87.json",
-        "docs/audit/phases/P88.json",
-        "docs/audit/phases/P89.json",
-        "docs/audit/phases/P90.json",
-        "docs/audit/phases/P91.json",
-        "docs/audit/phases/P92.json",
-        "docs/audit/phases/P93.json",
-        "docs/audit/phases/P94.json",
-        "docs/audit/phases/P95.json",
-        "docs/audit/phases/P96.json",
-        "docs/audit/phases/P97.json",
-        "docs/audit/phases/P98.json",
-        "docs/audit/phases/P99.json",
-        "docs/audit/phases/P100.json",
-        "docs/audit/phases/P101.json",
-        "docs/audit/phases/P102.json",
-        "docs/audit/phases/P103.json",
-        "docs/audit/phases/P104.json",
-        "docs/audit/phases/P105.json",
-        "docs/audit/phases/P106.json",
-        "docs/audit/phases/P107.json",
-        "docs/audit/phases/P108.json",
-        "docs/audit/phases/P109.json",
-        "docs/audit/phases/P110.json",
-        "docs/audit/phases/P111.json",
-        "docs/audit/phases/P112.json",
-        "docs/audit/phases/P113.json",
-        "docs/audit/phases/P114.json",
-        "docs/audit/phases/P115.json",
-        "docs/audit/phases/P116.json",
-        "docs/audit/phases/P117.json",
-        "docs/audit/phases/P118.json",
-        "docs/audit/phases/P119.json",
-        "docs/audit/phases/P120.json",
-        "docs/audit/phases/P121.json",
-        "docs/audit/phases/P122.json",
-        "docs/audit/phases/P123.json",
-        "docs/audit/phases/P124.json",
-        "docs/audit/phases/P126.json",
-        "docs/audit/phases/P127.json",
-        "docs/audit/phases/P125.json",
-        "docs/audit/phases/P128.json",
-        "docs/audit/phases/P129.json",
-        "docs/audit/phases/P130.json",
-        "docs/audit/phases/BF3.json",
-        "docs/audit/phases/BF4.json",
-        "docs/audit/phases/P131.json",
-        "docs/audit/phases/P132.json",
-        "docs/audit/phases/P133.json",
-        "docs/audit/phases/P134.json",
-        "docs/audit/phases/P135.json",
-        "docs/audit/phases/P136.json",
-        "docs/audit/phases/P137.json",
-        "docs/audit/phases/P138.json",
-        "docs/audit/phases/P139.json",
-        "docs/audit/phases/P140.json",
-        "docs/audit/phases/P141.json",
-        "docs/audit/phases/P142.json",
-        "docs/audit/phases/P143.json",
-        "docs/audit/phases/P144.json",
-        "docs/audit/phases/P145.json",
-        "docs/audit/phases/P146.json",
-        "docs/audit/phases/P147.json",
-        "docs/audit/phases/P148.json",
-        "docs/audit/phases/P149.json",
-        "docs/audit/phases/P150.json",
-        "docs/audit/phases/P151.json",
-        "docs/audit/phases/P152.json",
-        "docs/audit/phases/P153.json",
-        "docs/audit/phases/P154.json",
-        "docs/audit/phases/P155.json",
-        "docs/audit/phases/P156.json",
-        "docs/audit/phases/P157.json",
-        "docs/audit/phases/P158.json",
-        "docs/audit/phases/P159.json",
-        "docs/audit/phases/P160.json",
-        "docs/audit/phases/P161.json",
-        "docs/audit/phases/P162.json",
-        "docs/audit/phases/P163.json",
-        "docs/audit/phases/P164.json",
-        "docs/audit/phases/P165.json",
-        "docs/audit/phases/P166.json",
-        "docs/audit/phases/P167.json",
-        "docs/audit/phases/P168.json",
-        "docs/audit/phases/P169.json",
-        "docs/audit/phases/P170.json",
-        "docs/audit/phases/P171.json",
-        "docs/audit/phases/P172.json",
-        "docs/audit/phases/P173.json",
-        "docs/audit/phases/P174.json",
-        "docs/audit/phases/P175.json",
-        "docs/audit/phases/P176.json",
-        "docs/audit/phases/P177.json",
-        "docs/audit/phases/P178.json",
-        "docs/audit/phases/P179.json",
-        "docs/audit/phases/P180.json",
-        "docs/audit/phases/P181.json",
-        "docs/audit/phases/P182.json",
-        "docs/audit/phases/P183.json",
-        "docs/audit/phases/P184.json",
-        "docs/audit/phases/P185.json",
-        "docs/audit/phases/P186.json",
-        "docs/audit/phases/P187.json",
-        "docs/audit/phases/P188.json",
-        "docs/audit/phases/P189.json",
-        "docs/audit/phases/P190.json",
-        "docs/audit/phases/P191.json",
-        "docs/audit/phases/P192.json",
-        "docs/audit/phases/P193.json",
-        "docs/audit/phases/P194.json",
-        "docs/audit/phases/P195.json",
-        "docs/audit/phases/P196.json",
-        "docs/audit/phases/P197.json",
-        "docs/audit/phases/P198.json",
-        "docs/audit/phases/P199.json",
-        "docs/audit/phases/P200.json",
-        "docs/audit/phases/P201.json",
-        "docs/audit/phases/P202.json",
-        "docs/audit/phases/P203.json",
-        "docs/audit/phases/P204.json",
-        "docs/audit/phases/P205.json",
-        "docs/audit/phases/P206.json",
-        "docs/audit/phases/P207.json",
-        "docs/audit/phases/P208.json",
-        "docs/audit/phases/P209.json",
-        "docs/audit/phases/P211.json",
-        "docs/audit/phases/P210.json",
-        "docs/audit/phases/P212.json",
-        "docs/audit/phases/P213.json",
-        "docs/audit/phases/P214.json",
-        "docs/audit/phases/P215.json",
-        "docs/audit/phases/P216.json",
-        "docs/audit/phases/P217.json",
-        "docs/audit/phases/P218.json",
-        "docs/audit/phases/P219.json",
-        "docs/audit/phases/P220.json",
-        "docs/audit/phases/P221.json",
-        "docs/audit/phases/P222.json",
-        "docs/audit/phases/P223.json",
-        "docs/audit/phases/P224.json",
-        "docs/audit/phases/P225.json",
-        "docs/audit/phases/P226.json",
-        "docs/audit/phases/P227.json",
-        "docs/audit/phases/P228.json",
-        "docs/audit/phases/P229.json",
-        "docs/audit/phases/P230.json",
-        "docs/audit/phases/P232.json",
-        "docs/audit/phases/P233.json",
-        "docs/audit/phases/P234.json",
-        "docs/audit/phases/P235.json",
-        "docs/audit/journal",
-        "docs/audit/evidence/returns"
-      ],
-      "retired": [
-        "P231.5",
-        "P231.100-t0r"
-      ]
+      "held": []
     }
   },
   "reviewPerTask": "signals",
@@ -18087,6 +17930,14 @@
       "endedAt": "2026-12-28T21:55:35Z",
       "seconds": 34,
       "basis": "journal drive.stop ts -> drive.answer ts"
+    },
+    {
+      "kind": "deferred",
+      "startedAt": "2026-12-28T22:12:00Z",
+      "endedAt": "2026-12-28T22:23:27Z",
+      "seconds": 687,
+      "basis": "drive.deferredRun.launch.at -> the result's write",
+      "head": "b20d97aaeaf3535a13bfaf0dcb38d263c7c477c1"
     }
   ],
   "ci": {
