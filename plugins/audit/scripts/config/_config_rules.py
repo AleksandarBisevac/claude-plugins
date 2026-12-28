@@ -92,7 +92,7 @@ PORTABILITY_MODES = ("strict", "warn", "off")
 KNOWN_EXECUTOR = {"runsGate", "maxHours", "waveWidth", "worktreeSetup",
                   "worktreeRoot", "writerModel", "writerBudgetUsd",
                   "writerEffort", "phaseGateOnly", "driveWithoutModel", "sessionMcp",
-                  "taskGateAlways", "commitSeconds"}
+                  "taskGateAlways", "taskGateRequired", "commitSeconds"}
 # Mirror of `run-agent-session.EFFORTS`, the values its `--effort` takes: this
 # layer imports no entry point, so `executor.writerEffort` carries its own copy
 # and `we6` in `tests/test__config_rules.py` holds the two equal. The effort a

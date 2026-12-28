@@ -3474,20 +3474,31 @@ def kept_selection(project, manifest_path, tree, manifest, changed, names, own,
         lambda: _affected.select(changed, meta, facts_for(), exclude=own))
 
 
-def task_gate_always_setting(config):
-    """`(paths, problem)`: the suite paths `executor.taskGateAlways` names,
-    each trimmed, as a tuple. Absent is `((), None)`; a value that is not a
-    list of non-empty strings is `((), problem)`, so a malformed key is said
-    rather than read as the empty default that defers every suite."""
+def _executor_paths(config, key):
+    """`(paths, problem)`: the suite paths `executor.<key>` names, each
+    trimmed, as a tuple. Absent is `((), None)`; a value that is not a list of
+    non-empty strings is `((), problem)`, so a malformed key is said rather
+    than read as the empty default."""
     block = (config or {}).get("executor")
-    if not isinstance(block, dict) or "taskGateAlways" not in block:
+    if not isinstance(block, dict) or key not in block:
         return (), None
-    paths = block["taskGateAlways"]
+    paths = block[key]
     if not (isinstance(paths, list)
             and all(isinstance(p, str) and p.strip() for p in paths)):
-        return (), ("executor.taskGateAlways is %r, not a list of non-empty "
-                    "suite paths" % (paths,))
+        return (), ("executor.%s is %r, not a list of non-empty suite paths"
+                    % (key, paths))
     return tuple(p.strip() for p in paths), None
+
+
+def task_gate_always_setting(config):
+    """`(paths, problem)` for `executor.taskGateAlways` (`_executor_paths`)."""
+    return _executor_paths(config, "taskGateAlways")
+
+
+def task_gate_required_setting(config):
+    """`(paths, problem)` for `executor.taskGateRequired`
+    (`_executor_paths`)."""
+    return _executor_paths(config, "taskGateRequired")
 
 
 def keep_always(info, far, always):
@@ -3511,9 +3522,54 @@ def keep_always(info, far, always):
             [s for s in far if s not in hit])
 
 
+def keep_named(steps, info, always, required, phase, meta, tree, names):
+    """`(steps, info)` with a step added for every suite this task's gate must
+    run that `steps` does not: each `required` path (`executor.taskGateRequired`)
+    whether or not the selection picked it, and each `always` path
+    (`executor.taskGateAlways`) when the selection widened and the widening
+    was deferred (`deferredWiden`) - a widening is the selection picking every
+    suite, so the deferral would otherwise leave the task's gate running only
+    its own entries. The added suites go through the same spelling
+    (`_affected_tests.entries_for`, under the `walk` arm) and the same check
+    against the task's own entries (`_affected_tests.left_to_run`) as any
+    selected suite; their paths are carried under `taskGateRequired`, and a
+    line names them. A suite already running is not added twice. No
+    spelling: a line says the named suites cannot run here, and `steps`
+    stand. Nothing to add: both come back as handed in."""
+    named = list(required)
+    if info.get("deferredWiden") is not None:
+        named += list(always)
+    running = set(s.get("path") for s in info.get("suites") or []
+                  if isinstance(s, dict))
+    want = [p for p in sorted(set(named)) if p not in running]
+    if not want:
+        return steps, info
+    lines = list(info.get("lines") or [])
+    suites = [{"path": p, "arm": "walk",
+               "basis": "named by executor.taskGateRequired" if p in required
+               else "named by executor.taskGateAlways, on a deferred widening"}
+              for p in want]
+    more, why = _affected.entries_for(suites, phase, meta, tree)
+    if why:
+        return steps, dict(info, lines=lines + [
+            "affected: %d suite(s) this task's gate must run (%s) have no "
+            "command here - %s" % (len(want), ", ".join(want), why)])
+    build = meta.get("buildCommands") if isinstance(meta, dict) else None
+    more, left, said = _affected.left_to_run(
+        more, suites, names, build if isinstance(build, dict) else {})
+    lines.append("affected: %d suite(s) named by executor.taskGateRequired or, "
+                 "on a deferred widening, executor.taskGateAlways run in this "
+                 "task's gate whether or not the selection picked them - %s"
+                 % (len(want), ", ".join(want)))
+    return list(steps) + more, dict(
+        info, suites=[s for s in info.get("suites") or []
+                      if isinstance(s, dict)] + left,
+        taskGateRequired=want, lines=lines + said)
+
+
 def affected_steps(tree, own_tree, manifest, phase_id, task_id, commands,
                    records=(), seen=None, project=None, manifest_path=None,
-                   always=()):
+                   always=(), required=()):
     """`(steps, published, info)` - the steps that join a task's measured run,
     the manifest-published commands among them, and `{lines, suites, widen}`
     saying why. For a task whose gate runs a suite it declares under
@@ -3533,7 +3589,11 @@ def affected_steps(tree, own_tree, manifest, phase_id, task_id, commands,
     identity (`kept_selection`): a second ask over the same identity reads it
     and gathers nothing, and then `seen` stays as it was handed in. `always`
     is `executor.taskGateAlways`' paths: a selected suite it names runs here
-    even when the deferral would leave it to the phase gate (`keep_always`)."""
+    even when the deferral would leave it to the phase gate (`keep_always`),
+    and every suite it names on a deferred widening; `required` is
+    `executor.taskGateRequired`'s paths, each run here whatever the selection
+    picked (`keep_named`). A widening that is not deferred runs the phase's
+    gate in place of the selection."""
     meta = manifest.get("meta") if isinstance(manifest.get("meta"), dict) else {}
     build = meta.get("buildCommands")
     build = build if isinstance(build, dict) else {}
@@ -3576,6 +3636,8 @@ def affected_steps(tree, own_tree, manifest, phase_id, task_id, commands,
         steps, info = _affected.defer_to_signoff(
             steps, info, phase_steps, phase, meta, far=far)
     if info["widen"] is None:
+        steps, info = keep_named(steps, info, always, required, phase, meta,
+                                 tree, names)
         return steps, [], info
     wide, _left = split_not_commands(
         _resolved([e for e in phase_entries if e not in names], build,
@@ -8803,11 +8865,14 @@ def _answer(args, out):
     if args.task is not None and not args.own and source == "task":
         always, always_problem = task_gate_always_setting(
             _ev.project_config_for(args.manifest, args.project_dir)[1])
-        if always_problem:
-            out("[run-test-gate] %s - this task's run cannot tell which suites "
-                "the project never defers; fix the config key, or remove it"
-                % (always_problem,))
-            return E_ASK
+        required, required_problem = task_gate_required_setting(
+            _ev.project_config_for(args.manifest, args.project_dir)[1])
+        for problem in (always_problem, required_problem):
+            if problem:
+                out("[run-test-gate] %s - this task's run cannot tell which "
+                    "suites the project never defers; fix the config key, or "
+                    "remove it" % (problem,))
+                return E_ASK
         # ARMED AROUND THE GATHERING TOO: its listings are project commands in
         # sessions of their own, so a SIGTERM with no handler would leave them
         # running. Armed, a stop signal surfaces as an interrupt that tears each
@@ -8822,7 +8887,8 @@ def _answer(args, out):
                 records=member_records(project, args.manifest, manifest,
                                        args.phase, tree)
                 if tree is not None else (), seen=seen,
-                project=project, manifest_path=args.manifest, always=always)
+                project=project, manifest_path=args.manifest, always=always,
+                required=required)
         except KeyboardInterrupt as exc:
             return stopped_before_run(
                 exc, _say_on_stderr if args.as_json else out)

@@ -12372,6 +12372,10 @@ def _deferred_cases(check):
                  {"id": "P1.3", "title": "tdd, odd path",
                   "status": "in_progress",
                   "files": ["assets/logo.svg", "tests/test_own.py"],
+                  "tests": dict(tdd)},
+                 {"id": "P1.4", "title": "tdd, test support",
+                  "status": "in_progress",
+                  "files": ["tests/_support.py", "tests/test_own.py"],
                   "tests": dict(tdd)}]}
 
     def write_phase():
@@ -12390,6 +12394,7 @@ def _deferred_cases(check):
             ("tests/test_core.py",
              reach + "import pkg.engine\nassert pkg.engine.X != 3\n"),
             ("tests/test_other.py", "pass\n"), ("tests/test_own.py", "pass\n"),
+            ("tests/test_far.py", "pass\n"), ("tests/_support.py", "Y = 1\n"),
             ("assets/logo.svg", "<svg/>\n")):
         with open(os.path.join(root, rel), "w") as fh:
             fh.write(body)
@@ -12475,6 +12480,66 @@ def _deferred_cases(check):
           code == M.E_ASK
           and any("executor.taskGateAlways is" in ln for ln in lines))
     write_cfg(plain_cfg)
+
+    # A SUITE EVERY TASK GATE RUNS. `tests/test_far.py` is picked by no arm for
+    # this change; `executor.taskGateRequired` adds it to the deferring task's
+    # own run while `tests/test_core.py`, not named, stays deferred.
+    far = own + " + affected/walk: tests/test_far.py"
+    write_cfg(dict(plain_cfg,
+                   executor={"taskGateRequired": ["tests/test_far.py"]}))
+    code, lines, row, names = run("P1.1")
+    said = [ln for ln in lines if "executor.taskGateRequired" in ln
+            and "tests/test_far.py" in ln and "whether or not" in ln]
+    check("tgr1 a suite executor.taskGateRequired names runs in the task's own "
+          "gate although no arm selected it, and the run says the key added "
+          "it: exit=%r steps=%r said=%r" % (code, names, said),
+          code == M.E_OK and names == [far] and len(said) == 1
+          and len(deferred_line(lines, "tests/test_core.py", "python")) == 1)
+    for value in ([], None):
+        write_cfg(plain_cfg if value is None
+                  else dict(plain_cfg, executor={"taskGateRequired": value}))
+        code, lines, row, names = run("P1.1")
+        check("tgr2 ...and with the key %s the task's gate runs what it ran "
+              "before: exit=%r steps=%r"
+              % ("empty" if value == [] else "absent", code, names),
+              code == M.E_OK and names == [own]
+              and not any("executor.taskGateRequired" in ln for ln in lines))
+    write_cfg(dict(plain_cfg, executor={"taskGateRequired": "tests/test_far.py"}))
+    code, lines, row, names = run("P1.1")
+    check("tgr3 a taskGateRequired that is not a list of paths stops the task's "
+          "run and names the key, never read as absent: exit=%r lines=%r"
+          % (code, lines[-2:]),
+          code == M.E_ASK
+          and any("executor.taskGateRequired is" in ln for ln in lines))
+
+    # A WIDENING IS THE SELECTION PICKING EVERY SUITE. A deferring task whose
+    # change is test support defers the widening; a suite taskGateAlways names
+    # (`tests/test_core.py`, red over the changed engine) then runs in its own
+    # gate, and a suite taskGateRequired names runs there too.
+    support = os.path.join(root, "tests", "_support.py")
+    with open(support, "w") as fh:
+        fh.write("Y = 22\n")
+    write_cfg(dict(plain_cfg, executor={"taskGateAlways": ["tests/test_core.py"]}))
+    code, lines, row, names = run("P1.4")
+    check("tga4 a deferring task whose change widens runs the taskGateAlways "
+          "suite in its own gate - red on it: exit=%r steps=%r said=%r"
+          % (code, names, [ln for ln in lines if "affected" in ln]),
+          code == M.E_FAIL
+          and names == [own + " + affected/walk: tests/test_core.py"])
+    write_cfg(dict(plain_cfg, executor={
+        "taskGateRequired": ["tests/test_far.py"]}))
+    code, lines, row, names = run("P1.4")
+    check("tgr4 ...and a deferring task whose change widens runs the "
+          "taskGateRequired suite in its own gate: exit=%r steps=%r"
+          % (code, names), code == M.E_OK and names == [far])
+    write_cfg(plain_cfg)
+    code, lines, row, names = run("P1.4")
+    check("tga5 ...while with neither key it runs only its own tests.add suite "
+          "and defers the widening: exit=%r steps=%r" % (code, names),
+          code == M.E_OK and names == [own]
+          and any("deferred to the phase gate" in ln for ln in lines))
+    with open(support, "w") as fh:
+        fh.write("Y = 1\n")
 
     code, lines, row, names = run("P1.2")
     check("dfr2 ...while a task with NO tests.add over the same change keeps "

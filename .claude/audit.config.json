@@ -8,7 +8,7 @@
       "verify.sh"
     ],
     "writerBudgetUsd": 2.5,
-    "taskGateAlways": [
+    "taskGateRequired": [
       "tests/test__deps.py",
       "tests/test__config.py",
       "tests/test__manifest_merge.py",

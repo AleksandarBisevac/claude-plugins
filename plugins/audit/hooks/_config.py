@@ -429,11 +429,14 @@ DEFAULTS = {
     # unset (no setup command; the directory above the git root), so an absent
     # key changes nothing. "taskGateAlways" empty is no suite kept out of a task
     # gate's deferral; run-test-gate's `task_gate_always_setting` reads it.
+    # "taskGateRequired" empty is no suite added to every task gate;
+    # `task_gate_required_setting` reads it.
     # `commitSeconds` is deliberately absent: its default is the one constant
     # `_scoped_commit.COMMIT_SECONDS`, and `_config_rules.commit_seconds_setting`
     # answers None for an unset key so a caller resolves it to that constant.
     "executor": {"runsGate": "own-tests", "maxHours": 3, "waveWidth": 1,
-                 "driveWithoutModel": True, "taskGateAlways": []},
+                 "driveWithoutModel": True, "taskGateAlways": [],
+                 "taskGateRequired": []},
     # Only the one key a form box needs a shipped answer for: `pushCarry` is false
     # when unset (`_config_rules.carry_push_setting`). `cadence` and `workflow` are
     # deliberately NOT here - an absent `cadence` means landing only, and

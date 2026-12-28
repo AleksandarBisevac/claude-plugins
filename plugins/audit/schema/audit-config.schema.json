@@ -543,7 +543,12 @@
         "taskGateAlways": {
           "type": "array",
           "items": {"type": "string", "minLength": 1},
-          "description": "Suite paths a task's gate never defers to the phase gate: a suite the affected selection picked and named here runs in the task's own gate (run-test-gate.py --task) although the deferral would leave it to the phase gate, with a line naming this key; the record still lists it under deferred, since the phase gate owes it a run over the final tree. A suite the selection did not pick is not added. Absent or empty: none, so the deferral is unchanged. A value that is not a list of non-empty strings stops the task's gate, not read as the empty default."
+          "description": "Suite paths a task's gate never defers to the phase gate: a suite the affected selection picked and named here runs in the task's own gate (run-test-gate.py --task) although the deferral would leave it to the phase gate, with a line naming this key; the record still lists it under deferred, since the phase gate owes it a run over the final tree. A suite the selection did not pick is not added, except when the selection widened and the widening was deferred: a widening picks every suite, so each suite named here runs in the task's gate then. Absent or empty: none, so the deferral is unchanged. A value that is not a list of non-empty strings stops the task's gate, not read as the empty default."
+        },
+        "taskGateRequired": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1},
+          "description": "Suite paths every task's gate runs whether or not the affected selection picked them (run-test-gate.py --task), with a line naming this key - for registry suites and tree-wide scanners a change can turn red through no import the selection follows. The record still lists a deferred suite under deferred. A task whose gate already runs the phase's wide gate, or whose selection widened to the phase gate without deferring, runs that gate instead. Absent or empty: none, so the task's gate is unchanged. A value that is not a list of non-empty strings stops the task's gate, not read as the empty default."
         },
         "phaseGateOnly": {
           "type": "array",

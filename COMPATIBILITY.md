@@ -741,7 +741,18 @@ is still true of a nested key.
   the task's own gate instead, with a line naming the key, and stays on the record's
   `deferred` list, since the phase gate still owes it a run over the final tree. A value
   that is not a list of non-empty strings stops the task's gate rather than reading as
-  absent. `tests/test_run_test_gate.py` (`tga`) holds the behaviour.
+  absent. A widened selection is the selection picking every suite, so when a task's
+  gate defers a widening every suite the key names runs in the task's gate - a
+  clarification of "picked", not a change of precedence.
+  `tests/test_run_test_gate.py` (`tga`) holds the behaviour.
+
+  **`executor.taskGateRequired` is an added key and keeps it.** Absent or empty, a
+  task's gate runs exactly what it ran before. Set, it is a list of suite paths, each run
+  in every task's gate whether or not the affected selection picked it, with a line
+  naming the key; a task whose gate runs the phase's gate in place of the selection runs
+  that gate instead. A value that is not a list of non-empty strings stops the task's
+  gate rather than reading as absent. `tests/test_run_test_gate.py` (`tgr`) holds the
+  behaviour.
 
   **`journal.enabled` breaks this promise in 4.0.0, a major.** The key is still read,
   and `true` and `false` mean what they always meant. What changes is absence: a config

@@ -97,7 +97,8 @@ def _cases(check):
     #
     # `executor.taskGateAlways` is a list of suite paths the form has no field for
     # yet; the validator accepts it, so it is named here and pinned unbound below
-    # rather than left to fail the whole-set comparison.
+    # rather than left to fail the whole-set comparison. `executor.taskGateRequired`
+    # is the same shape, a list of suite paths, exempt for the same reason.
     #
     # `executor.commitSeconds` is a number the form could hold, but a control moves
     # the panel page's digest and forces a screenshot re-capture; it is left to the
@@ -107,6 +108,7 @@ def _cases(check):
     # hold, but a control moves the panel page's digest and forces a screenshot
     # re-capture; it is left to the file and pinned unbound below until then.
     _settings_nested_exempt = {"executor.sessionMcp", "executor.taskGateAlways",
+                               "executor.taskGateRequired",
                                "executor.commitSeconds", "ci.preflight"}
     _expected -= _settings_nested_exempt
     _expected |= {"ci.cadence.%s" % (k,) for k in _vc.KNOWN_CI_CADENCE}
@@ -141,6 +143,8 @@ def _cases(check):
           "bound %r" % (sorted(k for k in _bound if k.startswith("executor.")),),
           "taskGateAlways" in _vc.KNOWN_EXECUTOR
           and "executor.taskGateAlways" not in _bound
+          and "taskGateRequired" in _vc.KNOWN_EXECUTOR
+          and "executor.taskGateRequired" not in _bound
           and "executor.phaseGateOnly" in _bound)
     check("every bound setting has help text, and no help text names a key the "
           "validator does not know",

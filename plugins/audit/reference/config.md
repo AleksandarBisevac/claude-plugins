@@ -115,11 +115,27 @@ can break to the phase gate, a selected suite this key names runs in the task's
 own gate instead, so a writer whose change breaks a tree-wide registry suite hears
 of it in its own run. The run prints a line naming the key and the suites it kept;
 the record still lists them under `deferred`, because the phase gate owes them a
-run over the final tree. A suite the selection did not pick is not added.
+run over the final tree. A suite the selection did not pick is not added - except
+when the selection widened (a test-support change) and the task's gate deferred the
+widening: a widening is the selection picking every suite, so every suite this key
+names runs in the task's gate then.
 
 Absent or empty: nothing changes - every deferred suite stays deferred. A value
 that is not a list of non-empty strings stops the task's gate with a line naming
 the key, rather than reading as absent.
+
+## `executor.taskGateRequired` — suites every task's gate runs
+
+A list of suite paths, spelled as for `executor.taskGateAlways`. Each one runs in
+every task's gate whether or not the affected selection picked it - for registry
+suites and tree-wide scanners, which a change can turn red through no import the
+selection follows. The run prints a line naming the key and the suites it added. A
+suite already in the task's run is not run twice, and a deferred suite stays on the
+record's `deferred` list. A task whose gate already runs the phase's wide gate, or
+whose selection widened to the phase gate without deferring, runs that gate instead.
+
+Absent or empty: nothing changes. A value that is not a list of non-empty strings
+stops the task's gate with a line naming the key, rather than reading as absent.
 
 ## `executor.commitSeconds` — how long one commit may run
 
