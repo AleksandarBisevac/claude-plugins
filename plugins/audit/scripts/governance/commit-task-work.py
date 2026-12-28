@@ -1536,29 +1536,33 @@ def _commit_work(manifest, phase, task, manifest_path, project, git_root,
             "'its work is not all committed', then /audit:task start %s); the "
             "plan's "
             "record alone commits with --state"
-            % (task_id, str(task.get("commit"))[:12], task_id, task_id)))
+            % (task_id, str(task.get("commit"))[:12], task_id, task_id)),
+            kind="done-closed")
     if status not in ("in_progress", "done"):
         return E_FAIL, _scoped_commit.answer(skipped, refused=(
             "%s is %s, not in_progress - a task commit carries a running "
             "attempt's work, and none is running. /audit:task start %s first "
             "(its refusal, if it gives one, names whose change is in the way), "
             "or commit the plan's record alone with --state"
-            % (task_id, status, task_id)))
+            % (task_id, status, task_id)), kind="not-running")
 
     # BEFORE STAGING, so a refusal leaves the git index exactly as it was found.
     foreign, why = _scoped_commit.foreign_staged(git_root, allowed)
     if why:
-        return E_FAIL, _scoped_commit.answer(skipped, refused=why)
+        return E_FAIL, _scoped_commit.answer(skipped, refused=why,
+                                             kind="unreadable-status")
     refusal = foreign_refusal(foreign, targets)
     if refusal:
         return E_FAIL, _scoped_commit.answer(skipped, foreign=foreign,
-                                             refused=refusal)
+                                             refused=refusal,
+                                             kind="foreign-staged")
     # AHEAD OF BOTH DO-NOTHING ANSWERS: `git status` does not list an ignored
     # file, so an ignored declared file alone would otherwise read as "nothing
     # uncommitted" over work that is sitting right there.
     refusal = ignored_refusal(targets["ignored"], targets["ignoredRecords"])
     if refusal:
-        return E_FAIL, _scoped_commit.answer(skipped, refused=refusal)
+        return E_FAIL, _scoped_commit.answer(skipped, refused=refusal,
+                                             kind="ignored-declared")
     if not allowed:
         return E_OK, _scoped_commit.answer(skipped, quiet=NOTHING_TO_STAGE)
 
@@ -1567,7 +1571,8 @@ def _commit_work(manifest, phase, task, manifest_path, project, git_root,
     # nothing.
     pending, why = _scoped_commit.uncommitted(git_root, allowed)
     if why:
-        return E_FAIL, _scoped_commit.answer(skipped, refused=why)
+        return E_FAIL, _scoped_commit.answer(skipped, refused=why,
+                                             kind="unreadable-status")
     if not pending:
         return E_OK, _scoped_commit.answer(skipped, quiet=NOTHING_UNCOMMITTED)
 
@@ -1578,7 +1583,8 @@ def _commit_work(manifest, phase, task, manifest_path, project, git_root,
     carry = decided_carry(phase, manifest_path, git_root)
     refusal = _scoped_commit.unheld_rows_refusal((carry or {}).get("unheld"))
     if refusal:
-        answer = _scoped_commit.answer(skipped, refused=refusal)
+        answer = _scoped_commit.answer(skipped, refused=refusal,
+                                       kind="unheld-index-rows")
         answer["indexRows"] = [list(row) for row in carry["unheld"]]
         return E_FAIL, answer
 
@@ -1592,7 +1598,8 @@ def _commit_work(manifest, phase, task, manifest_path, project, git_root,
     executor, why, unchecked = executor_return(manifest_path, project, task,
                                                journal_rows)
     if why:
-        return E_FAIL, _scoped_commit.answer(skipped, refused=why)
+        return E_FAIL, _scoped_commit.answer(skipped, refused=why,
+                                             kind="return-unread")
     if unchecked:
         skipped = skipped + ["the executor's return: %s" % (unchecked,)]
     # KEYED ON WHAT THE TASK DECLARES, not on what git could stage: a task
@@ -1616,8 +1623,14 @@ def _commit_work(manifest, phase, task, manifest_path, project, git_root,
         tree=project, any_red_first=bool(targets["work"]),
         earlier=earlier, earlier_why=earlier_why)
     if refusal:
+        records_only, absent = _scoped_commit.close_evidence_causes(
+            task, project, executor, changed, bool(targets["work"]))
         return E_FAIL, _scoped_commit.answer(
-            skipped, refused="%s. Nothing was staged" % (refusal,))
+            skipped, refused="%s. Nothing was staged" % (refusal,),
+            kind="close-evidence",
+            close_evidence=([_scoped_commit.CLOSE_EVIDENCE_CAUSES[0]]
+                            if records_only else [])
+            + ([_scoped_commit.CLOSE_EVIDENCE_CAUSES[1]] if absent else []))
 
     # THE ATTEMPT, still before staging: older dirt in a declared file and a
     # change nobody declares are both refused with nothing to undo.
@@ -1626,7 +1639,7 @@ def _commit_work(manifest, phase, task, manifest_path, project, git_root,
         mpath=manifest_path)
     skipped = skipped + notes
     if refusal:
-        answer = _scoped_commit.answer(skipped, refused=refusal)
+        answer = _scoped_commit.answer(skipped, refused=refusal, kind="attempt")
         answer["attempt"] = attribution
         return E_FAIL, answer
 
@@ -1638,7 +1651,7 @@ def _commit_work(manifest, phase, task, manifest_path, project, git_root,
     if verdict["state"] == "refused" and not overriding:
         answer = _scoped_commit.answer(skipped, refused=(
             "%s. `--override-verdict <reason>` commits anyway and records the "
-            "reason in the journal" % (verdict["sentence"],)))
+            "reason in the journal" % (verdict["sentence"],)), kind="verdict")
         answer["verdict"] = verdict
         return E_FAIL, answer
     if overriding and not _journal_io.enabled(config):
@@ -1646,7 +1659,7 @@ def _commit_work(manifest, phase, task, manifest_path, project, git_root,
             "`--override-verdict` was given and journal.enabled is false, so the "
             "override would be recorded nowhere - an override nobody can find "
             "afterwards is a gate quietly removed. The verdict: %s"
-            % (verdict["sentence"],)))
+            % (verdict["sentence"],)), kind="verdict")
         answer["verdict"] = verdict
         return E_FAIL, answer
     if verdict["state"] == "no-gate":
@@ -1661,7 +1674,7 @@ def _commit_work(manifest, phase, task, manifest_path, project, git_root,
         _tree_stamp.declared_scope)
     if refusal:
         answer = _scoped_commit.answer(skipped, refused=(
-            "%s. Nothing was staged" % (refusal,)))
+            "%s. Nothing was staged" % (refusal,)), kind="verdict")
         answer["verdict"] = verdict
         return E_FAIL, answer
     # THE VERDICT'S TRAILERS, from that same answer and still before staging: the
@@ -1672,7 +1685,7 @@ def _commit_work(manifest, phase, task, manifest_path, project, git_root,
     trailers = list(trailers or []) + predecessor_trailer(attribution)
     if why:
         answer = _scoped_commit.answer(skipped, refused=(
-            "%s. Nothing was staged" % (why,)))
+            "%s. Nothing was staged" % (why,)), kind="trailer")
         answer["verdict"] = verdict
         return E_FAIL, answer
     # The executor's return for the task's current start - the writer's record,
@@ -1682,7 +1695,8 @@ def _commit_work(manifest, phase, task, manifest_path, project, git_root,
     claims, why = claims_from_return(manifest_path, project, task,
                                      journal_rows)
     if why:
-        return E_FAIL, _scoped_commit.answer(skipped, refused=why)
+        return E_FAIL, _scoped_commit.answer(skipped, refused=why,
+                                             kind="return-unread")
     if claims is not None and _filed_returns.writer_record(task) is None:
         claim_line = LEGACY_CLAIMS_LINE
     # THE REVIEW IS OF THE RECORD IT NAMES, still before staging: a review of a
@@ -1691,7 +1705,7 @@ def _commit_work(manifest, phase, task, manifest_path, project, git_root,
     review_line, why = review_binding(manifest_path, project, task, journal_rows)
     if why:
         answer = _scoped_commit.answer(skipped, refused=(
-            "%s. Nothing was staged" % (why,)))
+            "%s. Nothing was staged" % (why,)), kind="return-unread")
         answer["verdict"] = verdict
         return E_FAIL, answer
     # The model the writer's session record names for this start, else the
@@ -1761,7 +1775,7 @@ def _commit_work(manifest, phase, task, manifest_path, project, git_root,
             skipped, committed=True, staged=done["staged"],
             journalled=done["journalled"], done=done,
             refused="%s, so nothing can name it to `/audit:task done`"
-                    % (done["refused"],))
+                    % (done["refused"],), kind="committed-refused")
 
     answer = _scoped_commit.answer(skipped, committed=True, commit=sha,
                                    staged=done["staged"],
@@ -2111,10 +2125,11 @@ def _commit_state(manifest, phase, manifest_path, project, git_root, subject,
     # what this commit decides to carry.
     foreign, why = _scoped_commit.foreign_staged(git_root, allowed)
     if why:
-        return E_FAIL, _scoped_commit.answer(skipped, refused=why)
+        return E_FAIL, _scoped_commit.answer(skipped, refused=why,
+                                             kind="unreadable-status")
     if foreign:
         return E_FAIL, _scoped_commit.answer(
-            skipped, foreign=foreign,
+            skipped, foreign=foreign, kind="foreign-staged",
             refused="the git index already holds paths this commit may not "
                     "carry. A state commit stages the record and never the "
                     "work, so it refuses rather than sweeping them in - "
@@ -2123,10 +2138,12 @@ def _commit_state(manifest, phase, manifest_path, project, git_root, subject,
     # file, so an ignored record would otherwise read as "nothing uncommitted".
     ignored = _scoped_commit.ignored_records(targets["kinds"])
     if ignored:
-        return E_FAIL, _scoped_commit.answer(skipped, refused=ignored)
+        return E_FAIL, _scoped_commit.answer(skipped, refused=ignored,
+                                             kind="ignored-declared")
     refusal = _scoped_commit.unheld_rows_refusal((carry or {}).get("unheld"))
     if refusal:
-        answer = _scoped_commit.answer(skipped, refused=refusal)
+        answer = _scoped_commit.answer(skipped, refused=refusal,
+                                       kind="unheld-index-rows")
         answer["indexRows"] = [list(row) for row in carry["unheld"]]
         return E_FAIL, answer
 
@@ -2139,7 +2156,8 @@ def _commit_state(manifest, phase, manifest_path, project, git_root, subject,
         kinds.update(_scoped_commit.classify(git_root, [(rel, True)]))
         ignored = _scoped_commit.ignored_records({rel: kinds.get(rel)})
         if ignored:
-            return E_FAIL, _scoped_commit.answer(skipped, refused=ignored)
+            return E_FAIL, _scoped_commit.answer(skipped, refused=ignored,
+                                                 kind="ignored-declared")
     if not paths:
         return E_OK, _scoped_commit.answer(skipped,
                                            quiet=STATE_NOTHING_UNCOMMITTED)
@@ -2155,7 +2173,8 @@ def _commit_state(manifest, phase, manifest_path, project, git_root, subject,
         git_root, [p for p in paths
                    if mode is None or p != carry["rel"]])
     if why:
-        return E_FAIL, _scoped_commit.answer(skipped, refused=why)
+        return E_FAIL, _scoped_commit.answer(skipped, refused=why,
+                                             kind="unreadable-status")
     if not pending and mode is None:
         return E_OK, _scoped_commit.answer(skipped,
                                            quiet=STATE_NOTHING_UNCOMMITTED)
@@ -2198,7 +2217,8 @@ def _commit_state(manifest, phase, manifest_path, project, git_root, subject,
             journalled=done["journalled"], done=done,
             refused="%s; the row inside it names it by `%s`"
                     % (done["refused"], _scoped_commit.row_trailer(
-                        done["nonce"]) if done["nonce"] else "nothing"))
+                        done["nonce"]) if done["nonce"] else "nothing"),
+            kind="committed-refused")
     answer = _scoped_commit.answer(skipped, committed=True, commit=sha,
                                    staged=staged, journalled=done["journalled"],
                                    done=done)
@@ -2341,7 +2361,7 @@ def main_state(args, manifest, project, git_root, out):
                "Nothing was staged.")
         if args.as_json:
             return _print(state_answer(_scoped_commit.answer(
-                [], refused=why)), E_FAIL, args, out)
+                [], refused=why, kind="git-missing")), E_FAIL, args, out)
         out("%s %s" % (PREFIX, why))
         return E_FAIL
     said = _panel_write.stderr_line if args.as_json else out
@@ -2363,7 +2383,8 @@ def main_state(args, manifest, project, git_root, out):
                 return lock
             answer = state_answer(_scoped_commit.answer([], refused=(
                 "the index lock was not taken, so nothing was staged: %s"
-                % (" ".join(line.strip() for line in lines),))))
+                % (" ".join(line.strip() for line in lines),)),
+                kind="lock"))
             answer["lockCode"] = lock
             return _print(answer, lock, args, out)
     try:

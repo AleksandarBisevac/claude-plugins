@@ -158,7 +158,7 @@ def _cases(check):
 
     said = []
     M.render(M.answer(["a record went missing"], refused="the index holds work",
-                      foreign=["src/a.py"]), "[a-verb]", out=said.append)
+                      foreign=["src/a.py"], kind="foreign-staged"), "[a-verb]", out=said.append)
     check("sc9 a refusal prints the degraded lines, the verb's own name and every "
           "path it refused over - and stops there rather than falling through to "
           "the committed branch, which would print a SHA for a commit nobody "
@@ -1698,7 +1698,7 @@ def _row_cases(check, tmp):
           not done["committed"] and done["refused"]
           and M.INDEX_RESTORED in done["refused"]
           and withdrawn == [seen[-1]] and done["withdrawn"] is True
-          and not done["carried"]
+          and not done["carried"] and done["refusedKind"] == "hook"
           and _git(repo, "rev-parse", "HEAD").strip() == head
           and _git(repo, "ls-files", "-s") == found)
 
@@ -1713,6 +1713,7 @@ def _row_cases(check, tmp):
           "%r / %r" % (done, withdrawn),
           not done["committed"] and "Nothing was staged" in done["refused"]
           and withdrawn == [(seen[-1], "a required row could not be written")]
+          and done["refusedKind"] == "journal-row"
           and _git(repo, "ls-files", "-s") == found)
 
     # A HOOK THAT OPENS WITH A PROGRESS PREAMBLE and names the failing check last,
@@ -1826,6 +1827,60 @@ def _staging_cases(check, tmp, outside):
           found_status.startswith("1 .A ")
           and _git(repo, "status", "--porcelain=v2", "--",
                    "keep/ita.txt") == found_status)
+    _refusal_kind_cases(check, tmp)
+
+
+def _refusal_kind_cases(check, tmp):
+    """`stage_and_commit` names what refused: a hook by git's own exit status
+    with a hook installed, any other failed commit apart from it, a staging
+    git would not do apart again."""
+    def edited(name):
+        repo = _repo(tmp, name)
+        _write(os.path.join(repo, "keep", "a.txt"), "edited\n")
+        return repo, M.classify(repo, [("keep/a.txt", True)])
+
+    def failing_signing(repo):
+        _git(repo, "config", "commit.gpgsign", "true")
+        _git(repo, "config", "gpg.program", os.path.join(tmp, "no-such-gpg"))
+
+    repo, kinds = edited("rk-plain")
+    failing_signing(repo)
+    done = M.stage_and_commit(repo, ["keep/a.txt"], kinds, ["x"],
+                              lambda f: "foreign")
+    check("sc31 a commit git refuses with NO hook installed is `git-refused`: "
+          "%r" % (done,),
+          not done["committed"] and done["refusedKind"] == "git-refused")
+
+    # THE TWIN: the same failure with a passing hook installed exits 128, not
+    # the 1 a refusing hook exits with, so an installed hook alone does not
+    # make it a hook's refusal.
+    repo, kinds = edited("rk-hooked")
+    failing_signing(repo)
+    hooks = os.path.join(repo, ".git", "hooks")
+    _write(os.path.join(hooks, "pre-commit"), "#!/bin/sh\nexit 0\n")
+    os.chmod(os.path.join(hooks, "pre-commit"), 0o755)
+    done = M.stage_and_commit(repo, ["keep/a.txt"], kinds, ["x"],
+                              lambda f: "foreign")
+    check("sc32 ...and with a hook that PASSES installed it is still "
+          "`git-refused`, never `hook`: %r" % (done,),
+          not done["committed"] and done["refusedKind"] == "git-refused")
+
+    repo, kinds = edited("rk-stage")
+    real = M.stage
+    M.stage = lambda git_root, paths, kinds: "boom"
+    try:
+        done = M.stage_and_commit(repo, ["keep/a.txt"], kinds, ["x"],
+                                  lambda f: "foreign")
+    finally:
+        M.stage = real
+    check("sc33 a staging git refuses is `stage`: %r" % (done,),
+          not done["committed"] and done["refusedKind"] == "stage")
+
+    repo, kinds = edited("rk-ok")
+    done = M.stage_and_commit(repo, ["keep/a.txt"], kinds, ["x"],
+                              lambda f: "foreign")
+    check("sc34 THE TWIN: a commit that lands has an empty refusedKind: %r"
+          % (done,), done["committed"] and done["refusedKind"] == "")
     _review2_cases(check, tmp)
 
 
@@ -1860,7 +1915,7 @@ def _review2_cases(check, tmp):
     # A path somebody else staged in the meantime, which nothing allows.
     _write(os.path.join(repo, "keep", "b.txt"), "sibling\n")
     _git(repo, "add", "--", "keep/b.txt")
-    sha, why = M.commit_from_index(repo, ["f.cfg"], ["drop f.cfg"], head)
+    sha, why, _kind = M.commit_from_index(repo, ["f.cfg"], ["drop f.cfg"], head)
     shown = _git(repo, "show", "--name-status", "--pretty=format:",
                  "HEAD").split("\n")
     check("sc21 a commit made from the index for a kept deletion carries EXACTLY "
@@ -1873,11 +1928,12 @@ def _review2_cases(check, tmp):
     # hold, so a commit built on the stale HEAD would undo it.
     _git(repo, "commit", "-q", "-m", "sibling", "--", "keep/b.txt")
     moved = _git(repo, "rev-parse", "HEAD").strip()
-    sha2, why2 = M.commit_from_index(repo, ["f.cfg"], ["again"], head)
+    sha2, why2, _kind2 = M.commit_from_index(repo, ["f.cfg"], ["again"], head)
     check("sc22 ...and it refuses BEFORE committing when HEAD is no longer the "
           "HEAD it read - a commit built from the stale tree would undo the "
           "commits that moved it: %r" % (why2,),
           sha2 == "" and "before the commit" in why2
+          and _kind2 == "head-moved"
           and _git(repo, "rev-parse", "HEAD").strip() == moved)
 
     # A COMMIT LANDING BETWEEN THE CHECK AND THE COMMIT. Simulated at the one
@@ -1901,14 +1957,14 @@ def _review2_cases(check, tmp):
         return real_run(git_root, args, *rest, **kwargs)
     M.run_git_group = _racing
     try:
-        sha, why = M.commit_from_index(repo, ["f.cfg"], ["drop f.cfg"], head)
+        sha, why, _kind = M.commit_from_index(repo, ["f.cfg"], ["drop f.cfg"], head)
     finally:
         M.run_git_group = real_run
     check("sc24 a commit made on a HEAD that moved after the check is REPORTED - "
           "its SHA, the HEAD it landed on and the HEAD read before staging all "
           "named - and nothing is reset: %r" % (why,),
           sha and why and sibling.get("sha") in why and head in why
-          and sha in why
+          and sha in why and _kind == "committed-refused"
           and _git(repo, "rev-parse", "HEAD").strip() == sha)
 
     # A SHA-256 REPOSITORY.

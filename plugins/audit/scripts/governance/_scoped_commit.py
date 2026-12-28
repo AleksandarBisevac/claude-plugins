@@ -179,6 +179,48 @@ def run_git_group(git_root, args, timeout, index_file=None):
             err.decode("utf-8", "replace"), "")
 
 
+def held_index_lock(git_root):
+    """The `index.lock` path when that file exists now, else "". A lock held
+    at the moment a git write refused is what the refusal is read as being
+    over - the file's presence, not git's wording."""
+    code, lock, _err = run_git(git_root, ["rev-parse", "--git-path",
+                                          "index.lock"])
+    lock = os.path.join(git_root, lock.strip()) if code == 0 and lock.strip() \
+        else ""
+    return lock if lock and os.path.exists(lock) else ""
+
+
+# The hooks a `git commit` runs before it records anything, any of which may
+# refuse it.
+COMMIT_HOOKS = ("pre-commit", "prepare-commit-msg", "commit-msg")
+
+
+def hook_installed(git_root):
+    """True when a commit hook git would run exists: a file named in
+    `COMMIT_HOOKS` under the hooks directory git resolves (`core.hooksPath`
+    included), executable where the platform has the bit."""
+    for name in COMMIT_HOOKS:
+        code, path, _err = run_git(git_root, ["rev-parse", "--git-path",
+                                              "hooks/%s" % (name,)])
+        path = os.path.join(git_root, path.strip()) if code == 0 \
+            and path.strip() else ""
+        if path and os.path.isfile(path) and (os.name == "nt"
+                                              or os.access(path, os.X_OK)):
+            return True
+    return False
+
+
+def commit_refusal_kind(git_root, code):
+    """The kind of a `git commit` that exited `code` and made no commit: `lock`
+    when an index lock is held, `hook` when git exited 1 - its status for a
+    refusing hook - with a commit hook installed, else `git-refused`."""
+    if held_index_lock(git_root):
+        return "lock"
+    if code == 1 and hook_installed(git_root):
+        return "hook"
+    return "git-refused"
+
+
 def commit_stopped(git_root, head, stopped):
     """`(sha, why)` for a commit that was killed for overrunning.
 
@@ -203,15 +245,11 @@ def commit_stopped(git_root, head, stopped):
                      "index was not touched: read `git log` and decide"
                      % (stopped, head or "no commit", now,
                         subject.strip() or "no subject"))
-    code, lock, _err = run_git(git_root, ["rev-parse", "--git-path",
-                                          "index.lock"])
-    lock = os.path.join(git_root, lock.strip()) if code == 0 and lock.strip() \
-        else ""
+    lock = held_index_lock(git_root)
     held = ("; %s is still present - git's own cleanup did not run, and every "
             "git command here refuses until it is removed. It was not "
             "removed, because a live git elsewhere in this repository would "
-            "hold the same file" % (lock,)) if lock and os.path.exists(lock) \
-        else ""
+            "hold the same file" % (lock,)) if lock else ""
     return "", "%s; HEAD is still %s, so nothing was committed%s" % (
         stopped, head or "no commit", held)
 
@@ -737,8 +775,9 @@ def restored(git_root, snap, paths, refused):
 
 
 def _read_back(git_root, snap, paths, refuse_foreign):
-    """`(refused, foreign)` - the index read back against `paths`, restored and
-    refused when it holds anything else.
+    """`(refused, foreign, kind)` - the index read back against `paths`,
+    restored and refused when it holds anything else; `kind` is the refusal's
+    row in `REFUSAL_KINDS`, "" when none.
 
     Not belt and braces: the first read judged an index nothing had touched,
     and this one judges the index about to be committed - the only check that
@@ -747,10 +786,11 @@ def _read_back(git_root, snap, paths, refuse_foreign):
     """
     foreign, why = foreign_staged(git_root, paths)
     if why:
-        return restored(git_root, snap, paths, why), []
+        return restored(git_root, snap, paths, why), [], "unreadable-status"
     if foreign:
-        return restored(git_root, snap, paths, refuse_foreign(foreign)), foreign
-    return "", []
+        return (restored(git_root, snap, paths, refuse_foreign(foreign)),
+                foreign, "foreign-staged")
+    return "", [], ""
 
 
 def unborn_head(git_root):
@@ -765,9 +805,10 @@ def unborn_head(git_root):
 
 
 def commit_from_index(git_root, paths, paragraphs, head, commit_timeout=None):
-    """`(sha, why)` - a commit of `head` plus the index's entries under `paths`,
-    and nothing else. `sha` is set when a commit was made, `why` when this
-    refuses; BOTH are set when the commit was made and HEAD had moved under it.
+    """`(sha, why, kind)` - a commit of `head` plus the index's entries under
+    `paths`, and nothing else. `sha` is set when a commit was made, `why` when
+    this refuses; BOTH are set when the commit was made and HEAD had moved under
+    it. `kind` is the refusal's row in `REFUSAL_KINDS`, "" beside an empty `why`.
 
     FOR THE ONE COMMIT A PATHSPEC CANNOT MAKE. A `DELETED_ON_DISK` deletion is
     held only by the index, and a bare `git commit` carries the whole index -
@@ -799,7 +840,7 @@ def commit_from_index(git_root, paths, paragraphs, head, commit_timeout=None):
     """
     if not head and not unborn_head(git_root):
         return "", ("HEAD could not be read before staging, so a commit built "
-                    "against it cannot be checked for having moved")
+                    "against it cannot be checked for having moved"), "head-moved"
     was = head or "no commit (an unborn branch)"
     tmp = tempfile.mkdtemp(prefix="audit-index-")
     index_file = os.path.join(tmp, "index")
@@ -809,14 +850,14 @@ def commit_from_index(git_root, paths, paragraphs, head, commit_timeout=None):
                                  index_file=index_file)
         if code != 0:
             return "", "git would not read HEAD into a temporary index (%s)" % (
-                _excerpt.reason_of(err, out),)
+                _excerpt.reason_of(err, out),), "stage"
         code, real, err = run_git(git_root, ["ls-files", "-s", "-z", "--"]
                                   + list(paths))
         code2, held, err2 = run_git(git_root, ["ls-files", "-z", "--"]
                                     + list(paths), index_file=index_file)
         if code != 0 or code2 != 0:
             return "", "git would not list the entries to commit (%s)" % (
-                _excerpt.reason_of(err, err2),)
+                _excerpt.reason_of(err, err2),), "unreadable-status"
         zero = _zero_oid(git_root)
         feed = "".join("0 %s\t%s\0" % (zero, p)
                        for p in sorted(set(f for f in held.split("\0") if f)))
@@ -827,13 +868,13 @@ def commit_from_index(git_root, paths, paragraphs, head, commit_timeout=None):
                                  index_file=index_file)
         if code != 0:
             return "", "git would not build the temporary index (%s)" % (
-                _excerpt.reason_of(err, out),)
+                _excerpt.reason_of(err, out),), "stage"
         code, now, _err = run_git(git_root, ["rev-parse", "--verify", "-q",
                                              "HEAD"])
         now = now.strip() if code == 0 else ""
         if now != head:
             return "", ("HEAD moved from %s to %s before the commit, so nothing "
-                        "was committed" % (was, now or "nothing"))
+                        "was committed" % (was, now or "nothing")), "head-moved"
         argv = ["commit", "-q"]
         for paragraph in git_paragraphs(paragraphs):
             argv.extend(["-m", paragraph])
@@ -841,23 +882,26 @@ def commit_from_index(git_root, paths, paragraphs, head, commit_timeout=None):
             git_root, argv, COMMIT_SECONDS if commit_timeout is None
             else commit_timeout, index_file=index_file)
         if stopped:
-            return commit_stopped(git_root, head, stopped)
+            sha, why = commit_stopped(git_root, head, stopped)
+            return sha, why, "committed-refused" if sha else "timeout"
         if code != 0:
             return "", "git refused the commit (%s)" % (
-                _excerpt.reason_of(err, out),)
+                _excerpt.reason_of(err, out),), commit_refusal_kind(git_root,
+                                                                    code)
         code, sha, err = run_git(git_root, ["rev-parse", "HEAD"])
         code2, parent, _err2 = run_git(git_root, ["rev-parse", "--verify", "-q",
                                                   "HEAD^"])
         sha, parent = sha.strip(), (parent.strip() if code2 == 0 else "")
         if code != 0 or not sha:
             return "", ("the commit was made and git would not print its SHA "
-                        "(%s)" % (_excerpt.reason_of(err),))
+                        "(%s)" % (_excerpt.reason_of(err),)), "committed-refused"
         if parent != head:
             return sha, ("the commit %s was made on %s and not on %s, the HEAD "
                          "read before staging - a commit landed in between, so "
                          "this one may undo it. Nothing was reset: inspect "
-                         "both and decide" % (sha, parent or "nothing", was))
-        return sha, ""
+                         "both and decide" % (sha, parent or "nothing", was)
+                         ), "committed-refused"
+        return sha, "", ""
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -907,7 +951,9 @@ def stage_and_commit(git_root, paths, kinds, paragraphs, refuse_foreign,
                      blobs=None, commit_timeout=None):
     """Stage `paths` by kind, read the index back, commit; undo on any failure.
 
-    Returns `{"committed", "sha", "staged", "refused", "foreign"}`. `refused` is
+    Returns `{"committed", "sha", "staged", "refused", "refusedKind",
+    "foreign"}`; `refusedKind` is `refused`'s row in `REFUSAL_KINDS` (empty
+    beside an empty `refused`). `refused` is
     empty exactly when a commit was made and named, and set beside `committed`
     and `sha` in the one case a commit was made and then refused (its HEAD had
     moved, `commit_from_index`); every refusal reached before the commit has put
@@ -925,23 +971,24 @@ def stage_and_commit(git_root, paths, kinds, paragraphs, refuse_foreign,
     commits are built by `commit_from_index` against that same HEAD.
     """
     out = {"committed": False, "sha": "", "staged": [], "refused": "",
-           "foreign": []}
+           "refusedKind": "", "foreign": []}
     blobs = dict(blobs or {})
     code, head_out, _err = run_git(git_root, ["rev-parse", "--verify", "-q",
                                               "HEAD"])
     head = head_out.strip() if code == 0 else ""
     snap, why = snapshot(git_root, paths)
     if why:
-        out["refused"] = why
+        out["refused"], out["refusedKind"] = why, "unreadable-status"
         return out
     why = (stage(git_root, [p for p in paths if p not in blobs], kinds)
            or stage_blobs(git_root, blobs, head))
     if why:
         out["refused"] = restored(git_root, snap, paths,
                                   "git refused to stage: %s" % (why,))
+        out["refusedKind"] = "lock" if held_index_lock(git_root) else "stage"
         return out
-    out["refused"], out["foreign"] = _read_back(git_root, snap, paths,
-                                                refuse_foreign)
+    out["refused"], out["foreign"], out["refusedKind"] = _read_back(
+        git_root, snap, paths, refuse_foreign)
     if out["refused"]:
         return out
     # `--no-renames` so the report names BOTH halves of a staged rename.
@@ -951,17 +998,20 @@ def stage_and_commit(git_root, paths, kinds, paragraphs, refuse_foreign,
         out["refused"] = restored(git_root, snap, paths,
                                   "git would not list the staged paths (%s)"
                                   % (_excerpt.reason_of(staged_err, staged_out),))
+        out["refusedKind"] = "unreadable-status"
         return out
     out["staged"] = [p for p in lines(staged_out) if under_any(p, paths)]
     if blobs or any(kinds.get(p) == DELETED_ON_DISK for p in paths):
-        sha, why = commit_from_index(git_root, paths, paragraphs, head,
-                                     commit_timeout)
+        sha, why, kind = commit_from_index(git_root, paths, paragraphs, head,
+                                           commit_timeout)
         if why and not sha:
             out["refused"] = restored(git_root, snap, paths, why)
+            out["refusedKind"] = kind
             return out
         # A commit made on a HEAD that moved is committed AND refused: the
         # caller reports the SHA and exits non-zero, and nothing is undone.
         out["committed"], out["sha"], out["refused"] = True, sha, why
+        out["refusedKind"] = kind
         return out
     argv = ["commit"]
     for paragraph in git_paragraphs(paragraphs):
@@ -974,13 +1024,16 @@ def stage_and_commit(git_root, paths, kinds, paragraphs, refuse_foreign,
         sha, why = commit_stopped(git_root, head, stopped)
         if sha:
             out["committed"], out["sha"], out["refused"] = True, sha, why
+            out["refusedKind"] = "committed-refused"
         else:
             out["refused"] = restored(git_root, snap, paths, why)
+            out["refusedKind"] = "timeout"
         return out
     if code is None or code != 0:
         out["refused"] = restored(git_root, snap, paths,
                                   "git refused the commit (%s)"
                                   % (_excerpt.reason_of(c_err, c_out),))
+        out["refusedKind"] = commit_refusal_kind(git_root, code)
         return out
     out["committed"] = True
     code, head, head_err = run_git(git_root, ["rev-parse", "HEAD"])
@@ -988,6 +1041,7 @@ def stage_and_commit(git_root, paths, kinds, paragraphs, refuse_foreign,
     if not out["sha"]:
         out["refused"] = ("the commit was made and git would not print its SHA "
                           "(%s)" % (_excerpt.reason_of(head_err),))
+        out["refusedKind"] = "committed-refused"
     return out
 
 
@@ -1118,7 +1172,8 @@ def commit_with_rows(git_root, paths, kinds, paragraphs, refuse_foreign,
     files = [f for f in (files or []) if f]
     if refusal:
         out = {"committed": False, "sha": "", "staged": [], "foreign": [],
-               "refused": "%s. Nothing was staged" % (refusal,)}
+               "refused": "%s. Nothing was staged" % (refusal,),
+               "refusedKind": "journal-row"}
         out.update({"nonce": nonce if files else "", "journalled": bool(files),
                     "carried": False,
                     "withdrawn": (bool(withdraw_rows(nonce, refusal))
@@ -1958,6 +2013,18 @@ def attempt_span(git_root, project, plan, task, names, start_head, end="HEAD",
     return touched, ""
 
 
+def close_evidence_causes(task, project, executor, changed, any_red_first):
+    """`(records_only, absent)` - what leaves a close with no work to stand on:
+    whether the declared files carry no change (`records_only`, the same
+    condition `close_evidence_refusal` words), and the `tests.add` files not on
+    disk. The refusal and its `closeEvidence` kind read this one answer."""
+    red = ((executor or {}).get("redFirst") or {}) \
+        if isinstance(executor, dict) else {}
+    records_only = changed is False and (
+        any_red_first or red.get("status") == RED_FIRST_NOT_ATTEMPTED)
+    return records_only, absent_tests_add(task, project)
+
+
 def close_evidence_refusal(task, project, executor, changed, declared=None,
                            tree=None, any_red_first=False, earlier=None,
                            earlier_why=""):
@@ -1985,7 +2052,9 @@ def close_evidence_refusal(task, project, executor, changed, declared=None,
     red = ((executor or {}).get("redFirst") or {}) \
         if isinstance(executor, dict) else {}
     word = red.get("status")
-    if changed is False and (any_red_first or word == RED_FIRST_NOT_ATTEMPTED):
+    records_only, absent = close_evidence_causes(task, project, executor,
+                                                 changed, any_red_first)
+    if records_only:
         said = ((executor.get("outcome") or {}).get("descriptive") or "").strip() \
             if isinstance(executor, dict) else ""
         names = list(declared) if declared is not None else [
@@ -2005,7 +2074,6 @@ def close_evidence_refusal(task, project, executor, changed, declared=None,
         if earlier_why:
             parts.append("whether the work already sits in an earlier commit "
                          "of this attempt could not be read - %s" % (earlier_why,))
-    absent = absent_tests_add(task, project)
     if absent:
         parts.append("%s, named by the task's tests.add, %s not on disk"
                      % (", ".join(absent),
@@ -2190,8 +2258,41 @@ def unheld_rows_refusal(unheld):
 
 
 # --- what happened ------------------------------------------------------------
+# WHAT A REFUSAL WAS OVER, by kind: the one table every refusal an answer
+# carries is named from. A caller that must choose a repair reads `refusalKind`
+# instead of the sentence, so a row here is a value that reader may switch on:
+# add one, rename none. `answer` refuses a refusal naming no row.
+REFUSAL_KINDS = {
+    "done-closed": "the task is done and closed against a commit",
+    "not-running": "the task is not in progress",
+    "foreign-staged": "the git index holds paths the commit may not carry",
+    "ignored-declared": "a declared file or record is git-ignored",
+    "unreadable-status": "git would not describe the index or the tree",
+    "unheld-index-rows": "the shard declares files no fileIndex row holds",
+    "return-unread": "a filed executor or reviewer return would not read",
+    "close-evidence": "the evidence shows no work to close on",
+    "attempt": "the attempt's changes are not the declared work",
+    "verdict": "the gate verdict, or the record's binding to it, refuses",
+    "hook": "a pre-commit, prepare-commit-msg or commit-msg hook refused",
+    "trailer": "a trailer the commit carries could not be built",
+    "lock": "an index lock is held, or was not taken",
+    "timeout": "git commit overran its time limit and was killed",
+    "committed-refused": "a commit was made and the answer still refuses",
+    "stage": "git would not stage or build the entries to commit",
+    "head-moved": "HEAD could not be read, or moved, before the commit",
+    "git-refused": "git refused the commit and no hook was the cause",
+    "journal-row": "a journal row the commit requires could not be written",
+    "git-missing": "git is not on PATH",
+}
+
+# `closeEvidence`, the sub-field of a `close-evidence` refusal: which evidence
+# is missing, both when both are.
+CLOSE_EVIDENCE_CAUSES = ("records-only", "tests-add-missing")
+
+
 def answer(skipped, committed=False, commit=None, staged=None, refused="",
-           foreign=None, journalled=False, quiet="", done=None):
+           foreign=None, journalled=False, quiet="", done=None, kind="",
+           close_evidence=None):
     """One shape for every outcome, so a caller never has to infer one from another.
 
     `committed` is its own field rather than being read off an empty `staged`
@@ -2207,15 +2308,34 @@ def answer(skipped, committed=False, commit=None, staged=None, refused="",
     source of `nonce`, `carried` and `withdrawn` - what became of the rows that
     name the commit - so they are read off the attempt and never defaulted to a
     claim. Without it they say no row was written for a commit.
+
+    A REFUSAL NAMES ITS KIND. `kind` (else the attempt's own `refusedKind`) is
+    a row of `REFUSAL_KINDS` and is the answer's `refusalKind`, present only
+    beside a `refused` sentence; a refusal with no kind, or a kind outside the
+    table, raises rather than answering with a guess. A `close-evidence` kind
+    carries `closeEvidence`, the causes from `CLOSE_EVIDENCE_CAUSES`.
     """
     done = done or {}
-    return {"committed": committed, "commit": commit,
-            "staged": list(staged or []), "skipped": list(skipped or []),
-            "refused": refused, "foreign": list(foreign or []),
-            "journalled": journalled, "quiet": quiet,
-            "nonce": done.get("nonce") or "",
-            "carried": bool(done.get("carried")),
-            "withdrawn": done.get("withdrawn")}
+    out = {"committed": committed, "commit": commit,
+           "staged": list(staged or []), "skipped": list(skipped or []),
+           "refused": refused, "foreign": list(foreign or []),
+           "journalled": journalled, "quiet": quiet,
+           "nonce": done.get("nonce") or "",
+           "carried": bool(done.get("carried")),
+           "withdrawn": done.get("withdrawn")}
+    if refused:
+        kind = kind or done.get("refusedKind") or ""
+        if kind not in REFUSAL_KINDS:
+            raise ValueError("a refusal names a kind from REFUSAL_KINDS, not "
+                             "%r: %s" % (kind, refused))
+        out["refusalKind"] = kind
+        causes = sorted(close_evidence or ())
+        if kind == "close-evidence":
+            if not causes or any(c not in CLOSE_EVIDENCE_CAUSES for c in causes):
+                raise ValueError("a close-evidence refusal names its causes "
+                                 "from CLOSE_EVIDENCE_CAUSES, not %r" % (causes,))
+            out["closeEvidence"] = causes
+    return out
 
 
 # WHAT BECAME OF THE ROW NAMING THE COMMIT, one sentence per state, said on the
