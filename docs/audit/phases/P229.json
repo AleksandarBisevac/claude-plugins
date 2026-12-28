@@ -78,11 +78,13 @@
         "severity": "high",
         "file": "tests/test__manifest_vocab.py",
         "issue": "every suite (a deferred widening) is red at 4b04f42; the task gate of P229.2, P229.3, P229.5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of every suite (a deferred widening) names a path at a line; the run reported failing tests/test__manifest_vocab.py, cases tests/test__manifest_vocab.py: FAIL mv18 every KNOWN_* set still agrees with audit-plan.schem...; tests/test__manifest_vocab.py: FAIL mv39 ...and both directions of that agreement really land...; tests/test__manifest_vocab.py: FAIL mv44 ...and both directions of that agreement really land...; tests/test__manifest_vocab.py: FAIL mv57 ...and dropping either key from a copy of its set na...",
-        "resolution": "make every suite (a deferred widening) pass at the phase head; the cause is in what P229.2, P229.3, P229.5 changed",
-        "fixTask": "P229.17-kll"
+        "resolution": "fixed in P229.17-kll (3b7640039bdc): make every suite (a deferred widening) pass at the phase head; the cause is in what P229.2, P229.3, P229.5 changed",
+        "fixTask": "P229.17-kll",
+        "commit": "3b7640039bdc",
+        "status": "fixed"
       }
     ],
-    "outcome": "[findings: 8 - 1 high, 1 med, 6 low; 0 with a recorded fix commit]"
+    "outcome": "[findings: 8 - 1 high, 1 med, 6 low; 1 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -2688,7 +2690,7 @@
     {
       "id": "P229.4",
       "title": "Record which files each suite actually reads, and report where the reach graph does not know a reader",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Ekstazi-style dependency capture with the stdlib: `sys.addaudithook` (Python 3.8+) sees `open`, `os.listdir`, `os.scandir`, `subprocess.Popen` and similar events. Add a repo tool (tools/, stdlib, Python 3.8) that runs a suite (or the whole sweep, one suite per process) with an audit hook installed through a sitecustomize-style launcher, records the repository-relative paths each suite opens or lists (directories listed = 'reads the tree under it'), and compares them with tools/affected.py's reach graph: a path a suite read whose change would NOT select that suite is an under-approximation and is reported by name. Known one already: docs/audit/audit-plan.json is read by tests/test__deps.py and tests/test__refs.py. State the blind spots in the docstring (child processes that are not Python - git, node - and C extensions are invisible; a suite's subprocess Python children must inherit the hook through the launcher or be reported as unseen). Output a JSON map suite -> read paths that S.5 uses as evidence. Run it once over the tree and commit the report summary as the tool's own --selftest fixture only if small; the full map is not committed. DEPENDANTS: tools/sweep-selftests.py (do not change how it isolates children; launch through it or beside it), the coverage rule (a new tools/*.py answers with --selftest), tools/prove-gates.py derivation (NOT_A_GATE with reason if it is a measurement, not a verdict), PLUGIN-BUILD-GUIDE.md is for plugins/audit only - a tools/ file needs no tree line unless the guide lists tools/. More blind spots to state and handle: os.stat / os.path.exists raise no audit event (existence probes are invisible - say so); tools/sweep-selftests.py filters each child's environment, so a launcher passed through PYTHONPATH/sitecustomize may be dropped - launch beside the sweep, one suite per process, or verify the hook is active in the child (a suite that records nothing at all is 'hook not seen', not 'reads nothing'); write logs outside every directory the sweep watches (its scratch cwd, HOME, the checkout's .claude/).\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "tools/suite-reads.py",
@@ -2718,14 +2720,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-28T00:46:45Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -2743,7 +2745,18 @@
           "text": "declared to answer a reading: tools/affected.py reads tools/prove-gates.py - names its path and parses source in `_cases()`",
           "origin": "tool"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-28T00:46:45Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-28T00:46:45Z",
+        "dirtyPaths": 2,
+        "record": "2620fb16ce6670dabb706dd20b2ee947"
+      }
     },
     {
       "id": "P229.5",
@@ -4900,7 +4913,7 @@
     {
       "id": "P229.17-kll",
       "title": "fix P229-R8: every suite (a deferred widening) is red at 4b04f42; the task ga...",
-      "status": "in_progress",
+      "status": "done",
       "description": "every suite (a deferred widening) is red at 4b04f42; the task gate of P229.2, P229.3, P229.5 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of every suite (a deferred widening) names a path at a line; the run reported failing tests/test__manifest_vocab.py, cases tests/test__manifest_vocab.py: FAIL mv18 every KNOWN_* set still agrees with audit-plan.schem...; tests/test__manifest_vocab.py: FAIL mv39 ...and both directions of that agreement really land...; tests/test__manifest_vocab.py: FAIL mv44 ...and both directions of that agreement really land...; tests/test__manifest_vocab.py: FAIL mv57 ...and dropping either key from a copy of its set na...\n\nAcceptance:\n(1) make every suite (a deferred widening) pass at the phase head; the cause is in what P229.2, P229.3, P229.5 changed",
       "files": [
         "tests/test__manifest_vocab.py",
@@ -4928,14 +4941,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "3b7640039bdc",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P229.17-kll.fixed.md, plugins/audit/scripts/manifest/_manifest_vocab.py, tests/test__manifest_vocab.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P229.17-kll written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-28T00:27:15Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-28T00:34:57Z",
+      "verifiedBy": [
+        "tests/test__manifest_vocab.py: the case P229-R8 asks for, locking the behaviour at HEAD"
+      ],
       "notes": [
         {
           "at": "2026-12-28T00:27:08Z",
@@ -5071,17 +5086,17 @@
             "ms": 15157,
             "round": 1,
             "startedAt": "2026-12-28T00:34:10Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 3b7640039bdc",
+            "kind": "commit",
+            "ms": 3910,
+            "startedAt": "2026-12-28T00:34:48Z"
           }
         ],
         "firstStartedAt": "2026-12-28T00:27:15Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-28T00:27:15Z",
-        "dirtyPaths": 3,
-        "record": "b14e5f551a9f88605c59684c7bdb79a6"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -5426,13 +5441,25 @@
             "returnDigest": "sha256:1376422aec9db7636314dd79f0d8ef3d1ecc6286ba795547c8de8a78dcec204d"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "3b7640039bdc",
+        "at": "2026-12-28T00:34:57Z",
+        "return": "P229.17-kll `reviewerRecord` (start 2026-12-28T00:27:15Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-28T00:30:44Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "4b04f42a41530a88d78bf576037362f06251abc7",
+        "status": "not-attempted"
       }
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
   "openChoices": [],
   "drive": {
-    "waves": 1,
+    "waves": 2,
     "stop": {
       "at": "2026-12-28T00:29:02Z",
       "decision": "scope-gap",
@@ -5449,100 +5476,23 @@
       "at": "2026-12-28T00:29:22Z"
     },
     "deferredRun": {
-      "red": {
-        "head": "4b04f42a41530a88d78bf576037362f06251abc7",
-        "records": {
-          "P229.2": "2026-12-27T23:54:28Z.b49b64",
-          "P229.3": "2026-12-27T22:35:45Z.ab0344",
-          "P229.5": "2026-12-27T22:06:37Z.979842"
-        },
-        "failing": {
-          "every suite (a deferred widening)": [
-            "P229.2",
-            "P229.3",
-            "P229.5"
-          ]
-        },
-        "tails": {
-          "every suite (a deferred widening)": "mber there is refused with a finding naming the key - the schema's string rule is what keeps the reader's value a string: ok=([], []) bad=([], ['meta.buildCommands.preGate is integer, the schema admits string - the published schema refuses this value; validate-manifest will refuse it from 4.0.0 (a warning in 3.x)'])\n\nSELFTEST FAILED: 71/75 cases passed\n\nFAIL  tests/test__manifest_vocab.py: exited 1\nskipped: 10 cases in 6 files, each counted as passed in the total below\n203/204 files ok, 23218 cases\ncoverage: 170 shipped and development modules, each with a suite in tests/ or a named exemption\n"
-        },
-        "failed": {
-          "every suite (a deferred widening)": [
-            "tests/test__manifest_vocab.py"
-          ]
-        },
-        "cases": {
-          "every suite (a deferred widening)": [
-            "tests/test__manifest_vocab.py: FAIL mv18 every KNOWN_* set still agrees with audit-plan.schem...",
-            "tests/test__manifest_vocab.py: FAIL mv39 ...and both directions of that agreement really land...",
-            "tests/test__manifest_vocab.py: FAIL mv44 ...and both directions of that agreement really land...",
-            "tests/test__manifest_vocab.py: FAIL mv57 ...and dropping either key from a copy of its set na..."
-          ]
-        },
-        "at": "2026-12-28T00:26:49Z",
-        "held": [
-          ".claude/hooks/arm-release-bypass.py",
-          ".claude/hooks/guard-release.py",
-          ".claude/hooks/guard-uncommitted.py",
-          ".claude/hooks/require-claim-block.py",
-          "tests/test__ado_connect.py",
-          "tests/test__ado_conventions.py",
-          "tests/test__ado_drift.py",
-          "tests/test__ado_fetch.py",
-          "tests/test__ado_fields.py",
-          "tests/test__ado_parent.py",
-          "tests/test__ado_tracked.py",
-          "tests/test__affected_tests.py",
-          "tests/test__areas.py",
-          "tests/test__branch.py",
-          "tests/test__claude_home.py",
-          "tests/test__clause_coverage.py",
-          "tests/test__cli_fmt.py",
-          "tests/test__commit_trail.py",
-          "tests/test__config.py",
-          "tests/test__config_rules.py",
-          "tests/test__config_rules_lints.py",
-          "tests/test__decide.py",
-          "tests/test__demo_cast.py",
-          "tests/test__deps.py",
-          "tests/test__doctor_ado.py",
-          "tests/test__doctor_completions.py",
-          "tests/test__doctor_hygiene.py",
-          "tests/test__doctor_policy.py",
-          "tests/test__doctor_report.py",
-          "tests/test__doctor_setup.py",
-          "tests/test__doctor_trail.py",
-          "tests/test__evidence_io.py",
-          "tests/test__evidence_view.py",
-          "tests/test__excerpt.py",
-          "tests/test__filed_returns.py",
-          "tests/test__fmt.py",
-          "tests/test__gate_derive.py",
-          "tests/test__gate_feed.py",
-          "tests/test__manifest_io.py",
-          "tests/test__manifest_merge.py",
-          "tests/test__output_lints.py",
-          "tests/test__worktrees.py",
-          "tests/test_gen_demo_manifest.py",
-          "tests/test_usage_ledger.py",
-          "tools/_suite.py",
-          "tools/gate-parity.py"
-        ],
-        "introducers": {
-          "every suite (a deferred widening)": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of every suite (a deferred widening) names a path at a line",
-            "text": [],
-            "fallback": []
-          }
-        },
-        "findings": [
-          "P229-R8"
-        ]
+      "checked": {
+        "P229.17-kll": "2026-12-28T00:33:30Z.a85d53",
+        "P229.2": "2026-12-27T23:54:28Z.b49b64",
+        "P229.3": "2026-12-27T22:35:45Z.ab0344",
+        "P229.5": "2026-12-27T22:06:37Z.979842"
       }
+    },
+    "wave": {
+      "id": "P229-w2",
+      "base": "3b7640039bdc27495946576f5fd36246a6b5af8f",
+      "tasks": [
+        "P229.4",
+        "P229.12"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
@@ -5553,18 +5503,146 @@
   },
   "startedAt": "2026-12-27T21:30:53Z",
   "ci": {
-    "runId": "52182220005",
-    "sha": "f5f99112bd4ba89d8f5b90e609b1a26b5e3592e1",
-    "at": "2026-12-27T23:56:53Z",
-    "conclusion": "success",
+    "runId": "52191355244",
+    "sha": "4b04f42a41530a88d78bf576037362f06251abc7",
+    "at": "2026-12-28T00:35:00Z",
+    "conclusion": "failure",
+    "failing": [
+      {
+        "job": "selftests (linux, stress 2)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (windows, plain 4)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (linux, plain 2)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (windows, plain 5)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (windows, cp1252 3)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (linux, floor 2)",
+        "steps": [
+          "verify slice"
+        ]
+      }
+    ],
+    "supersedes": "52182220005",
     "history": [
       {
         "runId": "52182220005",
         "sha": "f5f99112bd4ba89d8f5b90e609b1a26b5e3592e1",
         "conclusion": "success",
         "at": "2026-12-27T23:56:53Z"
+      },
+      {
+        "runId": "52191355244",
+        "sha": "4b04f42a41530a88d78bf576037362f06251abc7",
+        "conclusion": "failure",
+        "at": "2026-12-28T00:35:00Z",
+        "failing": [
+          {
+            "job": "selftests (linux, stress 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 4)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, plain 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 5)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, cp1252 3)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, floor 2)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
-    ]
+    ],
+    "red": {
+      "runId": "52191355244",
+      "sha": "4b04f42a41530a88d78bf576037362f06251abc7",
+      "conclusion": "failure",
+      "at": "2026-12-28T00:35:00Z",
+      "failing": [
+        {
+          "job": "selftests (linux, stress 2)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (windows, plain 4)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (linux, plain 2)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (windows, plain 5)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (windows, cp1252 3)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (linux, floor 2)",
+          "steps": [
+            "verify slice"
+          ]
+        }
+      ],
+      "openedBy": "52191355244"
+    }
   },
   "stageTiming": [
     {
@@ -5608,6 +5686,22 @@
       "endedAt": "2026-12-28T00:29:25Z",
       "seconds": 20,
       "basis": "journal drive.stop ts -> drive.answer ts"
+    },
+    {
+      "kind": "ciWait",
+      "startedAt": "2026-12-27T23:57:00Z",
+      "endedAt": "2026-12-28T00:35:05Z",
+      "seconds": 2285,
+      "basis": "the CI mark's dispatch at -> run 52191355244 read completed",
+      "head": "4b04f42a41530a88d78bf576037362f06251abc7"
+    },
+    {
+      "kind": "deferred",
+      "startedAt": "2026-12-28T00:35:13Z",
+      "endedAt": "2026-12-28T00:46:27Z",
+      "seconds": 674,
+      "basis": "drive.deferredRun.launch.at -> the result's write",
+      "head": "3b7640039bdc27495946576f5fd36246a6b5af8f"
     }
   ]
 }
