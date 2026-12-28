@@ -19121,9 +19121,9 @@ def _unrouted_stops(src, allowed):
             continue
         for call in ast.walk(fn):
             if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
-                    and call.func.id == "_stopped" and len(call.args) > 1):
+                    and call.func.id == "_stopped" and len(call.args) > 2):
                 continue
-            words = call.args[1]
+            words = call.args[2]
             if _is_paths_last(words) or (
                     isinstance(words, ast.Call)
                     and isinstance(words.func, ast.Name)
@@ -19141,19 +19141,118 @@ def _unrouted_stops(src, allowed):
 
 _PLANTED_STOPS = '''
 def bare(ctx, tree):
-    return _stopped(ctx, "the tree of P1.1 at %s is kept" % (tree,))
+    return _stopped(ctx, "environment", "the tree of P1.1 at %s is kept" % (tree,))
 def rooted(ctx, task):
-    return _stopped(ctx, "%s holds %s" % (ctx["gitRoot"], task["id"]))
+    return _stopped(ctx, "environment", "%s holds %s" % (ctx["gitRoot"], task["id"]))
 def routed(ctx, tree):
-    return _stopped(ctx, paths_last("the tree of P1.1 is kept", [("tree", tree)]))
+    return _stopped(ctx, "environment",
+                    paths_last("the tree of P1.1 is kept", [("tree", tree)]))
 def wrapper(tree):
     return paths_last("the tree of P1.1 is kept", [("tree", tree)])
 def wrapped(ctx, tree):
-    return _stopped(ctx, wrapper(tree))
+    return _stopped(ctx, "environment", wrapper(tree))
 def pathless(ctx, task):
-    return _stopped(ctx, "%s is not pending" % (task["id"],))
+    return _stopped(ctx, "environment", "%s is not pending" % (task["id"],))
 def excused(ctx, follower):
-    return _stopped(ctx, "the recipe for %s failed" % (follower["path"],))
+    return _stopped(ctx, "outside-edit",
+                    "the recipe for %s failed" % (follower["path"],))
+'''
+
+
+# The functions whose stops persist and are not yet decisions, with how many
+# such stops each holds. A new persisting stop cannot land without a row here,
+# and a row whose stops became decisions is stale and must go.
+_OWED_DECISION_SITES = {
+    "reviewer_unread": 1, "reviewer_session_step": 2, "scope_gate": 1,
+    "ci_red_stop": 1, "unsettled_stop": 1, "phase_review_session_step": 2,
+    "collective_return_unread": 1, "phase_return_unread_answer": 1,
+    "validation_step": 5, "hand_back": 2, "review_high_fix": 1,
+    "blocked_tree_stop": 1, "cap_stop": 1, "review_findings_step": 1,
+    "lint_probe": 3, "fix_refused_filing": 1, "deferred_red_answer": 1,
+    "drive_task": 1, "red_gate_stop": 1,
+}
+
+# A remedy naming one of these is a plugin verb the drive should run as an
+# answer, so an `environment` or `outside-edit` stop may not name it.
+_PLUGIN_VERB_WORDS = ("audit-task.py", "/audit:", "commit-task-work.py",
+                      "--accept-open", "by hand")
+
+# The functions that may stop with `relayed`: the relay itself and the one
+# stop re-emitting a relay it kept.
+_RELAYED_SITES = ("relay_refusal", "stop")
+
+_STOP_MAKERS = ("_stopped", "_stop_text")
+
+
+def _stop_kind_violations(src, kinds, owed):
+    """`{rule: [where]}` over the module source `src`: every `_stopped` or
+    `_stop_text` call whose kind is not a literal of `kinds`
+    (`kind`), an `environment`/`outside-edit` one whose literal words name a
+    plugin verb (`verb`), a `relayed` one outside `_RELAYED_SITES`
+    (`relayed`), an `owed-decision` count per function differing from `owed`
+    - a missing row and a stale row alike (`owed`) - and an `E_STOPPED` in a
+    return or an assignment inside a function other than the two makers
+    (`direct`)."""
+    found = {"kind": [], "verb": [], "relayed": [], "owed": [], "direct": []}
+    counted = {}
+
+    def visit(node, fn):
+        for child in ast.iter_child_nodes(node):
+            inner = child.name if isinstance(child, ast.FunctionDef) else fn
+            if (fn is not None and fn not in _STOP_MAKERS
+                    and isinstance(child, (ast.Return, ast.Assign))
+                    and child.value is not None
+                    and any(isinstance(n, ast.Name) and n.id == "E_STOPPED"
+                            for n in ast.walk(child.value))):
+                found["direct"].append("%s:%d" % (fn, child.lineno))
+            if (isinstance(child, ast.Call) and isinstance(child.func, ast.Name)
+                    and child.func.id in _STOP_MAKERS
+                    and fn not in _STOP_MAKERS):
+                at = "%s:%d" % (fn, child.lineno)
+                kind = child.args[1] if len(child.args) > 2 else None
+                if not (isinstance(kind, ast.Constant)
+                        and kind.value in kinds):
+                    found["kind"].append(at)
+                    kind = None
+                kind = kind.value if kind is not None else None
+                words = " ".join(
+                    n.value for n in ast.walk(child.args[-1])
+                    if isinstance(n, ast.Constant) and isinstance(n.value, str))
+                if kind in ("environment", "outside-edit") and any(
+                        v in words for v in _PLUGIN_VERB_WORDS):
+                    found["verb"].append(at)
+                if kind == "relayed" and fn not in _RELAYED_SITES:
+                    found["relayed"].append(at)
+                if kind == "owed-decision":
+                    counted[fn] = counted.get(fn, 0) + 1
+            visit(child, inner)
+
+    visit(ast.parse(src), None)
+    found["owed"] = sorted(
+        "%s holds %d, the table %d" % (name, counted.get(name, 0),
+                                       owed.get(name, 0))
+        for name in set(counted) | set(owed)
+        if counted.get(name, 0) != owed.get(name, 0))
+    return found
+
+
+_PLANTED_KINDS = '''
+def kindless(ctx):
+    return _stopped(ctx, "git could not read the tree")
+def unknown(ctx):
+    return _stopped(ctx, "transient", "git could not read the tree")
+def verbal(ctx, task):
+    return _stopped(ctx, "outside-edit",
+                    "run audit-task.py block %s" % (task["id"],))
+def unowed(ctx):
+    return _stopped(ctx, "owed-decision", "the round cap is spent")
+def borrowed(ctx, text):
+    return _stop_text(ctx, "relayed", text)
+def direct(ctx):
+    return E_STOPPED, "stopped - the tree moved"
+def compliant(ctx):
+    return _stopped(ctx, "outside-edit",
+                    "set review.maxRounds in the config, then next")
 '''
 
 
@@ -19228,6 +19327,86 @@ def _stop_wording_cases(check, M):
           "%r" % ((planted, planted_stale),),
           [u.split(":")[0] for u in planted] == ["bare", "rooted"]
           and planted_stale == ["gone tree"])
+    three, _ = _unrouted_stops(
+        'def kept(ctx, tree):\n'
+        '    return _stopped(ctx, "environment", "%s is kept" % (tree,))\n', {})
+    check("ps3 the walk reads a stop's words, the argument after its kind: an "
+          "unrouted path in a three-argument `_stopped` is named, once: %r"
+          % (three,), [u.split(":")[0] for u in three] == ["kept"])
+
+    kinds = getattr(M._decide, "STOP_KINDS", {})
+    real = _stop_kind_violations(src, kinds, _OWED_DECISION_SITES)
+    check("kd1 every stop in the driver declares a kind of STOP_KINDS; no "
+          "environment or outside-edit stop names a plugin verb as its remedy; "
+          "relayed is declared only by the relay; the owed-decision stops "
+          "match the frozen table function by function, a stale row "
+          "included; and no E_STOPPED is returned or assigned outside the two "
+          "stop makers. Whether a stop's condition persists is a judgement "
+          "made at the raise site and reviewed there: %r" % (real,),
+          bool(kinds) and all(v == [] for v in real.values()))
+    planted = _stop_kind_violations(
+        _PLANTED_KINDS, kinds, {"gone": 1})
+    names = dict((k, sorted(set(w.split(":")[0] for w in v)))
+                 for k, v in planted.items() if k != "owed")
+    check("kd2 the stop-kind lint is pinned both ways on a planted module: a "
+          "stop with no kind and one with an unknown kind, an outside-edit "
+          "remedy naming audit-task.py, an owed-decision outside the table, a "
+          "stale table row, a borrowed relayed and a bare E_STOPPED return "
+          "are each named; the compliant stop is not: %r" % (names,),
+          names == {"kind": ["kindless", "unknown"], "verb": ["verbal"],
+                    "relayed": ["borrowed"], "direct": ["direct"]}
+          and sorted(planted["owed"]) == [
+                        "gone holds 0, the table 1",
+                        "unowed holds 1, the table 0"])
+
+    scratch = _harness.fixture_root("drive-stop-kind-")
+    try:
+        mpath = os.path.join(scratch, "plan.json")
+        with open(mpath, "w", encoding="utf-8") as fh:
+            json.dump(_plan(TASKS[:1], ("true",)), fh)
+        try:
+            ctx = _corpus_ctx(mpath)
+            code, said = M._stopped(ctx, "environment",
+                                    "git could not read the phase checkout")
+            stopped = M.signal(ctx, code, said)
+            bare = _corpus_ctx(mpath)
+            plain = M.signal(bare, M.E_STOPPED, "%s P1: stopped - x" % (M.PREFIX,))
+            locked = _corpus_ctx(mpath)
+            lock = M.signal(locked, *M.relay_refusal(
+                locked, "audit-lock.py", 1, "the phase lock is held by s1"))
+            busy = _corpus_ctx(mpath)
+            index = M.signal(busy, *M.relay_refusal(
+                busy, "audit-task.py", 3, "the plan's index lock is held"))
+            held = _corpus_ctx(mpath)
+            held["stop"] = "stop-blocked"
+            blocked = M.signal(held, *M._stop_text(
+                held, "owed-decision", "%s P1: P1.1 is blocked" % (M.PREFIX,)))
+            refused = None
+            try:
+                M._stopped(_corpus_ctx(mpath), "transient", "x")
+            except ValueError as exc:
+                refused = str(exc)
+        except Exception as exc:                               # noqa: BLE001
+            stopped, plain, refused = {"raised": repr(exc)}, {}, None
+            lock, index, blocked = {}, {}, {}
+    finally:
+        _harness.remove_tree(scratch)
+    check("kd3 a `--signal` stop on an environment stop carries "
+          "stopKind environment with its step still stopped; a stop no maker "
+          "kinded carries no stopKind; and a kind outside STOP_KINDS raises "
+          "ValueError: %r" % ((stopped.get("stopKind"), stopped.get("step"),
+                               plain.get("stopKind", "absent"), refused),),
+          stopped.get("stopKind") == "environment"
+          and stopped.get("step") == "stopped"
+          and "stopKind" not in plain and refused is not None
+          and "transient" in refused)
+    named = [(s.get("step"), s.get("stopKind")) for s in (lock, index, blocked)]
+    check("kd4 a named stop carries its kind too: a relayed audit-lock.py "
+          "refusal is step stop-lock and an index-lock refusal step "
+          "stop-index-lock, each stopKind relayed, and the stalled task's "
+          "stop-blocked is stopKind owed-decision: %r" % (named,),
+          named == [("stop-lock", "relayed"), ("stop-index-lock", "relayed"),
+                    ("stop-blocked", "owed-decision")])
 
 
 def _stand_patch(M, root, mpath, task_id):
@@ -34568,7 +34747,8 @@ def _prs_resumed_step(M, root, first_invoked, resumed_session):
         submitted.append((args.slice, text))
         if PRS_SKILL in (json.loads(text).get(M.INVOKED_FIELD) or []):
             return 0, None
-        return M._stopped(ctx_, "the phase return does not name the review skill")
+        return M._stopped(ctx_, "outside-edit",
+                              "the phase return does not name the review skill")
     M.submit = judging
     setting = M.writer_setting(ctx["config"])[0]
     first = _runs_of(ctx["project"], M.phase_review_session_dispatch(
@@ -34654,7 +34834,7 @@ def _phase_review_refused_units(check, M):
 
         def refusing(ctx_, manifest, args, cmd, text):
             submitted.append((args.slice, text))
-            return M._stopped(ctx_, refusal)
+            return M._stopped(ctx_, "environment", refusal)
         M.submit = refusing
         setting = M.writer_setting(ctx["config"])[0]
         first = _runs_of(ctx["project"], M.phase_review_session_dispatch(ctx, phase, head,

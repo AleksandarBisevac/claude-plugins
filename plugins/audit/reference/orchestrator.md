@@ -734,6 +734,18 @@ of `dispatch` (an agent to send, its prompt naming `drive-phase.py brief --role`
 decision you answer), `ask` (one the human answers first), `review` (the phase review's triage),
 `wait` (something outside the drive finishes first), `done` and `stop`. `drive-phase.py`'s
 `SIGNAL_VERBS` maps every step to one, and `test_drive_phase.py` fails a step that has none.
+
+Every step a stop made - `stopped`, `stop-lock`, `stop-index-lock`, `stop-blocked` - carries
+`stopKind` in the `--signal` JSON, one of `_decide.STOP_KINDS`. It tells you
+whether waiting can clear it: `environment` was a failed or unreadable read at that call and may
+clear on the next `next`; `outside-edit` owes the edit its words name - config, the work tree, a
+command the plan names - and asks again only once that edit is made. Nothing else is a stop you
+act on: a `verb-refusal` refuses the verb you invoked, a `relayed` stop is a sub-verb's refusal
+whose remedy and persistence are that verb's own (a held lock clears once released), an
+`answer-outcome` is
+recomputed as a decision on the next `next`, `terminal` stands, a `defect` needs a code fix, and
+`owed-decision` is a persisting stop the drive has not yet turned into a decision.
+
 `next <phase> --explain <subject>` prints the step whole: the decision with its options, the
 rule, a stop's own words, read-only. Relay the line and lay no other progress out by hand; nothing checks
 either, so the run's transcript is the only record of it. One line is yours,

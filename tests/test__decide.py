@@ -357,6 +357,17 @@ def _cases(check):
           and tuple(needs) == ("block",)
           and M.verb_of("decide-deferred-red") == "ask")
 
+    kinds = getattr(M, "STOP_KINDS", None)
+    want = ("environment", "outside-edit", "verb-refusal", "answer-outcome",
+            "terminal", "defect", "relayed", "owed-decision")
+    check("sd1 STOP_KINDS names every drive stop kind, in order, each with a "
+          "one-sentence definition, and holds no kind a stop may not declare "
+          "(a membership test is what refuses one): %r" % (kinds,),
+          isinstance(kinds, dict) and tuple(kinds) == want
+          and all(isinstance(d, str) and d.strip().endswith(".")
+                  for d in kinds.values())
+          and "stopped" not in kinds and "unknown" not in kinds)
+
     _clause_gap_cases(check)
     _clause_gap_prose_cases(check)
     _answer_cases(check)

@@ -239,6 +239,30 @@ DECISIONS = {
     "not-fast-forward": (("no-ff", "leave"), ("leave",)),
 }
 # The decisions sign-off owns, answered by `apply_phase_answer`.
+# What a drive stop is, by whether its condition holds again on the next
+# `next`. A stop whose condition persists is owed as a decision with an answer
+# that changes an input to it; `owed-decision` marks one not yet converted.
+STOP_KINDS = {
+    "environment": "git, a file, a process or a launch failed or was "
+                   "unreadable at this call; the next `next` asks again.",
+    "outside-edit": "the remedy is an edit only a human can make outside the "
+                    "plugin's records - config, the work tree, a command the "
+                    "plan names; the words name that edit and never a "
+                    "plugin verb.",
+    "verb-refusal": "refuses the caller's own invocation - submit, --slice, "
+                    "deferred-run - and is not printed by `next` as a step.",
+    "answer-outcome": "an answer could not be carried out, and the decision "
+                      "is recomputed with its answers on the next `next`.",
+    "terminal": "the step stands, and nothing re-asks it.",
+    "defect": "an input the drive built itself is malformed; only a code "
+              "fix clears it.",
+    "relayed": "a sub-verb's refusal in its own words and remedy; "
+               "persistence is the verb's.",
+    "owed-decision": "a stop whose condition persists, not yet converted to "
+                     "a decision.",
+}
+
+
 PHASE_DECISIONS = ("triage", "round-cap", "no-phase-review-return",
                    "phase-return-unread",
                    "invariant-breach", "gate-coverage", "runtime-boot",

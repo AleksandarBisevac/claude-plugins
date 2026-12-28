@@ -408,6 +408,9 @@ Everything below is an instruction to the model, and none of it is read from ref
 more: the step driver (`scripts/governance/drive-phase.py`) prints each rule at the step it
 applies to - its `STEPS` table, the "step" anchors below - and each agent reads its own in its
 prompt, the bulleted rules the `agents/*.md` anchors below open with.
+Every step a stop made, printed by `drive-phase.py next --signal`, carries `stopKind`, one of
+`_decide.STOP_KINDS`, for a loop that scripts against the signal; the vocabulary may grow and is
+not a compatibility promise.
 `_refs.followed_anchor_drift()` fails the build when a row names anything else, or a step that
 prints no rule; `tools/measure-context.py --gate` (in the source repository) holds that no pipeline
 command makes the main loop read a reference file first. Nothing returns a decision when one of these rules is broken,

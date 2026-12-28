@@ -1457,7 +1457,8 @@ def relay_refusal(ctx, script, code, text):
         kind = "stopped"
     ctx["stop"] = kind
     rule = STEPS[kind]["rule"]
-    return E_STOPPED, "\n".join([head, (text or "").rstrip("\n")] + list(rule))
+    return _stop_text(ctx, "relayed",
+                      "\n".join([head, (text or "").rstrip("\n")] + list(rule)))
 
 
 def _verb_or_stop(ctx, script, args, stdin=None):
@@ -1486,7 +1487,7 @@ def _verb_with_text(ctx, script, args, flag, text):
     if not text:
         return _verb_or_stop(ctx, script, list(args) + [flag, text or ""])
     if not text.strip():
-        return None, _stopped(ctx, "%s was built as %r, whitespace alone, which "
+        return None, _stopped(ctx, "defect", "%s was built as %r, whitespace alone, which "
                               "holds no text for %s to write; nothing was run"
                               % (flag, text, script))
     return _verb_or_stop(ctx, script, list(args) + [flag, "-"], stdin=text)
@@ -2885,7 +2886,7 @@ def decision(ctx, name, task, why, extra=None):
     and the offered answer would never leave the decision."""
     problem = writer_setting(ctx["config"])[1] if task else None
     if problem and "retry" in DECISIONS.get(name, ((),))[0]:
-        return _stopped(ctx, problem)
+        return _stopped(ctx, "outside-edit", problem)
     return park(ctx, dict({"decision": name,
                                   "task": task["id"] if task else None,
                                   "start": start_key(task) if task else None,
@@ -3772,7 +3773,7 @@ def dispatch(ctx, phase, task, role, tree=None, beside_gate=False,
     session, problem = task_writer(ctx, task) if role in (
         "executor", "reviewer") else (None, None)
     if problem or not session:
-        return _stopped(ctx, problem or NO_SESSION_STOP % (task["id"],))
+        return _stopped(ctx, "outside-edit", problem or NO_SESSION_STOP % (task["id"],))
     writer = session if role == "executor" else None
     # A reviewer here is always a session, which files nothing: its brief is
     # written without the return section an Agent reviewer's keeps.
@@ -3794,7 +3795,7 @@ def dispatch(ctx, phase, task, role, tree=None, beside_gate=False,
         refused = note_task(ctx, task, stop_note_text(
             task, role, "session" if writer else "agent"), stage_args(ctx, task))
         if refused is not None:
-            return _stopped(ctx, "the hand-out of %s's brief could not be "
+            return _stopped(ctx, "environment", "the hand-out of %s's brief could not be "
                             "recorded on the task (%s), and without it a resume "
                             "cannot tell the executor was handed anything; "
                             "nothing was dispatched" % (task["id"], refused))
@@ -3805,7 +3806,7 @@ def dispatch(ctx, phase, task, role, tree=None, beside_gate=False,
                        sort_keys=True, separators=(",", ":"))),
             stage_args(ctx, task))
         if refused is not None:
-            return _stopped(ctx, "the hand-out of %s's reviewer brief could not "
+            return _stopped(ctx, "environment", "the hand-out of %s's reviewer brief could not "
                             "be recorded on the task (%s), and without it the "
                             "next step cannot tell the reviewer was handed "
                             "anything; nothing was dispatched"
@@ -3815,7 +3816,7 @@ def dispatch(ctx, phase, task, role, tree=None, beside_gate=False,
     fix, spent, why_fix = (standing_review_fix(ctx, task) if writer
                            else (None, None, None))
     if why_fix is not None:
-        return _stopped(ctx, "%s, so whether %s's writer takes a phase review's "
+        return _stopped(ctx, "environment", "%s, so whether %s's writer takes a phase review's "
                         "findings is not known" % (why_fix, task["id"]))
     if spent:
         ctx["did"].append(_clip(spent, 160))
@@ -3976,7 +3977,7 @@ def writer_preflight(ctx, task):
     run will need could run, else the stop naming what keeps one from running
     (`preflight_problem`)."""
     problem = preflight_problem(ctx, task)
-    return _stopped(ctx, problem) if problem else None
+    return _stopped(ctx, "outside-edit", problem) if problem else None
 
 
 def sessions_dir(ctx):
@@ -4129,13 +4130,13 @@ def reviewer_dispatch(ctx, phase, task, session, brief, tree=None,
     reviewer role."""
     setting, problem = reviewer_session_setting(phase, session, ctx["config"])
     if problem:
-        return _stopped(ctx, problem)
+        return _stopped(ctx, "outside-edit", problem)
     try:
         with open(os.path.join(ctx["project"], brief), "r",
                   encoding="utf-8", newline="") as fh:
             brief_text = fh.read()
     except OSError as exc:
-        return _stopped(ctx, paths_last(
+        return _stopped(ctx, "environment", paths_last(
             "%s's reviewer brief could not be read, so the reviewer session "
             "has no input; nothing was dispatched" % (task["id"],),
             [("brief", brief), ("read", exc)]))
@@ -5009,7 +5010,7 @@ def reviewer_unread(ctx, task, run, seq):
         held[RESPENT_FIELD] = seq
         keep_writer(ctx, task, REVIEWER_KEY, held)
         return None
-    return _stopped(ctx, "%s's reviewer sessions %s opened no file, so no review "
+    return _stopped(ctx, "owed-decision", "%s's reviewer sessions %s opened no file, so no review "
                     "is on record (cannot-tell) and there is no third dispatch. "
                     "The task's notes name them; read the changed code and "
                     "file the reviewer's return by hand, or block the task." % (
@@ -5042,7 +5043,7 @@ def reviewer_session_step(ctx, manifest, task):
     if kind == "no-result":
         return None, None
     if kind == "uncountable":
-        return None, _stopped(ctx, "%s's reviewer session %s left a stream the "
+        return None, _stopped(ctx, "owed-decision", "%s's reviewer session %s left a stream the "
                               "drive cannot count tool calls in (%s), so whether "
                               "it opened a file is not known and nothing was "
                               "filed" % (task["id"], what[0]["session"], what[1]))
@@ -5064,7 +5065,7 @@ def reviewer_session_step(ctx, manifest, task):
     # refused decision's words, which are recorded and printed.
     machine = machine_path_refusal(ctx["project"], body)
     if machine:
-        return None, _stopped(ctx, "the reviewer return for %s: %s" % (
+        return None, _stopped(ctx, "owed-decision", "the reviewer return for %s: %s" % (
             task["id"], machine))
     target, phase = submit_target(manifest, task["id"])
     problems = submitted_shape("reviewer", body, [],
@@ -5093,7 +5094,7 @@ def reviewer_session_step(ctx, manifest, task):
         return None, (code, said)
     reviewer, problem = filed(ctx, task, "reviewer")
     if problem:
-        return None, _stopped(ctx, problem)
+        return None, _stopped(ctx, "environment", problem)
     return reviewer, None
 
 
@@ -5459,7 +5460,7 @@ def resume_writer(ctx, task, pending, tree=None):
         return stop
     writer, problem = task_writer(ctx, task)
     if problem or not writer:
-        return _stopped(ctx, problem or NO_SESSION_STOP % (task["id"],))
+        return _stopped(ctx, "outside-edit", problem or NO_SESSION_STOP % (task["id"],))
     held = writer_state(ctx, task)
     round_n = held["resumes"] + 1
     prompt = session_record(ctx, task, held["seq"])[:-len(".jsonl")] + ".prompt.md"
@@ -5472,7 +5473,7 @@ def resume_writer(ctx, task, pending, tree=None):
                 else resumed_corrections(ctx, task, pending.get("session"),
                                          pending.get(OPERATOR_REASON_KEY))))
     except OSError as exc:
-        return _stopped(ctx, paths_last(
+        return _stopped(ctx, "environment", paths_last(
             "the resume prompt for %s could not be written" % (task["id"],),
             [("why", exc), ("prompt", prompt)]))
     _record, argv = open_dispatch(ctx, task, round_n, lambda record: writer_argv(
@@ -7816,10 +7817,13 @@ def measure_launch(ctx, phase, task, launch):
     if row is None:
         said = "%s's base not measured: %s" % (task_id, why)
         keep(ran=True, done=True, unknowable=True, measurable=True, said=said)
-        return E_STOPPED, "%s %s: %s" % (PREFIX, ctx["phase"], said)
+        return _stop_text(ctx, "verb-refusal",
+                          "%s %s: %s" % (PREFIX, ctx["phase"], said))
     got = take_base(ctx, phase, task, row, held.get("memberTree"), keep, None)
-    code = E_OK if isinstance(got["reading"], dict) else E_STOPPED
-    return code, "%s %s: %s" % (PREFIX, ctx["phase"], got["said"])
+    text = "%s %s: %s" % (PREFIX, ctx["phase"], got["said"])
+    if isinstance(got["reading"], dict):
+        return E_OK, text
+    return _stop_text(ctx, "verb-refusal", text)
 
 
 def ran_open(ctx, task, held):
@@ -8133,12 +8137,12 @@ def note_mark(ctx, task, kind, value=None):
     fresh = plan_task(ctx, task)
     text = _fr.mark_note_text(ctx["project"], fresh, kind, value)
     if _journal_io.redacted_free_text(ctx["project"], text) != text:
-        return _stopped(ctx, "the %s mark of %s would not survive the save's "
+        return _stopped(ctx, "defect", "the %s mark of %s would not survive the save's "
                         "path scrub as written, so it was not noted, and "
                         "nothing is decided without it" % (kind, task["id"]))
     refused = note_task(ctx, fresh, text)
     if refused is not None:
-        return _stopped(ctx, "the %s mark of %s could not be noted on its start "
+        return _stopped(ctx, "environment", "the %s mark of %s could not be noted on its start "
                         "(%s), and nothing is decided without it; next asks "
                         "again once the refusal is cleared"
                         % (kind, task["id"], refused))
@@ -10237,7 +10241,7 @@ def widen_requested(ctx, task, pending):
         ctx, fresh, pending.get("session"), pending.get(OPERATOR_REASON_KEY))})
     refused = note_task(ctx, fresh, stop_note_text(fresh, "executor", "session"))
     if refused is not None:
-        return _stopped(ctx, "the widened scope of %s could not be noted as the "
+        return _stopped(ctx, "environment", "the widened scope of %s could not be noted as the "
                         "resumed session's hand-out (%s); nothing was "
                         "dispatched" % (task["id"], refused))
     stop = spend_run(ctx, fresh)
@@ -10954,13 +10958,14 @@ def prove_beside(ctx, task_id, token):
             ctx["did"].append(said if code is None else _clip(said, 300))
             keep_beside(ctx, task, dict(done, did=list(ctx["did"])))
         if code == E_STOPPED:
-            return E_STOPPED, said
+            return _stop_text(ctx, "verb-refusal", said)
     if why is None:
         return E_OK, ("%s %s: red-first proof of %s %s"
                       % (PREFIX, ctx["phase"], task_id, "held beside the gate"
                          if left is None else "left to the next step - " + left))
-    return E_STOPPED, ("%s %s: the red-first proof of %s did not hold - %s"
-                       % (PREFIX, ctx["phase"], task_id, _clip(why, 300)))
+    return _stop_text(ctx, "verb-refusal", (
+        "%s %s: the red-first proof of %s did not hold - %s"
+        % (PREFIX, ctx["phase"], task_id, _clip(why, 300))))
 
 
 # --- the fix leg beside the task gate ----------------------------------------------
@@ -11403,16 +11408,19 @@ def judge_review_session(ctx, task):
     body, why = (_cc.parse_answer(what[1]) if kind == "read"
                  else (None, "the session's outcome is %s" % (kind,)))
     if body is not None and review_sends_back(ctx, task, body):
-        return E_STOPPED, ("%s %s: the review of %s beside its gate sends it "
+        return _stop_text(ctx, "verb-refusal", (
+                           "%s %s: the review of %s beside its gate sends it "
                            "back; the gate's run is stopped"
-                           % (PREFIX, ctx["phase"], task["id"]))
+                           % (PREFIX, ctx["phase"], task["id"])))
     if body is None:
         # No readable return is not a review that sends nothing back: what the
         # session said is unknown, so the gate beside it does not run on.
-        return E_STOPPED, ("%s %s: the review of %s beside its gate left no "
+        return _stop_text(ctx, "verb-refusal", (
+                           "%s %s: the review of %s beside its gate left no "
                            "return the drive can read (%s; session exit %s, "
                            "%s); the gate's run is stopped" % (
-                               PREFIX, ctx["phase"], task["id"], why, code, kind))
+                               PREFIX, ctx["phase"], task["id"], why, code,
+                               kind)))
     return E_OK, ("%s %s: the review of %s beside its gate sends nothing back "
                   "(session exit %s, %s); the gate runs on" % (
                       PREFIX, ctx["phase"], task["id"], code, kind))
@@ -11588,7 +11596,7 @@ def writer_answer(ctx, manifest, phase, task, tree=None):
     not hold is named."""
     answer, gap, why = answer_reading(ctx, manifest, phase, task, tree)
     if why is not None:
-        return None, _stopped(ctx, why)
+        return None, _stopped(ctx, "environment", why)
     if gap is not None:
         return None, clauses_uncovered(ctx, task, *gap)
     return answer, None
@@ -11666,7 +11674,7 @@ def file_writer_return(ctx, manifest, phase, task, tree=None, gate=True):
         return stop
     drift, _changed = tree_since_proof(ctx, task, tree)
     if drift:
-        return _stopped(ctx, "the tree of %s moved while its proof ran (%s), so "
+        return _stopped(ctx, "environment", "the tree of %s moved while its proof ran (%s), so "
                         "nothing was filed; next proves it again"
                         % (task["id"], "; ".join(drift)))
     # A FIX LEG LEFT TO THE GATE IS FILED ONLY BOUND TO IT: the green run this
@@ -11738,7 +11746,7 @@ def file_writer_return(ctx, manifest, phase, task, tree=None, gate=True):
     # (`filed_over_run`).
     over, why_over = filed_over_run(ctx, task, gate)
     if why_over is not None:
-        return _stopped(ctx, "%s's return was not filed: %s" % (
+        return _stopped(ctx, "environment", "%s's return was not filed: %s" % (
             task["id"], why_over))
     if over is not None:
         body[_fr.FILED_OVER_FIELD] = over
@@ -12052,7 +12060,7 @@ def scope_gate(ctx, manifest, phase, task, tree=None):
     if word in (_tree_stamp.AGREES, _tree_stamp.NOT_DECLARED):
         return None
     if word == SCOPE_SETTLED:
-        return _stopped(ctx, "%s: whether its green was measured under the files "
+        return _stopped(ctx, "owed-decision", "%s: whether its green was measured under the files "
                         "it declares now is not established - %s; a run of the "
                         "gate would answer the same, and a close over it is "
                         "refused by the commit for the same reason"
@@ -12371,7 +12379,7 @@ def follow_red_gate(ctx, phase, task, text, tree=None):
     for follower in made:
         code, said = _evio.run_recipe(follower["recipe"], where)
         if code != 0:
-            return _stopped(ctx, "the recipe for %s %s: %s" % (
+            return _stopped(ctx, "outside-edit", "the recipe for %s %s: %s" % (
                 follower["path"], "could not run" if code is None else "exited %d"
                 % (code,), _excerpt.reason_of(*said) or "no output")), None
         ctx["did"].append("%s regenerated by its recipe" % (follower["path"],))
@@ -12906,7 +12914,8 @@ def ci_preflight(ctx):
     or no preflight is set."""
     conditions, problem = _config_rules.ci_preflight_setting(ctx["config"])
     if problem:
-        return (E_STOPPED, "CI not dispatched: %s" % (problem,))
+        return _stop_text(ctx, "outside-edit",
+                          "CI not dispatched: %s" % (problem,))
     if conditions is None:
         return None
     code, out, err = run_verb(ctx, "audit-status.py", [
@@ -12916,7 +12925,7 @@ def ci_preflight(ctx):
         return None
     said = _clip(((out or "") + (err or "")).strip()
                  or "exit %d" % (code,), 600)
-    return (E_STOPPED, "CI not dispatched: the preflight (audit-status.py "
+    return _stop_text(ctx, "outside-edit", "CI not dispatched: the preflight (audit-status.py "
             "--gate --ci-job --fail-on %s) failed with exit %d:\n%s\n%s" % (
                 ",".join(conditions), code, said, CI_PREFLIGHT_WAY_ON))
 
@@ -13033,7 +13042,7 @@ def ci_red_stop(ctx, phase, what):
         then = ("the head is the one CI graded red, so add a task that fixes "
                 "it (`/audit:task add`) - a task gate does not count this "
                 "record - and the run at its head is read the same way")
-    return _stopped(ctx, "%s is held: CI is red at the phase head - %s. %s. %s"
+    return _stopped(ctx, "owed-decision", "%s is held: CI is red at the phase head - %s. %s. %s"
                     % (what, ci_red_said(red), then, CI_WAY_ON))
 
 
@@ -14621,7 +14630,7 @@ def close_task(ctx, phase, task, intent_basis=None):
     asked after the close."""
     reviewer, problem = filed(ctx, task, "reviewer")
     if problem:
-        return E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], problem)
+        return _stopped(ctx, "environment", problem)
     findings = with_comment_findings(ctx, load_phase(ctx)[0],
                                      (reviewer or {}).get("findings") or [],
                                      plan_task(ctx, task))
@@ -14732,7 +14741,7 @@ def close_task(ctx, phase, task, intent_basis=None):
             # The close above already stands, and `next` does not come back to
             # a closed task: the refusal's own "next asks again" would be
             # false here, so the stop says what is owed and to whom.
-            return _stopped(ctx, "%s closed, but the note that asks the "
+            return _stopped(ctx, "terminal", "%s closed, but the note that asks the "
                             "reviewer's %s was refused, and no next call asks "
                             "them again - the answer must be given by hand, "
                             "at sign-off" % (task["id"], items))
@@ -14814,7 +14823,7 @@ def advance(ctx, manifest, phase, task, tree=None):
         return settled
     executor, problem = filed(ctx, task, "executor")
     if problem:
-        return E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], problem)
+        return _stopped(ctx, "environment", problem)
     if executor is not None:
         queue_agent_stage(ctx, task, "executor")
     turn, _none = _advance_plan("writer", _writer_facts(
@@ -14854,7 +14863,7 @@ def advance(ctx, manifest, phase, task, tree=None):
             return stop
         executor, problem = filed(ctx, task, "executor")
         if problem:
-            return E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], problem)
+            return _stopped(ctx, "environment", problem)
         turn, _none = _advance_plan("writer", _writer_facts(
             ctx, task, executor, False, lambda: refile_owed(ctx, task)))
     if turn == "redispatch-stale":
@@ -14876,7 +14885,7 @@ def advance(ctx, manifest, phase, task, tree=None):
         return dispatch(ctx, phase, task, "executor", tree)
     key, problem = review_key(ctx, phase, task)
     if problem:
-        return E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], problem)
+        return _stopped(ctx, "environment", problem)
     # ONE PLACE, FIRST: every verdict the start stored over a writer round the
     # task no longer holds is spent before any step reads one.
     fresh = spend_older_round(ctx, task)
@@ -14889,7 +14898,7 @@ def advance(ctx, manifest, phase, task, tree=None):
     # aside); `asked` is whether the shard holds any for the start.
     reviewer, problem = filed(ctx, task, "reviewer")
     if problem:
-        return E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], problem)
+        return _stopped(ctx, "environment", problem)
     asked = reviewer is not None or _fr.reviewer_record(fresh) is not None
     # Before the gate mark is read: a gate recorded under the old scope does
     # not make the new one decided, and the close refuses a changed list
@@ -15408,7 +15417,7 @@ def phase_setup_stop(ctx):
         made = {}
     made = made if isinstance(made, dict) else {}
     if code == SETUP_FAILED:
-        return _stopped(ctx, "the phase checkout's setup did not complete, so "
+        return _stopped(ctx, "environment", "the phase checkout's setup did not complete, so "
                         "no gate ran there - could not run, not red, and nothing "
                         "is charged to the task or the base; the next run sets "
                         "it up again: %s" % (_clip(made.get("error") or "", 200),))
@@ -16010,7 +16019,7 @@ def handout_refusal(ctx, task, argv):
     reason = said[-1] if said else "no reason given"
     if reason.startswith("[run-test-gate] "):
         reason = reason[len("[run-test-gate] "):]
-    return _stopped(ctx, "the gate line of %s is not handed out: "
+    return _stopped(ctx, "outside-edit", "the gate line of %s is not handed out: "
                          "run-test-gate.py refuses it - %s"
                     % (task["id"], _clip(reason, 600)))
 
@@ -16110,7 +16119,7 @@ def background_gate(ctx, phase, task, tree):
                 ctx, phase, task, tree, launched.get("argv"),
                 cancelled=cancelled, replaced=replaced)), None
     if why is not None:
-        return _stopped(ctx, why), None
+        return _stopped(ctx, "environment", why), None
     if found is None:
         # The wait prints the handed-out line again: a line the runner now
         # refuses - the tree it names moved, its integration was reopened -
@@ -16398,7 +16407,7 @@ def add_tree(ctx, task):
         made = {}
     path = made.get("path") if isinstance(made, dict) else None
     if code == SETUP_FAILED and path:
-        return None, _stopped(ctx, "the tree of %s is made, and its setup did "
+        return None, _stopped(ctx, "environment", "the tree of %s is made, and its setup did "
                               "not complete - could not run, not red, and no "
                               "attempt is spent; the next run sets it up again: "
                               "%s" % (task["id"], _clip(made.get("error") or "", 200)))
@@ -16520,7 +16529,7 @@ def commit_member_records(ctx, task):
     code, out, why = carry_git(ctx["gitRoot"], [
         "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames"])
     if code != 0:
-        return _stopped(ctx, paths_last(
+        return _stopped(ctx, "environment", paths_last(
             "what the phase checkout holds uncommitted could not be read, so the "
             "tree of %s is not cut" % (task["id"],),
             [("why", why or "git status exited %d" % (code,)),
@@ -16540,7 +16549,7 @@ def commit_member_records(ctx, task):
                  for p in entry.get("paths") or [])
     work = [p for p in dirty if p not in pending and p not in placed]
     if work:
-        return _stopped(ctx, paths_last(
+        return _stopped(ctx, "outside-edit", paths_last(
             "the phase checkout holds changes that are not the plan's record, so "
             "the tree of %s is not cut: its plan would be committed beside work "
             "nobody declared. Commit or remove them, then run again"
@@ -16619,7 +16628,7 @@ def unsettled_stop(ctx, task, tree):
     left = _worktrees.tree_unsettled(tree)
     if left["unsettled"] is False:
         return None
-    return _stopped(ctx, unsettled_said(ctx, task["id"], tree, left))
+    return _stopped(ctx, "owed-decision", unsettled_said(ctx, task["id"], tree, left))
 
 
 def advance_member(ctx, task, tree):
@@ -16674,7 +16683,7 @@ def advance_member(ctx, task, tree):
     # refused by the move already, and is `tree-not-moved` below.
     left = _worktrees.tree_unsettled(tree)
     if said["kept"] or left["unsettled"] is True:
-        return _stopped(ctx, unsettled_said(ctx, task["id"], tree, left,
+        return _stopped(ctx, "environment", unsettled_said(ctx, task["id"], tree, left,
                                             said["error"]))
     if not (said["advanced"] or said["already"]):
         refusal = said["refusal"] or {}
@@ -17530,19 +17539,19 @@ def keep_old_tree(ctx, task_id):
     still names is handed out again."""
     tree = member_tree(ctx, task_id)
     if not tree or not os.path.isdir(tree):
-        return None, _stopped(ctx, paths_last(
+        return None, _stopped(ctx, "answer-outcome", paths_last(
             "the tree of %s is not where it is recorded, so there is none to keep; "
             "nothing was recut" % (task_id,),
             [("recorded at", shown_tree(tree) or "no path recorded")]))
     held = _worktrees.read_provenance(tree, expect_task=str(task_id))
     if held.get("ours") is not True:
-        return None, _stopped(ctx, paths_last(
+        return None, _stopped(ctx, "answer-outcome", paths_last(
             "the tree of %s could not be kept; nothing was recut" % (task_id,),
             [("why", held.get("basis") or "its marker could not be read"),
              ("tree", shown_tree(tree))]))
     counts, why = _aside_counts(ctx, task_id)
     if counts is None:
-        return None, _stopped(ctx, paths_last(
+        return None, _stopped(ctx, "answer-outcome", paths_last(
             "the tree of %s could not be kept, since no key could be chosen that "
             "no kept tree's marker carries; nothing was recut" % (task_id,),
             [("why", why), ("tree", shown_tree(tree))]))
@@ -17561,7 +17570,7 @@ def keep_old_tree(ctx, task_id):
         # Nothing was moved, so nothing is owed: the note is taken back, and
         # one that cannot be is said beside the refusal.
         unnoted = note_mark(ctx, {"id": task_id}, REBIND_OWED, False)
-        return None, _stopped(ctx, paths_last(
+        return None, _stopped(ctx, "answer-outcome", paths_last(
             "the tree of %s could not be kept: its marker could not name %r; the "
             "tree and its marker are as they were, and nothing was recut"
             % (task_id, key), [("why", why), ("tree", shown_tree(tree))] + (
@@ -18402,7 +18411,7 @@ def redo_left(ctx, task_id, tree):
                                                  shlex.quote(kept))
 
     def stop(named, where):
-        return _stopped(ctx, paths_last(named, where + [
+        return _stopped(ctx, "relayed", paths_last(named, where + [
             ("patch", kept), ("take it away", take)]))
     if not tree:
         return stop("%s: git apply --3way finishes from it in the phase tree - "
@@ -18616,35 +18625,35 @@ def recut_tree(ctx, task):
         return redo_left(ctx, task["id"], tree)
     base, why = recut_standing(ctx, task, tree)
     if base is None:
-        return _stopped(ctx, paths_last(
+        return _stopped(ctx, "answer-outcome", paths_last(
             "redo refused for %s: nothing was recut and no attempt is spent - "
             "block, and a human settles it" % (task["id"],), [("why", why)]))
     records = member_records(ctx)
     work, why = tree_work(tree, records, task["id"])
     if work is None:
-        return _stopped(ctx, paths_last(
+        return _stopped(ctx, "answer-outcome", paths_last(
             "the work in the tree of %s could not be read, so nothing was recut "
             "and no attempt is spent" % (task["id"],), [("why", why)]))
     if work["base"] != base:
-        return _stopped(ctx, "redo refused: the work of %s was read over %s, not "
+        return _stopped(ctx, "answer-outcome", "redo refused: the work of %s was read over %s, not "
                         "its recorded base %s; nothing was recut, and its tree "
                         "and %s are as they were" % (
                             task["id"], work["base"][:12], base[:12], ref))
     untold, why = tree_undescribed(tree, records, work, strict=False)
     if untold is None:
-        return _stopped(ctx, paths_last(
+        return _stopped(ctx, "answer-outcome", paths_last(
             "whether the work of %s describes its tree whole could not be read, "
             "so nothing was recut and no attempt is spent" % (task["id"],),
             [("why", why)]))
     if untold:
-        return _stopped(ctx, "redo refused: the tree of %s holds what a recut "
+        return _stopped(ctx, "answer-outcome", "redo refused: the tree of %s holds what a recut "
                         "cannot carry - %s; "
                         "nothing was recut, and its tree and %s are as they "
                         "were - settle it in the tree and answer again, or "
                         "block" % (task["id"], _clip("; ".join(untold), 400), ref))
     head = git_head(ctx)
     if not head:
-        return _stopped(ctx, paths_last(
+        return _stopped(ctx, "answer-outcome", paths_last(
             "git named no HEAD to recut the tree of %s at; nothing was recut"
             % (task["id"],), [("checkout", ctx["gitRoot"])]))
     moved = []
@@ -18652,11 +18661,11 @@ def recut_tree(ctx, task):
     if carry:
         lost, newer, why = carry_beside_work(ctx, task["id"], records, work, carry)
         if lost is None:
-            return _stopped(ctx, paths_last(
+            return _stopped(ctx, "answer-outcome", paths_last(
                 "the work of %s could not be compared with %s; nothing was recut"
                 % (task["id"], ref), [("why", why)]))
         if lost:
-            return _stopped(ctx, "redo refused: %s holds %s as the work of %s and "
+            return _stopped(ctx, "answer-outcome", "redo refused: %s holds %s as the work of %s and "
                             "its tree no longer does, so a recut from the tree "
                             "would drop it; nothing was recut, and its tree and "
                             "%s are as they were"
@@ -18668,24 +18677,24 @@ def recut_tree(ctx, task):
     if work["patch"]:
         conflicts, why = recut_conflicts(ctx, work["patch"], head)
         if conflicts is None:
-            return _stopped(ctx, paths_last(
+            return _stopped(ctx, "answer-outcome", paths_last(
                 "whether the work of %s applies at the phase head %s could not be "
                 "checked; nothing was recut, and its tree and %s are as they were"
                 % (task["id"], head[:12], ref), [("why", why)]))
         if conflicts:
-            return _stopped(ctx, "redo refused: the work of %s conflicts at the "
+            return _stopped(ctx, "answer-outcome", "redo refused: the work of %s conflicts at the "
                             "phase head %s in %s; nothing was recut, and its tree, "
                             "its work and %s are as they were - block, or settle "
                             "the conflict in the tree and answer again"
                             % (task["id"], head[:12], ", ".join(conflicts), ref))
         moved, why = _changed_between(ctx["gitRoot"], work["base"], head)
         if moved is None:
-            return _stopped(ctx, paths_last(
+            return _stopped(ctx, "answer-outcome", paths_last(
                 "what the phase moved since the base of %s could not be read; "
                 "nothing was recut" % (task["id"],), [("why", why)]))
         why = keep_redo_work(ctx, task["id"], work, kept)
         if why:
-            return _stopped(ctx, paths_last(
+            return _stopped(ctx, "answer-outcome", paths_last(
                 "the work of %s could not be saved before its old tree was kept; "
                 "nothing was recut, and its tree and %s are as they were"
                 % (task["id"], ref), [("why", why)]))
@@ -18711,7 +18720,7 @@ def recut_tree(ctx, task):
     past, at = "once its old tree was kept", [("old tree", old["path"])]
 
     def after_kept(why, placed=()):
-        return _stopped(ctx, keeping(past, [("why", _clip(why, 300))]
+        return _stopped(ctx, "answer-outcome", keeping(past, [("why", _clip(why, 300))]
                                      + list(placed) + at))
     new, stop = add_tree(ctx, task)
     if stop is not None:
@@ -18729,12 +18738,12 @@ def recut_tree(ctx, task):
                                   told + [("undo", undone)])
             why = drop_redo_work(task["id"], kept, ctx["gitRoot"])
             if why:
-                return _stopped(ctx, paths_last(
+                return _stopped(ctx, "outside-edit", paths_last(
                     "redo refused: %s; the recut tree is taken down and its old "
                     "tree is the task's again, and what the redo kept could not "
-                    "be taken away; remove it by hand, then next" % (said,),
+                    "be taken away; remove it yourself, then next" % (said,),
                     told + [("not taken away", why)]))
-            return _stopped(ctx, paths_last(
+            return _stopped(ctx, "answer-outcome", paths_last(
                 "redo refused: %s; the recut tree is taken down, nothing was "
                 "recut, and its tree, its work and %s are as they were - block, "
                 "or have the setup leave the files the work changes as it "
@@ -18753,10 +18762,10 @@ def recut_tree(ctx, task):
     if work["patch"]:
         why = drop_redo_work(task["id"], kept, ctx["gitRoot"])
         if why:
-            return _stopped(ctx, paths_last(
+            return _stopped(ctx, "outside-edit", paths_last(
                 "the tree of %s is recut at %s and holds its work, its old tree "
                 "is kept, and what the redo kept could not be taken away; remove "
-                "it by hand, then next" % (task["id"], head[:12]),
+                "it yourself, then next" % (task["id"], head[:12]),
                 [("not taken away", why), ("old tree", old["path"])]))
     removed, why = remove_task_tree(ctx, old["path"], old["key"], records,
                                     carried=work["commit"])
@@ -18807,7 +18816,7 @@ def rebind_claim(ctx, task, tree, head, act):
     as it is; a task holding no record for its start has nothing to re-bind."""
     fresh, why = current_task(ctx, task)
     if why:
-        return _stopped(ctx, paths_last(
+        return _stopped(ctx, "environment", paths_last(
             "the tree of %s is recut, and its writer's claim record could not be "
             "read to re-bind it to the recut tree" % (task["id"],), [("why", why)]))
     record = _fr.writer_record(fresh)
@@ -19276,7 +19285,7 @@ def open_wave(ctx, picked, width, basis):
     """Record a wave of `picked` at the phase HEAD, and its `wave.start` row."""
     base = git_head(ctx)
     if not base:
-        return _stopped(ctx, paths_last("git named no HEAD, so a wave has no "
+        return _stopped(ctx, "environment", paths_last("git named no HEAD, so a wave has no "
                                         "commit to cut its trees from",
                                         [("checkout", ctx["gitRoot"])]))
     opened = drive_held(ctx).get(WAVES_FIELD)
@@ -19518,7 +19527,7 @@ def kept_tree_stop(ctx, task):
         unmarked = unmarked_tree(ctx, task)
         if unmarked is None:
             return None
-        return _stopped(ctx, paths_last(
+        return _stopped(ctx, "outside-edit", paths_last(
             "%s: the kept tree holding the task's work from an earlier wave "
             "carries no marker naming the task, so a wave would cut a fresh "
             "tree beside it rather than adopt it, and the serial step would run "
@@ -19527,7 +19536,7 @@ def kept_tree_stop(ctx, task):
             % (task["id"],),
             [("%s's tree" % (task["id"],), "%s (%s)" % (
                 shown_tree(unmarked[0]), unmarked[1]))]))
-    return _stopped(ctx, paths_last(
+    return _stopped(ctx, "outside-edit", paths_last(
         "%s has a kept tree holding its work from an earlier wave, and this "
         "step would run it in the phase tree instead - dispatched, gated and "
         "closed without that work. Drive the phase (next %s) at "
@@ -20143,7 +20152,7 @@ def finish(ctx, why):
     try:
         spend_drive_record(ctx)
     except ValueError as exc:
-        return _stopped(ctx, "the drive's record of the phase could not be spent "
+        return _stopped(ctx, "environment", "the drive's record of the phase could not be spent "
                         "(%s), so the lock is kept" % (exc,))
     stop = release_lock(ctx)
     if stop is not None:
@@ -20299,7 +20308,7 @@ def dispatch_phase_review(ctx, phase):
     reviewer Agent otherwise."""
     session, problem = writer_setting(ctx["config"])
     if problem or not session:
-        return _stopped(ctx, problem or NO_SESSION_STOP % (phase["id"],))
+        return _stopped(ctx, "outside-edit", problem or NO_SESSION_STOP % (phase["id"],))
     out, stop = _verb_or_stop(ctx, "audit-lookup.py", [
         ctx["manifest"], "brief", phase["id"], "--role", "phase",
         "--project", ctx["project"]])
@@ -20392,7 +20401,7 @@ def phase_review_session_dispatch(ctx, phase, head, session, parts,
         # Every problem the setting reports opens with the key it is about, so
         # the remedy names that key and no other.
         named = re.match(r"executor\.\w+", problem)
-        return _stopped(ctx, "the phase reviewer session for %s cannot be "
+        return _stopped(ctx, "outside-edit", "the phase reviewer session for %s cannot be "
                         "dispatched: the writer setting no longer reads "
                         "(%s); set %s again" % (
                             phase["id"], problem,
@@ -20400,7 +20409,7 @@ def phase_review_session_dispatch(ctx, phase, head, session, parts,
                                 WRITER_BUDGET_KEY,)))
     setting, problem = reviewer_session_setting(phase, session)
     if problem:
-        return _stopped(ctx, problem)
+        return _stopped(ctx, "outside-edit", problem)
     said = []
     for part in parts:
         node, key, held = phase_review_held(ctx, phase, head, part)
@@ -20559,7 +20568,7 @@ def phase_review_session_step(ctx, manifest, phase, head):
         if kind == "no-result":
             return None, None
         if kind == "uncountable":
-            return None, _stopped(ctx, "%s's phase reviewer session %s left a "
+            return None, _stopped(ctx, "owed-decision", "%s's phase reviewer session %s left a "
                                   "stream the drive cannot count tool calls in "
                                   "(%s), so whether it opened a file is not "
                                   "known and nothing was filed" % (
@@ -20574,7 +20583,7 @@ def phase_review_session_step(ctx, manifest, phase, head):
                 "nothing was filed" % (named, what["session"][:8]))
             if again is not None:
                 return None, again
-            return None, _stopped(ctx, "%s's phase reviewer sessions %s opened "
+            return None, _stopped(ctx, "owed-decision", "%s's phase reviewer sessions %s opened "
                                   "no file, so no review is on record "
                                   "(cannot-tell) and there is no third "
                                   "dispatch; read the phase's diff and file the "
@@ -20731,19 +20740,19 @@ def take_slice(ctx, phase, args, body):
     spec = _SLICE_SPEC.match(args.slice or "")
     head = whole_head(ctx, args.head)
     if not spec or not head:
-        return None, _stopped(ctx, "`--slice` is `<n>/<total>` and goes with the "
+        return None, _stopped(ctx, "verb-refusal", "`--slice` is `<n>/<total>` and goes with the "
                               "`--head` the slice's brief prints. Nothing filed.")
     number, total = int(spec.group(1)), int(spec.group(2))
     record, why = slices_record(ctx, phase["id"], head)
     if record is None:
-        return None, _stopped(ctx, "%s. Nothing filed." % (why,))
+        return None, _stopped(ctx, "verb-refusal", "%s. Nothing filed." % (why,))
     if total != len(record) or not 1 <= number <= total:
-        return None, _stopped(ctx, "slice %s names no slice of the %d that brief "
+        return None, _stopped(ctx, "verb-refusal", "slice %s names no slice of the %d that brief "
                               "was written as. Nothing filed." % (args.slice, len(record)))
     mine = record[number - 1]
     held = slice_return_paths(ctx, phase["id"], head, number)
     if os.path.exists(held):
-        return None, _stopped(ctx, "slice %d/%d of the review at head %s is "
+        return None, _stopped(ctx, "verb-refusal", "slice %d/%d of the review at head %s is "
                               "already filed and stays as filed. Nothing filed."
                               % (number, total, head[:12]))
     given, bad = (_fr.parse_shown(args.shown) if args.shown is not None
@@ -20761,7 +20770,7 @@ def take_slice(ctx, phase, args, body):
                                 ", ".join(mine.get("owed") or []) or "no task"))
     problems += submitted_shape("reviewer", body, [], root=ctx["project"])
     if problems:
-        return None, _stopped(ctx, "the slice return does not file. Nothing "
+        return None, _stopped(ctx, "verb-refusal", "the slice return does not file. Nothing "
                               "filed:\n%s" % ("\n".join("  " + p for p in problems)))
     write_json_atomic(held, body)
     ctx["did"].append("slice %d/%d of the phase review held" % (number, total))
@@ -21100,7 +21109,7 @@ def triage(ctx, manifest, phase):
     if not head:
         due, problem = review_due(ctx, manifest, phase)
         if problem:
-            return _stopped(ctx, problem)
+            return _stopped(ctx, "environment", problem)
         head = filed_at_head(ctx, phase) if due else None
         if due and not head:
             head = phase_review_resumed(ctx, phase)
@@ -21111,7 +21120,7 @@ def triage(ctx, manifest, phase):
         review, problem = _fr.phase_return_at(ctx["evidence"], phase, head,
                                               journal_rows(ctx))
         if problem:
-            return _stopped(ctx, problem)
+            return _stopped(ctx, "environment", problem)
         if review is None:
             took, said = phase_review_session_step(ctx, manifest, phase,
                                                    head)
@@ -21122,7 +21131,7 @@ def triage(ctx, manifest, phase):
                 review, problem = _fr.phase_return_at(
                     ctx["evidence"], phase, head, journal_rows(ctx))
                 if problem:
-                    return _stopped(ctx, problem)
+                    return _stopped(ctx, "environment", problem)
         if review is None:
             return decision(ctx, "no-phase-review-return", None, head[:12])
         found = review.get("findings") or []
@@ -21138,7 +21147,7 @@ def triage(ctx, manifest, phase):
             manifest, phase = load_phase(ctx)
         owed, problem = owed_tasks(ctx, phase)
         if problem:
-            return _stopped(ctx, problem)
+            return _stopped(ctx, "environment", problem)
         if owed:
             ctx["did"].append("phase review again: %s owed" % (", ".join(owed[:3]),))
             return dispatch_phase_review(ctx, phase)
@@ -21187,7 +21196,7 @@ def triage(ctx, manifest, phase):
         "rounds": lambda: review_rounds(ctx, phase),
         "still": still, "after": after, "answers": answers, "said": said})
     if tail == "stop":
-        return _stopped(ctx, told)
+        return _stopped(ctx, "environment", told)
     if tail == "round-cap":
         # THE LOOP STOPS HERE, ONCE: another round is wanted and the cap is
         # spent, so the human is asked whether it is worth one - with what is
@@ -21716,7 +21725,7 @@ def collective_return_unread(ctx, node, key, held, run, text, reason, named,
     blocked = (signoff_held(ctx).get(RETURNS_BLOCKED_FIELD) or {}).get(
         run["session"])
     if blocked:
-        return _stopped(ctx, "%s %s left a return the drive cannot read (%s), "
+        return _stopped(ctx, "owed-decision", "%s %s left a return the drive cannot read (%s), "
                         "and a human blocked the phase on it: %s. Read its "
                         "stream %s and file the return by hand" % (
                             named, run["session"], reason, blocked,
@@ -21768,7 +21777,7 @@ def phase_return_unread_answer(ctx, phase, pending, answer, reason):
         hold_signoff(ctx, "the block answer", **{RETURNS_BLOCKED_FIELD: held})
         ctx["did"].append("%s blocked on the unreadable return of session %s"
                           % (phase["id"], session))
-        return _stopped(ctx, "%s is blocked on session %s's unreadable return: "
+        return _stopped(ctx, "owed-decision", "%s is blocked on session %s's unreadable return: "
                         "%s. Read its stream and file the return by hand"
                         % (phase["id"], session, _clip(reason.strip(), 200)))
     head, part = pending.get("head"), pending.get("part")
@@ -21803,7 +21812,7 @@ def validation_dispatch(ctx, phase, head, candidates):
     setting, problem = (reviewer_session_setting(phase, session) if session
                         else (None, problem))
     if problem:
-        return _stopped(ctx, problem)
+        return _stopped(ctx, "outside-edit", problem)
     node = validation_node(phase, head)
     ids = [f["id"] for f in candidates]
     seq = writer_state(ctx, node, VALIDATE_KEY)["seq"]
@@ -21870,11 +21879,11 @@ def validation_step(ctx, phase, head, candidates):
             ctx, what["record"]), what.get("argv") or [], "wait-validation",
             what.get("at"))
     if kind == "no-result":
-        return None, _stopped(ctx, "the validation session for %s produced no "
+        return None, _stopped(ctx, "owed-decision", "the validation session for %s produced no "
                               "result (%s), so no finding was validated" % (
                                   finding_list(ids), _clip(what["line"], 160)))
     if kind == "uncountable":
-        return None, _stopped(ctx, "validation session %s left a stream the drive "
+        return None, _stopped(ctx, "owed-decision", "validation session %s left a stream the drive "
                               "cannot count tool calls in (%s), so whether it "
                               "re-read the cited code is not known"
                               % (what[0]["session"], what[1]))
@@ -21886,7 +21895,7 @@ def validation_step(ctx, phase, head, candidates):
             warn(ctx, "validation session %s opened no file" % (
                 what["session"][:8],))
             return None, validation_dispatch(ctx, phase, head, candidates)
-        return None, _stopped(ctx, "validation sessions for %s opened no file, so "
+        return None, _stopped(ctx, "owed-decision", "validation sessions for %s opened no file, so "
                               "none of them re-read the cited code and no finding "
                               "was validated; there is no third dispatch" % (
                                   finding_list(ids),))
@@ -21901,7 +21910,7 @@ def validation_step(ctx, phase, head, candidates):
         phase, held.get("asked") or [], ids))
     got, problems = read_verdicts(answer, ids, unread_why)
     if problems:
-        return None, _stopped(ctx, "validation session %s validated nothing: %s"
+        return None, _stopped(ctx, "owed-decision", "validation session %s validated nothing: %s"
                               % (run["session"], "; ".join(problems)))
     reads = set().union(*[stream_reads(stream, ctx["project"])
                           for stream in whole_session_streams(held, run)])
@@ -21910,7 +21919,7 @@ def validation_step(ctx, phase, head, candidates):
         # A demotion stands on the code the pass read: one that read none of a
         # finding's cited files re-read nothing of it, and its verdict is not
         # taken - never a note, never held: the drive stops for a human.
-        return None, _stopped(ctx, "validation session %s withdrew or set aside "
+        return None, _stopped(ctx, "owed-decision", "validation session %s withdrew or set aside "
                               "%s without reading a file it cites (it read: %s), "
                               "so that verdict is not taken and nothing was "
                               "validated; a human settles it" % (
@@ -21978,7 +21987,7 @@ def hand_back(ctx, phase, head, blocking):
     for tid in sorted(by_task, key=_id_key):
         task = tasks.get(tid) or {}
         if task.get("status") != "done":
-            return _stopped(ctx, "the confirmed finding(s) %s cite lines %s's diff "
+            return _stopped(ctx, "owed-decision", "the confirmed finding(s) %s cite lines %s's diff "
                             "holds, and %s is %s, so there is no closed task to "
                             "re-open for its writer" % (
                                 finding_list(by_task[tid]), tid, tid,
@@ -21986,7 +21995,7 @@ def hand_back(ctx, phase, head, blocking):
         held = review_fix(task)
         carried, _handed, why = reopen_record(ctx, phase)
         if why is not None:
-            return _stopped(ctx, "%s, so whether %s was handed back before is "
+            return _stopped(ctx, "environment", "%s, so whether %s was handed back before is "
                             "not known" % (why, tid))
         # A hand-back the journal shows taken - its re-open cleared the
         # commit it names (`reopen_record`) - whose task closed again at no
@@ -21995,7 +22004,7 @@ def hand_back(ctx, phase, head, blocking):
                 and carried.get(str(held.get("from"))) == tid:
             # Its last hand-back closed at no commit of its own: re-opening it
             # again would run the same writer over the same findings without end.
-            return _stopped(ctx, "%s was re-opened for %s and closed again at no "
+            return _stopped(ctx, "owed-decision", "%s was re-opened for %s and closed again at no "
                             "new commit, so the finding(s) %s are still open and "
                             "%s is not re-opened again; fix them by hand or settle "
                             "each at sign-off" % (
@@ -22211,7 +22220,7 @@ def findings_dispatch(ctx, task, writer, brief, lines, head, last, tree=None,
         with open(brief, "r", encoding="utf-8") as fh:
             text = fh.read()
     except OSError as exc:
-        return _stopped(ctx, paths_last("the writer brief could not be read",
+        return _stopped(ctx, "environment", paths_last("the writer brief could not be read",
                                         [("why", exc), ("brief", brief)]))
     os.makedirs(os.path.dirname(prompt), exist_ok=True)
     with open(prompt, "w", encoding="utf-8", newline="\n") as fh:
@@ -22263,7 +22272,7 @@ def sendback_dispatch(ctx, phase, task, reviewer, owed, tree=None):
     findings, intent = owed
     writer, problem = task_writer(ctx, task)
     if problem or not writer:
-        return _stopped(ctx, problem or NO_SESSION_STOP % (task["id"],))
+        return _stopped(ctx, "outside-edit", problem or NO_SESSION_STOP % (task["id"],))
     stop = unsettled_stop(ctx, task, tree)
     if stop is not None:
         return stop
@@ -22364,7 +22373,7 @@ def review_high_fix(ctx, phase, task):
     the stop."""
     reviewer, problem = filed(ctx, task, "reviewer")
     if problem or reviewer is None:
-        return _stopped(ctx, "%s's review-high was answered fix, and no filed "
+        return _stopped(ctx, "environment", "%s's review-high was answered fix, and no filed "
                         "review of it could be read (%s); nothing was filed"
                         % (task["id"], problem or "none is filed"))
     holding = review_holding(ctx, task, reviewer)
@@ -22385,7 +22394,7 @@ def review_high_fix(ctx, phase, task):
             wanted.remove(key)
             ids.append(found["id"])
     if not ids:
-        return _stopped(ctx, "%s's review-high was answered fix, and the phase "
+        return _stopped(ctx, "owed-decision", "%s's review-high was answered fix, and the phase "
                         "review holds none of its findings open with no fix "
                         "task, so no fix task was added" % (task["id"],))
     stop = add_fix_tasks(ctx, fresh, ids)
@@ -22410,7 +22419,7 @@ def blocked_tree_stop(ctx, starting):
         return None
     paths, why = _scoped_commit.status_paths(ctx["gitRoot"])
     if paths is None:
-        return _stopped(ctx, "%s was not started: %s is blocked, and git would "
+        return _stopped(ctx, "environment", "%s was not started: %s is blocked, and git would "
                         "not say whether its declared files hold uncommitted "
                         "work (%s)" % (starting["id"], blocked[0]["id"], why))
     hc = _loader.load_hooks_config(modname="audit__config")
@@ -22426,7 +22435,7 @@ def blocked_tree_stop(ctx, starting):
         mine = aside_plan_paths(ctx, [p for p in paths if any(
             _task_outputs.covers(d, p) for d in declared)])
         if mine:
-            return _stopped(ctx, "%s was not started: blocked %s holds the tree "
+            return _stopped(ctx, "owed-decision", "%s was not started: blocked %s holds the tree "
                             "with uncommitted changes in files it declares (%s). "
                             "Revert them, or carry them (save a patch, then "
                             "/audit:task cancel %s), or unblock %s; next starts "
@@ -22495,7 +22504,7 @@ def cap_stop(ctx, phase, blocking, rounds, cap):
         refused = note_task(ctx, tasks[tid], text)
         if refused is not None:
             warn(ctx, "%s not noted: %s" % (tid, refused))
-    return _stopped(ctx, "review.maxRounds is %d and %d review round(s) are spent, "
+    return _stopped(ctx, "owed-decision", "review.maxRounds is %d and %d review round(s) are spent, "
                     "so no writer takes these confirmed finding(s) and the phase is "
                     "not signed off: %s. Raise review.maxRounds for another round, "
                     "or settle each at sign-off with audit-task.py signoff "
@@ -22521,10 +22530,10 @@ def review_findings_step(ctx, phase, review):
         return None
     head = git_head(ctx)
     if not head:
-        return _stopped(ctx, "git named no HEAD, so no finding can be judged at it")
+        return _stopped(ctx, "environment", "git named no HEAD, so no finding can be judged at it")
     carried, handed, why = reopen_record(ctx, phase)
     if why is not None:
-        return _stopped(ctx, "%s, so the commits a re-opened task carried and the "
+        return _stopped(ctx, "environment", "%s, so the commits a re-opened task carried and the "
                         "findings handed back are not known" % (why,))
     record = (task_commits(phase, carried), handed)
     found, why = sort_findings(ctx, phase, head, record)
@@ -22534,13 +22543,13 @@ def review_findings_step(ctx, phase, review):
             return said
         found, why = sort_findings(ctx, phase, head, record)
     if why is not None:
-        return _stopped(ctx, "git could not read a task's own diff for a confirmed "
+        return _stopped(ctx, "environment", "git could not read a task's own diff for a confirmed "
                         "finding, so whose lines it cites is not known: %s" % (why,))
     stop = resolve_fixed(ctx, found["fixed"])
     if stop is not None:
         return stop
     if found["unowned"]:
-        return _stopped(ctx, "the validation pass confirmed %s as blocking, and no "
+        return _stopped(ctx, "owed-decision", "the validation pass confirmed %s as blocking, and no "
                         "task's own diff holds a line it cites (or it cites none in "
                         "a form the drive reads), so no writer can take it: a human "
                         "decides - add a task that fixes it, or settle it at "
@@ -22554,7 +22563,7 @@ def review_findings_step(ctx, phase, review):
         return None
     filed_rounds, cap, problem = review_rounds(ctx, phase)
     if problem:
-        return _stopped(ctx, problem)
+        return _stopped(ctx, "environment", problem)
     rounds = max([filed_rounds] + [1 + len(handed.get(f["id"]) or [])
                                    for f, _owners in blocking])
     if rounds >= cap:
@@ -22668,7 +22677,7 @@ def chosen_phase_gate(ctx, phase, head, named=()):
                 ctx, phase, head, launched.get("argv"),
                 cancelled=cancelled, replaced=replaced)), None
     if why is not None:
-        return _stopped(ctx, why), None
+        return _stopped(ctx, "environment", why), None
     if found is None:
         return gate_wait_said(ctx, phase["id"], launched.get("at"),
                               launched.get("argv") or [],
@@ -22705,7 +22714,7 @@ def red_gate_stop(ctx, phase, out, err):
                  "%s --files <files>%s, then next %s" % (
                      phase["id"], " --failing-from %s" % (run_id.group(1),)
                      if run_id else "", ctx["phase"]))
-    return E_STOPPED, "\n".join(lines)
+    return _stop_text(ctx, "owed-decision", "\n".join(lines))
 
 
 # --- sign-off's lint probe --------------------------------------------------------
@@ -22888,7 +22897,7 @@ def lint_probe(ctx, phase, head):
     moved = (None if before is None or after is None
              else status_moved(before, after))
     if why is not None:
-        return _stopped(ctx, "the lint probe (meta.buildCommands.%s) %s, so the "
+        return _stopped(ctx, "owed-decision", "the lint probe (meta.buildCommands.%s) %s, so the "
                         "sign-off verb did not run%s; fix the command or what it "
                         "waits on, then next %s" % (
                             LINT_PROBE_KEY, why,
@@ -22896,11 +22905,11 @@ def lint_probe(ctx, phase, head):
                             % (_clip(", ".join(moved), 200),) if moved else "",
                             ctx["phase"]))
     if moved is None:
-        return _stopped(ctx, "git could not read the checkout's status around "
+        return _stopped(ctx, "environment", "git could not read the checkout's status around "
                         "the lint probe, so whether it restored the tree is "
                         "unknown and the sign-off verb did not run")
     if moved:
-        return _stopped(ctx, "the checkout changed while the lint probe ran (%s) "
+        return _stopped(ctx, "outside-edit", "the checkout changed while the lint probe ran (%s) "
                         "- a mutation it did not restore, or another session's "
                         "edit; the sign-off verb did not run. Put back only what "
                         "the probe left, then next %s"
@@ -22908,7 +22917,7 @@ def lint_probe(ctx, phase, head):
     if code == 1:
         rows = [ln.strip() for ln in text.splitlines()
                 if ln.strip().startswith(LINT_PROBE_NOT_PROVEN)]
-        return _stopped(ctx, "the lint probe found a guarded lint the phase "
+        return _stopped(ctx, "owed-decision", "the lint probe found a guarded lint the phase "
                         "changed that is not proven, so the sign-off verb did "
                         "not run:\n%s\n  fix it in a new task: audit-task.py add "
                         "\"<the fix>\" --phase %s --files <files>, then next %s"
@@ -22917,7 +22926,7 @@ def lint_probe(ctx, phase, head):
                            % (LINT_PROBE_NOT_PROVEN,),
                            phase["id"], ctx["phase"]))
     if code != 0:
-        return _stopped(ctx, "the lint probe (meta.buildCommands.%s) refused "
+        return _stopped(ctx, "owed-decision", "the lint probe (meta.buildCommands.%s) refused "
                         "(exit %d): %s" % (LINT_PROBE_KEY, code,
                                            _clip(_probe_summary(text), 200)))
     word = _LINT_PROBE_NONE if _LINT_PROBE_NONE in text else "green"
@@ -23308,7 +23317,7 @@ def apply_phase_answer(ctx, manifest, phase, pending, answer, reason,
         # The question stays open: the next `next` asks it again, and nothing
         # signs the phase off until a human answers booted.
         park(ctx, pending)
-        return _stopped(ctx, "the runtime boot was not confirmed (%s), so the "
+        return _stopped(ctx, "answer-outcome", "the runtime boot was not confirmed (%s), so the "
                         "phase is not signed off; answer booted once a human "
                         "has booted it, or decline with what failed"
                         % (_clip(reason, 120),))
@@ -23358,7 +23367,7 @@ def decline_answer(ctx, phase, name, reason):
     ctx["did"].append("%s declined" % (name,))
     if any(t.get("status") not in _mio.TERMINAL for t in _tasks(phase)):
         return None
-    return _stopped(ctx, "the human declined %s; their words are kept for the "
+    return _stopped(ctx, "answer-outcome", "the human declined %s; their words are kept for the "
                     "summary. %s" % (name, DECLINE_REMEDY % (phase["id"],
                                                              phase["id"])))
 
@@ -23525,14 +23534,14 @@ def drive_task(ctx):
             return _as_result(review_answer_owed(ctx, task)
                               or finish_task(ctx, task))
         if arm == "stop-unknown":
-            return _stopped(ctx, "%s has status %r, which the plan's vocabulary "
+            return _stopped(ctx, "outside-edit", "%s has status %r, which the plan's vocabulary "
                                  "does not hold, so the drive will not start it"
                             % (ctx["only"], task.get("status")))
         if arm == "stop-blocked":
             ctx["stop"] = "stop-blocked"
-            return E_STOPPED, "\n".join(blocked_stop(
+            return _stop_text(ctx, "owed-decision", "\n".join(blocked_stop(
                 "stop-blocked", [task], phase=ctx["phase"], task=task["id"],
-                why=_clip(str(task.get("blockedReason") or "no reason recorded"), 120)))
+                why=_clip(str(task.get("blockedReason") or "no reason recorded"), 120))))
         if arm == "start":
             stop = scope_gap(ctx, task) or start_task(ctx, task)
             if stop is not None:
@@ -23541,9 +23550,9 @@ def drive_task(ctx):
         said = advance(ctx, manifest, phase, task)
         if said is not None:
             return _as_result(said)
-    return E_STOPPED, ("%s %s: stopped - the drive of %s made no progress; run "
+    return _stopped(ctx, "defect", ("the drive of %s made no progress; run "
                        "with --verbose to see each verb's answer"
-                       % (PREFIX, ctx["phase"], ctx["only"]))
+                       % (ctx["only"],)))
 
 
 def drive(ctx, answer=None, reason=None, fixes=()):
@@ -23564,7 +23573,7 @@ def drive(ctx, answer=None, reason=None, fixes=()):
         code, said = drive_locked(ctx, answer, reason, fixes)
         settle_redo_pins(ctx)
     except ValueError as exc:
-        code, said = E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], exc)
+        code, said = _stopped(ctx, "defect", exc)
     except BaseException:
         # Not a stop this driver knows: give the lock back, then let it surface.
         if lock_held(ctx):
@@ -23721,7 +23730,7 @@ def drive_phase(ctx, phase):
     then sign-off once every one is terminal."""
     width, basis, problem = wave_width(ctx["config"])
     if problem:
-        return _stopped(ctx, problem)
+        return _stopped(ctx, "outside-edit", problem)
     if width > 1 and not drive_wave(phase):
         width, basis = hooks_width(ctx, width, basis)
     for _ in range(4 * len(_tasks(phase)) + 4):
@@ -23768,9 +23777,9 @@ def drive_phase(ctx, phase):
         said = advance(ctx, manifest, phase, task)
         if said is not None:
             return _as_result(said)
-    return E_STOPPED, ("%s %s: stopped - the drive made no progress over every "
+    return _stopped(ctx, "defect", ("the drive made no progress over every "
                        "step the plan allows; run with --verbose to see each "
-                       "verb's answer" % (PREFIX, ctx["phase"]))
+                       "verb's answer"))
 
 
 # --- the suites a task gate deferred, run before the next task starts --------
@@ -24778,7 +24787,7 @@ def fix_refused_filing(ctx, phase):
     red record, and a fix task added over them. None, or the stop."""
     red = deferred_held(ctx).get("red")
     if not isinstance(red, dict):
-        return _stopped(ctx, "deferred-red was answered fix, and the phase "
+        return _stopped(ctx, "owed-decision", "deferred-red was answered fix, and the phase "
                         "holds no red record to file the finding from")
     found = suite_only_findings(red)
     if not findings_held(load_phase(ctx)[1], found):
@@ -24814,7 +24823,7 @@ def deferred_red_answer(ctx, manifest, phase, pending, answer, reason):
                    if (ctx.get("carryTo") or "").strip() else
                    "--answer queued needs --to <task id>")
         if refused is not None:
-            return _stopped(ctx, "deferred-red was answered queued, and %s"
+            return _stopped(ctx, "answer-outcome", "deferred-red was answered queued, and %s"
                             % (refused,))
         target = ctx["carryTo"].strip()
 
@@ -24834,7 +24843,7 @@ def deferred_red_answer(ctx, manifest, phase, pending, answer, reason):
                        if live_fix_task(phase, f) is None)
         ids = [i for i in pending.get("findings") or [] if i in open_ids]
         if not ids:
-            return _stopped(ctx, "deferred-red was answered fix, and the phase "
+            return _stopped(ctx, "owed-decision", "deferred-red was answered fix, and the phase "
                             "review holds none of its findings (%s) open with "
                             "no fix task, so no fix task was added"
                             % (finding_list(pending.get("findings") or []),))
@@ -24975,7 +24984,7 @@ def deferred_run(ctx):
     manifest, phase = load_phase(ctx)
     launch = deferred_held(ctx).get("launch")
     if not isinstance(launch, dict) or not launch.get("owners"):
-        return _stopped(ctx, "no deferred-suite run is launched on the phase; "
+        return _stopped(ctx, "verb-refusal", "no deferred-suite run is launched on the phase; "
                         "next launches one when it is owed")
     suites = sorted(launch["owners"])
 
@@ -25040,12 +25049,15 @@ def deferred_run(ctx):
     record_phase_stage(ctx, "deferred", launch.get("at"), launch.get("head"),
                        "drive.deferredRun.launch.at -> the result's write")
     if inconclusive is not None:
-        return E_STOPPED, "%s %s: deferred suite(s) inconclusive: %s" % (
-            PREFIX, ctx["phase"], inconclusive_words(inconclusive))
+        return _stop_text(ctx, "verb-refusal", "%s %s: deferred suite(s) inconclusive: %s" % (
+            PREFIX, ctx["phase"], inconclusive_words(inconclusive)))
     red = sorted(s for s in ran if ran[s].get("code") != 0)
-    return (E_STOPPED if red else E_OK), "%s %s: deferred suite(s) %s" % (
+    said = "%s %s: deferred suite(s) %s" % (
         PREFIX, ctx["phase"], ("red: " + ", ".join(red)) if red
         else "green: " + ", ".join(suites))
+    if red:
+        return _stop_text(ctx, "verb-refusal", said)
+    return E_OK, said
 
 
 def _as_result(said):
@@ -25097,9 +25109,25 @@ def relayed_beside(ctx, stop, named, where):
     return code, lead + paths_last(named, list(where) + [("verb said", said)])
 
 
-def _stopped(ctx, why):
+def _stop_text(ctx, kind, text):
+    """`(E_STOPPED, text)` with the stop's kind on `ctx["stopKind"]`, for a
+    stop whose words are already whole. A kind outside `_decide.STOP_KINDS`
+    raises ValueError, so no stop reaches `--signal` without one."""
+    if kind not in _decide.STOP_KINDS:
+        raise ValueError("stop kind %r is not one of %s" % (
+            kind, ", ".join(_decide.STOP_KINDS)))
+    ctx["stopKind"] = kind
+    return E_STOPPED, text
+
+
+def _stopped(ctx, kind, why):
+    """The drive's `stopped - <why>` stop, of `kind` (`_decide.STOP_KINDS`).
+    Whether the condition persists to the next `next` is judged here, at the
+    raise site, and reviewed there."""
+    code, text = _stop_text(
+        ctx, kind, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], why))
     ctx["stop"] = "stopped"
-    return E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], why)
+    return code, text
 
 
 def submit_target(manifest, target):
@@ -25330,7 +25358,7 @@ def red_run(ctx, task, argv):
     kind, code, text = why
     if kind == "refused":
         return None, None, relay_refusal(ctx, "stamp-verification.py", code, text)
-    return None, None, _stopped(ctx, "the red-first helper gave no block (exit "
+    return None, None, _stopped(ctx, "verb-refusal", "the red-first helper gave no block (exit "
                                 "%d): %s Nothing filed." % (code, text))
 
 
@@ -25381,11 +25409,11 @@ def take_stamp(ctx, task, tree=None):
     line = taken.get("line") if isinstance(taken, dict) else None
     head = ((taken.get("stamp") or {}) if isinstance(taken, dict) else {}).get("head")
     if code != 0 or not isinstance(line, str) or not line.startswith(STAMP_TOKEN):
-        return None, _stopped(ctx, "the stamp is missing - `stamp-verification.py "
+        return None, _stopped(ctx, "verb-refusal", "the stamp is missing - `stamp-verification.py "
                               "take` exited %d with no %s line: %s Nothing filed."
                               % (code, STAMP_TOKEN, _excerpt.reason_of(err, out)))
     if not head:
-        return None, _stopped(ctx, paths_last(
+        return None, _stopped(ctx, "verb-refusal", paths_last(
             "the stamp is missing - git named no HEAD, so the stamp binds the "
             "claims to no tree. Nothing filed.",
             [("tree", tree or ctx["gitRoot"])]))
@@ -25405,19 +25433,19 @@ def submit_tree(ctx, phase, task):
     try:
         tree = member_tree(ctx, task["id"])
     except ValueError as exc:
-        return None, _stopped(ctx, "%s. Nothing filed." % (exc,))
+        return None, _stopped(ctx, "verb-refusal", "%s. Nothing filed." % (exc,))
     if tree:
         return tree, None
     if task["id"] in (drive_wave(phase).get("held") or []):
         keys = [key for key, _path in asides_of(ctx, task["id"])]
         if keys:
-            return None, _stopped(ctx, (
+            return None, _stopped(ctx, "verb-refusal", (
                 "the wave holds a tree for %s, and git lists none whose marker "
                 "names it: its marker now names %s, the key a redo keeps an old "
                 "tree under, so the redo stopped part way. next %s cuts the "
                 "task's tree again beside it; file there. Nothing filed."
                 % (task["id"], ", ".join(keys), ctx["phase"])))
-        return None, _stopped(ctx, "the wave holds a tree for %s, and git lists "
+        return None, _stopped(ctx, "verb-refusal", "the wave holds a tree for %s, and git lists "
                               "none whose marker names it: it is gone. Nothing "
                               "filed." % (task["id"],))
     return None, None
@@ -25551,22 +25579,22 @@ def submit(ctx, manifest, args, cmd, text):
     try:
         body = json.loads(text)
     except ValueError as exc:
-        return _stopped(ctx, "the return on stdin does not parse as JSON (%s). "
+        return _stopped(ctx, "verb-refusal", "the return on stdin does not parse as JSON (%s). "
                         "Nothing filed." % (exc,))
     machine = machine_path_refusal(ctx["project"], body)
     if machine:
-        return _stopped(ctx, "the %s return for %s: %s" % (
+        return _stopped(ctx, "verb-refusal", "the %s return for %s: %s" % (
             args.role, args.id, machine))
     if task is None and args.role == "reviewer":
         # Asked of each slice's return as well as a whole one: every slice's
         # brief carries the same review-skill section.
         skipped = skipped_review_skill(manifest, phase, body)
         if skipped:
-            return _stopped(ctx, skipped)
+            return _stopped(ctx, "verb-refusal", skipped)
     owed = task is not None and _fr.owes_red_first(task)
     executor = task is not None and args.role == "executor"
     if executor and owed and not cmd:
-        return _stopped(ctx, "%s is a tdd task, so its red-first block is the "
+        return _stopped(ctx, "verb-refusal", "%s is a tdd task, so its red-first block is the "
                         "helper's: name the test command after `--`. Nothing "
                         "filed." % (task["id"],))
     # A tdd task that owes nothing (`expectRedFirst` false) and is given no
@@ -25584,7 +25612,7 @@ def submit(ctx, manifest, args, cmd, text):
                                 root=None if executor else reviewed_root(ctx, task))
                if task is not None else [])
     if problems:
-        return _stopped(ctx, "the %s return for %s does not have the shape its "
+        return _stopped(ctx, "verb-refusal", "the %s return for %s does not have the shape its "
                         "role declares. Nothing filed:\n%s" % (
                             args.role, args.id,
                             "\n".join("  " + p for p in problems)))
@@ -25603,7 +25631,7 @@ def submit(ctx, manifest, args, cmd, text):
             return stop
         strays, basis, why = submit_strays(ctx, manifest, phase, task, tree)
         if strays and not tree:
-            return _stopped(ctx, strays_refusal(task, strays, basis))
+            return _stopped(ctx, "verb-refusal", strays_refusal(task, strays, basis))
         if strays:
             # A member's paths are settled by name before its review
             # (`stray_step`), from the list filed here, so the filing goes on
@@ -25672,7 +25700,7 @@ def submit(ctx, manifest, args, cmd, text):
         text = json.dumps(body, indent=2) + "\n"
     head = args.head
     if args.slice is not None and (task is not None or args.role != "reviewer"):
-        return _stopped(ctx, "`--slice` files one slice of a phase review: give a "
+        return _stopped(ctx, "verb-refusal", "`--slice` files one slice of a phase review: give a "
                         "phase id and `--role reviewer`. Nothing filed.")
     if args.slice is not None:
         whole, stop = take_slice(ctx, phase, args, body)
@@ -26143,6 +26171,10 @@ def signal(ctx, code, said):
             "warnings": list(ctx.get("warnings") or []),
             "explain": "\n".join([full] + ["prompt: %s" % (p,) for p in prompts]
                                  + notes + ["run: %s" % (r,) for r in runs])}
+    if fields is None and code == E_STOPPED and ctx.get("stopKind"):
+        # Every step a stop made carries the kind its maker declared, the
+        # named stops (`stop-lock`, `stop-index-lock`, `stop-blocked`) too.
+        said["stopKind"] = ctx["stopKind"]
     halts = list((fields or {}).get("halts") or [])
     if halts:
         said["halts"] = halts
@@ -26418,7 +26450,7 @@ def one_next(ctx, answer=None, reason=None, fixes=()):
     try:
         return drive(ctx, answer=answer, reason=reason, fixes=fixes)
     except ValueError as exc:
-        return E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], exc)
+        return _stopped(ctx, "defect", exc)
 
 
 def auto_next(args):
@@ -27020,8 +27052,7 @@ def restore_tree(ctx, task_id):
         code, text = E_USAGE, "%s %s: nothing restored - %s" % (
             PREFIX, ctx["phase"], said["error"])
     else:
-        code, text = E_STOPPED, "%s %s: stopped - %s" % (
-            PREFIX, ctx["phase"], said["error"])
+        code, text = _stopped(ctx, "verb-refusal", said["error"])
     if refused is not None:
         text = "%s\n%s" % (text, refused[1])
     return code, text
@@ -27057,7 +27088,7 @@ def run_base_run(args, out):
     try:
         code, text = base_run(ctx, args.id)
     except ValueError as exc:
-        code, text = E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], exc)
+        code, text = _stopped(ctx, "defect", exc)
     out(text)
     return code
 
@@ -27078,7 +27109,7 @@ def run_deferred_run(args, out):
     try:
         code, text = deferred_run(ctx)
     except ValueError as exc:
-        code, text = E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], exc)
+        code, text = _stopped(ctx, "defect", exc)
     out(text)
     return code
 
@@ -27099,7 +27130,7 @@ def run_review_beside(args, out):
     try:
         code, text = review_beside(ctx, args.id, args.launch)
     except ValueError as exc:
-        code, text = E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], exc)
+        code, text = _stopped(ctx, "defect", exc)
     out(text)
     return code
 
@@ -27121,7 +27152,7 @@ def run_prove_beside(args, out, verb=PROOF_VERB, run=None):
     try:
         code, text = run(ctx, args.id, args.launch)
     except ValueError as exc:
-        code, text = E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], exc)
+        code, text = _stopped(ctx, "defect", exc)
     out(text)
     return code
 

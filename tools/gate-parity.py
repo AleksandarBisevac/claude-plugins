@@ -1849,6 +1849,9 @@ NOT_AN_EXEMPTION = {
     "FINDINGS": "what each release-publication finding means, printed with it",
     "REFUSALS": "what each question a release check could not put means, printed "
                 "with it so a refusal cannot read as a clean run",
+    "STOP_KINDS": "the closed vocabulary a drive stop declares its kind from, "
+                  "each kind with its definition - every row narrows what a "
+                  "stop may be, and none excuses a stop from a rule",
     "WITHHELD_WHY": "refusal wording, and the opposite of an exemption: each row is "
                     "the clause printed to say why an answer of a refused commit "
                     "is withheld - a row adds a refusal rather than excusing a "
