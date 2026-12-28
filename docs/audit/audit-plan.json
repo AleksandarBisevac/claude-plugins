@@ -26454,7 +26454,7 @@
     {
       "id": "BUG-184-t0r",
       "title": "reference/orchestrator.md is over its measure-context ceiling at the phase head, so test_audit_task fb15/fb15c are red for every task",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-28T22:31:04Z",
       "reportedBy": null,
@@ -26464,8 +26464,8 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "89b9a0420",
+      "notes": "P231.24-t0r brought reference/orchestrator.md to 61986/62000; measure-context --gate shows no breach at the phase head."
     }
   ],
   "deferred": {

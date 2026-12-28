@@ -5545,7 +5545,7 @@
     {
       "id": "P231.6",
       "title": "A hand-back's holder is written on the finding (`heldBy`) by reopen --hands, and one reader refuses a second holder everywhere",
-      "status": "in_progress",
+      "status": "done",
       "description": "TODAY: a hand-back's ownership lives only in a task mark and a journal reason; `live_fix_task` (drive-phase.py ~20100) and `audit-task.py _fixes_targets` (~4635-4668, refusal ~4657) read only `fixTask`, so `add --fixes` (or the triage's fix answer) adds a second task for a finding a re-opened task already holds. Writing the hand-back into `fixTask` is WRONG: `done` runs `record_fix_on_findings` (~14413) on every finding naming the task and would mark it fixed with no validation re-read. FIX: (1) schema plugins/audit/schema/audit-plan.schema.json `$defs/finding` gains optional `heldBy` (a task id: the task a confirmed finding was handed back to; additive, additionalProperties is already true). (2) plugins/audit/scripts/manifest/_manifest_phases.py gains `live_holder(phase, finding)` - the pending or in_progress task `fixTask` names, else the one `heldBy` names, else None - beside `open_findings`, the one reader for verb and drive. (3) `audit-task.py reopen <id> --reason R --hands FID[,FID]` writes `heldBy` on each named finding of the task's phase in the SAME write as the re-open, journaled in the row's `changes`; it refuses (nothing written) a finding that is not open, not of that phase, or whose `live_holder` is another task. (4) `_fixes_targets` keeps refusing any finding that names a `fixTask` exactly as today (~4657, whatever that task's status - a finding whose fix task closed `--no-change` stays refused with today's words; narrowing that arm to `live_holder` would newly accept it, which is not this task's change), and also refuses one a live `heldBy` holder holds ('handed back to X'). (5) `_release_findings` (~5131) clears `heldBy` naming a cancelled task and points it at amend's successor (`to`), exactly as it does `fixTask`. Writing `fixTask` and `heldBy` in one write trips the co-write scanner unless `_manifest_merge.MERGE_UNITS` (finding rows ~218-222) holds a unit naming both: add `heldBy` to the finding unit `_release_findings` and `reopen --hands` write, with its case in tests/test__manifest_merge.py. (6) `_id_refs.SCALAR_REFS` gains `heldBy` so `move` rewrites it; `_manifest_crossrefs` warns on a dangling `heldBy` as it does for `fixTask`. DEPENDANTS you answer for: P232.24 adds `sameAs` on a finding: identity at filing, which is a different fact from `heldBy`, the hand-back holder. A `sameAs` finding is handed back through its target's holder and never gets its own. every `add --fixes` caller (the drive's triage `fix` answer and deferred-red `fix`); `cancel`, `amend`, `move`, `reopen` and their journal rows; `validate-manifest` (the warning); reference/verbs-in-full.md (reopen, add --fixes, the finding fields); tests/test_audit_task.py cases that pin the --fixes refusal wording; COMPATIBILITY.md needs no change (adding a key is free) - confirm. The drive starts writing and reading the field in the next task of this class; this task only adds the field, the verb flag and the reader. BASE: main after P228 has landed; the field-report and stale-fix tasks named in blockedBy land first, so re-read every line number at your base - they are numbers at the P228 head. Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint. No register ids anywhere.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "plugins/audit/schema/audit-plan.schema.json",
@@ -5595,14 +5595,23 @@
       ],
       "attempts": 2,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "59f383afe5f3",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P231.6.added.md, plugins/audit/README.md, plugins/audit/commands/task.md, plugins/audit/reference/verbs-in-full.md, plugins/audit/schema/audit-plan.schema.json, plugins/audit/scripts/manifest/_id_refs.py, plugins/audit/scripts/manifest/_manifest_crossrefs.py, plugins/audit/scripts/manifest/_manifest_merge.py, plugins/audit/scripts/manifest/_manifest_phases.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__id_refs.py, tests/test__manifest_crossrefs.py, tests/test__manifest_merge.py, tests/test__manifest_phases.py, tests/test_audit_task.py, tools/demo/gen-demo-manifest.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P231.6 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-28T22:26:00Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-28T22:56:33Z",
+      "verifiedBy": [
+        "tests/test_audit_task.py: `add --fixes R` after `reopen T --hands R` is refused naming T, nothing written; red at the phase head (no --hands flag, and --fixes accepts it)",
+        "tests/test_audit_task.py: after T is cancelled, `add --fixes R` is accepted (the twin: a released holder holds nothing), and the cancel row's changes name heldBy",
+        "tests/test_audit_task.py: `done` of a holder records no fix commit on a finding it only holds by heldBy (the finding stays open until the validation pass settles it); passes at the phase head - an allow twin and regression pin, claiming no red",
+        "tests/test__manifest_phases.py: live_holder answers the fixTask task, else the heldBy task, only while pending or in_progress; red at the phase head (no such function)",
+        "tests/test__id_refs.py: move rewrites heldBy",
+        "tests/test__manifest_crossrefs.py: a heldBy naming no task is warned like a dangling fixTask",
+        "tests/test_audit_task.py: `add --fixes R` for an open finding whose fixTask names a task closed --no-change is still refused with today's words (the twin keeping the fixTask arm unnarrowed); passes at the phase head - an allow twin and regression pin, claiming no red",
+        "tests/test__manifest_merge.py: a write setting fixTask and heldBy on one finding is one merge unit, and the co-write scanner stays quiet; red at the phase head"
+      ],
       "notes": [
         {
           "at": "2026-12-26T19:20:08Z",
@@ -5851,17 +5860,41 @@
             "ms": 115255,
             "basis": "durationMs in run 2026-12-28T22:52:02Z.12403e's record (run-test-gate --record)",
             "runId": "2026-12-28T22:52:02Z.12403e"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 89.82 s, task 89.78 s, fix not run (not owed: it follows a task run that showed a red over a sound baseline, and this one did not) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 104476,
+            "startedAt": "2026-12-28T22:41:03Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-28T22:52:02Z.12403e",
+            "kind": "wait",
+            "ms": 12000,
+            "startedAt": "2026-12-28T22:49:20Z"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 90.40 s, task 90.32 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 109831,
+            "startedAt": "2026-12-28T22:52:34Z"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline not run (reused, key 3d9bc1dec1095ad3, recorded at 2026-12-28T22:54:16Z), task not run (reused, key 4a8e9baeb4c31309, recorded at 2026-12-28T22:54:17Z), fix 48.43 s (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 65553,
+            "startedAt": "2026-12-28T22:54:51Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 59f383afe5f3",
+            "kind": "commit",
+            "ms": 4167,
+            "startedAt": "2026-12-28T22:56:24Z"
           }
         ],
         "firstStartedAt": "2026-12-28T14:52:51Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-28T14:52:51Z",
-        "dirtyPaths": 2,
-        "record": "e8508c6acab3f8b81454a626cc8994ad"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -6500,12 +6533,111 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "59f383afe5f3",
+        "at": "2026-12-28T22:56:33Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-28T22:55:51Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_audit_task.py tests/test__manifest_phases.py tests/test__id_refs.py tests/test__manifest_crossrefs.py tests/test__manifest_merge.py` in a throwaway tree at HEAD exited 1 with 12 of 1949 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code), each passing with the working tree's implementation - ir-hb1 (house FAIL), mc-hb1 (house FAIL), wv-hb1 (house FAIL), wv-hb2 (house FAIL), mp-lh1 (house FAIL), mp-lh2 (house FAIL), hb1 (house FAIL), hb2 (house FAIL) and 4 more: SELFTEST FAILED: 1567/1573 cases passed; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__manifest_phases.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: no time held back, .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; task leg keyed on the declared tests' code without comments (sha256:90f926644fa68885ad9f07b229ca8c67588da6e4eed12c6f31b8f8edf1f4ae3c; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; the fix leg was made here because the task gate could not stand for it: run 2026-12-28T22:52:02Z.12403e (whose verdict held run 2026-12-28T22:52:22Z.170860 repeated) ran no step of the gate entry `python3 tools/sweep-selftests.py tests/test_audit_task.py tests/test__manifest_phases.py tests/test__id_refs.py tests/test__manifest_crossrefs.py tests/test__manifest_merge.py tests/test__refs.py`, which the proof's command `python3 tools/sweep-selftests.py tests/test_audit_task.py tests/test__manifest_phases.py tests/test__id_refs.py tests/test__manifest_crossrefs.py tests/test__manifest_merge.py` was made from, so it did not show every proof file passing",
+        "head": "93a2c12bc608826dfd89bb654cffa4934718258e",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "changelog.d/P231.6.added.md",
+              "sha256": "sha256:15378e3b856292a1b1badf930325306540f762ca47c7cc1f8268a04237505d6e"
+            },
+            {
+              "path": "plugins/audit/README.md",
+              "sha256": "sha256:c94b758f936ead1a0bf4ef800585980ddbe12ace6e19aade9d2653e4f92e42f7"
+            },
+            {
+              "path": "plugins/audit/commands/task.md",
+              "sha256": "sha256:e89a8f8e7adf827bac1116bdb3ea08ccaf4313fdcc94c71d87cef0c2f6643be0"
+            },
+            {
+              "path": "plugins/audit/reference/verbs-in-full.md",
+              "sha256": "sha256:3d9d4c4e7ba36819a2751fa0ccb7a65921e3cbc68e5a1814ce2c1b29b7275230"
+            },
+            {
+              "path": "plugins/audit/schema/audit-plan.schema.json",
+              "sha256": "sha256:ff44a013ca95c9169cd7a41caa9d869ee9bb9ea425a8cfb07399027d68b45ef4"
+            },
+            {
+              "path": "plugins/audit/scripts/manifest/_id_refs.py",
+              "sha256": "sha256:78e7a0b205a37d1e3a3fae2bafe0622a6ca2371e6e6d7edc850ad2696f41774f"
+            },
+            {
+              "path": "plugins/audit/scripts/manifest/_manifest_crossrefs.py",
+              "sha256": "sha256:6ba9b679231310267f24d8f92dfd5969172775ead9420991259a63cbcefce28b"
+            },
+            {
+              "path": "plugins/audit/scripts/manifest/_manifest_merge.py",
+              "sha256": "sha256:c4cc0de3c31ea08e4f2e2567720fc4e0a3cc51b13288c3aac5e00326b1227a74"
+            },
+            {
+              "path": "plugins/audit/scripts/manifest/_manifest_phases.py",
+              "sha256": "sha256:98da51081652b664cdb8a72cb33db8d6fb3d41b1fc4d9f2eb7e4580365ccc9ca"
+            },
+            {
+              "path": "plugins/audit/scripts/manifest/audit-task.py",
+              "sha256": "sha256:2bef2760b4ebe9ce222266ab0e39ff429a843aff4145ffde457dde1e41858f24"
+            },
+            {
+              "path": "tools/demo/gen-demo-manifest.py",
+              "sha256": "sha256:d279d024d15daf8394a55ae58f8fce8835e2ba4803459a05aca4fecf6baf9a14"
+            },
+            {
+              "path": "tools/prove-gates.py",
+              "sha256": "sha256:b209f779b4cdfd98a21e141e27cb6cb96e01459fedcdbf4725f84c6bae9745ee"
+            }
+          ],
+          "sha256": "sha256:5ce4e6d83c818f9f286c11d3f7ba2a8c258d747554735667daebc5d8fd3f9004"
+        },
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__id_refs.py",
+              "sha256": "sha256:2576b225d398e203665076a561aaadbb67576a33dcf87b8e5ae0c924500488db"
+            },
+            {
+              "path": "tests/test__manifest_crossrefs.py",
+              "sha256": "sha256:cbeb7708007aedd2ca9df222b03403423c9f278b01c4d4321ca8100ae386e72a"
+            },
+            {
+              "path": "tests/test__manifest_merge.py",
+              "sha256": "sha256:cd5663a11d18498b00699f8b5b9865ac669f53aefbe04a99d595142ab7412ff7"
+            },
+            {
+              "path": "tests/test__manifest_phases.py",
+              "sha256": "sha256:370e86fc9c3d8f9e9a6199fd2b5a280a15b74d66f734e32d8d74c2be64855785"
+            },
+            {
+              "path": "tests/test__refs.py",
+              "sha256": "sha256:eda726dbfb79b19554075b7c514b946a96bda4030f1fab372140a0ec58107e3d"
+            },
+            {
+              "path": "tests/test_audit_task.py",
+              "sha256": "sha256:9928668572feb9a0b749ecd430d109f2302f9acd8c3d4deb3b9ccfaf022ea744"
+            },
+            {
+              "path": "tests/test_gen_demo_manifest.py",
+              "sha256": "sha256:4120858643c1481a7e0d27870cd94e368cebd88fef1f8927f8b701afa899769d"
+            }
+          ],
+          "sha256": "sha256:33e9ac718c25b7fceecb9ec813afc1b6c0f33911bb33b5d3d61dd4a761e7678b"
+        }
       }
     },
     {
       "id": "P231.7",
       "title": "The drive writes the holder through reopen --hands and reads ownership through live_holder alone",
-      "status": "pending",
+      "status": "in_progress",
       "description": "TODAY: drive-phase.py reads a finding's owner from `fixTask` (`live_fix_task` ~20100, used by `triage_findings` ~20112, `sort_findings` ~20755, `noted_now` ~20774) and a hand-back's from the journal (`reopen_record` ~20640 -> `fixed_by` ~20726). FIX: (1) `hand_back` passes `--hands <its findings>` to the `reopen` it already runs (~21267), so the holder chosen by `finding_holder` is written on the finding in the verb's own write; a refusal of --hands (another live holder) is the verb's stop, relayed as today. (2) `live_fix_task` is replaced by `_phases.live_holder` at every call site (delete the old function in this task - no second path); the triage's `handed` list (findings it offers no word on) now includes findings under a live hand-back. (3) `fixed_by` reads `heldBy` first (the holder, done at a commit of its own) and falls back to the journal's last hand-back only for a finding with no `heldBy` (plans written before the field). (4) `held_here` (from the holder task) reads `heldBy` when present. DEPENDANTS you answer for: the validation pass now skips a finding while its holder is live (sort_findings' first `continue`), which is the intended order - confirm `review_findings_step` never waits forever on a holder that is blocked or held (a blocked holder is not live: it is pending/in_progress only); `resolve_fixed` (~21637) records on the holder; the stale-fix specs that revalidate a hand-back and attribute a landing (class 3) read `live_holder`/`fixed_by` - keep their contracts; tests/test_drive_phase.py triage and hand-back cases, the e2e hand-back runs (each now sees heldBy on the finding); reference/phase-signoff.md (~150) says the holder is written on the finding. BASE: main after P228 has landed; the field-report and stale-fix tasks named in blockedBy land first, so re-read every line number at your base - they are numbers at the P228 head. Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint. No register ids anywhere. STOP-KIND RULE (P231.1 is at your base): every `_stopped` call you add or change passes a kind from `_decide.STOP_KINDS` as its second argument (`environment`, `outside-edit`, `verb-refusal`, `answer-outcome`, `terminal`, `defect`, `relayed`, and the transitional `owed-decision`, which only the frozen owed-site table admits), and a stop that returns its text without `_stopped` goes through `_stop_text(ctx, kind, text)`; a stop whose condition would hold again on the next `next` is not a stop but a decision with an answer that changes an input to its condition. The stop-kind lint in tests/test_drive_phase.py refuses anything else. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P231.1 = Every drive stop declares its kind from one closed table, and a stop whose condition persists can only be added as a decision.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -6536,14 +6668,14 @@
         "P231.5",
         "P231.6"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-28T23:08:55Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -6574,7 +6706,18 @@
           "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`",
           "origin": "tool"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-28T23:08:55Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-28T23:08:55Z",
+        "dirtyPaths": 7,
+        "record": "00b9238c9b3e7de997504efa9cb4aad5"
+      }
     },
     {
       "id": "P231.8",
@@ -18406,7 +18549,7 @@
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md - the mechanism audit of 2026-12-26, its wave9 studies integrated in wave9/INTEGRATION.md",
   "openChoices": [],
   "drive": {
-    "waves": 3,
+    "waves": 4,
     "stop": {
       "at": "2026-12-28T22:48:29Z",
       "decision": "tree-behind",
@@ -18433,268 +18576,22 @@
         "P231.4": "2026-12-28T20:58:29Z.d0a370",
         "P231.100-t0r": "2026-12-28T21:52:36Z.3f67f2",
         "P231.12": "2026-12-28T22:07:19Z.b60e9b",
-        "P231.5": "2026-12-28T21:47:47Z.a440c6"
+        "P231.5": "2026-12-28T21:47:47Z.a440c6",
+        "P231.101-t0r": "2026-12-28T22:46:01Z.3b9f75",
+        "P231.6": "2026-12-28T22:52:22Z.170860"
       }
     },
     "wave": {
-      "id": "P231-w3",
-      "base": "93a2c12bc608826dfd89bb654cffa4934718258e",
+      "id": "P231-w4",
+      "base": "59f383afe5f3f3890874e38afd3ea848fb9447eb",
       "tasks": [
-        "P231.6",
-        "P231.101-t0r"
+        "P231.7",
+        "P231.16",
+        "P231.102-t0r"
       ],
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
-      "held": [
-        "P231.101-t0r",
-        "P231.6"
-      ],
-      "records": [
-        "docs/audit/audit-plan.json",
-        "docs/audit/phases/P231.json",
-        "docs/audit/phases/P1.json",
-        "docs/audit/phases/P2.json",
-        "docs/audit/phases/P3.json",
-        "docs/audit/phases/P4.json",
-        "docs/audit/phases/P5.json",
-        "docs/audit/phases/P6.json",
-        "docs/audit/phases/P7.json",
-        "docs/audit/phases/P8.json",
-        "docs/audit/phases/P9.json",
-        "docs/audit/phases/P10.json",
-        "docs/audit/phases/P11.json",
-        "docs/audit/phases/P12.json",
-        "docs/audit/phases/P13.json",
-        "docs/audit/phases/P14.json",
-        "docs/audit/phases/BF1.json",
-        "docs/audit/phases/BF2.json",
-        "docs/audit/phases/P15.json",
-        "docs/audit/phases/P16.json",
-        "docs/audit/phases/P17.json",
-        "docs/audit/phases/P18.json",
-        "docs/audit/phases/P19.json",
-        "docs/audit/phases/P20.json",
-        "docs/audit/phases/P21.json",
-        "docs/audit/phases/P22.json",
-        "docs/audit/phases/P23.json",
-        "docs/audit/phases/P24.json",
-        "docs/audit/phases/P25.json",
-        "docs/audit/phases/P26.json",
-        "docs/audit/phases/P27.json",
-        "docs/audit/phases/P28.json",
-        "docs/audit/phases/P29.json",
-        "docs/audit/phases/P31.json",
-        "docs/audit/phases/P32.json",
-        "docs/audit/phases/P33.json",
-        "docs/audit/phases/P34.json",
-        "docs/audit/phases/P35.json",
-        "docs/audit/phases/P36.json",
-        "docs/audit/phases/P37.json",
-        "docs/audit/phases/P38.json",
-        "docs/audit/phases/P39.json",
-        "docs/audit/phases/P40.json",
-        "docs/audit/phases/P41.json",
-        "docs/audit/phases/P42.json",
-        "docs/audit/phases/P43.json",
-        "docs/audit/phases/P44.json",
-        "docs/audit/phases/P45.json",
-        "docs/audit/phases/P46.json",
-        "docs/audit/phases/P47.json",
-        "docs/audit/phases/P48.json",
-        "docs/audit/phases/P49.json",
-        "docs/audit/phases/P50.json",
-        "docs/audit/phases/P51.json",
-        "docs/audit/phases/P52.json",
-        "docs/audit/phases/P53.json",
-        "docs/audit/phases/P54.json",
-        "docs/audit/phases/P55.json",
-        "docs/audit/phases/P56.json",
-        "docs/audit/phases/P57.json",
-        "docs/audit/phases/P58.json",
-        "docs/audit/phases/P59.json",
-        "docs/audit/phases/P60.json",
-        "docs/audit/phases/P61.json",
-        "docs/audit/phases/P62.json",
-        "docs/audit/phases/P63.json",
-        "docs/audit/phases/P64.json",
-        "docs/audit/phases/P65.json",
-        "docs/audit/phases/P66.json",
-        "docs/audit/phases/P67.json",
-        "docs/audit/phases/P68.json",
-        "docs/audit/phases/P69.json",
-        "docs/audit/phases/P70.json",
-        "docs/audit/phases/P71.json",
-        "docs/audit/phases/P72.json",
-        "docs/audit/phases/P73.json",
-        "docs/audit/phases/P74.json",
-        "docs/audit/phases/P75.json",
-        "docs/audit/phases/P76.json",
-        "docs/audit/phases/P77.json",
-        "docs/audit/phases/P78.json",
-        "docs/audit/phases/P79.json",
-        "docs/audit/phases/P80.json",
-        "docs/audit/phases/P81.json",
-        "docs/audit/phases/P82.json",
-        "docs/audit/phases/P83.json",
-        "docs/audit/phases/P85.json",
-        "docs/audit/phases/P86.json",
-        "docs/audit/phases/P84.json",
-        "docs/audit/phases/P87.json",
-        "docs/audit/phases/P88.json",
-        "docs/audit/phases/P89.json",
-        "docs/audit/phases/P90.json",
-        "docs/audit/phases/P91.json",
-        "docs/audit/phases/P92.json",
-        "docs/audit/phases/P93.json",
-        "docs/audit/phases/P94.json",
-        "docs/audit/phases/P95.json",
-        "docs/audit/phases/P96.json",
-        "docs/audit/phases/P97.json",
-        "docs/audit/phases/P98.json",
-        "docs/audit/phases/P99.json",
-        "docs/audit/phases/P100.json",
-        "docs/audit/phases/P101.json",
-        "docs/audit/phases/P102.json",
-        "docs/audit/phases/P103.json",
-        "docs/audit/phases/P104.json",
-        "docs/audit/phases/P105.json",
-        "docs/audit/phases/P106.json",
-        "docs/audit/phases/P107.json",
-        "docs/audit/phases/P108.json",
-        "docs/audit/phases/P109.json",
-        "docs/audit/phases/P110.json",
-        "docs/audit/phases/P111.json",
-        "docs/audit/phases/P112.json",
-        "docs/audit/phases/P113.json",
-        "docs/audit/phases/P114.json",
-        "docs/audit/phases/P115.json",
-        "docs/audit/phases/P116.json",
-        "docs/audit/phases/P117.json",
-        "docs/audit/phases/P118.json",
-        "docs/audit/phases/P119.json",
-        "docs/audit/phases/P120.json",
-        "docs/audit/phases/P121.json",
-        "docs/audit/phases/P122.json",
-        "docs/audit/phases/P123.json",
-        "docs/audit/phases/P124.json",
-        "docs/audit/phases/P126.json",
-        "docs/audit/phases/P127.json",
-        "docs/audit/phases/P125.json",
-        "docs/audit/phases/P128.json",
-        "docs/audit/phases/P129.json",
-        "docs/audit/phases/P130.json",
-        "docs/audit/phases/BF3.json",
-        "docs/audit/phases/BF4.json",
-        "docs/audit/phases/P131.json",
-        "docs/audit/phases/P132.json",
-        "docs/audit/phases/P133.json",
-        "docs/audit/phases/P134.json",
-        "docs/audit/phases/P135.json",
-        "docs/audit/phases/P136.json",
-        "docs/audit/phases/P137.json",
-        "docs/audit/phases/P138.json",
-        "docs/audit/phases/P139.json",
-        "docs/audit/phases/P140.json",
-        "docs/audit/phases/P141.json",
-        "docs/audit/phases/P142.json",
-        "docs/audit/phases/P143.json",
-        "docs/audit/phases/P144.json",
-        "docs/audit/phases/P145.json",
-        "docs/audit/phases/P146.json",
-        "docs/audit/phases/P147.json",
-        "docs/audit/phases/P148.json",
-        "docs/audit/phases/P149.json",
-        "docs/audit/phases/P150.json",
-        "docs/audit/phases/P151.json",
-        "docs/audit/phases/P152.json",
-        "docs/audit/phases/P153.json",
-        "docs/audit/phases/P154.json",
-        "docs/audit/phases/P155.json",
-        "docs/audit/phases/P156.json",
-        "docs/audit/phases/P157.json",
-        "docs/audit/phases/P158.json",
-        "docs/audit/phases/P159.json",
-        "docs/audit/phases/P160.json",
-        "docs/audit/phases/P161.json",
-        "docs/audit/phases/P162.json",
-        "docs/audit/phases/P163.json",
-        "docs/audit/phases/P164.json",
-        "docs/audit/phases/P165.json",
-        "docs/audit/phases/P166.json",
-        "docs/audit/phases/P167.json",
-        "docs/audit/phases/P168.json",
-        "docs/audit/phases/P169.json",
-        "docs/audit/phases/P170.json",
-        "docs/audit/phases/P171.json",
-        "docs/audit/phases/P172.json",
-        "docs/audit/phases/P173.json",
-        "docs/audit/phases/P174.json",
-        "docs/audit/phases/P175.json",
-        "docs/audit/phases/P176.json",
-        "docs/audit/phases/P177.json",
-        "docs/audit/phases/P178.json",
-        "docs/audit/phases/P179.json",
-        "docs/audit/phases/P180.json",
-        "docs/audit/phases/P181.json",
-        "docs/audit/phases/P182.json",
-        "docs/audit/phases/P183.json",
-        "docs/audit/phases/P184.json",
-        "docs/audit/phases/P185.json",
-        "docs/audit/phases/P186.json",
-        "docs/audit/phases/P187.json",
-        "docs/audit/phases/P188.json",
-        "docs/audit/phases/P189.json",
-        "docs/audit/phases/P190.json",
-        "docs/audit/phases/P191.json",
-        "docs/audit/phases/P192.json",
-        "docs/audit/phases/P193.json",
-        "docs/audit/phases/P194.json",
-        "docs/audit/phases/P195.json",
-        "docs/audit/phases/P196.json",
-        "docs/audit/phases/P197.json",
-        "docs/audit/phases/P198.json",
-        "docs/audit/phases/P199.json",
-        "docs/audit/phases/P200.json",
-        "docs/audit/phases/P201.json",
-        "docs/audit/phases/P202.json",
-        "docs/audit/phases/P203.json",
-        "docs/audit/phases/P204.json",
-        "docs/audit/phases/P205.json",
-        "docs/audit/phases/P206.json",
-        "docs/audit/phases/P207.json",
-        "docs/audit/phases/P208.json",
-        "docs/audit/phases/P209.json",
-        "docs/audit/phases/P211.json",
-        "docs/audit/phases/P210.json",
-        "docs/audit/phases/P212.json",
-        "docs/audit/phases/P213.json",
-        "docs/audit/phases/P214.json",
-        "docs/audit/phases/P215.json",
-        "docs/audit/phases/P216.json",
-        "docs/audit/phases/P217.json",
-        "docs/audit/phases/P218.json",
-        "docs/audit/phases/P219.json",
-        "docs/audit/phases/P220.json",
-        "docs/audit/phases/P221.json",
-        "docs/audit/phases/P222.json",
-        "docs/audit/phases/P223.json",
-        "docs/audit/phases/P224.json",
-        "docs/audit/phases/P225.json",
-        "docs/audit/phases/P226.json",
-        "docs/audit/phases/P227.json",
-        "docs/audit/phases/P228.json",
-        "docs/audit/phases/P229.json",
-        "docs/audit/phases/P230.json",
-        "docs/audit/phases/P232.json",
-        "docs/audit/phases/P233.json",
-        "docs/audit/phases/P234.json",
-        "docs/audit/phases/P235.json",
-        "docs/audit/journal",
-        "docs/audit/evidence/returns"
-      ],
-      "retired": [
-        "P231.101-t0r"
-      ]
+      "held": []
     }
   },
   "reviewPerTask": "signals",
@@ -18882,6 +18779,14 @@
       "endedAt": "2026-12-28T22:48:44Z",
       "seconds": 12,
       "basis": "journal drive.stop ts -> drive.answer ts"
+    },
+    {
+      "kind": "deferred",
+      "startedAt": "2026-12-28T22:56:48Z",
+      "endedAt": "2026-12-28T23:07:45Z",
+      "seconds": 657,
+      "basis": "drive.deferredRun.launch.at -> the result's write",
+      "head": "59f383afe5f3f3890874e38afd3ea848fb9447eb"
     }
   ],
   "ci": {
