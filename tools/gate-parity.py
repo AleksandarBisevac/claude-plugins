@@ -32,7 +32,10 @@ hold it against `verify.sh --list`, asked of the real runner:
   * the windows code-page leg sweeps the suites the pass is about on a per-run
     run and the whole tree on a release-tier run (`encoding_leg_drift()`);
   * a per-run cell sweeps the tree on the oldest interpreter the plugin publishes
-    support for, the one `vermin -t=X.Y-` pins (`floor_leg_drift()`).
+    support for, the one `vermin -t=X.Y-` pins (`floor_leg_drift()`);
+  * every per-run slice is reached by `verify.sh --per-run-here` on each OS class
+    or declared CI-only there, with a reason, in verify.sh's one table
+    (`selector_drift()`).
 
 The documents point at `verify.sh --list` instead of listing commands, so there is
 no document side left to compare.
@@ -2729,6 +2732,129 @@ def lint_dir_verdict(repo=None):
     return lint_dir_findings(text)["findings"]
 
 
+# --- the per-run slices a machine can run, and the ones only CI runs -------------
+# `verify.sh --per-run-here` is every per-run slice minus the rows of verify.sh's
+# CI-only table for the OS it runs on, so a slice is either run by it or named in that
+# table with a reason - and a reader of a green local run learns what CI still owes.
+# The check asks the runner itself, once per OS class (`VERIFY_OS` makes it answer for
+# an OS other than the one this runs on), and compares: a per-run slice in neither set
+# is one a local run would never reach and nothing says why, a row without a reason
+# declares a slice absent without saying what covers it, and a row for a slice the
+# selector also reaches contradicts itself.
+SELECTOR_OSES = ("posix", "windows")
+
+
+def parse_ci_only(text):
+    """[(slice, os, reason)] from `verify.sh --ci-only`, or None for text with a
+    row that is not three tab-separated fields; the reason may be empty."""
+    rows = []
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        fields = line.split("\t", 2)
+        if len(fields) != 3:
+            return None
+        rows.append(tuple(fields))
+    return rows
+
+
+def selector_drift(tiers, reached, declared):
+    """[(subject, why)] for a per-run slice the selector and the CI-only table
+    do not account for.
+
+    `tiers` is `{slice: tier}` from `verify.sh --list`, `reached` is `{os: [slice,
+    ...]}` as `--per-run-here --list` prints it for each OS class, `declared` is
+    the table's `(slice, os, reason)` rows. The selector reaching nothing on an
+    OS is a finding of its own: a run over nothing is not a green run."""
+    per_run = sorted(n for n, t in tiers.items() if t == "per-run")
+    findings = []
+    for slice_name, os_name, reason in declared:
+        subject = "%s on %s" % (slice_name, os_name)
+        if os_name not in SELECTOR_OSES:
+            findings.append((subject, "a CI-only row for an OS class the check "
+                             "does not know (%s)" % (", ".join(SELECTOR_OSES),)))
+        if slice_name not in tiers:
+            findings.append((subject, "a CI-only row naming a slice `verify.sh "
+                             "--list` does not print"))
+        elif slice_name not in per_run:
+            findings.append((subject, "a CI-only row naming a slice that is not "
+                             "per-run, which the selector never reaches"))
+        if not reason.strip():
+            findings.append((subject, "declared CI-only with no reason, so nothing "
+                             "says what covers it where this OS cannot run it"))
+        if slice_name in reached.get(os_name, ()):
+            findings.append((subject, "declared CI-only and also reached by "
+                             "`--per-run-here`, which is two answers to one "
+                             "question"))
+    for os_name in SELECTOR_OSES:
+        got = reached.get(os_name)
+        if not got:
+            findings.append((os_name, "`verify.sh --per-run-here --list` reached "
+                             "no slice, so a local run would check nothing"))
+            continue
+        for name in sorted(set(got) - set(per_run)):
+            findings.append(("%s on %s" % (name, os_name), "reached by "
+                             "`--per-run-here` and not a per-run slice"))
+        owed = set(n for n, o, _r in declared if o == os_name)
+        for name in per_run:
+            if name not in got and name not in owed:
+                findings.append(("%s on %s" % (name, os_name), "a per-run slice "
+                                 "neither reached by `--per-run-here` nor "
+                                 "declared CI-only there"))
+    return sorted(set(findings))
+
+
+def _ask_verify(root, args, env_extra=None):
+    """(text, problem) from the runner run with `args`; exactly one is None."""
+    shell = shutil.which("sh")
+    path = os.path.join(root, VERIFY_REL)
+    if shell is None or not os.path.isfile(path):
+        return None, "%s or `sh` is not there, so `%s` cannot be asked" % (
+            VERIFY_REL, " ".join(args))
+    env = dict(os.environ)
+    env.update(env_extra or {})
+    try:
+        done = subprocess.run([shell, path] + list(args), cwd=root, env=env,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              timeout=VERIFY_LIST_TIMEOUT)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return None, "`%s %s` could not be run: %s" % (VERIFY_REL, " ".join(args),
+                                                      exc)
+    text = done.stdout.decode("utf-8", "replace")
+    if done.returncode != 0:
+        return None, "`%s %s` exited %d: %s" % (
+            VERIFY_REL, " ".join(args), done.returncode, _output_tail(text, 3))
+    return text, None
+
+
+def selector_verdict(repo=None, listed=None):
+    """[(subject, why)] for the tree: the runner asked for its CI-only table and for
+    what `--per-run-here` reaches on each OS class. A question that could not be
+    asked is a finding, never an empty list."""
+    root = repo or REPO
+    if listed is None:
+        listed, problem = verify_list(root)
+        if listed is None:
+            return [("verify.sh --list", problem)]
+    text, problem = _ask_verify(root, ["--ci-only"])
+    if text is None:
+        return [("verify.sh --ci-only", problem)]
+    declared = parse_ci_only(text)
+    if declared is None:
+        return [("verify.sh --ci-only", "printed a row that is not `slice`, `os` "
+                 "and `reason` separated by tabs")]
+    reached = {}
+    for os_name in SELECTOR_OSES:
+        text, problem = _ask_verify(root, ["--per-run-here", "--list"],
+                                    {"VERIFY_OS": os_name})
+        parsed = None if text is None else parse_verify_list(text)
+        if parsed is None:
+            return [("verify.sh --per-run-here --list", problem or
+                     "printed no slice on %s" % (os_name,))]
+        reached[os_name] = parsed["order"]
+    return selector_drift(listed["tiers"], reached, declared)
+
+
 def slice_verdict(repo=None):
     """`(slice findings, the parsed list or None, job count)` for the tree.
 
@@ -2751,7 +2877,7 @@ def slice_verdict(repo=None):
 
 
 def parity(repo=None):
-    """{"slices", "failmodes", "job_timeouts", "runner_images", "lint_dirs",
+    """{"slices", "selector", "failmodes", "job_timeouts", "runner_images", "lint_dirs",
     "stale_exemptions", "job_cap", "counts"}.
 
     The rules that are not slice questions ride here because this command is
@@ -2760,6 +2886,7 @@ def parity(repo=None):
     """
     slices, listed, jobs = slice_verdict(repo)
     return {"slices": slices,
+            "selector": selector_verdict(repo, listed),
             "failmodes": failmode_table_verdict(repo),
             "job_timeouts": job_timeout_verdict(repo, listed),
             "runner_images": runner_image_verdict(repo),
@@ -2773,14 +2900,16 @@ def parity(repo=None):
 def render(result, stream=None):
     """Print the verdict. Returns the exit code."""
     out = stream if stream is not None else sys.stdout
-    bad = (result["slices"] + result["failmodes"] + result["job_timeouts"]
-           + result["runner_images"] + result["lint_dirs"]
+    bad = (result["slices"] + result["selector"] + result["failmodes"]
+           + result["job_timeouts"] + result["runner_images"] + result["lint_dirs"]
            + result["stale_exemptions"] + result["job_cap"])
     out.write("gate parity: %d slice(s) listed by verify.sh --list, %d job(s) in "
               "ci.yml\n" % (result["counts"].get("slices", 0),
                             result["counts"].get("jobs", 0)))
     for subject, note in result["slices"]:
         out.write("  slice drift (%s): %s\n" % (subject, note))
+    for subject, note in result["selector"]:
+        out.write("  per-run selector (%s): %s\n" % (subject, note))
     for subject, note in result["failmodes"]:
         out.write("  fail-mode drift (%s): %s\n" % (subject, note))
     for job, note in result["job_timeouts"]:
@@ -2795,7 +2924,8 @@ def render(result, stream=None):
         out.write("  CI job cap (%s): %s\n" % (tier, note))
     if not bad:
         out.write("  every slice ci.yml names is one verify.sh lists, every "
-                  "per-run slice has a job, every sharded slice runs all its "
+                  "per-run slice has a job, every per-run slice is reached by "
+                  "`--per-run-here` or declared CI-only with a reason, every sharded slice runs all its "
                   "parts, the windows code-page leg sweeps its selection per "
                   "run and the whole tree on the release tier, a per-run cell sweeps the tree on the "
                   "floor interpreter vermin's `-t=` claims, SECURITY.md's fail modes and timeouts are the ones hooks.json "
@@ -3803,19 +3933,20 @@ def _slice_cases(check):
     # by an empty list, or asked of this checkout instead of the tree `parity()`
     # was handed, would leave both green. Over a tree holding none of the files
     # each one reads, each must arrive carrying a finding.
-    wired = ("failmodes", "job_timeouts", "runner_images", "lint_dirs",
-             "stale_exemptions", "job_cap")
+    wired = ("selector", "failmodes", "job_timeouts", "runner_images",
+             "lint_dirs", "stale_exemptions", "job_cap")
     check("sv20 every verdict `parity()` renders besides the slices is asked of "
           "the tree `parity()` is handed and reaches its result: over a tree with "
           "none of their files, each carries a finding (findings per verdict: %r)"
           % (dict((k, len(absent[k])) for k in wired),),
           all(absent[k] for k in wired))
 
-    clean = {"slices": [], "failmodes": [], "job_timeouts": [],
+    clean = {"slices": [], "selector": [], "failmodes": [], "job_timeouts": [],
              "runner_images": [], "lint_dirs": [],
              "stale_exemptions": [], "job_cap": [],
              "counts": {"slices": 3, "jobs": 2}}
     for key, row, needle in (("slices", ("js", "no job runs it"), "js"),
+                             ("selector", ("js on posix", "neither"), "js on posix"),
                              ("failmodes", ("guard-edits / PreToolUse", "why"),
                               "guard-edits / PreToolUse"),
                              ("job_timeouts", ("lint", "no bound"), "lint"),
@@ -4699,6 +4830,175 @@ def _verify_slice_run_cases(check):
               and summary_labels(out2) is None and left == [] and left2 == [])
     finally:
         remove_tree(root)
+
+
+# --- the per-run selector and the CI-only table: the cases ----------------------------
+_SEL_CLAUSE = ("every per-run slice is reached by `verify.sh --per-run-here` on each "
+               "OS class or declared CI-only there with a reason, and a slice that "
+               "is neither, or a declaration with no reason, is named")
+_SEL_TIERS = {"alpha": "per-run", "beta": "per-run", "gamma": "release"}
+
+
+def _selector_pure_cases(check):
+    both = {"posix": ["alpha", "beta"], "windows": ["alpha", "beta"]}
+    # THE ALLOW CASE FIRST: every per-run slice reached on both classes, nothing
+    # declared, is clean - so the findings below are the edit, not the fixture.
+    check("sel1 %s (the allow case: both per-run slices reached on both OS classes "
+          "and no row is clean: %r)"
+          % (_SEL_CLAUSE, selector_drift(_SEL_TIERS, both, [])),
+          selector_drift(_SEL_TIERS, both, []) == [])
+    # A per-run slice the selector does not reach on one OS and no row declares is
+    # named, by slice and OS; declaring it with a reason is the twin that stays quiet.
+    short = {"posix": ["alpha"], "windows": ["alpha", "beta"]}
+    neither = selector_drift(_SEL_TIERS, short, [])
+    declared = selector_drift(_SEL_TIERS, short,
+                              [("beta", "posix", "a Windows cell's leg")])
+    check("sel2 %s (a per-run slice neither reached nor declared is named by slice "
+          "and OS, and the same slice declared with a reason is not: %r / %r)"
+          % (_SEL_CLAUSE, neither, declared),
+          [s for s, _w in neither] == ["beta on posix"]
+          and "neither reached" in neither[0][1] and declared == [])
+    # A row for one OS does not cover the other: the slice stays owed on the OS
+    # whose row is missing.
+    wrong_os = selector_drift(_SEL_TIERS, short,
+                              [("beta", "windows", "not here")])
+    check("sel3 %s (a row declared for windows leaves the posix gap named, and the "
+          "windows row that contradicts the selector reaching it is named too: %r)"
+          % (_SEL_CLAUSE, wrong_os),
+          sorted(s for s, _w in wrong_os) == ["beta on posix", "beta on windows"])
+    # THE WINDOWS CELL: declared CI-only with a reason passes; the counterpart with
+    # no reason, or only spaces, is red.
+    win = {"posix": ["alpha", "beta"], "windows": ["alpha"]}
+    ok = selector_drift(_SEL_TIERS, win, [("beta", "windows", "needs symlinks")])
+    bare = selector_drift(_SEL_TIERS, win, [("beta", "windows", "")])
+    blank = selector_drift(_SEL_TIERS, win, [("beta", "windows", "   ")])
+    check("sel4 %s (a windows-only declaration with a reason is clean; with no reason "
+          "or a blank one it is named as having none: %r / %r / %r)"
+          % (_SEL_CLAUSE, ok, bare, blank),
+          ok == [] and [s for s, _w in bare] == ["beta on windows"]
+          and "no reason" in bare[0][1] and blank == bare)
+    # The row's own faults: a slice the list does not print, a release slice the
+    # selector cannot reach, an OS class nobody asked about, a slice declared while
+    # the selector reaches it.
+    bad = selector_drift(_SEL_TIERS, both, [
+        ("ghost", "posix", "r"), ("gamma", "posix", "r"),
+        ("alpha", "plan9", "r"), ("beta", "posix", "r")])
+    check("sel5 %s (a row for a slice that is not listed, for a release slice, for "
+          "an unknown OS and for a slice the selector reaches each name their row: "
+          "%r)" % (_SEL_CLAUSE, bad),
+          sorted(s for s, _w in bad) == ["alpha on plan9", "beta on posix",
+                                         "gamma on posix", "ghost on posix"])
+    # A selector that reached nothing is not a clean verdict over nothing, and one
+    # that reached a release slice is over-reaching.
+    empty = selector_drift(_SEL_TIERS, {"posix": [], "windows": ["alpha", "beta"]},
+                           [])
+    over = selector_drift(_SEL_TIERS, {"posix": ["alpha", "beta", "gamma"],
+                                       "windows": ["alpha", "beta"]}, [])
+    check("sel6 %s (a selector reaching no slice on an OS is named as checking "
+          "nothing, and one reaching a release slice is named: %r / %r)"
+          % (_SEL_CLAUSE, empty, over),
+          [s for s, _w in empty] == ["posix"] and "check nothing" in empty[0][1]
+          and [s for s, _w in over] == ["gamma on posix"])
+    rows = parse_ci_only("a\tposix\twhy\nb\twindows\t\n")
+    check("sel7 `--ci-only` rows parse as slice, os, reason - an empty reason stays "
+          "a row, and a row of the wrong shape refuses the whole text: %r / %r"
+          % (rows, parse_ci_only("a\tposix\n")),
+          rows == [("a", "posix", "why"), ("b", "windows", "")]
+          and parse_ci_only("a\tposix\n") is None)
+
+
+def _selector_run_cases(check):
+    from _suite import remove_tree
+    shell = shutil.which("dash") or shutil.which("sh")
+    if shell is None:
+        check("sel8 %s (no POSIX shell on PATH, so verify.sh cannot be run)"
+              % (_SEL_CLAUSE,), False)
+        return
+    ran = os.path.basename(shell)
+    listed, problem = verify_list()
+    root = tempfile.mkdtemp(prefix="verify-selector-selftest-")
+    try:
+        _verify_stub_bin(root)
+        code, out, _left = run_verify(shell, root, ["--ci-only"])
+        rows = parse_ci_only(out)
+        check("sel8 %s (under %s `--ci-only` exits %r and prints rows naming a "
+              "slice, an OS class and a reason: %r)"
+              % (_SEL_CLAUSE, ran, code, rows),
+              code == 0 and bool(rows) and all(
+                  o in SELECTOR_OSES and r.strip() for _s, o, r in rows))
+        if listed is None or not rows:
+            check("sel9 %s (the runner's list could not be read: %r)"
+                  % (_SEL_CLAUSE, problem), False)
+            return
+        per_run = [n for n in listed["order"] if listed["tiers"][n] == "per-run"]
+        summaries = {}
+        for os_name in SELECTOR_OSES:
+            code, out, left = run_verify(
+                shell, root, ["--per-run-here"],
+                {"VERIFY_OS": os_name, "FLOOR_PYTHON": "python3"})
+            summaries[os_name] = (code, summary_labels(out), left, out)
+        verdicts = []
+        for os_name in SELECTOR_OSES:
+            code, labels, left, out = summaries[os_name]
+            owed = [n for n in per_run
+                    if n not in [s for s, o, _r in rows if o == os_name]]
+            want = [l for n in owed for l in listed["steps"][n]]
+            verdicts.append((os_name, code, labels == want, left,
+                             "CI-only here, not run:" in out))
+        check("sel9 %s (under %s a `--per-run-here` run executes the steps of every "
+              "per-run slice no row declares for its OS, in list order, says what "
+              "it left out and leaves nothing in TMPDIR - the stubs make some "
+              "steps red, as under a plain run, so the exit is not read: %r)"
+              % (_SEL_CLAUSE, ran, verdicts),
+              all(match and left == [] and said
+                  for _o, _c, match, left, said in verdicts)
+              and summaries["posix"][1] != summaries["windows"][1])
+        # THE OWED SLICE THAT CANNOT RUN: a floor interpreter that is absent is a
+        # red step naming the interpreter and the variable, where a plain run skips.
+        code, out, _left = run_verify(
+            shell, root, ["--per-run-here"],
+            {"VERIFY_OS": "posix", "FLOOR_PYTHON": "no-such-floor-python"})
+        plain_code, plain_out, _l = run_verify(
+            shell, root, ["--only", "selftests-floor"],
+            {"FLOOR_PYTHON": "no-such-floor-python"})
+        check("sel10 %s (with the floor interpreter absent `--per-run-here` exits 1 "
+              "with the floor steps FAILED and the message naming "
+              "no-such-floor-python and FLOOR_PYTHON, no row skipped, while the "
+              "same absence under `--only` skips and exits 0: %r / %r)"
+              % (_SEL_CLAUSE, (code, _output_tail(out, 4)), plain_code),
+              code == 1 and "FAIL  the floor interpreter runs" in out
+              and "FAIL  selftests on the floor interpreter" in out
+              and "no-such-floor-python does not run here" in out
+              and "FLOOR_PYTHON=" in out
+              and "skip  " not in out.split("verify: summary", 1)[-1]
+              and plain_code == 0 and "skip  " in plain_out)
+        refused = []
+        for extra in (["--only", "lint"], ["--fast"], ["--release"], ["--affected"],
+                      ["--shard", "1/2"]):
+            code, out, left = run_verify(shell, root, ["--per-run-here"] + extra)
+            refused.append((extra, code, summary_labels(out), left))
+        code, out, left = run_verify(shell, root, ["--list"], {"VERIFY_OS": "plan9"})
+        check("sel11 %s (`--per-run-here` combined with a narrowing flag, and a "
+              "VERIFY_OS naming no OS class, are refused with exit 2 having run "
+              "nothing: %r / %r)" % (_SEL_CLAUSE, refused, (code, left)),
+              all(c == 2 and labels is None and left == []
+                  for _e, c, labels, left in refused)
+              and code == 2 and left == [])
+    finally:
+        remove_tree(root)
+
+
+def _selector_live_cases(check):
+    listed, problem = verify_list()
+    live = selector_verdict(REPO, listed) if listed is not None else None
+    check("sel12 %s (THE LIVE CLAIM over the real runner: the verdict is %r, "
+          "and the list it read %s)" % (_SEL_CLAUSE, live,
+                                        "was readable" if listed else problem),
+          live == [] and listed is not None)
+    absent = selector_verdict(os.path.join(REPO, "no-such-repo-dir"))
+    check("sel13 %s (a tree with no runner is a named finding, not a clean verdict "
+          "over nothing: %r)" % (_SEL_CLAUSE, absent),
+          len(absent) == 1 and bool(absent[0][1]))
 
 
 # --- every CI job pins its runner image: the cases ---------------------------------
@@ -5714,6 +6014,9 @@ def _cases(check):
     _job_cap_cases(check)
     _wiring_cases(check)
     _verify_slice_run_cases(check)
+    _selector_pure_cases(check)
+    _selector_run_cases(check)
+    _selector_live_cases(check)
     _runner_image_cases(check)
     _lint_dir_cases(check)
 

@@ -188,6 +188,8 @@ sh tools/verify.sh --list           # every slice, its tier, and the steps it ru
 sh tools/verify.sh --only lint,js   # only the named slices
 sh tools/verify.sh --fast           # iteration mode: narrower browser sweeps, no stress legs, NOT a gate
 sh tools/verify.sh --release        # the per-run slices, plus what a version bump owes
+sh tools/verify.sh --per-run-here   # every per-run slice THIS OS can run, none of them skipped
+sh tools/verify.sh --ci-only        # the slices only CI runs, per OS class, each with its reason
 ```
 
 `tools/verify.sh` groups every gate into named **slices**, and `--list` prints them -
@@ -206,6 +208,22 @@ bump stales the README's runnable `curl` pins and the rendered artifacts, both o
 are checked by name. `--release` is the guard for exactly that, and every step runs even
 after an earlier one fails, so the summary is the whole truth rather than the first thing
 that broke.
+
+**`--per-run-here` is what a gate run on this machine owes before a close.** It selects every
+per-run slice except the ones `tools/verify.sh`'s `CI_ONLY` table declares for the OS it runs
+on - one table, `slice|os|reason`, which `--ci-only` prints - so the selection is derived from the
+slice list and that table and is never written out beside them. It differs from a plain run in two
+ways: a slice it owes and the machine cannot run is a red step rather than a skipped one (the floor
+interpreter's absence fails naming `FLOOR_PYTHON` and the interpreter to install, where a plain
+run skips it), and it names at the top of the run each slice it left to CI with the row's reason, so
+a green result is never read as the whole of CI's set. It does not combine with `--only`, `--fast`,
+`--release`, `--affected` or `--shard`: a selector that narrowed again would report as covered what it
+dropped. `VERIFY_OS=posix|windows` makes `--list` and `--ci-only` answer for another OS class; no
+run reads it for anything else. `tools/gate-parity.py` (`selector_drift()`) asks the runner for both
+and fails the build when a per-run slice is on one OS class neither reached nor declared CI-only,
+when a row carries no reason, and when a row names a slice the selector also reaches. The
+wall time on a given machine is `time sh tools/verify.sh --per-run-here`; it is not written here,
+because it moves with the machine and the tree.
 
 `--fast` narrows the width ladder, skips the two systematic accessibility sweeps and
 skips the legacy-code-page and spaced sweeps. It prints what it skipped and refuses to say
@@ -480,6 +498,7 @@ so, never a skipped one. Anywhere else the slice is skipped when the interpreter
 on a row that names `FLOOR_PYTHON` and says why, repeated in the summary, and the closing line
 says the run was not every gate CI runs - a plain local `verify.sh` can be green on a machine
 whose oldest interpreter is newer than the floor, and never reads as having run the floor.
+`--per-run-here` does not skip it: there the absence is the red step CI gives.
 `--fast` leaves it out too. CI runs it on Linux only, in
 the `selftests` matrix's `floor` leg, on the 3.8 that `actions/python-versions` offers for
 `ubuntu-24.04` (its `versions-manifest.json` was read for that on 2026-11-30, so 3.8 is

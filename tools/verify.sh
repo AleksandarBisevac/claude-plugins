@@ -13,6 +13,9 @@
 #                                           legacy-code-page or spaced leg, NOT a gate
 #   tools/verify.sh --release               the per-run slices PLUS the release slice
 #   tools/verify.sh --affected              only the checks the working tree's changes need
+#   tools/verify.sh --per-run-here          every per-run slice this OS can run, and a red
+#                                           step - never a skip - for one it owes and cannot
+#   tools/verify.sh --ci-only               the slices only CI runs, per OS, with the reason
 #   tools/verify.sh --loud                  stream every step's output as it runs (the
 #                                           default when CI=true, so a CI log carries it)
 #
@@ -69,6 +72,8 @@ RELEASE=0
 AFFECTED=0
 LIST=0
 LOUD=0
+PER_RUN_HERE=0
+CI_ONLY_LIST=0
 ONLY=
 SHARD=
 [ "${CI:-}" = "true" ] && LOUD=1
@@ -79,6 +84,8 @@ while [ "$#" -gt 0 ]; do
     --affected) AFFECTED=1 ;;
     --list) LIST=1 ;;
     --loud) LOUD=1 ;;
+    --per-run-here) PER_RUN_HERE=1 ;;
+    --ci-only) CI_ONLY_LIST=1 ;;
     --only)
       [ "$#" -ge 2 ] || { echo "verify: --only takes a comma-separated slice list" >&2; exit 2; }
       ONLY=$2; shift ;;
@@ -127,12 +134,62 @@ PER_RUN_SLICES="selftests selftests-floor selftests-stress selftests-cp1252 runn
 RELEASE_SLICES="release resample selftests-cp1252-whole"
 ALL_SLICES="$PER_RUN_SLICES $RELEASE_SLICES"
 
+# --- the slices only CI runs -------------------------------------------------------------
+# ONE TABLE, `slice|os|reason`, and `--per-run-here` is every per-run slice it does not
+# name for the OS the run is on - so the selector is derived from PER_RUN_SLICES and this
+# table, never written out beside them. A row with no reason is refused by
+# tools/gate-parity.py, as is a per-run slice the selector neither reaches nor a row
+# declares here. `os` is `posix` or `windows`; `VERIFY_OS` names one for a run that asks
+# what another OS would be handed (`--list`, `--ci-only`), and is read nowhere else.
+CI_ONLY="selftests-cp1252|posix|a Windows cell's leg: selftests-stress runs the same code-page pass over the whole tree on POSIX, a superset of the suites this one selects
+selftests-stress|windows|the sweep refuses --spaced on Windows, whose runner does not grant the symlinks it needs; CI runs this leg on Linux alone"
+
+verify_os() {
+  case "${VERIFY_OS:-}" in
+    posix|windows) echo "$VERIFY_OS"; return 0 ;;
+    '') ;;
+    *) echo "verify: VERIFY_OS is '$VERIFY_OS'; it names posix or windows" >&2; return 1 ;;
+  esac
+  case "$(uname -s 2>/dev/null)" in
+    MINGW*|MSYS*|CYGWIN*) echo windows ;;
+    *) echo posix ;;
+  esac
+}
+
+# The reason slice "$1" is CI-only on OS "$2", or nothing. A row with an empty reason
+# still answers, with a sentence saying so, so that a slice declared without its reason
+# is never read as one that is reached.
+ci_only_reason() {
+  printf '%s\n' "$CI_ONLY" | while IFS='|' read -r row_slice row_os row_reason; do
+    if [ "$row_slice" = "$1" ] && [ "$row_os" = "$2" ]; then
+      printf '%s\n' "${row_reason:-(no reason given)}"
+      break
+    fi
+  done
+}
+
 slice_tier() {
   case " $PER_RUN_SLICES " in
     *" $1 "*) echo "per-run" ;;
     *) echo "release" ;;
   esac
 }
+
+if [ "$CI_ONLY_LIST" -eq 1 ]; then
+  printf '%s\n' "$CI_ONLY" | while IFS='|' read -r row_slice row_os row_reason; do
+    printf '%s\t%s\t%s\n' "$row_slice" "$row_os" "$row_reason"
+  done
+  exit 0
+fi
+
+OS_HERE=$(verify_os) || exit 2
+CI_ONLY_HERE=
+if [ "$PER_RUN_HERE" -eq 1 ]; then
+  if [ -n "$ONLY" ] || [ "$AFFECTED" -eq 1 ] || [ "$RELEASE" -eq 1 ] || [ "$FAST" -eq 1 ] || [ -n "$SHARD" ]; then
+    echo "verify: --per-run-here names the slices itself; it does not combine with --only, --affected, --release, --fast or --shard" >&2
+    exit 2
+  fi
+fi
 
 if [ -n "$ONLY" ]; then
   if [ "$AFFECTED" -eq 1 ] || [ "$RELEASE" -eq 1 ] || [ "$LIST" -eq 1 ]; then
@@ -151,6 +208,18 @@ if [ -n "$ONLY" ]; then
     echo "verify: --only named no slice, and a run over nothing is not a green run" >&2
     exit 2
   fi
+elif [ "$PER_RUN_HERE" -eq 1 ]; then
+  SELECTED=
+  for s in $PER_RUN_SLICES; do
+    why=$(ci_only_reason "$s" "$OS_HERE")
+    if [ -n "$why" ]; then
+      CI_ONLY_HERE="$CI_ONLY_HERE
+  $s: $why"
+    else
+      SELECTED="$SELECTED $s"
+    fi
+  done
+  SELECTED=${SELECTED# }
 elif [ "$LIST" -eq 1 ]; then
   SELECTED=$ALL_SLICES
 elif [ "$RELEASE" -eq 1 ]; then
@@ -426,7 +495,9 @@ slice_selftests() {
 # runs the whole tree. It shards like the plain leg (`--shard I/N`). Where CI=true the
 # interpreter is required: its absence is a red step. Anywhere else its absence skips
 # the slice under a named reason (`skip_because`), so a plain `verify.sh` can be green
-# on a machine whose oldest interpreter is newer than the floor.
+# on a machine whose oldest interpreter is newer than the floor. `--per-run-here` owes
+# the slice as CI does: its absence is the red step, which names FLOOR_PYTHON's value
+# and the variable that names another interpreter.
 FLOOR_PYTHON=${FLOOR_PYTHON:-python3.8}
 
 floor_interpreter_present() {
@@ -445,7 +516,7 @@ slice_selftests_floor() {
     skip "selftests on the floor interpreter"
     return 0
   fi
-  if [ "$LIST" -eq 0 ] && [ "${CI:-}" != "true" ] && ! floor_interpreter_present; then
+  if [ "$LIST" -eq 0 ] && [ "${CI:-}" != "true" ] && [ "$PER_RUN_HERE" -eq 0 ] && ! floor_interpreter_present; then
     why="floor interpreter $FLOOR_PYTHON does not run here, outside CI; name one with FLOOR_PYTHON=<interpreter> to run it"
     skip_because "the floor interpreter runs, and which one it is" "$why"
     skip_because "selftests on the floor interpreter" "$why"
@@ -1272,6 +1343,9 @@ if [ "$LIST" -eq 1 ]; then
 fi
 
 echo "verify: interpreter $INTERPRETER; slices: $SELECTED${SHARD:+; shard $SHARD}"
+if [ "$PER_RUN_HERE" -eq 1 ]; then
+  echo "verify: --per-run-here on $OS_HERE; CI-only here, not run:${CI_ONLY_HERE:- (none)}"
+fi
 for s in $SELECTED; do
   echo "verify: $s"
   "slice_$(printf '%s' "$s" | tr '-' '_')"
@@ -1289,6 +1363,15 @@ fi
 if [ "$UNRUN" -gt 0 ]; then
   echo "VERIFY OK, but NOT every gate CI runs: $UNRUN step(s) this machine cannot run were"
   echo "skipped, each named in the summary above, and CI runs them. Every step that ran is green."
+  exit 0
+fi
+if [ "$PER_RUN_HERE" -eq 1 ]; then
+  if [ -n "$CI_ONLY_HERE" ]; then
+    echo "VERIFY OK (--per-run-here): every per-run slice $OS_HERE can run is green. The"
+    echo "slices CI alone runs here, each with its reason, are listed at the top of this run."
+  else
+    echo "VERIFY OK (--per-run-here): every per-run slice is green; none is CI-only on $OS_HERE."
+  fi
   exit 0
 fi
 if [ -n "$ONLY" ]; then

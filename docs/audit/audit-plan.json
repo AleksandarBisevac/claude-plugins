@@ -25682,6 +25682,22 @@
       "taskId": null,
       "fixedIn": null,
       "notes": null
+    },
+    {
+      "id": "BUG-180-kll",
+      "title": "The floor sweep on a machine whose floor interpreter is only reachable as python3.8 reds four suites",
+      "status": "open",
+      "severity": "med",
+      "reportedAt": "2026-12-28T07:33:04Z",
+      "reportedBy": null,
+      "description": "Run with python3.8 (3.8.20) as FLOOR_PYTHON on macOS: tools/sweep-selftests.py under it reports 201/205 files ok - tests/test_drive_phase.py, tests/test_drive_without_model.py, tests/test_py_launch.py and tests/test_run_test_gate.py exit 1. test_py_launch fails pl1, pl2, pl20-22 with the launcher answering 'No Python interpreter found (tried python3, python, py)'; test_run_test_gate rcw3/rcw4 record a step exiting 127; test_drive_without_model dm1/dm85 fail. Under the CI floor cell python3 is on PATH, so these suites look to assume a PATH entry named python3 that the sweep's child environment does not provide when the interpreter is named python3.8. Not diagnosed further. Effect: tools/verify.sh --per-run-here is red on the owner's Mac for a reason that is not the code under test.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {

@@ -1103,6 +1103,16 @@ TABLE = (
   "    strategy:\n      matrix:\n        draw: [%s]\n"
   % (", ".join(str(i) for i in range(1, 22)),),
   "tools/gate-parity.py", "jc0"),
+ # A CI-ONLY DECLARATION WITH NO REASON. The slice is still absent from the local
+ # selection and every other rule is quiet, so nothing says what covers it where
+ # that OS cannot run it; only reading the table's reason column does. The mutation
+ # empties one row's reason in the runner that owns the table, and `sel12` asks the
+ # real runner through `selector_verdict()`.
+ ("selector_drift", "tools/verify.sh", "replace",
+  "|the sweep refuses --spaced on Windows, whose runner does not grant the "
+  "symlinks it needs; CI runs this leg on Linux alone",
+  "|",
+  "tools/gate-parity.py", "sel12"),
  # ...and the other question asked of that same runner, which is a PAIR rather
  # than a file: the selector chooses the checks and the runner dispatches them, and
  # the fault was a check the selector named and the runner had no arm for. The
@@ -1882,6 +1892,23 @@ ALLOW = (
   "        alone = [job for job in on\n",
   "        alone = [job for job in on if False\n",
   "tools/gate-parity.py", "jc2"),
+ # THE SELECTOR RULE'S OVER-FIRES, one per condition it reads. Convict every row
+ # as reasonless, and a windows cell declared with its reason is reported (`sel4`);
+ # convict every row as contradicting the selector, and the same declaration is
+ # reported as reached (`sel4`); count only the slices the selector reaches, and a
+ # slice declared CI-only with a reason reads as owed and unaccounted for (`sel2`).
+ ("selector_drift", "tools/gate-parity.py", "replace",
+  "        if not reason.strip():",
+  "        if True:",
+  "tools/gate-parity.py", "sel4"),
+ ("selector_drift", "tools/gate-parity.py", "replace",
+  "        if slice_name in reached.get(os_name, ()):",
+  "        if True:",
+  "tools/gate-parity.py", "sel4"),
+ ("selector_drift", "tools/gate-parity.py", "replace",
+  "            if name not in got and name not in owed:",
+  "            if name not in got:",
+  "tools/gate-parity.py", "sel2"),
  # THE DERIVATION, WIDENED PAST THE THING IT SEPARATES. A reason is a SENTENCE;
  # the length floor is what tells an excuse from a label, and `{"P1": "done"}` is
  # data. Drop it to nothing and every string-to-string map in the tree becomes an
