@@ -718,6 +718,10 @@ KNOWN_PHASE = {"id", "title", "status", "model", "blockedBy", "docs",
                # pointer above from it. `$defs/lastRun` owns the shape, for
                # `testEvidence`'s reason, and absent means what its absence does.
                "lastRun",
+               # The timed stages the drive recorded for this phase, one entry
+               # per stage; `$defs/phaseStageTiming` owns the shape and absent
+               # means no stage was timed.
+               "stageTiming",
                # Which derivation produced `testGateDerived` below — the phase
                # twin of a task's `tests.gateBasis`, and open the same way:
                # absent reads as an unnarrowed default rather than as

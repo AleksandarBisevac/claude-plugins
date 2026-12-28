@@ -914,6 +914,19 @@ def _cases(check):
                   "phases[].mergedHead is in the schema and not in the set - "
                   "add it, or the typo-catcher warns about a real key"]))
 
+    # A phase key the schema declares is in KNOWN_PHASE, and the twin without
+    # the declaration is quiet: a key the schema does not declare stays out.
+    _st_declared = "stageTiming" in _fg_phase_props
+    check("mv75 `stageTiming` is declared on the schema's phase and is a "
+          "KNOWN_PHASE key, so the typo-catcher does not warn about it: %r"
+          % ({"in schema phase": _st_declared,
+              "in KNOWN_PHASE": "stageTiming" in M.KNOWN_PHASE},),
+          _st_declared and "stageTiming" in M.KNOWN_PHASE)
+    check("mv76 ...and a key the schema does not declare on a phase stays "
+          "out of KNOWN_PHASE: %r" % ("stageTimings" in _fg_phase_props,),
+          "stageTimings" not in _fg_phase_props
+          and "stageTimings" not in M.KNOWN_PHASE)
+
     # --- meta.muted: the key, and the one reading of its `until` ---------------
     _mu_meta = ((_fg_schema.get("$defs") or {}).get("meta")
                 or {}).get("properties") or {}

@@ -7288,7 +7288,8 @@
       "P219.2",
       "P224.6",
       "P224.17-m69",
-      "P230.11"
+      "P230.11",
+      "P229.17-kll"
     ],
     "plugins/audit/scripts/manifest/_merge_install.py": [
       "P60.5",
@@ -17025,7 +17026,8 @@
       "P199.9",
       "P215.29",
       "P224.17-m69",
-      "P230.11"
+      "P230.11",
+      "P229.17-kll"
     ],
     "tests/test__merge_install.py": [
       "P131.1",
@@ -21951,6 +21953,9 @@
     ],
     "changelog.d/P230.41-5a4.fixed.md": [
       "P230.41-5a4"
+    ],
+    "changelog.d/P229.17-kll.fixed.md": [
+      "P229.17-kll"
     ]
   },
   "bugs": [
