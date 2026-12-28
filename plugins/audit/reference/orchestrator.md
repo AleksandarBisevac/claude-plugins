@@ -735,16 +735,8 @@ decision you answer), `ask` (one the human answers first), `review` (the phase r
 `wait` (something outside the drive finishes first), `done` and `stop`. `drive-phase.py`'s
 `SIGNAL_VERBS` maps every step to one, and `test_drive_phase.py` fails a step that has none.
 
-Every step a stop made - `stopped`, `stop-lock`, `stop-index-lock`, `stop-blocked` - carries
-`stopKind` in the `--signal` JSON, one of `_decide.STOP_KINDS`. It tells you
-whether waiting can clear it: `environment` was a failed or unreadable read at that call and may
-clear on the next `next`; `outside-edit` owes the edit its words name - config, the work tree, a
-command the plan names - and asks again only once that edit is made. Nothing else is a stop you
-act on: a `verb-refusal` refuses the verb you invoked, a `relayed` stop is a sub-verb's refusal
-whose remedy and persistence are that verb's own (a held lock clears once released), an
-`answer-outcome` is
-recomputed as a decision on the next `next`, `terminal` stands, a `defect` needs a code fix, and
-`owed-decision` is a persisting stop the drive has not yet turned into a decision.
+A stop's step carries `stopKind` in the `--signal` JSON (`_decide.STOP_KINDS`): `environment`
+may clear on the next `next`, `outside-edit` owes the edit its words name, the rest are told there.
 
 `next <phase> --explain <subject>` prints the step whole: the decision with its options, the
 rule, a stop's own words, read-only. Relay the line and lay no other progress out by hand; nothing checks
@@ -756,9 +748,7 @@ since no step prints it: a refusal of your own tool call by the classifier is
 only thing that decides whether you are done: re-read the ready list before ending a turn, and if it
 is non-empty the run continues — naming the next wave is not running it.
 `/audit:status --gate --fail-on unfinished-run` asks the same question from outside, and it fails a
-run that stopped here. This is written down because it happened: a run with twenty ready tasks
-committed wave 1 of eight, reported which four came next, and sat idle for a day with its lock still
-held and nothing refusing anything.
+run that stopped here.
 
 **The entry view is rendered too**:
 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/status/audit-status.py" <manifestPath> --short` carries
