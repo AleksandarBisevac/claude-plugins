@@ -3014,6 +3014,10 @@ _PW_RECORDER_OVERLAY = (
 _PW_LOCK_FILE = (
     "a lock's own claim, breaker or mutex file under the lock directory, which "
     "no plan reader opens and no plan path names")
+_PW_RESOURCE_FILE = (
+    "a gate resource's kernel-lock file, its holder's name or a waiter's "
+    "record under the lock directory, which no plan reader opens and no plan "
+    "path names")
 OTHER_WRITERS = (
     ("hooks/_config.py", "_take_slot_exclusive", "<write>", _PW_HOOK_FILE),
     ("hooks/_config.py", "append_gate_event",
@@ -3164,6 +3168,11 @@ OTHER_WRITERS = (
       "_locks._take_over"), _PW_LOCK_FILE),
     ("scripts/governance/_locks.py", "refresh", "_locks._rerecord",
      _PW_LOCK_FILE),
+    ("scripts/governance/_locks.py", "_take_resource",
+     ("_locks._write_text", "_locks._drop", "_locks._write_text"),
+     _PW_RESOURCE_FILE),
+    ("scripts/governance/_locks.py", "resource_lock",
+     ("<write>", "_locks._drop"), _PW_RESOURCE_FILE),
     ("scripts/governance/drive-phase.py", "aside_patch", "<write>", _PW_SCRATCH),
     ("scripts/governance/drive-phase.py", "auto_leave_owed",
      "drive-phase.write_json_atomic", _PW_DRIVE_FILE),

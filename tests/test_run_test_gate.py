@@ -20543,7 +20543,95 @@ def _junit_report_gate_cases(check):
           and hint not in (other.get("failingBasis") or ""))
 
 
-STAGES = (("swc-block", "_sweep_cases_cases"),
+def _gate_resource_cases(check):
+    """`executor.gateResources`: two gate runs in two worktrees of one
+    repository whose `e2e` entry holds `emulator` run their e2e steps one
+    after the other, one recording `waited`; with no resources the same steps
+    overlap, and a lint step holding nothing overlaps in both."""
+    import threading
+    root = _mini_repo("rtg-resources-")
+    _harness.git(root, "commit", "-q", "--allow-empty", "-m", "base",
+                 prefix=tuple(_PLAIN_GIT) + ("-c", "user.name=t", "-c",
+                                      "user.email=t@t"))
+    other = root + "-wt"
+    _harness.git(root, "worktree", "add", "-q", "--detach", other,
+                 prefix=_PLAIN_GIT)
+    stamps = tempfile.mkdtemp(prefix="rtg-res-stamps-")
+    script = os.path.join(stamps, "window.py")
+    with open(script, "w", encoding="utf-8") as fh:
+        fh.write("import sys, time\nstart = time.time()\ntime.sleep(0.8)\n"
+                 "open(sys.argv[1], 'a').write('%f %f\\n' % (start, "
+                 "time.time()))\n")
+
+    def two_runs(label, resources):
+        windows = {}
+        results = {}
+
+        def one(where, who):
+            mark = os.path.join(stamps, "%s-%s" % (label, who))
+            commands = [("lint", "%s %s %s-lint" % (sys.executable, script,
+                                                    mark)),
+                        ("e2e", "%s %s %s-e2e" % (sys.executable, script,
+                                                  mark))]
+            results[who] = M.run_gate(where, commands, say=lambda _l: None,
+                                      resources=resources)
+        threads = [threading.Thread(target=one, args=(w, k))
+                   for w, k in ((root, "a"), (other, "b"))]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        for who in ("a", "b"):
+            for step in ("lint", "e2e"):
+                with open(os.path.join(stamps, "%s-%s-%s" % (label, who,
+                                                              step)),
+                          encoding="utf-8") as fh:
+                    windows[(who, step)] = tuple(
+                        float(x) for x in fh.read().split())
+        return windows, results
+
+    def overlap(windows, step):
+        a, b = windows[("a", step)], windows[("b", step)]
+        return a[0] < b[1] and b[0] < a[1]
+
+    def waited(results):
+        return [s.get("waited") for r in results.values()
+                for s in r["steps"] if s.get("waited")]
+    try:
+        held_w, held_r = two_runs("held", {"e2e": ("emulator",)})
+        free_w, free_r = two_runs("free", None)
+    finally:
+        _harness.git(root, "worktree", "remove", "--force", other,
+                     prefix=_PLAIN_GIT)
+        _harness.remove_tree(stamps)
+        _harness.remove_tree(root)
+    got = waited(held_r)
+    check("grl1 two gate runs in two worktrees whose e2e entry holds "
+          "emulator run their e2e steps one after the other, and exactly one "
+          "records waited for emulator: %r" % ((held_w, got),),
+          not overlap(held_w, "e2e") and len(got) == 1
+          and got[0]["resource"] == "emulator"
+          and got[0]["seconds"] > 0.3 and "pid" in got[0]["holder"])
+    check("grl2 THE TWIN: with gateResources absent the same e2e steps "
+          "overlap and nothing records waited; the lint step, holding no "
+          "resource, overlaps in both: %r" % ((free_w, held_w),),
+          overlap(free_w, "e2e") and waited(free_r) == []
+          and overlap(free_w, "lint") and overlap(held_w, "lint"))
+    check("grl3 a step derived from a declared entry holds that entry's "
+          "resources; one derived from none holds nothing: %r"
+          % ((M.step_resources("e2e-aff", "npx playwright test a.spec",
+                                {"e2e": ("emulator",)},
+                                [("e2e", "npx playwright test")]),),),
+          M.step_resources("e2e-aff", "npx playwright test a.spec",
+                           {"e2e": ("emulator",)},
+                           [("e2e", "npx playwright test")]) == ("emulator",)
+          and M.step_resources("unit-aff", "pytest a.py",
+                               {"e2e": ("emulator",)},
+                               [("e2e", "npx playwright test")]) == ())
+
+
+STAGES = (("grl-block", "_gate_resource_cases"),
+          ("swc-block", "_sweep_cases_cases"),
           ("stt-block", "_step_time_cases"),
           ("pgt-block", "_pre_gate_cases"),
           ("rcp-block", "_recorded_paths_cases"),

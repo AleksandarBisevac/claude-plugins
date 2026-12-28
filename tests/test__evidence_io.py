@@ -352,6 +352,30 @@ def _cases(check):
               # cannot tell from a tail of arbitrary output is not evidence.
               and "jest" in _rf["steps"][0]["failingBasis"])
 
+        _wait_step = dict(RESULT["steps"][0])
+        _wait_step["waited"] = {"resource": "emulator", "seconds": 2.5,
+                                "holder": "pid 7, step e2e in /Users/%s/wt"
+                                % (_leak_user,)}
+        _with_wait = dict(RESULT)
+        _with_wait["steps"] = [_wait_step]
+        _rw = M.row_for(plain, _with_wait, "task", {"taskId": "P1.2"}, IDENT,
+                        published=["pytest -q"])
+        _rw_wait = _rw["steps"][0].get("waited") or {}
+        _rw_proj, _rw_why = M._project(_rw["steps"][0], M.STEP_GRAMMAR, "step")
+        _bare = M.row_for(plain, RESULT, "task", {"taskId": "P1.2"}, IDENT,
+                          published=["pytest -q"])
+        check("ewt1 a step that waited for a machine resource keeps `waited` "
+              "on its row - resource and seconds as measured, the holder "
+              "redacted - and the step grammar holds it: %r"
+              % ((_rw_wait, _rw_why),),
+              "waited" in M.STEP_KEYS and _rw_wait.get("resource") == "emulator"
+              and _rw_wait.get("seconds") == 2.5
+              and _rw_wait.get("holder", "").startswith("pid 7, step e2e in ")
+              and _leak_user not in _rw_wait.get("holder", "")
+              and _rw_why is None and _rw_proj.get("waited") == _rw_wait)
+        check("ewt2 THE TWIN: a step that did not wait carries no `waited` "
+              "key: %r" % (sorted(_bare["steps"][0]),),
+              "waited" not in _bare["steps"][0])
         check("ef2 ...REDACTED on the way in, by the trail's own redactor and "
               "not a second rule. This row is committed, and a stack frame "
               "naming a home directory is the CWE-532 leak the journal was "

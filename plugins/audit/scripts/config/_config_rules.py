@@ -92,7 +92,8 @@ PORTABILITY_MODES = ("strict", "warn", "off")
 KNOWN_EXECUTOR = {"runsGate", "maxHours", "waveWidth", "worktreeSetup",
                   "worktreeRoot", "writerModel", "writerBudgetUsd",
                   "writerEffort", "phaseGateOnly", "driveWithoutModel", "sessionMcp",
-                  "taskGateAlways", "taskGateRequired", "commitSeconds"}
+                  "taskGateAlways", "taskGateRequired", "commitSeconds",
+                  "gateResources"}
 # Mirror of `run-agent-session.EFFORTS`, the values its `--effort` takes: this
 # layer imports no entry point, so `executor.writerEffort` carries its own copy
 # and `we6` in `tests/test__config_rules.py` holds the two equal. The effort a
@@ -572,6 +573,31 @@ def executor_paths(config, key):
     return tuple(p.strip() for p in paths), None
 
 
+def gate_resources_setting(config):
+    """`(held, problem)` for `executor.gateResources`, written as
+    `{"<resource>": ["<gate entry name>", ...]}`: `held` maps each entry name
+    to the sorted tuple of resources it holds, the order a step takes their
+    locks in so no two steps can each hold what the other waits for. Absent or
+    empty is `({}, None)`; a value of any other shape is `({}, problem)`, never
+    the empty map, which would read as no step sharing anything."""
+    block = (config or {}).get("executor")
+    if not isinstance(block, dict) or "gateResources" not in block:
+        return {}, None
+    value = block["gateResources"]
+    if not (isinstance(value, dict)
+            and all(isinstance(r, str) and r.strip() and isinstance(ns, list)
+                    and all(isinstance(n, str) and n.strip() for n in ns)
+                    for r, ns in value.items())):
+        return {}, ("executor.gateResources is %r, not an object mapping each "
+                    "resource name to a list of non-empty gate entry names"
+                    % (value,))
+    held = {}
+    for resource, names in value.items():
+        for name in names:
+            held.setdefault(name.strip(), set()).add(resource.strip())
+    return {n: tuple(sorted(rs)) for n, rs in held.items()}, None
+
+
 def task_gate_always_setting(config):
     """`(paths, problem)` for `executor.taskGateAlways` (`executor_paths`):
     the suites a task's gate runs though the selection would defer them."""
@@ -1008,6 +1034,9 @@ def _check_executor(executor, findings, warnings):
     for k in _real_keys(executor):
         if k not in KNOWN_EXECUTOR:
             warnings.append("unknown executor key %r" % k)
+    _held, _res_problem = gate_resources_setting({"executor": executor})
+    if _res_problem:
+        findings.append(_res_problem)
     if ("runsGate" in executor
             and executor["runsGate"] not in RUNS_GATE_MODES):
         findings.append("executor.runsGate must be one of %s - a value outside "

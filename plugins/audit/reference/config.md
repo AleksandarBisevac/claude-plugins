@@ -137,6 +137,22 @@ whose selection widened to the phase gate without deferring, runs that gate inst
 Absent or empty: nothing changes. A value that is not a list of non-empty strings
 stops the task's gate with a line naming the key, rather than reading as absent.
 
+## `executor.gateResources` — gate steps that share a machine resource
+
+An object mapping a resource name to the gate entry names that hold it, such as
+`{"emulator": ["e2e", "e2e-android"]}`. A gate step whose entry holds a resource
+takes one lock per resource, in sorted order, for the length of that step only -
+the locks live in the repository's shared git directory, so the exclusion holds
+for a wave, a hand run, a second drive and a base run alike, from any worktree.
+A step derived from a declared entry (the affected suites joining a task's run)
+holds that entry's resources. A step that waited records `waited`
+(`resource`, `seconds`, `holder`), and the wait is not counted against the
+step's timeout; while it waits, the drive reads the run as waiting for the
+resource rather than as cancelled. Steps that hold nothing overlap as before.
+
+Absent or empty: nothing changes. A value of any other shape stops the gate with
+a line naming the key, rather than reading as absent.
+
 ## `executor.commitSeconds` — how long one commit may run
 
 The seconds one `git commit` the plugin makes may run, the project's `pre-commit` and

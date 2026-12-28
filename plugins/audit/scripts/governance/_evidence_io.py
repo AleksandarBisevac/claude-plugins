@@ -1108,7 +1108,7 @@ STEP_KEYS = ("name", "exit", "ran", "measured", "durationMs", "outcome",
              "failingSuites", "failingSuitesBasis", "suiteReader",
              "retriedAfterSignal", "retryBasis", "outcomeBasis", "derivedGap",
              "flaky", "flakyBasis", "muted", STEP_REUSED_KEY, SWEEP_CASES_KEY,
-             SWEEP_BASIS_KEY)
+             SWEEP_BASIS_KEY, "waited")
 
 
 def step_repeated(step):
@@ -1283,6 +1283,15 @@ def _step(project, step, published):
             # `failing` gets it, rather than being trusted whole from the
             # caller.
             out[key] = redacted_text(project, str(step[key]))
+            continue
+        if key == "waited":
+            # The holder is a sentence another run wrote, so it is bounded and
+            # redacted as `failing`'s lines are before it enters the row.
+            wait = step[key] if isinstance(step[key], dict) else {}
+            out[key] = {"resource": str(wait.get("resource")),
+                        "seconds": wait.get("seconds"),
+                        "holder": redacted_text(project,
+                                                str(wait.get("holder")))}
             continue
         if key == STEP_REUSED_KEY:
             source = step[key] if isinstance(step[key], dict) else {
@@ -4846,6 +4855,10 @@ _REUSE_PARTS = _object((
     ("gate", ("list", _object((("name", _NAMED), ("command", _TEXT)),
                               ("name", "command")), 0)),
     ("metaDigest", _NAMED)), ("basis",))
+# `waited`: the machine resource a step waited for before it ran
+# (`executor.gateResources`), whom it waited behind, and for how long.
+_WAITED = _object((("resource", _NAMED), ("seconds", _NUMBER),
+                   ("holder", _TEXT)), ("resource", "seconds", "holder"))
 STEP_GRAMMAR = _object((
     ("name", _NAMED), ("exit", _or_null(("leaf", "an integer", lambda v:
                                          isinstance(v, int)
@@ -4862,7 +4875,7 @@ STEP_GRAMMAR = _object((
     ("outcomeBasis", _TEXT), ("derivedGap", _TRUE), ("flaky", _TEXTS),
     ("flakyBasis", _TEXT), ("muted", ("list", _MUTE, 0)),
     (STEP_REUSED_KEY, _RUN_NAMED), (SWEEP_CASES_KEY, _SWEEP_CASES),
-    (SWEEP_BASIS_KEY, _TEXT), ("command", _TEXT),
+    (SWEEP_BASIS_KEY, _TEXT), ("waited", _WAITED), ("command", _TEXT),
     ("commandBytes", _COUNT), ("commandSha256", _NAMED), ("program", _TEXT)),
     ("name",))
 TESTED_STATE_GRAMMAR = _object((

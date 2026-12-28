@@ -39726,7 +39726,68 @@ def _undeclared_excerpt_cases(check):
           in missing[1])
 
 
-STAGES = (("e2e-steps", "_e2e_steps_cases"),
+def _resource_wait_cases(check):
+    """A launched gate whose run waits for a machine resource is read as
+    waiting, past the launch bound, and never as cancelled - for a launch
+    mark carrying only its launch token, the one every launch holds."""
+    import threading
+    M = _load("drive_res_wait")[0]
+    _locks = _loader.load_script("_locks.py", "drive_res_locks")
+    root = _harness.fixture_root("drive-res-wait-")
+    _harness.git(None, "init", "-q", root)
+    at = "2026-01-01T00:00:00Z"
+    mark = {"launch": "%s-res1" % (at,), "at": at,
+            "argv": ["python3", "run-test-gate.py"]}
+    asked = []
+    kept = (M.load_phase, M.runnable_entries, M.ci_now, M.decision)
+    M.load_phase = lambda ctx: ({}, {"id": PHASE})
+    M.runnable_entries = lambda manifest, entries: [("e2e", "x")]
+    M.ci_now = lambda: M._evio.stamp_moment(at) + 10 ** 7
+
+    def decided(ctx, name, task, why, extra=None):
+        asked.append(name)
+        return {"decision": name, "why": why}
+    M.decision = decided
+    ctx = _drive_ctx(root, os.path.join(root, "plan.json"))
+    phase = {"id": PHASE}
+    release, waiting_seen, done = threading.Event(), threading.Event(), []
+
+    def wait_behind():
+        with _locks.resource_lock(root, "emulator", "pid 9, step e2e in wt-b",
+                                  waiter=mark["launch"], poll=0.05,
+                                  on_wait=lambda r, h: waiting_seen.set()):
+            done.append(True)
+    try:
+        with _locks.resource_lock(root, "emulator", "pid 7, step e2e in wt-a"):
+            waiter = threading.Thread(target=wait_behind)
+            waiter.start()
+            waiting_seen.wait(10)
+            time.sleep(0.2)
+            said = M.unread_launch(ctx, phase, None, dict(mark), "unreadable")
+            asked_waiting = list(asked)
+        waiter.join(10)
+        after = M.unread_launch(ctx, phase, None, dict(mark), "unreadable")
+    finally:
+        (M.load_phase, M.runnable_entries, M.ci_now, M.decision) = kept
+        _harness.remove_tree(root)
+    text = json.dumps(said, default=str)
+    check("rwt1 a launch mark with no run pid whose run waits for a resource "
+          "is read past its bound as the wait-gate step naming 'waiting for "
+          "emulator held by <holder>', and no gate-cancelled decision is "
+          "asked: %r" % ((asked_waiting, text[:400]),),
+          M.GATE_RUN_PID not in mark and asked_waiting == []
+          and "wait-gate" in text
+          and "waiting for emulator held by pid 7, step e2e in wt-a" in text
+          and "decision" not in (said if isinstance(said, dict) else {}))
+    check("rwt2 THE TWIN: the same launch once its run no longer waits, past "
+          "the same bound, is the phase-gate-cancelled decision: %r"
+          % ((asked, after),),
+          done == [True] and asked == ["phase-gate-cancelled"]
+          and (after or {}).get("decision") == "phase-gate-cancelled")
+
+
+STAGES = (("rwt-block", "_resource_wait_cases"),
+          ("e2e-steps", "_e2e_steps_cases"),
           ("skc-block", "_skill_claim_cases"),
           ("lwx-block", "_launch_brief_submit_cases"),
           ("ws-block", "_writer_session_cases"),

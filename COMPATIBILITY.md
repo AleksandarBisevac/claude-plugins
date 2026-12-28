@@ -754,6 +754,13 @@ is still true of a nested key.
   gate rather than reading as absent. `tests/test_run_test_gate.py` (`tgr`) holds the
   behaviour.
 
+  **`executor.gateResources` is an added key and keeps it.** Absent or empty, every
+  gate step runs exactly as it ran before, concurrently with any other. Set, it maps a
+  resource name to the gate entry names holding it, and a step holding a resource waits
+  while any other gate run of the same repository holds it; a value of any other shape
+  stops the gate rather than reading as absent. `tests/test_run_test_gate.py` (`grl`)
+  holds the behaviour.
+
   **`journal.enabled` breaks this promise in 4.0.0, a major.** The key is still read,
   and `true` and `false` mean what they always meant. What changes is absence: a config
   that does not set the key used to record every Edit, Write and Bash call that touched

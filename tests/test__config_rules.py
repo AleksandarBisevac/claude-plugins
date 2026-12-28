@@ -51,6 +51,7 @@ import _config_rules as M                          # noqa: E402
 def _cases(check):
     _review_budget_cases(check)
     _task_gate_paths_cases(check)
+    _gate_resources_cases(check)
     f, w = M.validate_config({})
     check("empty config is valid", not f and not w)
 
@@ -954,6 +955,37 @@ def _task_gate_paths_cases(check):
               bad[0] == () and empty_entry[0] == ()
               and ("executor.%s is" % (name,)) in (bad[1] or "")
               and ("executor.%s is" % (name,)) in (empty_entry[1] or ""))
+
+
+def _gate_resources_cases(check):
+    """(grs) `executor.gateResources`: absent or empty holds nothing, a map
+    reads as entry name -> sorted resources, and any other shape is a problem
+    the validator reports, never the empty map alone."""
+    read = M.gate_resources_setting
+    absent = read({"executor": {}})
+    empty = read({"executor": {"gateResources": {}}})
+    given = read({"executor": {"gateResources": {
+        "emulator": ["e2e", "e2e-android"], "ports": ["e2e"]}}})
+    bad_list = read({"executor": {"gateResources": ["e2e"]}})
+    bad_names = read({"executor": {"gateResources": {"emulator": "e2e"}}})
+    check("grs1 absent or empty reads as ({}, None); a map reads entry -> "
+          "sorted resources: %r" % ((absent, empty, given),),
+          absent == ({}, None) and empty == ({}, None)
+          and given == ({"e2e": ("emulator", "ports"),
+                         "e2e-android": ("emulator",)}, None))
+    check("grs2 a list, or a resource naming a string rather than a list, is "
+          "a problem naming the key beside the empty map: %r"
+          % ((bad_list, bad_names),),
+          bad_list[0] == {} and bad_names[0] == {}
+          and "executor.gateResources is" in (bad_list[1] or "")
+          and "executor.gateResources is" in (bad_names[1] or ""))
+    found = M.validate_config({"executor": {"gateResources": ["e2e"]}})
+    quiet = M.validate_config({"executor": {"gateResources": {
+        "emulator": ["e2e"]}}})
+    check("grs3 the validator reports the wrong shape and accepts the map "
+          "without an unknown-key warning: %r" % ((found, quiet),),
+          "executor.gateResources is" in json.dumps(found)
+          and "gateResources" not in json.dumps(quiet))
 
 
 def _selftest():

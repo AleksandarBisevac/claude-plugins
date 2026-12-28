@@ -550,6 +550,11 @@
           "items": {"type": "string", "minLength": 1},
           "description": "Suite paths every task's gate runs whether or not the affected selection picked them (run-test-gate.py --task), with a line naming this key - for registry suites and tree-wide scanners a change can turn red through no import the selection follows. The record still lists a deferred suite under deferred. A task whose gate already runs the phase's wide gate, or whose selection widened to the phase gate without deferring, runs that gate instead. Absent or empty: none, so the task's gate is unchanged. A value that is not a list of non-empty strings stops the task's gate, not read as the empty default."
         },
+        "gateResources": {
+          "type": "object",
+          "additionalProperties": {"type": "array", "items": {"type": "string", "minLength": 1}},
+          "description": "Machine resources gate steps share, as {\"<resource>\": [\"<gate entry name>\", ...]}: run-test-gate.py takes one lock per resource a step's entry holds, in sorted order, for that step only, so two steps naming one resource never run at once - in a wave, a hand run, a second drive or a base run, from any worktree of the repository. A step derived from a declared entry (the affected suites) holds that entry's resources. A step that waited records waited {resource, seconds, holder}; the wait is not counted against the step's timeout. Steps naming no resource run as before. Absent or empty: no step holds anything. A value of any other shape stops the gate, not read as the empty default."
+        },
         "phaseGateOnly": {
           "type": "array",
           "items": {"type": "string", "minLength": 1},

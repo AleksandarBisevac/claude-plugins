@@ -15438,7 +15438,8 @@ def gate_said(ctx, subject, argv, phase_gate=False, why=None, beside=None,
             else ""), why, beside, review, fix)
 
 
-def gate_wait_said(ctx, task_id, since, argv, unread=None, launched=None):
+def gate_wait_said(ctx, task_id, since, argv, unread=None, launched=None,
+                   waiting=None):
     """The wait on a gate handed out at `since` - the moment the drive
     printed its dispatch, never a process it saw start - that has recorded no
     row yet, with its command printed again as the `run:` line. `unread` is
@@ -15454,19 +15455,31 @@ def gate_wait_said(ctx, task_id, since, argv, unread=None, launched=None):
     THE LAUNCH IS SEEN ONLY WHERE IT LEFT A PID: `launched` is the launch's
     mark, whose run sidecar names the child's pid when `auto` started it
     (`GATE_RUN_PID`). A run the main loop started from the `run:` line leaves
-    none, so the wait says the launch is not observed."""
+    none, so the wait says the launch is not observed.
+
+    `waiting` is `resource_wait_sentence`'s answer for a run that is waiting
+    for a machine resource: the run is then said as started and waiting, and
+    the wait as bound by nothing while it waits, since the run's own record
+    shows it alive."""
     argv = with_shared_cores(argv, False)
     state, why, nxt = launch_words(drive_target(ctx),
                                    *gate_launch(launched, since))
+    if waiting is not None:
+        why = "started: its run is %s" % (waiting,)
     lines = step_text("wait-gate", task=task_id, since=since)
     lines = lines[:1] + ["  %s" % (why,)] + lines[1:]
     basis = "no gate row for %s since %s" % (task_id, since)
     if unread is not None:
         sentence, deadline, bound, why = unread
-        cut = ("asked as gate-cancelled - cut short at %s unless a run is read "
-               "first, %d s after the hand-out: %s" % (
-                   _utc_of(deadline), bound, why) if deadline is not None
-               else "no bound: the hand-out names no moment")
+        if waiting is not None:
+            cut = ("not cut while it waits: the run's step starts its clock "
+                   "once it holds the resource")
+        elif deadline is not None:
+            cut = ("asked as gate-cancelled - cut short at %s unless a run is "
+                   "read first, %d s after the hand-out: %s" % (
+                       _utc_of(deadline), bound, why))
+        else:
+            cut = "no bound: the hand-out names no moment"
         lines = lines[:1] + ["  waiting on: %s" % (sentence,),
                              "  bound: %s" % (cut,)] + lines[1:]
         basis += "; its record could not be read%s" % (
@@ -15660,6 +15673,25 @@ REPLACED = "replaced"
 UNREAD = "unread"
 
 
+def resource_wait_sentence(project, launched):
+    """`waiting for <resource> held by <holder>` while the run the launch
+    mark `launched` started waits for a machine resource, else None. The run
+    keeps its wait record under the launch token the drive handed it (`launch`,
+    which every launch mark carries), and under its pid (`GATE_RUN_PID`) when
+    it was started with no token (`_locks.resource_wait_of`). A run waiting
+    there has not stalled: its step's clock starts once it holds the
+    resource."""
+    launched = launched or {}
+    wait = None
+    for waiter in (launched.get("launch"), launched.get(GATE_RUN_PID)):
+        if wait is None and waiter is not None:
+            wait = _locks.resource_wait_of(project, waiter)
+    if wait is None:
+        return None
+    return "waiting for %s held by %s (since %s)" % (
+        wait.get("resource"), wait.get("holder"), wait.get("since"))
+
+
 def unread_launch(ctx, phase, task, launched, sentence):
     """The step for a launched gate - a task's, or the phase's with `task`
     None - whose run no readable run carries while the subject's own record
@@ -15680,6 +15712,11 @@ def unread_launch(ctx, phase, task, launched, sentence):
     moment = _evio.stamp_moment(at) if at else None
     deadline = None if moment is None else moment + bound
     subject = task["id"] if task else phase["id"]
+    waiting = resource_wait_sentence(ctx["project"], launched)
+    if waiting is not None:
+        return gate_wait_said(ctx, subject, at, launched.get("argv") or [],
+                              unread=(waiting, None, bound, basis),
+                              launched=launched, waiting=waiting)
     if deadline is None or ci_now() < deadline:
         return gate_wait_said(ctx, subject, at, launched.get("argv") or [],
                               unread=(sentence, deadline, bound, basis),

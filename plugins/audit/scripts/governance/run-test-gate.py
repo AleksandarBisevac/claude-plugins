@@ -173,6 +173,7 @@ import _invariants  # noqa: E402  (record_rels/is_record_path: the one definitio
 #                                  which paths are the plan's records, shared with
 #                                  integrate-task, audit-task and commit-task-work)
 import _manifest_rules as _rules  # noqa: E402  (bound_validator: the plan revalidated with a held full run in place)
+import _locks  # noqa: E402  (resource_lock: a gate step's machine resources)
 import _config_rules  # noqa: E402  (phase_gate_only_split: the one reading of
 #                                    executor.phaseGateOnly, the writer's too)
 import _suite_command as _suite_cmd  # noqa: E402  (_suite_runner/_selects_cases/
@@ -5807,17 +5808,84 @@ def _gate_step(project, name, command, runner, timeout, reading):
     gap and its mutes settled; `text` the output of the attempt the row is,
     `named` the paths that output named (`files_named`). `reading` holds what
     `run_gate` reads every step against - `task`, `say`, `derived_check`,
-    `muted`, `today`, `preamble` and `withheld`, as `run_gate` takes them.
+    `muted`, `today`, `preamble` and `withheld`, as `run_gate` takes them,
+    and `resources` with the `declared` steps: the machine resources the step
+    holds (`step_resources`) for the length of its run, never while read.
 
     A FUNCTION BECAUSE TWO THREADS RUN STEPS: the red-first stage's beside
     the gate's (`_run_beside`), and each step is read by exactly these rules
     whichever ran it. A step torn down by its runner's stop event carries
     `TORN_DOWN` and is no measurement; the caller decides what it records."""
     task, say = reading["task"], reading["say"]
-    derived_check, withheld = reading["derived_check"], reading["withheld"]
-    muted, today = reading["muted"], reading["today"]
-    preamble = reading["preamble"]
     sweep_keep = reading["sweep_keep"]
+    held = step_resources(name, command, reading.get("resources"),
+                          reading.get("declared") or ())
+    with contextlib.ExitStack() as locks:
+        try:
+            waited = hold_resources(locks, project, name, held, say,
+                                    reading.get("launch"))
+        except OSError as exc:
+            step = observed_step(
+                name, command, 127,
+                "could not run: resource lock for %s: %s" % (
+                    ", ".join(held), exc),
+                {"outcome": CANNOT_RUN}, 0, sweep_keep,
+                (project, time.time(), os.path.expanduser("~")))
+            return step, "", None
+        step, text = _held_step(project, name, command, runner, timeout,
+                                task, say, sweep_keep)
+    if waited is not None:
+        step["waited"] = waited
+    return _read_step(step, text, name, reading)
+
+
+def step_resources(name, command, held, declared):
+    """The sorted resources step `name` holds under `executor.gateResources`
+    (`held`, entry name -> resources): its own entry's, else - for a step
+    derived from a declared entry, such as the affected suites - the entry in
+    `declared` (`[(name, command)]`) whose command its own begins with."""
+    held = held or {}
+    if name in held:
+        return held[name]
+    words = (command or "").split()
+    for pair in declared:
+        entry, spelled = pair[0], pair[1]
+        base = (spelled or "").split()
+        if entry in held and base and words[:len(base)] == base:
+            return held[entry]
+    return ()
+
+
+def hold_resources(locks, project, name, resources, say, launch=None):
+    """Take each of `resources` on `locks` (an `ExitStack`) in the sorted
+    order they come in, waiting while another run holds one; the wait record
+    `{resource, seconds, holder}` - the last resource waited behind, and the
+    seconds spent waiting for all of them - or None when none was held."""
+    # The worktree's directory name, never its path: the text is read back
+    # into a waiter's step record, which is committed.
+    holder = "pid %d, step %s in %s" % (
+        os.getpid(), name, os.path.basename(os.path.realpath(project)))
+    waits = []
+
+    def said(resource, behind):
+        say("[run-test-gate] step %s waits for %s, held by %s"
+            % (name, resource, behind))
+    for resource in resources:
+        got = locks.enter_context(_locks.resource_lock(
+            project, resource, holder, on_wait=said, waiter=launch))
+        if got is not None:
+            waits.append(got)
+    if not waits:
+        return None
+    return {"resource": waits[-1]["resource"],
+            "holder": waits[-1]["holder"],
+            "seconds": round(sum(w["seconds"] for w in waits), 3)}
+
+
+def _held_step(project, name, command, runner, timeout, task, say,
+               sweep_keep):
+    """`(step, text)`: the step run and observed while its resources are held;
+    its clock and its timeout both start here, after any wait."""
     step_started = time.monotonic()
     report_at = (project, time.time(), os.path.expanduser("~"))
     gated, task_note = gate_task_step(command, task, project)
@@ -5858,6 +5926,15 @@ def _gate_step(project, name, command, runner, timeout, reading):
                              report_at)
         step["retriedAfterSignal"] = first["signal"]
         step["retryBasis"] = retry_note(first["signal"], change)
+    return step, text
+
+
+def _read_step(step, text, name, reading):
+    """`(step, text, named)`: the observed `step` read against the rules every
+    step is read by - its named paths, its derived gap, its mutes."""
+    derived_check, withheld = reading["derived_check"], reading["withheld"]
+    muted, today = reading["muted"], reading["today"]
+    preamble = reading["preamble"]
     # NAMED ONCE, HERE, so both `step_named` below and the
     # derived-gate check just after read the SAME reading of this
     # step's own output - a second call could not disagree with this
@@ -6031,7 +6108,8 @@ def run_gate(project, commands, runner=None, owns=None, timeout=None,
              derived_check=None, muted=None, today=None, preamble=None,
              withheld=None, task=None, say=print, selection_started=None,
              dirty_excluded=None, pre_gate=None, red_first=None,
-             red_first_held=None, red_first_alongside=False, sweep_keep=()):
+             red_first_held=None, red_first_alongside=False, sweep_keep=(),
+             resources=None, launch=None):
     """Run each command bracketed by a working-tree snapshot; return the answer.
 
     A dict rather than an exit code, for `verify-invariants.py`'s reason: a
@@ -6051,6 +6129,13 @@ def run_gate(project, commands, runner=None, owns=None, timeout=None,
 
     `task_scope` is whether the work under test is one task, which is the only
     scope a gate can be too WIDE for (`suite_breadth`).
+
+    `resources` is `executor.gateResources` as `gate_resources_setting`
+    reads it (entry name -> resources); a step holding one runs only while it
+    holds that resource's lock (`hold_resources`). None holds nothing.
+    `launch` is the drive's launch token, which names the wait record a step
+    keeps while it waits for one, so the drive reads that wait; None names it
+    by this process's pid.
 
     `sweep_keep` is the test files a task-scope run's task declares
     (`declared_test_files`): a sweep step's per-file counts keep them past the
@@ -6167,7 +6252,9 @@ def run_gate(project, commands, runner=None, owns=None, timeout=None,
     stage = list(red_first or [])
     reading = {"task": task, "say": say, "derived_check": derived_check,
                "muted": muted, "today": today, "preamble": preamble,
-               "withheld": withheld, "sweep_keep": sweep_keep}
+               "withheld": withheld, "sweep_keep": sweep_keep,
+               "resources": resources, "declared": commands,
+               "launch": launch}
 
     def one(name, command, run):
         return _gate_step(project, name, command, run, timeout, reading)
@@ -7573,6 +7660,7 @@ def _run_base_of(project, args, manifest, tree, out=print):
     previous = _arm_interrupt()
     try:
         res = run_gate(tree, commands, timeout=args.timeout,
+                       resources=gate_resources_of(args), launch=args.launch,
                        recorded=recorded, dirty_excluded=recorded,
                        muted=declared_mutes(manifest),
                        preamble=declared_preamble(manifest), say=say)
@@ -7813,6 +7901,7 @@ def _run_landed(project, args, manifest, tree, out=print):
                 "verdict, and nothing was recorded." % (commit, task_id))
             return E_FAIL
         res = run_gate(where, commands, timeout=args.timeout,
+                       resources=gate_resources_of(args), launch=args.launch,
                        recorded=recorded, dirty_excluded=recorded,
                        muted=declared_mutes(manifest),
                        preamble=declared_preamble(manifest), say=say)
@@ -8077,6 +8166,7 @@ def _run_full(project, args, manifest, out=print):
     previous = _arm_interrupt()
     try:
         res = run_gate(project, commands, owns=[], timeout=args.timeout,
+                       resources=gate_resources_of(args), launch=args.launch,
                        recorded=recorded_excl, task_scope=False,
                        keep_text=False, muted=declared_mutes(manifest),
                        preamble=declared_preamble(manifest),
@@ -8548,6 +8638,19 @@ def unattended_mark(unattended):
             os.environ.pop(UNATTENDED_ENV, None)
         else:
             os.environ[UNATTENDED_ENV] = held
+
+
+def gate_resources_of(args):
+    """`executor.gateResources` of the project `args` names, read by
+    `gate_resources_setting`; a value of the wrong shape stops the run with
+    a line naming the key rather than running every step unlocked."""
+    held, problem = _config_rules.gate_resources_setting(
+        _ev.project_config_for(args.manifest, args.project_dir)[1])
+    if problem:
+        print("[run-test-gate] %s - which steps share a machine resource "
+              "cannot be told; fix the config key, or remove it" % (problem,))
+        raise SystemExit(E_ASK)
+    return held
 
 
 def main(argv, out=print):
@@ -9064,7 +9167,9 @@ def _answer(args, out):
                            red_first_held=leaned_on,
                            red_first_alongside=alongside,
                            sweep_keep=declared_test_files(
-                               manifest, args.phase, args.task))
+                               manifest, args.phase, args.task),
+                           resources=gate_resources_of(args),
+                           launch=args.launch)
         finally:
             _disarm_interrupt(previous)
         if part is not None:

@@ -107,9 +107,15 @@ def _cases(check):
     # `ci.preflight` is a list of status-gate conditions the list editor could
     # hold, but a control moves the panel page's digest and forces a screenshot
     # re-capture; it is left to the file and pinned unbound below until then.
+    #
+    # `executor.gateResources` maps a resource name to a list of gate entry
+    # names, and the form has no control holding an object of lists: showing it
+    # means a new control kind in the panel's script. It is left to the file and
+    # pinned unbound below until then.
     _settings_nested_exempt = {"executor.sessionMcp", "executor.taskGateAlways",
                                "executor.taskGateRequired",
-                               "executor.commitSeconds", "ci.preflight"}
+                               "executor.commitSeconds", "ci.preflight",
+                               "executor.gateResources"}
     _expected -= _settings_nested_exempt
     _expected |= {"ci.cadence.%s" % (k,) for k in _vc.KNOWN_CI_CADENCE}
     check("the Settings exemption names a real config key - an exemption for a key "

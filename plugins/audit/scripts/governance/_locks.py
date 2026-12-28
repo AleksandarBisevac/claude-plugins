@@ -2014,6 +2014,148 @@ def collect(project):
     return rows
 
 
+# --- resource locks -----------------------------------------------------------
+# A gate step naming a machine resource (`executor.gateResources`) holds one
+# kernel lock per resource for as long as the step runs. The file sits in
+# `lock_dir`, so every worktree of one repository asks the same lock, and the
+# kernel frees it when its holder dies, so no claim is ever left to judge.
+RESOURCE_POLL_SECONDS = 0.2
+UNNAMED_HOLDER = "a holder that has not named itself"
+
+
+def _resource_slug(resource):
+    return "".join(c if c.isalnum() or c in "-_." else "_" for c in resource)
+
+
+def resource_paths(ld, resource):
+    """`(lock, holder)`: the file the kernel lock is taken on, and the file
+    naming who holds it, for `resource` in the lock directory `ld`."""
+    stem = os.path.join(ld, "resource-%s" % (_resource_slug(resource),))
+    return stem + ".lock", stem + ".holder"
+
+
+def resource_wait_path(ld, waiter):
+    """The record a run waiting for a resource keeps while it waits, named by
+    `waiter`: the launch token a drive handed the run, else its pid."""
+    return os.path.join(ld, "resource-waits",
+                        "%s.json" % (_resource_slug(str(waiter)),))
+
+
+def _read_text(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return fh.read().strip()
+    except OSError:
+        return ""
+
+
+def _write_text(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text)
+
+
+def _drop(path):
+    """Empty `path`, which every reader takes as nothing recorded; never an
+    unlink, which is a claim-file mutation reserved for the directory mutex."""
+    try:
+        with open(path, "w", encoding="utf-8", newline="\n"):
+            pass
+    except OSError:
+        pass
+
+
+def resource_wait_of(project, waiter):
+    """The wait record `waiter` (a launch token or a pid) keeps -
+    `{resource, holder, since, pid}` - while the process that wrote it is
+    alive and still waiting for a resource, else None."""
+    ld = lock_dir(project)
+    if ld is None or waiter is None or isinstance(waiter, bool):
+        return None
+    text = _read_text(resource_wait_path(ld, waiter))
+    if not text:
+        return None
+    try:
+        got = json.loads(text)
+    except ValueError:
+        return None
+    if not (isinstance(got, dict) and got.get("resource")):
+        return None
+    pid = got.get("pid")
+    if not isinstance(pid, int) or isinstance(pid, bool):
+        return None
+    return got if pid_alive(pid) is True else None
+
+
+def _take_resource(fd, ld, resource, holder, on_wait, poll, waiter):
+    """Poll the kernel lock on `fd` until it is held; `None` when it was free,
+    else `{resource, seconds, holder}` naming whom it waited behind. A refusal
+    that is not "held by another" is raised, never waited on."""
+    fcntl, msvcrt = _kernel_primitives()
+    _lock_path, holder_path = resource_paths(ld, resource)
+    wait_path = resource_wait_path(
+        ld, os.getpid() if waiter is None else waiter)
+    asked, behind = time.monotonic(), None
+    since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    try:
+        while True:
+            answer, exc = _try_lock(fd, fcntl, msvcrt)
+            if answer == LOCK_TAKEN:
+                break
+            if answer != _output.LOCK_HELD:
+                raise exc
+            # The holder names itself just after it takes the lock, so a
+            # blank name is asked again on the next poll.
+            named = _read_text(holder_path)
+            if behind is None or (named and behind == UNNAMED_HOLDER):
+                first = behind is None
+                behind = named or UNNAMED_HOLDER
+                _write_text(wait_path, json.dumps({
+                    "resource": resource, "holder": behind, "since": since,
+                    "pid": os.getpid()}))
+                if first and on_wait is not None:
+                    on_wait(resource, behind)
+            time.sleep(poll)
+    finally:
+        if behind is not None:
+            _drop(wait_path)
+    _write_text(holder_path, holder)
+    if behind is None:
+        return None
+    return {"resource": resource, "holder": behind,
+            "seconds": round(time.monotonic() - asked, 3)}
+
+
+@contextlib.contextmanager
+def resource_lock(project, resource, holder, on_wait=None,
+                  poll=RESOURCE_POLL_SECONDS, waiter=None):
+    """Hold `resource` of `project`'s repository for the body of a `with`,
+    waiting while another process holds it. Yields `_take_resource`'s answer:
+    None when it was free, else the wait. `holder` is the text a waiter reads
+    back; `waiter` names the wait record (`resource_wait_path`) a drive reads
+    the wait from, the process's pid when None. Raises OSError when the
+    repository has no git common dir."""
+    ld = lock_dir(project)
+    if ld is None:
+        raise OSError("no git common dir at %s to hold resource %r in"
+                      % (project, resource))
+    os.makedirs(ld, exist_ok=True)
+    lock_path, holder_path = resource_paths(ld, resource)
+    fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        waited = _take_resource(fd, ld, resource, holder, on_wait, poll,
+                                waiter)
+        try:
+            yield waited
+        finally:
+            # Dropped while still held, so it never deletes the next holder's.
+            _drop(holder_path)
+            fcntl, msvcrt = _kernel_primitives()
+            _unlock(fd, fcntl, msvcrt)
+    finally:
+        os.close(fd)
+
+
 # --- cli ------------------------------------------------------------------------
 if __name__ == "__main__":
     from _output import safe_stdio  # same dir; sys.path[0] when run as a command
