@@ -8050,6 +8050,19 @@ def _record_sufficiency_cases(check):
              and back.get(k) != row[k]]
             + ["%s (cut row)" % k for k in cut_row
                if k not in (skipped or {}) and cut_back.get(k) != cut_row[k]]))
+        whole = ["tests/test_d%d.py" % i for i in range(M.MAX_PATHS + 1)]
+        check("rs9 a run deferring MAX_PATHS+1 suites writes every one under "
+              "deferred and no deferredDropped, on the row and on the record "
+              "read back; one deferring a single suite writes it alone: "
+              "row=%r back=%r one=%r"
+              % (cut_row.get(M.DEFERRED_KEY), cut_back.get(M.DEFERRED_KEY),
+                 row.get(M.DEFERRED_KEY)),
+              cut_row.get(M.DEFERRED_KEY) == whole
+              and cut_back.get(M.DEFERRED_KEY) == whole
+              and M.DEFERRED_DROPPED_KEY not in cut_row
+              and M.DEFERRED_DROPPED_KEY not in cut_back
+              and row.get(M.DEFERRED_KEY) == ["tests/test_d.py"]
+              and M.DEFERRED_DROPPED_KEY not in row)
         check("rs1 THE TABLE: every key `row_for` can write is either named in "
               "RECORD_NOT_CARRIED with a reason or written by one of this "
               "case's two rows, so rs3 asks it of a record - neither: %r"

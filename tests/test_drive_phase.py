@@ -30239,6 +30239,40 @@ def _deferred_run_units(check):
         _caught(M.deferred_run, _step_ctx(stateDir=state))
         asked = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
                                  phase))
+        # A LIST PAST MAX_PATHS IS OWED BY NAME: the record `_evidence_io`'s
+        # own writer makes for such a run is spelled over its paths, never
+        # called bare, which would run every suite.
+        long_list = ["tests/test_w%02d.py" % i
+                     for i in range(_evio.MAX_PATHS + 1)]
+        long_root = tempfile.mkdtemp(prefix="dfwl1-")
+        try:
+            long_row = _evio.row_for(
+                long_root, {"status": "passed", "steps": [], "affected": {
+                    _evio.DEFERRED_KEY: long_list}}, "task",
+                {"taskId": "P1.1", "phaseId": PHASE},
+                {"runId": "R-L", "ts": "2026-12-01T00:00:00Z"})
+            long_phase = _step_phase([
+                _step_task("P1.1", status="done", commit="c" * 40,
+                           lastRun=_evio.run_record(long_row)),
+                _step_task("P1.2", status="pending")])
+            long_owed = M.deferred_owed(long_phase, {})
+            long_owners = M.suite_owners(long_owed)
+            long_cmds, long_why = M.deferred_commands(
+                {"meta": dict(_DEFERRED_META)}, long_phase, long_root,
+                long_owners, sorted(long_owners))
+        finally:
+            shutil.rmtree(long_root, ignore_errors=True)
+        long_ran = [w for c in (long_cmds or []) for w in c.split()
+                    if w.startswith("tests/")]
+        check("dfwl1 a run deferring MAX_PATHS+1 suites, recorded by "
+              "_evidence_io's writer, is answered by the spelling over a path "
+              "list holding each suite - not the bare spelling: %r"
+              % ((long_owed.get("widen"), long_cmds, long_why),),
+              long_why is None and long_owed["widen"] == []
+              and long_cmds and bare not in long_cmds
+              and all(c.startswith(bare + " ") for c in long_cmds)
+              and sorted(long_ran) == long_list)
+
         check("dfr5 the bare run red while the listed suite alone is green: "
               "the red is charged to the tasks that deferred the widening, "
               "deferred-red names them, and no task is started over it: %r"

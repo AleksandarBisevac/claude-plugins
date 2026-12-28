@@ -28,6 +28,7 @@ import _harness                                  # sets sys.path for scripts/ + 
 import _output                                     # noqa: E402
 from _output import safe_stdio                     # noqa: E402
 import _affected_tests as M                        # noqa: E402
+import _evidence_io                                # noqa: E402  (MAX_PATHS: the bound a list once was cut at)
 
 
 LISTING = "pnpm vitest related --run --passWithNoTests --listTests {paths}"
@@ -1718,6 +1719,28 @@ def _deferred_cases(check):
                    "widen": ["P1.2", "P1.4"]}
           and covered == {"suites": [], "widen": []}
           and partial == {"suites": [], "widen": ["P1.2", "P1.4"]})
+
+
+    # A WHOLE LIST IS OWED BY NAME: a record listing more than MAX_PATHS
+    # suites with no cut count is no widening, whatever its length; a record
+    # an older build wrote with `deferredDropped` is still one.
+    long_list = ["tests/test_w%02d.py" % i
+                 for i in range(_evidence_io.MAX_PATHS + 1)]
+    long_record = dict(run, deferred=list(long_list))
+    whole = M.deferred_owed([{"id": "P1", "tasks": [
+        {"id": "P1.1", "status": "done", "lastRun": long_record}]}])
+    old = M.deferred_owed([{"id": "P1", "tasks": [
+        {"id": "P1.1", "status": "done",
+         "lastRun": dict(long_record, deferred=long_list[:_evidence_io.MAX_PATHS],
+                         deferredDropped=1)}]}])
+    check("afd7 a record listing MAX_PATHS+1 deferred suites owes "
+          "each by name and no widening; the same record holding "
+          "deferredDropped, as an older build wrote it, is still owed as a "
+          "widening: whole=%r old=%r" % (whole, old),
+          whole["suites"] == long_list and whole["widen"] == []
+          and whole["by"] == dict((p, ["P1.1"]) for p in long_list)
+          and old["widen"] == ["P1.1"]
+          and old["suites"] == long_list[:_evidence_io.MAX_PATHS])
 
 
 def _near_sources(importers):

@@ -1080,6 +1080,11 @@ depending on an implementation:
   `--verdict skipped` exits 2 unless its `--summary` or reason names each. A phase
   gate of no entry is not deferred to, and a task whose gate runs no `tests.add` suite is gated
   as before,
+- **the deferred list on a task run's record is whole — unreleased.** A record written now
+  lists every suite its run deferred under `deferred` and no longer writes `deferredDropped`,
+  so the phase gate runs each by name instead of the whole tree for a list past `MAX_PATHS`.
+  `deferredDropped` is still read: a record an older build wrote with it is owed as a
+  widening, as before,
 - **a `passed` sign-off with no gate run behind it — and it changed.** `audit-task.py
   signoff --verdict passed` (`/audit:phase signoff`) used to write the verdict whatever the
   ledger held; it now **exits 2** unless the phase's newest recorded gate run binds its work,

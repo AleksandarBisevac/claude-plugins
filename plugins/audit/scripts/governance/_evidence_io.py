@@ -249,10 +249,12 @@ LEFT_TO_PHASE_GATE_FIELDS = ("name", "arm", "basis", "matched")
 # phase gate's own run reads every suite its tasks' records deferred and runs
 # each its gate does not (`_affected_tests.signoff_steps`), and sign-off refuses
 # a run that did not (`_affected_tests.deferred_signoff_refusal`). `deferred` is
-# the suite paths, cut at `MAX_PATHS` with `deferredDropped` beside it - a
-# reader takes a cut list as a widening, since it cannot name what was cut -
-# and `deferredWiden` the reason of a widening the run did not take. Each is
-# written only when the run deferred something.
+# every suite path the run deferred, never cut: its bound is the project's
+# suite count, and a cut list could only be owed as a widening - the whole
+# tree - since a reader cannot name what was cut. `deferredDropped`, the count
+# a cut list carried, is no longer written but still read, so a record holding
+# it is owed as a widening. `deferredWiden` is the reason of a widening the run
+# did not take. Each is written only when the run deferred something.
 DEFERRED_KEY = "deferred"
 DEFERRED_DROPPED_KEY = "deferredDropped"
 DEFERRED_WIDEN_KEY = "deferredWiden"
@@ -2215,16 +2217,15 @@ def row_for(project, result, scope, ids, identity, published=None):
             dict((k, str(e[k])) for k in LEFT_TO_PHASE_GATE_FIELDS
                  if e.get(k) is not None) for e in left]
     # WHAT THIS TASK'S RUN DEFERRED TO THE PHASE GATE (`DEFERRED_KEY`), off
-    # the run's affected answer: suite paths bounded and redacted as
-    # `failingSuites` is, the widening's reason as a basis is.
+    # the run's affected answer: every suite path, redacted as `failingSuites`
+    # is but never cut at `MAX_PATHS` (the phase gate owes each by name), the
+    # widening's reason as a basis is.
     affected = result.get("affected")
     affected = affected if isinstance(affected, dict) else {}
     deferred = [str(p) for p in affected.get(DEFERRED_KEY) or [] if p]
     if deferred:
         row[DEFERRED_KEY] = [repo_relative_or_token(project, p)
-                             for p in deferred[:MAX_PATHS]]
-        if len(deferred) > MAX_PATHS:
-            row[DEFERRED_DROPPED_KEY] = len(deferred) - MAX_PATHS
+                             for p in deferred]
     if affected.get(DEFERRED_WIDEN_KEY):
         row[DEFERRED_WIDEN_KEY] = redacted_text(
             project, str(affected[DEFERRED_WIDEN_KEY]))
@@ -3752,7 +3753,8 @@ def _say_moved(project, path, scope, ids, previous, pointer, run, session_id,
 # size is bounded by one record per task and per phase, and a record's own size
 # by the gate's width - `MAX_STEPS` steps, each with at most `MAX_FAILING`
 # failing lines of at most `_journal_io.MAX_VALUE_CHARS`, and each path list at
-# most `MAX_PATHS` - bounds a reader multiplies; past `RECORD_MAX_BYTES` the
+# most `MAX_PATHS` but the deferred suites (`DEFERRED_KEY`), whose bound is the
+# project's suite count - bounds a reader multiplies; past `RECORD_MAX_BYTES` the
 # fields `RECORD_CUT_ORDER` names go first. That makes `RECORD_MAX_BYTES` a
 # target, not a ceiling: the steps' failing lines, a full run's `selectionMiss`
 # and `dirtyOutside` are never cut - a verdict's basis, what a full run is
@@ -3801,7 +3803,10 @@ RECORD_TREE_KEY = "treeKey"
 # run a repeat carries and then of the run itself, then the paths a run moved
 # (`treeMutated`), whose verdict word the run's `status` already carries, and
 # last the base runs a red's reading keeps (`BASE_RUNS_KEY`), whose loss costs
-# a base run measured again and never a verdict read wrong. Each
+# a base run measured again and never a verdict read wrong. The deferred
+# suites (`DEFERRED_KEY`) are never cut: like the steps' failing lines they are
+# a basis - of what the phase gate owes - and a list cut short would owe the
+# whole tree. Each
 # field cut is named under `RECORD_CUT_KEY`, and `record_row` gives it back as
 # None beside a basis naming this bound - never as a run that compared nothing.
 RECORD_MAX_BYTES = 49152

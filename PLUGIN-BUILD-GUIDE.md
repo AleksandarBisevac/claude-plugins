@@ -5394,7 +5394,9 @@ the phase gate's own run reads every suite its tasks' records deferred
 `_evidence_io.deferred_records`; a record that will not read owes every suite) and runs each no entry of it runs (`signoff_steps()`, called by
 `run-test-gate.py`'s `deferred_signoff_steps`) as a step of its own named under
 `DEFERRED_ARM`; a deferred widening, or a list cut at `MAX_PATHS`, is answered by
-the recorded spelling called bare, named under the phase-gate arm. Running a suite
+the recorded spelling called bare, named under the phase-gate arm. Only a record an
+older build wrote holds a cut list (`deferredDropped`): a record written now holds the
+whole list, never cut by the record's byte bound either, so each suite is owed by name. Running a suite
 is one rule (`_runs()`): the recorded spelling called bare, or over a path list
 holding it (`spelled_paths()`) - a `-k` selection, a node id, a linter or another
 runner naming the path runs nothing (`dsg4`). Suites it cannot spell refuse the
