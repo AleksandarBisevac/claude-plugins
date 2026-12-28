@@ -5183,10 +5183,8 @@ _FILES_ALONE_EXEMPT = (
      "never whether a change is declared"),
     ("commit-task-work.py", "work_names", False,
      _WORK_NAMES + "narrowed to the git-root paths the commit holds as work"),
-    ("commit-task-work.py", "earlier_attempt", False,
-     _WORK_NAMES + "the attempt's span asks which earlier commit changed one"),
     ("commit-task-work.py", "_commit_work", False,
-     _WORK_NAMES + "handed to the close-evidence refusal and the span"),
+     _WORK_NAMES + "handed to the close-evidence refusal"),
     ("commit-task-work.py", "ways_past", False,
      _WORK_NAMES + "the refusal's `--adopt` suggestion respells a dirty path "
      "under an enumerated entry the way the plan spells that entry, so the "

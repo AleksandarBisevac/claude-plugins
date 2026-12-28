@@ -930,9 +930,17 @@ verb writes and refuses, and what the run commands leave behind, is
         **And it refuses a commit that would stand for work nobody did.** The records alone are
         often pending — the filed return is one — so the commit refuses, staging nothing, when the
         executor's filed return records red-first `not-attempted` and no declared file carries a
-        change, and when a file the task's `tests.add` names is not on disk. Restart the task or
-        cancel it; a task whose answer was that nothing needed to change closes with `/audit:task
-        done <id> --no-change --reason`. `done --commit` asks the same two of the commit it names.
+        change, and when a file the task's `tests.add` names is not on disk. It exits 1, and its
+        `--json` answer carries `declared`: the reading of whether the declared work changed, a
+        `state` (`changed`, `unchanged`, `cannot-tell` or `no-declared-work`) beside the lists
+        `uncommitted`, `committed`, `landedByOthers` and `ignored`; every answer reached after
+        that reading carries it, and the do-nothing answers decided before it do not. When
+        `state` is `unchanged` the refusal names the no-change close first — `/audit:task done
+        <id> --no-change --reason <why>` — with its basis (`unchanged since <sha>`, or `already
+        landed by <task> in <sha>`), then restarting the task, then cancelling it; when the
+        work already sits in a commit of the attempt it names `done <id> --commit <sha>`
+        instead, and when the reading is `cannot-tell` it says why. `done --commit` asks the
+        same two of the commit it names.
 
         **The commit is bound to the gate you recorded above, and the script enforces it.** It
         reads the task's newest recorded run — the runs carrying its task id, so a task measured

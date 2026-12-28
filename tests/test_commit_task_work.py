@@ -3870,17 +3870,23 @@ def _close_evidence_cases(check, repos):
     nothing over no declared change, and a `tests.add` file never written;
     real work with its test present commits."""
     fx = repos.make()
-    _file_executor_return(fx)
+    _restartable(fx)
+    scode, _said = _start(fx)
+    _file_started_return(fx, "not-attempted")
     _gate(fx)
     before = _head(fx)
-    code, text = _run(fx)
+    code, text = _run(fx, TASK, "--json")
+    answer = json.loads(text)
     check("ctw-ce1 a filed return whose red-first is `not-attempted`, with no "
           "change in any declared file - only the records pending - is refused "
-          "by name and offers restart or cancel; nothing is committed or left "
-          "staged: %r" % ((code, text[:500]),),
-          code == 1 and "not-attempted" in text and "cancel" in text
-          and "/audit:task start" in text and _head(fx) == before
-          and _staged(fx) == [])
+          "at exit 1 by name, offers restart or cancel, and says in `declared` "
+          "that the work is unchanged; nothing is committed or left staged: %r"
+          % ((scode, code, answer["refused"][:500]),),
+          scode == 0 and code == 1 and "not-attempted" in answer["refused"]
+          and "cancel" in answer["refused"]
+          and "/audit:task start" in answer["refused"]
+          and answer.get("declared", {}).get("state") == "unchanged"
+          and _head(fx) == before and _staged(fx) == [])
 
     fx = repos.make()
     _file_executor_return(fx)
@@ -4170,6 +4176,87 @@ def _earlier_commit_cases(check, repos):
           % ((scode, code, text[:600]),),
           scode == 0 and code == 1 and "--no-change" in text
           and "--commit" not in text)
+
+
+    # THE REFUSAL OVER AN EMPTY DECLARED DIFF names the no-change close FIRST,
+    # with the basis, and says so in `--json`: nothing declared moved since the
+    # start, so a filed return over it is the no-change case.
+    fx = repos.make()
+    _restartable(fx)
+    scode, said = _start(fx)
+    _file_started_return(fx, "could-not-prove")
+    _gate(fx)
+    held = TI._git(fx["root"], "log", "-1", "--format=%H", "--", OWNED).strip()
+    before = _head(fx)
+    code, text = _run(fx, TASK, "--json")
+    answer = json.loads(text)
+    refused = answer["refused"]
+    order = [refused.find(word) for word in
+             ("done %s --no-change" % (TASK,), "/audit:task start",
+              "/audit:task cancel")]
+    check("ctw-dg1 a records-only tree over a filed return is refused at exit 1 "
+          "with `declared.state` `unchanged`, nothing staged, and the refusal "
+          "names `done <id> --no-change` before restart and cancel, with the "
+          "commit it is unchanged since: %r"
+          % ((scode, said[-200:], code, answer.get("declared"), refused[-500:]),),
+          scode == 0 and code == 1 and answer.get("refusalKind") == "close-evidence"
+          and answer.get("declared", {}).get("state") == "unchanged"
+          and answer.get("declared", {}).get("uncommitted") == []
+          and answer.get("declared", {}).get("committed") == []
+          and 0 <= order[0] < order[1] < order[2]
+          and "%s is unchanged since %s" % (OWNED, held[:12]) in refused
+          and _head(fx) == before and _staged(fx) == [])
+
+    # A span commit another task of the plan records as its own is not this
+    # task's change: the refusal names that task and commit as its basis.
+    fx = repos.make()
+    _restartable(fx)
+    scode, said = _start(fx)
+    _file_started_return(fx, "could-not-prove")
+    _write(os.path.join(fx["root"], OWNED), "a = 2  # another task's work\n")
+    TI._git(fx["root"], "add", "--", OWNED)
+    TI._git(fx["root"], "commit", "-q", "-m", "the other task's work", "--", OWNED)
+    theirs = _head(fx)
+    shard = _mio.read_json(fx["shard"])
+    [t for t in shard["tasks"] if t.get("id") == SIBLING_TASK][0].update(
+        {"status": "done", "commit": theirs})
+    TI._write_json(fx["shard"], shard)
+    _gate(fx)
+    code, text = _run(fx, TASK, "--json")
+    answer = json.loads(text)
+    refused = answer["refused"]
+    check("ctw-dg2 a span commit another plan task records as its own leaves "
+          "the refusal naming that task and commit as the basis, the state "
+          "`unchanged` and the commit listed under `landedByOthers`: %r"
+          % ((scode, said[-200:], code, answer.get("declared"), refused[-400:]),),
+          scode == 0 and code == 1
+          and answer.get("declared", {}).get("state") == "unchanged"
+          and answer.get("declared", {}).get("landedByOthers")
+          == [[OWNED, theirs, SIBLING_TASK]]
+          and answer.get("declared", {}).get("committed") == []
+          and "%s was already landed by %s in %s" % (OWNED, SIBLING_TASK,
+                                                     theirs[:12]) in refused
+          and refused.find("--no-change") < refused.find("/audit:task start"))
+
+    # THE TWIN THAT KEEPS THE COMMIT PATH: an uncommitted change to a declared
+    # file still commits at exit 0, and its answer carries the reading.
+    fx = repos.make()
+    _restartable(fx)
+    scode, said = _start(fx)
+    _file_started_return(fx, "could-not-prove")
+    _write(os.path.join(fx["root"], OWNED), "a = 2  # the task's own work\n")
+    _gate(fx)
+    before = _head(fx)
+    code, text = _run(fx, TASK, "--json")
+    answer = json.loads(text)
+    check("ctw-dg3 an uncommitted declared change still commits at exit 0, and "
+          "its answer carries `declared.state` `changed` listing the file: %r"
+          % ((scode, said[-200:], code, answer.get("declared"),
+              answer["refused"]),),
+          scode == 0 and code == 0 and answer["committed"] is True
+          and _head(fx) != before and answer["refused"] == ""
+          and answer.get("declared", {}).get("state") == "changed"
+          and answer.get("declared", {}).get("uncommitted") == [OWNED])
 
 
 def _json_attempt(fx):

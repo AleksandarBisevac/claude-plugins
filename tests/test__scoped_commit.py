@@ -220,6 +220,7 @@ def _cases(check):
     _row_cases(check, tmp)
     _staging_cases(check, tmp, outside)
     _close_evidence_cases(check, tmp)
+    _declared_answer_cases(check, tmp)
     _header_fit_cases(check, tmp)
     _commit_argv_scan_cases(check)
     _earlier_attempt_cases(check, tmp)
@@ -1607,6 +1608,7 @@ def _declared_work_cases(check, tmp):
                                    (CTW, "declared_names"),
                                    (AT, "_declared_work"),
                                    (M, "earlier_attempt_commits"),
+                                   (CTW, "earlier_attempt"),
                                    (AT, "_attempt_commits_read"),
                                    (AT, "_attempt_commits"))
             if hasattr(mod, name)]
@@ -1618,9 +1620,9 @@ def _declared_work_cases(check, tmp):
 def _attempt_span_caller_cases(check, repo, start, work, stray):
     """Every caller reading the span over one start head off HEAD's history.
 
-    The commit's (`commit-task-work.earlier_attempt`), the `done --commit`
-    close's (`audit-task._close_evidence_refusal`) and the `done --no-change`
-    close's (`declared_change`): each must answer cannot-tell -
+    The task commit's and the `done --no-change` close's (both
+    `declared_change`) and the `done --commit` close's
+    (`audit-task._close_evidence_refusal`): each must answer cannot-tell -
     never an empty span - and carry the reason naming the start head, since
     each reads the one span."""
     _write(os.path.join(repo, "other.txt"), "no declared file\n")
@@ -1631,8 +1633,6 @@ def _attempt_span_caller_cases(check, repo, start, work, stray):
             "status": "in_progress"}
     phase = {"id": "P1", "tasks": [task]}
     plan = {"phases": [phase]}
-    rows = [{"action": "task.start",
-             "details": {"taskId": "P1.1", "attempt": 1, "commit": stray}}]
     mpath = os.path.join(repo, "docs", "audit", "audit-plan.json")
 
     def close(head):
@@ -1641,10 +1641,9 @@ def _attempt_span_caller_cases(check, repo, start, work, stray):
             attempt={"phase": phase, "plan": plan, "startHead": head,
                      "records": []})
 
-    earlier = getattr(CTW, "earlier_attempt", None)
-    committed = _span(earlier, plan, task, repo, repo, rows, ["keep/a.txt"])
     closed, closed_honest = close(stray), close(start)
     reading = M.declared_change(repo, repo, plan, phase, task, start_head=stray)
+    committed = (reading["state"], reading["why"])
     # Each caller is asked for the CANNOT-TELL answer, not an empty one: the
     # commit caller hands back None (its caller refuses on it), the done
     # --commit close refuses naming the start head, and the no-change reader
@@ -1656,21 +1655,90 @@ def _attempt_span_caller_cases(check, repo, start, work, stray):
           "--commit callers (and the no-change close beside them), as "
           "cannot-tell naming the start head: commit %r, done --commit %r, "
           "no-change %r" % (committed, closed[:300], reading),
-          committed[0] is None and "not an ancestor" in str(committed[1])
-          and stray[:12] in str(committed[1])
+          committed[0] == "cannot-tell" and "not an ancestor" in committed[1]
+          and stray[:12] in committed[1]
           and "not an ancestor" in closed and stray[:12] in closed
           and reading["state"] == "cannot-tell"
           and "not an ancestor" in reading["why"] and stray[:12] in reading["why"])
     # SECOND-DIRECTION CASE, for a reader made to refuse every start head: an
     # ancestor start head whose span holds the work still closes, and still
     # hands the commit caller that work's commit.
-    honest = _span(earlier, plan, task, repo, repo,
-                   [dict(rows[0], details=dict(rows[0]["details"],
-                                               commit=start))], ["keep/a.txt"])
+    honest_reading = M.declared_change(repo, repo, plan, phase, task,
+                                       start_head=start)
+    honest = (honest_reading["state"], honest_reading["committed"])
     check("sc-as2 ALLOW: the same callers over an ancestor start head claim the "
           "work's commit and refuse nothing: commit %r, done --commit %r"
           % (honest, closed_honest[:300]),
-          honest == ([work], "") and closed_honest == "")
+          honest == ("changed", [("keep/a.txt", work)])
+          and closed_honest == "")
+
+
+# --- the reading an answer carries ---------------------------------------------
+def _declared_answer_cases(check, tmp):
+    """`answer`'s optional `declared`, and the refusal's remedy order that
+    reads the same reading."""
+    plain = {"committed": False, "commit": None, "staged": [],
+             "skipped": ["s"], "refused": "", "foreign": [],
+             "journalled": False, "quiet": "q", "nonce": "", "carried": False,
+             "withdrawn": None}
+    bare = M.answer(["s"], quiet="q")
+    reading = {"state": "unchanged", "uncommitted": [], "committed": [],
+               "landedByOthers": [("src/a.py", "c" * 40, "P1.2")],
+               "ignored": [], "why": "",
+               "before": {"src/a.py": {"commit": "b" * 40, "taskId": None,
+                                       "absent": False},
+                          "src/new.py": {"commit": None, "taskId": None,
+                                         "absent": True}},
+               "notes": []}
+    field = M.declared_field(reading)
+    carrying = M.answer(["s"], quiet="q", declared=field)
+    check("sc-da1 an answer given no `declared` is today's shape, key for key "
+          "and value for value - the do-nothing answers decided before the "
+          "reading keep it: %r" % (bare,),
+          bare == plain and "declared" not in bare)
+    # The other direction: given one, the field is present and nothing else
+    # moved.
+    check("sc-da2 an answer given `declared` carries it, as the reading's state "
+          "and lists as JSON lists, and every other key as before: %r"
+          % (carrying,),
+          carrying == dict(plain, declared=field)
+          and field["state"] == "unchanged"
+          and field["landedByOthers"] == [["src/a.py", "c" * 40, "P1.2"]]
+          and "before" not in field and "notes" not in field
+          and json.loads(json.dumps(carrying)) == carrying)
+
+    project = os.path.join(tmp, "da-project")
+    os.makedirs(project, exist_ok=True)
+    task = {"id": "P1.1", "files": ["src/a.py"], "tests": {"add": []}}
+    filed = {"redFirst": {"status": "could-not-prove", "basis": "b"},
+             "outcome": {"descriptive": "d"}}
+
+    def refusal(read):
+        return M.close_evidence_refusal(task, project, filed, False,
+                                        declared=["src/a.py"],
+                                        any_red_first=True, reading=read)
+    named = refusal(reading)
+    order = [named.find(word) for word in
+             ("done P1.1 --no-change", "/audit:task start", "/audit:task cancel")]
+    check("sc-da3 an `unchanged` reading puts the no-change close FIRST, with "
+          "each path's basis - the commit it is unchanged since, the path "
+          "absent at the start, the commit another task landed: %r"
+          % (named[-500:],),
+          0 <= order[0] < order[1] < order[2]
+          and "src/a.py is unchanged since %s" % ("b" * 12) in named
+          and "src/new.py was absent at the start and still is" in named
+          and "src/a.py was already landed by P1.2 in %s" % ("c" * 12) in named)
+    # SECOND DIRECTION, for a no-change close put first whatever the reading
+    # says: without a reading, or over one that cannot tell, the sentence keeps
+    # its old order (restart first) and names no basis.
+    blind = refusal(None)
+    unsure = refusal(dict(reading, state="cannot-tell", before=None,
+                          landedByOthers=[]))
+    check("sc-da4 ALLOW: with no reading, or a `cannot-tell` one, the refusal "
+          "keeps restart ahead of the no-change close and names no basis: %r"
+          % ((blind[-300:], unsure[-300:]),),
+          all(0 <= text.find("/audit:task start") < text.find("--no-change")
+              and "unchanged since" not in text for text in (blind, unsure)))
 
 
 # --- what a close stands on ----------------------------------------------------

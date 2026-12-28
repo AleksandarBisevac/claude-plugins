@@ -2142,11 +2142,15 @@ def declared_change(project, git_root, plan, phase, task, start_head=None,
     to_plan = dict((rel, name) for name, rel in work)
     touched, why, landed = span_reading(git_root, project, plan, task, names,
                                         start_head, phase=phase)
+    status, swhy = status_paths(git_root, rels)
     if touched is None:
+        # An unread span still reports what `git status` lists: a caller
+        # asking only whether something is uncommitted must not lose it.
         return dict(reading, state="cannot-tell",
+                    uncommitted=[hc.git_to_plan(p, git_root, project)
+                                 for p in status or ()],
                     why="whether a commit of the attempt changed %s CANNOT BE "
                         "TOLD: %s" % (", ".join(names), why))
-    status, swhy = status_paths(git_root, rels)
     if status is None:
         return dict(reading, state="cannot-tell", why=swhy)
     ignored, iwhy = _ignored_rels(git_root, rels)
@@ -2171,6 +2175,47 @@ def declared_change(project, git_root, plan, phase, task, start_head=None,
 
 
 
+def committed_shas(reading):
+    """The commits `reading["committed"]` names, newest first, each once."""
+    shas = []
+    for _path, sha in reading["committed"]:
+        if sha not in shas:
+            shas.append(sha)
+    return shas
+
+
+def declared_field(reading):
+    """The `declared` an answer carries: `reading`'s `state`, its lists
+    (`uncommitted`, `committed`, `landedByOthers`, `ignored`) as JSON lists,
+    and `why`, which is empty unless the state is `cannot-tell` or
+    `no-declared-work`."""
+    return {"state": reading["state"],
+            "uncommitted": list(reading["uncommitted"]),
+            "committed": [list(pair) for pair in reading["committed"]],
+            "landedByOthers": [list(row) for row in reading["landedByOthers"]],
+            "ignored": list(reading["ignored"]),
+            "why": reading["why"]}
+
+
+def unchanged_basis(reading):
+    """The sentences saying why `reading`, an `unchanged` one, is so: each
+    declared path's last commit before the attempt began (or that it was
+    absent and still is), and each span commit another task records as its
+    own."""
+    said = []
+    for name, held in sorted((reading.get("before") or {}).items()):
+        if not isinstance(held, dict):
+            continue
+        if held.get("absent"):
+            said.append("%s was absent at the start and still is" % (name,))
+        elif held.get("commit"):
+            said.append("%s is unchanged since %s"
+                        % (name, held["commit"][:12]))
+    said += ["%s was already landed by %s in %s" % (path, tid, sha[:12])
+             for path, sha, tid in reading["landedByOthers"]]
+    return said
+
+
 def close_evidence_causes(task, project, executor, changed, any_red_first):
     """`(records_only, absent)` - what leaves a close with no work to stand on:
     whether the declared files carry no change (`records_only`, the same
@@ -2185,7 +2230,7 @@ def close_evidence_causes(task, project, executor, changed, any_red_first):
 
 def close_evidence_refusal(task, project, executor, changed, declared=None,
                            tree=None, any_red_first=False, earlier=None,
-                           earlier_why=""):
+                           earlier_why="", reading=None):
     """The sentence refusing a close whose evidence shows no work, or "".
 
     `executor` is the executor's filed return for the task's current start, or
@@ -2204,7 +2249,12 @@ def close_evidence_refusal(task, project, executor, changed, declared=None,
     <sha>` - and neither `--no-change` nor a tree to bring in fits.
     `earlier_why` is the reason that list could not be read - git did not
     answer, or the start head is off HEAD's history - said in the refusal
-    rather than left out of it."""
+    rather than left out of it.
+
+    `reading` is `declared_change`'s answer for the same tree. When its state
+    is `unchanged` and the declared files carry no change, the refusal names
+    the no-change close first, with the basis, ahead of restarting or
+    cancelling: an empty declared diff over a filed return is that case."""
     tid = str(task.get("id"))
     parts = []
     red = ((executor or {}).get("redFirst") or {}) \
@@ -2244,6 +2294,15 @@ def close_evidence_refusal(task, project, executor, changed, declared=None,
                 "%s`"
                 % ("; ".join(parts), ", ".join(c[:12] for c in earlier[:3]),
                    tid, earlier[0][:12]))
+    if records_only and reading and reading.get("state") == "unchanged":
+        basis = unchanged_basis(reading)
+        return ("%s. Nothing the task declares moved since its start%s. If its "
+                "answer was that nothing needed to change, close it with "
+                "/audit:task done %s --no-change --reason <why>; otherwise "
+                "restart it so the work is done (/audit:task start %s), or "
+                "cancel it (/audit:task cancel %s --reason <why>)"
+                % ("; ".join(parts), " (%s)" % ("; ".join(basis),)
+                   if basis else "", tid, tid, tid))
     return ("%s. Restart it so the work is done (/audit:task start %s), or "
             "cancel it (/audit:task cancel %s --reason <why>); a task whose "
             "answer was that nothing needed to change closes with /audit:task "
@@ -2450,7 +2509,7 @@ CLOSE_EVIDENCE_CAUSES = ("records-only", "tests-add-missing")
 
 def answer(skipped, committed=False, commit=None, staged=None, refused="",
            foreign=None, journalled=False, quiet="", done=None, kind="",
-           close_evidence=None):
+           close_evidence=None, declared=None):
     """One shape for every outcome, so a caller never has to infer one from another.
 
     `committed` is its own field rather than being read off an empty `staged`
@@ -2472,6 +2531,10 @@ def answer(skipped, committed=False, commit=None, staged=None, refused="",
     beside a `refused` sentence; a refusal with no kind, or a kind outside the
     table, raises rather than answering with a guess. A `close-evidence` kind
     carries `closeEvidence`, the causes from `CLOSE_EVIDENCE_CAUSES`.
+
+    `declared` (`declared_field`) is the reading of whether the declared work
+    changed, present only on an answer reached after it was read - the
+    do-nothing answers decided before it have no such key.
     """
     done = done or {}
     out = {"committed": committed, "commit": commit,
@@ -2493,6 +2556,8 @@ def answer(skipped, committed=False, commit=None, staged=None, refused="",
                 raise ValueError("a close-evidence refusal names its causes "
                                  "from CLOSE_EVIDENCE_CAUSES, not %r" % (causes,))
             out["closeEvidence"] = causes
+    if declared is not None:
+        out["declared"] = declared
     return out
 
 
