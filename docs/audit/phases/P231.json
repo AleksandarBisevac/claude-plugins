@@ -669,6 +669,11 @@
           "at": "2026-12-28T14:48:30Z",
           "text": "declared to answer a reading: tests/test__refs.py reads tests/test_audit_task.py - names its path and parses source in `_cases()`",
           "origin": "tool"
+        },
+        {
+          "at": "2026-12-28T14:53:33Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-28T14:52:51Z over scope 1df3c0322cd1",
+          "origin": "drive"
         }
       ],
       "timing": {
@@ -1055,7 +1060,7 @@
     {
       "id": "P231.11",
       "title": "The task commit verb's answer names its refusal by kind from one closed table",
-      "status": "pending",
+      "status": "in_progress",
       "description": "TODAY: plugins/audit/scripts/governance/commit-task-work.py `_commit_work` (~1510-1776) answers every refusal as free text in `refused` (through `_scoped_commit.answer`); the drive can tell only the verdict arm (`carries_verdict`, drive-phase.py ~12737). FIX: add a `refusalKind` key to the `--json` answer for every refusal, from one table in commit-task-work.py (or `_scoped_commit.py` if both commit paths need it): `done-closed`, `not-running`, `foreign-staged`, `ignored-declared`, `unreadable-status`, `unheld-index-rows`, `return-unread`, `close-evidence` (with a sub-field naming tests.add-missing vs records-only), `attempt`, `verdict`, `hook` (pre-commit hook refused), `trailer`, `lock`, `timeout`, `committed-refused` (whatever P230.4 leaves). A refusal reached by no table row raises in the selftest rather than defaulting. The `--state` path (~2130-2206) gets kinds for its refusals too. COMPATIBILITY: an added key on the `--json` answer is additive - check whether the answer shape is documented (grep commit-task-work in plugins/audit/reference and COMPATIBILITY.md) and add the key there. DEPENDANTS: tests/test_commit_task_work.py (every refusal case gains its kind assertion), the drive's readers of the answer (`commit_refused`, `carries_verdict` - unchanged here; P231.17 maps kinds), P230.3/P230.4 (land first; they change the commit bound and the landed-commit answer). BASE: main after P228 has landed; the queued keys in blockedBy land first, so re-read every line number at your base - they are P228-head numbers (~). Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint. No register ids anywhere. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P230.4 = queued P230 task P230.4: A commit that landed is closed on, never offered as a plain commit-refused, in the drive and at landing; P231.17 = commit-refused offers only answers that can change what the commit is refused over, chosen by the refusal's kind; P230.3 = queued P230 task P230.3: One commit bound, from config, that every caller honours; the inner bound tears down the hook and fires first.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "plugins/audit/scripts/governance/commit-task-work.py",
@@ -1088,14 +1093,14 @@
         "P230.3",
         "P230.4"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-28T14:53:38Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -1133,7 +1138,18 @@
           "text": "declared to answer a reading: tests/test__manifest_phases.py reads COMPATIBILITY.md - quotes its text beside its path: 'names no file'",
           "origin": "tool"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-28T14:53:38Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-28T14:53:38Z",
+        "dirtyPaths": 2,
+        "record": "63480c75ba6b610689d4c238950e2630"
+      }
     },
     {
       "id": "P231.12",
@@ -2195,7 +2211,8 @@
       "widthBasis": "executor.waveWidth 5",
       "held": [
         "P231.1",
-        "P231.2"
+        "P231.2",
+        "P231.6"
       ],
       "records": [
         "docs/audit/audit-plan.json",
