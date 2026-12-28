@@ -218,6 +218,49 @@ FETCH_DOC_EXT = tuple(_refs._FETCH_DOC_EXT)
 # selects the full set.
 STAMP_EXT = tuple(_refs.STAMP_EXT)
 
+# THREE NON-CODE PATHS NO EDGE IN THE GRAPH JOINS, each selecting the runners that
+# read it instead of the whole tree. Every reader below is a recorded read:
+# `python3 tools/suite-reads.py` over every suite, a reader being a suite whose
+# `reads` holds a path under the prefix (or, for the config, the `.claude/` tree).
+# A widening is the direction these may be wrong in, so a runner the record names
+# stays listed even where its read is a walk that only lists the directory; a
+# runner deleted from the tree turns this file's own cases red (rd5).
+#
+# `changelog.d/`: `release.py` lists every entry of the folder (`_fragments()`)
+# and its own case `rl32e` lints this checkout's folder; the rest walk the tree
+# through it. `verify.sh` runs `CHANGELOG_GATE` over the same folder.
+CHANGELOG_DIR = "changelog.d/"
+CHANGELOG_GATE = "python3 tools/release.py changelog-check"
+CHANGELOG_READERS = (
+    "tests/test__affected_tests.py", "tests/test__deps.py", "tests/test__output.py",
+    "tests/test__output_lints.py", "tests/test__panel_settings.py",
+    "tests/test__refs.py", "tests/test_derive_phase_gate.py", "tools/affected.py",
+    "tools/check-committed-pii.py", "tools/gate-parity.py", "tools/release.py")
+# `.claude/audit.config.json`: the runners that open the file, then the ones that
+# list `.claude/` and so read whatever it holds. `check-committed-pii.py` reads it
+# as `_CONFIG_REL`. The suites of the config's own readers (`test_validate_config`,
+# `test_run_test_gate`) build their config in a fixture and are absent from the
+# record, so they are not listed here.
+PROJECT_CONFIG = ".claude/audit.config.json"
+CONFIG_READERS = (
+    "tests/test__evidence_io.py", "tests/test__output.py", "tests/test_audit_task.py",
+    "tools/check-committed-pii.py", "tools/check-prohibitions.py",
+    "tools/gate-parity.py",
+    "tests/test__output_lints.py", "tests/test__refs.py", "tools/sweep-selftests.py")
+# `.claude/hooks/*.py` takes the reach graph (its own `--selftest`, and every suite
+# and tool importing or running it) plus these, which list `.claude/hooks/` - the
+# sweep runner and the scanners that walk the hooks beside the plugin's code.
+# `test__config.py` is recorded there too, but its read is `_hl_guards()` loading
+# `guard-uncommitted.py` by name - an edge `reach()` already selects - so it is
+# not a reader of the directory.
+HOOKS_TREE_READERS = (
+    "tests/test__affected_tests.py", "tests/test__deps.py",
+    "tests/test__evidence_io.py", "tests/test__output.py",
+    "tests/test__output_lints.py", "tests/test__refs.py",
+    "tests/test_derive_phase_gate.py", "tests/test_detect_plan_skip.py",
+    "tools/affected.py", "tools/gate-parity.py", "tools/release.py",
+    "tools/sweep-selftests.py")
+
 
 def refs_reads(posix):
     """True when `_refs` scans this path, so `test__refs.py` can go red for it.
@@ -1081,6 +1124,13 @@ def _select(paths, graph, scanners):
         gates.append(TOOL_SELFTEST % (rel,))
         note(rel, [("changed", posix), ("rule: " + rule, rel)])
 
+    def by_readers(posix, rule, readers):
+        for rel in readers:
+            if _is_suite(rel):
+                by_rule(posix, rule, rel[len(TESTS) + 1:])
+            else:
+                gate_rule(posix, rule, rel)
+
     def widen(posix, why):
         full_why.append((posix, why))
 
@@ -1315,6 +1365,26 @@ def _select(paths, graph, scanners):
         if posix.startswith("examples/") or posix.startswith("docs/"):
             artifacts = True
             reasons.append("%s - a rendered artifact" % (posix,))
+            continue
+        if posix.startswith(CHANGELOG_DIR):
+            by_readers(posix, "a recorded reader of changelog.d/", CHANGELOG_READERS)
+            gates.append(CHANGELOG_GATE)
+            reasons.append("%s - a changelog fragment: the runners recorded reading "
+                           "changelog.d/ and the fragment lint" % (posix,))
+            continue
+        if posix == PROJECT_CONFIG:
+            by_readers(posix, "a recorded reader of the project config",
+                       CONFIG_READERS)
+            reasons.append("%s - the project config: the runners recorded reading "
+                           "it or the .claude/ tree" % (posix,))
+            continue
+        if posix.startswith(REPO_HOOKS) and posix.endswith(".py"):
+            reach(posix)
+            by_readers(posix, "a recorded reader of .claude/hooks/",
+                       HOOKS_TREE_READERS)
+            reasons.append("%s - a repository hook: its own cases, every suite and "
+                           "tool that imports or runs it, and the runners recorded "
+                           "listing .claude/hooks/" % (posix,))
             continue
         full = True
         widen(posix, "no rule here recognises it")
@@ -1813,6 +1883,59 @@ def _cases(check):
           "whole file rests on; if it ever narrowed, every other case here "
           "would still pass and the selector would quietly be wrong",
           sel("some/unknown/place.xyz")["full"] is True)
+
+    every = _all_suite_paths()
+
+    def listed(path):
+        return _related_suite_paths([path], graph)
+
+    frag = "changelog.d/P1.1-x.fixed.md"
+    frag_sel, frag_listed = sel(frag), listed(frag)
+    near_frag = sel("changelog.dx/P1.1-x.fixed.md")
+    check("rd1 a changelog fragment lists exactly the runners recorded reading "
+          "changelog.d/ and selects the fragment lint, not the whole tree (%d of "
+          "%d listed) - and a sibling directory one letter off still selects "
+          "everything: %r" % (len(frag_listed), len(every), frag_listed),
+          frag_listed == sorted(CHANGELOG_READERS)
+          and "tools/release.py" in frag_listed
+          and CHANGELOG_GATE in frag_sel["gates"] and not frag_sel["full"]
+          and near_frag["full"] is True
+          and CHANGELOG_GATE not in near_frag["gates"])
+
+    cfg_listed = listed(PROJECT_CONFIG)
+    near_cfg = sel(PROJECT_CONFIG + ".bak")
+    check("rd2 the project config lists exactly the runners recorded reading it "
+          "or the .claude/ tree, not the whole tree - and a backup beside it "
+          "still selects everything: %r" % (cfg_listed,),
+          cfg_listed == sorted(CONFIG_READERS)
+          and "tools/gate-parity.py" in cfg_listed
+          and not sel(PROJECT_CONFIG)["full"] and near_cfg["full"] is True)
+
+    hook = ".claude/hooks/guard-release.py"
+    hook_listed = listed(hook)
+    near_hook = sel(REPO_HOOKS + "notes" + ".txt")
+    check("rd3 a repository hook lists its own cases, the sweep runner and the "
+          "hooks-tree readers, not the whole tree (%d of %d) - and a text file "
+          "beside it still selects everything: %r"
+          % (len(hook_listed), len(every), hook_listed),
+          not sel(hook)["full"]
+          and hook_listed.count(hook) == 1
+          and "tools/sweep-selftests.py" in hook_listed
+          and set(HOOKS_TREE_READERS) <= set(hook_listed)
+          and len(hook_listed) < len(every)
+          and near_hook["full"] is True)
+
+    unknown_listed = listed("some/unknown/place.xyz")
+    check("rd4 a path no rule matches still lists every suite and runner: %d of %d"
+          % (len(unknown_listed), len(every)),
+          unknown_listed == every and len(every) > len(frag_listed))
+
+    tables = CHANGELOG_READERS + CONFIG_READERS + HOOKS_TREE_READERS
+    gone = sorted(set(r for r in tables if not os.path.isfile(os.path.join(REPO, r))))
+    check("rd5 every runner the recorded-reader tables name exists, so a deleted "
+          "one goes red here rather than being listed to a sweep that refuses it: "
+          "%r" % (gone,),
+          gone == [] and len(set(tables)) > 0)
 
     ui = sel("plugins/audit/scripts/ui/panel/core.js")
     check("a7 a panel part selects the JavaScript unit tests AND the panel "
