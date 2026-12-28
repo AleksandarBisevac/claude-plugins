@@ -20735,9 +20735,16 @@ def _gate_resource_cases(check):
                                         held_plan, exclusive=True)
         # The twin: the plan's e2e entry is another command, so the derived
         # step descends from no entry that holds anything.
+        stray_plan = plan_of(_step(sys.executable, scripts["e2e"] + ".other"))
         stray_w, stray_r = two_runs("stray", {"e2e": ("emulator",)},
-                                    plan_of(_step(sys.executable,
-                                                  scripts["e2e"] + ".other")))
+                                    stray_plan)
+        # The same two plans with the second run's e2e step starting well
+        # after the first's has begun: a derived step still meets the lock,
+        # and one descending from no entry still meets the other run.
+        dlate_w, dlate_r = two_runs("derivedlate", {"e2e": ("emulator",)},
+                                    held_plan, exclusive=True, late=1.5)
+        slate_w, slate_r = two_runs("straylate", {"e2e": ("emulator",)},
+                                    stray_plan, late=1.5)
         # A second run whose e2e step starts well after the first's has begun
         # still meets the lock, and with no lock still meets the other run.
         late_w, late_r = two_runs("late", {"e2e": ("emulator",)},
@@ -20807,6 +20814,19 @@ def _gate_resource_cases(check):
     plan = plan_of("npx playwright test")
     plan["meta"]["nodePreamble"] = "nvm use 20 &&"
     names = M.plan_declared(plan, "P1")
+    got = waited(dlate_r)
+    check("grl9 a derived e2e step that starts long after the other run's "
+          "began still resolves to the plan's e2e entry: the windows do not "
+          "overlap and exactly one records waited for emulator: %r"
+          % ((dlate_w, got),),
+          not overlap(dlate_w, "e2e") and len(got) == 1
+          and got[0]["resource"] == "emulator" and got[0]["seconds"] > 0.3
+          and not_clean(dlate_r) == [])
+    check("grl10 THE TWIN of grl9: a late derived step descending from no "
+          "plan entry overlaps the other run's e2e step and records nothing "
+          "waited: %r" % ((slate_w,),),
+          overlap(slate_w, "e2e") and waited(slate_r) == []
+          and not_clean(slate_r) == [])
     check("grl6 plan_declared lists the phase's entry and each other "
           "buildCommands key once, with no preamble in front, and a phase "
           "the plan lacks still gets the buildCommands: %r"

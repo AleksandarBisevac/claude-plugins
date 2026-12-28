@@ -26450,6 +26450,22 @@
       "taskId": null,
       "fixedIn": null,
       "notes": null
+    },
+    {
+      "id": "BUG-184-t0r",
+      "title": "reference/orchestrator.md is over its measure-context ceiling at the phase head, so test_audit_task fb15/fb15c are red for every task",
+      "status": "open",
+      "severity": "high",
+      "reportedAt": "2026-12-28T22:31:04Z",
+      "reportedBy": null,
+      "description": "At the phase head (commit adding the drive-stop kind table) plugins/audit/reference/orchestrator.md is 62845 bytes against measure-context.py's 62000 ceiling. python3 tools/measure-context.py --gate prints BREACH reference/orchestrator.md, and tests/test_audit_task.py cases fb15 and fb15c fail whatever a task changes, so every task gate running that suite is red on bookkeeping (a process stall). Fix: trim orchestrator.md back under its ceiling (or move the new text to a reference page), not raise the ceiling silently.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {
