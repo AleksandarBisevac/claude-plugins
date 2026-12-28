@@ -20883,6 +20883,59 @@ def _writer_session_hook_cases(check):
           and "release bypass armed" in owner.stdout)
 
 
+def _demo_recorder_env_cases(check):
+    """The demo recorder replays the gate hook's refusal as an orchestrator's
+    session got it, so the marks of a runner-started session it is itself run
+    from (a gate step is one) must not reach the hook."""
+    cfg = _loader.load_hooks_config()
+    cap = _loader.load(os.path.join(_output.REPO_ROOT, "tools",
+                                    "capture-demo-gif.py"),
+                       modname="rtg_capture_demo_gif")
+    marks = {cfg.WRITER_SESSION_ENV: "writer",
+             cfg.SESSION_SUBJECT_ENV: "P1.1"}
+    edit = {"content": "".join("export const line%d = %d;\n" % (n, n)
+                               for n in range(150))}
+    d = tempfile.mkdtemp(prefix="rtg-demo-env-")
+    saved = dict((k, os.environ.get(k)) for k in marks)
+    try:
+        cap.build_fixture(d)
+        real = os.path.realpath(d)
+        edit["file_path"] = os.path.join(real, cap.OUT_OF_PLAN_REL)
+        os.environ.update(marks)
+        marked = cap.fire_payload(real, "Write", edit, "demo-env")
+        for k in marks:
+            os.environ.pop(k)
+        plain = cap.fire_payload(real, "Write", edit, "demo-env")
+        direct = subprocess.run(
+            [sys.executable, os.path.join(_output.HOOKS_DIR, "require-plan.py")],
+            input=json.dumps({"session_id": "demo-env", "cwd": real,
+                              "hook_event_name": "PreToolUse",
+                              "tool_name": "Write", "tool_input": edit}),
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            env=dict(os.environ, CLAUDE_PROJECT_DIR=real, **marks), timeout=120)
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        _harness.remove_tree(d)
+    check("dre1 a refusal replayed from a process carrying the writer-session "
+          "marks is the orchestrator's refusal, the one an unmarked process "
+          "gets: %r" % ((marked or "")[:80],),
+          bool(marked) and marked == plain
+          and "YOU ARE A SUBAGENT" not in marked
+          and cap.refusal_shape_problems(marked) == [])
+    check("dre2 THE TWIN: the same hook, handed the marks directly, answers as "
+          "a subagent, so the fixture is one the marks can change: %r"
+          % ((direct.stdout or "")[:80],),
+          direct.returncode == 0 and "YOU ARE A SUBAGENT" in direct.stdout)
+    env = cap.hook_env("/x", dict(marks, PATH="/bin", CLAUDE_PROJECT_DIR="/old"))
+    check("dre3 hook_env drops exactly the two marks, keeps the rest and "
+          "points the project at the fixture: %r" % (sorted(env),),
+          env == {"PATH": "/bin", "CLAUDE_PROJECT_DIR": "/x"})
+
+
 STAGES = (("grl-block", "_gate_resource_cases"),
           ("swc-block", "_sweep_cases_cases"),
           ("stt-block", "_step_time_cases"),
@@ -20971,7 +21024,8 @@ STAGES = (("grl-block", "_gate_resource_cases"),
           ("ldd-block", "_landed_cases"),
           ("fid-block", "_full_identity_cases"),
           ("jx-block", "_junit_report_gate_cases"),
-          ("hse-block", "_writer_session_hook_cases"))
+          ("hse-block", "_writer_session_hook_cases"),
+          ("dre-block", "_demo_recorder_env_cases"))
 
 
 if __name__ == "__main__":

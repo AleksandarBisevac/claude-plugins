@@ -6644,7 +6644,7 @@
     {
       "id": "P231.7",
       "title": "The drive writes the holder through reopen --hands and reads ownership through live_holder alone",
-      "status": "in_progress",
+      "status": "done",
       "description": "TODAY: drive-phase.py reads a finding's owner from `fixTask` (`live_fix_task` ~20100, used by `triage_findings` ~20112, `sort_findings` ~20755, `noted_now` ~20774) and a hand-back's from the journal (`reopen_record` ~20640 -> `fixed_by` ~20726). FIX: (1) `hand_back` passes `--hands <its findings>` to the `reopen` it already runs (~21267), so the holder chosen by `finding_holder` is written on the finding in the verb's own write; a refusal of --hands (another live holder) is the verb's stop, relayed as today. (2) `live_fix_task` is replaced by `_phases.live_holder` at every call site (delete the old function in this task - no second path); the triage's `handed` list (findings it offers no word on) now includes findings under a live hand-back. (3) `fixed_by` reads `heldBy` first (the holder, done at a commit of its own) and falls back to the journal's last hand-back only for a finding with no `heldBy` (plans written before the field). (4) `held_here` (from the holder task) reads `heldBy` when present. DEPENDANTS you answer for: the validation pass now skips a finding while its holder is live (sort_findings' first `continue`), which is the intended order - confirm `review_findings_step` never waits forever on a holder that is blocked or held (a blocked holder is not live: it is pending/in_progress only); `resolve_fixed` (~21637) records on the holder; the stale-fix specs that revalidate a hand-back and attribute a landing (class 3) read `live_holder`/`fixed_by` - keep their contracts; tests/test_drive_phase.py triage and hand-back cases, the e2e hand-back runs (each now sees heldBy on the finding); reference/phase-signoff.md (~150) says the holder is written on the finding. BASE: main after P228 has landed; the field-report and stale-fix tasks named in blockedBy land first, so re-read every line number at your base - they are numbers at the P228 head. Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint. No register ids anywhere. STOP-KIND RULE (P231.1 is at your base): every `_stopped` call you add or change passes a kind from `_decide.STOP_KINDS` as its second argument (`environment`, `outside-edit`, `verb-refusal`, `answer-outcome`, `terminal`, `defect`, `relayed`, and the transitional `owed-decision`, which only the frozen owed-site table admits), and a stop that returns its text without `_stopped` goes through `_stop_text(ctx, kind, text)`; a stop whose condition would hold again on the next `next` is not a stop but a decision with an answer that changes an input to its condition. The stop-kind lint in tests/test_drive_phase.py refuses anything else. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P231.1 = Every drive stop declares its kind from one closed table, and a stop whose condition persists can only be added as a decision.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -6677,14 +6677,17 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "48f70077c1da",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P231.7.fixed.md, plugins/audit/reference/phase-signoff.md, plugins/audit/scripts/governance/drive-phase.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P231.7 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-28T23:08:55Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-28T23:50:27Z",
+      "verifiedBy": [
+        "tests/test_drive_phase.py: a hand-back writes heldBy on the finding through reopen --hands, and the triage then offers that finding no fix answer; red at the phase head (the triage offers fix over a handed-back finding)",
+        "tests/test_drive_phase.py: fixed_by names the heldBy task once it is done at a new commit, and a finding with no heldBy still reads the journal's last hand-back (the twin for plans written before the field)"
+      ],
       "notes": [
         {
           "at": "2026-12-26T19:20:12Z",
@@ -6802,17 +6805,17 @@
             "ms": 63737,
             "round": 1,
             "startedAt": "2026-12-28T23:48:34Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 48f70077c1da",
+            "kind": "commit",
+            "ms": 4174,
+            "startedAt": "2026-12-28T23:50:17Z"
           }
         ],
         "firstStartedAt": "2026-12-28T23:08:55Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-28T23:08:55Z",
-        "dirtyPaths": 7,
-        "record": "00b9238c9b3e7de997504efa9cb4aad5"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -7365,6 +7368,57 @@
             "tag": "2026-12-28T23:08:55Z round 1 sha256:c7c832b8b06e82685d08977164e8274a0d83d3ffc8e9123381885a7160700a7b",
             "returnDigest": "sha256:89b22674250bb89b9402dbc21e1205acd2178d91b76f3cf4b587c8b1b398769a"
           }
+        }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "48f70077c1da",
+        "at": "2026-12-28T23:50:27Z",
+        "return": "P231.7 `reviewerRecord` (start 2026-12-28T23:08:55Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-28T23:31:46Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py` in a throwaway tree at HEAD: the run timed out after 466 s and its process group was torn down; could-not-prove branch `not-run` - the change that would make the proof possible: make the declared test command run in a throwaway tree at HEAD - declare the command that does (`/audit:task build-command test ...`) and what it needs installed; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: case hb2 sits in _findings_units, which no STAGES row names, so it could not be placed in one block (in tests/test_drive_phase.py); deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:d7abc98c8c2d3dd669cb6d760dda9f5af02c87f506ebe14f4597f4b095efab63; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "59f383afe5f3f3890874e38afd3ea848fb9447eb",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "changelog.d/P231.7.fixed.md",
+              "sha256": "sha256:f85e62a473186c1d21d868811287037ad6a8e155994875764b44122309aa58f1"
+            },
+            {
+              "path": "plugins/audit/reference/phase-signoff.md",
+              "sha256": "sha256:52b43761721a8d12e7c3c35a52520eed8e85b318f008f950fc6e4fd025c4d02c"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/drive-phase.py",
+              "sha256": "sha256:ad3c5b016e0e30256b4f06ac559ea56e13c8e0a44822b7061a543f02e8914567"
+            },
+            {
+              "path": "tools/affected.py",
+              "sha256": "sha256:d0320bc2b0bd0101971e3b80f0434013fd6682e735900ffc537451249fb9b7e7"
+            }
+          ],
+          "sha256": "sha256:17b200259bcb21a3ee28768313555c6fa4724f954d3ba456e9541df50e0d2475"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__evidence_io.py",
+              "sha256": "sha256:1e79be2d3ee075707dfbe740d24096447bc9fcd1f11697a26601b0d1f23cf910"
+            },
+            {
+              "path": "tests/test__refs.py",
+              "sha256": "sha256:eda726dbfb79b19554075b7c514b946a96bda4030f1fab372140a0ec58107e3d"
+            },
+            {
+              "path": "tests/test_drive_phase.py",
+              "sha256": "sha256:0d8410f69a750c21e20267d47fbe700a3afef84f75d805ef47447b35e7ac672c"
+            }
+          ],
+          "sha256": "sha256:c6c0f01a32bbdf7f7f3f7f3e1a23d7261514edcbbc9f1c6d7f90c07ad82c3417"
         }
       }
     },
@@ -18477,6 +18531,16 @@
           "at": "2026-12-28T23:48:30Z",
           "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-28T23:10:44Z over round {\"at\":\"2026-12-28T23:48:14Z\",\"round\":1}",
           "origin": "drive"
+        },
+        {
+          "at": "2026-12-28T23:50:45Z",
+          "text": "reviewer session b497487c-0d63-4bec-b26d-b05ae9e054c3 round 0: total_cost_usd=0.2469286 (from its own result; stream P231.102-t0r.reviewer.20261228T234834Z.61464.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass, choosing-what-to-optimize, running-resumable-sync-jobs, orchestrating-parallel-work",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-28T23:51:00Z",
+          "text": "drive mark: integrated for the start of 2026-12-28T23:10:44Z: {\"followers\":[],\"head\":\"48f70077c1dacdf8ba0d0d4db9e462da33961ea7\",\"over\":\"2026-12-28T23:47:46Z.481244\",\"paths\":[\"changelog.d/P231.102-t0r.fixed.md\",\"tests/test_run_test_gate.py\",\"tools/capture-demo-gif.py\"],\"regate\":false}",
+          "origin": "drive"
         }
       ],
       "fixes": [
@@ -18530,6 +18594,19 @@
             "kind": "wait",
             "ms": 0,
             "startedAt": "2026-12-28T23:34:01Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P231.102-t0r.20261228T231044Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-28T23:48:33Z"
+          },
+          {
+            "basis": "durationMs in session record P231.102-t0r.20261228T231044Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 30151,
+            "round": 1,
+            "startedAt": "2026-12-28T23:48:34Z"
           }
         ],
         "firstStartedAt": "2026-12-28T23:10:44Z"
@@ -18556,6 +18633,21 @@
           "head": "59f383afe5f3f3890874e38afd3ea848fb9447eb",
           "startedAt": "2026-12-28T23:11:38Z",
           "ms": 506016
+        },
+        {
+          "role": "reviewer",
+          "start": "20261228T231044Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "b497487c-0d63-4bec-b26d-b05ae9e054c3",
+          "record": ".claude/state/sessions/drive/P231.102-t0r.20261228T231044Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "modelAlias": "sonnet",
+          "cost": 0.2469286,
+          "stream": ".claude/state/sessions/P231.102-t0r.reviewer.20261228T234834Z.61464.jsonl",
+          "head": "decc738719c1f53bdf9f35ed3859ff76894b525d",
+          "startedAt": "2026-12-28T23:48:34Z",
+          "ms": 30151
         }
       ],
       "lastRun": {
@@ -18789,6 +18881,31 @@
           "testsAddGaps": [],
           "testsAddUnchecked": [],
           "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-28T23:10:44Z",
+        "at": "2026-12-28T23:50:49Z",
+        "return": {
+          "findings": [],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "The acceptance clause is 'make tools/capture-demo-gif.py pass at the phase head; the cause is in what P231.3 changed'. The recorder's `fire_payload` used to hand `require-plan.py` the caller's whole environment (`env=dict(os.environ, CLAUDE_PROJECT_DIR=d)`). A runner-started session carries the writer-session mark and the session-subject mark. With those present the hook answers as a subagent, so the replayed refusal differs from the recorded GIF text. The diff adds `hook_env()`, which drops `_config.WRITER_SESSION_ENV` and `_config.SESSION_SUBJECT_ENV`, keeps the rest of the environment, and sets `CLAUDE_PROJECT_DIR`. `fire_payload` now calls it. I confirmed `--check` exits 0 with both marks exported, and the changelog fragment describes the same change. The filed outcome is generic: it lists the three diff paths and says red-first was not attempted, and that matches the diff. Contracts on the changed path: the `fire_payload(d, tool_name, tool_input, session)` signature is unchanged, so its callers in `tools/capture-demo-gif.py` (lines 227 and 245) are unaffected. The `hook_env` hits in the test file are the new test's own calls. The `os.environ` use at line 1231 (`audit-status.py`) and the `session_env` takes are separate paths that do not feed the hook, so I did not read them as needing the same change. The `STAGES` entry `dre-block` is added at the end of the table.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "The filed redFirst is 'not-attempted' with the basis 'tests.mode regression: only a tdd task owes a red-first proof'. The task owes none. From reading, dre1 would fail at the base: the unmarked refusal and the marked one would differ, and the marked text would contain 'YOU ARE A SUBAGENT'. dre3 would fail because `hook_env` does not exist at the base. I did not see them red.",
+            "inheritedTests": "not-asked",
+            "inheritedTestsBasis": "`tests.gate` is `python3 tools/sweep-selftests.py tests/test_run_test_gate.py`. That command selects the whole of one very large suite, which is the project-wide shape. I did not widen the review to its other blocks. The one stage I ran was the new `dre-block`."
+          },
+          "verdict": "clean",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-28T23:10:44Z",
+            "round": 1,
+            "tag": "2026-12-28T23:10:44Z round 1 sha256:a3f7d0bc37a6cc192f6199e018fa220cf556a1ad0c24a9931ad79991da762c74",
+            "returnDigest": "sha256:d3d6ccaf2338c2db7dbac834cd01081990daa2400a22180bc8a94fd5efafceb2"
+          }
         }
       }
     },
@@ -20297,7 +20414,8 @@
         "docs/audit/evidence/returns"
       ],
       "retired": [
-        "P231.16"
+        "P231.16",
+        "P231.7"
       ]
     }
   },

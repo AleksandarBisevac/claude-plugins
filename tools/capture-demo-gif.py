@@ -189,6 +189,22 @@ def plan_findings(manifest):
     return list(unreadable) + findings, warnings
 
 
+def hook_env(d, environ=None):
+    """The environment the gate hook runs in for the fixture at `d`: the caller's,
+    minus the marks a runner-started session carries (the writer-session mark and
+    the session subject), plus the project root.
+
+    The refusal being replayed is the one an orchestrator's session got. Left in,
+    a writer mark makes the hook answer as a subagent and the replayed text is a
+    different refusal."""
+    cfg = _loader.load_hooks_config()
+    marks = (cfg.WRITER_SESSION_ENV, cfg.SESSION_SUBJECT_ENV)
+    kept = dict((k, v) for k, v in (os.environ if environ is None else environ).items()
+                if k not in marks)
+    kept["CLAUDE_PROJECT_DIR"] = d
+    return kept
+
+
 def fire_payload(d, tool_name, tool_input, session):
     """Feed require-plan.py one PreToolUse payload; the deny reason, or None.
 
@@ -197,7 +213,7 @@ def fire_payload(d, tool_name, tool_input, session):
                "tool_name": tool_name, "tool_input": tool_input}
     out = subprocess.run([PY, os.path.join(HOOKS, "require-plan.py")],
                          input=json.dumps(payload), capture_output=True, text=True,
-                         env=dict(os.environ, CLAUDE_PROJECT_DIR=d))
+                         env=hook_env(d))
     if not out.stdout.strip():
         return None
     try:
