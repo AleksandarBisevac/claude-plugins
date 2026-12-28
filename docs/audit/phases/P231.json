@@ -3820,7 +3820,7 @@
     {
       "id": "P231.4",
       "title": "One code identity answers whether two commits or trees hold the same code, and the drive's own copy is deleted",
-      "status": "in_progress",
+      "status": "done",
       "description": "BASE: main after P228 has landed. Do not copy phase or task ids into code. TODAY \"the same code\" is computed twice: run-test-gate.py `reuse_identity` (~3977) hashes `_tree_stamp.content_digest` over everything but `_evidence_io.recorded_paths`; drive-phase.py `code_moved` (~6523) and `under_recorded` (~6563) diff two commits with git and drop recorder paths. Every other record compares raw shas (`same_head`, `==`). FIX - add to plugins/audit/scripts/governance/_verdict_binding.py (first layer above `_evidence_io` and `_tree_stamp` in tools/lints/_deps.py LAYERS; the drive already imports it; check run-test-gate.py may import it and add the import line with its noqa reason): (1) `code_key(project, manifest_path, commit=None, tree=None, config=None)` -> `{key, basis, excluded, unexcluded}`: `_tree_stamp.commit_digest` for a commit, `content_digest` for a live tree (`tree` or project), both with `recorded_paths` excluded, so a commit and a clean checkout of it get ONE key; key None with the reason when content is unestablished. (2) `code_moved(project, manifest_path, since, now, within=None, config=None)` -> `(verdict, paths, basis)` with verdict 'same' | 'moved' | 'unestablished' (`_tree_stamp`'s three-word rule: a question that could not be asked is never the comfortable answer): same sha fast path, else one `git diff --name-only --no-renames -z since now`, each path spelled the plan's way (`checkout_top` + `git_to_plan`, as drive `code_moved` does), recorder paths dropped, then narrowed to `within` (declared-scope normalisation `_tree_stamp.declared_scope`) when given. (3) `same_tree(project, a, b)` -> `(verdict, basis)`: `git rev-parse <sha>^{tree}` equality, the WHOLE-tree identity for a reader outside the drive that reads the committed plan (CI); its docstring says why recorder paths count there. Then: `reuse_identity` computes its content through `code_key` - the reuse key must stay BYTE-IDENTICAL (a recorded run's key still matches; pin it); drive-phase.py `code_moved`/`under_recorded` are DELETED and their callers (~6496 `_base_measure`, `records_red`) call the new function (keep each caller's sentence wording via `basis`). NOT A CALLER: the member-move check in `advance_member` (~16040-16056) does not call `code_moved`; it asks `_invariants.is_record_path(rel, member_records(ctx))` over `_changed_between`, a different record definition (the member tree's records) from `_evidence_io.recorded_paths`. Leave it as it is, and add one comment there saying it is deliberately not the code identity and why. HOW `_verdict_binding` REACHES GIT: today it imports `_evidence_io`, `_journal_io`, `_manifest_io`, `_manifest_vocab` and `_tree_stamp` and runs no git. `checkout_top`/`git_to_plan` live in hooks/_config.py; reach them through `_loader.load_hooks_config`, the door `_tree_stamp` already uses (`_loader` sits below `_tree_stamp` in LAYERS, so the new edge points down and `layer_violations()` stays green), and take an injectable `git=None` runner argument defaulting to a `subprocess.run` call shaped like `_tree_stamp._git_fields`. Docstrings state the shared soundness limit once: the key leaves the plan out, so a check reading the plan whose command names no recorder path is not re-measured by a record-only change - the gate's reuse key already takes that limit (COMPATIBILITY.md ~966) and `grades_left_out` is the escape. DEPENDANTS you answer for: tests/test_drive_phase.py brc6 (~43699-43747) calls `M.code_moved(ctx, since, now)` directly and asserts its None-or-sentence answer - repoint it to the new function's `(verdict, paths, basis)`; plugins/audit/reference/execute-task.md ~295 names `code_moved` - keep the sentence true; run-test-gate.py reuse_identity and every reuse case in tests/test_run_test_gate.py (key unchanged); drive-phase.py callers of code_moved/under_recorded and their cases in tests/test_drive_phase.py (base-not-measured 'moved' sentence, records_red, member recut); tests/test__verdict_binding.py; tools/lints/_deps.py (no new edge outside LAYERS); PLUGIN-BUILD-GUIDE.md `_verdict_binding` and drive sections; COMPATIBILITY.md ~966 names 'the drive's code-moved check' - keep the sentence true (it is now this function). Consumed later by P234.1-P234.6, P232.1, P233.13, P232.12, P233.18 and P233.12 - keep the signatures stable. STOP-KIND RULE (P231.1 is at your base): every `_stopped` call you add or change passes a kind from `_decide.STOP_KINDS` as its second argument (`environment`, `outside-edit`, `verb-refusal`, `answer-outcome`, `terminal`, `defect`, `relayed`, and the transitional `owed-decision`, which only the frozen owed-site table admits), and a stop that returns its text without `_stopped` goes through `_stop_text(ctx, kind, text)`; a stop whose condition would hold again on the next `next` is not a stop but a decision with an answer that changes an input to its condition. The stop-kind lint in tests/test_drive_phase.py refuses anything else. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P234.1 = A base run is comparable to a red when it laid the recorder writes the red's tree held, not when it was measured for the red's run id; P234.6 = A red-first proof and a wave member's red base read a record-only move of HEAD as no move; P232.1 = A hand-back is revalidated at the head it is dispatched at: git first, the validation pass only when git cannot settle it, and no writer session over a finding no longer owed; P233.13 = CI is never dispatched again over code it already graded, nor onto an open red whose code nothing changed; P232.12 = gate-red-base can be accepted with a reason: the task closes over a red its base shares, through the drive's own override, with the at-base cases recorded; P233.18 = A lint probe that did not prove green is held, and the next step asks a decision instead of running it again; P233.12 = A CI run still in flight is a wait, and a red CI at the graded head is a decision; P231.1 = Every drive stop declares its kind from one closed table, and a stop whose condition persists can only be added as a decision.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
       "files": [
         "plugins/audit/scripts/governance/_verdict_binding.py",
@@ -3860,14 +3860,18 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "6611675f33b5",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P231.4.changed.md, plugins/audit/reference/execute-task.md, plugins/audit/scripts/governance/_verdict_binding.py, plugins/audit/scripts/governance/drive-phase.py, plugins/audit/scripts/governance/run-test-gate.py, tests/test__verdict_binding.py, tests/test_drive_phase.py, tests/test_run_test_gate.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P231.4 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-28T20:27:48Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-28T21:00:57Z",
+      "verifiedBy": [
+        "tests/test__verdict_binding.py: a record-only commit (plan shard + journal only) has the same code_key as its parent and code_moved 'same' while same_tree says moved; a commit touching a non-record file moves both; commit and clean checkout keys equal; within narrows (a moved path outside within reads 'same'); an unknown sha is 'unestablished', never 'same', and code_key None never equals None; code_moved(within=None)=='same' iff code_key equal over a fixture of three commits; red at the phase head",
+        "tests/test_run_test_gate.py: reuse_identity key for a fixed fixture equals the key computed before the refactor (literal pinned); passes at the phase head by construction - a regression pin that goes red if the refactor changes the key",
+        "tests/test_drive_phase.py: the member-move check still treats a path under the member tree's records as a record and a recorder path outside them as a move (unchanged definition); passes at the phase head - a regression pin"
+      ],
       "notes": [
         {
           "at": "2026-12-26T19:19:59Z",
@@ -4020,17 +4024,17 @@
             "ms": 55584,
             "round": 1,
             "startedAt": "2026-12-28T20:59:19Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 6611675f33b5",
+            "kind": "commit",
+            "ms": 4061,
+            "startedAt": "2026-12-28T21:00:48Z"
           }
         ],
         "firstStartedAt": "2026-12-28T20:27:48Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-28T20:27:48Z",
-        "dirtyPaths": 7,
-        "record": "56da1d1007973bc3c10107daf86a04d7"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -4694,12 +4698,99 @@
             "returnDigest": "sha256:47b568f04c732ac18ebe6ff41b682cb3e52c5aba8865cf55d7034bb797b5cdf6"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "6611675f33b5",
+        "at": "2026-12-28T21:00:57Z",
+        "return": "P231.4 `reviewerRecord` (start 2026-12-28T20:27:48Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-28T20:49:53Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test__verdict_binding.py tests/test_run_test_gate.py tests/test_drive_phase.py` in a throwaway tree at HEAD: the run timed out after 465 s and its process group was torn down; could-not-prove branch `not-run` - the change that would make the proof possible: make the declared test command run in a throwaway tree at HEAD - declare the command that does (`/audit:task build-command test ...`) and what it needs installed; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__verdict_binding.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:9c093bfb3d7989db2fb32a4733432f0e7d252f4c630d5e53db5c8b39fbe0f8b7; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "7c10b6e6a4dbcd020095ee7558ebe3adf512af1b",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "sha256": "sha256:430079bc2145f6ca2592d095a12271edc16423bfacfdcaed2fedb5c67020e743"
+            },
+            {
+              "path": "changelog.d/P231.4.changed.md",
+              "sha256": "sha256:77c4b3a464ea6b1062a8fd5e8de5cc4173ce1fd8c09d387aa37859b797097fe0"
+            },
+            {
+              "path": "plugins/audit/reference/execute-task.md",
+              "sha256": "sha256:b567f27c517e2895133a457a8fa378e9ee398f660242313c90c0bc8076c1f71a"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/_verdict_binding.py",
+              "sha256": "sha256:8114973bbaa464ee8ed712a095a1b7f7636bd949ac6a2a4f2f7787f05b895c5f"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/drive-phase.py",
+              "sha256": "sha256:b669a177a068cce28be675e0b3893697aad4d36a49f8a40e7aa0adbe6c61ffa9"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/run-test-gate.py",
+              "sha256": "sha256:cff7a6afb3e548a0fb1df0b1a6c1673a357d289255ff10a3300469a4e975ae15"
+            },
+            {
+              "path": "tools/affected.py",
+              "sha256": "sha256:d0320bc2b0bd0101971e3b80f0434013fd6682e735900ffc537451249fb9b7e7"
+            },
+            {
+              "path": "tools/check-example-ledgers.py",
+              "sha256": "sha256:a0f0a4a431444f74a123036e6d7cfa7545f694c814a3804b6374b72a7ce052bc"
+            },
+            {
+              "path": "tools/prove-gates.py",
+              "sha256": "sha256:b209f779b4cdfd98a21e141e27cb6cb96e01459fedcdbf4725f84c6bae9745ee"
+            }
+          ],
+          "sha256": "sha256:5acf260a17d94cac45e7d6bfcfc0a1eadc63270b83a4d55a536e4246afcda639"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__affected_tests.py",
+              "sha256": "sha256:c2b1738b8a7d8004cb23902ed7bd279a936b3f80e7f3f68893506ed32ead474b"
+            },
+            {
+              "path": "tests/test__doctor_trail.py",
+              "sha256": "sha256:0c09d03084512d9b78667074847e112aaf0c23f15d8bccefe9a84eb534d1f50e"
+            },
+            {
+              "path": "tests/test__evidence_io.py",
+              "sha256": "sha256:1e79be2d3ee075707dfbe740d24096447bc9fcd1f11697a26601b0d1f23cf910"
+            },
+            {
+              "path": "tests/test__refs.py",
+              "sha256": "sha256:eda726dbfb79b19554075b7c514b946a96bda4030f1fab372140a0ec58107e3d"
+            },
+            {
+              "path": "tests/test__verdict_binding.py",
+              "sha256": "sha256:01a09c295152715a497f0d499399b492c78a068707a1a65f1add8fb6b5e50c33"
+            },
+            {
+              "path": "tests/test_drive_phase.py",
+              "sha256": "sha256:2e4d735ef64be4bbb18e43cc87a25dff94441253ded43a08f38e89e924bbae85"
+            },
+            {
+              "path": "tests/test_run_test_gate.py",
+              "sha256": "sha256:8a83db86723f7b38694858a8a293089a02c80b6134d536e32bd1ab6f979d1940"
+            }
+          ],
+          "sha256": "sha256:7cfb9458861de33ad8b9ec9141c11da4841c305b7535f6039f2b71b5731ddc16"
+        }
       }
     },
     {
       "id": "P231.5",
       "title": "A confirmed finding is handed back to one holder: the owner that can take it, never every task whose diff overlaps",
-      "status": "pending",
+      "status": "in_progress",
       "description": "TODAY: plugins/audit/scripts/governance/drive-phase.py `hand_back` (~21220-21274) re-opens every owner `finding_owners` (~20671) returns (`for tid in owners`, ~21230), each with its own `REVIEW_FIX` mark; the comment above `REVIEW_FIX` (~1099-1107) and reference/phase-signoff.md (~150) say so, and `pv12` pins it. When one co-owner's last hand-back closed at no new commit, the guard at ~21244-21257 stops the whole round although another owner could take the finding. FIX (one rule, a pure function): `finding_holder(phase, finding, owners, spent)` names THE task that takes a confirmed finding - over `finding_owners`' order (most cited lines, then id), drop each owner whose last hand-back of this finding closed at no commit of its own - PER (task, finding): the test at ~21246 is per task, so read it as 'the task's standing `REVIEW_FIX` mark lists this finding and that hand-back closed at no commit of its own'; an owner spent on another finding can still hold this one (the same test as ~21246-21247: `review_fix(task)` standing, task commit in (None, mark from), the journal showing that re-open taken); among the rest prefer the first whose declared files cover every cited path (`cited_paths` ~20911, `_task_outputs.covers`), else the first; None when every owner is spent. `hand_back` groups findings by holder, re-opens only holders, and keeps today's stop only for a finding with no holder (its words say every owner is spent; a later class turns that stop into a decision - do not invent one here). Expose `held_here(ctx, phase, task, fid)` - true only for the holder; it takes `ctx` because the owners need git diffs (`finding_owners(ctx, ...)`) and spent-ness needs the journal (`reopen_record`) - so a dispatch of a mark written before this change (naming a finding two tasks hold) can be read through the same rule. This replaces the stale-fix spec SF.1 whole. DEPENDANTS you answer for: the module docstring at ~330-340 ('A confirmed blocking finding re-opens every task whose own diff ... holds a cited line') - rewrite it to the one-holder rule; `review_findings_step` (~21681, the only caller); `cap_stop` (~21652) keeps noting every owner (its note is about lines, not who fixes); `reopen_record`'s `handed` (~20640) and the round count (~21733) now get one hand-back per round; `fixed_by` (~20726) reads the last hand-back, now the holder; tests: `pv12` INVERTS, `pv10` unchanged, `rw3` stays green (its only owner is spent, so it still stops), re-read `_review_fix_bound_cases` (~9621) and `_same_moment_handback_cases` (~12038); the later tasks of this class (holder written on the finding, round count) build on this function. BASE: main after P228 has landed; the field-report and stale-fix tasks named in blockedBy land first, so re-read every line number at your base - they are numbers at the P228 head. Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint. No register ids anywhere. STOP-KIND RULE (P231.1 is at your base): every `_stopped` call you add or change passes a kind from `_decide.STOP_KINDS` as its second argument (`environment`, `outside-edit`, `verb-refusal`, `answer-outcome`, `terminal`, `defect`, `relayed`, and the transitional `owed-decision`, which only the frozen owed-site table admits), and a stop that returns its text without `_stopped` goes through `_stop_text(ctx, kind, text)`; a stop whose condition would hold again on the next `next` is not a stop but a decision with an answer that changes an input to its condition. The stop-kind lint in tests/test_drive_phase.py refuses anything else. TASKS NAMED ABOVE (each id is a task of this plan; a key left as a key is a retired spec another task carries - write no id or key into code, comments or docs): SF.1 = the stale-fix spec replaced by P231.5 (A confirmed finding is handed back to one holder: the owner that can take it, never every task whose diff overlaps); P231.1 = Every drive stop declares its kind from one closed table, and a stop whose condition persists can only be added as a decision.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -4732,14 +4823,14 @@
       "dependsOn": [
         "P230.14"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-28T21:08:14Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -4770,7 +4861,18 @@
           "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`",
           "origin": "tool"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-28T21:08:14Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-28T21:08:14Z",
+        "dirtyPaths": 7,
+        "record": "15f91012f9e8f95a8c979b7e40ce6ec6"
+      }
     },
     {
       "id": "P231.6",
@@ -15596,7 +15698,7 @@
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md - the mechanism audit of 2026-12-26, its wave9 studies integrated in wave9/INTEGRATION.md",
   "openChoices": [],
   "drive": {
-    "waves": 1,
+    "waves": 2,
     "stop": {
       "at": "2026-12-28T19:58:39Z",
       "decision": "deferred-red",
@@ -15620,8 +15722,21 @@
         "P231.2": "2026-12-28T17:30:40Z.812ff4",
         "P231.24-t0r": "2026-12-28T18:53:09Z.5fb033",
         "P231.26-t0r": "2026-12-28T20:14:32Z.1f1735",
-        "P231.3": "2026-12-28T19:28:58Z.94b4ef"
+        "P231.3": "2026-12-28T19:28:58Z.94b4ef",
+        "P231.4": "2026-12-28T20:58:29Z.d0a370"
       }
+    },
+    "wave": {
+      "id": "P231-w2",
+      "base": "6611675f33b512a9587e7e5ae07745cf0783ccca",
+      "tasks": [
+        "P231.5",
+        "P231.12",
+        "P231.100-t0r"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
@@ -15755,19 +15870,42 @@
       "seconds": 627,
       "basis": "drive.deferredRun.launch.at -> the result's write",
       "head": "7c10b6e6a4dbcd020095ee7558ebe3adf512af1b"
+    },
+    {
+      "kind": "ciWait",
+      "startedAt": "2026-12-28T20:27:40Z",
+      "endedAt": "2026-12-28T21:01:04Z",
+      "seconds": 2004,
+      "basis": "the CI mark's dispatch at -> run 52379056163 read completed",
+      "head": "7c10b6e6a4dbcd020095ee7558ebe3adf512af1b"
+    },
+    {
+      "kind": "deferred",
+      "startedAt": "2026-12-28T21:01:08Z",
+      "endedAt": "2026-12-28T21:07:43Z",
+      "seconds": 395,
+      "basis": "drive.deferredRun.launch.at -> the result's write",
+      "head": "6611675f33b512a9587e7e5ae07745cf0783ccca"
     }
   ],
   "ci": {
-    "runId": "52364969193",
-    "sha": "89b9a0420e7d0c9a0a6d9bd09d4d3e2c0c8be7b3",
-    "at": "2026-12-28T19:31:15Z",
+    "runId": "52379056163",
+    "sha": "7c10b6e6a4dbcd020095ee7558ebe3adf512af1b",
+    "at": "2026-12-28T21:01:00Z",
     "conclusion": "success",
+    "supersedes": "52364969193",
     "history": [
       {
         "runId": "52364969193",
         "sha": "89b9a0420e7d0c9a0a6d9bd09d4d3e2c0c8be7b3",
         "conclusion": "success",
         "at": "2026-12-28T19:31:15Z"
+      },
+      {
+        "runId": "52379056163",
+        "sha": "7c10b6e6a4dbcd020095ee7558ebe3adf512af1b",
+        "conclusion": "success",
+        "at": "2026-12-28T21:01:00Z"
       }
     ]
   }
