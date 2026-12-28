@@ -12819,7 +12819,7 @@
     {
       "id": "P229.18-kll",
       "title": "The writer brief names the required suites the task gate runs, on every path the gate takes",
-      "status": "in_progress",
+      "status": "done",
       "description": "audit-lookup.py affected_commands (~1232-1233) returns early - [] and 'nothing else runs' - for a deferring task that declares no non-suite .py, BEFORE task_gate_required_setting is read and before _affected.keep_named runs. run-test-gate.py affected_steps (~3540-3554) reaches keep_named(steps, info, always, required, ...) whenever info['widen'] is None after defer_to_signoff, including a prose- or changelog-only change, so the gate runs every executor.taskGateRequired suite. This repository sets taskGateRequired (11 suites, test__deps, test__refs, test__output_lints, gate-parity among them): a deferring task declaring only CONTRIBUTING.md and a changelog fragment is told nothing extra runs, then its gate runs all of them and can go red on suites the writer was never told about. The function's own docstring promises the required suites are named. Fix the class: the brief and the gate must derive the run list from ONE function - make the early-return path go through the same keep_named step (or remove the early return when required is non-empty), and add a case that compares the brief's list with the gate's list for a prose-only deferring task. DEPENDANTS: the writer brief composition in drive-phase.py and reference/execute-task.md wording about which suites run; tools/measure-context.py byte budgets. Acceptance: (1) a deferring task declaring only a .md file and a changelog fragment, with taskGateRequired set, gets a brief naming those suites; red at base; (2) the brief's suite list equals the gate's for that task; (3) with taskGateRequired unset the brief still says nothing extra runs. Write changelog.d/P229.18-kll.fixed.md.",
       "files": [
         "plugins/audit/scripts/status/audit-lookup.py",
@@ -12845,14 +12845,17 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "8f6a3c364eb1",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P229.18-kll.fixed.md, plugins/audit/scripts/status/audit-lookup.py, tests/test_audit_lookup.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P229.18-kll written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-28T11:39:50Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-28T11:51:07Z",
+      "verifiedBy": [
+        "tests/test_audit_lookup.py: a deferring task declaring only CONTRIBUTING.md and a changelog fragment, with executor.taskGateRequired set, is told the required suites run; red at base",
+        "tests/test_audit_lookup.py: the brief's suite list equals run-test-gate's affected_steps list for the same task (twin with taskGateRequired unset)"
+      ],
       "notes": [
         {
           "reader": "tests/test_audit_lookup.py",
@@ -12910,17 +12913,35 @@
             "ms": 120947,
             "basis": "durationMs in run 2026-12-28T11:49:04Z.cfd2d1's record (run-test-gate --record)",
             "runId": "2026-12-28T11:49:04Z.cfd2d1"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 40.09 s, task 40.07 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 52612,
+            "startedAt": "2026-12-28T11:45:37Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-28T11:49:04Z.cfd2d1",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-28T11:46:34Z"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline not run (reused, key e9da8568f6b9e83c, recorded at 2026-12-28T11:46:27Z), task not run (reused, key 7f9e24b26db2d7d2, recorded at 2026-12-28T11:46:29Z), fix 37.78 s (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 48540,
+            "startedAt": "2026-12-28T11:49:54Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 8f6a3c364eb1",
+            "kind": "commit",
+            "ms": 3948,
+            "startedAt": "2026-12-28T11:50:58Z"
           }
         ],
         "firstStartedAt": "2026-12-28T11:39:50Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-28T11:39:50Z",
-        "dirtyPaths": 3,
-        "record": "2db9a99c91fe9e663dcd368cabb990ff"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -13262,16 +13283,53 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "8f6a3c364eb1",
+        "at": "2026-12-28T11:51:07Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-28T11:50:41Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_audit_lookup.py` in a throwaway tree at HEAD exited 1 with 1 of 296 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code), each passing with the working tree's implementation - tgr-brief1-set (house FAIL): SELFTEST FAILED: 295/296 cases passed; run without CLAUDE_PROJECT_DIR, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test_audit_lookup.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: no time held back, .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; task leg keyed on the declared tests' code without comments (sha256:6e7a0945288aca230adba846ddda1880ca6e79e85a4d6e6fc3e980865f89bea8; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; the fix leg was made here because the task gate could not stand for it: run 2026-12-28T11:49:04Z.cfd2d1 (whose verdict held run 2026-12-28T11:49:22Z.759872 repeated) ran no step of the gate entry `python3 tools/sweep-selftests.py tests/test_audit_lookup.py tests/test_run_test_gate.py`, which the proof's command `python3 tools/sweep-selftests.py tests/test_audit_lookup.py` was made from, so it did not show every proof file passing",
+        "head": "ecd75d6f606923bb9e77f6857d75e18865b7d05f",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "changelog.d/P229.18-kll.fixed.md",
+              "sha256": "sha256:1655ca7065acaf417642095039cad2f41e31c1ffac75c432559ccfa29486a449"
+            },
+            {
+              "path": "plugins/audit/scripts/status/audit-lookup.py",
+              "sha256": "sha256:dbd3ed06213e1604a4ac584e35a17a5ee3860dfeaea5856e086332cd80de5b69"
+            }
+          ],
+          "sha256": "sha256:d0245184203f5aef7e9bc68c1af3ed0037b1f4b5e8a99b353213e97638ff4441"
+        },
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test_audit_lookup.py",
+              "sha256": "sha256:7a48423d74c45c02bdd3b6568562de9f49184de5bb8670341bd09af3865511e9"
+            }
+          ],
+          "sha256": "sha256:a7d2f0a794c0a972df5bfb3013211e655d3fa6e1950783b892ddecfa8a8d9008"
+        }
       }
     },
     {
       "id": "P229.19-kll",
       "title": "The resource-lock cases run on spaced and windows paths, and the drive case keeps no unused binding",
-      "status": "pending",
+      "status": "in_progress",
       "description": "CI run 52284660668 at the resource-lock task's commit: (1) tests/test_run_test_gate.py block grl-block raised FileNotFoundError '.../rtg-res-stamps-*/held-a-lint' on the linux stress leg (TMPDIR spaced 's p') and both windows legs. _gate_resource_cases (~20546) builds each step command as '%s %s %s-lint' % (sys.executable, script, mark) - unquoted paths - so a path with a space splits and a windows path's backslashes are eaten by the shell run_gate uses; the step never writes its stamp and the case dies reading it instead of saying the step failed. Quote every path in those commands the way the suite's other run_gate fixtures do (find the helper they use; shlex.quote is wrong on windows cmd - use the repo's own quoting helper or forward slashes as the neighbours do), and make the case report a step that exited non-zero (results[who]['steps']) rather than raising on the missing stamp. (2) ruff: tests/test_drive_phase.py:39753 assigns 'release' and never uses it (F841) - remove the binding or use it. Prove the grl cases under python3 tools/sweep-selftests.py --spaced tests/test_run_test_gate.py. No changelog fragment for test-only fixes.",
       "files": [
         "tests/test_run_test_gate.py",
-        "tests/test_drive_phase.py"
+        "tests/test_drive_phase.py",
+        "tests/test__refs.py",
+        "tools/affected.py"
       ],
       "tests": {
         "mode": "regression",
@@ -13287,17 +13345,43 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-28T12:02:34Z",
       "completedAt": null,
       "verifiedBy": [],
-      "notes": []
+      "notes": [
+        {
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "at": "2026-12-28T12:02:23Z",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "tests/test_drive_phase.py",
+          "at": "2026-12-28T12:02:23Z",
+          "text": "declared to answer a reading: tools/affected.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        }
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-28T12:02:34Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-28T12:02:34Z",
+        "dirtyPaths": 3,
+        "record": "465ff616d8ec15e7e4012899c036e9ba"
+      }
     },
     {
       "id": "P229.20-kll",
@@ -13339,7 +13423,7 @@
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
   "openChoices": [],
   "drive": {
-    "waves": 3,
+    "waves": 4,
     "stop": {
       "at": "2026-12-28T10:07:19Z",
       "decision": "scope-gap",
@@ -13367,8 +13451,20 @@
         "P229.11": "2026-12-28T04:36:28Z.64b0cd",
         "P229.13": "2026-12-28T05:18:44Z.7a1191",
         "P229.14": "2026-12-28T06:04:29Z.6f334b",
-        "P229.16": "2026-12-28T11:20:08Z.d7f73f"
+        "P229.16": "2026-12-28T11:20:08Z.d7f73f",
+        "P229.18-kll": "2026-12-28T11:49:22Z.759872"
       }
+    },
+    "wave": {
+      "id": "P229-w4",
+      "base": "8f6a3c364eb1d06ac3724535a02c92fbc8d0640f",
+      "tasks": [
+        "P229.19-kll",
+        "P229.20-kll"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
@@ -13379,19 +13475,43 @@
   },
   "startedAt": "2026-12-27T21:30:53Z",
   "ci": {
-    "runId": "52264703120",
-    "sha": "ede683cb16390c3853f9c35a2aa528ea1f686af7",
-    "at": "2026-12-28T11:22:50Z",
+    "runId": "52284660668",
+    "sha": "ecd75d6f606923bb9e77f6857d75e18865b7d05f",
+    "at": "2026-12-28T11:51:10Z",
     "conclusion": "failure",
     "failing": [
       {
-        "job": "selftests (linux, plain 2)",
+        "job": "lint + manifests + e2e (linux)",
+        "steps": [
+          "verify slices"
+        ]
+      },
+      {
+        "job": "selftests (linux, stress 2)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (windows, plain 1)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (windows, plain 2)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (windows, cp1252 2)",
         "steps": [
           "verify slice"
         ]
       }
     ],
-    "supersedes": "52242054328",
+    "supersedes": "52264703120",
     "history": [
       {
         "runId": "52182220005",
@@ -13510,16 +13630,78 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "52284660668",
+        "sha": "ecd75d6f606923bb9e77f6857d75e18865b7d05f",
+        "conclusion": "failure",
+        "at": "2026-12-28T11:51:10Z",
+        "failing": [
+          {
+            "job": "lint + manifests + e2e (linux)",
+            "steps": [
+              "verify slices"
+            ]
+          },
+          {
+            "job": "selftests (linux, stress 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, cp1252 2)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "52264703120",
-      "sha": "ede683cb16390c3853f9c35a2aa528ea1f686af7",
+      "runId": "52284660668",
+      "sha": "ecd75d6f606923bb9e77f6857d75e18865b7d05f",
       "conclusion": "failure",
-      "at": "2026-12-28T11:22:50Z",
+      "at": "2026-12-28T11:51:10Z",
       "failing": [
         {
-          "job": "selftests (linux, plain 2)",
+          "job": "lint + manifests + e2e (linux)",
+          "steps": [
+            "verify slices"
+          ]
+        },
+        {
+          "job": "selftests (linux, stress 2)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (windows, plain 1)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (windows, plain 2)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (windows, cp1252 2)",
           "steps": [
             "verify slice"
           ]
@@ -13764,6 +13946,22 @@
       "seconds": 417,
       "basis": "drive.deferredRun.launch.at -> the result's write",
       "head": "ecd75d6f606923bb9e77f6857d75e18865b7d05f"
+    },
+    {
+      "kind": "ciWait",
+      "startedAt": "2026-12-28T11:23:10Z",
+      "endedAt": "2026-12-28T11:51:15Z",
+      "seconds": 1685,
+      "basis": "the CI mark's dispatch at -> run 52284660668 read completed",
+      "head": "ecd75d6f606923bb9e77f6857d75e18865b7d05f"
+    },
+    {
+      "kind": "deferred",
+      "startedAt": "2026-12-28T11:51:19Z",
+      "endedAt": "2026-12-28T12:01:43Z",
+      "seconds": 624,
+      "basis": "drive.deferredRun.launch.at -> the result's write",
+      "head": "8f6a3c364eb1d06ac3724535a02c92fbc8d0640f"
     }
   ]
 }
