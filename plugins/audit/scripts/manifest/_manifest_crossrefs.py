@@ -210,7 +210,8 @@ def _check_refs_and_cycles(phases, index):
     A REVIEW FINDING'S `fixTask` IS A REFERENCE TOO, answered as a WARNING: it
     names the task whose commit settled the finding, and one naming no task is a
     finding `reopen` can never reach - but it blocks nothing, and a plan whose
-    hand-recorded finding points at a since-removed task is still a plan.
+    hand-recorded finding points at a since-removed task is still a plan. Its
+    `heldBy`, the task a re-open handed it back to, is warned the same way.
     """
     f, w = [], []
     known = (set(index["phase_ids"]) | set(index["task_ids"])
@@ -238,22 +239,32 @@ def _check_refs_and_cycles(phases, index):
 
 
 def _fix_task_warnings(phase, pwhere, task_ids):
-    """One coded warning per review finding whose `fixTask` names no task."""
+    """One coded warning per review finding whose `fixTask` or `heldBy` names
+    no task."""
     review = phase.get("review")
     if not isinstance(review, dict):
         return []
     out = []
     for key in _id_refs.FINDING_LISTS:
         for entry in _safe_list(review.get(key)):
-            fix = entry.get("fixTask") if isinstance(entry, dict) else None
-            if fix is None or fix in task_ids:
+            if not isinstance(entry, dict):
                 continue
-            out.append(_output.finding(
-                "crossrefs.fix_task.unresolved",
-                "%s: review.%s finding %s names fixTask %r, which is no task in "
-                "this plan - the fix it records cannot be looked up, and a "
-                "re-open of that task would not reach it"
-                % (pwhere, key, entry.get("id"), fix)))
+            fix = entry.get("fixTask")
+            if fix is not None and fix not in task_ids:
+                out.append(_output.finding(
+                    "crossrefs.fix_task.unresolved",
+                    "%s: review.%s finding %s names fixTask %r, which is no task "
+                    "in this plan - the fix it records cannot be looked up, and a "
+                    "re-open of that task would not reach it"
+                    % (pwhere, key, entry.get("id"), fix)))
+            held = entry.get("heldBy")
+            if held is not None and held not in task_ids:
+                out.append(_output.finding(
+                    "crossrefs.held_by.unresolved",
+                    "%s: review.%s finding %s names heldBy %r, which is no task "
+                    "in this plan - the task it was handed back to cannot be "
+                    "looked up, so nothing holds it"
+                    % (pwhere, key, entry.get("id"), held)))
     return out
 
 

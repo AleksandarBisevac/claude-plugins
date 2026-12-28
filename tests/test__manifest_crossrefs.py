@@ -1145,6 +1145,21 @@ def _cases(check):
           "%r" % (M._check_derived(_settled),),
           M._check_derived(_settled) == ([], []))
 
+    # --- a review finding's heldBy names a task ---
+    _hp = [{"id": "P0", "status": "in_progress",
+            "tasks": [{"id": "P0.1", "status": "pending"}],
+            "review": {"findings": [{"id": "P0-R1", "heldBy": "P0.9"},
+                                    {"id": "P0-R2", "heldBy": "P0.1"}]}}]
+    f, w = M._check_refs_and_cycles(_hp, _index(phase_ids=["P0"],
+                                               task_ids=["P0.1"]))
+    _hx = [x for x in w if "heldBy" in x]
+    check("mc-hb1 RED-FIRST: a finding whose heldBy names no task is a WARNING "
+          "with a stable code, like a dangling fixTask; one naming a task of the "
+          "plan is silent: %r" % ((f, w),),
+          f == [] and len(_hx) == 1 and len(w) == 1
+          and _output.finding_code(_hx[0]) == "crossrefs.held_by.unresolved"
+          and "P0-R1" in _hx[0] and "P0.9" in _hx[0])
+
 
 def _selftest():
     return _harness.run(_cases)

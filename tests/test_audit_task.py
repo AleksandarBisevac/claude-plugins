@@ -29058,6 +29058,109 @@ def _tool_note_origin_cases(check):
                                     "'reason': 'r'}\n") == [])
 
 
+def _held_by_cases(check):
+    """`reopen --hands` writes the hand-back's holder on the finding as
+    `heldBy`; `add --fixes` refuses a finding a live holder holds, `cancel`
+    releases it, a landing records no fix on it, and a finding naming a
+    `fixTask` closed --no-change stays refused with the fix-task words."""
+    root = _harness.fixture_root("audit-task-hb-")
+
+    def tk(tid, status, **over):
+        task = {"id": tid, "title": tid, "status": status,
+                "description": "do " + tid, "files": ["src/%s.ts" % (tid,)],
+                "tests": {"mode": "gate-only", "add": [],
+                          "expectRedFirst": False, "gate": ["test"]},
+                "attempts": 1, "maxAttempts": 3,
+                "startedAt": "2026-01-01T00:00:00Z"}
+        if status == "done":
+            task.update({"completedAt": "2026-01-02T00:00:00Z",
+                         "commit": over.pop("commit", "a" * 40),
+                         "outcome": {"technical": "t", "descriptive": "d"}})
+        task.update(over)
+        return task
+
+    def finding(fid, **over):
+        entry = {"id": fid, "severity": "med", "file": "src/%s.ts" % (fid,),
+                 "issue": "i", "resolution": "r"}
+        entry.update(over)
+        return entry
+
+    proj = os.path.join(root, "held")
+    os.makedirs(os.path.join(proj, ".claude"))
+    _panel_write._atomic_write_json(
+        os.path.join(proj, ".claude", "audit.config.json"),
+        {"manifestPath": "docs/audit/audit-plan.json"})
+    mpath = os.path.join(proj, "docs", "audit", "audit-plan.json")
+    os.makedirs(os.path.dirname(mpath))
+    tasks = [tk("P1.1", "done"), tk("P1.2", "done", commit=None)]
+    _panel_write._atomic_write_json(mpath, {
+        "meta": {"version": 2, "buildCommands": {"test": "true"}},
+        "phases": [{"id": "P1", "title": "P1", "status": "in_progress",
+                    "testGate": ["test"], "tasks": tasks,
+                    "review": {"status": "pending", "findings": [
+                        finding("P1-R1"), finding("P1-R2", fixTask="P1.2")]}}],
+        "fileIndex": dict((t["files"][0], [t["id"]]) for t in tasks),
+        "bugs": []})
+
+    def verb(*argv):
+        lines = []
+        code = M.main(list(argv) + ["--project-dir", proj], out=lines.append)
+        return code, "\n".join(str(x) for x in lines)
+
+    def findings():
+        return dict((f.get("id"), f) for f in
+                    (_mio.load_manifest(mpath)["phases"][0]["review"]
+                     .get("findings") or []))
+
+    def rows(action):
+        return [r for r in _journal_io.read_all(proj) if r.get("action") == action]
+
+    r_code, r_txt = verb("reopen", "P1.1", "--reason", "handed back",
+                         "--hands", "P1-R1")
+    reopen_changes = [c for r in rows("task.reopen")
+                      for c in ((r.get("details") or r).get("changes") or [])]
+    check("hb1 `reopen --hands` writes heldBy on the finding and journals it in "
+          "the row's changes: %r" % ((r_code, findings().get("P1-R1"),
+                                      reopen_changes, r_txt[-300:]),),
+          r_code == 0 and findings()["P1-R1"].get("heldBy") == "P1.1"
+          and "fixTask" not in findings()["P1-R1"]
+          and [c.get("field") for c in reopen_changes].count("heldBy") == 1)
+    before = _mio.read_json(mpath)
+    a_code, a_txt = verb("add", "fix it again", "--phase", "P1",
+                         "--files", "src/f.ts", "--fixes", "P1-R1")
+    check("hb2 RED-FIRST: `add --fixes` of a finding a re-opened task holds is "
+          "refused naming the holder, nothing written: %r" % ((a_code, a_txt[-300:]),),
+          a_code != 0 and "P1-R1 is handed back to P1.1" in a_txt
+          and _mio.read_json(mpath) == before)
+    n_code, n_txt = verb("add", "fix the closed one", "--phase", "P1",
+                         "--files", "src/f.ts", "--fixes", "P1-R2")
+    check("hb3 TWIN: a finding whose fixTask closed --no-change is still refused "
+          "with the fix-task words, nothing written: %r" % ((n_code, n_txt[-300:]),),
+          n_code != 0 and "P1-R2 already names P1.2 as its fix task" in n_txt
+          and "handed back" not in n_txt and _mio.read_json(mpath) == before)
+    phase = json.loads(json.dumps(_mio.load_manifest(mpath)["phases"][0]))
+    landed = M.record_fix_on_findings(phase, "P1.1", "b" * 40)
+    held = [f for f in phase["review"]["findings"] if f.get("id") == "P1-R1"][0]
+    check("hb4 ALLOW TWIN: landing the holder records no fix on a finding it "
+          "only holds by heldBy: %r" % ((landed, held),),
+          landed == [] and "commit" not in held and held.get("status") is None
+          and held.get("heldBy") == "P1.1")
+    c_code, c_txt = verb("cancel", "P1.1", "--reason", "not doing it")
+    cancel_changes = [c for r in rows("task.cancel")
+                      for c in ((r.get("details") or r).get("changes") or [])]
+    check("hb5 cancelling the holder takes heldBy off the finding and the cancel "
+          "row's changes name it: %r" % ((c_code, findings().get("P1-R1"),
+                                          cancel_changes, c_txt[-300:]),),
+          c_code == 0 and "heldBy" not in findings()["P1-R1"]
+          and [(c.get("id"), c.get("field")) for c in cancel_changes]
+          .count(("P1-R1", "heldBy")) == 1)
+    f_code, f_txt = verb("add", "fix it now", "--phase", "P1",
+                         "--files", "src/f.ts", "--fixes", "P1-R1")
+    check("hb6 TWIN: a released holder holds nothing - `add --fixes` is "
+          "accepted: %r" % ((f_code, findings().get("P1-R1"), f_txt[-300:]),),
+          f_code == 0 and findings()["P1-R1"].get("fixTask") not in (None, "P1.1"))
+
+
 STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("at2-block", "_reshape_cases"),
           ("at3-block", "_flag_cases"), ("at4-block", "_start_cases"),
           ("smv-block", "_start_moved_cases"),
@@ -29072,6 +29175,7 @@ STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("
           ("lo-block", "_leftover_cases"),
           ("io-block", "_index_only_cases"),
           ("fd-block", "_finding_disposition_cases"),
+          ("hb-block", "_held_by_cases"),
           ("bf-block", "_bug_fix_discipline_cases"),
           ("is-block", "_inline_suite_mode_cases"),
           ("srf-block", "_sole_file_red_first_cases"),

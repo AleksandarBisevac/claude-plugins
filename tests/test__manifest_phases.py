@@ -1903,6 +1903,29 @@ def _cases(check):
           "disagree: %r, language: %r" % (_kd_bad, _lang),
           not _kd_bad and _lang == [False, False, True, True])
 
+    # --- live_holder: the task a finding is held by, while it is to run ---
+    _lh = {"tasks": [{"id": "T.1", "status": "pending"},
+                     {"id": "T.2", "status": "in_progress"},
+                     {"id": "T.3", "status": "done"},
+                     {"id": "T.4", "status": "cancelled"}]}
+
+    def _held(**f):
+        got = getattr(M, "live_holder", lambda _p, _f: "absent")(_lh, f)
+        return got.get("id") if isinstance(got, dict) else got
+    check("mp-lh1 RED-FIRST: live_holder answers the fixTask task, else the "
+          "heldBy task, while pending or in progress: %r"
+          % ([_held(fixTask="T.1", heldBy="T.2"), _held(heldBy="T.2"),
+              _held(fixTask="T.3", heldBy="T.1")],),
+          _held(fixTask="T.1", heldBy="T.2") == "T.1"
+          and _held(heldBy="T.2") == "T.2"
+          and _held(fixTask="T.3", heldBy="T.1") == "T.1")
+    check("mp-lh2 TWIN: a done or cancelled holder, an unknown id, and a finding "
+          "naming neither hold nothing: %r"
+          % ([_held(fixTask="T.3"), _held(heldBy="T.4"), _held(heldBy="T.9"),
+              _held()],),
+          [_held(fixTask="T.3"), _held(heldBy="T.4"), _held(heldBy="T.9"),
+           _held()] == [None, None, None, None])
+
 
 def _selftest():
     return _harness.run(_cases)

@@ -96,7 +96,8 @@ Usage:
                 [--project-dir DIR] [--takeover] [--json]
   audit-task.py settle [manifest] [--task ID]
                 [--project-dir DIR] [--takeover] [--json]
-  audit-task.py reopen <taskId> --reason "<why>|-" [manifest]
+  audit-task.py reopen <taskId> --reason "<why>|-" [--hands FINDING[,FINDING]]
+                [manifest]
                 [--project-dir DIR] [--takeover] [--json]
   audit-task.py couple --test <path> --sources p,p --basis-run <runId>
                 --basis-head <sha> [--phases id,id] [manifest]
@@ -4785,6 +4786,7 @@ def _fixes_targets(assembled, phase, fixes, files, project, records=()):
     found, bad = [], []
     for fid in fixes:
         entry = own.get(fid)
+        holder = _phases.live_holder(phase, entry) if entry is not None else None
         if entry is None:
             elsewhere = [str(ph.get("id")) for ph, _i in _finding_hits(assembled, fid)]
             bad.append("%s is %s" % (fid, "a finding of %s, not of %s"
@@ -4794,6 +4796,8 @@ def _fixes_targets(assembled, phase, fixes, files, project, records=()):
         elif entry.get("fixTask"):
             bad.append("%s already names %s as its fix task" % (fid,
                                                                 entry["fixTask"]))
+        elif holder is not None:
+            bad.append("%s is handed back to %s" % (fid, holder.get("id")))
         else:
             found.append(entry)
     if bad:
@@ -5274,9 +5278,15 @@ def _drop_start_records(git_root, markers):
             sys.stderr.write("[audit-task] %s\n" % (why,))
 
 
+# The two finding fields naming a task that answers for the finding: `fixTask`,
+# the task fixing it, and `heldBy`, the task a re-open handed it back to.
+HOLDER_FIELDS = ("fixTask", "heldBy")
+
+
 def _release_findings(assembled, tids, to=None):
     """`(phase_ids, changes)` after taking each id in `tids` off every finding
-    that names it as its fix task and carries no commit, in every phase -
+    that names it as its fix task or holder (`HOLDER_FIELDS`) and carries no
+    commit, in every phase -
     mutating those phases' reviews in place. With `to`, the finding is pointed
     at that id instead of freed: `amend`'s successor inherits `fixes`, and a
     finding left naming no task would never resolve when the successor lands
@@ -5297,17 +5307,20 @@ def _release_findings(assembled, tids, to=None):
             continue
         findings, freed = list(listed), []
         for i, was in enumerate(listed):
-            if not isinstance(was, dict) or was.get("commit") \
-                    or not was.get("fixTask") or was.get("fixTask") not in tids:
+            if not isinstance(was, dict) or was.get("commit"):
+                continue
+            fields = [k for k in HOLDER_FIELDS if was.get(k) and was.get(k) in tids]
+            if not fields:
                 continue
             entry = dict(was)
-            if to is None:
-                entry.pop("fixTask")
-            else:
-                entry["fixTask"] = to
+            for field in fields:
+                if to is None:
+                    entry.pop(field)
+                else:
+                    entry[field] = to
+                freed.append({"id": was.get("id"), "field": field,
+                              "from": was.get(field), "to": to})
             findings[i] = entry
-            freed.append({"id": was.get("id"), "field": "fixTask",
-                          "from": was.get("fixTask"), "to": to})
         if freed:
             ph["review"] = dict(review, findings=findings)
             phase_ids.append(ph.get("id"))
@@ -9413,6 +9426,31 @@ def cmd_reopen(args, out):
                            args, project, config, mpath, tid, reason, out))
 
 
+def _hands_targets(phase, fids, tid):
+    """`(ids, None)` - the finding ids `reopen --hands` hands back to `tid` - or
+    `(None, refusal)` naming every one that is not an open finding of `tid`'s
+    own phase, or that another live task already holds (`_phases.live_holder`).
+    Asked before anything is written, so a refusal writes nothing."""
+    own = dict((str(f.get("id")), f) for f in _phases.open_findings(phase))
+    listed = set(str(f.get("id")) for f in
+                 ((phase.get("review") or {}).get("findings") or [])
+                 if isinstance(f, dict))
+    bad = []
+    for fid in fids:
+        entry = own.get(fid)
+        holder = _phases.live_holder(phase, entry) if entry is not None else None
+        if entry is None:
+            bad.append("%s is %s" % (fid, "settled, not open" if fid in listed
+                                     else "no finding of %s" % (phase.get("id"),)))
+        elif holder is not None and holder.get("id") != tid:
+            bad.append("%s is already held by %s" % (fid, holder.get("id")))
+    if bad:
+        return None, ("--hands names only open findings of the task's own phase "
+                      "that no other live task holds: %s. Nothing written."
+                      % ("; ".join(bad),))
+    return list(fids), None
+
+
 def _reopen_refusal(kind, node, phase, tid):
     """Why `tid` cannot be re-opened, or None."""
     if kind is None:
@@ -9502,6 +9540,10 @@ def _locked_reopen(args, project, config, mpath, tid, reason, out):
         out("[audit-task] " + refusal)
         return E_USAGE
     phase_id = phase.get("id")
+    handed, refusal = _hands_targets(phase, _split_csv(args.hands), tid)
+    if refusal:
+        out("[audit-task] " + refusal)
+        return E_USAGE
     changes = []
 
     def put(holder, rid, field, value):
@@ -9510,6 +9552,14 @@ def _locked_reopen(args, project, config, mpath, tid, reason, out):
                             "to": value})
         holder[field] = value
 
+    if handed:
+        review = phase["review"]
+        listed = list(review.get("findings") or [])
+        for i, entry in enumerate(listed):
+            if isinstance(entry, dict) and str(entry.get("id")) in handed:
+                listed[i] = dict(entry)
+                put(listed[i], entry.get("id"), "heldBy", tid)
+        phase["review"] = dict(review, findings=listed)
     put(node, tid, "status", "pending")
     put(node, tid, "attempts", 0)
     put(node, tid, "commit", None)
@@ -18736,7 +18786,7 @@ VERB_FLAGS = {
     # or, with `--task`, the one task's stale wide gate and nothing else.
     "settle": ("task",),
     # `reopen` undoes one close and records why, so its one flag is `cancel`'s.
-    "reopen": ("reason",),
+    "reopen": ("reason", "hands"),
     # `move` takes the phase the task goes to; the new id is allocated, never
     # passed, so there is no flag for it.
     "move": ("to",),
@@ -19229,6 +19279,12 @@ def build_parser():
                    help="resolve-finding: the task whose commit settles it")
     # `add` only. The findings of the new task's own phase it is added to fix,
     # written as `task.fixes` and each finding's `fixTask` in the same write.
+    # `reopen` only. Open findings of the task's phase handed back to the
+    # re-opened task, written as each finding's `heldBy` in the re-open's write.
+    p.add_argument("--hands", action="append", default=None, metavar="FINDING",
+                   help="reopen: " + _list_help("open review finding ids of the "
+                                                "task's own phase", "--hands P3-R1",
+                                                empties=False))
     p.add_argument("--fixes", action="append", default=None, metavar="FINDING",
                    help="add: " + _list_help("review finding ids of the task's "
                                              "own phase", "--fixes P3-R1,P3-R2",
@@ -19396,7 +19452,7 @@ def option_dests(parser=None):
 LIST_FLAG_READINGS = {
     "files": "split", "blocked_by": "split", "depends_on": "split",
     "verified_by": "split", "sources": "split", "phases": "split",
-    "fixes": "split", "introduces": "split", "accept": "split",
+    "fixes": "split", "hands": "split", "introduces": "split", "accept": "split",
     "tests_add": "tests-add",
     "gate": "gate", "gate_add": "gate", "gate_drop": "held",
     "gate_set": "gate",
