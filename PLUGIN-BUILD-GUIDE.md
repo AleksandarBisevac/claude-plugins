@@ -5373,8 +5373,9 @@ to the phase gate only while the phase declares a gate entry and the plan record
 the subset spelling (`meta.phaseGate.derived.spelling`, `defers_everything()`) -
 the one command the phase gate's run can run a deferred suite under; otherwise
 nothing is deferred and the suites join (`dfr10`, `dfr11`, `dsn1`). Even then the suites
-nearest the change run early (`keep_near()`, `afn1`-`afn3`, `afn7`, `dnr1`): a suite the python
-arm selected that is the named suite (`_impact.suite_stems`) of a changed module, or of a module
+nearest the change run early (`keep_near()`, `afn1`-`afn3`, `afn7`, `afl1`, `dnr1`): a selected
+suite, whichever arm named it first (a recorded related listing runs before the python arm and
+names the suites the python arm would), that is the named suite (`_impact.suite_stems`) of a changed module, or of a module
 importing one directly (one edge of `importer_map()`, the graph's one construction, which the
 python arm walks too), still runs in the task's own run - and is still owed at sign-off: the
 record names it under `deferred` beside the rest, so the phase gate's deferred step runs it over

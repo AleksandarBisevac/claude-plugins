@@ -938,7 +938,7 @@ def select(changed, meta, facts, exclude=None):
     named = dict((p, None) for p, t in sources.items() if isinstance(t, str)) \
         if readable else None
     parsed = {}
-    near = {}
+    importers = None
     if python:
         if not readable:
             return _widened("python: a .py path changed and no sources were "
@@ -951,8 +951,6 @@ def select(changed, meta, facts, exclude=None):
                 _python_arm(changed, sources, refs=refs,
                             importers=importers).items()):
             add(path, "python", basis)
-        near = near_suites(changed, importers,
-                           [s["path"] for s in suites if s["arm"] == "python"])
 
     if edited:
         runners, why = _walk_runners(meta, facts, named)
@@ -989,6 +987,11 @@ def select(changed, meta, facts, exclude=None):
             add(path, "e2e-widening", "e2e-widening: %s is app source and no "
                 "recorded listing sees the e2e specs, so every spec runs"
                 % (source[0],))
+    # Over every selected suite, whichever arm named it first: `add` keeps the
+    # first namer, so under a recorded listing the python arm adds nothing and
+    # a changed module's own suite carries the listing's arm.
+    near = near_suites(changed, importers, [s["path"] for s in suites]) \
+        if importers is not None else {}
     lines.extend("affected: %s is not in the tree under test - this change "
                  "deletes it, so the deleted suite answers for nothing and is "
                  "not run (%s)" % (path, basis) for path, basis in left_out)
@@ -1027,8 +1030,8 @@ def select(changed, meta, facts, exclude=None):
 
 
 def near_suites(changed, importers, selected):
-    """`{suite: "own" | "importer"}` - which of the python arm's `selected`
-    suites sit ONE EDGE from the change: the named suite (`_impact.
+    """`{suite: "own" | "importer"}` - which of the `selected` suites, whichever
+    arm named them, sit ONE EDGE from the change: the named suite (`_impact.
     suite_stems`) of a changed module that is not itself a suite (`own`), or
     the named suite of a module importing such a module directly
     (`importer`, one edge of `importer_map`). A suite reached through two
@@ -2047,8 +2050,9 @@ SELECTION_KEEP = 16
 # per call and removes it on every ordinary exit, so only a writer that never
 # got to its `finally` leaves one, and a live writer's is seconds old at most.
 SELECTION_TMP_STALE_SECONDS = 600
-# 2: an answer carries `near` (`near_suites`), which `keep_near` reads.
-_SELECTION_VERSION = 2
+# 3: `near` is read over every selected suite, not only the python arm's, so an
+# answer kept at 2 under a recorded listing lacks the `near` `keep_near` reads.
+_SELECTION_VERSION = 3
 
 
 def selection_store(project):

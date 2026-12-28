@@ -1863,11 +1863,88 @@ def _near_cases(check):
           and "deferred" not in plain)
 
 
+def _listed_near(changed, listed):
+    """`select`'s answer for `changed` over `_near_sources(["i"])` when the
+    plan records a related listing that names `listed`: the listing's arm
+    runs first, so every suite it names carries the arm `related`."""
+    facts = {"versionAnswer": "vitest/3.2.4", "pySources": _near_sources(["i"]),
+             "related": {"command": "x", "exit": 0, "paths": list(listed)}}
+    return M.select(changed, _meta(listing={"related": LISTING}), facts)
+
+
+def _listed_near_cases(check):
+    """`afl`: `near` is read over every selected suite whichever arm named
+    it, so a recorded listing that names a changed module's own suite first
+    still leaves that suite near and kept by `keep_near`."""
+    sel = _listed_near(["m.py"], ["tests/test_m.py", "tests/test_i.py"])
+    kept, far = M.keep_near(sel)
+    check("afl1 under a related listing naming tests/test_m.py and "
+          "tests/test_i.py, near is {own, importer} and keep_near keeps both: "
+          "suites=%r near=%r kept=%r"
+          % (_suites(sel), sel.get("near"), _suites(kept)),
+          _suites(sel) == [("tests/test_m.py", "related"),
+                           ("tests/test_i.py", "related"),
+                           ("tests/test_j.py", "python")]
+          and sel.get("near") == {"tests/test_m.py": "own",
+                                  "tests/test_i.py": "importer"}
+          and _suites(kept) == [("tests/test_m.py", "related"),
+                                ("tests/test_i.py", "related")]
+          and [s["path"] for s in far] == ["tests/test_j.py"])
+    # THE QUIET TWINS: a suite only the listing names, two imports from the
+    # change, is not near; and with no .py changed there is no importer map,
+    # so `near` stays absent rather than empty-and-present.
+    two = _listed_near(["m.py"], ["tests/test_j.py"])
+    prose = _listed_near(["notes.md"], ["tests/test_m.py"])
+    check("afl2 tests/test_j.py, named by the listing alone and two imports "
+          "from m.py, is not near; a change to notes.md alone carries no near: "
+          "two=%r/%r prose=%r/%r"
+          % (_suites(two), two.get("near"), _suites(prose), prose.get("near")),
+          ("tests/test_j.py", "related") in _suites(two)
+          and two.get("near") == {"tests/test_m.py": "own",
+                                  "tests/test_i.py": "importer"}
+          and "tests/test_j.py" not in two["near"]
+          and _suites(prose) == [("tests/test_m.py", "related")]
+          and prose["widen"] is None and "near" not in prose)
+
+
+def _stale_selection_cases(check):
+    """`afv`: an answer kept at the store version before `near` covered every
+    arm is not served, so the caller measures again and gets `near`."""
+    import json
+    import shutil
+    import tempfile
+    root = tempfile.mkdtemp(prefix="affected-stale-")
+    try:
+        _harness.git(None, "init", "-q", root)
+        store = M.selection_store(root)
+        os.makedirs(store, exist_ok=True)
+        stale = {"suites": [{"path": "tests/test_m.py", "arm": "related",
+                             "basis": "x"}], "widen": None, "lines": []}
+        # The version literal is the one such an answer was kept under; it is
+        # spelled out so this case does not move with the constant it tests.
+        with open(M._selection_file(store, "k-old"), "w",
+                  encoding="utf-8") as fh:
+            json.dump({"version": 2, "key": "k-old", "answer": stale}, fh)
+        held = M.read_selection(root, "k-old")
+        answer = held if held is not None else _listed_near(
+            ["m.py"], ["tests/test_m.py", "tests/test_i.py"])
+        check("afv1 a selection kept at version 2 is not served; the answer "
+              "measured instead carries near: held=%r near=%r"
+              % (held, answer.get("near")),
+              held is None and M._SELECTION_VERSION != 2
+              and answer.get("near") == {"tests/test_m.py": "own",
+                                         "tests/test_i.py": "importer"})
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def _selftest():
     def body(check):
         _cases(check)
         _deferred_cases(check)
         _near_cases(check)
+        _listed_near_cases(check)
+        _stale_selection_cases(check)
         _join_cases(check)
         _bare_cases(check)
         _gather_cases(check)
