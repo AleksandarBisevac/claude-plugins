@@ -3242,8 +3242,9 @@ _STATUS_STUB = """python3() {
 
 
 def _status_fixture(root, name, extra):
-    """The path of a plan, written under `root/name`, whose phases P229 and P230
-    each hold a done task and one task per status word `extra` lists for them
+    """The path of a plan, written under `root/name`, with two phases (the ids
+    `P229` and `P230` are arbitrary fixture values) that each hold a done task
+    and one task per status word `extra` lists for them
     (`{phase id: [status, ...]}`)."""
     phases = []
     for phase in ("P229", "P230"):

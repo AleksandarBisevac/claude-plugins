@@ -789,8 +789,8 @@ doctor_json_clean() {
   printf '%s' "$_doctor_json" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["checks"]; assert d["counts"]["FINDING"] == 0, d["counts"]; print("OK: doctor json clean")'
 }
 
-# The phase a `ci/<phase>` branch is driving, as the plan spells it (`P229`), or nothing.
-# The prefix is read case-insensitively because branches are lowercase (`ci/p229`) while
+# The phase a `ci/<phase>` branch is driving, as the plan spells it (`P12`), or nothing.
+# The prefix is read case-insensitively because branches are lowercase (`ci/p12`) while
 # phase ids are not, and only a CI run is asked: a pull request's own branch name is
 # `GITHUB_HEAD_REF`, every other run's is `GITHUB_REF_NAME`. A release-tier run
 # (`AUDIT_CI_TIER=release`, which ci.yml sets from the dispatch input) names no phase:

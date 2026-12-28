@@ -145,8 +145,10 @@
         "severity": "med",
         "file": "plugins/audit/scripts/governance/run-test-gate.py:5843-5858 (step_resources); run_gate's `declared` is its own `commands` (reading dict, ~6252)",
         "issue": "contradicts task clause 'A derived step (the affected suites) inherits the resources of the declared entry it was derived from'. `step_resources` matches a derived step (named `affected/<arm>: <suites>`) only by a command-word prefix against `declared`, and `declared` is the `commands` list of that one run (the task's own gate entries). `entries_for` spells derived commands from the phase's shape (`_spelling`), not from the entries of this run. When the task's own gate does not list the `e2e` entry, or the entry's command is not a word-prefix of the spelling (`npm run e2e` against `npx playwright test {paths}`), the derived e2e step holds nothing. It then overlaps the emulator holder, which is the failure the key exists to stop. `grl3` passes a hand-built `declared` list and never goes through `run_gate` or the real derivation, so it cannot see this.",
-        "resolution": "Resolve the derived step against the plan's declared gate entries (the phase's entries and `meta.buildCommands`, which `declared_gate` and `_declared_entry` already read), not only the commands of this run. Alternatively, carry the originating entry name on the derived step when `entries_for` or `steps_for` builds it. Add a case that runs a task gate whose own entries exclude `e2e` and checks that the derived e2e step records `waited` behind a holder.",
-        "fixTask": "P229.22-kll"
+        "resolution": "fixed in P229.22-kll (8e71d417d1a7): Resolve the derived step against the plan's declared gate entries (the phase's entries and `meta.buildCommands`, which `declared_gate` and `_declared_entry` already read), not only the commands of this run. Alternatively, carry the originating entry name on the derived step when `entries_for` or `steps_for` builds it. Add a case that runs a task gate whose own entries exclude `e2e` and checks that the derived e2e step records `waited` behind a holder.",
+        "fixTask": "P229.22-kll",
+        "commit": "8e71d417d1a7",
+        "status": "fixed"
       },
       {
         "id": "P229-R18",
@@ -154,9 +156,16 @@
         "file": "tests/test__clause_coverage.py:1732-1736",
         "issue": "The task says 'Find why the quadratic copy reads linear on windows'. The writer says it could not tell which cause applies and that its explanation is a 'best guess'. The 12x-slower-reading simulation reproduces the CI symptom, but it does not show the Windows cause. The fix normalises each plant against the reading's own cost measured in the child, so it does not depend on which cause is right. Only the next CI windows leg can show that cw8b convicts there.",
         "resolution": "Treat CI's windows leg on the next dispatch as the proof. If cw8b still fails there, record the child's measured cost ratios (reading vs one scan pass) for that run before changing anything else."
+      },
+      {
+        "id": "P229-R19",
+        "severity": "med",
+        "file": "tools/verify.sh:792",
+        "issue": "an added comment cites the plan (P12); a comment in the code describes the code, never the task, phase, finding or bug that changed it",
+        "resolution": "state what the code does or why, without the id, or delete the comment"
       }
     ],
-    "outcome": "[findings: 18 - 1 high, 2 med, 15 low; 1 with a recorded fix commit]"
+    "outcome": "[findings: 19 - 1 high, 3 med, 15 low; 2 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -14450,6 +14459,16 @@
           "at": "2026-12-28T13:40:01Z",
           "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-28T13:17:40Z over round {\"at\":\"2026-12-28T13:39:46Z\",\"round\":1}",
           "origin": "drive"
+        },
+        {
+          "at": "2026-12-28T13:42:16Z",
+          "text": "reviewer session c58e40c6-31ab-4f9c-b25f-14ced4b05730 round 0: total_cost_usd=0.2024335 (from its own result; stream P229.21-kll.reviewer.20261228T134144Z.96562.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass, choosing-what-to-optimize",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-28T13:42:30Z",
+          "text": "drive mark: integrated for the start of 2026-12-28T13:17:40Z: {\"followers\":[],\"head\":\"8e71d417d1a773e626d3b2a86d5a2c334e8298e5\",\"over\":\"2026-12-28T13:39:17Z.b234da\",\"paths\":[\"changelog.d/P229.21-kll.fixed.md\",\"tools/gate-parity.py\",\"tools/verify.sh\"],\"regate\":false}",
+          "origin": "drive"
         }
       ],
       "fixes": [
@@ -14503,6 +14522,19 @@
             "kind": "wait",
             "ms": 35000,
             "startedAt": "2026-12-28T13:25:09Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P229.21-kll.20261228T131740Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 101000,
+            "startedAt": "2026-12-28T13:40:03Z"
+          },
+          {
+            "basis": "durationMs in session record P229.21-kll.20261228T131740Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 19082,
+            "round": 1,
+            "startedAt": "2026-12-28T13:41:44Z"
           }
         ],
         "firstStartedAt": "2026-12-28T13:17:40Z"
@@ -14529,6 +14561,21 @@
           "head": "cd99e29ebcf79881aaad12af62d39c53ae2a23fc",
           "startedAt": "2026-12-28T13:18:57Z",
           "ms": 79549
+        },
+        {
+          "role": "reviewer",
+          "start": "20261228T131740Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "c58e40c6-31ab-4f9c-b25f-14ced4b05730",
+          "record": ".claude/state/sessions/drive/P229.21-kll.20261228T131740Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "modelAlias": "sonnet",
+          "cost": 0.2024335,
+          "stream": ".claude/state/sessions/P229.21-kll.reviewer.20261228T134144Z.96562.jsonl",
+          "head": "cd99e29ebcf79881aaad12af62d39c53ae2a23fc",
+          "startedAt": "2026-12-28T13:41:44Z",
+          "ms": 19082
         }
       ],
       "lastRun": {
@@ -15257,12 +15304,37 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: the writer's answer named no `casesAdded` list, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
         }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-28T13:17:40Z",
+        "at": "2026-12-28T13:42:19Z",
+        "return": {
+          "findings": [],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "The task says an added comment cites the plan (P229) and asks: \"(1) state what the code does or why, without the id, or delete the comment\". The diff changes the comment above the `ci/<phase>` helper in tools/verify.sh. Its example ids `P229` and `ci/p229` become `P12` and `ci/p12`, and it still says what the helper does. The `_status_fixture` docstring in tools/gate-parity.py no longer says it holds the phases being worked on. It now calls `P229` and `P230` arbitrary fixture values, which matches the literals the code uses (gate-parity.py:3250). The remaining `P229` and `ci/p229` strings in gate-parity.py are test data and check labels, not comments. A grep of tools/*.py and tools/*.sh found no other comment citing P229. `_deps.py --register-citations` on the two edited files returns 0 hits. The executor's claim matches the diff: two comment lines in verify.sh, one docstring in gate-parity.py, one changelog fragment, and prove-gates.py untouched. Its dependant answers hold, since only comment text changed. The `_status_fixture` callers at gate-parity.py:3305-3307 still receive the same plan shape.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "The filed redFirst reads: \"tests.expectRedFirst is false on this tdd task: it names no case to prove a red by, so no red-first proof is owed\". tests.add is none.",
+            "inheritedTests": "not-asked",
+            "inheritedTestsBasis": "tests.gate runs the whole sweep (`python3 tools/sweep-selftests.py`), vitest and the other whole-project gates, so no narrower selection exists to judge. The sg0 to sg7r cases in tools/gate-parity.py read `ci/p229` as a fixture value, and the diff changes none of those lines."
+          },
+          "verdict": "clean",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-28T13:17:40Z",
+            "round": 1,
+            "tag": "2026-12-28T13:17:40Z round 1 sha256:fe7ee5377fffe871a38b54dff58602d0895043e06fd0c9d2fb48e5bea67331d4",
+            "returnDigest": "sha256:9468eb0cef1676094fe74b1741f329f39bb11fa13316d83463471142c73d83fe"
+          }
+        }
       }
     },
     {
       "id": "P229.22-kll",
       "title": "fix P229-R17: contradicts task clause 'A derived step (the affected suites) i...",
-      "status": "in_progress",
+      "status": "done",
       "description": "contradicts task clause 'A derived step (the affected suites) inherits the resources of the declared entry it was derived from'. `step_resources` matches a derived step (named `affected/<arm>: <suites>`) only by a command-word prefix against `declared`, and `declared` is the `commands` list of that one run (the task's own gate entries). `entries_for` spells derived commands from the phase's shape (`_spelling`), not from the entries of this run. When the task's own gate does not list the `e2e` entry, or the entry's command is not a word-prefix of the spelling (`npm run e2e` against `npx playwright test {paths}`), the derived e2e step holds nothing. It then overlaps the emulator holder, which is the failure the key exists to stop. `grl3` passes a hand-built `declared` list and never goes through `run_gate` or the real derivation, so it cannot see this.\n\nAcceptance:\n(1) Resolve the derived step against the plan's declared gate entries (the phase's entries and `meta.buildCommands`, which `declared_gate` and `_declared_entry` already read), not only the commands of this run. Alternatively, carry the originating entry name on the derived step when `entries_for` or `steps_for` builds it. Add a case that runs a task gate whose own entries exclude `e2e` and checks that the derived e2e step records `waited` behind a holder.",
       "files": [
         "plugins/audit/scripts/governance/run-test-gate.py",
@@ -15292,14 +15364,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "8e71d417d1a7",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P229.22-kll.fixed.md, plugins/audit/scripts/governance/run-test-gate.py, tests/test_run_test_gate.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P229.22-kll written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-28T13:18:11Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-28T13:41:25Z",
+      "verifiedBy": [
+        "tests/test_run_test_gate.py: Resolve the derived step against the plan's declared gate entries (the phase's entries and `meta.buildCommands`, which `declared_gate` and `_declared_entry` ..."
+      ],
       "notes": [
         {
           "at": "2026-12-28T13:16:59Z",
@@ -15392,17 +15466,29 @@
             "ms": 194466,
             "basis": "durationMs in run 2026-12-28T13:29:32Z.c33b1b's record (run-test-gate --record)",
             "runId": "2026-12-28T13:29:32Z.c33b1b"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 5.73 s, task 1.16 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 20204,
+            "startedAt": "2026-12-28T13:25:18Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-28T13:29:32Z.c33b1b",
+            "kind": "wait",
+            "ms": 0,
+            "startedAt": "2026-12-28T13:25:44Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 8e71d417d1a7",
+            "kind": "commit",
+            "ms": 3903,
+            "startedAt": "2026-12-28T13:41:16Z"
           }
         ],
         "firstStartedAt": "2026-12-28T13:18:11Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-28T13:18:11Z",
-        "dirtyPaths": 2,
-        "record": "22f9156f4b24257771aed55ea34e3dd7"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -15729,6 +15815,30 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "8e71d417d1a7",
+        "at": "2026-12-28T13:41:25Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-28T13:25:35Z",
+        "basis": "`python3 tests/test_run_test_gate.py --selftest --stage grl-block` in a throwaway tree at HEAD exited 1 with 5 of 7 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - grl0 (house FAIL), grl1 (house FAIL), grl2 (house FAIL), grl4 (house FAIL), grl5 (house FAIL): SELFTEST FAILED: 1/7 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran blocks grl-block of tests/test_run_test_gate.py, the blocks holding the task's new cases grl4, grl5, grl6; deadline: 480s, the default - the command is not a sweep naming suites, so there is no recorded cost to size it from; task leg keyed on the declared tests' code without comments (sha256:e9e76171cf9162d1ecba86d95ce31892e833b1ade37fc2c5db1ff0085bf2183d; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-28T13:29:32Z.c33b1b, held for this start as run 2026-12-28T13:40:18Z.b4f103, which repeated its verdict, ran the proof's command `python3 tools/sweep-selftests.py tests/test_run_test_gate.py` joined with the affected suites as step `python3 tools/sweep-selftests.py tests/test_run_test_gate.py + affected/walk: tests/test__config.py, tests/test__deps.py, tests/test__manifest_io.py, tests/test__manifest_merge.py, tests/test__output_lints.py, tests/test__refs.py, tests/test__worktrees.py, tests/test_gen_demo_manifest.py, tests/test_usage_ledger.py, tools/_suite.py, tools/gate-parity.py`, printing tests/test_run_test_gate.py: 941 case(s), exit 0 over 3265 check(s) - no fewer than the task leg's 7 collected - and named tests/test_run_test_gate.py, its recorded digest of the declared files matching them as filed",
+        "fixLeg": "task-gate",
+        "head": "cd99e29ebcf79881aaad12af62d39c53ae2a23fc",
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test_run_test_gate.py",
+              "sha256": "sha256:d420bea0b14c094c016fb9ffd85e42e2ae3e79fff16a3d2567664f660d74f32e"
+            }
+          ],
+          "sha256": "sha256:6e78c91dacf005be095184fa47b1b7da61b8bd6929e1601d8196b4f205c39235"
+        },
+        "fixLegRunId": "2026-12-28T13:29:32Z.c33b1b"
       }
     }
   ],
@@ -16046,6 +16156,9 @@
         "docs/audit/phases/P235.json",
         "docs/audit/journal",
         "docs/audit/evidence/returns"
+      ],
+      "retired": [
+        "P229.22-kll"
       ]
     }
   },
