@@ -3085,7 +3085,8 @@
       "P235.2",
       "P235.4",
       "P231.24-t0r",
-      "P231.25-t0r"
+      "P231.25-t0r",
+      "P231.94-t0r"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -6403,7 +6404,8 @@
       "P231.12",
       "P231.19",
       "P231.24-t0r",
-      "P231.25-t0r"
+      "P231.25-t0r",
+      "P231.94-t0r"
     ],
     "plugins/audit/scripts/governance/_tree_stamp.py": [
       "P43.4",
@@ -7689,7 +7691,8 @@
       "P235.2",
       "P235.3",
       "P235.5",
-      "P235.7"
+      "P235.7",
+      "P231.94-t0r"
     ],
     "plugins/audit/scripts/manifest/merge-manifest.py": [
       "P60.2",
@@ -11062,7 +11065,8 @@
       "P112.7-uce",
       "P112.8-uce",
       "P125.51-0h5",
-      "P131.1"
+      "P131.1",
+      "P231.102-t0r"
     ],
     "tools/capture-screenshots.mjs": [
       "BF1.2",
@@ -11139,7 +11143,8 @@
       "P219.4",
       "P219.6",
       "P219.11-hi8",
-      "P231.22"
+      "P231.22",
+      "P231.103-t0r"
     ],
     "tools/check-example-ledgers.py": [
       "P32.10",
@@ -11176,7 +11181,8 @@
       "P229.14",
       "P229.16",
       "P229.22-kll",
-      "P231.4"
+      "P231.4",
+      "P231.104-t0r"
     ],
     "tools/check-example-ledgers.py: a committed row whose status is not a schema enum member is a finding, and so is a passed verdict carrying a mutated tree": [
       "P32.10"
@@ -11224,7 +11230,8 @@
       "P219.4",
       "P219.6",
       "P219.11-hi8",
-      "P231.22"
+      "P231.22",
+      "P231.106-t0r"
     ],
     "tools/check-prohibitions.py": [
       "P32.8",
@@ -11400,7 +11407,8 @@
       "P231.22",
       "P231.1",
       "P231.24-t0r",
-      "P231.25-t0r"
+      "P231.25-t0r",
+      "P231.109-t0r"
     ],
     "tools/harvest-worktree.py": [
       "P43.3"
@@ -11686,7 +11694,9 @@
       "P231.22",
       "P231.23-t0r",
       "P231.24-t0r",
-      "P231.25-t0r"
+      "P231.25-t0r",
+      "P231.94-t0r",
+      "P231.112-t0r"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -11814,7 +11824,8 @@
       "P229.16",
       "P231.22",
       "P231.24-t0r",
-      "P231.25-t0r"
+      "P231.25-t0r",
+      "P231.117-t0r"
     ],
     "tools/ui-tests/evidence-badge.test.mjs": [
       "P32.7",
@@ -12090,7 +12101,8 @@
       "P222.13-zia",
       "P230.2",
       "P230.3",
-      "P230.4"
+      "P230.4",
+      "P231.27-t0r"
     ],
     ".claude/hooks/arm-release-bypass.py": [
       "P80.11",
@@ -12104,7 +12116,8 @@
       "P169.19-6l3",
       "P169.27-6l3",
       "P169.28-6l3",
-      "P215.41-8u5"
+      "P215.41-8u5",
+      "P231.26-t0r"
     ],
     "plugins/audit/tests/test_verify_invariants.py": [
       "P75.1",
@@ -13297,7 +13310,8 @@
       "P215.24",
       "P216.14",
       "P221.9",
-      "P228.10"
+      "P228.10",
+      "P231.107-t0r"
     ],
     "plugins/audit/scripts/governance/propose-gates.py": [
       "P80.15-rtb",
@@ -13505,7 +13519,8 @@
       "P231.21",
       "P231.22",
       "P231.24-t0r",
-      "P231.25-t0r"
+      "P231.25-t0r",
+      "P231.101-t0r"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -13586,7 +13601,8 @@
       "P224.20-m69",
       "P226.4-d37",
       "P230.27-5a4",
-      "P230.41-5a4"
+      "P230.41-5a4",
+      "P231.100-t0r"
     ],
     "docs/research/guard-refusals-by-owner.md": [
       "P110.1",
@@ -14095,7 +14111,8 @@
       "P224.22-m69",
       "P230.18-5a4",
       "P230.30-5a4",
-      "P231.25-t0r"
+      "P231.25-t0r",
+      "P231.111-t0r"
     ],
     "tools/stream-cost.py": [
       "P117.1",
@@ -14113,7 +14130,8 @@
       "P197.5",
       "P197.3",
       "P215.7",
-      "P224.1"
+      "P224.1",
+      "P231.115-t0r"
     ],
     "docs/research/pipeline-cost-analysis.md": [
       "P117.1",
@@ -15373,7 +15391,8 @@
       "P123.27",
       "P123.56-64p",
       "P131.11",
-      "P148.4"
+      "P148.4",
+      "P231.105-t0r"
     ],
     "plugins/audit/scripts/ui/report-css/tables.css": [
       "P123.28",
@@ -15554,7 +15573,8 @@
       "P209.15-9dw",
       "P221.1",
       "P221.2",
-      "P228.10"
+      "P228.10",
+      "P231.114-t0r"
     ],
     "plugins/audit/hooks/hold-handback.py": [
       "P128.6-0h5"
@@ -16238,7 +16258,8 @@
       "P231.10",
       "P231.19",
       "P231.24-t0r",
-      "P231.25-t0r"
+      "P231.25-t0r",
+      "P231.94-t0r"
     ],
     "tests/test__areas.py": [
       "P131.1",
@@ -16248,7 +16269,8 @@
       "P197.38-m4f",
       "P215.41-8u5",
       "P230.8",
-      "P230.11"
+      "P230.11",
+      "P231.28-t0r"
     ],
     "tests/test__branch.py": [
       "P131.1",
@@ -16361,7 +16383,8 @@
       "P231.3",
       "P229.8",
       "P229.16",
-      "P231.22"
+      "P231.22",
+      "P231.94-t0r"
     ],
     "tests/test__config_rules.py": [
       "P131.1",
@@ -16411,12 +16434,14 @@
       "P231.9",
       "P231.11",
       "P231.24-t0r",
-      "P231.25-t0r"
+      "P231.25-t0r",
+      "P231.30-t0r"
     ],
     "tests/test__demo_cast.py": [
       "P131.1",
       "P131.2",
-      "P215.41-8u5"
+      "P215.41-8u5",
+      "P231.31-t0r"
     ],
     "tests/test__deps.py": [
       "P131.1",
@@ -16520,7 +16545,8 @@
       "P231.10",
       "P231.19",
       "P231.24-t0r",
-      "P231.25-t0r"
+      "P231.25-t0r",
+      "P231.32-t0r"
     ],
     "tests/test__doctor_ado.py": [
       "P131.1",
@@ -16531,7 +16557,8 @@
       "P169.27-6l3",
       "P209.1-9dw",
       "P215.41-8u5",
-      "P234.8"
+      "P234.8",
+      "P231.33-t0r"
     ],
     "tests/test__doctor_hygiene.py": [
       "P131.1",
@@ -16540,7 +16567,8 @@
       "P161.7-toy",
       "P211.8",
       "P215.41-8u5",
-      "P234.8"
+      "P234.8",
+      "P231.34-t0r"
     ],
     "tests/test__doctor_policy.py": [
       "P131.1",
@@ -16555,7 +16583,8 @@
       "P209.11-9dw",
       "P209.2-9dw",
       "P215.41-8u5",
-      "P230.12"
+      "P230.12",
+      "P231.35-t0r"
     ],
     "tests/test__doctor_report.py": [
       "P131.1",
@@ -16573,7 +16602,8 @@
       "P219.1",
       "P225.3",
       "P230.19-5a4",
-      "P234.8"
+      "P234.8",
+      "P231.36-t0r"
     ],
     "tests/test__doctor_trail.py": [
       "P131.1",
@@ -16635,7 +16665,8 @@
       "P231.10",
       "P231.19",
       "P231.24-t0r",
-      "P231.25-t0r"
+      "P231.25-t0r",
+      "P231.94-t0r"
     ],
     "tests/test__evidence_io.py": [
       "P131.1",
@@ -16843,7 +16874,8 @@
       "P231.21",
       "P231.22",
       "P231.24-t0r",
-      "P231.25-t0r"
+      "P231.25-t0r",
+      "P231.37-t0r"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -16851,7 +16883,8 @@
       "P169.16-6l3",
       "P169.19-6l3",
       "P169.34-6l3",
-      "P215.41-8u5"
+      "P215.41-8u5",
+      "P231.38-t0r"
     ],
     "tests/test__excerpt.py": [
       "P131.1",
@@ -16902,7 +16935,8 @@
       "P233.6",
       "P233.17",
       "P234.5",
-      "P234.12"
+      "P234.12",
+      "P231.39-t0r"
     ],
     "tests/test__fmt.py": [
       "P131.1",
@@ -16925,11 +16959,13 @@
       "P229.6",
       "P229.15",
       "P231.24-t0r",
-      "P231.25-t0r"
+      "P231.25-t0r",
+      "P231.40-t0r"
     ],
     "tests/test__gate_feed.py": [
       "P131.1",
-      "P215.41-8u5"
+      "P215.41-8u5",
+      "P231.41-t0r"
     ],
     "tests/test__help.py": [
       "P131.1",
@@ -16943,7 +16979,8 @@
       "P200.3",
       "P209.4-9dw",
       "P215.41-8u5",
-      "P230.11"
+      "P230.11",
+      "P231.42-t0r"
     ],
     "tests/test__id_refs.py": [
       "P131.1",
@@ -16970,7 +17007,8 @@
       "P210.8-meb",
       "P210.10-meb",
       "P231.9",
-      "P234.7"
+      "P234.7",
+      "P231.45-t0r"
     ],
     "tests/test__journal_io.py": [
       "P131.1",
@@ -16994,7 +17032,8 @@
       "P199.34-qq3",
       "P211.3",
       "P215.9",
-      "P234.7"
+      "P234.7",
+      "P231.46-t0r"
     ],
     "tests/test__json_schema.py": [
       "P131.1",
@@ -17004,10 +17043,12 @@
     ],
     "tests/test__live_copy.py": [
       "P131.1",
-      "P169.32-6l3"
+      "P169.32-6l3",
+      "P231.47-t0r"
     ],
     "tests/test__loader.py": [
-      "P131.1"
+      "P131.1",
+      "P231.48-t0r"
     ],
     "tests/test__locks.py": [
       "P131.1",
@@ -17023,7 +17064,8 @@
       "P193.1",
       "P227.1",
       "P235.9",
-      "P229.16"
+      "P229.16",
+      "P231.49-t0r"
     ],
     "tests/test__machine_paths.py": [
       "P131.1",
@@ -17049,7 +17091,8 @@
       "P209.13-9dw",
       "P209.22-eiv",
       "P216.10",
-      "P231.9"
+      "P231.9",
+      "P231.50-t0r"
     ],
     "tests/test__manifest_merge.py": [
       "P131.1",
@@ -17069,7 +17112,8 @@
       "P224.16-m69",
       "P224.44-m69",
       "P229.2",
-      "P231.6"
+      "P231.6",
+      "P231.51-t0r"
     ],
     "tests/test__manifest_phases.py": [
       "P131.1",
@@ -17121,7 +17165,8 @@
       "P231.9",
       "P231.11",
       "P231.24-t0r",
-      "P231.25-t0r"
+      "P231.25-t0r",
+      "P231.52-t0r"
     ],
     "tests/test__manifest_rules.py": [
       "P131.1",
@@ -17164,7 +17209,8 @@
       "P215.29",
       "P224.17-m69",
       "P230.11",
-      "P229.17-kll"
+      "P229.17-kll",
+      "P231.53-t0r"
     ],
     "tests/test__merge_install.py": [
       "P131.1",
@@ -17181,12 +17227,14 @@
       "P161.9-toy",
       "P195.5-fj9",
       "P209.2-9dw",
-      "P230.26-5a4"
+      "P230.26-5a4",
+      "P231.55-t0r"
     ],
     "tests/test__panel_composition.py": [
       "P131.1",
       "P169.19-6l3",
-      "P169.34-6l3"
+      "P169.34-6l3",
+      "P231.57-t0r"
     ],
     "tests/test__panel_discovery.py": [
       "P131.1",
@@ -17208,14 +17256,16 @@
       "P231.22"
     ],
     "tests/test__panel_paths.py": [
-      "P131.1"
+      "P131.1",
+      "P231.58-t0r"
     ],
     "tests/test__panel_policy.py": [
       "P131.1"
     ],
     "tests/test__panel_runstate.py": [
       "P131.1",
-      "P169.32-6l3"
+      "P169.32-6l3",
+      "P231.59-t0r"
     ],
     "tests/test__panel_settings.py": [
       "P131.1",
@@ -17242,14 +17292,16 @@
       "P229.8",
       "P230.3",
       "P229.16",
-      "P235.4"
+      "P235.4",
+      "P231.60-t0r"
     ],
     "tests/test__panel_state.py": [
       "P131.1",
       "P169.2",
       "P169.16-6l3",
       "P169.19-6l3",
-      "P169.34-6l3"
+      "P169.34-6l3",
+      "P231.61-t0r"
     ],
     "tests/test__panel_ui.py": [
       "P131.1",
@@ -17276,7 +17328,8 @@
       "P209.2-9dw",
       "P219.4",
       "P219.11-hi8",
-      "P230.8"
+      "P230.8",
+      "P231.62-t0r"
     ],
     "tests/test__policy.py": [
       "P131.1",
@@ -17291,7 +17344,8 @@
       "P149.3-hwg",
       "P149.9-hwg",
       "P155.13",
-      "P175.1"
+      "P175.1",
+      "P231.63-t0r"
     ],
     "tests/test__proposals.py": [
       "P131.1",
@@ -17495,7 +17549,8 @@
       "P231.21",
       "P231.22",
       "P231.24-t0r",
-      "P231.25-t0r"
+      "P231.25-t0r",
+      "P231.94-t0r"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -17537,7 +17592,8 @@
       "P165.4",
       "P165.6-r5e",
       "P165.5",
-      "P211.5"
+      "P211.5",
+      "P231.64-t0r"
     ],
     "tests/test__report_ui.py": [
       "P131.1",
@@ -17549,7 +17605,8 @@
       "P199.13",
       "P199.14",
       "P211.5",
-      "P211.2"
+      "P211.2",
+      "P231.65-t0r"
     ],
     "tests/test__runner_collects.py": [
       "P131.1",
@@ -17586,7 +17643,8 @@
       "P228.10",
       "P228.17-o5v",
       "P229.8",
-      "P229.15"
+      "P229.15",
+      "P231.66-t0r"
     ],
     "tests/test__runner_output.py": [
       "P131.1",
@@ -17640,7 +17698,8 @@
       "P231.19",
       "P231.11",
       "P231.24-t0r",
-      "P231.25-t0r"
+      "P231.25-t0r",
+      "P231.94-t0r"
     ],
     "tests/test__status_facts.py": [
       "P131.1",
@@ -17661,7 +17720,8 @@
       "P216.21-5hk",
       "P221.7",
       "P221.22-sgf",
-      "P230.1"
+      "P230.1",
+      "P231.67-t0r"
     ],
     "tests/test__surface_digest.py": [
       "P131.1",
@@ -17670,7 +17730,8 @@
     "tests/test__task_outputs.py": [
       "P131.1",
       "P156.12-3st",
-      "P235.2"
+      "P235.2",
+      "P231.69-t0r"
     ],
     "tests/test__tree_stamp.py": [
       "P131.1",
@@ -17715,7 +17776,8 @@
       "P163.6-d6t",
       "P199.14",
       "P211.2",
-      "P211.5"
+      "P211.5",
+      "P231.70-t0r"
     ],
     "tests/test__usage_economics.py": [
       "P131.1",
@@ -17803,7 +17865,8 @@
       "P199.17",
       "P202.4-4cu",
       "P230.21-5a4",
-      "P234.9"
+      "P234.9",
+      "P231.71-t0r"
     ],
     "tests/test_ado_connect.py": [
       "P131.1",
@@ -17817,7 +17880,8 @@
       "P199.31-qq3",
       "P215.13",
       "P225.3",
-      "P230.12"
+      "P230.12",
+      "P231.72-t0r"
     ],
     "tests/test_audit_journal.py": [
       "P131.1",
@@ -17951,7 +18015,8 @@
       "P234.16",
       "P235.7",
       "P230.20-5a4",
-      "P229.18-kll"
+      "P229.18-kll",
+      "P231.73-t0r"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -17988,7 +18053,8 @@
       "P216.7",
       "P230.1",
       "P233.5",
-      "P235.7"
+      "P235.7",
+      "P231.74-t0r"
     ],
     "tests/test_audit_task.py": [
       "P131.1",
@@ -18169,7 +18235,8 @@
       "P235.3",
       "P235.5",
       "P235.7",
-      "P231.24-t0r"
+      "P231.24-t0r",
+      "P231.94-t0r"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
@@ -18222,7 +18289,8 @@
       "P230.4",
       "P230.31-5a4",
       "P230.34-5a4",
-      "P234.9"
+      "P234.9",
+      "P231.77-t0r"
     ],
     "tests/test_commit_audit_state.py": [
       "P131.1",
@@ -18298,7 +18366,8 @@
       "P231.14",
       "P231.19",
       "P231.24-t0r",
-      "P231.25-t0r"
+      "P231.25-t0r",
+      "P231.78-t0r"
     ],
     "tests/test_derive_phase_gate.py": [
       "P131.1",
@@ -18308,7 +18377,8 @@
       "P169.16-6l3",
       "P169.27-6l3",
       "P224.12",
-      "P228.9"
+      "P228.9",
+      "P231.79-t0r"
     ],
     "tests/test_detect_plan_skip.py": [
       "P131.1",
@@ -18322,7 +18392,8 @@
       "P199.28-qq3",
       "P209.9-9dw",
       "P215.14",
-      "P231.22"
+      "P231.22",
+      "P231.80-t0r"
     ],
     "tests/test_drive_phase.py": [
       "P131.1",
@@ -18854,7 +18925,8 @@
       "P231.3",
       "P231.19",
       "P231.24-t0r",
-      "P231.25-t0r"
+      "P231.25-t0r",
+      "P231.94-t0r"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -18873,7 +18945,8 @@
       "P199.7",
       "P210.19-meb",
       "P210.30-meb",
-      "P215.11"
+      "P215.11",
+      "P231.82-t0r"
     ],
     "tests/test_gen_demo_manifest.py": [
       "P131.1",
@@ -18894,14 +18967,17 @@
       "P199.9",
       "P209.18-9dw",
       "P215.40-8u5",
-      "P224.16-m69"
+      "P224.16-m69",
+      "P231.83-t0r",
+      "P231.104-t0r"
     ],
     "tests/test_gen_demo_usage.py": [
       "P131.1",
       "P131.2",
       "P197.5",
       "P197.3",
-      "P199.13"
+      "P199.13",
+      "P231.84-t0r"
     ],
     "tests/test_guard_bash_writes.py": [
       "P131.1",
@@ -18913,7 +18989,8 @@
       "P199.28-qq3",
       "P209.19-eiv",
       "P209.9-9dw",
-      "P234.10"
+      "P234.10",
+      "P231.85-t0r"
     ],
     "tests/test_guard_capabilities.py": [
       "P131.1"
@@ -18999,7 +19076,8 @@
       "P212.4",
       "P215.35",
       "P230.21-5a4",
-      "P235.2"
+      "P235.2",
+      "P231.86-t0r"
     ],
     "tests/test_journal_writes.py": [
       "P131.1",
@@ -19046,7 +19124,8 @@
       "P225.6-aqu"
     ],
     "tests/test_migrate_json_encoding.py": [
-      "P131.1"
+      "P131.1",
+      "P231.87-t0r"
     ],
     "tests/test_migrate_manifest.py": [
       "P131.1",
@@ -19056,7 +19135,8 @@
     "tests/test_panel_server.py": [
       "P131.1",
       "P131.2",
-      "P148.16-xpz"
+      "P148.16-xpz",
+      "P231.88-t0r"
     ],
     "tests/test_propose_gates.py": [
       "P131.1",
@@ -19113,17 +19193,20 @@
       "P215.23",
       "P216.13",
       "P221.8",
-      "P221.22-sgf"
+      "P221.22-sgf",
+      "P231.89-t0r"
     ],
     "tests/test_repair_commits.py": [
       "P131.1",
       "P169.18-6l3",
-      "P169.26-6l3"
+      "P169.26-6l3",
+      "P231.90-t0r"
     ],
     "tests/test_repair_tests_add.py": [
       "P131.1",
       "P169.18-6l3",
-      "P169.26-6l3"
+      "P169.26-6l3",
+      "P231.91-t0r"
     ],
     "tests/test_require_plan.py": [
       "P131.1",
@@ -19135,7 +19218,8 @@
       "P176.1",
       "P197.35-m4f",
       "P209.7-9dw",
-      "P209.8-9dw"
+      "P209.8-9dw",
+      "P231.92-t0r"
     ],
     "tests/test_resolve_ado_parent.py": [
       "P131.1"
@@ -19268,10 +19352,103 @@
       "P230.22-5a4",
       "P230.32-5a4",
       "P229.19-kll",
-      "P229.22-kll"
+      "P229.22-kll",
+      "P231.26-t0r",
+      "P231.27-t0r",
+      "P231.28-t0r",
+      "P231.29-t0r",
+      "P231.30-t0r",
+      "P231.31-t0r",
+      "P231.32-t0r",
+      "P231.33-t0r",
+      "P231.34-t0r",
+      "P231.35-t0r",
+      "P231.36-t0r",
+      "P231.37-t0r",
+      "P231.38-t0r",
+      "P231.39-t0r",
+      "P231.40-t0r",
+      "P231.41-t0r",
+      "P231.42-t0r",
+      "P231.43-t0r",
+      "P231.44-t0r",
+      "P231.45-t0r",
+      "P231.46-t0r",
+      "P231.47-t0r",
+      "P231.48-t0r",
+      "P231.49-t0r",
+      "P231.50-t0r",
+      "P231.51-t0r",
+      "P231.52-t0r",
+      "P231.53-t0r",
+      "P231.54-t0r",
+      "P231.55-t0r",
+      "P231.56-t0r",
+      "P231.57-t0r",
+      "P231.58-t0r",
+      "P231.59-t0r",
+      "P231.60-t0r",
+      "P231.61-t0r",
+      "P231.62-t0r",
+      "P231.63-t0r",
+      "P231.64-t0r",
+      "P231.65-t0r",
+      "P231.66-t0r",
+      "P231.67-t0r",
+      "P231.68-t0r",
+      "P231.69-t0r",
+      "P231.70-t0r",
+      "P231.71-t0r",
+      "P231.72-t0r",
+      "P231.73-t0r",
+      "P231.74-t0r",
+      "P231.75-t0r",
+      "P231.76-t0r",
+      "P231.77-t0r",
+      "P231.78-t0r",
+      "P231.79-t0r",
+      "P231.80-t0r",
+      "P231.81-t0r",
+      "P231.82-t0r",
+      "P231.83-t0r",
+      "P231.84-t0r",
+      "P231.85-t0r",
+      "P231.86-t0r",
+      "P231.87-t0r",
+      "P231.88-t0r",
+      "P231.89-t0r",
+      "P231.90-t0r",
+      "P231.91-t0r",
+      "P231.92-t0r",
+      "P231.93-t0r",
+      "P231.94-t0r",
+      "P231.95-t0r",
+      "P231.96-t0r",
+      "P231.97-t0r",
+      "P231.98-t0r",
+      "P231.99-t0r",
+      "P231.100-t0r",
+      "P231.101-t0r",
+      "P231.102-t0r",
+      "P231.103-t0r",
+      "P231.104-t0r",
+      "P231.105-t0r",
+      "P231.106-t0r",
+      "P231.107-t0r",
+      "P231.108-t0r",
+      "P231.109-t0r",
+      "P231.110-t0r",
+      "P231.111-t0r",
+      "P231.112-t0r",
+      "P231.113-t0r",
+      "P231.114-t0r",
+      "P231.115-t0r",
+      "P231.116-t0r",
+      "P231.117-t0r"
     ],
     "tests/test_set_priority.py": [
-      "P131.1"
+      "P131.1",
+      "P231.95-t0r"
     ],
     "tests/test_stamp_verification.py": [
       "P131.1",
@@ -19367,7 +19544,8 @@
       "P233.4",
       "P234.7",
       "P229.8",
-      "P229.15"
+      "P229.15",
+      "P231.96-t0r"
     ],
     "tests/test_usage_ledger.py": [
       "P131.1",
@@ -19399,7 +19577,8 @@
       "P219.14-hi8",
       "P221.20",
       "P228.13-o5v",
-      "P230.3"
+      "P230.3",
+      "P231.97-t0r"
     ],
     "tests/test_validate_manifest.py": [
       "P131.1",
@@ -19414,13 +19593,16 @@
       "P209.12-9dw",
       "P215.18",
       "P230.5",
-      "P232.24"
+      "P232.24",
+      "P231.98-t0r"
     ],
     "tests/test_verify_invariants.py": [
-      "P131.1"
+      "P131.1",
+      "P231.99-t0r"
     ],
     "tools/count-ui-pins.py": [
-      "P131.1"
+      "P131.1",
+      "P231.108-t0r"
     ],
     ".claude/skills/VENDORED.md": [
       "P131.2"
@@ -19558,7 +19740,8 @@
       "P220.7",
       "P225.1",
       "P225.8-aqu",
-      "P233.16"
+      "P233.16",
+      "P231.93-t0r"
     ],
     "plugins/audit/scripts/governance/_clause_coverage.py": [
       "P131.7",
@@ -19599,7 +19782,8 @@
       "P226.3",
       "P228.12",
       "P229.5",
-      "P229.20-kll"
+      "P229.20-kll",
+      "P231.29-t0r"
     ],
     "tests/test__config_rules_lints.py": [
       "P131.2",
@@ -19609,7 +19793,8 @@
     "tests/test__help_lints.py": [
       "P131.2",
       "P180.1",
-      "P215.41-8u5"
+      "P215.41-8u5",
+      "P231.43-t0r"
     ],
     "tests/test__output_lints.py": [
       "P131.2",
@@ -19639,14 +19824,16 @@
       "P230.28-5a4",
       "P231.19",
       "P234.10",
-      "P229.3"
+      "P229.3",
+      "P231.56-t0r"
     ],
     "tests/test__ui_theme_lints.py": [
       "P131.2",
       "P165.4"
     ],
     "tests/test_bench_report.py": [
-      "P131.2"
+      "P131.2",
+      "P231.75-t0r"
     ],
     "tools/measure-affected-miss.py": [
       "P131.16-dau",
@@ -19666,7 +19853,8 @@
       "P229.6",
       "P229.15",
       "P231.24-t0r",
-      "P231.25-t0r"
+      "P231.25-t0r",
+      "P231.110-t0r"
     ],
     "plugins/audit/scripts/status/_impact.py": [
       "P131.18-dau",
@@ -19703,7 +19891,8 @@
       "P224.39-m69",
       "P228.12",
       "P228.29-o5v",
-      "P235.8"
+      "P235.8",
+      "P231.44-t0r"
     ],
     ".claude/audit.config.json": [
       "P132.4",
@@ -19762,7 +19951,8 @@
       "P152.43-6jb",
       "P154.1",
       "P154.2-mkf",
-      "P195.12-fj9"
+      "P195.12-fj9",
+      "P231.113-t0r"
     ],
     "plugins/audit/scripts/ui/report/exports.js": [
       "P154.3-mkf",
@@ -19858,7 +20048,8 @@
       "P201.14-zs2",
       "P208.6-z1w",
       "P208.7-z1w",
-      "P218.17-jf5"
+      "P218.17-jf5",
+      "P231.81-t0r"
     ],
     "plugins/audit/scripts/ui/report/filters.js": [
       "P163.1",
@@ -20671,7 +20862,8 @@
       "P208.1",
       "P208.5-z1w",
       "P208.9-z1w",
-      "P215.25"
+      "P215.25",
+      "P231.68-t0r"
     ],
     "changelog.d/P200.4.changed.md": [
       "P200.4"
@@ -20960,7 +21152,8 @@
     "tests/test__merge_bytes.py": [
       "P215.35",
       "P216.15",
-      "P221.11"
+      "P221.11",
+      "P231.54-t0r"
     ],
     "tools/ui-tests/csv-quote.test.mjs": [
       "P215.20"
@@ -20997,7 +21190,8 @@
       "P228.33-o5v",
       "P228.35-o5v",
       "P228.38-o5v",
-      "P228.39-o5v"
+      "P228.39-o5v",
+      "P231.76-t0r"
     ],
     "changelog.d/P217.3.added.md": [
       "P217.3"
@@ -21524,12 +21718,14 @@
     ],
     "plugins/audit/scripts/manifest/_held_reading.py": [
       "P228.18-o5v",
-      "P231.3"
+      "P231.3",
+      "P231.94-t0r"
     ],
     "tests/test__held_reading.py": [
       "P228.18-o5v",
       "P228.23-o5v",
-      "P231.3"
+      "P231.3",
+      "P231.94-t0r"
     ],
     "changelog.d/P228.23-o5v.fixed.md": [
       "P228.23-o5v"
@@ -21591,7 +21787,8 @@
       "P229.10"
     ],
     "tools/suite-reads.py": [
-      "P229.4"
+      "P229.4",
+      "P231.116-t0r"
     ],
     "changelog.d/P229.1.changed.md": [
       "P229.1"
@@ -22161,6 +22358,282 @@
     ],
     "changelog.d/P231.25-t0r.fixed.md": [
       "P231.25-t0r"
+    ],
+    "changelog.d/P231.26-t0r.fixed.md": [
+      "P231.26-t0r"
+    ],
+    "changelog.d/P231.27-t0r.fixed.md": [
+      "P231.27-t0r"
+    ],
+    "changelog.d/P231.28-t0r.fixed.md": [
+      "P231.28-t0r"
+    ],
+    "changelog.d/P231.29-t0r.fixed.md": [
+      "P231.29-t0r"
+    ],
+    "changelog.d/P231.30-t0r.fixed.md": [
+      "P231.30-t0r"
+    ],
+    "changelog.d/P231.31-t0r.fixed.md": [
+      "P231.31-t0r"
+    ],
+    "changelog.d/P231.32-t0r.fixed.md": [
+      "P231.32-t0r"
+    ],
+    "changelog.d/P231.33-t0r.fixed.md": [
+      "P231.33-t0r"
+    ],
+    "changelog.d/P231.34-t0r.fixed.md": [
+      "P231.34-t0r"
+    ],
+    "changelog.d/P231.35-t0r.fixed.md": [
+      "P231.35-t0r"
+    ],
+    "changelog.d/P231.36-t0r.fixed.md": [
+      "P231.36-t0r"
+    ],
+    "changelog.d/P231.37-t0r.fixed.md": [
+      "P231.37-t0r"
+    ],
+    "changelog.d/P231.38-t0r.fixed.md": [
+      "P231.38-t0r"
+    ],
+    "changelog.d/P231.39-t0r.fixed.md": [
+      "P231.39-t0r"
+    ],
+    "changelog.d/P231.40-t0r.fixed.md": [
+      "P231.40-t0r"
+    ],
+    "changelog.d/P231.41-t0r.fixed.md": [
+      "P231.41-t0r"
+    ],
+    "changelog.d/P231.42-t0r.fixed.md": [
+      "P231.42-t0r"
+    ],
+    "changelog.d/P231.43-t0r.fixed.md": [
+      "P231.43-t0r"
+    ],
+    "changelog.d/P231.44-t0r.fixed.md": [
+      "P231.44-t0r"
+    ],
+    "changelog.d/P231.45-t0r.fixed.md": [
+      "P231.45-t0r"
+    ],
+    "changelog.d/P231.46-t0r.fixed.md": [
+      "P231.46-t0r"
+    ],
+    "changelog.d/P231.47-t0r.fixed.md": [
+      "P231.47-t0r"
+    ],
+    "changelog.d/P231.48-t0r.fixed.md": [
+      "P231.48-t0r"
+    ],
+    "changelog.d/P231.49-t0r.fixed.md": [
+      "P231.49-t0r"
+    ],
+    "changelog.d/P231.50-t0r.fixed.md": [
+      "P231.50-t0r"
+    ],
+    "changelog.d/P231.51-t0r.fixed.md": [
+      "P231.51-t0r"
+    ],
+    "changelog.d/P231.52-t0r.fixed.md": [
+      "P231.52-t0r"
+    ],
+    "changelog.d/P231.53-t0r.fixed.md": [
+      "P231.53-t0r"
+    ],
+    "changelog.d/P231.54-t0r.fixed.md": [
+      "P231.54-t0r"
+    ],
+    "changelog.d/P231.55-t0r.fixed.md": [
+      "P231.55-t0r"
+    ],
+    "changelog.d/P231.56-t0r.fixed.md": [
+      "P231.56-t0r"
+    ],
+    "changelog.d/P231.57-t0r.fixed.md": [
+      "P231.57-t0r"
+    ],
+    "changelog.d/P231.58-t0r.fixed.md": [
+      "P231.58-t0r"
+    ],
+    "changelog.d/P231.59-t0r.fixed.md": [
+      "P231.59-t0r"
+    ],
+    "changelog.d/P231.60-t0r.fixed.md": [
+      "P231.60-t0r"
+    ],
+    "changelog.d/P231.61-t0r.fixed.md": [
+      "P231.61-t0r"
+    ],
+    "changelog.d/P231.62-t0r.fixed.md": [
+      "P231.62-t0r"
+    ],
+    "changelog.d/P231.63-t0r.fixed.md": [
+      "P231.63-t0r"
+    ],
+    "changelog.d/P231.64-t0r.fixed.md": [
+      "P231.64-t0r"
+    ],
+    "changelog.d/P231.65-t0r.fixed.md": [
+      "P231.65-t0r"
+    ],
+    "changelog.d/P231.66-t0r.fixed.md": [
+      "P231.66-t0r"
+    ],
+    "changelog.d/P231.67-t0r.fixed.md": [
+      "P231.67-t0r"
+    ],
+    "changelog.d/P231.68-t0r.fixed.md": [
+      "P231.68-t0r"
+    ],
+    "changelog.d/P231.69-t0r.fixed.md": [
+      "P231.69-t0r"
+    ],
+    "changelog.d/P231.70-t0r.fixed.md": [
+      "P231.70-t0r"
+    ],
+    "changelog.d/P231.71-t0r.fixed.md": [
+      "P231.71-t0r"
+    ],
+    "changelog.d/P231.72-t0r.fixed.md": [
+      "P231.72-t0r"
+    ],
+    "changelog.d/P231.73-t0r.fixed.md": [
+      "P231.73-t0r"
+    ],
+    "changelog.d/P231.74-t0r.fixed.md": [
+      "P231.74-t0r"
+    ],
+    "changelog.d/P231.75-t0r.fixed.md": [
+      "P231.75-t0r"
+    ],
+    "changelog.d/P231.76-t0r.fixed.md": [
+      "P231.76-t0r"
+    ],
+    "changelog.d/P231.77-t0r.fixed.md": [
+      "P231.77-t0r"
+    ],
+    "changelog.d/P231.78-t0r.fixed.md": [
+      "P231.78-t0r"
+    ],
+    "changelog.d/P231.79-t0r.fixed.md": [
+      "P231.79-t0r"
+    ],
+    "changelog.d/P231.80-t0r.fixed.md": [
+      "P231.80-t0r"
+    ],
+    "changelog.d/P231.81-t0r.fixed.md": [
+      "P231.81-t0r"
+    ],
+    "changelog.d/P231.82-t0r.fixed.md": [
+      "P231.82-t0r"
+    ],
+    "changelog.d/P231.83-t0r.fixed.md": [
+      "P231.83-t0r"
+    ],
+    "changelog.d/P231.84-t0r.fixed.md": [
+      "P231.84-t0r"
+    ],
+    "changelog.d/P231.85-t0r.fixed.md": [
+      "P231.85-t0r"
+    ],
+    "changelog.d/P231.86-t0r.fixed.md": [
+      "P231.86-t0r"
+    ],
+    "changelog.d/P231.87-t0r.fixed.md": [
+      "P231.87-t0r"
+    ],
+    "changelog.d/P231.88-t0r.fixed.md": [
+      "P231.88-t0r"
+    ],
+    "changelog.d/P231.89-t0r.fixed.md": [
+      "P231.89-t0r"
+    ],
+    "changelog.d/P231.90-t0r.fixed.md": [
+      "P231.90-t0r"
+    ],
+    "changelog.d/P231.91-t0r.fixed.md": [
+      "P231.91-t0r"
+    ],
+    "changelog.d/P231.92-t0r.fixed.md": [
+      "P231.92-t0r"
+    ],
+    "changelog.d/P231.93-t0r.fixed.md": [
+      "P231.93-t0r"
+    ],
+    "changelog.d/P231.94-t0r.fixed.md": [
+      "P231.94-t0r"
+    ],
+    "changelog.d/P231.95-t0r.fixed.md": [
+      "P231.95-t0r"
+    ],
+    "changelog.d/P231.96-t0r.fixed.md": [
+      "P231.96-t0r"
+    ],
+    "changelog.d/P231.97-t0r.fixed.md": [
+      "P231.97-t0r"
+    ],
+    "changelog.d/P231.98-t0r.fixed.md": [
+      "P231.98-t0r"
+    ],
+    "changelog.d/P231.99-t0r.fixed.md": [
+      "P231.99-t0r"
+    ],
+    "changelog.d/P231.100-t0r.fixed.md": [
+      "P231.100-t0r"
+    ],
+    "changelog.d/P231.101-t0r.fixed.md": [
+      "P231.101-t0r"
+    ],
+    "changelog.d/P231.102-t0r.fixed.md": [
+      "P231.102-t0r"
+    ],
+    "changelog.d/P231.103-t0r.fixed.md": [
+      "P231.103-t0r"
+    ],
+    "changelog.d/P231.104-t0r.fixed.md": [
+      "P231.104-t0r"
+    ],
+    "changelog.d/P231.105-t0r.fixed.md": [
+      "P231.105-t0r"
+    ],
+    "changelog.d/P231.106-t0r.fixed.md": [
+      "P231.106-t0r"
+    ],
+    "changelog.d/P231.107-t0r.fixed.md": [
+      "P231.107-t0r"
+    ],
+    "changelog.d/P231.108-t0r.fixed.md": [
+      "P231.108-t0r"
+    ],
+    "changelog.d/P231.109-t0r.fixed.md": [
+      "P231.109-t0r"
+    ],
+    "changelog.d/P231.110-t0r.fixed.md": [
+      "P231.110-t0r"
+    ],
+    "changelog.d/P231.111-t0r.fixed.md": [
+      "P231.111-t0r"
+    ],
+    "changelog.d/P231.112-t0r.fixed.md": [
+      "P231.112-t0r"
+    ],
+    "changelog.d/P231.113-t0r.fixed.md": [
+      "P231.113-t0r"
+    ],
+    "changelog.d/P231.114-t0r.fixed.md": [
+      "P231.114-t0r"
+    ],
+    "changelog.d/P231.115-t0r.fixed.md": [
+      "P231.115-t0r"
+    ],
+    "changelog.d/P231.116-t0r.fixed.md": [
+      "P231.116-t0r"
+    ],
+    "changelog.d/P231.117-t0r.fixed.md": [
+      "P231.117-t0r"
     ]
   },
   "bugs": [

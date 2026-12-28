@@ -20692,6 +20692,51 @@ def _gate_resource_cases(check):
               ("lint", plan["meta"]["buildCommands"]["lint"])])
 
 
+def _writer_session_hook_cases(check):
+    """A hook selftest a gate step runs from inside a runner-started session
+    does not read that session's writer mark as part of its fixtures, while the
+    hook itself, started under the mark, still arms nothing."""
+    cfg = _loader.load_hooks_config()
+    hook = os.path.join(_output.REPO_ROOT, ".claude", "hooks",
+                        "arm-release-bypass.py")
+    env = dict(os.environ)
+    env[cfg.WRITER_SESSION_ENV] = "writer"
+    own = subprocess.run([sys.executable, hook, "--selftest"],
+                         capture_output=True, text=True, encoding="utf-8",
+                         errors="replace", env=env, timeout=300)
+    tail = (own.stdout or "").strip().splitlines()[-1:]
+    check("hse1 the arming hook's selftest, started with the writer-session "
+          "mark in its environment, passes every case: rc=%r last=%r"
+          % (own.returncode, tail),
+          own.returncode == 0 and "SELFTEST FAILED" not in (own.stdout or "")
+          and (own.stdout or "").count("FAIL rb") == 0)
+    tmp = tempfile.mkdtemp(prefix="rtg-arm-hook-")
+    try:
+        env["CLAUDE_PROJECT_DIR"] = tmp
+        armed = subprocess.run(
+            [sys.executable, hook],
+            input=json.dumps({"hook_event_name": "UserPromptSubmit",
+                              "prompt": "#release-with-bugs",
+                              "session_id": "s1"}),
+            capture_output=True, text=True, encoding="utf-8",
+            errors="replace", env=env, cwd=tmp, timeout=120)
+        env.pop(cfg.WRITER_SESSION_ENV)
+        owner = subprocess.run(
+            [sys.executable, hook],
+            input=json.dumps({"hook_event_name": "UserPromptSubmit",
+                              "prompt": "#release-with-bugs",
+                              "session_id": "s1"}),
+            capture_output=True, text=True, encoding="utf-8",
+            errors="replace", env=env, cwd=tmp, timeout=120)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    check("hse2 THE TWIN: the same keyword typed under the writer mark arms "
+          "nothing and says nothing, and typed without it arms and says so: "
+          "%r / %r" % (armed.stdout, owner.stdout[:60]),
+          armed.returncode == 0 and armed.stdout == ""
+          and "release bypass armed" in owner.stdout)
+
+
 STAGES = (("grl-block", "_gate_resource_cases"),
           ("swc-block", "_sweep_cases_cases"),
           ("stt-block", "_step_time_cases"),
@@ -20779,7 +20824,8 @@ STAGES = (("grl-block", "_gate_resource_cases"),
           ("bsb-block", "_beside_budget_cases"),
           ("ldd-block", "_landed_cases"),
           ("fid-block", "_full_identity_cases"),
-          ("jx-block", "_junit_report_gate_cases"))
+          ("jx-block", "_junit_report_gate_cases"),
+          ("hse-block", "_writer_session_hook_cases"))
 
 
 if __name__ == "__main__":
