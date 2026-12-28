@@ -250,6 +250,11 @@
           "at": "2026-12-28T14:48:30Z",
           "text": "declared to answer a reading: tests/_harness.py reads tools/prove-gates.py - quotes its text beside its path: 'RED, WRONG CASE'",
           "origin": "tool"
+        },
+        {
+          "at": "2026-12-28T14:52:45Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-28T14:52:00Z over scope d477931eea1a",
+          "origin": "drive"
         }
       ],
       "timing": {
@@ -572,7 +577,7 @@
     {
       "id": "P231.6",
       "title": "A hand-back's holder is written on the finding (`heldBy`) by reopen --hands, and one reader refuses a second holder everywhere",
-      "status": "pending",
+      "status": "in_progress",
       "description": "TODAY: a hand-back's ownership lives only in a task mark and a journal reason; `live_fix_task` (drive-phase.py ~20100) and `audit-task.py _fixes_targets` (~4635-4668, refusal ~4657) read only `fixTask`, so `add --fixes` (or the triage's fix answer) adds a second task for a finding a re-opened task already holds. Writing the hand-back into `fixTask` is WRONG: `done` runs `record_fix_on_findings` (~14413) on every finding naming the task and would mark it fixed with no validation re-read. FIX: (1) schema plugins/audit/schema/audit-plan.schema.json `$defs/finding` gains optional `heldBy` (a task id: the task a confirmed finding was handed back to; additive, additionalProperties is already true). (2) plugins/audit/scripts/manifest/_manifest_phases.py gains `live_holder(phase, finding)` - the pending or in_progress task `fixTask` names, else the one `heldBy` names, else None - beside `open_findings`, the one reader for verb and drive. (3) `audit-task.py reopen <id> --reason R --hands FID[,FID]` writes `heldBy` on each named finding of the task's phase in the SAME write as the re-open, journaled in the row's `changes`; it refuses (nothing written) a finding that is not open, not of that phase, or whose `live_holder` is another task. (4) `_fixes_targets` keeps refusing any finding that names a `fixTask` exactly as today (~4657, whatever that task's status - a finding whose fix task closed `--no-change` stays refused with today's words; narrowing that arm to `live_holder` would newly accept it, which is not this task's change), and also refuses one a live `heldBy` holder holds ('handed back to X'). (5) `_release_findings` (~5131) clears `heldBy` naming a cancelled task and points it at amend's successor (`to`), exactly as it does `fixTask`. Writing `fixTask` and `heldBy` in one write trips the co-write scanner unless `_manifest_merge.MERGE_UNITS` (finding rows ~218-222) holds a unit naming both: add `heldBy` to the finding unit `_release_findings` and `reopen --hands` write, with its case in tests/test__manifest_merge.py. (6) `_id_refs.SCALAR_REFS` gains `heldBy` so `move` rewrites it; `_manifest_crossrefs` warns on a dangling `heldBy` as it does for `fixTask`. DEPENDANTS you answer for: P232.24 adds `sameAs` on a finding: identity at filing, which is a different fact from `heldBy`, the hand-back holder. A `sameAs` finding is handed back through its target's holder and never gets its own. every `add --fixes` caller (the drive's triage `fix` answer and deferred-red `fix`); `cancel`, `amend`, `move`, `reopen` and their journal rows; `validate-manifest` (the warning); reference/verbs-in-full.md (reopen, add --fixes, the finding fields); tests/test_audit_task.py cases that pin the --fixes refusal wording; COMPATIBILITY.md needs no change (adding a key is free) - confirm. The drive starts writing and reading the field in the next task of this class; this task only adds the field, the verb flag and the reader. BASE: main after P228 has landed; the field-report and stale-fix tasks named in blockedBy land first, so re-read every line number at your base - they are numbers at the P228 head. Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint. No register ids anywhere.\nWrite the changelog fragment changelog.d/<this task id>.added.md.",
       "files": [
         "plugins/audit/schema/audit-plan.schema.json",
@@ -616,14 +621,14 @@
       "dependsOn": [
         "P230.14"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-28T14:52:51Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -665,7 +670,18 @@
           "text": "declared to answer a reading: tests/test__refs.py reads tests/test_audit_task.py - names its path and parses source in `_cases()`",
           "origin": "tool"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-28T14:52:51Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-28T14:52:51Z",
+        "dirtyPaths": 2,
+        "record": "e8508c6acab3f8b81454a626cc8994ad"
+      }
     },
     {
       "id": "P231.7",
@@ -2178,7 +2194,8 @@
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
       "held": [
-        "P231.1"
+        "P231.1",
+        "P231.2"
       ],
       "records": [
         "docs/audit/audit-plan.json",
