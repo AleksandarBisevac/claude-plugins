@@ -22,7 +22,24 @@ done. `ci.cadence` asks earlier.
 - `ci.cadence` absent: the driver makes no CI call at all, as before the key
   existed.
 
-What the driver does, at a close that makes a dispatch due:
+When a due dispatch goes out:
+
+- at the close that makes it due, when every done task's deferred suites have
+  already run green at the head (the deferred record's `checked` covers them);
+- otherwise not at that close: the deferred run the next step owes takes those
+  suites first, and the step that folds its green result dispatches;
+- never while the phase's deferred run is red - the did-line names its failing
+  suites, and the green run that clears it dispatches;
+- at the close itself when no task is ready, since the deferred run is then not
+  owed before sign-off and would never settle; a did-line says so.
+
+`ci.preflight`, when set, is a list of `audit-status --fail-on` conditions -
+the ones the project's CI status step fails on. Before each dispatch the driver
+runs `audit-status.py --gate --ci-job --fail-on <conditions>` locally; a failing
+gate is a stop carrying its words, and nothing is dispatched. Anything but a
+non-empty list of strings is refused rather than read as no preflight.
+
+What the driver does when a dispatch goes out:
 
 1. pushes the phase tip to `ci/<phase id, lower-cased>` (`git push origin
    +<sha>:refs/heads/ci/<phase>`; the branch is a throwaway the driver owns);

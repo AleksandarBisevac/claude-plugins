@@ -12829,12 +12829,96 @@ def ci_after_close(ctx, phase, task=None):
         if not marked:
             ctx["did"].append("%s not written (%s): this close is not counted"
                               % (ci_ref(phase["id"]), why))
+    return ci_cadence_turn(ctx, phase, cadence)
+
+
+def ci_cadence_turn(ctx, phase, cadence):
+    """Read the run left out, then dispatch when the cadence is due, the
+    head's deferred suites do not hold it (`ci_deferred_hold`) and the
+    preflight passes (`ci_preflight`). The stop, or None."""
     settled, stop = ci_settle(ctx, phase, cadence)
     if stop is not None:
         return stop
-    if settled and ci_due(cadence, ci_since(ctx, phase), ci_now()):
-        ci_dispatch(ctx, phase, cadence)
+    if not (settled and ci_due(cadence, ci_since(ctx, phase), ci_now())):
+        return None
+    hold = ci_deferred_hold(ctx, phase)
+    if hold is not None:
+        ctx["did"].append(hold)
+        return None
+    stop = ci_preflight(ctx)
+    if stop is not None:
+        return stop
+    ci_dispatch(ctx, phase, cadence)
     return None
+
+
+def ci_after_deferred_green(ctx):
+    """What `ci.cadence` owes the fold of a green deferred run: the dispatch a
+    close held back while the head's deferred suites were unsettled. The stop,
+    or None. No cadence, no call; an unreadable cadence was said at the close."""
+    cadence, problem = _config_rules.ci_cadence_setting(ctx["config"])
+    if problem or cadence is None:
+        return None
+    return ci_cadence_turn(ctx, load_phase(ctx)[1], cadence)
+
+
+def ci_deferred_hold(ctx, phase):
+    """The did-line saying why a due dispatch waits on the phase's deferred
+    suites, or None when it may go out.
+
+    Held while the phase's deferred run is red, whatever head the red was
+    recorded at: only a green fold clears it. Held while a done task's
+    deferred suites have not run green (`deferred_owed` over the deferred
+    record's `checked`) and a task is ready, since `deferred_step` then runs
+    them before the next start and its green fold dispatches. With no task
+    ready that run is not owed before sign-off, so it never settles: the
+    dispatch goes out, and a did-line says the suites are unsettled."""
+    held = deferred_held(ctx)
+    red = held.get("red")
+    if isinstance(red, dict):
+        return ("CI not dispatched: the phase's deferred run is red at %s "
+                "(failing %s); a green deferred run dispatches" % (
+                    str(red.get("head") or "?")[:7],
+                    ", ".join(sorted(red.get("failing") or {})) or "?"))
+    owed = deferred_owed(phase, held.get("checked") or {})
+    if not owed["records"]:
+        return None
+    waiting = ", ".join(sorted(owed["records"]))
+    manifest = load_phase(ctx)[0]
+    ready = set(_status_facts.ready_tasks(manifest))
+    if any(t["id"] in ready for t in _tasks(phase)):
+        return ("CI not dispatched yet: the deferred suites of %s have not "
+                "run green at this head; their green run dispatches" % (waiting,))
+    ctx["did"].append("CI dispatched over unsettled deferred suites of %s: no "
+                      "task is ready, so their run is not owed before sign-off"
+                      % (waiting,))
+    return None
+
+
+CI_PREFLIGHT_WAY_ON = ("Fix what the preflight names and run `next` again; "
+                       "the dispatch is not made while it fails.")
+
+
+def ci_preflight(ctx):
+    """Run `audit-status.py --gate --ci-job` over the conditions `ci.preflight`
+    names (`_config_rules.ci_preflight_setting`) before a dispatch: the stop
+    a failing gate, or an unreadable setting, makes - or None when it passed
+    or no preflight is set."""
+    conditions, problem = _config_rules.ci_preflight_setting(ctx["config"])
+    if problem:
+        return (E_STOPPED, "CI not dispatched: %s" % (problem,))
+    if conditions is None:
+        return None
+    code, out, err = run_verb(ctx, "audit-status.py", [
+        ctx["manifest"], "--gate", "--ci-job", "--fail-on",
+        ",".join(conditions)])
+    if code == 0:
+        return None
+    said = _clip(((out or "") + (err or "")).strip()
+                 or "exit %d" % (code,), 600)
+    return (E_STOPPED, "CI not dispatched: the preflight (audit-status.py "
+            "--gate --ci-job --fail-on %s) failed with exit %d:\n%s\n%s" % (
+                ",".join(conditions), code, said, CI_PREFLIGHT_WAY_ON))
 
 
 def ci_before_signoff(ctx, phase, at_commit=False):
@@ -23981,8 +24065,10 @@ def fold_deferred(ctx, manifest, phase, launch, result):
         ctx["did"].append("deferred suite(s) %s green at %s" % (
             ", ".join(sorted(owners)), str(launch.get("head") or "?")[:7]))
         if isinstance(queued, dict):
-            return finish_queued_fix(ctx, queued)
-        return None
+            stop = finish_queued_fix(ctx, queued)
+            if stop is not None:
+                return stop
+        return ci_after_deferred_green(ctx)
     tails = dict((s, _clip(str((ran.get(s) or {}).get("tail")
                                or "no exit recorded: the run did not reach it"),
                            DEFERRED_TAIL_BYTES)) for s in failing)

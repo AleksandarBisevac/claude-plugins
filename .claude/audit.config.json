@@ -30,6 +30,7 @@
     "cadence": {
       "closes": 1
     },
-    "workflow": "ci.yml"
+    "workflow": "ci.yml",
+    "preflight": ["invalid", "open-high-bugs"]
   }
 }

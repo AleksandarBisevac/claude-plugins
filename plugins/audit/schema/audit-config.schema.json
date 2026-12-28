@@ -585,7 +585,7 @@
       "properties": {
         "cadence": {
           "type": "object",
-          "description": "At a task close that makes it due the driver pushes the phase tip to ci/<phase>, dispatches the workflow there without waiting, and reads the run at the next close; a red files a bug, a run still going is left alone. Name closes, hours or both: either is enough. Neither, or a value below its minimum, is refused rather than read as landing only.",
+          "description": "When it is due - at a task close, once the head's deferred suites have run green, else at the green deferred run that settles them; never while the phase's deferred run is red; at the close itself when no task is ready, so that run is not owed - the driver pushes the phase tip to ci/<phase>, dispatches the workflow there without waiting, and reads the run at the next close; a red files a bug, a run still going is left alone. Name closes, hours or both: either is enough. Neither, or a value below its minimum, is refused rather than read as landing only.",
           "additionalProperties": true,
           "properties": {
             "closes": {
@@ -604,6 +604,12 @@
           "type": "string",
           "minLength": 1,
           "description": "The workflow file dispatched on ci/<phase>. Absent: ci.yml."
+        },
+        "preflight": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type": "string", "minLength": 1},
+          "description": "The audit-status --fail-on conditions the project's CI status step fails on. Before a cadence dispatch the driver runs audit-status --gate --ci-job --fail-on <these> locally; a failing gate stops the drive with its words and nothing is dispatched. Absent: no preflight."
         },
         "pushCarry": {
           "type": "boolean",

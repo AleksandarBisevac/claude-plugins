@@ -32944,6 +32944,112 @@ def _ci_by_flag(answers):
     return answer
 
 
+def _ci_deferred_rig(name, held, tasks, preflight=None, status=(0, "", "")):
+    """A driver under `ci.cadence` every close, nothing left out, whose
+    phase holds `tasks` and whose deferred record is `held`: task P1.1's
+    deferred record is run `r1`, owed until `checked` names it. `preflight`
+    is `ci.preflight`, `status` what `audit-status.py` answers. -> (M, ctx,
+    phase, dispatches, verb calls)."""
+    M, _w = _unit_driver(name)
+    phase = dict(_CI_PHASE, tasks=tasks)
+    _ci_seat(M, {"sha": None, "closes": 1}, phase)
+    M.git_head = lambda ctx: _HEAD_B
+    M.deferred_held = lambda ctx: held
+
+    def owed(phase_, checked):
+        records = {} if (checked or {}).get("P1.1") == "r1" else {"P1.1": "r1"}
+        return {"records": records, "suites": [], "by": {}, "widen": []}
+    M.deferred_owed = owed
+
+    def put(ctx, change, what):
+        change(held)
+    M.put_deferred = put
+    dispatches = []
+    M.ci_dispatch = lambda ctx, phase_, cadence: dispatches.append(
+        M.git_head(ctx)) or True
+    M.run_verb, verbs = _verb_rig({"audit-status.py": status})
+    ci = {"cadence": {"closes": 1}}
+    if preflight is not None:
+        ci["preflight"] = preflight
+    ctx = _unit_ctx(config={"ci": ci})
+    return M, ctx, phase, dispatches, verbs
+
+
+_CI_DONE = {"id": "P1.1", "status": "done", "blockedBy": []}
+_CI_READY = {"id": "P1.2", "status": "pending", "blockedBy": []}
+_CI_LAUNCH = {"owners": {"tests/test_x.py": ["P1.1"]}, "records": {"P1.1": "r1"},
+              "head": _HEAD_B, "token": "t1"}
+
+
+def _ci_deferred_settle_cases(check):
+    """A cadence dispatch waits for the head's deferred suites to run green,
+    never goes out over a red deferred run, and runs `ci.preflight` first."""
+    # Unsettled, a task ready: the close does not dispatch, the green fold does.
+    M, ctx, phase, sent, _v = _ci_deferred_rig(
+        "drive_phase_cid1", {}, [dict(_CI_DONE), dict(_CI_READY)])
+    said = _caught(M.ci_after_close, ctx, phase, {"id": "P1.1"})
+    at_close = list(sent)
+    folded = _caught(M.fold_deferred, ctx, {"phases": [phase]}, phase,
+                     dict(_CI_LAUNCH), {"suites": {"tests/test_x.py": {"code": 0}}})
+    check("cds1 a close with the head's deferred suites unsettled dispatches "
+          "nothing and says why, and the fold of their green run at that head "
+          "dispatches it: %r" % ((said, at_close, folded, sent, ctx["did"]),),
+          said is None and at_close == [] and folded is None
+          and sent == [_HEAD_B]
+          and sum("have not run green" in d for d in ctx["did"]) == 1)
+    # Twin: already settled at the close - dispatched there, once.
+    M, ctx, phase, sent, _v = _ci_deferred_rig(
+        "drive_phase_cid2", {"checked": {"P1.1": "r1"}},
+        [dict(_CI_DONE), dict(_CI_READY)])
+    said = _caught(M.ci_after_close, ctx, phase, {"id": "P1.1"})
+    check("cds2 a close whose deferred suites already ran green at the head "
+          "dispatches at that close: %r" % ((said, sent, ctx["did"]),),
+          said is None and sent == [_HEAD_B])
+    # A red deferred run holds the dispatch, settled records or not.
+    M, ctx, phase, sent, _v = _ci_deferred_rig(
+        "drive_phase_cid3", {"checked": {"P1.1": "r1"}, "red": {
+            "head": _HEAD_B, "failing": {"tests/test_x.py": ["P1.1"]}}},
+        [dict(_CI_DONE), dict(_CI_READY)])
+    said = _caught(M.ci_after_close, ctx, phase, {"id": "P1.1"})
+    check("cds3 no dispatch while the phase's deferred run is red, and the "
+          "did-line names its failing suite: %r" % ((said, sent, ctx["did"]),),
+          said is None and sent == []
+          and sum("deferred run is red" in d and "tests/test_x.py" in d
+                  for d in ctx["did"]) == 1)
+    # No task ready: the deferred run is not owed, so the close dispatches and
+    # says the suites are unsettled.
+    M, ctx, phase, sent, _v = _ci_deferred_rig(
+        "drive_phase_cid4", {}, [dict(_CI_DONE)])
+    said = _caught(M.ci_after_close, ctx, phase, {"id": "P1.1"})
+    check("cds4 with no task ready the close dispatches over unsettled "
+          "deferred suites and says so: %r" % ((said, sent, ctx["did"]),),
+          said is None and sent == [_HEAD_B]
+          and sum("unsettled deferred suites" in d for d in ctx["did"]) == 1)
+    # A failing preflight stops with the gate's words and dispatches nothing.
+    M, ctx, phase, sent, verbs = _ci_deferred_rig(
+        "drive_phase_cid5", {"checked": {"P1.1": "r1"}},
+        [dict(_CI_DONE), dict(_CI_READY)],
+        preflight=["invalid", "open-high-bugs"],
+        status=(1, "[audit-status] GATE FAIL: open-high-bugs (BUG-9)\n", ""))
+    said = _caught(M.ci_after_close, ctx, phase, {"id": "P1.1"})
+    asked = [a for s_, a, _i in verbs if s_ == "audit-status.py"]
+    check("cds5 a ci.preflight condition that fails stops with the gate's "
+          "reason and dispatches nothing: %r" % ((said, sent, asked),),
+          isinstance(said, tuple) and said[0] == M.E_STOPPED
+          and "open-high-bugs (BUG-9)" in said[1] and sent == []
+          and asked == [["audit-plan.json", "--gate", "--ci-job", "--fail-on",
+                         "invalid,open-high-bugs"]])
+    # Twin: the same preflight passing dispatches.
+    M, ctx, phase, sent, verbs = _ci_deferred_rig(
+        "drive_phase_cid6", {"checked": {"P1.1": "r1"}},
+        [dict(_CI_DONE), dict(_CI_READY)],
+        preflight=["invalid", "open-high-bugs"])
+    said = _caught(M.ci_after_close, ctx, phase, {"id": "P1.1"})
+    check("cds6 a passing ci.preflight lets the dispatch go out: %r"
+          % ((said, sent),), said is None and sent == [_HEAD_B]
+          and sum(s_ == "audit-status.py" for s_, _a, _i in verbs) == 1)
+
+
 def _ci_no_dead_end_units(check, M):
     """A CI read never leaves a phase with no way on: whatever could not be
     read at the sign-off commit is recorded with a basis quoting the tool, and
@@ -39739,7 +39845,8 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("frb-block", "_fix_base_red_cases"),
           ("cid-block", "_comment_id_cases"),
           ("dh-block", "_diff_header_cases"),
-          ("cis-block", "_comment_scope_cases"))
+          ("cis-block", "_comment_scope_cases"),
+          ("cds-block", "_ci_deferred_settle_cases"))
 
 
 def _ewr_no_json_cases(check):

@@ -156,7 +156,7 @@ REVIEW_PER_TASK_MODES = ("always", "phase", "signals")
 # driver's other act on the remote is switched on, and it lives beside the
 # cadence because both are the project saying "the driver may push" - absent,
 # the driver pushes nothing of its own accord.
-KNOWN_CI = {"cadence", "workflow", "pushCarry"}
+KNOWN_CI = {"cadence", "workflow", "pushCarry", "preflight"}
 KNOWN_CI_CADENCE = {"closes", "hours"}
 CI_WORKFLOW_DEFAULT = "ci.yml"
 
@@ -284,6 +284,35 @@ def ci_cadence_setting(config):
     return {"closes": closes if "closes" in raw else None,
             "hours": hours if "hours" in raw else None,
             "workflow": workflow.strip()}, None
+
+
+def ci_preflight_setting(config):
+    """`(conditions, problem)` - `ci.preflight` as `config` sets it: `None`
+    when the key is absent (a dispatch runs no local status gate first), else
+    the list of `audit-status.py --fail-on` conditions the project's CI status
+    step fails on, in order, duplicates dropped; `(None, problem)` for a value
+    that is not a non-empty list of non-empty strings. The names are not
+    checked here: `audit-status.py` is the reader of them, and refuses an
+    unknown one when the preflight runs it.
+
+    REFUSED, NOT FOLDED INTO ABSENT: an empty list or a bare string read as
+    "no preflight" would be a setting that silently checks nothing while
+    reading like a decision."""
+    block = (config or {}).get("ci")
+    if not isinstance(block, dict) or "preflight" not in block:
+        return None, None
+    raw = block["preflight"]
+    if not (isinstance(raw, list) and raw
+            and all(isinstance(c, str) and c.strip() for c in raw)):
+        return None, ("ci.preflight is %r, not a non-empty list of "
+                      "audit-status --fail-on conditions - fix the config "
+                      "(/audit:doctor names it), or leave the key out for no "
+                      "preflight" % (raw,))
+    seen = []
+    for c in raw:
+        if c.strip() not in seen:
+            seen.append(c.strip())
+    return seen, None
 
 
 def carry_push_setting(config):
@@ -1047,6 +1076,10 @@ def _check_ci(ci, findings, warnings):
                 warnings.append("unknown ci.cadence key %r" % k)
     if "pushCarry" in ci:
         _push, problem = carry_push_setting({"ci": ci})
+        if problem:
+            findings.append(problem)
+    if "preflight" in ci:
+        _conditions, problem = ci_preflight_setting({"ci": ci})
         if problem:
             findings.append(problem)
     if "cadence" in ci:
