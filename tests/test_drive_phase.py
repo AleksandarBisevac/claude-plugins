@@ -9210,8 +9210,11 @@ def _pv_unit_cases(check):
           and noted == ["P1.1"] and held == {}
           and standing[0] is None and "absent from the journal" in str(standing[1]))
 
+    took_args = []
+
     def took(_ctx, script, args, flag, text):
         calls.append(args[1])
+        took_args.append(list(args))
         return "re-opened", None
     M._verb_with_text = took
     del calls[:]
@@ -9238,6 +9241,11 @@ def _pv_unit_cases(check):
           and (fixes["P1.1"] or {}).get("findings") == ["P1-R5"]
           and (fixes["P1.1"] or {}).get("from") == by_id["P1.1"]["commit"]
           and fixes["P1.2"] is None and held == {})
+    hands = [a[a.index("--hands"):a.index("--hands") + 2] if "--hands" in a
+             else None for a in took_args]
+    check("hb1 the hand-back's re-open carries --hands with the findings it hands "
+          "its holder, so the verb writes heldBy on each in its own write: %r"
+          % (hands,), hands == [["--hands", "P1-R5"]])
 
     def reset():
         del calls[:]
@@ -23756,6 +23764,41 @@ def _findings_units(check, M):
                      "the open ones no fix task names: P1-R1; P1-R2 already names "
                      "a fix task (P1.5), so it is dispositioned at sign-off "
                      "rather than given a second")
+
+    # A finding a re-open handed back (`heldBy`) while its holder is live.
+    first = _unit_phase()["tasks"][0]
+    held_live = _unit_phase(tasks=[dict(first, status="in_progress", commit=None)],
+                            findings=[dict(med, heldBy=first["id"]), low])
+    offered_hb, handed_hb = M.triage_findings(held_live)
+    check("hb2 a finding whose heldBy names a re-opened (in progress) task is "
+          "handed, not offered a fix: %r" % ((offered_hb, handed_hb),),
+          [f["id"] for f in offered_hb] == ["P1-R2"]
+          and [(f["id"], f.get("heldBy")) for f in handed_hb]
+          == [("P1-R1", first["id"])])
+    held_done = _unit_phase(tasks=[dict(first, status="done")],
+                            findings=[dict(med, heldBy=first["id"]), low])
+    offered_hd, handed_hd = M.triage_findings(held_done)
+    check("hb3 THE TWIN: once that holder is done again it holds nothing, so the "
+          "finding is offered again: %r" % ((offered_hd, handed_hd),),
+          [f["id"] for f in offered_hd] == ["P1-R1", "P1-R2"] and handed_hd == [])
+
+    # Who fixed a withdrawn finding: `heldBy` first, the journal for a plan
+    # written before the field.
+    fb_tasks = [{"id": "P1.1", "status": "done", "commit": "a" * 40},
+                {"id": "P1.2", "status": "done", "commit": "b" * 40},
+                {"id": "P1.3", "status": "in_progress", "commit": None}]
+    journal = {"P1-R1": ["P1.1"]}
+
+    def fb_phase(finding):
+        return {"id": PHASE, "tasks": fb_tasks, "review": {"findings": [finding]}}
+    got = (M.fixed_by(fb_phase(dict(med, heldBy="P1.2")), journal, "P1-R1"),
+           M.fixed_by(fb_phase(dict(med)), journal, "P1-R1"),
+           M.fixed_by(fb_phase(dict(med, heldBy="P1.3")), journal, "P1-R1"))
+    check("hb4 fixed_by names the heldBy task once it is done at a commit of its "
+          "own (P1.2, not the journal's P1.1); with no heldBy it reads the "
+          "journal's last hand-back (P1.1); a heldBy holder still running fixed "
+          "nothing: %r" % (got,),
+          got == ("P1.2", "P1.1", None))
 
 
 def _decline_units(check, M):

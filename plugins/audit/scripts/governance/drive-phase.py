@@ -19688,7 +19688,8 @@ def fix_refusal(pending, fixes):
     but the verb refuses it a second task: it is said to name one, and to be
     dispositioned at sign-off, never to be "not open" when it is."""
     found = list(pending.get("findings") or []) + list(pending.get("handed") or [])
-    named = dict((f.get("id"), f.get("fixTask")) for f in found if not fix_takes(f))
+    named = dict((f.get("id"), f.get("heldBy") or f.get("fixTask"))
+                 for f in found if not fix_takes(f) or f.get("heldBy"))
     open_ids = [f.get("id") for f in pending.get("findings") or [] if fix_takes(f)]
     taken = [f for f in fixes if f in named]
     unknown = [f for f in fixes if f not in open_ids and f not in named]
@@ -20821,27 +20822,19 @@ def open_findings(phase):
 TRIAGE_FINDING_KEYS = ("id", "severity", "file", "issue", "fixTask")
 
 
-def live_fix_task(phase, finding):
-    """The task the finding's `fixTask` names while it is still to run -
-    pending or in progress - else None. A fix task that never landed (closed
-    --no-change, cancelled) leaves the finding open for a disposition; a live
-    one is the finding's answer, still being carried out."""
-    tid = finding.get("fixTask")
-    if not tid:
-        return None
-    return next((t for t in _tasks(phase) if t.get("id") == tid
-                 and t.get("status") in ("pending", "in_progress")), None)
-
-
 def triage_findings(phase):
     """`(offered, handed)` - the open findings the triage offers a word on,
-    and those already handed to a live fix task, which it offers neither `fix`
-    nor a sign-off disposition: their answer is the task, and the drive runs
-    it before the triage comes back."""
+    and those a live task holds (`_phases.live_holder`: a pending or running
+    fix task, or the task a re-open handed it back to), which it offers neither
+    `fix` nor a sign-off disposition: their answer is the task, and the drive
+    runs it before the triage comes back."""
     offered, handed = [], []
     for finding in open_findings(phase):
         entry = dict((k, finding.get(k)) for k in TRIAGE_FINDING_KEYS)
-        (handed if live_fix_task(phase, finding) else offered).append(entry)
+        holder = _phases.live_holder(phase, finding)
+        if holder is not None and holder.get("id") != finding.get("fixTask"):
+            entry["heldBy"] = holder.get("id")
+        (handed if holder is not None else offered).append(entry)
     return offered, handed
 
 
@@ -20927,7 +20920,8 @@ def finding_lines(found, pending, offer=True):
             TRIAGE_LINE_BYTES - len(options)) + options)
     for f in pending.get("handed") or []:
         lines.append(_clip("  %s %s - handed to %s, which runs before sign-off"
-                           % (f.get("id"), f.get("severity"), f.get("fixTask")),
+                           % (f.get("id"), f.get("severity"),
+                              f.get("heldBy") or f.get("fixTask")),
                            TRIAGE_LINE_BYTES))
     for f in pending.get("carried") or []:
         lines.append(_clip("  %s - carried to %s, recorded so at sign-off"
@@ -21447,13 +21441,21 @@ def finding_note(phase, handed, finding, verdict, head):
     return None
 
 
+def review_finding(phase, fid):
+    """The finding `fid` of `phase`'s review, or {} when it holds none."""
+    return dict((f.get("id"), f) for f in (phase.get("review") or {}).get(
+        "findings") or [] if isinstance(f, dict)).get(fid) or {}
+
+
 def fixed_by(phase, handed, fid):
-    """The task a withdrawn finding was fixed by: the last task it was handed
-    back to, once that task is done again at a commit of its own - the pass
-    then re-read the fix and found the defect gone. None otherwise, and the
-    withdrawal is a note."""
+    """The task a withdrawn finding was fixed by: the task holding it
+    (`heldBy`), or - for a finding with no `heldBy` - the last task the
+    journal shows it handed back to, once that task is done again at a commit
+    of its own - the pass then re-read the fix and found the defect gone. None
+    otherwise, and the withdrawal is a note."""
     tasks = dict((t["id"], t) for t in _tasks(phase))
-    tid = (handed.get(fid) or [None])[-1]
+    tid = review_finding(phase, fid).get("heldBy") \
+        or (handed.get(fid) or [None])[-1]
     task = tasks.get(tid) or {}
     return tid if task.get("status") == "done" and task.get("commit") else None
 
@@ -21476,7 +21478,7 @@ def sort_findings(ctx, phase, head, record):
     cache, verdicts = {}, held_verdicts(ctx, phase, head)
     for finding in open_findings(phase):
         fid = finding["id"]
-        if live_fix_task(phase, finding):
+        if _phases.live_holder(phase, finding):
             continue
         verdict = verdicts.get(fid)
         note = finding_note(phase, handed, finding, verdict, head)
@@ -21510,7 +21512,7 @@ def noted_now(ctx, phase, head, reviewed):
         return {}
     verdicts = held_verdicts(ctx, phase, head)
     return dict((f["id"], note) for f in open_findings(phase)
-                if not live_fix_task(phase, f)
+                if not _phases.live_holder(phase, f)
                 for note in [finding_note(phase, handed, f, verdicts.get(f["id"]),
                                           head)] if note is not None)
 
@@ -22006,14 +22008,16 @@ def held_here(ctx, phase, task, fid):
     `finding_holder`, `(False, None)` when another task or none is, or
     `(None, why)` when the journal, the plan or git could not say. A
     hand-back mark that names a finding several tasks hold is read through
-    the same rule, so only the holder's dispatch carries it."""
+    the same rule, so only the holder's dispatch carries it. A finding whose
+    `heldBy` names a task is held by that task, which the re-open wrote."""
+    finding = review_finding(phase, fid) or None
+    if finding is None:
+        return None, "the phase review holds no finding %s" % (fid,)
+    if finding.get("heldBy"):
+        return finding.get("heldBy") == task, None
     carried, _handed, why = reopen_record(ctx, phase)
     if why is not None:
         return None, why
-    finding = dict((f.get("id"), f) for f in (phase.get("review") or {}).get(
-        "findings") or [] if isinstance(f, dict)).get(fid)
-    if finding is None:
-        return None, "the phase review holds no finding %s" % (fid,)
     owners, why = finding_owners(ctx, task_commits(phase, carried), finding)
     if owners is None:
         return None, why
@@ -22028,6 +22032,9 @@ def hand_back(ctx, phase, head, blocking):
     re-opened, so the drive starts it and its writer takes the findings,
     noted on the start the re-open closes (`REVIEW_FIX`): its findings, the
     commit it carried and its last writer session, read before the re-open.
+    The re-open passes the findings as `--hands`, so the verb writes the
+    holder on each finding (`heldBy`) in its own write, and a finding another
+    live task holds is the verb's refusal, relayed as the stop.
     The other owners are neither noted nor re-opened. The re-open row the
     verb journals is what makes the note a hand-back (`reopen_record`,
     `standing_review_fix`), so a re-open the verb refused leaves a note no
@@ -22076,7 +22083,8 @@ def hand_back(ctx, phase, head, blocking):
         if stop is not None:
             return stop
         _out, stop = _verb_with_text(
-            ctx, "audit-task.py", _task_args(ctx, "reopen", tid), "--reason",
+            ctx, "audit-task.py", _task_args(ctx, "reopen", tid, "--hands",
+                                              ",".join(by_task[tid])), "--reason",
             REOPEN_REASON % (finding_list(by_task[tid]), head[:12]))
         if stop is not None:
             return stop
@@ -24897,7 +24905,7 @@ def deferred_red_answer(ctx, manifest, phase, pending, answer, reason):
         return fix_refused_filing(ctx, phase)
     if answer == "fix":
         open_ids = set(f["id"] for f in open_findings(phase)
-                       if live_fix_task(phase, f) is None)
+                       if _phases.live_holder(phase, f) is None)
         ids = [i for i in pending.get("findings") or [] if i in open_ids]
         if not ids:
             return _stopped(ctx, "owed-decision", "deferred-red was answered fix, and the phase "
