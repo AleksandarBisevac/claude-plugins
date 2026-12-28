@@ -3759,7 +3759,8 @@
       "P233.13",
       "P235.1",
       "P235.7",
-      "P235.9"
+      "P235.9",
+      "P231.6"
     ],
     "plugins/audit/SECURITY.md": [
       "P72.1"
@@ -4332,7 +4333,8 @@
       "P233.2",
       "P233.3",
       "P235.3",
-      "P235.5"
+      "P235.5",
+      "P231.6"
     ],
     "plugins/audit/commands/usage.md": [
       "P26.2",
@@ -5211,7 +5213,8 @@
       "P235.6",
       "P235.8",
       "P235.9",
-      "P235.10"
+      "P235.10",
+      "P231.23-t0r"
     ],
     "plugins/audit/reference/phase-signoff.md": [
       "P61.5",
@@ -19394,7 +19397,8 @@
       "P211.15-nnq",
       "P215.40-8u5",
       "P224.16-m69",
-      "P229.2"
+      "P229.2",
+      "P231.6"
     ],
     "tools/demo/gen-demo-usage.py": [
       "P131.2",
@@ -22080,6 +22084,9 @@
     ],
     "plugins/audit/scripts/governance/_git_paths.py": [
       "P231.19"
+    ],
+    "changelog.d/P231.23-t0r.fixed.md": [
+      "P231.23-t0r"
     ]
   },
   "bugs": [
