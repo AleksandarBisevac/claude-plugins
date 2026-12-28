@@ -7272,7 +7272,7 @@ whose reading has no comparable base run (`no-base`, `not-knowable`) otherwise h
 per start (`base_reading_for`, `measure_base`): `run-test-gate.py --base-of` over the red run, in a
 detached tree at the red run's own recorded head - never at the current HEAD - built outside the
 repository and removed after (`remove_base_tree`, through `_worktrees.tree_unsettled`). The identity
-the measurement checks is the code the red ran on: `code_moved` compares the red's head with HEAD
+the measurement checks is the code the red ran on: `_verdict_binding.code_moved` compares the red's head with HEAD
 with the recorder's own paths left out (`_evidence_io.recorded_paths` - the plan, its shards, the
 journal and the filed returns' folder, never the rest of the evidence directory - the same
 narrowing `run-test-gate.py` and `_tree_stamp` use), so a HEAD the drive's own record commit of the red moved
@@ -7360,7 +7360,7 @@ reading the plan's records can be red at the base while the base commit's code i
 it decides `gate-red-base`, the drive reads the red's own row (`records_red`). If every failing
 line of every red step reports at least one path (`reported_paths`: a `path:LINE`, or the `FOUND
 path` a scan prints - never a path the case description merely quotes), and every path it reports
-lies in the plan's own records (`_evidence_io.recorded_paths`, tested by `under_recorded`, the predicate `code_moved` asks
+lies in the plan's own records (`_evidence_io.recorded_paths`, tested by `_verdict_binding.recorded_path`, the predicate `code_moved` asks
 too), the decision carries those paths under `records`. Its line and its did-line then say the
 red is in the plan's own records, not the base commit's (`RECORDS_RED_STEP`, `records_said`). Its
 signal and answers stay `gate-red-base`'s, because no writer session edits what the drive
@@ -8478,6 +8478,19 @@ arithmetic handed out as a function of a file list - the recorder's paths left o
 tree named - and is THE ONE reading a writer's claim record is taken and asked with: the drive
 stamping a return, `file-return` taking one a return did not carry, and the close and the commit
 asking a record's own files. Its cases are `tests/test__verdict_binding.py`.
+
+It also holds the one code identity, the answer to "do two commits or trees hold the same code":
+`code_key` (a commit through `_tree_stamp.commit_digest`, a live tree through `content_digest`,
+both with `_evidence_io.recorded_paths` left out, so a commit and a clean checkout of it get one
+key; `None` with the reason when the content is unestablished, which `same_code_key` never reads
+as equal), `code_moved` (`same`, `moved` or `unestablished` between two commits, from one
+`git diff --name-only`, each path spelled the plan's way through `hooks/_config.py`'s
+`checkout_top`/`git_to_plan` and optionally narrowed to a declared scope), and `same_tree`, the
+whole-tree identity for a reader of the committed plan such as CI, where a record-only commit is a
+move. `run-test-gate.py`'s `reuse_identity` takes its content through `code_key`, and the drive's
+base measurement and records-red reading ask `code_moved` and `recorded_path`. The limit they
+share: a check that reads the plan while its command names no recorder path is not re-measured
+by a record-only change; `grades_left_out` is the escape.
 
 ### `plugins/audit/scripts/governance/_trail_audit.py`
 Whether the audit trail is complete, computed by reading the plan against the journal rather

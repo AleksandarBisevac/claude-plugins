@@ -143,6 +143,7 @@ import _worktrees  # noqa: E402  (list_worktrees/read_provenance: the task's wav
 import _tree_stamp  # noqa: E402  (the ONE tree identity: porcelain + the three fields)
 import _proc_group  # noqa: E402  (a child tree stopped whole; a stop signal as an exception)
 import _evidence_io as _ev  # noqa: E402  (where a run is recorded, and the pointer)
+import _verdict_binding as _vb  # noqa: E402  (code_key: the one content identity, recorder paths left out)
 import _journal_io  # noqa: E402  (VALUE_TRUNCATED: the mark a row's clipped line ends in)
 import _manifest_io as _mio  # noqa: E402  (dual-format loader: single file OR shards)
 import _manifest_vocab as _vocab  # noqa: E402  (_strip_line_suffix: one reading of a
@@ -4067,9 +4068,9 @@ def reuse_identity(project, manifest_path, manifest, commands, owns, group=None,
     (they name the project's recorder paths, project-relative), and the content
     read is the tree's, because the tree is what the commands run over.
     """
-    excluded, unexcluded = _ev.recorded_paths(project, manifest_path)
-    content, cbasis = _tree_stamp.content_digest(
-        project if tree is None else tree, excluded=excluded)
+    code = _vb.code_key(project, manifest_path, tree=tree)
+    excluded, unexcluded = code["excluded"], code["unexcluded"]
+    content, cbasis = code["key"], code["basis"]
     build = ((manifest.get("meta") or {}).get("buildCommands") or {})
     if not isinstance(build, dict):
         build = {}

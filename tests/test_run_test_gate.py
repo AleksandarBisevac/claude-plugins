@@ -19267,11 +19267,70 @@ def _rcp_repo():
     return root, mp, shard
 
 
+# `reuse_identity`'s key over `_reuse_pin_repo`, as the gate computed it
+# before its content went through `_verdict_binding.code_key`: a recorded run's
+# key has to keep matching, so this literal never changes with a refactor.
+REUSE_KEY_PIN = ("1:sha256:"
+                 "e15cb5e88b827bce22f364d36afc4f464b48f139382e38640856ded96c7d35d8")
+
+
+def _reuse_pin_repo(root):
+    """A fixed plan, a fixed source file and a journal line, committed: every
+    byte the reuse key reads is pinned, the recorder's journal included."""
+    files = {
+        "src/a.py": "x = 1\n",
+        "docs/audit/audit-plan.json": json.dumps(
+            {"meta": {"version": 3, "buildCommands": {"ok": "true"}},
+             "phases": [{"id": "P1", "title": "one",
+                         "shard": "phases/P1.json"}]}, sort_keys=True),
+        "docs/audit/phases/P1.json": json.dumps(
+            {"id": "P1", "title": "one", "status": "in_progress",
+             "testGate": ["ok"], "tasks": []}, sort_keys=True),
+        "docs/audit/journal/2026-12.t.jsonl": "{}\n",
+    }
+    for rel, text in sorted(files.items()):
+        path = os.path.join(root, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", newline="\n") as fh:
+            fh.write(text)
+    _harness.git(None, "init", "-q", root, prefix=_PLAIN_GIT)
+    for arg in (["add", "--", "docs", "src"],
+                ["-c", "user.email=fixture@example.com",
+                 "-c", "user.name=Fixture", "-c", "commit.gpgsign=false",
+                 "commit", "-qm", "fixture"]):
+        _harness.git(root, *arg, prefix=_PLAIN_GIT)
+    return os.path.join(root, "docs", "audit", "audit-plan.json")
+
+
+def _reuse_key_pin_case(check):
+    """(rkp1) The reuse key of a fixed tree is the literal it was before the
+    content went through the shared code identity. THE TWIN: one byte of code
+    changed gives another key, so the pin is not a constant the function
+    ignores."""
+    root = _harness.fixture_root("rtg-reuse-pin-")
+    try:
+        mp = _reuse_pin_repo(root)
+        manifest = {"meta": {"version": 3, "buildCommands": {"ok": "true"}}}
+        key = M.reuse_identity(root, mp, manifest, [("ok", "true")],
+                               ["src/a.py"])["key"]
+        with open(os.path.join(root, "src", "a.py"), "w") as fh:
+            fh.write("x = 2\n")
+        moved = M.reuse_identity(root, mp, manifest, [("ok", "true")],
+                                 ["src/a.py"])["key"]
+    finally:
+        _harness.remove_tree(root)
+    check("rkp1 the reuse key of a fixed tree is the pinned literal; THE "
+          "TWIN, a changed code byte gives another key: %r"
+          % ((key, moved),),
+          key == REUSE_KEY_PIN and moved not in (None, REUSE_KEY_PIN))
+
+
 def _recorded_paths_cases(check):
     """(rcp) The set of paths a recorded run writes is what `recorded_paths`
     names - measured by git status over a task, a phase and a full run - and
     the plan's meta moves across each run only in the keys the recorder
     writes itself, so the reuse key a run is matched on holds still."""
+    _reuse_key_pin_case(check)
     root, mp, _shard = _rcp_repo()
     try:
         def meta_now():

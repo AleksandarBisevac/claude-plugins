@@ -293,7 +293,7 @@ verb writes and refuses, and what the run commands leave behind, is
         HEAD that moved only inside the paths the recorder writes (the plan, the
         journal, the filed returns - `_evidence_io.recorded_paths`), as the drive's own
         record commit of the red does, is measured; one that moved anything else,
-        or that git cannot compare with it, is not (`code_moved`).
+        or that git cannot compare with it, is not (`_verdict_binding.code_moved`).
         A red whose base commit fails every case it fails stops as
         `gate-red-base`, with no session sent. A red no step of which can be run
         again at the base - its runner named no failing suite, or nothing can spell

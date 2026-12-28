@@ -45320,22 +45320,73 @@ def _base_record_commit_cases(check):
 
     ctx2 = {"gitRoot": root2, "project": root2, "manifest": mpath2,
             "config": {}}
-    asked = getattr(M2, "code_moved", None)
-    answers = ([asked(ctx2, red_head2, red_head2),
-                asked(ctx2, red_head2, moved2),
-                asked(ctx2, "0123456789abcdef0123", moved2),
-                asked(ctx2, None, moved2)] if asked else ["no code_moved"])
+    asked = getattr(getattr(M2, "_vb", None), "code_moved", None)
+
+    def ask(since, now):
+        return asked(ctx2["project"], ctx2["manifest"], since, now,
+                     config=ctx2["config"])
+    answers = ([ask(red_head2, red_head2), ask(red_head2, moved2),
+                ask("0123456789abcdef0123", moved2), ask(None, moved2)]
+               if asked else ["no code_moved"])
     check("brc5 HEAD asked whether it still holds the red's code: the same "
-          "commit is the same code; a code path moved, a head git cannot "
-          "compare and a head nobody recorded are each a sentence, never "
-          "the same code: %r" % (answers,),
-          len(answers) == 4 and answers[0] is None
-          and "src/other.txt" in str(answers[1])
-          and "git could not compare" in str(answers[2])
-          and "unrecorded head" in str(answers[3]))
+          "commit is 'same'; a code path moved is 'moved' naming it, and a "
+          "head git cannot compare or nobody recorded is 'unestablished', "
+          "never 'same': %r" % (answers,),
+          len(answers) == 4 and answers[0][0] == "same"
+          and answers[1][0] == "moved" and answers[1][1] == ["src/other.txt"]
+          and answers[2][0] == "unestablished"
+          and "git could not compare" in answers[2][2]
+          and answers[3][0] == "unestablished")
     _base_twice_unmeasurable_case(check, k02)
     _base_new_start_case(check)
     _base_nested_project_case(check)
+    _member_move_records_case(check)
+
+
+def _member_move_records_case(check):
+    """`advance_member` reads a head moved by the member tree's own records as
+    no move, and a head moved by a recorder path outside those records as a
+    move - its record definition is `member_records`, not the code identity's
+    recorder paths. THE TWIN: the same check, a path the member's records do
+    not hold."""
+    M, why = _load("drive_phase_member_move_records")
+    if M is None:
+        check("mmr1 the driver loads", False, why)
+        return
+    real_wt = M._worktrees
+    moved = []
+
+    class _Stop(Exception):
+        pass
+
+    class _Mover(object):
+        def __getattr__(self, name):
+            return getattr(real_wt, name)
+
+        @staticmethod
+        def advance_task_tree(tree, task_id, head, **_kw):
+            moved.append(head)
+            raise _Stop()
+    M._worktrees = _Mover()
+    M.member_base = lambda ctx, task: "1111111111"
+    M.git_head = lambda ctx: "2222222222"
+    M.member_records = lambda ctx: ["docs/audit/phases/P1.json"]
+    answers = []
+    for changed in (["docs/audit/phases/P1.json"],
+                    ["docs/audit/journal/2026-12.x.jsonl"]):
+        M._changed_between = (lambda where, a, b, paths=None, c=changed:
+                              (list(c), ""))
+        del moved[:]
+        try:
+            answers.append((M.advance_member({"gitRoot": "/nowhere"},
+                                             {"id": "P1.1"}, "/nowhere"),
+                            len(moved)))
+        except _Stop:
+            answers.append(("moved", len(moved)))
+    check("mmr1 a head moved only by the member tree's records is no move; "
+          "THE TWIN, a recorder path outside those records moves the tree "
+          "once: %r" % (answers,),
+          answers == [(None, 0), ("moved", 1)])
 
 
 def _base_nested_project_case(check):
@@ -45345,7 +45396,8 @@ def _base_nested_project_case(check):
     recorder's paths is the same code only once the two are put in one
     frame; THE TWIN, a commit of the nested project's code is a move."""
     M, why = _load("drive_phase_base_nested")
-    if M is None or getattr(M, "code_moved", None) is None:
+    if M is None or getattr(getattr(M, "_vb", None), "code_moved",
+                            None) is None:
         check("brc6 the driver loads, with code_moved", False,
               why or "no code_moved")
         return
@@ -45365,18 +45417,18 @@ def _base_nested_project_case(check):
     _harness.git(root, "add", "-A", "--", "sub/src/f1.txt")
     _harness.git(root, "commit", "-qm", "a change to the code")
     code = _git_out(root, "rev-parse", "HEAD").strip()
-    ctx = {"gitRoot": root, "project": project, "manifest": mpath,
-           "config": {}}
     try:
-        answers = [M.code_moved(ctx, red, recorded), M.code_moved(ctx, red, code)]
+        answers = [M._vb.code_moved(project, mpath, red, recorded),
+                   M._vb.code_moved(project, mpath, red, code)]
     except Exception as exc:                                   # noqa: BLE001
         answers = ["raised %s: %s" % (type(exc).__name__, exc)]
     check("brc6 a project nested in a subdirectory of its repository, HEAD "
           "moved by a commit of only the recorder's paths, is the same code; "
           "THE TWIN, HEAD moved by a commit of the project's code is a move "
           "naming that path: %r" % ((red[:12], recorded[:12], answers),),
-          recorded != red and len(answers) == 2 and answers[0] is None
-          and "f1.txt" in str(answers[1]))
+          recorded != red and len(answers) == 2
+          and answers[0][0] == "same" and answers[1][0] == "moved"
+          and answers[1][1] == ["src/f1.txt"])
 
 
 def _base_twice_unmeasurable_case(check, k02):
@@ -47987,7 +48039,17 @@ def _bts_hand_off_case(check, M, cut):
     """(bts17) `take_base` over a cut setup keeps the cut on the start's mark
     undone, which is what makes the caller launch the background base."""
     ran, kept = [], {}
-    M.code_moved = lambda ctx, since, now: None
+    real_vb = M._vb
+
+    class _SameCode(object):
+        # The drive's own `_vb`, answering 'same' for the code identity only.
+        def __getattr__(self, name):
+            return getattr(real_vb, name)
+
+        @staticmethod
+        def code_moved(*_a, **_k):
+            return "same", [], "the same commit"
+    M._vb = _SameCode()
     M.tree_head = lambda ctx, tree: "abcdef0123"
 
     def remove(ctx, holder):

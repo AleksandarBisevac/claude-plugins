@@ -6749,7 +6749,17 @@ def measure_base(ctx, phase, row, tree=None, placed=None, started=None,
     any tree is built in it, `started(pid)` once the run's process does, so
     the caller can record both before anything can kill the run."""
     want = (row.get(_evio.BASE_RED_KEY) or {}).get("head")
-    moved = code_moved(ctx, want, tree_head(ctx, tree))
+    now = tree_head(ctx, tree)
+    verdict, _paths, basis = _vb.code_moved(ctx["project"], ctx["manifest"],
+                                            want, now, config=ctx["config"],
+                                            git=carry_git)
+    moved = None
+    if verdict != _vb.CODE_SAME:
+        moved = ("the red run was at %s and HEAD is %s now" % (
+            want or "an unrecorded head", now or "unknown")
+            if not want or not now else
+            "the red run was at %s and HEAD is %s now, %s" % (
+                want[:12], now[:12], _clip(basis, 200)))
     if moved is not None:
         return {"reading": None, "kept": None, "cut": None, "measurable": False,
                 "moved": True,
@@ -6773,52 +6783,6 @@ def measure_base(ctx, phase, row, tree=None, placed=None, started=None,
     return {"reading": reading, "said": said, "cut": cut,
             "measurable": measurable, "moved": False, "setup": setup,
             "kept": holder if kept is not None else None}
-
-
-def code_moved(ctx, since, now):
-    """None when HEAD `now` holds the code `since` held: the same commit, or
-    one that differs from it only inside the paths this plugin's recorder
-    writes (`_evidence_io.recorded_paths` - the plan, the journal, the filed
-    returns), as a record commit does. Else the sentence saying how HEAD
-    moved, or why that could not be told: a head nobody names, or git unable
-    to compare the two, is never read as the same code.
-
-    THE ONE READING of "did HEAD move under this run" wherever the run's
-    subject is the code rather than the commit. git prints the paths from the
-    checkout's top and the recorder names them from the project, so each
-    printed path is spelled the plan's way first (`_config.git_to_plan`): a
-    project nested in a larger repository leaves out its own records, and a
-    path outside the project, spelled with `../`, is never one of them."""
-    if not since or not now:
-        return "the red run was at %s and HEAD is %s now" % (
-            since or "an unrecorded head", now or "unknown")
-    if _evio.same_head(since, now):
-        return None
-    hc = _loader.load_hooks_config(modname="audit__config")
-    top = hc.checkout_top(ctx["gitRoot"]) or ctx["gitRoot"]
-    code, out, err = carry_git(top, [
-        "diff", "--name-only", "--no-renames", "-z", since, now])
-    if code != 0:
-        return ("the red run was at %s and HEAD is %s now, and git could not "
-                "compare the two (%s)" % (since[:12], now[:12], err))
-    recorded = _evio.recorded_paths(ctx["project"], ctx["manifest"],
-                                    ctx["config"])[0]
-    changed = [hc.git_to_plan(p, top, ctx["project"])
-               for p in out.decode("utf-8", "replace").split("\0") if p]
-    code_paths = [p for p in changed if not under_recorded(p, recorded)]
-    if not code_paths:
-        return None
-    return ("the red run was at %s and HEAD is %s now, moved outside the "
-            "recorder's paths: %s" % (since[:12], now[:12],
-                                      _clip(", ".join(code_paths), 160)))
-
-
-def under_recorded(path, recorded):
-    """Whether the project-relative `path` is one of the recorder's paths
-    `recorded` (`_evidence_io.recorded_paths`'s prefixes) or lies under one -
-    the one test `code_moved` and `records_red` both ask."""
-    return any(path == r or path.startswith(r.rstrip("/") + "/")
-               for r in recorded)
 
 
 # A path a failing line REPORTS, as the project spells it. A path is where the
@@ -6885,7 +6849,7 @@ def records_red(ctx, row):
             named = [p for p in (n[2:] if n.startswith("./") else n
                                  for n in reported_paths(str(line)))
                      if p not in own]
-            if not named or not all(under_recorded(p, recorded)
+            if not named or not all(_vb.recorded_path(p, recorded)
                                     for p in named):
                 return []
             found.update(named)
@@ -16667,6 +16631,10 @@ def advance_member(ctx, task, tree):
         return None
     records = member_records(ctx)
 
+    # Deliberately not `_verdict_binding.code_moved`: a record here is one of
+    # the member tree's own records (`member_records`), which the refresh
+    # below carries into the tree, not the recorder's paths that identity
+    # leaves out - a recorder path outside the member's records is a move.
     def is_record(rel):
         return _invariants.is_record_path(rel, records)
     # A head that moved by record alone - the drive's record commit before a
