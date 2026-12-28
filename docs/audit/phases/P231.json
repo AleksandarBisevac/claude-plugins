@@ -6746,6 +6746,11 @@
           "at": "2026-12-28T14:48:30Z",
           "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/reference/execute-task.md - quotes its text beside its path: '`jest`, `vitest` and `maestro`. The output decides'",
           "origin": "tool"
+        },
+        {
+          "at": "2026-12-28T21:10:02Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-28T21:09:18Z over scope 85d525445e22",
+          "origin": "drive"
         }
       ],
       "timing": {
@@ -9602,7 +9607,9 @@
       "files": [
         ".claude/hooks/guard-release.py",
         "tests/test_run_test_gate.py",
-        "changelog.d/P231.27-t0r.fixed.md"
+        "changelog.d/P231.27-t0r.fixed.md",
+        "tests/test__refs.py",
+        "tools/affected.py"
       ],
       "tests": {
         "mode": "regression",
@@ -9611,7 +9618,7 @@
         ],
         "expectRedFirst": false,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py"
+          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__refs.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -9657,6 +9664,20 @@
         {
           "at": "2026-12-28T19:59:07Z",
           "text": "skills choosing-what-to-optimize, running-resumable-sync-jobs inherited from the task the fixed findings were raised on",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__refs.py",
+          "reads": ".claude/hooks/guard-release.py",
+          "at": "2026-12-28T21:14:20Z",
+          "text": "declared to answer a reading: tests/test__refs.py reads .claude/hooks/guard-release.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": ".claude/hooks/guard-release.py",
+          "at": "2026-12-28T21:14:20Z",
+          "text": "declared to answer a reading: tools/affected.py reads .claude/hooks/guard-release.py - names its path and parses source in `_cases()`",
           "origin": "tool"
         }
       ],
@@ -11167,7 +11188,8 @@
       "files": [
         "tests/test__manifest_merge.py",
         "tests/test_run_test_gate.py",
-        "changelog.d/P231.51-t0r.fixed.md"
+        "changelog.d/P231.51-t0r.fixed.md",
+        "plugins/audit/scripts/manifest/_manifest_merge.py"
       ],
       "tests": {
         "mode": "regression",
@@ -11217,6 +11239,13 @@
         {
           "at": "2026-12-28T19:59:29Z",
           "text": "skills choosing-what-to-optimize, running-resumable-sync-jobs inherited from the task the fixed findings were raised on",
+          "origin": "tool"
+        },
+        {
+          "reader": "plugins/audit/scripts/manifest/_manifest_merge.py",
+          "reads": "tests/test__manifest_merge.py",
+          "at": "2026-12-28T21:14:20Z",
+          "text": "declared to answer a reading: plugins/audit/scripts/manifest/_manifest_merge.py reads tests/test__manifest_merge.py - quotes its text beside its path: 'the newest one'",
           "origin": "tool"
         }
       ],
@@ -13990,7 +14019,9 @@
         "tests/test__affected_tests.py",
         "tests/test__doctor_trail.py",
         "tests/test__held_reading.py",
-        "changelog.d/P231.94-t0r.fixed.md"
+        "changelog.d/P231.94-t0r.fixed.md",
+        "tools/affected.py",
+        "tests/_harness.py"
       ],
       "tests": {
         "mode": "regression",
@@ -13999,7 +14030,7 @@
         ],
         "expectRedFirst": false,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test__held_reading.py tests/test_run_test_gate.py tests/test__scoped_commit.py tests/test_audit_task.py tests/test__config.py tests/test__refs.py tests/test_drive_phase.py tests/test__affected_tests.py tests/test__doctor_trail.py"
+          "python3 tools/sweep-selftests.py tests/test__held_reading.py tests/test_run_test_gate.py tests/test__scoped_commit.py tests/test_audit_task.py tests/test__config.py tests/test__refs.py tests/test_drive_phase.py tests/test__affected_tests.py tests/test__doctor_trail.py tests/_harness.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -14094,6 +14125,20 @@
         {
           "at": "2026-12-28T20:00:39Z",
           "text": "skills choosing-what-to-optimize, running-resumable-sync-jobs, orchestrating-parallel-work inherited from the task the fixed findings were raised on",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/_harness.py",
+          "reads": "tools/prove-gates.py",
+          "at": "2026-12-28T21:14:20Z",
+          "text": "declared to answer a reading: tests/_harness.py reads tools/prove-gates.py - quotes its text beside its path: 'RED, WRONG CASE'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "tools/prove-gates.py",
+          "at": "2026-12-28T21:14:20Z",
+          "text": "declared to answer a reading: tools/affected.py reads tools/prove-gates.py - names its path and parses source in `_cases()`",
           "origin": "tool"
         }
       ],
@@ -14434,12 +14479,14 @@
     {
       "id": "P231.100-t0r",
       "title": "fix P231-R84: tools/_suite.py is red at 255d239; the task gate of P231.3 defe...",
-      "status": "pending",
+      "status": "in_progress",
       "description": "tools/_suite.py is red at 255d239; the task gate of P231.3 deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tools/_suite.py names a path at a line; tests/test_run_test_gate.py is in scope because the failing line 'FAIL tests/test_run_test_gate.py: exited 1' names it; the run reported failing tests/test_run_test_gate.py, cases tests/test_run_test_gate.py: FAIL grl4 a derived e2e step, whose own gate lists no e2e entr...\n\nAcceptance:\n(1) make tools/_suite.py pass at the phase head; the cause is in what P231.3 changed",
       "files": [
         "tools/_suite.py",
         "tests/test_run_test_gate.py",
-        "changelog.d/P231.100-t0r.fixed.md"
+        "changelog.d/P231.100-t0r.fixed.md",
+        "tools/prove-gates.py",
+        "tests/test__affected_tests.py"
       ],
       "tests": {
         "mode": "regression",
@@ -14448,7 +14495,7 @@
         ],
         "expectRedFirst": false,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py"
+          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__affected_tests.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -14461,14 +14508,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-28T21:15:39Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -14496,11 +14543,36 @@
           "at": "2026-12-28T20:00:50Z",
           "text": "skills choosing-what-to-optimize, running-resumable-sync-jobs, orchestrating-parallel-work inherited from the task the fixed findings were raised on",
           "origin": "tool"
+        },
+        {
+          "reader": "tools/prove-gates.py",
+          "reads": "tools/_suite.py",
+          "at": "2026-12-28T21:14:20Z",
+          "text": "declared to answer a reading: tools/prove-gates.py reads tools/_suite.py - quotes its text beside its path: 'def _selftest():'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__affected_tests.py",
+          "reads": "tools/_suite.py",
+          "at": "2026-12-28T21:14:20Z",
+          "text": "declared to answer a reading: tests/test__affected_tests.py reads tools/_suite.py - quotes its text beside its path: '_HERE = os.path.dirname(os.path.abspath(__file__))'",
+          "origin": "tool"
         }
       ],
       "fixes": [
         "P231-R84"
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-28T21:15:39Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-28T21:15:39Z",
+        "dirtyPaths": 7,
+        "record": "cf76a389fb8ecb2380e1d606523f7c74"
+      }
     },
     {
       "id": "P231.101-t0r",
@@ -14866,7 +14938,8 @@
       "files": [
         "tools/check-git-pipeline.py",
         "tests/test_run_test_gate.py",
-        "changelog.d/P231.106-t0r.fixed.md"
+        "changelog.d/P231.106-t0r.fixed.md",
+        "tools/prove-gates.py"
       ],
       "tests": {
         "mode": "regression",
@@ -14923,6 +14996,13 @@
           "at": "2026-12-28T20:01:33Z",
           "text": "skills choosing-what-to-optimize, running-resumable-sync-jobs, orchestrating-parallel-work inherited from the task the fixed findings were raised on",
           "origin": "tool"
+        },
+        {
+          "reader": "tools/prove-gates.py",
+          "reads": "tools/check-git-pipeline.py",
+          "at": "2026-12-28T21:14:20Z",
+          "text": "declared to answer a reading: tools/prove-gates.py reads tools/check-git-pipeline.py - quotes its text beside its path: 'remove_tree(os.path.join(fx[\"root\"], \"docs\", \"audit\", \"jo...'",
+          "origin": "tool"
         }
       ],
       "fixes": [
@@ -14937,7 +15017,8 @@
       "files": [
         "tools/check-rendered-artifacts.py",
         "tests/test_run_test_gate.py",
-        "changelog.d/P231.107-t0r.fixed.md"
+        "changelog.d/P231.107-t0r.fixed.md",
+        "tools/affected.py"
       ],
       "tests": {
         "mode": "regression",
@@ -14993,6 +15074,13 @@
         {
           "at": "2026-12-28T20:01:41Z",
           "text": "skills choosing-what-to-optimize, running-resumable-sync-jobs, orchestrating-parallel-work inherited from the task the fixed findings were raised on",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "tools/check-rendered-artifacts.py",
+          "at": "2026-12-28T21:14:20Z",
+          "text": "declared to answer a reading: tools/affected.py reads tools/check-rendered-artifacts.py - names its path and parses source in `_cases()`",
           "origin": "tool"
         }
       ],
@@ -15079,7 +15167,12 @@
       "files": [
         "tools/gate-parity.py",
         "tests/test_run_test_gate.py",
-        "changelog.d/P231.109-t0r.fixed.md"
+        "changelog.d/P231.109-t0r.fixed.md",
+        "tools/prove-gates.py",
+        "tools/affected.py",
+        "tests/test__gate_derive.py",
+        "tests/test__manifest_phases.py",
+        "tools/measure-affected-miss.py"
       ],
       "tests": {
         "mode": "regression",
@@ -15088,7 +15181,7 @@
         ],
         "expectRedFirst": false,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py"
+          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__gate_derive.py tests/test__manifest_phases.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -15136,6 +15229,41 @@
           "at": "2026-12-28T20:01:55Z",
           "text": "skills choosing-what-to-optimize, running-resumable-sync-jobs, orchestrating-parallel-work inherited from the task the fixed findings were raised on",
           "origin": "tool"
+        },
+        {
+          "reader": "tests/test__gate_derive.py",
+          "reads": "tools/gate-parity.py",
+          "at": "2026-12-28T21:14:20Z",
+          "text": "declared to answer a reading: tests/test__gate_derive.py reads tools/gate-parity.py - quotes its text beside its path: 'npx vitest run'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__manifest_phases.py",
+          "reads": "tools/gate-parity.py",
+          "at": "2026-12-28T21:14:20Z",
+          "text": "declared to answer a reading: tests/test__manifest_phases.py reads tools/gate-parity.py - quotes its text beside its path: 'npx vitest run'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "tools/gate-parity.py",
+          "at": "2026-12-28T21:14:20Z",
+          "text": "declared to answer a reading: tools/affected.py reads tools/gate-parity.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/measure-affected-miss.py",
+          "reads": "tools/gate-parity.py",
+          "at": "2026-12-28T21:14:20Z",
+          "text": "declared to answer a reading: tools/measure-affected-miss.py reads tools/gate-parity.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/prove-gates.py",
+          "reads": "tools/gate-parity.py",
+          "at": "2026-12-28T21:14:20Z",
+          "text": "declared to answer a reading: tools/prove-gates.py reads tools/gate-parity.py - quotes its text beside its path: \"'selftests-cp1252-whole' ||\"",
+          "origin": "tool"
         }
       ],
       "fixes": [
@@ -15150,7 +15278,8 @@
       "files": [
         "tools/measure-affected-miss.py",
         "tests/test_run_test_gate.py",
-        "changelog.d/P231.110-t0r.fixed.md"
+        "changelog.d/P231.110-t0r.fixed.md",
+        "tests/test__output_lints.py"
       ],
       "tests": {
         "mode": "regression",
@@ -15159,7 +15288,7 @@
         ],
         "expectRedFirst": false,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py"
+          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__output_lints.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -15206,6 +15335,13 @@
         {
           "at": "2026-12-28T20:02:02Z",
           "text": "skills choosing-what-to-optimize, running-resumable-sync-jobs, orchestrating-parallel-work inherited from the task the fixed findings were raised on",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__output_lints.py",
+          "reads": "tools/measure-affected-miss.py",
+          "at": "2026-12-28T21:14:20Z",
+          "text": "declared to answer a reading: tests/test__output_lints.py reads tools/measure-affected-miss.py - quotes its text beside its path: 'summary line'",
           "origin": "tool"
         }
       ],
@@ -15292,7 +15428,9 @@
       "files": [
         "tools/prove-gates.py",
         "tests/test_run_test_gate.py",
-        "changelog.d/P231.112-t0r.fixed.md"
+        "changelog.d/P231.112-t0r.fixed.md",
+        "tools/affected.py",
+        "tests/_harness.py"
       ],
       "tests": {
         "mode": "regression",
@@ -15301,7 +15439,7 @@
         ],
         "expectRedFirst": false,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py"
+          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/_harness.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -15348,6 +15486,20 @@
         {
           "at": "2026-12-28T20:02:17Z",
           "text": "skills choosing-what-to-optimize, running-resumable-sync-jobs, orchestrating-parallel-work inherited from the task the fixed findings were raised on",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/_harness.py",
+          "reads": "tools/prove-gates.py",
+          "at": "2026-12-28T21:14:20Z",
+          "text": "declared to answer a reading: tests/_harness.py reads tools/prove-gates.py - quotes its text beside its path: 'RED, WRONG CASE'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "tools/prove-gates.py",
+          "at": "2026-12-28T21:14:20Z",
+          "text": "declared to answer a reading: tools/affected.py reads tools/prove-gates.py - names its path and parses source in `_cases()`",
           "origin": "tool"
         }
       ],
@@ -15434,7 +15586,9 @@
       "files": [
         "tools/release.py",
         "tests/test_run_test_gate.py",
-        "changelog.d/P231.114-t0r.fixed.md"
+        "changelog.d/P231.114-t0r.fixed.md",
+        "tests/test__refs.py",
+        "tools/affected.py"
       ],
       "tests": {
         "mode": "regression",
@@ -15443,7 +15597,7 @@
         ],
         "expectRedFirst": false,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py"
+          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__refs.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -15490,6 +15644,20 @@
         {
           "at": "2026-12-28T20:02:31Z",
           "text": "skills choosing-what-to-optimize, running-resumable-sync-jobs, orchestrating-parallel-work inherited from the task the fixed findings were raised on",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__refs.py",
+          "reads": "tools/release.py",
+          "at": "2026-12-28T21:14:20Z",
+          "text": "declared to answer a reading: tests/test__refs.py reads tools/release.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "tools/release.py",
+          "at": "2026-12-28T21:14:20Z",
+          "text": "declared to answer a reading: tools/affected.py reads tools/release.py - names its path and parses source in `_cases()`",
           "origin": "tool"
         }
       ],
@@ -15647,7 +15815,13 @@
       "files": [
         "tools/sweep-selftests.py",
         "tests/test_run_test_gate.py",
-        "changelog.d/P231.117-t0r.fixed.md"
+        "changelog.d/P231.117-t0r.fixed.md",
+        "tools/prove-gates.py",
+        "tools/affected.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/governance/stamp-verification.py",
+        "tests/test__runner_collects.py",
+        "tests/test_stamp_verification.py"
       ],
       "tests": {
         "mode": "regression",
@@ -15656,7 +15830,7 @@
         ],
         "expectRedFirst": false,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py"
+          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__runner_collects.py tests/test_stamp_verification.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -15703,6 +15877,48 @@
         {
           "at": "2026-12-28T20:02:54Z",
           "text": "skills choosing-what-to-optimize, running-resumable-sync-jobs, orchestrating-parallel-work inherited from the task the fixed findings were raised on",
+          "origin": "tool"
+        },
+        {
+          "reader": "plugins/audit/scripts/governance/drive-phase.py",
+          "reads": "tools/sweep-selftests.py",
+          "at": "2026-12-28T21:14:20Z",
+          "text": "declared to answer a reading: plugins/audit/scripts/governance/drive-phase.py reads tools/sweep-selftests.py - quotes its text beside its path: 'machine budget:'",
+          "origin": "tool"
+        },
+        {
+          "reader": "plugins/audit/scripts/governance/stamp-verification.py",
+          "reads": "tools/sweep-selftests.py",
+          "at": "2026-12-28T21:14:20Z",
+          "text": "declared to answer a reading: plugins/audit/scripts/governance/stamp-verification.py reads tools/sweep-selftests.py - quotes its text beside its path: 'no --selftest'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__runner_collects.py",
+          "reads": "tools/sweep-selftests.py",
+          "at": "2026-12-28T21:14:20Z",
+          "text": "declared to answer a reading: tests/test__runner_collects.py reads tools/sweep-selftests.py - quotes its text beside its path: 'SWEEP_DIRS = ('",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_stamp_verification.py",
+          "reads": "tools/sweep-selftests.py",
+          "at": "2026-12-28T21:14:20Z",
+          "text": "declared to answer a reading: tests/test_stamp_verification.py reads tools/sweep-selftests.py - quotes its text beside its path: 'no --selftest'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "tools/sweep-selftests.py",
+          "at": "2026-12-28T21:14:20Z",
+          "text": "declared to answer a reading: tools/affected.py reads tools/sweep-selftests.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/prove-gates.py",
+          "reads": "tools/sweep-selftests.py",
+          "at": "2026-12-28T21:14:20Z",
+          "text": "declared to answer a reading: tools/prove-gates.py reads tools/sweep-selftests.py - quotes its text beside its path: 'def _selftest():'",
           "origin": "tool"
         }
       ],
@@ -15753,7 +15969,8 @@
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
       "held": [
-        "P231.5"
+        "P231.5",
+        "P231.12"
       ],
       "records": [
         "docs/audit/audit-plan.json",
