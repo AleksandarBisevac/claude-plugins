@@ -20563,7 +20563,7 @@ def _gate_resource_cases(check):
                  "open(sys.argv[1], 'a').write('%f %f\\n' % (start, "
                  "time.time()))\n")
 
-    def two_runs(label, resources):
+    def two_runs(label, resources, derived_from=None):
         windows = {}
         results = {}
 
@@ -20572,8 +20572,14 @@ def _gate_resource_cases(check):
             commands = [(step, _step(sys.executable, script,
                                      "%s-%s" % (mark, step)))
                         for step in ("lint", "e2e")]
+            plan = None
+            if derived_from is not None:
+                # The e2e step is derived: its own gate lists lint alone, and
+                # the entry it descends from is only in the plan.
+                commands[1] = ("affected/e2e-changed: a.spec", commands[1][1])
+                plan = M.plan_declared(derived_from, "P1")
             results[who] = M.run_gate(where, commands, say=lambda _l: None,
-                                      resources=resources)
+                                      resources=resources, plan_entries=plan)
         threads = [threading.Thread(target=one, args=(w, k))
                    for w, k in ((root, "a"), (other, "b"))]
         for t in threads:
@@ -20608,6 +20614,21 @@ def _gate_resource_cases(check):
     try:
         held_w, held_r = two_runs("held", {"e2e": ("emulator",)})
         free_w, free_r = two_runs("free", None)
+
+        def plan_of(e2e):
+            return {"meta": {"buildCommands": {
+                "lint": _step(sys.executable, script, "lint-unused"),
+                "e2e": e2e}},
+                "phases": [{"id": "P1", "testGate": ["e2e"], "tasks": [
+                    {"id": "P1.1", "tests": {"gate": ["lint"]}}]}]}
+        held_plan = plan_of(_step(sys.executable, script))
+        derived_w, derived_r = two_runs("derived", {"e2e": ("emulator",)},
+                                        held_plan)
+        # The twin: the plan's e2e entry is another command, so the derived
+        # step descends from no entry that holds anything.
+        stray_w, stray_r = two_runs("stray", {"e2e": ("emulator",)},
+                                    plan_of(_step(sys.executable,
+                                                  script + ".other")))
     finally:
         _harness.git(root, "worktree", "remove", "--force", other,
                      prefix=_PLAIN_GIT)
@@ -20643,6 +20664,32 @@ def _gate_resource_cases(check):
           and M.step_resources("unit-aff", "pytest a.py",
                                {"e2e": ("emulator",)},
                                [("e2e", "npx playwright test")]) == ())
+    got = waited(derived_r)
+    check("grl4 a derived e2e step, whose own gate lists no e2e entry, "
+          "resolves against the plan's e2e entry: the two runs do not "
+          "overlap and exactly one records waited for emulator: %r"
+          % ((derived_w, got),),
+          not overlap(derived_w, "e2e") and len(got) == 1
+          and got[0]["resource"] == "emulator" and got[0]["seconds"] > 0.3
+          and not_clean(derived_r) == [])
+    # The twin of grl4: a derived step descending from no plan entry holds
+    # nothing, so a lock taken for every derived step would go red here.
+    check("grl5 a derived step whose command begins with no plan entry's "
+          "overlaps and records nothing waited: %r" % ((stray_w,),),
+          overlap(stray_w, "e2e") and waited(stray_r) == []
+          and not_clean(stray_r) == [])
+    plan = plan_of("npx playwright test")
+    plan["meta"]["nodePreamble"] = "nvm use 20 &&"
+    names = M.plan_declared(plan, "P1")
+    check("grl6 plan_declared lists the phase's entry and each other "
+          "buildCommands key once, with no preamble in front, and a phase "
+          "the plan lacks still gets the buildCommands: %r"
+          % (names,),
+          names == [("e2e", "npx playwright test"),
+                    ("lint", plan["meta"]["buildCommands"]["lint"])]
+          and M.plan_declared(plan, "P9") == [
+              ("e2e", "npx playwright test"),
+              ("lint", plan["meta"]["buildCommands"]["lint"])])
 
 
 STAGES = (("grl-block", "_gate_resource_cases"),

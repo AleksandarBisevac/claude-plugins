@@ -3130,6 +3130,27 @@ def declared_gate(entries, build):
             for e in entries if isinstance(e, str) and e.strip()]
 
 
+def plan_declared(manifest, phase_id):
+    """`[(name, command)]` - every gate entry the plan declares for the phase
+    (`declared_gate` over its `testGate`), then each `meta.buildCommands` key
+    the phase's gate does not name: the entries a step derived from the phase's
+    shape can descend from, whether or not this run's own gate lists them.
+
+    NOT `_resolved`: the declaration carries no `nodePreamble`, and a derived
+    step is spelled without one, so a preamble in front of the entry would
+    stop the derived command beginning with it."""
+    meta = manifest.get("meta") if isinstance(manifest, dict) else None
+    build = (meta or {}).get("buildCommands")
+    build = build if isinstance(build, dict) else {}
+    phase = _phase_by_id(manifest, phase_id) or {}
+    pairs = [(n, c) for n, c in declared_gate(_mio.gate_entries(phase, None)[0],
+                                              build) if isinstance(c, str)]
+    named = set(n for n, _c in pairs)
+    return pairs + [(k, v) for k, v in sorted(build.items())
+                    if isinstance(k, str) and isinstance(v, str)
+                    and k not in named]
+
+
 # The name a step widened onto the phase gate carries before its gate entry,
 # spelled as that step is named where it is built.
 _PHASE_GATE_STEP = "%s%s: " % (_ev.DERIVED_STEP_PREFIX, _ev.DERIVED_PHASE_GATE_ARM)
@@ -6109,7 +6130,7 @@ def run_gate(project, commands, runner=None, owns=None, timeout=None,
              withheld=None, task=None, say=print, selection_started=None,
              dirty_excluded=None, pre_gate=None, red_first=None,
              red_first_held=None, red_first_alongside=False, sweep_keep=(),
-             resources=None, launch=None):
+             resources=None, launch=None, plan_entries=None):
     """Run each command bracketed by a working-tree snapshot; return the answer.
 
     A dict rather than an exit code, for `verify-invariants.py`'s reason: a
@@ -6133,6 +6154,8 @@ def run_gate(project, commands, runner=None, owns=None, timeout=None,
     `resources` is `executor.gateResources` as `gate_resources_setting`
     reads it (entry name -> resources); a step holding one runs only while it
     holds that resource's lock (`hold_resources`). None holds nothing.
+    `plan_entries` is `plan_declared`'s answer: the entries a derived step may
+    descend from beyond this run's own `commands`, read by `step_resources`.
     `launch` is the drive's launch token, which names the wait record a step
     keeps while it waits for one, so the drive reads that wait; None names it
     by this process's pid.
@@ -6253,7 +6276,8 @@ def run_gate(project, commands, runner=None, owns=None, timeout=None,
     reading = {"task": task, "say": say, "derived_check": derived_check,
                "muted": muted, "today": today, "preamble": preamble,
                "withheld": withheld, "sweep_keep": sweep_keep,
-               "resources": resources, "declared": commands,
+               "resources": resources,
+               "declared": list(commands) + list(plan_entries or ()),
                "launch": launch}
 
     def one(name, command, run):
@@ -7902,6 +7926,7 @@ def _run_landed(project, args, manifest, tree, out=print):
             return E_FAIL
         res = run_gate(where, commands, timeout=args.timeout,
                        resources=gate_resources_of(args), launch=args.launch,
+                       plan_entries=plan_declared(manifest, args.phase),
                        recorded=recorded, dirty_excluded=recorded,
                        muted=declared_mutes(manifest),
                        preamble=declared_preamble(manifest), say=say)
@@ -9169,6 +9194,7 @@ def _answer(args, out):
                            sweep_keep=declared_test_files(
                                manifest, args.phase, args.task),
                            resources=gate_resources_of(args),
+                           plan_entries=plan_declared(manifest, args.phase),
                            launch=args.launch)
         finally:
             _disarm_interrupt(previous)
