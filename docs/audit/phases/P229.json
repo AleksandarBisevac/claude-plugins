@@ -6730,7 +6730,7 @@
     {
       "id": "P229.10",
       "title": "The reach graph stops collapsing through the test harness, so one plugin module no longer selects every suite",
-      "status": "pending",
+      "status": "in_progress",
       "description": "`--why-related plugins/audit/scripts/governance/_decide.py` shows the dominant chain: imported by _filed_returns.py > run by tools/lints/_output_lints.py > imported by tools/sweep-selftests.py > run by tests/_harness.py > imported by every tests/test_*.py, so almost any plugin .py reaches ~199 suites. Mechanics: a development file 'runs' every path it names inside a call (tools/affected.py ~688-691, `runs = set(scan['in_call'])`), and `reach_chains` follows imports AND runs transitively (~766-787). Fix the class, not the instance: a path named by a test-RUNNER or harness (sweep-selftests, _harness, _suite) is not a dependency of every suite that imports the harness - the harness runs suites, it is not read by them as code under test. Decide the rule from evidence (S.3's read map: which suites really read _output_lints' targets), keep the documented design for the whole-tree scanners (the related listing leaves them out, tools/affected.py ~48-66 and ~1361-1368; they are graded by the phase gate, and the ones that redden task work run in every task gate through executor.taskGateAlways / the S.6 key - check each such scanner is in one of those lists and say which), and prove: S.2's regression set green, and report the before/after suite counts for _decide.py, _locks.py, _fmt.py, tests/_harness.py. DEPENDANTS: same as S.4 (affected.py's own cases, test__affected_tests, test__gate_derive, test__refs, test_derive_phase_gate, verify.sh --affected, measure-affected-miss), plus the task gate of THIS repo: `executor.taskGateAlways` only keeps suites the selection picked, so a registry suite the narrowed selection no longer picks would silently stop running in task gates - S.6 owns that; do not land S.5 without checking each taskGateAlways suite is still selected for the changes that redden it (S.2's set covers this). The mutation half of measure-affected-miss (`--compare-selector`) takes hours and is NOT run inside this task; the orchestrator runs it at the phase head before sign-off. This task runs last in the phase because the phase's own task gates use tools/affected.py. At the P228 head (a9b25c262), `python3 tools/affected.py --list-related <path> | wc -l` printed 200 for governance/_decide.py, scripts/_fmt.py, governance/_task_timing.py and tests/_harness.py, and 202 for a changelog fragment, against 202 for `--list-all`. Not every `run by` edge is the harness's. Some product scripts really start others as subprocesses (`close-phase.py` run by `.claude/hooks/guard-release.py`; `drive-phase.py` run by `audit-lookup.py`), and those stay edges. The rule cuts the edge through a test runner or harness only (`tools/sweep-selftests.py`, `tests/_harness.py`, `tools/_suite.py`), not `run` edges in general.\nWrite the changelog fragment changelog.d/<this task id>.changed.md.",
       "files": [
         "tools/affected.py",
@@ -6762,17 +6762,28 @@
         "P229.9",
         "P229.13"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-28T05:32:59Z",
       "completedAt": null,
       "verifiedBy": [],
-      "notes": []
+      "notes": [],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-28T05:32:59Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-28T05:32:59Z",
+        "dirtyPaths": 2,
+        "record": "8e98fd58c061e8a77de9355ca999fcf4"
+      }
     },
     {
       "id": "P229.11",
@@ -7861,7 +7872,7 @@
     {
       "id": "P229.13",
       "title": "A task's run records every suite it deferred, so a long list is owed by name and never read as a widening",
-      "status": "in_progress",
+      "status": "done",
       "description": "plugins/audit/scripts/governance/_evidence_io.py (~2149-2154) writes a task run's `deferred` list cut at MAX_PATHS (40, ~819), with `deferredDropped` beside it. `_affected_tests.deferred_owed` (~1589) reads any record carrying `deferredDropped` as a widening. drive-phase.py `deferred_owed`/`suite_owners`/`deferred_commands` (~23023-23083) then run the plan's spelling BARE - every suite - before the next task starts (`deferred_step` ~23127). The cut exists to bound the hash-chained row, but the list's real bound is the project's suite count: the row grammar puts no length bound on it ((DEFERRED_KEY, _TEXTS) ~4831), the journal's per-value bound applies to each string, and the record's byte target RECORD_MAX_BYTES (~3734) holds a few hundred paths. Today this costs little, because lists are ~200 of 202 suites anyway. Once tools/affected.py is narrowed (P229's selection-narrowing tasks), every list of 41 to ~150 suites would still cost the whole tree. Fix: write the whole deferred list (redacted as now). `deferred` is already absent from `RECORD_CUT_ORDER` (~3735), so the cut never removes it; say so in the comment above it (it is the basis of what the phase gate owes, like the failing lines), and correct the comment at ~3680-3687 that says each path list is at most `MAX_PATHS` - the deferred list is no longer. PLUGIN-BUILD-GUIDE.md (~5373-5379, 'a deferred widening, or a list cut at MAX_PATHS, is answered by the recorded spelling called bare') stays true for old records; add that a record written now holds the whole list. Stop writing `deferredDropped`, but keep every reader of it: a record written by an older build still reads as a widening. DEPENDANTS: `_affected_tests.deferred_owed` and `deferred_signoff_refusal` (unchanged readers); drive-phase.py ~14546 counts deferred + deferredDropped (keeps working); afd6 (tests/test__affected_tests.py ~1708), dfr4 (tests/test_drive_phase.py ~29713) and the record built near tests/test_run_test_gate.py:13134 stay green as cases about old records; rs1/rs2 in tests/test__evidence_io.py (row keys carried on the record); audit-plan.schema.json `lastRun` (already unbounded - check); COMPATIBILITY.md: the 4.0.0 entry names deferredDropped as written - add to the unreleased section that it is still read and no longer written, and that the list is whole; plugins/audit/reference/execute-task.md (~326) describes the record - correct it if it says 'cut'. Check that no report/panel/status reader reads deferredDropped (grep) and say what you found. BASE: main after P228 has landed. Do not copy phase or task ids, or any register id, into code, comments or docs; state the constraint itself.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/_evidence_io.py",
@@ -7902,14 +7913,18 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "c86ded3e5ada",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches COMPATIBILITY.md, PLUGIN-BUILD-GUIDE.md, changelog.d/P229.13.fixed.md, plugins/audit/scripts/governance/_evidence_io.py, tests/test__affected_tests.py, tests/test__evidence_io.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P229.13 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-28T04:49:58Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-28T05:21:06Z",
+      "verifiedBy": [
+        "tests/test__evidence_io.py: a run deferring MAX_PATHS+1 suites writes all of them and no deferredDropped; red at the phase head",
+        "tests/test__affected_tests.py: deferred_owed over that record owes each suite by name with widen == []; a record holding deferredDropped is still owed as a widening; passes at the phase head - an allow twin and regression pin, claiming no red",
+        "tests/test_drive_phase.py: deferred_commands for that record (built through `_evidence_io`'s own record writer, never a literal record, so the case reads what the writer now writes) spells a path list over the suites, not the bare spelling; red at the phase head"
+      ],
       "notes": [
         {
           "at": "2026-12-26T19:19:23Z",
@@ -8085,17 +8100,17 @@
             "ms": 56798,
             "round": 1,
             "startedAt": "2026-12-28T05:19:30Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit c86ded3e5ada",
+            "kind": "commit",
+            "ms": 3895,
+            "startedAt": "2026-12-28T05:20:57Z"
           }
         ],
         "firstStartedAt": "2026-12-28T04:49:58Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-28T04:49:58Z",
-        "dirtyPaths": 2,
-        "record": "c0e9c7a1e204c6f63f97c37814e8da95"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -8565,6 +8580,89 @@
             "tag": "2026-12-28T04:49:58Z round 1 sha256:f83005394ffeade55d58504545aceb974a471f7a4a1e1adebfb51f5cd9965257",
             "returnDigest": "sha256:2d5397a75d57868c0152f4a6fe53d7488aa9744eef61a50755a6d8864e30acab"
           }
+        }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "c86ded3e5ada",
+        "at": "2026-12-28T05:21:06Z",
+        "return": "P229.13 `reviewerRecord` (start 2026-12-28T04:49:58Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-28T05:11:16Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test__evidence_io.py tests/test__affected_tests.py tests/test_drive_phase.py` in a throwaway tree at HEAD: the run timed out after 466 s and its process group was torn down; could-not-prove branch `not-run` - the change that would make the proof possible: make the declared test command run in a throwaway tree at HEAD - declare the command that does (`/audit:task build-command test ...`) and what it needs installed; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__affected_tests.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:baf228d829e0c6c701cb2c32776dc2096099ca1447a6c64c453024e5d56b350f; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "a7ccf805ac22eb29fd4d3b7c5dd3faee46b8a605",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "COMPATIBILITY.md",
+              "sha256": "sha256:2f149c073c6399b3e1faa1d3cd64b2d1835eef886d627afdf262a651ca001d68"
+            },
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "sha256": "sha256:3cec3d4386ff2ef5f34b0d5f8e006127a8d7c33220ea5ecb9b354c5fc857fd4c"
+            },
+            {
+              "path": "changelog.d/P229.13.fixed.md",
+              "sha256": "sha256:63346785f98e205423dd91d76a69d1bc4143e7598f5bba577925040e86b08de4"
+            },
+            {
+              "path": "plugins/audit/reference/execute-task.md",
+              "sha256": "sha256:7f45aaaae834fa6152af84444dd56326a75f50d2791b07e184487acfa8bd29cd"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/_evidence_io.py",
+              "sha256": "sha256:cf29ab09690a851f446e21161a64e4a6475b84f2a98746d02cbbf450ca14e0f8"
+            },
+            {
+              "path": "plugins/audit/scripts/manifest/_branch.py",
+              "sha256": "sha256:c4ba21564a8fa5896c6100e926a2df1d2f369fe3131161fbcf2f4e363b7f0917"
+            },
+            {
+              "path": "tools/affected.py",
+              "sha256": "sha256:40f0dfebc5300aaed5c5936e424ac9901e8d20f98aa356e4d3f5191307986aa5"
+            },
+            {
+              "path": "tools/prove-gates.py",
+              "sha256": "sha256:2c5bc96200d539164abc1675d59c83c9e594f4ae96bfe5132430ba9c14845f0f"
+            }
+          ],
+          "sha256": "sha256:3b7be9645296a9e40aa89e280bf34b9694e588af5f357da1125ce8b3fc82abd3"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__affected_tests.py",
+              "sha256": "sha256:c2b1738b8a7d8004cb23902ed7bd279a936b3f80e7f3f68893506ed32ead474b"
+            },
+            {
+              "path": "tests/test__config_rules.py",
+              "sha256": "sha256:4a5fc937c135c411581fb312142635507ae2602daf6e6ea51d233bddea005ef0"
+            },
+            {
+              "path": "tests/test__doctor_trail.py",
+              "sha256": "sha256:0c09d03084512d9b78667074847e112aaf0c23f15d8bccefe9a84eb534d1f50e"
+            },
+            {
+              "path": "tests/test__evidence_io.py",
+              "sha256": "sha256:b2a0a7be97ad10c50894b10bba9716683dff89d8aa52f8fc34e97020393acf04"
+            },
+            {
+              "path": "tests/test__manifest_phases.py",
+              "sha256": "sha256:712ba855c80cae8408d0dd70bba27d997a768eeec5042174b27ce9df81f37b3a"
+            },
+            {
+              "path": "tests/test__refs.py",
+              "sha256": "sha256:eda726dbfb79b19554075b7c514b946a96bda4030f1fab372140a0ec58107e3d"
+            },
+            {
+              "path": "tests/test_drive_phase.py",
+              "sha256": "sha256:4f95f5449889281388dad6da5ba35939bd48528b3642a79e936c0ec4fe61fb37"
+            }
+          ],
+          "sha256": "sha256:0c72fa9899556dc60cb1c8cacbb5bb070778f99a1ba0fa624cf36248a740c323"
         }
       }
     },
@@ -9483,7 +9581,7 @@
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md",
   "openChoices": [],
   "drive": {
-    "waves": 2,
+    "waves": 3,
     "stop": {
       "at": "2026-12-28T05:11:22Z",
       "decision": "clauses-uncovered-writer",
@@ -9508,8 +9606,20 @@
         "P229.12": "2026-12-28T01:27:14Z.3db3e7",
         "P229.7": "2026-12-28T02:34:49Z.0abdf6",
         "P229.8": "2026-12-28T03:00:48Z.b5a70e",
-        "P229.11": "2026-12-28T04:36:28Z.64b0cd"
+        "P229.11": "2026-12-28T04:36:28Z.64b0cd",
+        "P229.13": "2026-12-28T05:18:44Z.7a1191"
       }
+    },
+    "wave": {
+      "id": "P229-w3",
+      "base": "c86ded3e5ada67d901cee795b544279e33200a64",
+      "tasks": [
+        "P229.10",
+        "P229.14"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
@@ -9520,11 +9630,11 @@
   },
   "startedAt": "2026-12-27T21:30:53Z",
   "ci": {
-    "runId": "52222809702",
-    "sha": "54d73c6bca08d5bbf0a56a0d737d0eb6b7efdf53",
-    "at": "2026-12-28T04:38:11Z",
+    "runId": "52226998445",
+    "sha": "a7ccf805ac22eb29fd4d3b7c5dd3faee46b8a605",
+    "at": "2026-12-28T05:21:09Z",
     "conclusion": "success",
-    "supersedes": "52215217150",
+    "supersedes": "52222809702",
     "history": [
       {
         "runId": "52182220005",
@@ -9611,6 +9721,12 @@
         "sha": "54d73c6bca08d5bbf0a56a0d737d0eb6b7efdf53",
         "conclusion": "success",
         "at": "2026-12-28T04:38:11Z"
+      },
+      {
+        "runId": "52226998445",
+        "sha": "a7ccf805ac22eb29fd4d3b7c5dd3faee46b8a605",
+        "conclusion": "success",
+        "at": "2026-12-28T05:21:09Z"
       }
     ],
     "red": {
@@ -9814,6 +9930,22 @@
       "endedAt": "2026-12-28T05:11:34Z",
       "seconds": 10,
       "basis": "journal drive.stop ts -> drive.answer ts"
+    },
+    {
+      "kind": "ciWait",
+      "startedAt": "2026-12-28T04:49:50Z",
+      "endedAt": "2026-12-28T05:21:13Z",
+      "seconds": 1883,
+      "basis": "the CI mark's dispatch at -> run 52226998445 read completed",
+      "head": "a7ccf805ac22eb29fd4d3b7c5dd3faee46b8a605"
+    },
+    {
+      "kind": "deferred",
+      "startedAt": "2026-12-28T05:21:16Z",
+      "endedAt": "2026-12-28T05:32:31Z",
+      "seconds": 675,
+      "basis": "drive.deferredRun.launch.at -> the result's write",
+      "head": "c86ded3e5ada67d901cee795b544279e33200a64"
     }
   ]
 }
