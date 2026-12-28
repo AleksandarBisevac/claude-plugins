@@ -20569,10 +20569,9 @@ def _gate_resource_cases(check):
 
         def one(where, who):
             mark = os.path.join(stamps, "%s-%s" % (label, who))
-            commands = [("lint", "%s %s %s-lint" % (sys.executable, script,
-                                                    mark)),
-                        ("e2e", "%s %s %s-e2e" % (sys.executable, script,
-                                                  mark))]
+            commands = [(step, _step(sys.executable, script,
+                                     "%s-%s" % (mark, step)))
+                        for step in ("lint", "e2e")]
             results[who] = M.run_gate(where, commands, say=lambda _l: None,
                                       resources=resources)
         threads = [threading.Thread(target=one, args=(w, k))
@@ -20583,16 +20582,25 @@ def _gate_resource_cases(check):
             t.join()
         for who in ("a", "b"):
             for step in ("lint", "e2e"):
-                with open(os.path.join(stamps, "%s-%s-%s" % (label, who,
-                                                              step)),
-                          encoding="utf-8") as fh:
+                stamp = os.path.join(stamps, "%s-%s-%s" % (label, who, step))
+                if not os.path.exists(stamp):
+                    windows[(who, step)] = None
+                    continue
+                with open(stamp, encoding="utf-8") as fh:
                     windows[(who, step)] = tuple(
                         float(x) for x in fh.read().split())
         return windows, results
 
     def overlap(windows, step):
         a, b = windows[("a", step)], windows[("b", step)]
+        if a is None or b is None:
+            return False
         return a[0] < b[1] and b[0] < a[1]
+
+    def not_clean(results):
+        return sorted((who, s.get("name"), s.get("exit"))
+                      for who, r in results.items() for s in r["steps"]
+                      if s.get("exit") != 0)
 
     def waited(results):
         return [s.get("waited") for r in results.values()
@@ -20606,6 +20614,13 @@ def _gate_resource_cases(check):
         _harness.remove_tree(stamps)
         _harness.remove_tree(root)
     got = waited(held_r)
+    check("grl0 every step of all four runs exited 0 and wrote its window, so "
+          "the cases below read real stamps: %r"
+          % ((not_clean(held_r), not_clean(free_r),
+              sorted(k for k, v in list(held_w.items()) + list(free_w.items())
+                     if v is None)),),
+          not_clean(held_r) == [] and not_clean(free_r) == []
+          and None not in list(held_w.values()) + list(free_w.values()))
     check("grl1 two gate runs in two worktrees whose e2e entry holds "
           "emulator run their e2e steps one after the other, and exactly one "
           "records waited for emulator: %r" % ((held_w, got),),

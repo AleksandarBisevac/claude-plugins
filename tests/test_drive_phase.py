@@ -39750,7 +39750,7 @@ def _resource_wait_cases(check):
     M.decision = decided
     ctx = _drive_ctx(root, os.path.join(root, "plan.json"))
     phase = {"id": PHASE}
-    release, waiting_seen, done = threading.Event(), threading.Event(), []
+    waiting_seen, done = threading.Event(), []
 
     def wait_behind():
         with _locks.resource_lock(root, "emulator", "pid 9, step e2e in wt-b",
