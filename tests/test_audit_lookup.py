@@ -17,6 +17,7 @@ import io
 import copy
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -4762,6 +4763,7 @@ def _selftest():
         _harness.stage(check, "tu-block", _tree_unknown_cases)
         _harness.stage(check, "tn-block", _task_named_cases)
         _harness.stage(check, "bgb-block", _beside_gate_cases)
+        _harness.stage(check, "uc-block", _unchanged_brief_cases)
         _harness.stage(check, "fc-block", _function_context_cases)
         _harness.stage(check, "gf-block", _generated_files_cases)
         _harness.stage(check, "gr-block", _recorded_gate_run_cases)
@@ -4808,7 +4810,7 @@ def _tn_brief(root, name, description, new_files=(), before=_TN_BEFORE,
               edit=("def _one_declared():", "def _one_declared(strict=False):"),
               session=True, extra=(), evidence=None, argv_of=None,
               tracked=(), owner=None, attrs=None, claim=None, task_edit=None,
-              rows=()):
+              rows=(), start=None, landed_by=None):
     """The task-mode reviewer brief of a project whose one source file holds
     `before` (by default `_at_head` and `_one_declared`), with `edit` - an
     `(old, new)` replacement - made in the working tree, for a task saying
@@ -4824,7 +4826,11 @@ def _tn_brief(root, name, description, new_files=(), before=_TN_BEFORE,
     follower owner script the project holds, and `attrs` its `.gitattributes`.
     `claim` is merged into the writer's filed return, `task_edit` is called
     with the plan's one task, and each of `rows` is a ledger row written to
-    the project's evidence ledger."""
+    the project's evidence ledger. `start` writes the journal row recording
+    where the attempt began: "base" the commit holding `before`, "orphan" a
+    commit git holds that is no ancestor of HEAD. `landed_by` commits the
+    edit as the work of that other task of the plan, whose record names the
+    commit, and leaves the working tree clean."""
     manifest = _bf_manifest()
     task = manifest["phases"][0]["tasks"][0]
     if evidence is not None:
@@ -4862,8 +4868,31 @@ def _tn_brief(root, name, description, new_files=(), before=_TN_BEFORE,
     _harness.git(None, "-C", proj, "add", "src/refund.py",
                  *[rel for rel, _b, _a in tracked])
     _harness.git(proj, "commit", "-q", "-m", "base", prefix=_NESTED_GIT)
+    if start is not None:
+        head = _harness.git(proj, "rev-parse", "HEAD").strip()
+        if start == "orphan":
+            tree_id = _harness.git(proj, "rev-parse", "HEAD^{tree}").strip()
+            head = _harness.git(proj, "commit-tree", tree_id, "-m", "elsewhere",
+                                prefix=_NESTED_GIT).strip()
+        journal = os.path.join(proj, "docs", "audit", "journal")
+        os.makedirs(journal)
+        with open(os.path.join(journal, "2026-01.fixture.jsonl"), "w",
+                  encoding="utf-8", newline="") as fh:
+            fh.write(json.dumps({
+                "action": "task.start", "ts": _BF_START,
+                "details": {"taskId": "P1.1", "attempt": 1,
+                            "commit": head}}) + "\n")
     with open(source, "w", encoding="utf-8") as fh:
         fh.write(before.replace(*edit))
+    if landed_by is not None:
+        _harness.git(proj, "add", "src/refund.py")
+        _harness.git(proj, "commit", "-q", "-m", "landed", prefix=_NESTED_GIT)
+        manifest["phases"][0]["tasks"].append({
+            "id": landed_by, "title": "other", "status": "done",
+            "commit": _harness.git(proj, "rev-parse", "HEAD").strip(),
+            "files": ["src/refund.py"]})
+        with open(mpath, "w", encoding="utf-8") as fh:
+            json.dump(manifest, fh)
     for rel, _was, now in tracked:
         with open(os.path.join(proj, rel), "wb") as fh:
             fh.write(now)
@@ -4933,6 +4962,70 @@ def _beside_gate_cases(check):
           % (dispatched[:160],),
           dispatched.count("running beside this review") == 1
           and "run-old-7" not in dispatched)
+
+
+_UC_NOTHING = ("def _one_declared():", "def _one_declared():")
+_UC_STAMP = re.compile(r"^Computed by audit-lookup\.py brief .* at \S+, plugin",
+                       re.M)
+
+
+def _unchanged_brief_cases(check):
+    """(uc) The reviewer brief of a task whose declared work carries no change
+    since its start says so, names the basis, and asks whether the intent
+    already holds at HEAD. Three twins stay quiet for three different
+    wrong implementations: a declared change (a section always written),
+    a start no history leads to (a reading of `cannot-tell` taken as
+    unchanged), and no recorded start at all (the whole history read as the
+    attempt's span)."""
+    root = _harness.fixture_root("audit-lookup-uc-")
+    title = "## %s" % (M.UNCHANGED_TITLE,)
+    try:
+        held = _tn_brief(os.path.join(root, "a"), "p", "Make the split strict.",
+                         edit=_UC_NOTHING, start="base")
+        landed = _tn_brief(os.path.join(root, "b"), "p", "Make the split strict.",
+                           start="base", landed_by="P1.2")
+        changed = _tn_brief(os.path.join(root, "c"), "p", "Make the split strict.",
+                            start="base")
+        unread = _tn_brief(os.path.join(root, "d"), "p", "Make the split strict.",
+                           edit=_UC_NOTHING, start="orphan")
+        unrecorded = _tn_brief(os.path.join(root, "e"), "p",
+                               "Make the split strict.", edit=_UC_NOTHING)
+        plain = _tn_brief(os.path.join(root, "f"), "p", "Make the split strict.")
+    finally:
+        _harness.remove_tree(root)
+    section = held.split(title + "\n", 1)[-1].split("\n## ", 1)[0]
+    check("uc1 a task whose declared work carries no change since its start "
+          "gets one section saying so, naming the commit the file was last "
+          "changed in, asking whether the intent already holds at HEAD, and "
+          "telling `matches` it means nothing was owed: %r" % (section,),
+          held.count(title) == 1
+          and re.search(r"^- src/refund\.py is unchanged since [0-9a-f]{12}$",
+                        section, re.M) is not None
+          and "no change since the task started" in section
+          and "already hold at HEAD" in section
+          and "nothing was owed" in section and "`diverges`" in section
+          and "## The diff" in held
+          and held.index(title) < held.index("## The diff"))
+    landed_section = landed.split(title + "\n", 1)[-1].split("\n## ", 1)[0]
+    check("uc2 a declared file another task of the plan landed in the span is "
+          "unchanged for this task, and the basis names that task and its "
+          "commit: %r" % (landed_section,),
+          landed.count(title) == 1
+          and re.search(r"^- src/refund\.py was already landed by P1\.2 in "
+                        r"[0-9a-f]{12}$", landed_section, re.M) is not None)
+    check("uc3 THE TWIN: a task with a declared change gets no section and "
+          "none of its words: %r" % (changed[:60],),
+          title not in changed and "already hold at HEAD" not in changed
+          and "nothing was owed" not in changed)
+    check("uc4 THE TWIN: a recorded start no history leads to cannot be told "
+          "from a moved file, so it is no claim of `unchanged`, and no start "
+          "recorded reads no span: neither writes the section",
+          title not in unread and title not in unrecorded)
+    # Byte for byte but for the stamp: the start row a brief reads the head
+    # from changes nothing the section is not in.
+    check("uc5 THE TWIN: a changed task's brief is the same with and without "
+          "a recorded start, but for the stamp line",
+          _UC_STAMP.sub("", changed) == _UC_STAMP.sub("", plain))
 
 
 _GR_UNIT = "python3 tests/test_unit.py"

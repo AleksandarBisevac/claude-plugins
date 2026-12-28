@@ -2553,6 +2553,62 @@ def skills_review_lines(skills, reading, claimed):
     return lines
 
 
+UNCHANGED_TITLE = "The declared work is unchanged"
+
+# The most basis sentences the section lists: a task declaring many files still
+# leaves the section a few lines, and the rest is counted rather than dropped.
+UNCHANGED_BASIS_SHOWN = 8
+
+UNCHANGED_QUESTION = (
+    "The diff below is empty for that reason, so the intent question is: does "
+    "what the task asked already hold at HEAD? Cite the file and the lines that "
+    "show it - `matches` then means nothing was owed, and it stands on that "
+    "evidence alone. If the intent does not hold there, the work was not done: "
+    "answer `diverges` and name what is missing.")
+
+
+def unchanged_review_lines(ctx, plan, phase, task, tree):
+    """The reviewer brief's section for a task whose declared work carries no
+    change since its start, as lines, or [] for any other reading - `changed`,
+    `cannot-tell`, `no-declared-work`, or a journal read in part, so the start
+    head is not known - which leave the brief as it is. The reading is
+    `_scoped_commit.declared_change`'s, asked in the tree the review reads
+    (`tree`, else the git root); its basis is what that reading says holds: each
+    declared path's last commit before the start, a path absent then and now,
+    and a commit another task landed."""
+    rows = []
+    if _journal_io.enabled(ctx["config"]):
+        try:
+            rows, unread = _journal_io.read_all_reporting(ctx["project"],
+                                                          ctx["config"])
+        except Exception:                                      # noqa: BLE001
+            return []
+        if unread:
+            return []
+    where = tree or ctx["gitRoot"]
+    # A task tree is another checkout of the repository: the project's offset
+    # from the top is the one the pathspecs of `_diff_read` already use there.
+    project = (os.path.join(tree, os.path.relpath(ctx["project"], _top(ctx)))
+               if tree else ctx["project"])
+    reading = _scoped_commit.declared_change(
+        project, where, plan, phase, task,
+        start_head=_scoped_commit.start_head_of(rows, task))
+    if reading["state"] != "unchanged":
+        return []
+    basis = _scoped_commit.unchanged_basis(reading)
+    cut = len(basis) - UNCHANGED_BASIS_SHOWN
+    return _section(UNCHANGED_TITLE, [
+        "The task's declared work carries no change since the task started: no "
+        "declared file differs from its state then, and no commit of this "
+        "attempt changed one (read by git in %s)." % (where,),
+        "Basis:"]
+        + ["- %s" % (said,) for said in basis[:UNCHANGED_BASIS_SHOWN]]
+        + (["- and %d more" % (cut,)] if cut > 0 else [])
+        + ([] if basis else ["- git names no commit before the start for any "
+                             "declared path"])
+        + [UNCHANGED_QUESTION])
+
+
 def compose_reviewer_brief(manifest, phase, task, ctx, filed, for_session,
                            beside_gate=False, skills_reading=None):
     """The task-mode reviewer's whole brief, as lines. `filed` is the
@@ -2594,6 +2650,7 @@ def compose_reviewer_brief(manifest, phase, task, ctx, filed, for_session,
                             function_context=True, exclude=left_out)
     lines += _section(TASK_NAMES_TITLE, _task_names_lines(task, plain, new))
     lines += _section("The intent question", CLAUSE_QUOTING_LINES)
+    lines += unchanged_review_lines(ctx, manifest, phase, task, tree)
     # A reviewer launched beside the gate (`beside_gate`) is shown no earlier
     # run, so its ledger row is not read at all.
     run_lines, row = ([], None) if beside_gate else _recorded_run(ctx, evidence)
