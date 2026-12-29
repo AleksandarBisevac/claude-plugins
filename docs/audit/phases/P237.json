@@ -3807,6 +3807,11 @@
           "at": "2026-12-29T01:44:45Z",
           "text": "declared to answer a reading: tools/sweep-selftests.py reads plugins/audit/scripts/governance/_journal_io.py - names its path and parses source in `_claude_watch_cases()`",
           "origin": "tool"
+        },
+        {
+          "at": "2026-12-29T07:33:25Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-29T07:32:29Z over scope 6c2647ccc6eb",
+          "origin": "drive"
         }
       ],
       "bugId": "BUG-179-kll",
@@ -3825,7 +3830,7 @@
     {
       "id": "P237.9",
       "title": "The full-gate learning case reads this run's own row by its id, not by a second-resolution stamp",
-      "status": "pending",
+      "status": "in_progress",
       "description": "(closes the bug linked to this task) tests/test_full_gate.py fgl10 (~487) failed once on CI's 3.8 floor leg (run 52296608523, selftests linux floor 1) with coupling ['tests/test_old.py'] and no bugs, where it expects the miss of this run's own row (tests/test_cart.py) to be learned and an earlier run's not; the file was unchanged, and local runs pass. The case reads \"the newest full row stamped since this run began\": a row whose second-resolution stamp equals the run's start second, or a ledger shared between cases, can make the earlier row the newest.\n\nREQUIRED: reproduce under load (for example `python3.8 tools/sweep-selftests.py --jobs 8 tests/test_full_gate.py` repeated, or a fixture that writes the earlier row in the same second as the run's start - prefer the deterministic fixture). Find which row was read and why. Make the selection strict on something finer than a second-resolution stamp: the run's own id, which the row carries. If the product (the full gate's learning step in plugins/audit/scripts/governance/full-gate.py) has the same stamp-based selection, fix it there - a real run can meet it too - and say so. RED FIRST: the deterministic same-second fixture fails against the stamp-based selection and passes against the id-based one.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; the reviewer brief is close to its ceiling too, so add nothing to agents/ or the brief composition. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). A finding this brief says is already fixed is closed by stating the evidence in your return, not by editing code. This phase runs beside a phase that is rewriting plugins/audit/scripts/governance/drive-phase.py, _decide.py, _scoped_commit.py, commit-task-work.py, audit-task.py and tests/test_drive_phase.py: keep every edit to drive-phase.py and tests/test_drive_phase.py local to the functions and cases named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
       "files": [
         "tests/test_full_gate.py",
@@ -3849,14 +3854,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-29T07:33:32Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -3868,7 +3873,18 @@
           "origin": "tool"
         }
       ],
-      "bugId": "BUG-183-kll"
+      "bugId": "BUG-183-kll",
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-29T07:33:32Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-29T07:33:32Z",
+        "dirtyPaths": 2,
+        "record": "ac57b503d049d7c8140b7aad6b5db7df"
+      }
     },
     {
       "id": "P237.10",
@@ -5358,7 +5374,8 @@
       "widthBasis": "executor.waveWidth 5",
       "held": [
         "P237.6",
-        "P237.7"
+        "P237.7",
+        "P237.8"
       ],
       "records": [
         "docs/audit/audit-plan.json",
