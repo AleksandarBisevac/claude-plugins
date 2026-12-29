@@ -6352,7 +6352,9 @@ def _tree_rows(tree_project):
 def other_tree_runs(project, run=None):
     """`{"rows", "unknown"}` - the runs the repository's OTHER worktrees hold,
     each a copy tagged with its tree (`TREE_KEY`), and `unknown`, one
-    `{"tree", "why"}` for every worktree whose runs could not be read.
+    `{"tree", "why"}` for every worktree whose runs could not be read. A tree
+    is named by `os.path.normpath` of the path git lists, so it is spelled as
+    the platform's own paths are, not as git writes them.
 
     A project in no repository, or in a repository with one worktree, has no
     other tree: both lists are empty, which is the answer. A repository git
@@ -6384,15 +6386,16 @@ def other_tree_runs(project, run=None):
         if tree["bare"] or tree["prunable"] or _worktrees.same_tree(
                 tree["path"], mine["path"]):
             continue
-        where = os.path.normpath(os.path.join(tree["path"], rel))
+        named = os.path.normpath(tree["path"])
+        where = os.path.normpath(os.path.join(named, rel))
         if not os.path.isdir(where):
-            unknown.append({"tree": tree["path"],
+            unknown.append({"tree": named,
                             "why": "its directory %s is not there" % (where,)})
             continue
         found, why = _tree_rows(where)
-        rows.extend(dict(r, **{TREE_KEY: tree["path"]}) for r in found)
+        rows.extend(dict(r, **{TREE_KEY: named}) for r in found)
         if why:
-            unknown.append({"tree": tree["path"], "why": why})
+            unknown.append({"tree": named, "why": why})
     return {"rows": rows, "unknown": unknown}
 
 

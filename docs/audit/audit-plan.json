@@ -6200,7 +6200,8 @@
       "P236.8",
       "P236.10",
       "P237.19",
-      "P237.22-lrc"
+      "P237.22-lrc",
+      "P237.23-lrc"
     ],
     "plugins/audit/scripts/governance/_invariants.py": [
       "P22.5",
@@ -16903,7 +16904,8 @@
       "P237.16",
       "P237.20-lrc",
       "P237.21-lrc",
-      "P237.22-lrc"
+      "P237.22-lrc",
+      "P237.23-lrc"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -19361,7 +19363,8 @@
       "P237.4",
       "P237.14",
       "P237.19",
-      "P237.22-lrc"
+      "P237.22-lrc",
+      "P237.23-lrc"
     ],
     "tests/test_set_priority.py": [
       "P131.1"
@@ -26081,7 +26084,7 @@
     {
       "id": "BUG-182-kll",
       "title": "Low findings of the gate-coverage phase review, for the low batch",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-28T11:32:32Z",
       "reportedBy": null,
@@ -26091,7 +26094,7 @@
       "actual": null,
       "files": [],
       "taskId": "P237.16",
-      "fixedIn": null,
+      "fixedIn": "f17a316b694c",
       "notes": null
     },
     {
