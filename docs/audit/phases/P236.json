@@ -618,6 +618,11 @@
           "at": "2026-12-28T21:57:30Z",
           "text": "declared to answer a reading: tests/test_run_test_gate.py reads plugins/audit/scripts/governance/run-test-gate.py - its own suite",
           "origin": "tool"
+        },
+        {
+          "at": "2026-12-29T01:36:48Z",
+          "text": "REQUIREMENT FROM THE MECHANISM AUDIT (the cause upstream of an unrunnable base). executor.taskGateRequired and executor.taskGateAlways paths are never checked against the tree: _affected_tests.py keep_named (~1554-1597) adds every required path (and every always path on a deferred widening) as a step, and _config_rules.executor_paths checks only the value's shape. A listed suite that was renamed or deleted makes every task gate in the project carry a step that fails having run nothing; the base runs nothing too, the red is gate-red-base-unknown, and once the base is marked unmeasurable resume/retry send paid writers after a config error - for every task - while the brief (audit-lookup.py ~1238-1262) tells each writer to run the missing suite. Reading such a base as unrunnable is necessary but stops nothing upstream: keep_named (and task_gate_split for always) must check each named path with os.path.lexists in the gate's tree, and a missing one stops the gate before any step runs as a config refusal naming the key and the path (the same exit a malformed value gets), and the doctor reports it. Case: taskGateRequired names tests/test_gone.py, which does not exist; the task gate exits with the config refusal naming the key and path, no step runs, no base is launched.",
+          "origin": "operator"
         }
       ]
     },

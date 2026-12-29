@@ -1488,6 +1488,12 @@
       "title": "A gate command is told what it measures",
       "status": "pending",
       "shard": "phases/P236.json"
+    },
+    {
+      "id": "P238",
+      "title": "The landed mechanisms keep their promises",
+      "status": "pending",
+      "shard": "phases/P238.json"
     }
   ],
   "fileIndex": {
@@ -4537,7 +4543,8 @@
       "P229.8",
       "P230.3",
       "P229.16",
-      "P231.22"
+      "P231.22",
+      "P238.9"
     ],
     "plugins/audit/hooks/detect-plan-skip.py": [
       "P1.1",
@@ -5034,7 +5041,8 @@
       "P230.16-5a4",
       "P230.20-5a4",
       "P230.35-5a4",
-      "P236.7"
+      "P236.7",
+      "P238.8"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -5088,7 +5096,8 @@
       "P236.2",
       "P236.5",
       "P236.6",
-      "P236.8"
+      "P236.8",
+      "P238.3"
     ],
     "plugins/audit/reference/orchestrator.md": [
       "P7.1",
@@ -5360,7 +5369,8 @@
       "P229.8",
       "P230.3",
       "P229.16",
-      "P235.4"
+      "P235.4",
+      "P238.9"
     ],
     "plugins/audit/schema/audit-plan.schema.json": [
       "P1.5",
@@ -5744,7 +5754,8 @@
       "P230.3",
       "P229.14",
       "P229.16",
-      "P235.4"
+      "P235.4",
+      "P238.9"
     ],
     "plugins/audit/scripts/config/_help.py": [
       "P10.2",
@@ -6335,7 +6346,8 @@
       "P193.1",
       "P227.1",
       "P229.16",
-      "P235.9"
+      "P235.9",
+      "P238.5"
     ],
     "plugins/audit/scripts/governance/_policy.py": [
       "P15.4",
@@ -6829,7 +6841,9 @@
       "P236.5",
       "P236.7",
       "P236.8",
-      "P236.9"
+      "P236.9",
+      "P238.5",
+      "P238.6"
     ],
     "plugins/audit/scripts/governance/stamp-verification.py": [
       "P43.4",
@@ -7700,7 +7714,11 @@
       "P235.3",
       "P235.5",
       "P235.7",
-      "P236.5"
+      "P236.5",
+      "P238.3",
+      "P238.4",
+      "P238.7",
+      "P238.9"
     ],
     "plugins/audit/scripts/manifest/merge-manifest.py": [
       "P60.2",
@@ -8685,7 +8703,8 @@
       "P235.7",
       "P230.20-5a4",
       "P230.21-5a4",
-      "P229.18-kll"
+      "P229.18-kll",
+      "P238.9"
     ],
     "plugins/audit/scripts/status/audit-status.py": [
       "P3.2",
@@ -14646,7 +14665,13 @@
       "P229.15",
       "P236.7",
       "P236.9",
-      "P236.11"
+      "P236.11",
+      "P238.1",
+      "P238.2",
+      "P238.3",
+      "P238.5",
+      "P238.8",
+      "P238.9"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -14865,7 +14890,8 @@
       "P233.6",
       "P233.17",
       "P234.5",
-      "P234.12"
+      "P234.12",
+      "P238.3"
     ],
     "plugins/audit/tests/test__filed_returns.py": [
       "P118.3",
@@ -15004,7 +15030,10 @@
       "P235.3",
       "P235.5",
       "P236.5",
-      "P236.6"
+      "P236.6",
+      "P238.3",
+      "P238.4",
+      "P238.7"
     ],
     "docs/research/pipeline-cost-results.md": [
       "P118.19-v7t",
@@ -15482,7 +15511,8 @@
       "P229.14",
       "P236.1",
       "P236.5",
-      "P236.7"
+      "P236.7",
+      "P238.6"
     ],
     "plugins/audit/tests/test__affected_tests.py": [
       "P125.8",
@@ -15561,7 +15591,12 @@
       "P230.3",
       "P229.16",
       "P233.13",
-      "P235.4"
+      "P235.4",
+      "P238.1",
+      "P238.2",
+      "P238.5",
+      "P238.6",
+      "P238.9"
     ],
     "plugins/audit/tests/test__usage_routing.py": [
       "P125.2",
@@ -16202,7 +16237,8 @@
       "P230.41-5a4",
       "P229.8",
       "P236.1",
-      "P236.5"
+      "P236.5",
+      "P238.6"
     ],
     "tests/test__areas.py": [
       "P131.1",
@@ -16322,7 +16358,8 @@
       "P230.3",
       "P231.3",
       "P229.8",
-      "P229.16"
+      "P229.16",
+      "P238.9"
     ],
     "tests/test__config_rules.py": [
       "P131.1",
@@ -16368,7 +16405,8 @@
       "P230.19-5a4",
       "P229.2",
       "P229.7",
-      "P229.13"
+      "P229.13",
+      "P238.9"
     ],
     "tests/test__demo_cast.py": [
       "P131.1",
@@ -16838,7 +16876,8 @@
       "P233.6",
       "P233.17",
       "P234.5",
-      "P234.12"
+      "P234.12",
+      "P238.3"
     ],
     "tests/test__fmt.py": [
       "P131.1",
@@ -16958,7 +16997,8 @@
       "P193.1",
       "P227.1",
       "P235.9",
-      "P229.16"
+      "P229.16",
+      "P238.5"
     ],
     "tests/test__machine_paths.py": [
       "P131.1",
@@ -17862,7 +17902,8 @@
       "P234.16",
       "P235.7",
       "P230.20-5a4",
-      "P229.18-kll"
+      "P229.18-kll",
+      "P238.9"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -18080,7 +18121,11 @@
       "P235.3",
       "P235.5",
       "P235.7",
-      "P236.5"
+      "P236.5",
+      "P238.3",
+      "P238.4",
+      "P238.7",
+      "P238.9"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
@@ -18762,7 +18807,13 @@
       "P229.19-kll",
       "P236.7",
       "P236.9",
-      "P236.11"
+      "P236.11",
+      "P238.1",
+      "P238.2",
+      "P238.3",
+      "P238.5",
+      "P238.8",
+      "P238.9"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -19182,7 +19233,9 @@
       "P236.4",
       "P236.5",
       "P236.8",
-      "P236.9"
+      "P236.9",
+      "P238.5",
+      "P238.6"
     ],
     "tests/test_set_priority.py": [
       "P131.1"
@@ -20452,7 +20505,8 @@
       "P199.27-qq3",
       "P199.32-qq3",
       "P211.3",
-      "P215.22"
+      "P215.22",
+      "P238.4"
     ],
     "tests/test__trail_audit.py": [
       "P199.10",
@@ -20465,7 +20519,8 @@
       "P199.32-qq3",
       "P211.3",
       "P215.22",
-      "P235.1"
+      "P235.1",
+      "P238.4"
     ],
     "changelog.d/P199.10.added.md": [
       "P199.10"
