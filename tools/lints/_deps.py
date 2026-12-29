@@ -735,7 +735,14 @@ LAYERS = (
      # index a commit carrying a shard carries. It is a module rather than part
      # of that command because other entry points read pieces of it, and
      # nothing may import a hyphenated entry point.
-     "_scoped_commit"),
+     "_scoped_commit",
+     # `_carry` names the ref a filed task's work is carried in and reads, moves
+     # and drops it, here and (only under `ci.pushCarry`, read through
+     # `_config_rules`) on the remote. Here because the step driver and the task
+     # verbs that re-key or keep a carry are entry points that may not import
+     # each other, so the one naming and the one set of ref moves live below
+     # both. It reaches `_output` and `_config_rules`, and runs git.
+     "_carry"),
     ("_panel_write", "_report_page",
      # `_live_copy` is the one reader of a phase in flight elsewhere - which copy
      # holds it live, read from a linked worktree's file or a branch tip. Here

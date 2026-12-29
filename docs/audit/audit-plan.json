@@ -26501,7 +26501,7 @@
     {
       "id": "BUG-186-t0r",
       "title": "A deferred run red together and green alone is charged to every suite, filing one finding and one fix task per suite",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-29T00:49:23Z",
       "reportedBy": null,
@@ -26511,7 +26511,7 @@
       "actual": null,
       "files": [],
       "taskId": "P231.118-t0r",
-      "fixedIn": null,
+      "fixedIn": "10a4756ae42d",
       "notes": null
     },
     {

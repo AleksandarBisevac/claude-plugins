@@ -195,6 +195,7 @@ claude-plugins/                           # this repo (personal, public)
           record-risk-confirmation.py     # the high-risk gate answered BEFORE the run, bounded to named task ids and written to the trail
           drive-phase.py                  # the step driver: `next <phase>` runs every due step that needs no judgement through the existing verbs, as subprocesses, and prints one instruction - dispatch, decide or done; a refused verb stops it with the verb's own words. Sign-off is the phase review's dispatch, one triage decision, then gate, invariants, sign-off verb, commit, landing and lock release as one step. `submit` files a session's last message: the stamp, the red-first helper and the filing in one call
           _decide.py                      # what the drive decides, as one table and one pure function: every decision with its answers and the ones that need --reason, each step's verb, the code of each outcome of `next` and the process exit it leaves - decide(facts) opens no file and starts no process
+          _carry.py                       # where a filed task's work is carried: the refs/audit/carry/<id> naming, the git runner for refs, and read, move, push and drop of one - the remote only under ci.pushCarry; each answers (result, why) and writes no did-line
           _still_owed.py                  # whether a claim recorded earlier is still owed before a paid dispatch acts on it: still_owed(kind, facts) answers owed, not owed or inconclusive with the fact that decided; owed_or_check reads inconclusive as owed for every kind but finding - opens no file, calls no git
           full-gate.py                    # the one command of the third place: a pre-push hook's whole obligation - run-test-gate.py --full --record as a subprocess, then a coupling and a bug per named selection miss of a red run (the red still blocks), or the sentence and exit 0 when no runnable meta.fullGate entry is declared; --learn-from <runId> runs nothing and learns from a recorded run - the plan's full-run record or an older frozen row - through the same function
           _runner_output.py               # every reading of what a test runner printed: its summary line (how many checks ran) and the lines naming a failing check
@@ -8623,6 +8624,22 @@ binds it - the drive dispatches the reviewer for the round the task holds before
 closes with no review bound. `_decide.WITHHELD_WHY` carries the
 words a withheld answer is refused with. Its cases are `tests/test__decide.py` (the table) and `tests/test_drive_phase.py` (the
 `cf-block` stage: the stop, the answers, and the commit counter).
+
+### `plugins/audit/scripts/governance/_carry.py`
+Where a filed task's work is carried, and how that ref is named, read, moved and dropped.
+
+A filed task's bytes are left in `refs/audit/carry/<id>` of the repository, so the work outlives the
+tree it was made in. The step driver files and restores one, and the task verbs that re-key or keep
+a carry need the same naming and the same ref moves; an entry point may not import another, so they
+live here, in the layer with `_scoped_commit`, below both. `carry_ref(task_id)` spells the ref (every
+character a ref may not hold becomes `-`, an id with nothing left reads as `task`), `carry_git` is the
+one git runner for refs, and `read_carry`, `move_carry`, `push_carry` and `drop_carry` each answer
+`(result, why)`. **The remote is opt-in**: `carry_remote` is the one place that reads `ci.pushCarry`
+through `_config_rules.carry_push_setting`, so with the key absent or unreadable no function here
+starts a git call that names a remote. Every function that runs git takes the runner as `git=`, which
+is how a case that replaces the drive's `carry_git` still reaches them. What stays in `drive-phase.py`
+is what writes did-lines and reads drive state: `carry_work`, `restore_carry`, and `carry_commit`, which
+builds the commit from a tree. Its cases are `tests/test__carry.py`.
 
 ### `plugins/audit/scripts/governance/_still_owed.py`
 Whether a claim recorded earlier is still owed, asked before a paid dispatch acts on it.

@@ -442,6 +442,7 @@ import _filed_returns as _fr  # noqa: E402  (where a filed return lives, and its
 #                                            the per-task review key a task holds;
 #                                            the drive's working directory, needs_human)
 import _config_rules  # noqa: E402  (review_per_task_mode: the config's reading now)
+import _carry  # noqa: E402  (carry_ref, carry_git, read/move/push/drop of a carry ref)
 import _areas  # noqa: E402  (resolve_review_skill: whether the phase review has a skill, and the one a phase-scope reviewer session starts with; resolve_skills: what a session starts with)
 import _status_facts  # noqa: E402  (ready_tasks: the one readiness rule)
 import _verdict_binding as _vb  # noqa: E402  (phase_binding: whether a held phase
@@ -17767,29 +17768,15 @@ def recut_wrong(ctx, tree, task_id, records, work, moved):
 # "filed" while the work is gone. The filing therefore leaves the work in a ref
 # of the repository (objects are shared with the trees) and pushes it to the
 # remote, and the next tree cut for a member whose return is filed starts from it.
-CARRY_NS = "refs/audit/carry/"
-CARRY_REMOTE = "origin"
 CARRY_IDENT = {"GIT_AUTHOR_NAME": "audit-carry", "GIT_COMMITTER_NAME": "audit-carry",
                "GIT_AUTHOR_EMAIL": "audit-carry@localhost",
                "GIT_COMMITTER_EMAIL": "audit-carry@localhost"}
 
 
-def carry_ref(task_id):
-    """The ref holding a task's carried work."""
-    safe = re.sub(r"[^A-Za-z0-9._-]", "-", str(task_id)).strip(".-") or "task"
-    return CARRY_NS + safe
-
-
-def carry_git(where, argv, env=None, stdin=None):
-    """`(code, stdout_bytes, stderr_text)` of one git call in `where`; code 127
-    and the exception's name when git could not be started."""
-    try:
-        done = subprocess.run(["git", "-C", where] + list(argv), input=stdin,
-                              env=env, capture_output=True, timeout=120)
-    except (OSError, subprocess.SubprocessError) as exc:
-        return 127, b"", exc.__class__.__name__
-    return done.returncode, done.stdout, _clip(
-        done.stderr.decode("utf-8", "replace").strip(), 120)
+carry_ref = _carry.carry_ref
+# The drive's one git runner. Every carry function below hands it to `_carry`
+# by name at call time, so a case that replaces it here reaches those calls too.
+carry_git = _carry.carry_git
 
 
 def _own_index_env():
@@ -18136,27 +18123,6 @@ def _nested_repositories(tree):
     return sorted(found), ""
 
 
-def carry_pushes(ctx):
-    """Whether the project asked for carries to travel: `ci.pushCarry` is true.
-    A value the config rules refuse reads as no, not as yes - the unreadable
-    setting is said by `carry_work`, and the validator and the doctor name it."""
-    push, _problem = _config_rules.carry_push_setting(ctx["config"])
-    return push is True
-
-
-def carry_remote(ctx):
-    """The remote the carry travels by, or None when the carry travels by none:
-    the project did not set `ci.pushCarry`, or the repository has no `origin`.
-    Every contact with the remote - the push, the fetch that finds a carry made
-    elsewhere, the delete that takes one down - asks here, so the opt-in is read
-    in one place and a default drive starts no git call that names a remote."""
-    if not carry_pushes(ctx):
-        return None
-    code, out, _err = carry_git(ctx["gitRoot"], ["remote"])
-    names = out.decode("utf-8", "replace").split() if code == 0 else []
-    return CARRY_REMOTE if CARRY_REMOTE in names else None
-
-
 def carry_work(ctx, task, tree, records):
     """Leave a filed member's work in `refs/audit/carry/<id>` and push it. What
     could not be done is said on the did-line, never raised and never silent:
@@ -18167,49 +18133,38 @@ def carry_work(ctx, task, tree, records):
     if sha is None:
         ctx["did"].append("work of %s not carried: %s" % (task["id"], why))
         return
-    ref = carry_ref(task["id"])
-    code, _out, err = carry_git(ctx["gitRoot"], ["update-ref", ref, sha])
-    if code != 0:
+    ref, err = _carry.move_carry(ctx["gitRoot"], task["id"], sha, git=carry_git)
+    if ref is None:
         ctx["did"].append("work of %s not carried: update-ref %s" % (task["id"], err))
         return
     if why:
         ctx["did"].append("work of %s carried without what is not its own: %s"
                           % (task["id"], why))
-    if not carry_pushes(ctx):
-        _push, problem = _config_rules.carry_push_setting(ctx["config"])
+    state, detail = _carry.push_carry(ctx["gitRoot"], ctx["config"], task["id"],
+                                      git=carry_git)
+    if state == _carry.NOT_ASKED:
         ctx["did"].append("work of %s carried in %s, local only: %s, so it does "
                           "not travel to another machine" % (
-                              task["id"], ref, _clip(problem, 100) if problem else
+                              task["id"], ref, _clip(detail, 100) if detail else
                               "nothing is pushed unless ci.pushCarry is true"))
         return
-    remote = carry_remote(ctx)
-    if remote is None:
+    if state == _carry.NO_REMOTE:
         ctx["did"].append("work of %s carried in %s, local only: the repository "
                           "has no %s, so it does not travel to another machine"
-                          % (task["id"], ref, CARRY_REMOTE))
+                          % (task["id"], ref, _carry.CARRY_REMOTE))
         return
-    code, _out, err = carry_git(ctx["gitRoot"], ["push", "-q", remote,
-                                                 "+%s:%s" % (ref, ref)])
     ctx["did"].append("work of %s carried in %s%s" % (
-        task["id"], ref, (" and pushed to %s" % (remote,)) if code == 0 else
-        ", local only: the push to %s failed (%s)" % (remote, err)))
+        task["id"], ref, (" and pushed to %s" % (_carry.CARRY_REMOTE,))
+        if state == _carry.PUSHED else
+        ", local only: the push to %s failed (%s)" % (_carry.CARRY_REMOTE, detail)))
 
 
 def carried_commit(ctx, task_id):
     """The commit `refs/audit/carry/<id>` names here, fetched from the remote
     when this repository does not hold it; None when neither has it."""
-    ref = carry_ref(task_id)
-    for fetch in (False, True):
-        if fetch:
-            remote = carry_remote(ctx)
-            if remote is None or carry_git(ctx["gitRoot"], [
-                    "fetch", "-q", remote, "+%s:%s" % (ref, ref)])[0] != 0:
-                return None
-        code, out, _err = carry_git(ctx["gitRoot"], [
-            "rev-parse", "--verify", "--quiet", ref + "^{commit}"])
-        if code == 0 and out.strip():
-            return out.decode("utf-8").strip()
-    return None
+    sha, _why = _carry.read_carry(ctx["gitRoot"], ctx["config"], task_id,
+                                  git=carry_git)
+    return sha
 
 
 def tree_lost(ctx, task):
@@ -18257,7 +18212,8 @@ def restore_carry(ctx, task, tree):
         return
     sha = carried_commit(ctx, task["id"])
     if sha is None:
-        where = ("here or on %s" % (CARRY_REMOTE,) if carry_pushes(ctx) else
+        where = ("here or on %s" % (_carry.CARRY_REMOTE,)
+                 if _carry.carry_pushes(ctx["config"]) else
                  "here (carries are pushed only under ci.pushCarry, so one "
                  "filed on another machine did not travel)")
         ctx["did"].append("%s is filed and its tree is new, and no %s exists %s: "
@@ -18281,16 +18237,11 @@ def restore_carry(ctx, task, tree):
 def drop_carry(ctx, task_id):
     """Take a closed task's carry down, here and on the remote. Nothing is run
     for a task that left none."""
-    ref = carry_ref(task_id)
-    if carry_git(ctx["gitRoot"], ["rev-parse", "--verify", "--quiet", ref])[0] != 0:
-        return
-    carry_git(ctx["gitRoot"], ["update-ref", "-d", ref])
-    remote = carry_remote(ctx)
-    if remote is not None:
-        code, _out, err = carry_git(ctx["gitRoot"], ["push", "-q", remote, ":" + ref])
-        if code != 0:
-            ctx["did"].append("carry of %s dropped here, not on %s (%s)" % (
-                task_id, remote, err))
+    state, err = _carry.drop_carry(ctx["gitRoot"], ctx["config"], task_id,
+                                   git=carry_git)
+    if state == _carry.DROPPED_HERE_ONLY:
+        ctx["did"].append("carry of %s dropped here, not on %s (%s)" % (
+            task_id, _carry.CARRY_REMOTE, err))
 
 
 def redo_patch(ctx, task_id):
@@ -18443,7 +18394,7 @@ REDO_PIN_NS = "refs/audit/redo/"
 def redo_pin(task_id):
     """The ref holding a redo's work commit until the redo has held, so the
     objects its kept patch names outlive any gc in between."""
-    return REDO_PIN_NS + carry_ref(task_id)[len(CARRY_NS):]
+    return REDO_PIN_NS + carry_ref(task_id)[len(_carry.CARRY_NS):]
 
 
 def recut_standing(ctx, task, tree):
