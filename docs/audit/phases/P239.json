@@ -1,0 +1,419 @@
+{
+  "id": "P239",
+  "title": "A task can create the files it needs and survive the repository's commit hooks",
+  "status": "pending",
+  "description": "Field-report phase. A: the scope request already exists (the writer's closing JSON object, the scope-gap decision, widen and resume), but the plan gate's refusal does not name it, a refused edit leaves no trace the drive reads, and no plan can pre-declare new files. B: the commit runs the repository's hooks and never compares what landed with what was measured. Tasks: the refusal names the request; the gate's refusal becomes evidence for the scope-gap question; a creates key; the drive declares a new file on that basis through the one scope policy; the commit verb withdraws a hook-rewritten commit; the drive re-measures and commits again.",
+  "desiredOutcome": "A field report from a 4.0.0 user: a writer whose task clause asked it to split a view into new component files was refused by the plan gate, widened its own worktree's plan copy to no effect and closed with the clause unmet; and a repository's pre-commit formatter rewrote a declared file at commit, so the close refused a green gate until it was overridden. After this phase a writer refused a file is told to ask with the scope request and never another tree to run a verb in; a refused edit the writer did not ask about becomes the scope-gap question instead of an unmet clause; a task may declare patterns for the new files it will add, which the drive declares on its own when the path did not exist at the task's start, while the plan gate keeps opening enumerated files only; and a commit whose declared blobs differ from the bytes the gate measured never lands: the verb withdraws it, the drive re-measures the hook's output once and commits again.",
+  "testGate": [
+    "python3 tools/sweep-selftests.py",
+    "python3 tools/sweep-selftests.py tests/test_require_plan.py tests/test_audit_task.py tests/test_drive_phase.py tests/test__decide.py tests/test__task_outputs.py tests/test__manifest_phases.py tests/test__auto_scope.py tests/test_audit_lookup.py tests/test__scoped_commit.py tests/test_commit_task_work.py tests/test__verdict_binding.py",
+    "python3 tools/check-git-pipeline.py",
+    "python3 tools/bench-hooks.py --gate",
+    "python3 tools/measure-context.py --gate"
+  ],
+  "blockedBy": [
+    "P236"
+  ],
+  "baseRef": null,
+  "branch": null,
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": []
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P239.1",
+      "title": "Under a writer session, the plan gate's refusal and the manifest verbs name the scope request as the way to a file outside the task, never another tree to run the verb in",
+      "status": "pending",
+      "description": "DEFECT (field report). A writer whose task needed new files was refused by the plan gate and then widened its own worktree's copy of the plan, which the gate never reads. Two refusals a writer meets on main send it the wrong way.\n\n1. hooks/require-plan.py `_BOUND_OUTSIDE` (~314, returned at ~996) says the path is outside the bound task and \"Only that task's files are open here.\" It does not say how to get the file. The route exists: the driven writer brief (status/audit-lookup.py SCOPE_REQUEST_LINES ~1290) tells the writer to finish what the declared files allow, answer the clause as not delivered, and add a \"scope\" request ({\"files\": [...], \"reason\": \"...\"}) to its closing JSON object; drive-phase.py scope_request_step turns that into the scope-gap decision. REQUIRED: when `_config.writer_role(data)` is not None (a runner-started writer or reviewer session; the mark is read from the environment only), the bound-tree refusal adds one sentence naming that route with the key spelled out; also add it to the deny-tier refusal a writer session can meet in a tree with no task binding (find the `mode == \"deny\"` return path in decide). A hook may not import scripts/, so the key is a constant in the hook, pinned by the third case against _clause_coverage.SCOPE_REQUEST_KEY. An owner's refusal (no mark) keeps today's bytes. These are refusal words only: nothing the gate allows changes.\n\n2. scripts/manifest/audit-task.py `_task_tree_door` (~20011, the refusal at ~20037) refuses a plan-writing verb in a task tree with \"run it in <phase tree>\". The writer-session refusal the dependency adds (scope-widening verbs refused when AUDIT_WRITER_SESSION is set) must be asked BEFORE this door, so a writer is never handed another tree to run the verb in; with the mark unset the door is unchanged. Read where the dependency put its predicate and call it ahead of the door in main (~19965); do not write a second predicate. Keep the two sentences apart: one is who may write, the other is where a write is lost.\n\nDEPENDANTS you answer for: GATE_REASONS and the floor cases in tests/test_require_plan.py (a refusal returned straight from decide carries no gate event and stays out of that table - confirm and say so), tools/bench-hooks.py --gate (no new import on the hook path), every audit-task.py case that runs a plan verb in a task tree (the sweep filters AUDIT_WRITER_SESSION from children - confirm), commands/task.md and reference/verbs-in-full.md (read; edit only if they quote the refusal).\n\nCASES (red first): drop the added sentence and the first case goes red; ask the door before the writer-session predicate and the fourth case goes red.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting; hooks/ may not import scripts/. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; document in the reference file this description names. Every decision or answer word you add or change: its DECISIONS row in _decide.py (and the needs-reason tuple), a decide-<name> STEPS entry, SIGNAL_VERBS, withheld when an answer can be dead, and the decision list in reference/execute-task.md; COMPATIBILITY.md already says decision and word may gain members. Every _stopped you add or change passes a kind from _decide.STOP_KINDS; a stop whose condition would hold again on the next `next` is a decision, not a stop. An answer the drive gives itself goes through answered_by_drive with its rule and evidence. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). This phase may run beside another phase editing plugins/audit/scripts/governance/drive-phase.py and tests/test_drive_phase.py: keep every edit there local to the functions named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/hooks/require-plan.py",
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test_require_plan.py",
+        "tests/test_audit_task.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_require_plan.py: an edit in a bound task tree of a path the task does not declare, with AUDIT_WRITER_SESSION=writer set, is refused and the refusal names the \"scope\" key of the closing JSON object and says not to edit the file; red at the phase head (the sentence names no route)",
+          "tests/test_require_plan.py: the same refusal with the mark unset keeps today's sentence byte for byte - the allow twin",
+          "tests/test_require_plan.py: the key the hook spells equals _clause_coverage.SCOPE_REQUEST_KEY (loaded the way tests load scripts/), so the brief, the parser and the refusal cannot spell it two ways; red when the hook's spelling is changed",
+          "tests/test_audit_task.py: in a task tree, with AUDIT_WRITER_SESSION=writer set, scope --files +x.py is refused with the writer-session sentence and the output names no phase tree to run it in; red at the phase head (the task-tree sentence, which names the phase tree, is printed first)",
+          "tests/test_audit_task.py: in a task tree with the mark unset, scope is refused with today's task-tree sentence naming the phase tree - the allow twin"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_require_plan.py tests/test_audit_task.py",
+          "python3 tools/bench-hooks.py --gate"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P235.3"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test_require_plan.py",
+          "reads": "plugins/audit/hooks/require-plan.py",
+          "at": "2026-12-29T21:44:48Z",
+          "text": "declared to answer a reading: tests/test_require_plan.py reads plugins/audit/hooks/require-plan.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_audit_task.py",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "at": "2026-12-29T21:44:48Z",
+          "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite",
+          "origin": "tool"
+        }
+      ]
+    },
+    {
+      "id": "P239.2",
+      "title": "The plan gate records a bound task's refused edit, and the drive raises scope-gap over refused paths the writer did not ask for, instead of settling the round with the clause unmet",
+      "status": "pending",
+      "description": "DEFECT (field report, ask 4: a structured list of refused paths so the drive asks to widen and resumes). A writer that does not ask leaves nothing the drive reads. hooks/require-plan.py decide returns the bound-tree refusal (`_BOUND_OUTSIDE`, ~996) straight out of decide with no gate event - only the tier verdicts call `_config.append_gate_event` (`hooks/_config.py` ~5959, the <logsDir>/plan-gate-events.jsonl feed) - and drive-phase.py scope_request_step (~10075) returns at `if request is None` (~10105) when the closing object carries no scope key, so the round settles with the clause filed as declined although the plan gate knows exactly which file the writer tried to create.\n\nREQUIRED.\n1. The hook: on the Pre pass, a bound-tree refusal appends one gate event `deny.bound` {file: rel, taskId, sessionId, reason} with a new reason template (REASON_BOUND_OUTSIDE) added to REASON_* and GATE_REASONS, so the published-reasons floor in tests/test_require_plan.py holds in both directions. The painters that read the table (tools/capture-screenshots.mjs, tools/ui-tests/gate-reasons.test.mjs) learn the event; the panel's gate card shows it as a refusal. The verdict is unchanged; the write is the existing fail-soft append (never raises).\n2. The drive: in scope_request_step, read the gate events the writer's own session wrote (sessionId = the session the drive recorded for this round, `recorded_session`), from the logs directory the writer's hook resolved - find which directory that is for a session started in a task tree (run-agent-session.py sets its project dir; `_config.logs_dir`), do not guess - keeping only deny.bound rows of this task since the round began, for paths inside the project, not record paths, and not declared now. When the closing object carries no scope request and such paths remain, raise scope-gap over them exactly as a request would (same pending shape, same session, same widen and resume), its why naming each path as refused by the plan gate and quoting the writer's own reason for the clause it declined; when it carries a request, raise one scope-gap over the union.\n3. TRUST. The feed is telemetry and not tamper-evident (append_gate_event's docstring says so), and the writer can write files. A refusal row therefore only RAISES the question: it is never a basis for the drive to answer widen itself. The drive's own widen keeps its existing bases (the task text names the path; a listed reuse candidate; and the policy bases the earlier phase adds); say so in the code comment and pin it with the fifth case.\n\nDEPENDANTS you answer for: GATE_REASONS readers (tools/capture-screenshots.mjs seeds a feed it photographs - add the event to its fixture or state why not), the gate-events tail the panel reads, tools/bench-hooks.py --gate (the append is on the refusal path only), scope_request_step's existing request, repoint and MAX_RESUME_ROUNDS paths (a request built from refusals goes through the same `repointed_request` and the same rounds bound), the scope-request cases in tests/test_drive_phase.py.\n\nCASES (red first): skip the append and the first case goes red; skip the refusal read and the third goes red; admit the refusal as a self-widen basis and the fifth goes red.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting; hooks/ may not import scripts/. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; document in the reference file this description names. Every decision or answer word you add or change: its DECISIONS row in _decide.py (and the needs-reason tuple), a decide-<name> STEPS entry, SIGNAL_VERBS, withheld when an answer can be dead, and the decision list in reference/execute-task.md; COMPATIBILITY.md already says decision and word may gain members. Every _stopped you add or change passes a kind from _decide.STOP_KINDS; a stop whose condition would hold again on the next `next` is a decision, not a stop. An answer the drive gives itself goes through answered_by_drive with its rule and evidence. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). This phase may run beside another phase editing plugins/audit/scripts/governance/drive-phase.py and tests/test_drive_phase.py: keep every edit there local to the functions named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/hooks/require-plan.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tools/capture-screenshots.mjs",
+        "tools/ui-tests/gate-reasons.test.mjs",
+        "tests/test_require_plan.py",
+        "tests/test_drive_phase.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_require_plan.py: a refused edit in a bound task tree on the Pre pass writes exactly one deny.bound gate event carrying file, taskId and sessionId; red at the phase head (no row is written)",
+          "tests/test_require_plan.py: an allowed edit of a declared file in the same tree writes no deny.bound row - the quiet twin",
+          "tests/test_drive_phase.py: a writer round whose closing object carries no scope request, with a deny.bound row for that session naming an undeclared path, raises scope-gap over that path, the why naming the refusal and the writer's declined-clause reason; red at the phase head (the round settles with the clause declined)",
+          "tests/test_drive_phase.py: the twins - a deny.bound row of another session, a row for a path the task now declares, and a row for a record path raise nothing; and a round that also carries a scope request raises one scope-gap over the union",
+          "tests/test_drive_phase.py: a scope-gap raised from refused paths is never answered widen by the drive on the refusal alone - with every refused path named by no task text and no listed reuse, it is parked for the owner; red if the refusal is admitted as a widening basis"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_require_plan.py tests/test_drive_phase.py",
+          "python3 tools/bench-hooks.py --gate",
+          "npx vitest run tools/ui-tests/gate-reasons.test.mjs"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P239.1"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test_require_plan.py",
+          "reads": "plugins/audit/hooks/require-plan.py",
+          "at": "2026-12-29T21:45:04Z",
+          "text": "declared to answer a reading: tests/test_require_plan.py reads plugins/audit/hooks/require-plan.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-29T21:45:04Z",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite",
+          "origin": "tool"
+        }
+      ]
+    },
+    {
+      "id": "P239.3",
+      "title": "A task may declare creates patterns for files it will add: anchored, graded by the outputs rule, written only by the owner's verbs, and opening nothing in the plan gate",
+      "status": "pending",
+      "description": "DEFECT (field report, ask 2: declare new files by directory or glob, with existing files still named). A task clause like \"split the view into presentational components in the same feature folder\" names no file, so a writer's request for them can only be answered by a human (drive-phase.py scope_request_step widens on its own only when the task text names every path or a listed reuse candidate holds it). No key lets the plan's author say \"new files under here may be added\". The near keys do not fit: a `files` entry is a literal path (_task_outputs.entry_is_pattern ~83 - `app/[slug]` is a real directory name) and a directory entry opens every EXISTING file under it (_task_outputs.covers ~182); an `outputs` pattern (output_covers ~200) also opens existing files and means files a run produces, not source; `--introduces` (audit-task.py _introduces_intent ~4688) names companions and widens nothing.\n\nREQUIRED. A task key `creates`: a list of repository-relative patterns for files the task will ADD.\n- Grading: the outputs rule, not a copy - add `creates_problems(patterns)` and `creates_covers(pattern, rel)` to _task_outputs.py built on output_pattern_problem and the segment matcher (first segment a literal directory name, no root, no `..`, `*` stays inside its segment, `**` crosses). The schema (audit-plan.schema.json, beside `outputs` ~1521) describes it, stating that it opens no edit and is read only when the drive judges a request for a new file.\n- Verbs: `add --creates p,p` and `scope --creates +p` / `--creates p,p` (replace) in audit-task.py, each entry refused by name with nothing written, as `--outputs` is (_outputs_refusal ~791); the journal row names the patterns. The writer-session predicate the dependency added covers `--creates` (a writer may not declare what the drive will then open for it).\n- Validator: _manifest_phases.py walk_phases checks it beside `outputs` (~2116-2129).\n- The plan gate does not read it. hooks/ are not edited by this task; the sixth case pins that an in_progress task's creates opens nothing.\n- Document the key in reference/manifest-conventions.md (where outputs is described) and the flags in reference/verbs-in-full.md and commands/task.md, with the example from the field report and one sentence on what it is not (it opens no existing file, and a new test goes in tests.add, not in creates).\nCOMPATIBILITY.md: adding a task key is free; once shipped, creates is read for good - say so in the changelog fragment.\n\nDEPENDANTS you answer for: every reader of a task's keys that copies or compares them (amend's successor, the batch-add reader, the panel's task view if it lists outputs - grep `\"outputs\"` across scripts/ and say which carry creates too), fileIndex (creates writes no fileIndex row: it is not a declared file), `in_progress_outputs` in hooks/_config.py (unchanged - creates is not an output).\n\nCASES (red first): grade creates with no rule and the second case goes red; let the writer-session predicate skip --creates and the third goes red.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting; hooks/ may not import scripts/. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; document in the reference file this description names. Every decision or answer word you add or change: its DECISIONS row in _decide.py (and the needs-reason tuple), a decide-<name> STEPS entry, SIGNAL_VERBS, withheld when an answer can be dead, and the decision list in reference/execute-task.md; COMPATIBILITY.md already says decision and word may gain members. Every _stopped you add or change passes a kind from _decide.STOP_KINDS; a stop whose condition would hold again on the next `next` is a decision, not a stop. An answer the drive gives itself goes through answered_by_drive with its rule and evidence. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). This phase may run beside another phase editing plugins/audit/scripts/governance/drive-phase.py and tests/test_drive_phase.py: keep every edit there local to the functions named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/schema/audit-plan.schema.json",
+        "plugins/audit/scripts/manifest/_task_outputs.py",
+        "plugins/audit/scripts/manifest/_manifest_phases.py",
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "plugins/audit/reference/manifest-conventions.md",
+        "plugins/audit/reference/verbs-in-full.md",
+        "plugins/audit/commands/task.md",
+        "tests/test__task_outputs.py",
+        "tests/test__manifest_phases.py",
+        "tests/test_audit_task.py",
+        "tests/test_require_plan.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_task.py: add --creates 'apps/web/features/cart/components/*.tsx' writes task.creates as a list and journals it; scope --creates +<pattern> adds one; red at the phase head (no such flag)",
+          "tests/test_audit_task.py: --creates refuses '**/x.tsx', '*.tsx', '.', '../x/*.tsx' and an absolute pattern by name and writes nothing; red at the phase head",
+          "tests/test_audit_task.py: with AUDIT_WRITER_SESSION=writer set, scope --creates +<pattern> is refused by the writer-session predicate and writes nothing; red at the phase head",
+          "tests/test__manifest_phases.py: the validator refuses a non-list creates and an entry the outputs rule refuses, naming the entry; red at the phase head",
+          "tests/test__task_outputs.py: creates_problems grades with output_pattern_problem's rule and creates_covers matches segment by segment (one star stays in its directory); red at the phase head",
+          "tests/test_require_plan.py: an in_progress task whose creates pattern covers a path, with that path absent from its files and outputs, does NOT open an edit of that path in its bound tree or in the shared tree; passes at the phase head and must stay green - the security pin that creates opens nothing in the plan gate"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py tests/test__manifest_phases.py tests/test__task_outputs.py tests/test_require_plan.py",
+          "python3 tools/measure-context.py --gate"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P239.1",
+        "P235.3"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test__task_outputs.py",
+          "reads": "plugins/audit/scripts/manifest/_task_outputs.py",
+          "at": "2026-12-29T21:45:19Z",
+          "text": "declared to answer a reading: tests/test__task_outputs.py reads plugins/audit/scripts/manifest/_task_outputs.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__manifest_phases.py",
+          "reads": "plugins/audit/scripts/manifest/_manifest_phases.py",
+          "at": "2026-12-29T21:45:19Z",
+          "text": "declared to answer a reading: tests/test__manifest_phases.py reads plugins/audit/scripts/manifest/_manifest_phases.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_audit_task.py",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "at": "2026-12-29T21:45:19Z",
+          "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite",
+          "origin": "tool"
+        }
+      ]
+    },
+    {
+      "id": "P239.4",
+      "title": "The drive declares a requested or refused path on its own when it matches the task's creates pattern and was absent at the task's start head, through the one scope policy",
+      "status": "pending",
+      "description": "DEFECT (field report, ask 1: a writer-side scope request recorded by the drive as a widening). With the creates key (dependency) the plan's author can pre-declare where new files may be added; the drive must act on it, through the one policy that says which paths the drive may declare on its own (scripts/manifest/_auto_scope.py drive_may_declare, which the earlier phase adds with its computed bases), so no second door opens.\n\nREQUIRED.\n- A basis `declared-new-file`, computed in the drive and judged by the policy: a path qualifies when (1) some pattern of the task's creates covers it (_task_outputs.creates_covers), and (2) it is ABSENT at the task's start head - the task tree marker's `base`, else the head on the task.start row (_scoped_commit.start_head_of ~1844) - asked with `git cat-file -e <start>:<path>`. A start head that cannot be read gives no basis (the request goes to a human with the reason), never a default. Evidence (plain data, no machine paths): the pattern, the start head, and the absence answer. The writer authored none of it.\n- Policy: add the basis to drive_may_declare's table; the existing refusals hold over it (record paths, the never-list, another unfinished task's work, a waived path), and the test-file rule refuses it outright (a new test belongs in tests.add).\n- Drive: scope_request_step computes the basis for every requested path and for the gate-refused paths the previous task reads; when the policy admits every path, it answers widen itself through answered_by_drive with rule declared-new-file and the evidence; otherwise scope-gap is parked as today, its why naming which path lacked the basis and why. The widen goes through widen_task and resumes the session that asked, as every widen does.\n- Brief: status/audit-lookup.py prints, in the driven composition only and under SCOPE_REQUEST_TITLE, the task's creates patterns and one line saying a new file matching one is declared when asked, so the writer asks for every new file in one request. The plain composition keeps its bytes.\n- SECURITY.md: beside the paragraph on the drive's own widens, one sentence: a creates pattern opens no edit; the drive declares a path on it only when the path did not exist at the task's start, so an existing file outside the declaration still reaches a human.\n\nDEPENDANTS you answer for: answered_by_drive's rule and evidence rows (the earlier phase's journal shape), the reviewer brief's list of drive-declared paths (it must show declared-new-file with the pattern), /audit:status's drive-declared paths, widen_task and repointed_request (call them, do not edit them), the digest after a widen (the declared LIST changes, so the gate re-runs on resume - unchanged, confirm), reference/execute-task.md's scope-gap entry (one sentence).\n\nCASES (red first): skip the absent-at-start test and the second case goes red; skip the policy call and the fourth case's refusals go red.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting; hooks/ may not import scripts/. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; document in the reference file this description names. Every decision or answer word you add or change: its DECISIONS row in _decide.py (and the needs-reason tuple), a decide-<name> STEPS entry, SIGNAL_VERBS, withheld when an answer can be dead, and the decision list in reference/execute-task.md; COMPATIBILITY.md already says decision and word may gain members. Every _stopped you add or change passes a kind from _decide.STOP_KINDS; a stop whose condition would hold again on the next `next` is a decision, not a stop. An answer the drive gives itself goes through answered_by_drive with its rule and evidence. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). This phase may run beside another phase editing plugins/audit/scripts/governance/drive-phase.py and tests/test_drive_phase.py: keep every edit there local to the functions named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/manifest/_auto_scope.py",
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "SECURITY.md",
+        "plugins/audit/reference/execute-task.md",
+        "tests/test_drive_phase.py",
+        "tests/test__auto_scope.py",
+        "tests/test_audit_lookup.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a scope request for apps/web/features/cart/components/CartRow.tsx, a path absent at the task's start head and matched by the task's creates pattern, is widened by the drive with rule declared-new-file, the pattern and the start head as evidence, and the session is resumed; red at the phase head (scope-gap parked)",
+          "tests/test_drive_phase.py: the same request for a file that EXISTED at the start head (even if the writer deleted and re-created it since) raises scope-gap naming the declared-new-file rule as not met - the security twin; and a request mixing one matched new path and one unmatched path raises scope-gap",
+          "tests/test_drive_phase.py: a path refused by the plan gate (the deny.bound reading) that matches a creates pattern and was absent at start is widened by the drive on the creates basis, the refusal row named only as the trigger; red at the phase head",
+          "tests/test__auto_scope.py: drive_may_declare admits declared-new-file for a non-test path and refuses it for a test path (a new test belongs in tests.add), and still refuses a never-list path, another running task's work and a waived path; red at the phase head (no such basis)",
+          "tests/test_audit_lookup.py: the driven writer brief of a task with creates lists each pattern under the scope-request section and says to ask for every new file in one request; a task without creates prints today's bytes - the allow twin; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__auto_scope.py tests/test_audit_lookup.py",
+          "python3 tools/measure-context.py --gate"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P239.2",
+        "P239.3",
+        "P235.8"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-29T21:45:33Z",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_audit_lookup.py",
+          "reads": "plugins/audit/scripts/status/audit-lookup.py",
+          "at": "2026-12-29T21:45:33Z",
+          "text": "declared to answer a reading: tests/test_audit_lookup.py reads plugins/audit/scripts/status/audit-lookup.py - its own suite",
+          "origin": "tool"
+        }
+      ]
+    },
+    {
+      "id": "P239.5",
+      "title": "A task commit whose declared blobs differ from the bytes the gate measured is withdrawn by the verb and refused as hook-rewrote, with the hook's bytes left in the tree",
+      "status": "pending",
+      "description": "DEFECT (field report). The gate was green; at the commit the repository's pre-commit hook (lint-staged + prettier) reformatted a declared file; `done` then refused \"the declared files' CONTENTS have changed since it was measured\" (governance/_verdict_binding.py digest_binding ~737, sentence ~762), and the task tree kept the pre-format bytes, so a re-gate there measured the old content again; the only way out was --override-verdict.\nOn main: _tree_stamp.scope_digest (~242) hashes the declared files' working-tree bytes; _scoped_commit.stage_and_commit (~906) commits with `git commit -- <paths>` (~966-976) or, for a blob or a deletion, commit_from_index (~767) - both run the project's real hooks on purpose. commit-task-work.py _commit_work (~1510) checks the verdict binding BEFORE staging and answers committed after (`sha = done[\"sha\"]` ~1744) without comparing what landed with what was measured. commit_from_index's docstring claim that \"the real index already holds exactly these entries for paths, so it needs no update afterwards\" is false when a hook git-adds into the temporary index.\n\nREQUIRED - what lands is what was measured. Do NOT compare with a whitespace rule: whitespace is significant in Python, YAML, Makefiles and string literals, and the digest's claim is bytes.\n1. Right before staging, take the blob id each declared path's bound bytes would get: `git hash-object --path <rel> <file>` (clean filters apply as on git add, so autocrlf and .gitattributes never read as a rewrite). After the commit, read the commit's ids for the same paths (`git ls-tree -z <sha> -- <paths>`, through the NUL-separated parser the commit path already uses). Equal: unchanged behaviour.\n2. Different for any declared path: (a) write the commit's bytes of each differing path into the working tree (`git checkout <sha> -- <path>` or equivalent with smudge), but only where the working file still holds the measured bytes or already the committed ones - otherwise leave it and name it; (b) move HEAD back to the parent by compare-and-swap (`git update-ref HEAD <parent> <sha>`), only while HEAD is that commit and its parent is the head read before staging - otherwise reset nothing and answer committed-refused naming both shas, as the moved-head case does; (c) restore the real index (snapshot / restored); (d) withdraw the commit's rows (`withdraw`, keyed to the nonce); (e) refuse with a new REFUSAL_KINDS row `hook-rewrote` (\"a commit hook rewrote declared files after the gate measured them\"), the answer carrying `hookRewrote: [{path, measured, committed}]`.\n3. The refusal sentence for a hand run: the tree now holds the hook's output for <paths>; re-run the gate with --record and commit again.\n4. Correct commit_from_index's docstring to what the code then does.\n5. tools/check-git-pipeline.py (the write half against a real git repository): add the rewriting-hook scenario on both commit paths.\nCOMPATIBILITY.md section 5 already says a kind may be added; the kinds are printed by the command it names, so no list is edited. State in the changelog fragment that a repository whose hook rewrites files now sees one refused commit followed by a re-measure.\n\nDEPENDANTS you answer for: every caller of stage_and_commit and commit_with_rows (the --state commit included: a state commit carries plan records the gate never measured - decide whether the comparison applies there and say so), the refusal kind table's cases (a refusal reached by no row raises), the drive's reader of refusalKind (commit_refused - the next task maps the kind; here confirm an unknown kind still reaches a decision), the committed-pair and nonce readers (_invariants, check-example-ledgers), the withdrawn-row reader in the trail audit.\n\nCASES (red first): skip the comparison and the first two cases go red; compare raw working bytes instead of hash-object ids and the autocrlf twin goes red; reset without the compare-and-swap and the fourth goes red.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting; hooks/ may not import scripts/. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; document in the reference file this description names. Every decision or answer word you add or change: its DECISIONS row in _decide.py (and the needs-reason tuple), a decide-<name> STEPS entry, SIGNAL_VERBS, withheld when an answer can be dead, and the decision list in reference/execute-task.md; COMPATIBILITY.md already says decision and word may gain members. Every _stopped you add or change passes a kind from _decide.STOP_KINDS; a stop whose condition would hold again on the next `next` is a decision, not a stop. An answer the drive gives itself goes through answered_by_drive with its rule and evidence. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). This phase may run beside another phase editing plugins/audit/scripts/governance/drive-phase.py and tests/test_drive_phase.py: keep every edit there local to the functions named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/scripts/governance/_scoped_commit.py",
+        "plugins/audit/scripts/governance/commit-task-work.py",
+        "tools/check-git-pipeline.py",
+        "tests/test__scoped_commit.py",
+        "tests/test_commit_task_work.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__scoped_commit.py: in a fixture repository whose pre-commit hook rewrites a staged declared file and git-adds it, a pathspec commit is withdrawn (HEAD back at the parent), the working file holds the hook's bytes, the real index is as before the commit, and the answer refuses with refusalKind hook-rewrote naming the path with the measured and committed blob ids; red at the phase head (the commit lands)",
+          "tests/test__scoped_commit.py: the same through the temporary-index commit (a declared deletion beside the rewritten file) is withdrawn the same way, and the real index does not keep the pre-hook blob; red at the phase head",
+          "tests/test__scoped_commit.py: the twins - a hook that rewrites nothing commits as today; a checkout with core.autocrlf=true and CRLF working files reads no rewrite; a hook that rewrites an UNdeclared path is not this refusal",
+          "tests/test__scoped_commit.py: when HEAD is no longer the new commit (or its parent is not the head read before staging) at the withdrawal, nothing is reset and the answer is committed-refused naming both shas; and a working file that is neither the measured nor the committed bytes is not overwritten and is named",
+          "tests/test_commit_task_work.py: commit-task-work --json over a task whose gate measured the pre-hook bytes answers hook-rewrote, withdraws the commit's rows (a commit.withdrawn row keyed to the nonce), and its refusal text tells a hand run to re-run the gate with --record and commit again; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__scoped_commit.py tests/test_commit_task_work.py",
+          "python3 tools/check-git-pipeline.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test__scoped_commit.py",
+          "reads": "plugins/audit/scripts/governance/_scoped_commit.py",
+          "at": "2026-12-29T21:45:43Z",
+          "text": "declared to answer a reading: tests/test__scoped_commit.py reads plugins/audit/scripts/governance/_scoped_commit.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_commit_task_work.py",
+          "reads": "plugins/audit/scripts/governance/commit-task-work.py",
+          "at": "2026-12-29T21:45:43Z",
+          "text": "declared to answer a reading: tests/test_commit_task_work.py reads plugins/audit/scripts/governance/commit-task-work.py - its own suite",
+          "origin": "tool"
+        }
+      ]
+    },
+    {
+      "id": "P239.6",
+      "title": "The drive answers hook-rewrote itself: it re-binds the claim, re-proves a rewritten test, re-measures once and commits again; a hook that rewrites twice is the commit-refused decision",
+      "status": "pending",
+      "description": "DEFECT (field report, asks 1 and 3: re-gate once automatically when only the hook changed the files; a drive answer to re-gate the committed bytes). After the dependency, a commit whose hook rewrote declared files is withdrawn and refused with refusalKind hook-rewrote, the hook's bytes in the tree. The drive's commit_refused (drive-phase.py ~13179; the kind mapping the earlier phase added chooses answers by refusalKind) must not ask a human for what is mechanical.\n\nREQUIRED.\n- On hook-rewrote, the drive answers itself (answered_by_drive, rule commit-hook-rewrote, evidence = the answer's hookRewrote list), in this order: (1) re-bind the writer's claim to the tree as a drive act (the claim re-bind the earlier phase added, rebind_claim, with an act constant naming the repository's commit hook - the drive moved these bytes, not the writer); (2) when a rewritten path is a test file under the red-first lock, re-prove and re-lock the proof at the act through the mechanism the dependency adds for drive acts that move a locked test file - do not write a second one; (3) re-run the task gate on the tree (a new measured row; reuse cannot match, the bytes differ); (4) commit again. An idempotent hook rewrites nothing the second time, so the commit lands bound and `done` binds in the phase tree without an override.\n- Bound: mark the start when the drive answered hook-rewrote (a task mark keyed by the start). A second hook-rewrote on the same start raises commit-refused with a why naming the paths and saying the hook is not idempotent on them; answers override (journaled with the owner's reason - the commit then lands the hook's bytes over the last measured run) and block. Never a loop.\n- A red re-measure goes to the gate-red decisions as any red does, its why naming the commit hook's rewrite of the paths so a writer round knows the red is in the hook's output.\n- reference/execute-task.md: one entry for the self-answer and the bound, beside commit-refused.\n\nDEPENDANTS you answer for: commit_refused and its kind mapping, close_task, the claim re-bind (REBIND_OWED readers), lock_moved / tests-moved, answered_by_drive's journal rows, the review binding (a re-bound claim names the act - confirm the reviewer's record still binds and say how), _decide's DECISIONS row for commit-refused (the hook-rewrote answers), the deferred and wave paths that commit (integration commits go through the same verb - confirm they reach the same answer).\n\nCASES (red first): skip the self-answer and the first case goes red; skip the bound and the third goes red; skip the re-lock and the second goes red.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting; hooks/ may not import scripts/. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; document in the reference file this description names. Every decision or answer word you add or change: its DECISIONS row in _decide.py (and the needs-reason tuple), a decide-<name> STEPS entry, SIGNAL_VERBS, withheld when an answer can be dead, and the decision list in reference/execute-task.md; COMPATIBILITY.md already says decision and word may gain members. Every _stopped you add or change passes a kind from _decide.STOP_KINDS; a stop whose condition would hold again on the next `next` is a decision, not a stop. An answer the drive gives itself goes through answered_by_drive with its rule and evidence. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). This phase may run beside another phase editing plugins/audit/scripts/governance/drive-phase.py and tests/test_drive_phase.py: keep every edit there local to the functions named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/governance/_decide.py",
+        "plugins/audit/reference/execute-task.md",
+        "tests/test_drive_phase.py",
+        "tests/test__decide.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a commit answered hook-rewrote is answered by the drive (journaled as the drive's, rule commit-hook-rewrote, the paths and blob ids as evidence): the writer's claim is re-bound with the act named, the task gate is re-run on the tree holding the hook's bytes, and the second commit lands and the task closes without --override-verdict; red at the phase head (commit-refused is asked)",
+          "tests/test_drive_phase.py: when a rewritten path is a test file the red-first proof locked, the proof is re-proved and re-locked at the act, and close_task does not raise tests-moved; red at the phase head",
+          "tests/test_drive_phase.py: a second hook-rewrote on the same start over bytes the drive just measured is not answered again: it raises commit-refused whose why says the hook is not idempotent on the named paths, offering override and block; red when the drive answers it a second time (the loop)",
+          "tests/test_drive_phase.py: a re-measure that is red after the hook's rewrite goes to the gate-red decisions with a why naming the commit hook's rewrite of the paths, not to the commit path; red at the phase head",
+          "tests/test__decide.py: commit-refused of kind hook-rewrote offers override and block, both needing a reason; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__decide.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P239.5"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-29T21:46:41Z",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__decide.py",
+          "reads": "plugins/audit/scripts/governance/_decide.py",
+          "at": "2026-12-29T21:46:41Z",
+          "text": "declared to answer a reading: tests/test__decide.py reads plugins/audit/scripts/governance/_decide.py - its own suite",
+          "origin": "tool"
+        }
+      ]
+    }
+  ]
+}
