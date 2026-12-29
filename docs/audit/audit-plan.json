@@ -26030,7 +26030,7 @@
     {
       "id": "BUG-180-kll",
       "title": "The floor sweep on a machine whose floor interpreter is only reachable as python3.8 reds four suites",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "med",
       "reportedAt": "2026-12-28T07:33:04Z",
       "reportedBy": null,
@@ -26040,7 +26040,7 @@
       "actual": null,
       "files": [],
       "taskId": "P237.14",
-      "fixedIn": null,
+      "fixedIn": "4e7e6f8f1449",
       "notes": null
     },
     {

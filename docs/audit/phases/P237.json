@@ -8896,7 +8896,7 @@
     {
       "id": "P237.14",
       "title": "The floor sweep is green under an interpreter reachable only as python3.8, and the stage-timing cases assert literal seconds",
-      "status": "in_progress",
+      "status": "done",
       "description": "Four findings.\n\n1. (closes the bug linked to this task - severity med) With python3.8 (3.8.20) as FLOOR_PYTHON on macOS, `python3.8 tools/sweep-selftests.py` reports four suites red: tests/test_py_launch.py (pl1, pl2, pl20-22: the launcher answers \"No Python interpreter found (tried python3, python, py)\"), tests/test_run_test_gate.py (rcw3/rcw4 record a step exiting 127), tests/test_drive_without_model.py (dm1/dm85), tests/test_drive_phase.py (cases not yet named). On the owner's Mac python3.8 lives in <home>/.local/bin, which holds python3.8 and no python3. One cause is confirmed by reading: tests/test_py_launch.py:303 `real_dir = os.path.dirname(sys.executable)` hands the launcher a PATH entry assumed to hold a `python3`. REQUIRED: reproduce with the floor command (`FLOOR_PYTHON=python3.8 sh tools/verify.sh --only selftests-floor`, or `python3.8 tools/sweep-selftests.py <suite>` per suite) if python3.8 is present (`command -v python3.8`); name each suite's failing cases and the cause. A suite must not assume the interpreter running it is reachable as `python3` from any PATH it builds: where a suite hands a PATH that must resolve an interpreter, it builds a shim directory holding a `python3` that execs sys.executable - one helper in tests/_harness.py used by every such suite, not a copy per suite. If a cause is in product code rather than a suite (a plugin script spawning `python3` by name where it should use sys.executable), stop and name the file instead of editing it undeclared. If python3.8 is not on this machine, use any interpreter reached only by a versioned name in a temporary directory (a symlink named python3.X to sys.executable with PATH stripped of python3) to reproduce. RED FIRST: the reproduction itself (red before, green after) - record the command and both summaries in the return.\n\n2. Carried finding (gate-coverage review): tests/test_drive_phase.py pt1 (~12357), pt4 (~12427) and pt8 (~8731) run on the real clock and assert seconds == _timing_seconds(entry), computed from the entry's own two stamps; a step finishing within a second gives 0 == 0. REQUIRED: stub _utc_stamp with two fixed values, as pt3 (~12388) does, and assert a literal. RED FIRST: swap the stamps in the stub's order and the case goes red.\n\n3. Carried finding: pt3 has no quiet twin: nothing shows a launch with no at, or an unparsable one, writes no deferred stage. REQUIRED: pt3b (second tests.add entry).\n\n4. Carried finding (layout, this file's half): tests/test_drive_phase.py line ~65 `import calendar` sits after `tempfile`, out of order, and _timing_seconds (~12493) / _probe_drain_reads (~12500) are separated by one blank line. REQUIRED: alphabetical import, two blank lines.\n\nDEPENDANTS: every suite importing tests/_harness.py (the sweep runs _harness's own selftest: keep it green), and the sweep's isolation rules (CLAUDE.md, Tests section) - a shim directory is built under tempfile.mkdtemp() and removed in finally.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; the reviewer brief is close to its ceiling too, so add nothing to agents/ or the brief composition. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). A finding this brief says is already fixed is closed by stating the evidence in your return, not by editing code. This phase runs beside a phase that is rewriting plugins/audit/scripts/governance/drive-phase.py, _decide.py, _scoped_commit.py, commit-task-work.py, audit-task.py and tests/test_drive_phase.py: keep every edit to drive-phase.py and tests/test_drive_phase.py local to the functions and cases named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
       "files": [
         "tests/_harness.py",
@@ -8940,14 +8940,17 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "4e7e6f8f1449",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P237.14.fixed.md, tests/_harness.py, tests/test_drive_phase.py, tests/test_drive_without_model.py, tests/test_py_launch.py, tests/test_run_test_gate.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P237.14 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-29T14:03:13Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-29T15:32:23Z",
+      "verifiedBy": [
+        "tests/test_drive_phase.py: pt1, pt4 and pt8 stub _utc_stamp with two fixed values and assert a literal seconds figure; red if the stage's seconds are computed from a wrong pair of stamps",
+        "tests/test_drive_phase.py: pt3b, the twin of pt3: a deferred launch with no at (or an unparsable one) writes no deferred stage; red at the phase head if a stage is written"
+      ],
       "notes": [
         {
           "reader": "tests/test__affected_tests.py",
@@ -9142,17 +9145,23 @@
             "ms": 463986,
             "basis": "durationMs in run 2026-12-29T15:31:33Z.c45f48's record (run-test-gate --record)",
             "runId": "2026-12-29T15:31:33Z.c45f48"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-29T15:31:33Z.c45f48",
+            "kind": "wait",
+            "ms": 15000,
+            "startedAt": "2026-12-29T15:22:18Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 4e7e6f8f1449",
+            "kind": "commit",
+            "ms": 4141,
+            "startedAt": "2026-12-29T15:32:14Z"
           }
         ],
         "firstStartedAt": "2026-12-29T14:03:13Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-29T14:03:13Z",
-        "dirtyPaths": 2,
-        "record": "d3e0e8b98200fc1f2e9bec699b31c69f"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -9713,12 +9722,24 @@
             "returnDigest": "sha256:990f56f523f749703a9212891adbd0c843b5f2d93db13ffddee0c7853b8b2e02"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "4e7e6f8f1449",
+        "at": "2026-12-29T15:32:23Z",
+        "return": "P237.14 `reviewerRecord` (start 2026-12-29T14:03:13Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-29T15:06:27Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "8965a44e0f887452ac1ec4cd728c1d59f570f17b",
+        "status": "not-attempted"
       }
     },
     {
       "id": "P237.15",
       "title": "The remaining drive cases assert what they claim, and every carried finding of the field-report phases is closed",
-      "status": "pending",
+      "status": "in_progress",
       "description": "The last task of the linked bug, which carries the low review findings of the phase that answered the second and third field reports. Other tasks of this phase fix the rest (base measurement, areas and the orchestrator bullet, prose and changelog lines, run-test-gate's words, phase-setup and the commit-bound case, the did-line and skills reading); this task depends on all of them. Before closing, read each of those tasks' returns and confirm each finding it was given is fixed; name any that is not in the return.\n\nFIX (test-only, tests/test_drive_phase.py):\n1. wsr3c (~6044) accepts either branch depending on whether the clock ticked between the round and the read (shown.count(...) == 1 if since == round_at else shown == \"\"), so each half asserts only on some runs. REQUIRED: pin the dispatch stamps in the fixture as rss1-rss3 do, so exactly one branch applies, and assert that branch. RED FIRST: change the pinned stamps so the other branch applies and the case goes red.\n2. rbs9 (~27390-27410) checks the claiming filing's outcome only by equality with the twin's, so both failing the same way passes. REQUIRED: also assert the literal non-stop, non-failed outcome the twin is known to produce. RED FIRST: make the filing stop and both rbs9 halves would match - the literal assertion goes red.\n3. bg1 (~3371) is the first gate dispatch and holds a signal line but no did-field assertion; bg4d (~4374), the firing case, runs only where os.killpg exists. REQUIRED: bg1d right after bg1: _did_field(line).startswith('dispatch file written').\n4. The phase-gate dispatch also writes its hand-out through write_launch (launch_phase_gate ~22610); no case asserts its did field. REQUIRED: one assertion on a phase-gate background dispatch signal that its did field starts with 'dispatch file written'.\n5. _below_explain_head (~1387) and _above_change_line (~11901) docstrings cite case labels (ro1, ro2b) to say why they strip a line. REQUIRED: say what the stripped line is (the read-only head; the trailing change line), no case labels.\n6. ro1's message (~19736) and a sibling (~19783) hard-code 2048 while the assertion uses EXPLAIN_BYTES (~19291). REQUIRED: drop the number from the message text (or interpolate EXPLAIN_BYTES).\n\nCLOSE WITHOUT CHANGE, each with the evidence stated in your return:\n7. The note-section strip ending at the first blank line (a multi-line note leaving a fragment): FIXED by commit e9aa54fce - strip_note_lines (drive-phase.py ~22161) takes each rendered note out whole first (_without_rendered_notes ~22138) and _section_items keeps a note's continuation lines with it; tests/test_drive_phase.py csb8 (~40380) pins a multi-line note.\n8. The brief-size check owed by an earlier fix: `python3 tools/measure-context.py --gate` exits 0 at main 25b6d1f12 (GATE OK, every entry within its ceiling); this task's gate runs it again.\n9. The redundant output-lints case f3 (tests/test__output_lints.py:151-158): the finding marks it optional; keep it as a named pin (no change).\n10. orchestrator.md no longer stating that a plain `next` ends on a change line: accepted as that task's trade-off; the behaviour is documented in plugins/audit/commands/next.md:32, run.md:28, review.md:18 and resume.md:36, and pinned by tests/test_drive_phase.py ~3393 (did field 'changed nothing').\n11. The base setup running unbounded and printing 'did not complete ()': fixed for the bound and the empty error (drive-phase.py _base_in ~6947-6961, base_tree_setup ~7031); the inline/background half is the base-measurement task of this phase.\nRe-verify each against the tree you work in before writing it into the return.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; the reviewer brief is close to its ceiling too, so add nothing to agents/ or the brief composition. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). A finding this brief says is already fixed is closed by stating the evidence in your return, not by editing code. This phase runs beside a phase that is rewriting plugins/audit/scripts/governance/drive-phase.py, _decide.py, _scoped_commit.py, commit-task-work.py, audit-task.py and tests/test_drive_phase.py: keep every edit to drive-phase.py and tests/test_drive_phase.py local to the functions and cases named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
       "files": [
         "tests/test_drive_phase.py",
@@ -9748,14 +9769,14 @@
         "P237.4",
         "P237.11"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-29T15:40:04Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -9774,7 +9795,18 @@
           "origin": "tool"
         }
       ],
-      "bugId": "BUG-174-5a4"
+      "bugId": "BUG-174-5a4",
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-29T15:40:04Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-29T15:40:04Z",
+        "dirtyPaths": 3,
+        "record": "672a9e22bd16848edfdbf2668dda7de9"
+      }
     },
     {
       "id": "P237.16",
@@ -12040,7 +12072,7 @@
     }
   ],
   "drive": {
-    "waves": 4,
+    "waves": 5,
     "stop": {
       "at": "2026-12-29T15:20:49Z",
       "decision": "undeclared-change",
@@ -12071,8 +12103,20 @@
         "P237.17": "2026-12-29T12:15:13Z.5b41ac",
         "P237.4": "2026-12-29T10:59:28Z.465aca",
         "P237.13": "2026-12-29T13:31:44Z.d112b7",
-        "P237.18": "2026-12-29T13:40:27Z.da15cf"
+        "P237.18": "2026-12-29T13:40:27Z.da15cf",
+        "P237.14": "2026-12-29T15:31:51Z.fb36ab"
       }
+    },
+    "wave": {
+      "id": "P237-w5",
+      "base": "4e7e6f8f14493eee81dee3bc81981360bd681d64",
+      "tasks": [
+        "P237.15",
+        "P237.19"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
@@ -12343,14 +12387,30 @@
       "endedAt": "2026-12-29T15:21:25Z",
       "seconds": 32,
       "basis": "journal drive.stop ts -> drive.answer ts"
+    },
+    {
+      "kind": "ciWait",
+      "startedAt": "2026-12-29T14:02:59Z",
+      "endedAt": "2026-12-29T15:32:31Z",
+      "seconds": 5372,
+      "basis": "the CI mark's dispatch at -> run 52536817465 read completed",
+      "head": "8965a44e0f887452ac1ec4cd728c1d59f570f17b"
+    },
+    {
+      "kind": "deferred",
+      "startedAt": "2026-12-29T15:32:35Z",
+      "endedAt": "2026-12-29T15:39:33Z",
+      "seconds": 418,
+      "basis": "drive.deferredRun.launch.at -> the result's write",
+      "head": "4e7e6f8f14493eee81dee3bc81981360bd681d64"
     }
   ],
   "ci": {
-    "runId": "52520662410",
-    "sha": "d03107bc7755803777a63ee64e0f545022985158",
-    "at": "2026-12-29T13:32:32Z",
+    "runId": "52536817465",
+    "sha": "8965a44e0f887452ac1ec4cd728c1d59f570f17b",
+    "at": "2026-12-29T15:32:27Z",
     "conclusion": "success",
-    "supersedes": "52498383198",
+    "supersedes": "52520662410",
     "history": [
       {
         "runId": "52473273318",
@@ -12375,6 +12435,12 @@
         "sha": "d03107bc7755803777a63ee64e0f545022985158",
         "conclusion": "success",
         "at": "2026-12-29T13:32:32Z"
+      },
+      {
+        "runId": "52536817465",
+        "sha": "8965a44e0f887452ac1ec4cd728c1d59f570f17b",
+        "conclusion": "success",
+        "at": "2026-12-29T15:32:27Z"
       }
     ]
   }
