@@ -22270,6 +22270,9 @@
     ],
     "changelog.d/P237.7.fixed.md": [
       "P237.7"
+    ],
+    "changelog.d/P237.8.fixed.md": [
+      "P237.8"
     ]
   },
   "bugs": [
@@ -26015,7 +26018,7 @@
     {
       "id": "BUG-181-kll",
       "title": "tests/test__utc_stamp.py us3 can fail at a second boundary: the helper reads the coarse gmtime() clock while the case bounds it with time.time()",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-28T11:23:44Z",
       "reportedBy": null,
@@ -26025,7 +26028,7 @@
       "actual": null,
       "files": [],
       "taskId": "P237.7",
-      "fixedIn": null,
+      "fixedIn": "3ccbe2187288",
       "notes": null
     },
     {
