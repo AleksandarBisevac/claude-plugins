@@ -4838,6 +4838,9 @@ _SEL_CLAUSE = ("every per-run slice is reached by `verify.sh --per-run-here` on 
                "OS class or declared CI-only there with a reason, and a slice that "
                "is neither, or a declaration with no reason, is named")
 _SEL_TIERS = {"alpha": "per-run", "beta": "per-run", "gamma": "release"}
+# A case here opens its label with its own id (`sel1`), and the clause that follows is
+# shared text: the drive binds a declared case by an id equal to the label's leading
+# id-shaped token (`_filed_returns._printed_ids`), so the id has to stay first.
 
 
 def _selector_pure_cases(check):
